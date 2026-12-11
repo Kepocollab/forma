@@ -41,7 +41,16 @@ def main() -> int:
                 if rx.search(text):
                     errors.append(f"HYGIENE_LEAK ({label}): {rel}")
 
-    for doc in ["README.md", ".env.example", "package.json", "index.html"]:
+    for doc in [
+        "README.md",
+        ".env.example",
+        "package.json",
+        "index.html",
+        "AGENTS.md",
+        "MEMORY.md",
+        "DESIGN.md",
+        "CARNET_DE_GUERRE_BURN_THE_CHAT.md",
+    ]:
         p = ROOT / doc
         if p.is_file():
             text = p.read_text(encoding="utf-8")

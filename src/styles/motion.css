@@ -90,6 +90,11 @@
   transition: transform 340ms var(--ease-out);
 }
 
+/* Toast anchor: centered above the dock, shifts with the stage when inspecting. */
+.forma-toast-anchor {
+  transition: transform 340ms var(--ease-out);
+}
+
 @media (min-width: 768px) {
   html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
     max-width: min(760px, calc(100vw - 452px));
@@ -99,6 +104,10 @@
   /* Re-center the canvas inside the remaining (100vw - 420px) stage. */
   html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
     max-width: min(920px, calc(100vw - 452px));
+    transform: translate3d(-210px, 0, 0);
+  }
+
+  html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {
     transform: translate3d(-210px, 0, 0);
   }
 }
@@ -205,7 +214,8 @@
   }
 
   .forma-main-stage,
-  .forma-dock-shell {
+  .forma-dock-shell,
+  .forma-toast-anchor {
     transition: none;
   }
 

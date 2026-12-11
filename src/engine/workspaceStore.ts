@@ -1,0 +1,171 @@
+import { fetchWithTimeout } from "./transport";
+
+const STORAGE_KEY = "forma-workspaces-v1";
+const LOAD_TIMEOUT_MS = 650;
+const MAX_WORKSPACES = 12;
+
+/** One living OpenUI workspace persisted beside the Rust streaming engine. */
+export interface SavedWorkspace {
+  id: string;
+  scenarioId: string;
+  title: string;
+  code: string;
+  state: Record<string, unknown>;
+  patchCount: number;
+  updatedAt: number;
+}
+
+export interface WorkspaceLoadResult {
+  workspaces: SavedWorkspace[];
+  source: "rust-sse" | "local-fallback";
+}
+
+/** Stable workspace id for a catalog scenario (e.g. savings -> ws-savings). */
+export function workspaceIdForScenario(scenarioId: string): string {
+  return `ws-${scenarioId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+}
+
+/** Fresh workspace id for a free-form prompt stream. */
+export function createCustomWorkspaceId(): string {
+  return `ws-custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sanitizeValue(value: unknown): unknown {
+  if (typeof value === "string" || typeof value === "boolean" || value === null) return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (Array.isArray(value)) {
+    return value.map(sanitizeValue).filter((item) => item !== undefined);
+  }
+  if (isPlainObject(value)) return sanitizeStateSnapshot(value);
+  return undefined;
+}
+
+/**
+ * Keeps only JSON-serializable `$state` values, drops internal runtime keys
+ * (`__openui_*`) and returns a clean clone safe to persist and rehydrate.
+ */
+export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith("__openui_")) continue;
+    const sanitized = sanitizeValue(value);
+    if (sanitized !== undefined) clean[key] = sanitized;
+  }
+  return clean;
+}
+
+/** Newest-first, capped workspace list shared by the store and session hook. */
+export function capWorkspaces(list: SavedWorkspace[]): SavedWorkspace[] {
+  return [...list].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_WORKSPACES);
+}
+
+function toSavedWorkspace(value: unknown): SavedWorkspace | null {
+  if (!isPlainObject(value)) return null;
+  const { id, scenarioId, title, code, state, patchCount, updatedAt } = value;
+  if (typeof id !== "string" || id.length === 0) return null;
+  if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
+  if (typeof title !== "string" || typeof code !== "string") return null;
+  if (!isPlainObject(state)) return null;
+  if (typeof patchCount !== "number" || !Number.isFinite(patchCount)) return null;
+  if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) return null;
+  return {
+    id,
+    scenarioId,
+    title,
+    code,
+    state: sanitizeStateSnapshot(state),
+    patchCount: Math.max(0, Math.round(patchCount)),
+    updatedAt,
+  };
+}
+
+function isSaved(workspace: SavedWorkspace | null): workspace is SavedWorkspace {
+  return workspace !== null;
+}
+
+function readMirror(): SavedWorkspace[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return capWorkspaces(parsed.map(toSavedWorkspace).filter(isSaved));
+  } catch {
+    return [];
+  }
+}
+
+function writeMirror(list: SavedWorkspace[]): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(capWorkspaces(list)));
+  } catch {
+    // Quota or private-mode failures must never break the workspace.
+  }
+}
+
+function isLoadPayload(value: unknown): value is { ok: true; workspaces: unknown[] } {
+  return isPlainObject(value) && value.ok === true && Array.isArray(value.workspaces);
+}
+
+/** Loads workspaces from Rust, falling back transparently to the local mirror. */
+export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoadResult> {
+  const fallback = (): WorkspaceLoadResult => ({
+    workspaces: readMirror(),
+    source: "local-fallback",
+  });
+  if (typeof fetch !== "function") return fallback();
+  try {
+    const response = await fetchWithTimeout(
+      "/api/workspaces",
+      { method: "GET", headers: { Accept: "application/json" } },
+      signal ?? new AbortController().signal,
+      LOAD_TIMEOUT_MS,
+    );
+    if (!response.ok) return fallback();
+    const payload: unknown = await response.json();
+    if (!isLoadPayload(payload)) return fallback();
+    const workspaces = capWorkspaces(payload.workspaces.map(toSavedWorkspace).filter(isSaved));
+    writeMirror(workspaces);
+    return { workspaces, source: "rust-sse" };
+  } catch {
+    return fallback();
+  }
+}
+
+/** Mirrors locally first, then posts to Rust without ever breaking the UX. */
+export async function saveWorkspace(
+  workspace: SavedWorkspace,
+  opts?: { keepalive?: boolean },
+): Promise<void> {
+  const safe: SavedWorkspace = { ...workspace, state: sanitizeStateSnapshot(workspace.state) };
+  writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
+  if (typeof fetch !== "function") return;
+  try {
+    await fetch("/api/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(safe),
+      keepalive: opts?.keepalive === true,
+    });
+  } catch {
+    // Offline: the localStorage mirror already holds the workspace.
+  }
+}
+
+/** Removes locally first, then deletes on Rust without ever breaking the UX. */
+export async function deleteWorkspace(id: string): Promise<void> {
+  if (id.length === 0) return;
+  writeMirror(readMirror().filter((item) => item.id !== id));
+  if (typeof fetch !== "function") return;
+  try {
+    await fetch(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch {
+    // Offline: the localStorage mirror already dropped the workspace.
+  }
+}

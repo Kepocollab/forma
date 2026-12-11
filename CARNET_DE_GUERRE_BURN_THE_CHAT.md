@@ -29,13 +29,13 @@
 
 ## 2. État Actuel & Tableau de Bord
 
-- **Cycles exécutés :** `2` (`contest/lot-002-projection-chart-polish` fusionné sur `contest/burn-the-chat`)
-- **Dernier moteur exécuté :** `Cycle 2 — Moteur 2/3 (Graphique SVG réactif ProjectionChart + @CompoundSeries/@LinearSeries + décalage GPU de l'inspecteur + libération du coin bas-droit mobile 420px)`
-- **Prochain moteur prévu :** `Cycle 3 — Moteur 1 (Veille concurrents Burn The Chat + Historique d'espaces vivants persisté côté Rust + micro-polissage toast/420px)`
-- **Intégration OpenUI native :** **100 % RÉELLE ET OPÉRATIONNELLE** (`@openuidev/react-lang@1.3.0` + `@openuidev/lang-core@1.3.0` `<Renderer />`, **16 composants** dont `ProjectionChart` SVG monotone Fritsch-Carlson avec scrub pointeur/clavier, **7 `@Functions`** dont `@CompoundSeries` et `@LinearSeries`, streaming SSE Rust natif `14–41 ms` TTFC, `$state` bidirectionnel `0 ms`, `@ToAssistant` chaîné, `mergeStatements` en place sur KPIs et courbe comparative, inspecteur `</>` affichant `0 errors` et `62 %` d'économie de tokens vs JSON).
-- **Notes actuelles (jugées par Neon X-High + jury aveugle) :**
-  - Jury officiel Burn The Chat : **`14,5 / 15`** (`Utilité 5/5 · Justesse 5/5 · Finition 4,5/5` — jury aveugle strict : `14 / 15`)
-  - Craft interne : **Lot 2 `96 / 100` · Global Note A `97 / 100` · Global Note B `97 / 100`** (`0` défaut critique/majeur)
+- **Cycles exécutés :** `3` (`contest/lot-003-living-workspaces` fusionné sur `contest/burn-the-chat`)
+- **Dernier moteur exécuté :** `Cycle 3 — Moteur 1 + P0 (Veille concurrents Burn The Chat + Persistance Rust /api/workspaces & hydratation $state 0 ms + WorkspaceBar concentrique + élimination des 2 mineurs toast/420 px)`
+- **Prochain moteur prévu :** `Cycle 4 — Moteur 2 (Connecteur Live OpenUI Gateway + BYOK côté Rust THESYS_API_KEY + 4 micro-hygiènes Lot 3)`
+- **Intégration OpenUI native :** **100 % RÉELLE ET OPÉRATIONNELLE** (`@openuidev/react-lang@1.3.0` + `@openuidev/lang-core@1.3.0` `<Renderer initialState onStateUpdate />`, **16 composants** dont `ProjectionChart` SVG monotone Fritsch-Carlson avec scrub pointeur/clavier, **7 `@Functions`**, streaming SSE Rust natif `13–37 ms` TTFC, `$state` bidirectionnel `0 ms` **persisté localement côté Rust** via `/api/workspaces` avec restauration `0 ms` + survie au `reload`, `@ToAssistant` chaîné, `mergeStatements` en place, inspecteur `</>` affichant `0 errors` et `62 %` d'économie de tokens vs JSON).
+- **Notes actuelles (jugées par Neon X-High + jury aveugle indépendant) :**
+  - Jury officiel Burn The Chat : **`14,4 / 15`** (`Utilité 4,6/5 · Justesse 4,9/5 · Finition & Manipulation 4,9/5` — dernier levier vers `15/15` : inférence LLM live BYOK/Gateway en Cycle 4)
+  - Craft interne : **Lot 3 `96,5 / 100` · Global Note A `97 / 100` · Global Note B `97 / 100`** (`0` défaut critique/majeur, `0` régression)
 
 ---
 
@@ -62,14 +62,19 @@
 - Glow néon violet, dégradés criards, badges « AI Powered ✨ », murs de texte.
 - Interfaces non testables sans créer un compte ou configurer 4 variables d'environnement.
 
+### Synthèse Veille Concurrents (Cycle 3 · Moteur 1)
+- **Archétypes concurrents identifiés :** (A) *Chats échafaudés CLI* (`npx @openuidev/cli`, `@openuidev/assistant-ui` — cartes coincées dans des bulles, plafond `11–12/15`) ; (B) *Apps mono-verticales* (`Learnify`, `Curio`, `OpenAlgo`, `GAIA` — un seul usage ponctuel, plafond `12–13/15`) ; (C) *Dashboards statiques* (sans streaming ni manipulation réelle, plafond `9–11/15`).
+- **Avantage structurel de Forma :** plein canvas sans bulle + zéro clé au 1er clic + patchs en place `mergeStatements` + **continuité locale-first des espaces vivants (`program + $state` persistés en Rust)** + preuve OpenUI Lang inspectable (`</>`).
+- **Explicitement écarté (anti-bloat) :** scènes 3D, mode vocal, avatars, confettis/néon, boucles multi-agents gadgets, canvas infini.
+
 ---
 
 ## 5. File Priorisée à Très Fort Impact
 
-1. **[P0 · Cycle 3] Veille Concurrents Burn The Chat (Moteur 1) + Historique d'espaces vivants persisté côté Rust + Micro-polissage Toast/420px** — Sauvegarde locale légère côté `engine-rs` + commutation instantanée entre surfaces ouvertes sans perdre `$state`, espacement propre du toast vs pill `Patched live`, et sous-titre complet sur mobile 420px.
-2. **[P1 · Cycle 4] Connecteur Live OpenUI Gateway + BYOK côté Rust (`THESYS_API_KEY`)** — Bascule 1-clic entre Instant Rust SSE (zéro clé) et inférence LLM temps réel OpenUI Gateway (`generateSystemPrompt` avec `formaLibrary`), sans jamais exposer de clé au navigateur.
-3. **[P2 · Cycle 5] Composants Slow Burn quotidiens avancés (`TimelineBoard`, `WeightedMatrix`, `BudgetSplit`)** — Couvrir planification de projet, arbitrage pondéré interactif et répartition budgétaire/temps.
-4. **[P2 · Cycle 6] Moteur 4 — Vitesse, code-splitting, animations streaming signature & audit 60/120 fps** — Réduire le bundle JS initial sous `100 Ko` gzippé et pousser `first_heading_ms < 350 ms`.
+1. **[P0 · Cycle 4] Connecteur Live OpenUI Gateway + BYOK côté Rust (`THESYS_API_KEY` / OpenAI-compatible) + 4 micro-hygiènes Lot 3** — Route proxy serveur Rust utilisant `generateSystemPrompt(formaLibrary)` (clé jamais exposée au navigateur), bascule 1-clic `Instant <-> Live`, + préserver les codes d'erreur HTTP dans `respond_store`, garde active-tab dans `selectWorkspace`, découpage `useFormaSession.ts` (`< 240` L), touches fléchées `tablist`.
+2. **[P1 · Cycle 5] Composants Slow Burn quotidiens signatures (`WeightedMatrix`, `BudgetSplit`, `TimelineBoard`)** — Couvrir arbitrage pondéré en direct, répartition budgétaire/temps manipulable et planning phasé sans friction.
+3. **[P2 · Cycle 6] Diff OpenUI Lang surligné en direct dans `</>` lors des `mergeStatements` + Export/Partage Snapshot 1-clic** — Rendre la magie `mergeStatements` immédiatement visible dans l'inspecteur + lien/export `.openui` partageable.
+4. **[P2 · Cycle 7] Moteur 4 — Vitesse, code-splitting (`OpenUiInspector` / `ProjectionChart`), bundle `< 120 Ko` gz & `first_heading_ms < 350 ms`** — Audit FPS 60/120 Hz et chasse aux goulots mesurée avant/après.
 
 ---
 
@@ -80,6 +85,7 @@
 | `0` | Initialisation dépôt propre, skills, `AGENTS.md`, `MEMORY.md`, OpenCode `#max` | Phase 0 | Smoke test OpenCode OK (`deepseek-v4.1-flash#max`) | Dépôt vierge -> socle gouvernance & scripts prêts | `Initialisé` |
 | `1` | Socle natif **Rust SSE (`engine-rs/`, 0 crate)** + **`formaLibrary` (`@openuidev/react-lang@1.3.0`)** + 15 composants manipulables + 3 scénarios 1-clic + chaînage `@ToAssistant` + patchs `mergeStatements` + inspecteur `</>` + clair/sombre WCAG AA | Moteur 2 (4 ouvriers DeepSeek `#max` en parallèle) | **`14,3/15`** (`4,5` / `5,0` / `4,8`) · **A: `96/100`**, **B: `97/100`** (`0` défaut critique/majeur) | `0 -> 63` fichiers `<= 300` L · Rust **`1,94 Mo` RSS**, health **`0,33 ms`**, TTFC OpenUI **`14–39 ms`** · `21/21` Rust, `45/45` Vitest (`8/8` parité Rust-OpenUI), build **`317 ms`** (`147,8 Ko` gz), `62 %` tokens économisés vs JSON, `0` erreur console/réseau | `Fusionné` |
 | `2` | **`ProjectionChart` SVG monotone (spline Fritsch-Carlson, bande delta vs base, scrub pointeur/clavier)** + **`@CompoundSeries` / `@LinearSeries`** + décalage GPU `<main>` devant inspecteur + suppression widget devtools mobile `420px` | Moteur 2/3 (compétition 2 variantes + 2 ouvriers `#max` + jury aveugle) | **Lot `96/100`** · **`14,5/15`** (`14/15` aveugle) · **A: `97/100`**, **B: `97/100`** (`0` défaut critique/majeur) | `63 -> 66` fichiers `<= 300` L · `15 -> 16` composants, `5 -> 7` `@Functions` · `dom_nodes 475 -> 344` · Rust **`1,94 Mo` RSS**, health **`0,31 ms`**, TTFC **`37 ms`** · `47/47` Vitest, `21/21` Rust, build **`329 ms`** (`151,19 Ko` gz), `0` overlap inspecteur, `0` overflow `420px` | `Fusionné` |
+| `3` | **Veille concurrents Moteur 1** + **Persistance locale Rust `/api/workspaces` (0 crate, écriture atomique)** + **Hydratation `$state` `0 ms` & survie `page.reload()`** + **`WorkspaceBar` concentrique (compétition A/B)** + **Correctifs optiques toast au-dessus du dock & mobile `420px`** + **Audit vie privée étendu aux docs racine** | Moteur 1 + P0 (5 ouvriers DeepSeek `#max` + compétition A/B + jury aveugle) | **Lot `96,5/100`** · **`14,4/15`** strict (`4,6` / `4,9` / `4,9`) · **A: `97/100`**, **B: `97/100`** (`0` défaut critique/majeur, `0` régression) | `66 -> 72` fichiers `<= 300` L (`0` fuite docs + src) · `47 -> 55` Vitest, `21 -> 30` Rust (`0,03 s`) · build **`300 ms`** (`153,99 Ko` gz) · Rust **`2,0 Mo` RSS**, health **`0,28–0,97 ms`**, TTFC **`13–37 ms`**, `first_heading_ms` **`698 -> 658 ms`**, swap **`0 ms`** + survie **`page.reload()`** vérifiée, `0` toast/pill overlap, `0` troncature `420px` | `Fusionné` |
 
 ---
 
@@ -100,7 +106,7 @@
   - `0:00–0:04` : Ouverture sur Forma propre (mode clair), 0 mur de chat. Clic immédiat sur **Savings Simulator** -> les composants OpenUI se déploient en direct en streaming progressif dès la 3e seconde.
   - `0:04–0:16` : Glissement fluide des curseurs (`Monthly Income`, `Savings Rate`, `Horizon`) -> tous les KPIs et la courbe SVG `ProjectionChart` (`Projected` vs `Base`) se recalculent à `0 ms` via OpenUI `$state`, `@CompoundSeries` et `@LinearSeries`, avec inspection au survol point par point.
   - `0:16–0:28` : Clic sur **Stress-test +2% yield** (`mergeStatements`) -> la courbe passe en comparaison **8,5 % vs 6,5 %** en place, puis clic sur **Open allocation breakdown** (`@ToAssistant`) -> un nouvel écran OpenUI interactif surgit sans taper un mot. Bascule instantanée Mode Sombre pour prouver la finition.
-  - `0:28–0:42` : Ouverture de **Decision Matrix** -> tri/filtre par priorité au clic, sélection du finaliste, patch en place (`mergeStatements`) qui génère une checklist actionnable cochable.
+  - `0:28–0:42` : Ouverture de **Decision Matrix** -> tri/filtre par priorité au clic, sélection du finaliste, puis retour 1-clic dans **`WorkspaceBar`** (`Saved · 3`) sur **Savings & Runway Simulator** et **rechargement complet de la page** : les curseurs (`$2,080`) et la courbe stress-testée sont toujours là instantanément (*« Open it again tomorrow. It will still be here. »*).
   - `0:42–0:52` : Ouverture du tiroir **OpenUI Inspector (`</>`)** -> on voit le vrai code OpenUI Lang streamer ligne par ligne (`0 errors`, `~65%` de tokens économisés vs JSON).
   - `0:52–1:00` : Plan final sur le slogan : *« Stop reading paragraphs. Click your answers. — Forma, powered by OpenUI. »* + lien dépôt public.
 - **Brouillon post X / LinkedIn :**

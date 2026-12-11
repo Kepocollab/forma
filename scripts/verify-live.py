@@ -69,6 +69,7 @@ def run_verification() -> dict:
         env_rust["PATH"] = f"{os.path.expanduser('~/.cargo/bin')}:{env_rust.get('PATH', '')}"
         env_rust["CARGO_BUILD_JOBS"] = "1"
         env_rust["FORMA_RUST_PORT"] = str(RUST_PORT)
+        env_rust["FORMA_DATA_DIR"] = os.path.join(tmp_profile, "forma-data")
 
         subprocess.run(
             ["cargo", "build", "--manifest-path", str(ROOT / "engine-rs/Cargo.toml")],
@@ -183,6 +184,8 @@ def run_verification() -> dict:
             page.locator("article").get_by_text("Upside vs base", exact=True).wait_for(timeout=6000)
             page.locator("article").get_by_text("Stress-test (8.5% yield) vs 6.5% base", exact=True).wait_for(timeout=6000)
             page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=6000)
+            toast_box = page.get_by_test_id("forma-toast").bounding_box()
+            assert toast_box and toast_box["y"] > 500, f"Toast should anchor cleanly above dock, got: {toast_box}"
 
             # 3. Open OpenUI Lang Inspector & verify 0 errors + clean non-overlapping canvas shift
             page.get_by_role("button", name="Open OpenUI Lang inspector").click()
@@ -245,6 +248,35 @@ def run_verification() -> dict:
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
 
+            # 7. Living Workspace Switching (0ms $state restore) + Full Browser Reload Persistence from Rust
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.get_by_role("button", name="Switch to light theme").click()
+            page.wait_for_timeout(200)
+            savings_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
+            savings_tab.wait_for(timeout=6000)
+            t_switch = time.perf_counter()
+            savings_tab.click()
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
+            page.wait_for_timeout(160)
+            workspace_switch_ms = round((time.perf_counter() - t_switch) * 1000.0, 1)
+            restored_text = page.locator("article").inner_text()
+            assert "$2,080" in restored_text, f"WorkspaceBar restore lost $state ($2,080):\n{restored_text}"
+            assert "Upside vs base" in restored_text, f"WorkspaceBar restore lost live patch:\n{restored_text}"
+            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=4000)
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(150)
+            page.screenshot(path=str(ARTIFACTS / "05-light-wide-workspaces.png"), full_page=False)
+
+            # Full page reload -> must hydrate exact Savings $state & patch directly from Rust GET /api/workspaces
+            page.wait_for_timeout(320)
+            page.reload(wait_until="domcontentloaded")
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
+            page.wait_for_timeout(260)
+            reloaded_text = page.locator("article").inner_text()
+            assert "$2,080" in reloaded_text, f"Full reload lost persisted Rust $state ($2,080):\n{reloaded_text}"
+            assert "Upside vs base" in reloaded_text, f"Full reload lost persisted live patch:\n{reloaded_text}"
+            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=4000)
+
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
 
@@ -264,6 +296,10 @@ def run_verification() -> dict:
             "option_row_click_ok": True,
             "checkbox_toggle_ok": True,
             "inspector_zero_errors_ok": True,
+            "toast_above_dock_ok": True,
+            "workspace_switch_restore_ok": True,
+            "workspace_switch_ms": workspace_switch_ms,
+            "reload_persistence_ok": True,
             "dark_mode_bg": dark_bg,
             "overflow_wide": overflow_wide,
             "overflow_narrow": overflow_narrow,

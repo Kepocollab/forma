@@ -1,0 +1,122 @@
+import type { LibraryActionEvent } from "@openuidev/react-lang";
+import { estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
+import { countLines } from "@/engine/transport";
+import type { EngineSource, StreamMetrics } from "@/engine/types";
+import { capWorkspaces, type SavedWorkspace } from "@/engine/workspaceStore";
+import type { formaLibrary } from "@/openui/library";
+
+export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
+
+export interface RunSurfaceOptions { scenarioId?: string; prompt?: string; pushHistory?: boolean; forceFresh?: boolean }
+
+export interface ActionHandlers {
+  applyPatch: (patchId: string, label: string) => void;
+  runSurface: (opts: RunSurfaceOptions) => Promise<void>;
+  notify: (message: string) => void;
+}
+
+type MetricsPatch = Omit<StreamMetrics, "totalMs" | "errorCount">;
+
+export const INITIAL_METRICS: StreamMetrics = {
+  engine: "rust-sse",
+  ttfcMs: null,
+  totalMs: null,
+  linesReceived: 0,
+  openuiChars: 0,
+  estimatedJsonChars: 0,
+  tokenSavingsPct: 0,
+  errorCount: 0,
+};
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+export function readStringParam(params: Record<string, unknown> | undefined, key: string): string {
+  const value = params?.[key];
+  return typeof value === "string" ? value : "";
+}
+
+export function readScenarioFromContext(params: Record<string, unknown> | undefined): string | undefined {
+  const ctx = params?.context;
+  if (typeof ctx === "object" && ctx !== null && "scenario" in ctx) {
+    const scenario = (ctx as Record<string, unknown>).scenario;
+    if (typeof scenario === "string" && scenario.trim().length > 0) return scenario.trim();
+  }
+  return undefined;
+}
+
+/** Incremental inspector metrics for one streamed chunk. */
+export function streamMetrics(code: string, engine: EngineSource, ttfcMs: number | null, linesReceived: number): MetricsPatch {
+  return {
+    engine,
+    ttfcMs,
+    linesReceived,
+    openuiChars: code.length,
+    estimatedJsonChars: estimateJsonChars(code),
+    tokenSavingsPct: estimateTokenSavings(code),
+  };
+}
+
+/** Inspector metrics rebuilt instantly from a restored program (no re-stream). */
+export function metricsForRestoredWorkspace(code: string, engine: EngineSource): StreamMetrics {
+  return {
+    ...INITIAL_METRICS,
+    ...streamMetrics(code, engine, 0, countLines(code)),
+  };
+}
+
+/** Keeps the original latency, refreshes size metrics after a merged patch. */
+export function metricsAfterPatch(
+  previous: StreamMetrics,
+  code: string,
+  engine: EngineSource,
+  durationMs: number,
+): StreamMetrics {
+  return {
+    ...previous,
+    ...streamMetrics(code, engine, previous.ttfcMs, countLines(code)),
+    totalMs: durationMs,
+  };
+}
+
+/** Dedupes by id, puts the freshest workspace first and caps the list at 12. */
+export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace): SavedWorkspace[] {
+  return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)]);
+}
+
+/** Routes one OpenUI `@Action` event to the session handlers. */
+export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers): void {
+  const params = event.params as Record<string, unknown> | undefined;
+  if (event.type === "CopySummary") {
+    const heading = readStringParam(params, "title");
+    const body = readStringParam(params, "body");
+    const text = heading ? `${heading}: ${body}` : body;
+    if (text) {
+      void navigator.clipboard?.writeText(text).catch(() => undefined);
+      handlers.notify(`Copied · ${heading || "Summary"}`);
+    }
+    return;
+  }
+  if (event.type === "PatchSurface") {
+    const patchId = readStringParam(params, "patchId");
+    const label = readStringParam(params, "label") || "Updated";
+    if (patchId) handlers.applyPatch(patchId, label);
+    return;
+  }
+  if (event.type === "continue_conversation") {
+    const prompt = event.humanFriendlyMessage || "";
+    void handlers.runSurface({
+      scenarioId: readScenarioFromContext(params),
+      prompt,
+      pushHistory: true,
+    });
+    return;
+  }
+  if (event.type === "open_url") {
+    const url = readStringParam(params, "url");
+    if (url.startsWith("https://") || url.startsWith("http://")) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+}

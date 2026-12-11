@@ -7,13 +7,17 @@ mod http;
 mod json;
 mod scenarios;
 mod sse;
+mod workspaces;
 
 use std::env;
 use std::io::{self, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 const DEFAULT_PORT: u16 = 4319;
+const WORKSPACES_PREFIX: &str = "/api/workspaces/";
 const BAD_REQUEST: &str = r#"{"ok":false,"error":"invalid_json"}"#;
 const NOT_FOUND: &str = r#"{"ok":false,"error":"not_found"}"#;
 const UNKNOWN_PATCH: &str = r#"{"ok":false,"error":"unknown_patch"}"#;
@@ -31,6 +35,12 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let data_dir = env::var("FORMA_DATA_DIR")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(".forma-data"));
+    let store = Arc::new(workspaces::WorkspaceStore::new(data_dir));
     println!(
         "forma-engine v{} listening on http://127.0.0.1:{port}",
         env!("CARGO_PKG_VERSION")
@@ -38,8 +48,9 @@ fn main() {
     for incoming in listener.incoming() {
         match incoming {
             Ok(stream) => {
+                let store = Arc::clone(&store);
                 std::thread::spawn(move || {
-                    if let Err(error) = handle(stream) {
+                    if let Err(error) = handle(stream, &store) {
                         eprintln!("forma-engine: connection error: {error}");
                     }
                 });
@@ -49,7 +60,7 @@ fn main() {
     }
 }
 
-fn handle(mut stream: TcpStream) -> io::Result<()> {
+fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let request = http::read_request(&stream)?;
@@ -61,12 +72,31 @@ fn handle(mut stream: TcpStream) -> io::Result<()> {
         ("GET", "/api/scenarios") => {
             http::write_json(&mut stream, 200, &scenarios::scenarios_json())
         }
+        ("GET", "/api/workspaces") => http::write_json(&mut stream, 200, &store.list_json()),
+        ("POST", "/api/workspaces") => {
+            respond_store(&mut stream, store.upsert_from_body(&request.body))
+        }
+        ("DELETE", path) if path.starts_with(WORKSPACES_PREFIX) => {
+            let id = &path[WORKSPACES_PREFIX.len()..];
+            respond_store(&mut stream, store.delete(id))
+        }
         ("POST", "/api/stream") => stream_scenario(&mut stream, &request.body),
         ("POST", "/api/patch") => stream_patch(&mut stream, &request.body),
+        (_, "/api/workspaces") => http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED),
         (_, "/api/stream") | (_, "/api/patch") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED)
         }
         _ => http::write_json(&mut stream, 404, NOT_FOUND),
+    }
+}
+
+fn respond_store(
+    stream: &mut TcpStream,
+    result: Result<String, &'static str>,
+) -> io::Result<()> {
+    match result {
+        Ok(body) => http::write_json(stream, 200, &body),
+        Err(_) => http::write_json(stream, 400, BAD_REQUEST),
     }
 }
 
