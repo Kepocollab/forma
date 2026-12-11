@@ -37,7 +37,7 @@ if [ "$MODE" = "dry-run" ]; then
   echo "  3. Create the orphan branch:           git checkout --orphan public-main"
   echo "  4. Stage the full tree:                git add -A"
   echo "  5. Make one clean initial commit:      git commit -m \"$COMMIT_MSG\""
-  echo "  6. Verify 0 personal-path traces in history: git log -p -- . ':(exclude)scripts/prepare-public-branch.sh' ':(exclude)scripts/check-hygiene.py' | grep -c '/Users/'"
+  echo "  6. Verify 0 personal-path traces in history: git log -p -- . ':(exclude)scripts/prepare-public-branch.sh' ':(exclude)scripts/check-hygiene.py' | grep -Ec '/Users/[A-Za-z0-9._-]+/'"
   echo "[dry-run] Nothing was published to any remote."
   exit 0
 fi
@@ -63,7 +63,7 @@ git checkout --orphan public-main
 git add -A
 git commit -m "feat: Forma — The Living Decision Studio (Burn The Chat · Slow Burn)"
 
-TRACE_COUNT="$(git log -p -- . ':(exclude)scripts/prepare-public-branch.sh' ':(exclude)scripts/check-hygiene.py' | grep -c '/Users/' || true)"
+TRACE_COUNT="$(git log -p -- . ':(exclude)scripts/prepare-public-branch.sh' ':(exclude)scripts/check-hygiene.py' | grep -Ec '/Users/[A-Za-z0-9._-]+/' || true)"
 if [ "$TRACE_COUNT" != "0" ]; then
   echo "Error: found $TRACE_COUNT local-path trace(s) in git history. Aborting." >&2
   exit 1

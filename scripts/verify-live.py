@@ -2136,7 +2136,40 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
+            # LOT 18: <main> must never leave the viewport while the inspector
+            # closes (old transform+max-width combo pushed it to -100px).
+            # Measure layout position (rect.left + stage scrollLeft): earlier
+            # Playwright scrollIntoView steps may leave the stage horizontally
+            # scrolled, which shifts the raw rect without any CSS transition.
+            min_main_sample = page.evaluate("""async () => {
+              const el = document.querySelector('main');
+              const stage = document.querySelector('.forma-arrive-stage');
+              if (!el || !stage) return {effectiveLeft: -9999};
+              let minSample = null;
+              const t0 = performance.now();
+              await new Promise((resolve) => {
+                const tick = () => {
+                  const r = el.getBoundingClientRect();
+                  const effectiveLeft = r.left + stage.scrollLeft;
+                  if (!minSample || effectiveLeft < minSample.effectiveLeft) {
+                    minSample = {effectiveLeft, left: r.left, width: r.width, padR: getComputedStyle(stage).paddingRight,
+                                 stageScrollL: stage.scrollLeft, stageScrollW: stage.scrollWidth,
+                                 stageClientW: stage.clientWidth, vw: window.innerWidth};
+                  }
+                  if (performance.now() - t0 < 450) requestAnimationFrame(tick);
+                  else resolve(undefined);
+                };
+                requestAnimationFrame(tick);
+              });
+              return minSample;
+            }""")
+            assert min_main_sample["effectiveLeft"] >= -0.5, f"<main> went off-screen while closing inspector: {min_main_sample}"
+            # Reset any residual horizontal stage scroll so the rect assertion
+            # and screenshot 16 measure layout, not test-session scroll offset.
+            page.evaluate("() => { const s = document.querySelector('.forma-arrive-stage'); if (s) s.scrollTo({left: 0, behavior: 'auto'}); }")
             settle_animations(page)
+            main_rect = page.locator("main").bounding_box()
+            assert main_rect and main_rect["x"] >= 0, f"<main> must stay on-screen after inspector close: {main_rect}"
             page.screenshot(path=str(ARTIFACTS / "16-light-wide-universal-compare.png"), full_page=False)
             page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").click()
             page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").wait_for(state="detached", timeout=4000)

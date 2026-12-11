@@ -14,6 +14,24 @@ export interface ScenarioRibbonProps {
  */
 export function ScenarioRibbon({ scenarios, activeScenarioId, onSelectScenario }: ScenarioRibbonProps) {
   const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const railRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const sync = (): void => {
+      el.style.setProperty("--fade-l", el.scrollLeft > 2 ? "24px" : "0px");
+      el.style.setProperty("--fade-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 2 ? "24px" : "0px");
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", sync);
+      observer?.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const centerActive = (): void => {
@@ -35,9 +53,10 @@ export function ScenarioRibbon({ scenarios, activeScenarioId, onSelectScenario }
 
   return (
     <div
+      ref={railRef}
       role="group"
       aria-label="Quick scenarios"
-      className="forma-scroll-x w-full overflow-x-auto overscroll-contain"
+      className="forma-scroll-x forma-fade-rail w-full overflow-x-auto overscroll-contain"
     >
       <div className="mx-auto flex w-max items-center gap-1 px-0.5 py-0.5">
         {scenarios.map((scenario) => {

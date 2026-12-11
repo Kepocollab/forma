@@ -145,8 +145,8 @@
 }
 
 /* Slide-over drawer: transition-based so open AND close stay smooth.
-   300ms --ease-morph, shared with stage/dock below so <main> glides
-   in exact sync with the </> drawer (body overflow-x: clip in tokens). */
+   300ms --ease-morph, shared with the padding-right stage/dock shift
+   below so <main> glides in sync with the </> drawer. */
 .forma-drawer-enter {
   opacity: 0; pointer-events: none;
   transform: translate3d(100%, 0, 0);
@@ -159,22 +159,18 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Cockpit stage, dock and toast glide clear of the open inspector. */
-.forma-dock-shell, .forma-main-stage, .forma-toast-anchor {
-  transition: transform 300ms var(--ease-morph);
+/* Cockpit stage, dock and toast glide clear of the open inspector.
+   padding-right (never transform+max-width): centred boxes re-centre in
+   the space left of </>, so <main> left edge stays >= 0 even mid-close. */
+.forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor {
+  transition: padding-right 300ms var(--ease-morph);
 }
 
 @media (min-width: 768px) {
-  html:has(#forma-inspector[data-open="true"]) .forma-main-stage,
+  html:has(#forma-inspector[data-open="true"]) .forma-arrive-stage,
   html:has(#forma-inspector[data-open="true"]) .forma-dock-shell,
   html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {
-    transform: translate3d(-210px, 0, 0);
-  }
-  html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
-    max-width: min(1220px, calc(100vw - 452px));
-  }
-  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
-    max-width: min(1220px, calc(100vw - 452px));
+    padding-right: 420px;
   }
 }
 
@@ -201,7 +197,7 @@
     transform: none; transition: none;
   }
   .forma-drawer-enter, .forma-verdict-chip,
-  .forma-main-stage, .forma-dock-shell, .forma-toast-anchor,
+  .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor,
   .forma-breakeven-glide { transition: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
