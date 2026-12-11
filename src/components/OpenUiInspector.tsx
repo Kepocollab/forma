@@ -171,8 +171,8 @@ export function OpenUiInspector({
       ) : null}
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-4">
-        <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
+        <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)]">
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -186,34 +186,40 @@ export function OpenUiInspector({
               ·
             </span>
             <span className="tabular-nums">{metrics.linesReceived} lines</span>
+            {highlightedLines && highlightedLines.size > 0 ? (
+              <span className="rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-[var(--signal-ink)]">
+                {highlightedLines.size} patched
+              </span>
+            ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            disabled={!code}
-            className={`forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
-              copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"
-            }`}
-          >
-            {copied ? (
-              <Check size={12} strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy"}
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadOpenUi(code)}
-            disabled={!code}
-            aria-label="Download .openui"
-            title="Download .openui"
-            className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
-          >
-            <Download size={12} strokeWidth={1.75} aria-hidden="true" />
-            Download
-            <span className="hidden min-[400px]:inline">.openui</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              disabled={!code}
+              className={`forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
+                copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"
+              }`}
+            >
+              {copied ? (
+                <Check size={12} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy"}
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadOpenUi(code)}
+              disabled={!code}
+              aria-label="Download .openui"
+              title="Download .openui"
+              className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Download size={12} strokeWidth={1.75} aria-hidden="true" />
+              .openui
+            </button>
+          </div>
         </div>
 
         <CodeStream

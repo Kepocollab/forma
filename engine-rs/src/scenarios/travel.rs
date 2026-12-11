@@ -41,7 +41,7 @@ aTrim = ActionButton("Trim 15% off fixed costs", "secondary", @PatchSurface("tra
 pub const SCENARIO: Scenario = Scenario {
     id: "travel",
     title: "Trip & Travel Budget Planner",
-    prompt: "Plan a trip to Japan with a clear travel budget",
+    prompt: "Plan a trip budget across flights, stays, food and activities",
     tag: "Travel",
     keywords: &[
         "travel",

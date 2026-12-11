@@ -19,8 +19,8 @@ $pFlights = 30
 $pStay = 30
 `;
 
-export const rentStressPatch = `mEquity = MetricTile("Buy equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.55, 0), 8.0, $years * 12)), "Stress-test at 8.0%", "warning")
-chart = ProjectionChart("Stress-test +1.5% rate vs base", @CompoundSeries(@Round($rent * 0.55, 0), 8.0, $years * 12), $years + " years", null, @CompoundSeries(@Round($rent * 0.35, 0), 6.5, $years * 12), "$")
+export const rentStressPatch = `mEquity = MetricTile("Buy net equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.56, 0), 3.0, $years * 12) - @Round($price * 0.05, 0)), "Stress-test at 8.0% mortgage", "warning")
+chart = ProjectionChart("Stress-test +1.5% rate vs base", @OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, $years * 12), -@Round($price * 0.05, 0)), $years + " years", null, @CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12), "$")
 `;
 
 export const subTrimPatch = `$monthlyBurn = 336

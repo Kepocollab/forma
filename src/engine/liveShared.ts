@@ -8,6 +8,9 @@ export const DEFAULT_LIVE_STATUS: LiveStatus = {
   source: "none",
 };
 
+/** `LiveStatus` plus the stateless-proxy marker served by `api/live.ts`. */
+export type LiveStatusInfo = LiveStatus & { statelessProxy?: boolean };
+
 export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
 export const GATEWAY_DEFAULT_MODEL = "openai/gpt-4.1-mini";
@@ -49,9 +52,9 @@ function isSource(value: unknown): value is LiveKeySource {
   return value === "env" || value === "session" || value === "browser" || value === "none";
 }
 
-export function toLiveStatus(value: unknown): LiveStatus | null {
+export function toLiveStatus(value: unknown): LiveStatusInfo | null {
   if (typeof value !== "object" || value === null) return null;
-  const { available, provider, model, models, source } = value as Record<string, unknown>;
+  const { available, provider, model, models, source, statelessProxy } = value as Record<string, unknown>;
   if (typeof available !== "boolean" || typeof model !== "string") return null;
   if (provider !== "openui-gateway" && provider !== "openai-compatible" && provider !== "none") return null;
   if (!Array.isArray(models) || !models.every((item) => typeof item === "string")) return null;
@@ -60,7 +63,9 @@ export function toLiveStatus(value: unknown): LiveStatus | null {
     : available && provider !== "none"
       ? "env"
       : "none";
-  return { available, provider, model, models, source: resolved };
+  const status: LiveStatusInfo = { available, provider, model, models, source: resolved };
+  if (statelessProxy === true) status.statelessProxy = true;
+  return status;
 }
 
 export function defaultModelFor(provider: LiveKeyConfig["provider"]): string {

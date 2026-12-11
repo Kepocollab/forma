@@ -49,7 +49,7 @@ describe("scenario catalog", () => {
     expect(SCENARIO_CATALOG).toHaveLength(6);
     const ids = SCENARIO_CATALOG.map((scenario) => scenario.id);
     expect(new Set(ids).size).toBe(6);
-    expect(ids).toEqual(["savings", "laptop", "sprint", "travel", "rent-vs-buy", "subscriptions"]);
+    expect(ids).toEqual(["savings", "rent-vs-buy", "laptop", "sprint", "travel", "subscriptions"]);
     for (const scenario of SCENARIO_CATALOG) {
       expect(scenario.title.length).toBeGreaterThan(0);
       expect(scenario.shortLabel.length).toBeGreaterThan(0);
@@ -58,6 +58,39 @@ describe("scenario catalog", () => {
       expect(programFor(scenario.id).title.length).toBeGreaterThan(0);
       expect(resolveLocalScenario({ prompt: scenario.prompt }).id, scenario.id).toBe(scenario.id);
     }
+  });
+
+  it("labels the Living Decision Studio strip with synced prompts and tags", () => {
+    const byId = new Map(SCENARIO_CATALOG.map((scenario) => [scenario.id, scenario]));
+    expect(byId.get("savings")).toMatchObject({ shortLabel: "Savings", tag: "Money" });
+    expect(byId.get("rent-vs-buy")).toMatchObject({ shortLabel: "Rent vs Buy", tag: "Housing" });
+    expect(byId.get("laptop")).toMatchObject({ shortLabel: "Laptop", tag: "Decision" });
+    expect(byId.get("travel")).toMatchObject({ shortLabel: "Trip Budget", tag: "Travel" });
+    expect(byId.get("subscriptions")).toMatchObject({ shortLabel: "Spend Audit", tag: "Spend" });
+    expect(byId.get("sprint")).toMatchObject({ shortLabel: "Sprint", tag: "Focus" });
+    for (const scenario of SCENARIO_CATALOG) {
+      expect(scenario.prompt.length).toBeGreaterThan(0);
+      expect(resolveLocalScenario({ prompt: scenario.prompt }).id, scenario.id).toBe(scenario.id);
+    }
+  });
+
+  it("builds rent-vs-buy as a crossing-curve instrument with one copy action", () => {
+    const code = programFor("rent-vs-buy").code;
+    expect(code).toContain('SectionGrid("2", [controls, visualPanel])');
+    expect(code).toContain('ActionStrip([aStress, aSave])');
+    expect(code.match(/Copy verdict/g)).toHaveLength(1);
+    expect(code).not.toContain("Copy comparison");
+    expect(code).toContain(
+      "@CompoundTotal(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), $years * 12) - @Round($price * 0.05, 0)",
+    );
+    expect(code).toContain(
+      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), $years * 12), -@Round($price * 0.05, 0))",
+    );
+    expect(code).toContain("@CompoundTotal(@Round($rent * 0.42, 0), 6.5, $years * 12)");
+    expect(code).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12)");
+    expect(code).toContain('MetricTile("Buy net equity"');
+    expect(code).toContain('MetricTile("Renter portfolio"');
+    expect(code).toContain('MetricTile("Down payment"');
   });
 });
 
@@ -116,6 +149,18 @@ describe("local mergeStatements patches", () => {
     expect(merged).toContain("ThinkPad X1 (Refurb)");
     expect(merged).toContain("@FormatCurrency(1389)");
     expect(merged).toContain("Finalists under $1,500");
+  });
+
+  it("rent stress redraws net equity at 3.0% growth after closing drag", () => {
+    const merged = mergeStatements(programFor("rent-vs-buy").code, LOCAL_PATCHES["rent-stress"] ?? "", "root");
+    expect(merged).toContain("Stress-test at 8.0% mortgage");
+    expect(merged).toContain("@CompoundTotal(@Round($rent * 0.56, 0), 3.0, $years * 12) - @Round($price * 0.05, 0)");
+    expect(merged).toContain(
+      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, $years * 12), -@Round($price * 0.05, 0))",
+    );
+    expect(merged).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12)");
+    expect(merged).toContain('MetricTile("Buy net equity"');
+    expect(merged).toContain('MetricTile("Renter portfolio"');
   });
 });
 

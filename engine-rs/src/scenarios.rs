@@ -39,10 +39,10 @@ pub struct Patch {
 
 pub static SCENARIOS: [Scenario; 6] = [
     savings::SCENARIO,
+    rent_vs_buy::SCENARIO,
     laptop::SCENARIO,
     sprint::SCENARIO,
     travel::SCENARIO,
-    rent_vs_buy::SCENARIO,
     subscriptions::SCENARIO,
 ];
 

@@ -102,7 +102,10 @@ export async function streamBrowserCompletion(
     );
   } catch {
     if (options.signal.aborted) throw abortError();
-    throw new LiveStreamError({ type: "network_error", message: "Could not reach the live provider." });
+    throw new LiveStreamError({
+      type: "network_error",
+      message: "Blocked by provider CORS in browser-only mode. Run Forma locally (npm start) or deploy with /api/live proxy.",
+    });
   }
   if (!response.ok) throw await readHttpError(response);
   if (!response.body) {

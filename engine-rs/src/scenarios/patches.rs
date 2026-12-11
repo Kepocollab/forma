@@ -29,9 +29,10 @@ $pFlights = 30
 $pStay = 30
 "#;
 
-/// Stress the buy path at 8.0% (+1.5%) and redraw equity versus invested rent.
-pub const RENT_STRESS_PROGRAM: &str = r#"mEquity = MetricTile("Buy equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.55, 0), 8.0, $years * 12)), "Stress-test at 8.0%", "warning")
-chart = ProjectionChart("Stress-test +1.5% rate vs base", @CompoundSeries(@Round($rent * 0.55, 0), 8.0, $years * 12), $years + " years", null, @CompoundSeries(@Round($rent * 0.35, 0), 6.5, $years * 12), "$")
+/// Stress the buy path at 8.0% mortgage (3.0% net equity growth, after the
+/// 5% closing drag) and redraw net wealth versus the renter portfolio.
+pub const RENT_STRESS_PROGRAM: &str = r#"mEquity = MetricTile("Buy net equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.56, 0), 3.0, $years * 12) - @Round($price * 0.05, 0)), "Stress-test at 8.0% mortgage", "warning")
+chart = ProjectionChart("Stress-test +1.5% rate vs base", @OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, $years * 12), -@Round($price * 0.05, 0)), $years + " years", null, @CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12), "$")
 "#;
 
 /// Apply a 20% trim to the monthly stack and tick the first two cuts.

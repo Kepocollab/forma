@@ -817,6 +817,33 @@ def run_verification() -> dict:
             assert_column_balance(page, "1440x900-japan-trip")
             page.screenshot(path=str(ARTIFACTS / "11-light-wide-japan-trip.png"), full_page=False)
 
+            # 6c. Living Decision Studio signature: Rent vs Buy sliding Break-even marker
+            page.get_by_role("button", name="Rent vs Buy").click()
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            breakeven_badge = page.get_by_test_id("forma-breakeven")
+            breakeven_badge.wait_for(timeout=6000)
+            rent_breakeven_before = (breakeven_badge.text_content() or "").strip()
+            assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
+            assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy")
+            assert_no_duplicate_copy_buttons(page, "1440x900-rent-vs-buy")
+            settle_animations(page)
+            assert_column_balance(page, "1440x900-rent-vs-buy")
+            page.screenshot(path=str(ARTIFACTS / "12-light-wide-rent-vs-buy.png"), full_page=False)
+
+            # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even point slides earlier
+            rent_slider = page.get_by_role("slider", name="Monthly rent", exact=True)
+            rent_slider.fill("3400")
+            page.wait_for_function(
+                "(prev) => { const el = document.querySelector('[data-testid=\"forma-breakeven\"]'); return !!el && el.textContent && el.textContent.trim() !== prev; }",
+                arg=rent_breakeven_before,
+                timeout=4000,
+                polling="raf",
+            )
+            rent_breakeven_after = (breakeven_badge.text_content() or "").strip()
+            assert rent_breakeven_after != rent_breakeven_before, (
+                f"Break-even marker did not move when rent changed: {rent_breakeven_before!r}"
+            )
+
             # 7. Living Workspace Switching + Reload Persistence (Savings $2,080 + Laptop custom Zenbook S 14)
             savings_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
             savings_tab.wait_for(timeout=6000)
@@ -971,6 +998,8 @@ def run_verification() -> dict:
             "slider_reactive_ok": True,
             "slider_recalc_ms": slider_recalc_ms,
             "projection_chart_ok": True,
+            "rent_breakeven_before": rent_breakeven_before,
+            "rent_breakeven_after": rent_breakeven_after,
             "inspector_no_overlap_ok": True,
             "live_patch_ok": True,
             "chained_screen_ok": True,

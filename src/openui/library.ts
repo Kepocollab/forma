@@ -8,6 +8,7 @@ import {
   HoursPerDay,
   LinearSeries,
   MonthlyAmount,
+  OffsetSeries,
   Percent,
 } from "./functions";
 import {
@@ -123,6 +124,7 @@ export const formaLibrary = createLibrary({
     LinearSeries,
     MonthlyAmount,
     HoursPerDay,
+    OffsetSeries,
   ],
   actions: [CopySummary, PatchSurface],
 });
@@ -156,7 +158,7 @@ export const formaPromptOptions: PromptOptions = {
   additionalRules: [
     "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
-    "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries. String props take formatted strings; number props take raw numbers.",
+    "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.",
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",

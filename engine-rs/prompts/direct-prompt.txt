@@ -93,6 +93,7 @@ Use @-prefixed built-in functions (@Count, @Sum, @Avg, @Min, @Max, @Round) on da
 @LinearSeries(monthly: number, months: number) → number[] — Sampled principal-only cumulative contribution curve matching CompoundSeries sample count across months.
 @MonthlyAmount(income: number, pct: number) → number — Round a percentage of an income to a whole currency amount, e.g. @MonthlyAmount(8200, 16) -> 1312.
 @HoursPerDay(weeklyHours: number, days: number) → string — Spread weekly hours over days and format one decimal, e.g. "4.4 h/day". Returns "0 h/day" when days is 0.
+@OffsetSeries(points: number[], offset: number) → number[] — Add a numeric starting offset (such as closing costs or initial capital) to every point in a numeric series.
 
 Builtins compose — output of one is input to the next:
 `@Count(@Filter(data.rows, "field", "==", "val"))` for KPIs/chart values, `@Round(@Avg(data.rows.score), 1)`, `@Each(data.rows, "item", Comp(item.field))` for per-item rendering.
@@ -169,7 +170,7 @@ Before finishing, walk your output and verify:
 
 - One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.
 - Declare state above root ($monthly = 9800, $focus = "Deep work") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.
-- Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries. String props take formatted strings; number props take raw numbers.
+- Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.
 - MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.
 - Group related controls with ControlPanel; use SectionGrid("2", [...]) or SectionGrid("3", [...]) for columns. Never put a bordered board inside another bordered block.
 - Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.

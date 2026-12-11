@@ -8,6 +8,7 @@ import {
   workspaceIdForScenario,
   type SavedWorkspace,
 } from "./workspaceStore";
+import { markBackendProbe, resetBackendProbe } from "./transport";
 
 const STORAGE_KEY = "forma-workspaces-v1";
 
@@ -49,6 +50,7 @@ function mirrored(): SavedWorkspace[] {
 }
 
 beforeEach(() => {
+  resetBackendProbe();
   fetchMock = createFetchMock();
   storage = memoryStorage();
   vi.stubGlobal("fetch", fetchMock);
@@ -132,6 +134,19 @@ describe("saveWorkspace and deleteWorkspace", () => {
     const removed = fetchMock.mock.calls.at(-1);
     expect(removed?.[0]).toBe("/api/workspaces/ws-savings");
     expect(removed?.[1]?.method).toBe("DELETE");
+  });
+
+  it("stays local-only while the backend probe is known unavailable", async () => {
+    markBackendProbe(false);
+    await saveWorkspace(saved({ id: "ws-static", state: { $rate: 0.3 }, updatedAt: 12 }));
+    expect(mirrored().map((item) => item.id)).toEqual(["ws-static"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await deleteWorkspace("ws-static");
+    expect(mirrored()).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    resetBackendProbe();
+    await saveWorkspace(saved({ id: "ws-static", updatedAt: 13 }));
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/workspaces");
   });
 
   it("never throws when the network is offline", async () => {

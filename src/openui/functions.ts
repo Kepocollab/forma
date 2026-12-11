@@ -120,3 +120,14 @@ export const LinearSeries = defineFunction({
     return series;
   },
 });
+
+export const OffsetSeries = defineFunction({
+  name: "OffsetSeries",
+  description: "Add a numeric starting offset (such as closing costs or initial capital) to every point in a numeric series.",
+  params: z.object({ points: z.array(z.number()), offset: z.number() }),
+  returns: z.array(z.number()),
+  fn: ({ points, offset }) => {
+    const shift = Number.isFinite(offset) ? Math.round(offset) : 0;
+    return (Array.isArray(points) ? points : []).map((v) => Math.round((Number.isFinite(v) ? v : 0) + shift));
+  },
+});

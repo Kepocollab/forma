@@ -5,13 +5,15 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCAN_DIRS = [ROOT / "src", ROOT / "engine-rs" / "src"]
+SCAN_DIRS = [ROOT / "src", ROOT / "engine-rs" / "src", ROOT / "api"]
 SCAN_EXTS = {".ts", ".tsx", ".css", ".rs"}
 MAX_LINES = 300
 
 SECRET_PATTERNS = [
     (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), "Potential API secret key (sk-*)"),
     (re.compile(r"sk-th-[A-Za-z0-9_-]{12,}"), "Potential Thesys secret key"),
+    (re.compile(r"oc_sk_[A-Za-z0-9_-]{12,}"), "Potential OpenCode secret key"),
+    (re.compile(r"opencode\.ai/zen"), "Private OpenCode endpoint reference"),
     (re.compile(r"AIza[0-9A-Za-z_-]{35}"), "Potential Google API key"),
     (re.compile(r"ghp_[A-Za-z0-9]{30,}"), "Potential GitHub token"),
 ]
