@@ -154,7 +154,7 @@
 
 /* Rim-lit Layered Glass surfaces (z2 popover / z3 modal & tooltip). */
 .forma-glass-modal {
-  background: var(--glass-surface);
+  background: var(--glass-modal, var(--glass-surface));
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   box-shadow: var(--shadow-z3);

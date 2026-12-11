@@ -4,12 +4,12 @@ import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
 import { DecisionNoteBar } from "@/components/DecisionNoteBar";
 import { GenerationBlueprint } from "@/components/GenerationBlueprint";
+import { HomeCanvas } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
-import { SCENARIO_CATALOG } from "@/engine/scenarios";
 import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
@@ -84,13 +84,6 @@ export function App() {
   const closeConnect = useCallback(() => setConnectOpen(false), []);
   const closeCompare = useCallback(() => setCompareOpen(false), []);
 
-  const handleSelectScenario = useCallback(
-    (id: string) => {
-      void session.runSurface({ scenarioId: id, pushHistory: false });
-    },
-    [session],
-  );
-
   const handleSubmitPrompt = useCallback(
     (prompt: string) => {
       if (session.promptMode === "refine" && session.code.length > 0) {
@@ -107,7 +100,6 @@ export function App() {
     () => session.workspaces.map((ws) => ({ id: ws.id, scenarioId: ws.scenarioId, title: ws.title, patchCount: ws.patchCount, verdict: deriveWorkspaceVerdict(ws).pill, status: ws.status ?? "exploring", hasCustomState: Object.keys(ws.state).length > 0, updatedAt: ws.updatedAt })),
     [session.workspaces],
   );
-  const activeCatalogId = SCENARIO_CATALOG.some((s) => s.id === session.scenarioId) ? session.scenarioId : session.history[0]?.scenarioId ?? "";
   const parentEntry = session.history[session.history.length - 1];
   const canCompare = session.workspaces.length >= 2;
 
@@ -121,9 +113,8 @@ export function App() {
           onToggleInspector={() => setInspectorOpen((open) => !open)}
           isStreaming={session.isStreaming}
           onReset={handleReset}
-          canReset={session.code.length > 0}
+          canReset={session.code.length > 0 && !session.showHome}
           mode={session.mode}
-          onChangeMode={session.setMode}
           liveAvailable={session.liveStatus.available}
           canCompare={canCompare}
           onOpenCompare={() => {
@@ -133,6 +124,8 @@ export function App() {
           onOpenConnectLive={() => setConnectOpen(true)}
           onExport={session.exportActiveWorkspace}
           onImportOpenUi={session.importOpenUiSnapshot}
+          showHome={session.showHome}
+          onLogoClick={session.openNewHome}
         />
       </div>
 
@@ -160,11 +153,24 @@ export function App() {
                 parentEntry={parentEntry}
                 onGoBack={session.goBack}
                 patchCount={session.patchCount}
+                onNew={session.showHome ? undefined : session.openNewHome}
+                forceTray={session.showHome}
               />
             </div>
-            <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} />
+            {!session.showHome ? <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} /> : null}
           </div>
 
+          {session.showHome ? (
+            <HomeCanvas
+              onSubmitPrompt={(prompt) => void session.runSurface({ prompt, pushHistory: false })}
+              onSelectStarter={session.runScenarioStarter}
+              isStreaming={session.isStreaming}
+              recentWorkspaces={workspaceItems.slice(0, 3).map((w) => ({ id: w.id, title: w.title }))}
+              onSelectRecent={session.selectWorkspace}
+            />
+          ) : null}
+
+          {!session.showHome ? (
           <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
             <div className="relative min-h-[420px] rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
               {session.code ? (
@@ -192,6 +198,7 @@ export function App() {
               )}
             </div>
           </SurfaceErrorBoundary>
+          ) : null}
         </main>
       </div>
 
@@ -209,15 +216,9 @@ export function App() {
         </Suspense>
       ) : null}
 
+      {!session.showHome ? (
       <div className="forma-arrive-dock shrink-0">
         <CommandDock
-          scenarios={SCENARIO_CATALOG.map((s) => ({
-            id: s.id,
-            shortLabel: s.shortLabel,
-            tag: s.tag,
-          }))}
-          activeScenarioId={activeCatalogId}
-          onSelectScenario={handleSelectScenario}
           onSubmitPrompt={handleSubmitPrompt}
           isStreaming={session.isStreaming}
           onStop={session.stop}
@@ -231,9 +232,14 @@ export function App() {
           onSelectWorkspace={session.selectWorkspace}
         />
       </div>
+      ) : null}
 
       <LiveConnectModal
         open={connectOpen}
+        isLiveMode={session.mode === "live"}
+        liveAvailable={session.liveStatus.available}
+        onUseOfflineInstant={() => session.setMode("instant")}
+        onSwitchToLive={() => session.setMode("live")}
         connected={session.liveStatus.available}
         onClose={closeConnect}
         onConnect={session.connectLiveKey}

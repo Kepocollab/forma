@@ -105,18 +105,22 @@
   transform: translate3d(-8px, 0, 0);
 }
 
-/* Scenario ribbon: gently collapses away while the capsule is expanded,
-   leaving one calm single bar. Grid-rows morph only; visibility gates
-   pointer/keyboard access once the collapse settles. */
-.forma-dock-ribbon {
-  display: grid; grid-template-rows: 1fr; opacity: 1; visibility: visible;
-  transition: grid-template-rows 280ms var(--ease-morph), opacity 220ms var(--ease-morph), visibility 0s 0s;
+/* Home prompt (LOT 21): centered Liquid Glass bar, already open, with the
+   Send orb detached +8px. One 1px hairline, deepened (never doubled) on
+   keyboard focus — same rim-lit glass as the dock capsule. */
+.forma-home-prompt-wrap {
+  display: flex; align-items: center; gap: 8px; width: 100%;
 }
-.forma-dock-ribbon[data-collapsed="true"] {
-  grid-template-rows: 0fr; opacity: 0; visibility: hidden; pointer-events: none;
-  transition: grid-template-rows 280ms var(--ease-morph), opacity 220ms var(--ease-morph), visibility 0s 280ms;
+.forma-home-bar { height: 52px; padding: 6px 8px 6px 18px; }
+.forma-home-bar:has(input:focus-visible) {
+  border-color: color-mix(in srgb, var(--fg) 45%, transparent);
 }
-.forma-dock-ribbon-inner { overflow: hidden; min-height: 0; }
+/* Focus lives on the bar hairline, never a rectangular input outline. */
+.forma-home-bar input:focus-visible { outline: none; }
+.forma-home-prompt-wrap[data-has-text="true"] .forma-send-orb {
+  background: var(--accent); color: var(--accent-fg); border-color: transparent;
+}
+.forma-home-prompt-wrap .forma-send-orb { transition: transform 180ms var(--ease-morph), background-color 180ms var(--ease-morph), color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
 
 /* Drag grip (6 dots) — desktop drag handle, inert below 520px. */
 .forma-dock-grip {
@@ -235,6 +239,6 @@
   .forma-capsule-check path { animation: none; stroke-dashoffset: 0; }
   .forma-capsule-stage[data-phase="done"] .forma-glass-bar { animation: none; }
   .forma-dock-snap-guide { transition: none; }
-  .forma-dock-ribbon, .forma-dock-ribbon[data-collapsed="true"] { transition: none; }
+  .forma-home-prompt-wrap .forma-send-orb { transition: none; }
   .forma-glass-bar { transition: none; }
 }

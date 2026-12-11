@@ -16,6 +16,8 @@ function rankLabel(rank: number): string {
   return `#${rank > 0 ? rank : 1}`;
 }
 
+const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
+
 export const MatrixCriterion = defineComponent({
   name: "MatrixCriterion",
   description:
@@ -148,7 +150,7 @@ export const MatrixCandidate = defineComponent({
           <span className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-1.5">
               <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">{props.name}</span>
-              {props.tag ? (
+              {props.tag && !(leader && props.tag.trim().toLowerCase() === "front-runner") ? (
                 <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
                   {props.tag}
                 </span>
@@ -160,7 +162,7 @@ export const MatrixCandidate = defineComponent({
               ) : null}
             </span>
             <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
-              {props.meta}
+              {isGenericMeta(props.meta) ? null : props.meta}
             </span>
           </span>
           <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{props.highlight}</span>
@@ -228,9 +230,11 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
                 {candidate.name}
               </span>
-              <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
-                Custom
-              </span>
+              {!leader ? (
+                <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
+                  Custom
+                </span>
+              ) : null}
               {leader ? (
                 <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--signal-ink)]">
                   Leader
@@ -238,7 +242,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               ) : null}
             </span>
             <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
-              {candidate.meta}
+              {isGenericMeta(candidate.meta) ? null : candidate.meta}
             </span>
           </span>
           <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{candidate.highlight}</span>

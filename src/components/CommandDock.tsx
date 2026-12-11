@@ -1,17 +1,18 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { StreamMode } from "@/engine/types";
 import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
-import { ScenarioRibbon } from "@/components/dock/ScenarioRibbon";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 
+/** Kept for caller compatibility; starter scenarios now live only on HomeCanvas (LOT 21). */
 export interface CommandScenario { id: string; shortLabel: string; tag: string; }
 
 export interface CommandDockProps {
-  scenarios: CommandScenario[];
-  activeScenarioId: string;
-  onSelectScenario: (id: string) => void;
+  /** @deprecated Starters live on HomeCanvas; the dock is the capsule only. */
+  scenarios?: CommandScenario[];
+  activeScenarioId?: string;
+  onSelectScenario?: (id: string) => void;
   onSubmitPrompt: (prompt: string) => void;
   isStreaming: boolean;
   onStop: () => void;
@@ -36,7 +37,7 @@ const PLACEHOLDER_INSTANT = '"Lisbon vs Tokyo vs Berlin" or "Japan trip €4,500
 const PLACEHOLDER_INSTANT_MOBILE = "Rent vs buy, trip, sprint…";
 const PLACEHOLDER_LIVE = "Describe any live interface to stream via OpenUI…";
 const PLACEHOLDER_LIVE_MOBILE = "Describe any live workspace…";
-const PLACEHOLDER_REFINE = 'Refine this screen (e.g. "switch to euros", "add a train option")…';
+const PLACEHOLDER_REFINE = 'Refine this screen (e.g. "switch to euros")…';
 const PLACEHOLDER_REFINE_MOBILE = "Refine this screen…";
 const MERGE_MS = 240;
 const DONE_MS = 900;
@@ -46,7 +47,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /** In-flow Liquid Glass capsule: zero occlusion at rest/expanded; retracts to a pill, expands via click/Cmd-K, detaches the Send orb 8px, merges via a transient goo layer, and drags to magnetic anchors on desktop (>= 520px). */
-export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase }: CommandDockProps) {
+export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase }: CommandDockProps) {
   const [prompt, setPrompt] = useState(""); const [basePhase, setBasePhase] = useState<BasePhase>("retracted");
   const [pendingTarget, setPendingTarget] = useState<MergeTarget>("retracted"); const [done, setDone] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches);
@@ -67,7 +68,6 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   const placeholder = activePromptMode === "refine" ? (isMobile ? PLACEHOLDER_REFINE_MOBILE : PLACEHOLDER_REFINE) : mode === "live" ? (isMobile ? PLACEHOLDER_LIVE_MOBILE : PLACEHOLDER_LIVE) : isMobile ? PLACEHOLDER_INSTANT_MOBILE : PLACEHOLDER_INSTANT;
   const statusText = streamPhase?.trim() ? streamPhase : "Patching…";
   const doneText = patchCount && patchCount > 0 ? `${patchCount} patched` : "Ready";
-  const ribbonCollapsed = effectivePhase === "expanded" || effectivePhase === "merging";
 
   const changeBasePhase = useCallback((phase: BasePhase) => { basePhaseRef.current = phase; setBasePhase(phase); }, []);
   const triggerDone = useCallback(() => {
@@ -85,7 +85,12 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
     if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current);
     mergeTimerRef.current = window.setTimeout(() => { mergeTimerRef.current = null; if (target === "streaming") { changeBasePhase("streaming"); scheduleStreamFallback(); } else changeBasePhase("retracted"); }, prefersReducedMotion() ? 0 : MERGE_MS);
   }, [changeBasePhase, scheduleStreamFallback]);
-  const expand = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "retracted") return; changeBasePhase("expanded"); }, [changeBasePhase]);
+  const expand = useCallback(() => {
+    if (isStreamingRef.current || doneRef.current) return;
+    if (basePhaseRef.current !== "retracted") return;
+    changeBasePhase("expanded");
+    if (canRefine && onChangePromptMode) onChangePromptMode("refine");
+  }, [changeBasePhase, canRefine, onChangePromptMode]);
   const retract = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); mergeTo("retracted"); }, [mergeTo]);
   const applyFloat = useCallback((pos: DockPoint | null, anchor: DockAnchorId | "free") => { floatPosRef.current = pos; anchorRef.current = anchor; setFloatPos(pos); setAnchorId(anchor); }, []);
   const handleRedock = useCallback(() => {
@@ -212,11 +217,6 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   return (
     <div className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
       <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col items-center gap-1.5">
-        <div className="forma-dock-ribbon w-full" data-collapsed={ribbonCollapsed}>
-          <div className="forma-dock-ribbon-inner">
-            <ScenarioRibbon scenarios={scenarios} activeScenarioId={activeScenarioId} onSelectScenario={onSelectScenario} />
-          </div>
-        </div>
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}
           data-swell={effectivePhase === "done"} data-stream-done={effectivePhase === "done"} data-floating={floatPos !== null} data-dragging={dragging}
           data-redocking={redocking} data-anchor={anchorId} data-merge-to={effectivePhase === "merging" ? pendingTarget : undefined}
@@ -241,6 +241,7 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
                   <input ref={inputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     disabled={effectivePhase === "merging"} placeholder={placeholder} aria-label="Describe the interface you want"
                     className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]" />
+                  <button type="button" data-testid="forma-capsule-close" aria-label="Close prompt" onClick={retract} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
                 <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label="Send prompt" onClick={submitPrompt} disabled={effectivePhase === "merging"} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
               </>

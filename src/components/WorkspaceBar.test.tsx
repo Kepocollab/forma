@@ -144,9 +144,9 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     { ...SPRINT, verdict: "" },
   ];
 
-  function renderWith(items: WorkspaceBarItem[], activeId: string, onToggleStatus?: (id: string) => void): string {
+  function renderWith(items: WorkspaceBarItem[], activeId: string, onToggleStatus?: (id: string) => void, onDuplicate?: (id: string) => void, onRename?: (id: string, title: string) => void): string {
     return renderToStaticMarkup(
-      <WorkspaceBar items={items} activeId={activeId} onSelect={() => {}} onRemove={() => {}} patchCount={0} onToggleStatus={onToggleStatus} />,
+      <WorkspaceBar items={items} activeId={activeId} onSelect={() => {}} onRemove={() => {}} patchCount={0} onToggleStatus={onToggleStatus} onDuplicate={onDuplicate} onRename={onRename} />,
     );
   }
 
@@ -174,6 +174,10 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     expect(markup.match(/aria-label="Lock decision"/g)).toHaveLength(1);
     expect(markup).toContain('title="Exploring — click to lock decision"');
     expect(markup).not.toContain('aria-label="Unlock decision"');
+    expect(markup).toContain('aria-label="Workspace actions"');
+    expect(markup).toContain('aria-haspopup="menu"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toMatch(/role="menu"[^>]*hidden/);
   });
 
   it("shows an Unlock decision toggle on the active locked tab only", () => {
@@ -181,17 +185,66 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     expect(markup.match(/aria-label="Unlock decision"/g)).toHaveLength(1);
     expect(markup).toContain('title="Locked — click to mark exploring"');
     expect(markup).not.toContain('aria-label="Lock decision"');
+    expect(markup).toContain('aria-label="Workspace actions"');
+    expect(markup).toContain('aria-haspopup="menu"');
+    expect(markup).toMatch(/role="menu"[^>]*hidden/);
   });
 
   it("omits the status toggle when onToggleStatus is not provided", () => {
     const markup = renderWith(withVerdicts, "laptop");
     expect(markup).not.toContain("Lock decision");
     expect(markup).not.toContain("Unlock decision");
+    expect(markup).not.toContain("Workspace actions");
+  });
+
+  it("renders Duplicate and Rename menu items for the active tab only", () => {
+    const markup = renderWith(withVerdicts, "laptop", () => {}, () => {}, () => {});
+    expect(markup.match(/aria-label="Duplicate workspace"/g)).toHaveLength(1);
+    expect(markup.match(/aria-label="Rename workspace"/g)).toHaveLength(1);
+    expect(markup).toContain(">Duplicate</button>");
+    expect(markup).toContain(">Rename</button>");
+    expect(markup.match(/aria-label="Workspace actions"/g)).toHaveLength(1);
+  });
+
+  it("pins the Saved count outside the scrollable tab rail", () => {
+    const markup = renderWith(withVerdicts, "laptop", () => {});
+    expect(markup).toContain("Saved · 3");
+    expect(markup.indexOf("Saved · 3")).toBeGreaterThan(markup.indexOf('role="tablist"'));
   });
 
   it("never renders status toggles on inactive tabs", () => {
     const markup = renderWith(withVerdicts, "savings", () => {});
     expect(markup.match(/aria-label="(?:Lock|Unlock) decision"/g)).toHaveLength(1);
     expect(markup).toContain('aria-label="Lock decision"');
+  });
+});
+
+describe("WorkspaceBar + New (LOT 21 home return)", () => {
+  it("renders the + New pill when onNew is provided", () => {
+    const markup = renderToStaticMarkup(
+      <WorkspaceBar items={ITEMS} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
+    );
+    expect(markup).toContain('aria-label="+ New"');
+    expect(markup).not.toContain("+ + New");
+    expect(markup).toContain(">New</button>");
+  });
+
+  it("shows + New even for a single unmodified workspace, and omits it without onNew", () => {
+    const withNew = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
+    );
+    expect(withNew).toContain('aria-label="+ New"');
+    expect(withNew).not.toContain("+ + New");
+    const withoutNew = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} />,
+    );
+    expect(withoutNew).not.toContain('aria-label="+ New"');
+  });
+
+  it("forceTray keeps the saved tray visible on the home canvas", () => {
+    const markup = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} forceTray />,
+    );
+    expect(markup).toContain('role="tablist"');
   });
 });
