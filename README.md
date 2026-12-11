@@ -1,102 +1,110 @@
 # Forma — The Living Decision Studio
 
-> **Burn The Chat · Track 02 Application (Slow Burn)**
-> *Stop reading walls of chat text. Every prompt streams a live, directly manipulable OpenUI workspace you can return to tomorrow.*
+> **Live Demo:** [Try Forma live](https://forma-studio.vercel.app) *(deploy in 1 click below)*
 
-## Why everyday decisions break chatbots
+## Decisions are not paragraphs
 
-A rent-versus-buy call, a laptop shortlist, a sabbatical budget: each is a small
-system of trade-offs you revisit over days — tweak one number, sleep on it,
-compare two versions, then decide. A chatbot answers with a paragraph you must
-re-read, re-calculate, and re-type. Forma answers with the tool itself.
+A rent-versus-buy call, a laptop shortlist, a sabbatical budget: each is a
+small system of trade-offs you revisit over several days. You change one
+number, sleep on it, compare two versions, then decide. A chatbot answers
+with a paragraph you must re-read, re-calculate, and re-type. Forma answers
+with the tool itself.
 
-Every prompt streams real **OpenUI Lang 1.0** (`@openuidev/react-lang` +
-`@openuidev/lang-core`) through `<Renderer />`: sliders recalculate curves and
-verdicts in place, matrices re-rank as you drag, and chained screens inherit
-your live numbers — no retyping, no dead text. It is built to be reopened
-tomorrow, not just read today.
+Every prompt streams real OpenUI Lang through
+`@openuidev/react-lang` + `@openuidev/lang-core` into a validated
+`<Renderer />` surface. Sliders recalculate curves in place, matrices
+re-rank as you drag, and chained screens inherit your live numbers — no
+retyping, no dead text. A decision made on Monday still makes sense on
+Friday, because the workspace you left is the workspace you reopen.
 
-## 10-Second Judge Quickstart
+## Two ways to run Forma
+
+- **Instant** — six flagship studios stream token-by-token in the browser
+  with zero key required, plus a universal `A vs B vs C` / `N-week` parser
+  that turns any free-form comparison or multi-week plan into a live
+  workspace on the spot.
+- **Live** — one click connects the free OpenUI Gateway
+  (`google/gemini-4-neon-free`) with streaming Autofix, or your own
+  bring-your-own-key (BYOK) provider. Live prompts return validated OpenUI
+  Lang that renders through the exact same library as Instant mode.
+
+## Try locally in 1 command
 
 ```bash
 npm install && npm start
 ```
 
-One command starts the Rust SSE engine (`127.0.0.1:4319`, ~2 MB RAM) and the
-Vite + React frontend together. If `cargo` is absent, the launcher falls back
-transparently to Instant OpenUI mode — real token-by-token streaming, zero keys.
+This starts the zero-crate Rust SSE engine and the Vite frontend together.
+If `cargo` is absent, the launcher falls back transparently to browser
+Instant mode — full streaming, zero setup, zero keys.
 
-**The 10-second tour**
+## Key capabilities
 
-1. **Drag.** Open *Rent vs Buy Home Simulator* and move Monthly rent
-   ($2,400 → $3,400): the emerald Break-even marker glides from Yr 6.2 to Yr 4.3.
-2. **Fork & compare.** Duplicate as `(Plan B)`, tweak a rate, click **Compare**
-   for the net delta, then **Lock** the decision and reload the page — everything
-   survives intact.
-3. **Go live.** Open the `</>` Inspector to watch OpenUI Lang and in-place
-   patches, or click **Live** to connect an OpenUI Gateway / BYOK key.
+- **Liquid Glass v4 Command Capsule** — `⌘K` to ask, draggable anywhere,
+  with a detachable send orb that floats free of the dock.
+- **Live Break-even curves** — rent-vs-buy cost curves cross in view, and
+  the GPU `Break-even` marker glides as you drag rent, price, or rate.
+- **GPU FLIP `WeightedMatrix`** — criterion weights re-rank candidates with
+  fluid layout animation, a leader spotlight, and a 3-axis radar comparing
+  the front-runners.
+- **Reactive controls** — `DataTable` + `ToggleSwitch` + `SelectControl`
+  bind to shared `$variables`, so every read of the same value updates live.
+- **Undo / Redo** — instant `⌘Z` / `⌘⇧Z` across slider drags, edits, and
+  patches, with persisted Decision Notes attached to each workspace.
+- **Surgical A/B `Compare`** — duplicate a plan, tweak one assumption, and
+  see only what changed, side by side.
+- **Portable by design** — export a Markdown *Decision Brief*, a lossless
+  `.openui` snapshot, or a serverless `#forma=...` share link. Imports are
+  re-validated against the library schema before anything renders.
+- **Two calm themes** — pure OLED `#000000` dark and Architectural White
+  light, with WCAG AA contrast in both. Motion is GPU-only and respects
+  reduced-motion preferences.
 
-## Six flagship decisions, plus chained screens
+## Six flagship studios
 
-- **Savings & Runway Simulator** — income, rate, and horizon sliders drive the
-  projection curve, metric tiles, and stress-test patches.
-- **Rent vs Buy Home Simulator** — crossing cost curves with a sliding GPU
-  Break-even marker (and an explicit “No break-even in horizon” state).
-- **Laptop & Gear Decision Matrix** — criterion weights FLIP-reorder candidates
-  live while a spotlight names the current leader; add your own with `+ Add option`.
-- **Weekly Deep-Work Sprint Planner** — a filterable timeline board for phases
-  and milestones you can rename inline.
-- **Trip & Travel Budget Planner** — destination, days, and budget become a
-  live allocation you can rescale by dragging one number.
+- **Savings & Runway Simulator** — income, rate, and horizon sliders drive
+  the projection curve, metric tiles, and stress-test patches.
+- **Rent vs Buy Home Simulator** — crossing cost curves with a sliding
+  `Break-even` marker and an explicit no-break-even state.
+- **Laptop & Gear Decision Matrix** — a weighted matrix you can extend
+  with your own options while the leader spotlight updates live.
+- **Weekly Deep-Work Sprint Planner** — a timeline board for phases and
+  milestones you can rename inline.
+- **Trip & Travel Budget Planner** — destination, days, and budget become
+  a live allocation you can rescale by dragging one number.
 - **Recurring Burn & Subscription Audit** — monthly burn, waste flags, and
-  savings projections in one scannable surface.
+  projected savings in one scannable surface.
 
-Two chained `@ToAssistant` screens extend any workspace without retyping:
-**Allocation Breakdown** (inherits live `$state`, e.g. `$2,080/mo`) and
-**Finalist Checklist**. Six in-place `mergeStatements` patches (stress tests,
-rate shifts, breakdowns) rewrite only the affected blocks, highlighted in the
-inspector — never a full re-render.
+Chained follow-up screens inherit live state instead of starting over, and
+surgical `mergeStatements` patches rewrite only the affected blocks —
+highlighted in the built-in `</>` Inspector, never a full re-render.
 
-## Honest persistence & portability
+## Deploy on Vercel in 3 steps
 
-- **Local `npm start`:** workspaces persist atomically on disk through the
-  zero-crate Rust engine (`engine-rs/`, ~2 MB RAM), mirrored in `localStorage`.
-  Sliders, tabs, verdicts, and locked badges survive a full browser reload.
-- **Static web deployments (e.g. Vercel):** persistence lives in-browser via
-  `localStorage`, and every decision exports as a portable, Notion-ready
-  Markdown Decision Brief (`.md`) plus a lossless `.openui` snapshot that
-  re-imports with full parser validation — your work is never trapped.
-
-## Live AI & 1-click Vercel deployment
-
-Click **Live** to stream free-form prompts through a real LLM into validated
-OpenUI Lang. `vercel.json` plus the stateless proxy `api/live.ts` deploy in one
-click with zero CORS: set an optional server `THESYS_API_KEY` / `OPENAI_API_KEY`,
-or pass an ephemeral BYOK key per request. BYOK keys live only in session RAM —
-never logged, never written to disk.
-
-Verified live: **5/5** out-of-catalog prompts (startup vs Big Tech offer,
-4-month sabbatical, EV lease vs buy, city relocation matrix, freelance pricing)
-rendered with **0** parser errors, **0** unresolved, **0** orphaned references.
+1. **Import** this repository in Vercel (framework auto-detected).
+2. **Optionally add `THESYS_API_KEY`** — get a free key with
+   `npx @openuidev/cli@latest generate-api-key` — for 0-friction public
+   Live mode. The server key is protected by `api/live.ts` per-IP rate
+   limiting (20 live runs per 10 minutes per IP); visitors can always
+   bring their own key instead. BYOK keys live only in session memory:
+   never logged, never written to disk.
+3. **Deploy.** No build settings to tune; `vercel.json` routes the SPA and
+   the stateless proxy, and Instant mode needs no keys at all.
 
 ## Architecture
 
 | Layer | Path | Role |
 | :--- | :--- | :--- |
-| **Rust SSE & persistence engine** | `engine-rs/` | Zero-external-crate `std` HTTP/1.1 + SSE server, atomic workspace store, RAM-only live proxy |
-| **Stateless web proxy** | `api/live.ts` | Zero-CORS Vercel serverless relay for Gateway / BYOK streaming |
-| **OpenUI component library** | `src/openui/` | **23** `defineComponent` blocks — `ProjectionChart` (sliding Break-even), FLIP `WeightedMatrix` (with live finalist spotlight, `MatrixCriterion`, `MatrixCandidate`), `BudgetSplit`/`BudgetSlice`, `TimelineBoard`/`TimelineItem`, `ChecklistBoard`/`CheckItem`, `ComparisonBoard`/`OptionRow`, `SliderControl`, `ChoiceBar`, `MetricStrip`/`MetricTile`, `SparkBar`, `ActionStrip`/`ActionButton`, `Surface`/`SurfaceHeader`/`SectionGrid`/`ControlPanel` |
-| **OpenUI data layer** | `src/openui/` | **8** `@Functions` (`@FormatCurrency`, `@Percent`, `@MonthlyAmount`, `@CompoundTotal`, `@CompoundSeries`, `@LinearSeries`, `@OffsetSeries`, `@HoursPerDay`) and **2** `@Actions` (`@CopySummary`, `@PatchSurface`) |
-| **Streaming & export engine** | `src/engine/` | SSE transport, `mergeStatements` patching, EN/FR prompt parsing, chained `$state` derivation, Markdown / `.openui` export & validated import |
-| **Cockpit shell & design system** | `src/components/`, `src/styles/` | Light + dark WCAG AA semantic tokens, zero-overlap command bar, Compare / Connect Live modals, `</>` Inspector |
-
-Verified locally: **62** Rust tests (0 external crates, ~2.2 MB RSS),
-**176** Vitest tests, **128** source files all ≤ 300 lines.
+| OpenUI library | `src/openui/library.ts` | **27 components** — `Surface`, `MetricStrip`, `ProjectionChart`, `WeightedMatrix`, `ComparisonBoard`, `BudgetSplit`, `TimelineBoard`, `ChecklistBoard`, `DataTable`, `ToggleSwitch`, `SelectControl`, and more |
+| OpenUI data layer | `src/openui/` | **8 `@Functions`** (`@FormatCurrency`, `@Percent`, `@CompoundSeries`, `@LinearSeries`, `@OffsetSeries`, …) and **2 `@Actions`** (`@CopySummary`, `@PatchSurface`) |
+| Local engine | `engine-rs/` | Zero-crate Rust SSE server with atomic on-disk workspace persistence |
+| Web proxy | `api/live.ts` | Stateless Vercel serverless proxy using Web Standard `Request`/`Response`, per-IP rate limiting on the server key, Gateway Autofix upstream |
+| Streaming engine | `src/engine/` | SSE transport, `mergeStatements` patching, Instant parsers, Markdown / `.openui` export and validated import |
+| Shell & design | `src/components/`, `src/styles/` | Command Capsule, Inspector, Compare, themes, and GPU-only motion |
 
 ## Verification
 
 ```bash
-cargo test --manifest-path engine-rs/Cargo.toml
 npm run typecheck
 npm test
 npm run build
@@ -105,4 +113,5 @@ npm run hygiene
 
 ---
 
-*Decisions aren’t paragraphs. Open Forma tomorrow — your numbers are still waiting.*
+*Decisions aren't paragraphs. Open Forma tomorrow — your numbers are
+still waiting.*
