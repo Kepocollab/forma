@@ -12,7 +12,7 @@ const INPUT_CLASS =
 const SAVE_CLASS =
   "forma-press forma-ghost inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[12px] font-medium text-[var(--fg)] disabled:opacity-50";
 const CHIP_CLASS =
-  "forma-press forma-ghost inline-flex h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[12px] text-[var(--fg-muted)] transition-colors duration-[180ms] hover:text-[var(--fg)] disabled:opacity-50";
+  "forma-press forma-ghost inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-[var(--fg-muted)] transition-colors duration-[180ms] hover:text-[var(--fg)] disabled:opacity-50";
 
 /**
  * Slow Burn decision note (LOT 21): collapsed it is one quiet ghost chip;
@@ -59,7 +59,7 @@ export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNote
   const hasNote = note.trim().length > 0;
 
   return (
-    <div className="shrink-0">
+    <div className={`relative ml-auto flex min-w-0 justify-end ${open ? "w-[min(440px,100%)]" : "w-fit"}`}>
       {!open ? (
         <button
           type="button"
@@ -74,16 +74,16 @@ export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNote
             <>
               <span className="shrink-0 font-medium">Note</span>
               <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
-              <span className="truncate">{note.trim()}</span>
+              <span className="min-w-0 truncate">{note.trim()}</span>
             </>
           ) : (
             "+ Note"
           )}
         </button>
       ) : null}
-      <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open}>
+      <div className={`forma-liquid-expand ${open ? "relative" : "absolute inset-x-0 top-full invisible"}`} data-open={open ? "true" : "false"} aria-hidden={!open}>
         <div className="forma-liquid-inner">
-          <form onSubmit={submit} className="flex w-[min(440px,calc(100vw-2rem))] max-w-[440px] items-center gap-1.5 pb-0.5 pt-1">
+          <form onSubmit={submit} className="flex w-full items-center gap-1.5 pb-0.5 pt-1">
             <StickyNote size={13} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-[var(--fg-muted)]" />
             <input
               ref={inputRef}

@@ -200,6 +200,24 @@ def wait_for_workspace_state(workspace_id: str, key: str, value: object, timeout
     raise AssertionError(f"Rust never persisted {workspace_id}.{key}={value!r}")
 
 
+def find_workspace_id_by_title(title: str, timeout: float = 4.0) -> str:
+    """LOT 22: free-prompt catalog matches persist under a custom workspace id
+    (only starter chips pin `ws-<scenario>`), so discover the savings id."""
+    deadline = time.perf_counter() + timeout
+    url = f"http://127.0.0.1:{RUST_PORT}/api/workspaces"
+    while time.perf_counter() < deadline:
+        try:
+            payload = fetch_json(url)
+        except Exception:
+            time.sleep(0.05)
+            continue
+        for item in payload.get("workspaces", []):
+            if item.get("title") == title:
+                return str(item["id"])
+        time.sleep(0.05)
+    raise AssertionError(f"Rust never persisted a workspace titled {title!r}")
+
+
 def wait_for_workspace_first(workspace_id: str, timeout: float = 4.0) -> None:
     """Reload restores the newest workspace; wait for that POST to land."""
     deadline = time.perf_counter() + timeout
@@ -902,10 +920,29 @@ def open_home_canvas(page: Page) -> None:
     page.get_by_test_id("forma-home-input").wait_for(state="visible", timeout=4000)
 
 
+def select_capsule_new_mode(page: Page) -> None:
+    """LOT 22: the capsule opens on Refine when a workspace is active; flows
+    that expect a brand-new surface explicitly choose New first."""
+    page.get_by_role("button", name="New", exact=True).click()
+
+
+# LOT 22: HomeCanvas keeps only 4 starter chips; savings/sprint now open via
+# the home prompt (mirrors the keyword rules in src/engine/scenarios.ts).
+HOME_PROMPT_FALLBACKS = {
+    "savings": "Model my monthly savings and project my emergency fund",
+    "sprint": "Plan a realistic sprint and protect daily deep work",
+}
+
+
 def start_scenario_from_home(page: Page, scenario_id: str) -> None:
-    """LOT 21: starters live on HomeCanvas only (the bottom ribbon is gone)."""
+    """LOT 21/22: starters live on HomeCanvas only (the bottom ribbon is gone)."""
     open_home_canvas(page)
-    page.get_by_test_id(f"forma-home-starter-{scenario_id}").click()
+    chip = page.get_by_test_id(f"forma-home-starter-{scenario_id}")
+    if chip.count() > 0:
+        chip.click()
+        return
+    page.get_by_test_id("forma-home-input").fill(HOME_PROMPT_FALLBACKS[scenario_id])
+    page.get_by_test_id("forma-home-send-orb").click()
 
 
 def percentile_value(values: list[float], percentile: float) -> float:
@@ -1039,6 +1076,8 @@ def run_verification() -> dict:
     live_preview_proc: subprocess.Popen | None = None
     live_mock_server: http.server.ThreadingHTTPServer | None = None
     auto_live_pill_ok = False
+    no_double_plus_ok = False
+    modal_opaque_ok = False
     live_gateway_ok = False
     live_mock_requests = 0
     prod_browser: Browser | None = None
@@ -1204,6 +1243,12 @@ def run_verification() -> dict:
             assert "Instant" not in header_text and "Key" not in header_text.split("Demo")[0], (
                 f"LOT21: developer toggle clutter leaked into TopBar: {header_text!r}"
             )
+            # LOT 22: on Home the TopBar is logo + pill + theme only.
+            assert "</>" not in header_text, f"LOT22: inspector leaked into Home TopBar: {header_text!r}"
+            assert "Compare" not in header_text, f"LOT22: Compare leaked into Home TopBar: {header_text!r}"
+            assert page.get_by_role("button", name="Open OpenUI Lang inspector").count() == 0, (
+                "LOT22: inspector button must not render on Home"
+            )
             topbar_single_pill_ok = True
             home_canvas_ok = True
 
@@ -1216,6 +1261,17 @@ def run_verification() -> dict:
             assert page.locator('[aria-label="Quick scenarios"]').count() == 0, "LOT21: ScenarioRibbon must be gone"
             no_bottom_preset_ribbon_ok = True
             page.get_by_role("button", name="+ New").wait_for(state="visible", timeout=4000)
+            # LOT 22 gate: the + New pill shows exactly "+ New" (icon + "New"),
+            # never a doubled "+ + New".
+            new_pill_text = page.evaluate(
+                """() => {
+                  const btn = document.querySelector('button[aria-label="+ New"]');
+                  return btn ? (btn.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+                }"""
+            )
+            assert new_pill_text == "New", f"LOT22: + New pill must render icon + 'New', got: {new_pill_text!r}"
+            assert "+ +" not in new_pill_text, f"LOT22: double-plus leaked into + New pill: {new_pill_text!r}"
+            no_double_plus_ok = True
 
             # Signature sliding break-even marker on the crossing curves (default Yr 6.2)
             breakeven_badge = page.get_by_test_id("forma-breakeven")
@@ -1814,6 +1870,7 @@ def run_verification() -> dict:
             )
             prompt_input = page.get_by_label("Describe the interface you want")
             ensure_capsule_expanded(page)
+            select_capsule_new_mode(page)
             prompt_input.fill("10-day Japan trip for 2, €4500")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
@@ -1868,15 +1925,18 @@ def run_verification() -> dict:
             wait_two_raf(page)
             workspace_switch_ms = round((time.perf_counter() - t_switch) * 1000.0, 1)
             assert "8.5% stress yield" in page.locator("article").inner_text()
-            wait_for_workspace_state("ws-savings", "$rate", 40)
-            wait_for_workspace_first("ws-savings")
+            savings_ws_id = find_workspace_id_by_title("Savings & Runway Simulator")
+            wait_for_workspace_state(savings_ws_id, "$rate", 40)
+            wait_for_workspace_first(savings_ws_id)
             # Lock Savings decision and verify status + living verdict survive full reload
             verdict_pill = page.locator('[data-testid="workspace-verdict"]').first
             verdict_pill.wait_for(timeout=4000)
             savings_verdict_pill = verdict_pill.inner_text().strip()
             assert len(savings_verdict_pill) > 0, "Expected non-empty living verdict pill in WorkspaceBar"
-            page.get_by_role("button", name="Lock decision").click()
-            page.get_by_role("button", name="Unlock decision").wait_for(timeout=4000)
+            page.get_by_role("button", name="Workspace actions").click()
+            page.get_by_role("menuitem", name="Lock decision").click()
+            page.get_by_role("button", name="Workspace actions").click()
+            page.get_by_role("menuitem", name="Unlock decision").wait_for(timeout=4000)
             settle_animations(page)
             # LOT 20 (Worker 20D): WorkspaceBar carries NO duplicate `Patched live`
             # badge and NO `+N` tab counters even though this workspace is patched.
@@ -1926,7 +1986,8 @@ def run_verification() -> dict:
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=8000)
             assert "8.5% stress yield" in page.locator("article").inner_text()
-            page.get_by_role("button", name="Unlock decision").wait_for(timeout=4000)
+            page.get_by_role("button", name="Workspace actions").click()
+            page.get_by_role("menuitem", name="Unlock decision").wait_for(timeout=4000)
             # LOT 15 hard gate (post-reload): the decision note persisted.
             page.wait_for_function(
                 "() => (document.querySelector('[data-testid=\"forma-note-toggle\"]')?.textContent || '').includes('Hold until rates drop below 5.8%')",
@@ -1973,16 +2034,28 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Demo — connect AI").click()
             page.get_by_role("dialog", name="Connect live OpenUI").wait_for(timeout=4000)
             settle_animations(page)
+            # LOT 22 gate: the Live panel is opaque in light mode (0.95) over a
+            # strengthened scrim (0.56) — surface text never bleeds through.
+            modal_bg = page.get_by_role("dialog", name="Connect live OpenUI").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            scrim_bg = page.evaluate(
+                "() => { const s = document.querySelector('.forma-backdrop-scrim'); return s ? getComputedStyle(s).backgroundColor : ''; }"
+            )
+            assert modal_bg == "rgba(255, 255, 255, 0.95)", f"LOT22: Live modal must be opaque in light mode, got: {modal_bg!r}"
+            assert scrim_bg == "rgba(5, 6, 9, 0.56)", f"LOT22: modal scrim must be strengthened, got: {scrim_bg!r}"
+            modal_opaque_ok = True
             assert_no_monospace_kpis(page, "live-connect-modal")
             page.screenshot(path=str(ARTIFACTS / "06-light-live-modal.png"), full_page=False)
             page.keyboard.press("Escape")
             page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
-            wait_for_workspace_first("ws-savings")
+            wait_for_workspace_first(savings_ws_id)
 
             # 9b. Second documented placeholder prompt -> Savings & Runway (never planner).
             # No server key in this harness: the pill reads Demo · Connect AI
             # and the engine is already Instant — no toggle click needed.
             ensure_capsule_expanded(page)
+            select_capsule_new_mode(page)
             prompt_input.fill("Save $8k at 30% for 48 months")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
@@ -2004,7 +2077,8 @@ def run_verification() -> dict:
             wait_article_text(page, "$6,400", timeout=4000)
 
             # 9d. Fork Plan B -> tweak slider -> surgical A/B Compare signed net delta
-            page.get_by_role("button", name="Duplicate workspace").click()
+            page.get_by_role("button", name="Workspace actions").click()
+            page.get_by_role("menuitem", name="Duplicate workspace").click()
             page.locator('[role="tab"][aria-selected="true"]').filter(has_text="Plan B").wait_for(timeout=4000)
             rate_b = page.get_by_role("slider", name="Savings rate", exact=True)
             rate_b.fill("45")
@@ -2155,6 +2229,7 @@ def run_verification() -> dict:
             try:
                 prompt_input = page.get_by_label("Describe the interface you want")
                 ensure_capsule_expanded(page)
+                select_capsule_new_mode(page)
                 prompt_input.fill("10-day Japan trip for 2, €4500")
                 page.get_by_role("button", name="Send prompt").click()
                 wait_for_generation_blueprint_sample(page, "living-generation-blueprint")
@@ -2333,6 +2408,7 @@ def run_verification() -> dict:
             # with all three candidates at 0 errors, then the temp workspace is
             # removed and Rent vs Buy restored.
             ensure_capsule_expanded(page)
+            select_capsule_new_mode(page)
             prompt_input = page.get_by_label("Describe the interface you want")
             prompt_input.fill("Compare Lisbon vs Tokyo vs Berlin")
             page.get_by_role("button", name="Send prompt").click()
@@ -2395,6 +2471,21 @@ def run_verification() -> dict:
             page.screenshot(path=str(ARTIFACTS / "16-light-wide-universal-compare.png"), full_page=False)
             page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").click()
             page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").wait_for(state="detached", timeout=4000)
+            start_scenario_from_home(page, "rent-vs-buy")
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            wait_button_enabled(page, "Model down payment savings")
+            wait_for_workspace_first("ws-rent-vs-buy")
+
+            # LOT 22: the TopBar logo returns Home (saved workspaces preserved)
+            # and the Recent row reopens a saved workspace in one click.
+            page.get_by_role("button", name="Forma — home").click()
+            page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=6000)
+            page.locator('[data-testid^="forma-home-recent-"]').first.wait_for(state="visible", timeout=4000)
+            page.locator('[data-testid^="forma-home-recent-"]').first.click()
+            page.locator("article").wait_for(timeout=8000)
+            assert page.get_by_role("heading", name="What are you deciding?").count() == 0, (
+                "LOT22: Recent click must leave the home canvas"
+            )
             start_scenario_from_home(page, "rent-vs-buy")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_button_enabled(page, "Model down payment savings")
@@ -2629,6 +2720,8 @@ def run_verification() -> dict:
             "no_bottom_preset_ribbon_ok": no_bottom_preset_ribbon_ok,
             "topbar_single_pill_ok": topbar_single_pill_ok,
             "decision_note_compact_ok": decision_note_compact_ok,
+            "no_double_plus_ok": no_double_plus_ok,
+            "modal_opaque_ok": modal_opaque_ok,
             "auto_live_pill_ok": auto_live_pill_ok,
             "live_gateway_e2e_ok": live_gateway_ok,
             "live_mock_requests": live_mock_requests,

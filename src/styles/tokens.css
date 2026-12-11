@@ -39,7 +39,7 @@
   --warning-soft: rgba(180, 83, 9, 0.12);
 
   /* Modal scrim stays dark in both themes (never a white veil). */
-  --scrim: rgba(5, 6, 9, 0.48);
+  --scrim: rgba(5, 6, 9, 0.56);
 
   /* Semantic chart fills (ProjectionChart). */
   --chart-area-op: 0.22;
@@ -60,6 +60,7 @@
 
   /* Liquid glass + elevation-coupled shadows (z1 -> z3). */
   --glass-surface: rgba(255, 255, 255, 0.86);
+  --glass-modal: rgba(255, 255, 255, 0.95);
   --glass-lens: rgba(255, 255, 255, 0.94);
   --glass-capsule: rgba(255, 255, 255, 0.56);
   --glass-capsule-border: rgba(9, 13, 22, 0.22);
@@ -119,7 +120,7 @@
 
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.14);
-  --scrim: rgba(0, 0, 0, 0.78);
+  --scrim: rgba(0, 0, 0, 0.82);
 
   /* Dark charts: pure white curve, sober soft green post break-even,
      very discreet coral pre break-even. ZERO blue-to-green mix. */
@@ -131,6 +132,7 @@
   --chart-pre-op: 0.10;
 
   --glass-surface: rgba(12, 12, 14, 0.84);
+  --glass-modal: rgba(14, 14, 18, 0.94);
   --glass-lens: rgba(255, 255, 255, 0.12);
   --glass-capsule: rgba(255, 255, 255, 0.16);
   --glass-capsule-border: rgba(255, 255, 255, 0.36);

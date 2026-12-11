@@ -177,6 +177,8 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
         aria-modal="true"
         aria-labelledby="live-connect-title"
         data-closing={closing ? "true" : "false"}
+        data-modal-panel="live"
+        style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
         className={`forma-modal-sheet forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
       >
         <div className="flex items-start justify-between gap-3">

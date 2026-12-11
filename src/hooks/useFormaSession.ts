@@ -184,7 +184,7 @@ export function useFormaSession() {
   }
 
   function selectWorkspace(id: string): void {
-    userActedRef.current = true; if (id === activeIdRef.current && !streamingRef.current && codeRef.current.length > 0) return;
+    userActedRef.current = true; if (id === activeIdRef.current && !showHome && !streamingRef.current && codeRef.current.length > 0) return;
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
     settlePendingSave("flush"); setHistory([]); restoreWorkspace(saved, metrics.engine); persistNow({ ...saved, updatedAt: Date.now() });
   }

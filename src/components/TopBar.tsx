@@ -23,6 +23,10 @@ export interface TopBarProps {
   onOpenConnectLive?: () => void;
   onExport?: (kind: ExportKind) => void;
   onImportOpenUi?: (rawText: string, filename: string) => void;
+  /** Home purity (LOT 22A): when true, only logo, AI pill and theme toggle render. */
+  showHome?: boolean;
+  /** When provided, the Forma logo/name becomes a button back to home. */
+  onLogoClick?: () => void;
 }
 
 /** One quiet status pill (LOT 21): live dot + `AI · Live` when connected, else `Demo · Connect AI`. */
@@ -62,44 +66,66 @@ export function TopBar({
   onOpenConnectLive,
   onExport,
   onImportOpenUi,
+  showHome = false,
+  onLogoClick,
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-canvas)]/92 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-        <FormaMark isStreaming={isStreaming} />
-        <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
-          Forma
-        </span>
+        {onLogoClick ? (
+          <button
+            type="button"
+            onClick={onLogoClick}
+            aria-label="Forma — home"
+            className="forma-press inline-flex cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2 sm:gap-2.5"
+          >
+            <FormaMark isStreaming={isStreaming} />
+            <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
+              Forma
+            </span>
+          </button>
+        ) : (
+          <>
+            <FormaMark isStreaming={isStreaming} />
+            <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
+              Forma
+            </span>
+          </>
+        )}
         <span aria-hidden="true" className="hidden h-3.5 w-px shrink-0 bg-[var(--line)] md:block" />
         <span className="hidden truncate text-[12px] font-normal tracking-[-0.005em] text-[var(--fg-muted)] md:inline">Decision Studio</span>
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <AiStatusPill mode={mode} liveAvailable={liveAvailable} isStreaming={isStreaming && mode === "live"} onOpenConnectLive={onOpenConnectLive} />
 
-        <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
+        {showHome ? null : (
+          <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
+        )}
 
-        {canCompare && onOpenCompare ? (
+        {!showHome && canCompare && onOpenCompare ? (
           <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
             <Columns2 size={14} strokeWidth={1.8} aria-hidden="true" />
             <span className="hidden sm:inline">Compare</span>
           </button>
         ) : null}
-        {onExport || onImportOpenUi ? (
+        {!showHome && (onExport || onImportOpenUi) ? (
           <ExportMenu onExport={onExport} onImportOpenUi={onImportOpenUi} />
         ) : null}
-        {canReset ? (
-          <button type="button" onClick={onReset} aria-label="Reset workspace" className={`${GHOST} hidden w-8 sm:inline-flex`}>
+        {!showHome && canReset ? (
+          <button type="button" onClick={onReset} aria-label="Reset workspace" className={`${GHOST} w-8 max-sm:hidden`}>
             <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
         ) : null}
-        <button type="button" onClick={onToggleInspector}
-          aria-label={inspectorOpen ? "Close OpenUI Lang inspector" : "Open OpenUI Lang inspector"}
-          aria-expanded={inspectorOpen} aria-controls="forma-inspector"
-          className={`${GHOST} w-8 ${inspectorOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
-          <span aria-hidden="true" className="forma-mono text-[12px] leading-none tracking-[-0.06em]">
-            {"</>"}
-          </span>
-        </button>
+        {!showHome ? (
+          <button type="button" onClick={onToggleInspector}
+            aria-label={inspectorOpen ? "Close OpenUI Lang inspector" : "Open OpenUI Lang inspector"}
+            aria-expanded={inspectorOpen} aria-controls="forma-inspector"
+            className={`${GHOST} w-8 max-sm:hidden ${inspectorOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
+            <span aria-hidden="true" className="forma-mono text-[12px] leading-none tracking-[-0.06em]">
+              {"</>"}
+            </span>
+          </button>
+        ) : null}
 
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--line)]" />
 

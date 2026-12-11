@@ -8,25 +8,26 @@ export interface HomeCanvasProps {
   onSubmitPrompt: (prompt: string) => void;
   onSelectStarter: (scenarioId: string) => void;
   isStreaming?: boolean;
+  recentWorkspaces?: ReadonlyArray<{ id: string; title: string }>;
+  onSelectRecent?: (id: string) => void;
 }
 
-/** Quiet one-click starters (LOT 21): catalog screens only, never a permanent bottom ribbon. */
+/** Quiet one-click starters (LOT 21/22A): four catalog screens only, never a permanent bottom ribbon. */
 export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
   { id: "rent-vs-buy", label: "Rent vs Buy" },
   { id: "laptop", label: "Laptop Matrix" },
   { id: "subscriptions", label: "Spend Audit" },
   { id: "travel", label: "Trip Budget" },
-  { id: "sprint", label: "Sprint Planner" },
-  { id: "savings", label: "Savings Runway" },
 ];
 
 /**
- * AI-first home (LOT 21): a calm centered canvas with the Liquid Glass
- * prompt already open and focused, a detached +8px Send orb, and six
- * quiet starter chips. Free text streams in the armed engine (Live when
+ * AI-first home (LOT 21/22A): a calm centered canvas with the Liquid Glass
+ * prompt already open and focused, a detached +8px Send orb, four quiet
+ * starter chips on one line, and a discreet Recent row when saved
+ * workspaces exist. Free text streams in the armed engine (Live when
  * the server key is ready); starters open the catalog in one click.
  */
-export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false }: HomeCanvasProps) {
+export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, recentWorkspaces, onSelectRecent }: HomeCanvasProps) {
   const [prompt, setPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const hasText = prompt.trim().length > 0;
@@ -92,12 +93,31 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
             data-testid={`forma-home-starter-${starter.id}`}
             onClick={() => onSelectStarter(starter.id)}
             disabled={isStreaming}
-            className="forma-press inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            className="forma-press inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
           >
             {starter.label}
           </button>
         ))}
       </div>
+
+      {recentWorkspaces && recentWorkspaces.length > 0 && onSelectRecent ? (
+        <div className="mt-5 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Recent workspaces">
+          <span className="text-[12px] font-medium text-[var(--fg-muted)]">Recent</span>
+          {recentWorkspaces.slice(0, 3).map((workspace) => (
+            <button
+              key={workspace.id}
+              type="button"
+              data-testid={`forma-home-recent-${workspace.id}`}
+              aria-label={`Open ${workspace.title}`}
+              onClick={() => onSelectRecent(workspace.id)}
+              disabled={isStreaming}
+              className="forma-press inline-flex h-8 max-w-[180px] items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            >
+              <span className="truncate">{workspace.title}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

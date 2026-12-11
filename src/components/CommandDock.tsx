@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { StreamMode } from "@/engine/types";
 import { FormaMark } from "@/components/FormaMark";
@@ -85,7 +85,12 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
     if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current);
     mergeTimerRef.current = window.setTimeout(() => { mergeTimerRef.current = null; if (target === "streaming") { changeBasePhase("streaming"); scheduleStreamFallback(); } else changeBasePhase("retracted"); }, prefersReducedMotion() ? 0 : MERGE_MS);
   }, [changeBasePhase, scheduleStreamFallback]);
-  const expand = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "retracted") return; changeBasePhase("expanded"); }, [changeBasePhase]);
+  const expand = useCallback(() => {
+    if (isStreamingRef.current || doneRef.current) return;
+    if (basePhaseRef.current !== "retracted") return;
+    changeBasePhase("expanded");
+    if (canRefine && onChangePromptMode) onChangePromptMode("refine");
+  }, [changeBasePhase, canRefine, onChangePromptMode]);
   const retract = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); mergeTo("retracted"); }, [mergeTo]);
   const applyFloat = useCallback((pos: DockPoint | null, anchor: DockAnchorId | "free") => { floatPosRef.current = pos; anchorRef.current = anchor; setFloatPos(pos); setAnchorId(anchor); }, []);
   const handleRedock = useCallback(() => {
@@ -236,6 +241,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
                   <input ref={inputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     disabled={effectivePhase === "merging"} placeholder={placeholder} aria-label="Describe the interface you want"
                     className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]" />
+                  <button type="button" data-testid="forma-capsule-close" aria-label="Close prompt" onClick={retract} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
                 <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label="Send prompt" onClick={submitPrompt} disabled={effectivePhase === "merging"} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
               </>

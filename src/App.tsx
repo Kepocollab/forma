@@ -124,6 +124,8 @@ export function App() {
           onOpenConnectLive={() => setConnectOpen(true)}
           onExport={session.exportActiveWorkspace}
           onImportOpenUi={session.importOpenUiSnapshot}
+          showHome={session.showHome}
+          onLogoClick={session.openNewHome}
         />
       </div>
 
@@ -163,6 +165,8 @@ export function App() {
               onSubmitPrompt={(prompt) => void session.runSurface({ prompt, pushHistory: false })}
               onSelectStarter={session.runScenarioStarter}
               isStreaming={session.isStreaming}
+              recentWorkspaces={workspaceItems.slice(0, 3).map((w) => ({ id: w.id, title: w.title }))}
+              onSelectRecent={session.selectWorkspace}
             />
           ) : null}
 

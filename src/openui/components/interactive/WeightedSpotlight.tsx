@@ -1,6 +1,8 @@
 import { useWeightedMatrix, weightedScore } from "./weightedContext";
 import { SpotlightRadar } from "./SpotlightRadar";
 
+const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
+
 function shortLabel(label: string): string {
   const first = label.trim().split(/\s+/)[0] ?? label;
   return first.length > 12 ? `${first.slice(0, 11)}…` : first;
@@ -59,7 +61,7 @@ export function WeightedSpotlight() {
             </span>
           </div>
           <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
-            {current.meta}
+            {isGenericMeta(current.meta) ? null : current.meta}
           </span>
         </div>
         <div className="shrink-0 text-right">
