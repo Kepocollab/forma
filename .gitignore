@@ -1,0 +1,18 @@
+# Dependencies & builds
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Local caches, logs & temporary verification artifacts
+*.log
+.DS_Store
+.tmp/
+tmp/
+.btc-artifacts/
+.playwright-tmp/

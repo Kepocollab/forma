@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Code hygiene, 300-line cap, privacy & secret scanner for Forma (Burn The Chat)."""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC_DIR = ROOT / "src"
+MAX_LINES = 300
+
+SECRET_PATTERNS = [
+    (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), "Potential API secret key (sk-*)"),
+    (re.compile(r"sk-th-[A-Za-z0-9_-]{12,}"), "Potential Thesys secret key"),
+    (re.compile(r"AIza[0-9A-Za-z_-]{35}"), "Potential Google API key"),
+    (re.compile(r"ghp_[A-Za-z0-9]{30,}"), "Potential GitHub token"),
+]
+
+PRIVACY_PATTERNS = [
+    (re.compile(r"/Users/[A-Za-z0-9._-]+"), "Hardcoded local macOS user path"),
+    (re.compile(r"Jordan[-_ ]?WorkSpace|Jordan[-_ ]?Space|UT2J", re.I), "Private workspace reference"),
+]
+
+def main() -> int:
+    errors: list[str] = []
+    checked = 0
+
+    if SRC_DIR.exists():
+        for path in sorted(SRC_DIR.rglob("*")):
+            if not path.is_file() or path.suffix not in {".ts", ".tsx", ".css"}:
+                continue
+            checked += 1
+            text = path.read_text(encoding="utf-8")
+            lines = text.splitlines()
+            rel = path.relative_to(ROOT)
+            if len(lines) > MAX_LINES:
+                errors.append(f"LINE_CAP: {rel} has {len(lines)} lines (max {MAX_LINES})")
+            for rx, label in SECRET_PATTERNS + PRIVACY_PATTERNS:
+                if rx.search(text):
+                    errors.append(f"HYGIENE_LEAK ({label}): {rel}")
+
+    for doc in ["README.md", ".env.example", "package.json", "index.html"]:
+        p = ROOT / doc
+        if p.is_file():
+            text = p.read_text(encoding="utf-8")
+            for rx, label in SECRET_PATTERNS + PRIVACY_PATTERNS:
+                if rx.search(text):
+                    errors.append(f"HYGIENE_LEAK ({label}): {doc}")
+
+    if errors:
+        print(f"HYGIENE_FAIL ({len(errors)} issue(s) across {checked} src files):")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+    print(f"HYGIENE_PASS: {checked} source files checked, all <= {MAX_LINES} lines, 0 leaks.")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
