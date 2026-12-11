@@ -1,0 +1,45 @@
+import { defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
+import { z } from "zod";
+import type { ActionValue } from "../../types";
+import { ComparisonContext } from "./comparisonContext";
+import { OptionRow } from "./OptionRow";
+
+export const ComparisonBoard = defineComponent({
+  name: "ComparisonBoard",
+  description:
+    "A single-contour list of OptionRow blocks with one selected option. Bind selected to a $variable: clicking a row updates it immediately and fires that row's onSelect when present.",
+  props: z.object({
+    title: z.string(),
+    selected: reactive(z.string()),
+    items: z.array(OptionRow.ref),
+  }),
+  component: ({ props, renderNode, bindSource }) => {
+    const field = useStateField("selected", props.selected);
+    const triggerAction = useTriggerAction();
+    const formName = useFormName();
+    const selected = typeof field.value === "string" ? field.value : "";
+    const select = (id: string, action?: ActionValue) => {
+      field.setValue(id);
+      if (action) void triggerAction(`Selected ${id}`, formName, action);
+    };
+
+    return (
+      <section
+        {...(bindSource ? bindSource() : {})}
+        aria-label={props.title}
+        className="forma-reveal flex flex-col gap-2.5"
+      >
+        <h3 className="px-0.5 text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+          {props.title}
+        </h3>
+        <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div role="radiogroup" aria-label={props.title} className="divide-y divide-[color:var(--line)]">
+            <ComparisonContext.Provider value={{ selected, select }}>
+              {renderNode(props.items ?? [])}
+            </ComparisonContext.Provider>
+          </div>
+        </div>
+      </section>
+    );
+  },
+});

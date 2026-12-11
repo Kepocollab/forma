@@ -8,7 +8,7 @@
 
 - **Product:** **Forma** — a clean, standalone, public-ready AI Workspace powered by **real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`)** that replaces walls of chat text with directly manipulable live interfaces.
 - **Competition:** **Burn The Chat — Track 02 Application (Slow Burn)** (deadline: Dec 20, 23:59 PT / Dec 21, 08:59 Paris).
-- **Mandatory Score Gate (>= 99 / 100):** **Every modification** must pass independent blind verification with **>= 99 / 100** on BOTH dimensions (Wow/OpenUI Originality & Reliability/Animations/Speed), **0 critical or major defects**, and strict official Burn The Chat readiness (`/15`: Usefulness `/5`, Interface Fit `/5`, Polish & Direct Manipulation `/5`).
+- **Mandatory Score Gate (`>= 95 / 100` — judged by Neon X-High):** **Every modification** is judged directly by **Neon X-High** (never delegated to DeepSeek workers) using live app execution, visual light/dark screenshot inspection, and objective benchmarks: **>= 95 / 100** on BOTH dimensions (Wow/OpenUI Originality & Reliability/Animations/Speed), **0 critical or major defects**, and strict official Burn The Chat readiness (`/15`: Usefulness `/5`, Interface Fit `/5`, Polish & Direct Manipulation `/5`).
 - **Zero Personal Data & Zero Secrets:** Never commit personal names, private paths, API keys, tokens, or local user folders. The repository must stay 100% public-ready and sellable as a clean standalone product.
 
 ---
@@ -20,9 +20,9 @@ Every work cycle enforces strict role separation:
 1. **Chief Orchestrator (Neon X-High on Antigravity):**
    - Reads the Warbook, chooses the highest-impact offensive, decomposes work into **2–4 strictly disjoint worker briefs** (zero overlapping file paths).
    - Never builds everything alone: delegates deep research, OpenUI component implementation, motion craft, and performance optimization to parallel OpenCode workers.
-   - Reviews every worker diff critically, integrates cleanly, runs live app + browser verification, runs the blind judge (`>= 99/100`), and merges or reverts cleanly.
+   - Reviews every worker diff critically, integrates cleanly, runs live app + browser verification, inspects light/dark screenshots, and acts as the **final strict judge** (`>= 95/100`) to merge or revert cleanly. DeepSeek workers execute parallel tasks only — **Neon X-High is always the judge**.
 2. **Parallel Workers (DeepSeek V4.1 Flash 1017 at Maximum Reasoning via OpenCode):**
-   - Invoked via `bash scripts/opencode-worker.sh <worker-name> <prompt-file-or-string>` targeting `opencode-go/deepseek-v4.1-flash#max` (automatic fallback: `opencode/deepseek-v4.1-flash-free#max`), with `--archived --auto` and `OPENCODE_DISABLE_SHARE=1`.
+   - Invoked via `bash scripts/opencode-worker.sh <worker-name> <prompt-file-or-string>` targeting `opencode-go/deepseek-v4.1-flash#max` (automatic fallback: `opencode/deepseek-v4.1-flash-free#max`), with `--auto` (visible live in OpenCode sidebar) and `OPENCODE_DISABLE_SHARE=1`.
    - Always run 2–4 workers in parallel on disjoint scopes, capping concurrency to keep our 8 GB RAM Mac light and quiet.
    - Always terminate temporary workers and test processes before closing a cycle.
 

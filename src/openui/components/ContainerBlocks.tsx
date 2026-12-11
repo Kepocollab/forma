@@ -1,0 +1,86 @@
+import { defineComponent } from "@openuidev/react-lang";
+import { z } from "zod";
+import { ActionStrip } from "./blocks/ActionBlocks";
+import { MetricStrip } from "./blocks/MetricBlocks";
+import { SparkBar } from "./blocks/SparkBar";
+import { SurfaceHeader } from "./blocks/SurfaceHeader";
+import { ChoiceBar } from "./interactive/ChoiceBar";
+import { ChecklistBoard } from "./interactive/ChecklistBlocks";
+import { ComparisonBoard } from "./interactive/ComparisonBoard";
+import { SliderControl } from "./interactive/SliderControl";
+
+/** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
+const contentBlocks = [
+  MetricStrip.ref,
+  SparkBar.ref,
+  SliderControl.ref,
+  ChoiceBar.ref,
+  ComparisonBoard.ref,
+  ChecklistBoard.ref,
+  ActionStrip.ref,
+] as const;
+
+const contentUnion = z.union(contentBlocks);
+
+export const ControlPanel = defineComponent({
+  name: "ControlPanel",
+  description:
+    "A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.",
+  props: z.object({ title: z.string(), items: z.array(contentUnion) }),
+  component: ({ props, renderNode, bindSource }) => (
+    <section
+      {...(bindSource ? bindSource() : {})}
+      aria-label={props.title}
+      className="forma-reveal flex flex-col gap-3"
+    >
+      <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
+      {renderNode(props.items ?? [])}
+    </section>
+  ),
+});
+
+const gridChildUnion = z.union([...contentBlocks, ControlPanel.ref]);
+
+export const SectionGrid = defineComponent({
+  name: "SectionGrid",
+  description:
+    'A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.',
+  props: z.object({
+    columns: z.enum(["2", "3"]),
+    children: z.array(gridChildUnion),
+  }),
+  component: ({ props, renderNode, bindSource }) => {
+    const colClass =
+      props.columns === "3" ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2";
+    return (
+      <div
+        {...(bindSource ? bindSource() : {})}
+        className={`forma-reveal grid gap-3 ${colClass}`}
+      >
+        {renderNode(props.children ?? [])}
+      </div>
+    );
+  },
+});
+
+const surfaceUnion = z.union([
+  SurfaceHeader.ref,
+  ...contentBlocks,
+  SectionGrid.ref,
+  ControlPanel.ref,
+]);
+
+export const Surface = defineComponent({
+  name: "Surface",
+  description:
+    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.",
+  props: z.object({ children: z.array(surfaceUnion) }),
+  component: ({ props, renderNode, bindSource }) => (
+    <article
+      {...(bindSource ? bindSource() : {})}
+      className="forma-reveal flex flex-col gap-4 rounded-[22px] bg-[var(--surface)] p-5"
+    >
+      {renderNode(props.children ?? [])}
+    </article>
+  ),
+});

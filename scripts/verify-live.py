@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Live end-to-end browser verification & benchmark gate for Forma (Burn The Chat)."""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ARTIFACTS = ROOT / ".btc-artifacts" / "verify-live"
+RUST_PORT = 14319
+VITE_PORT = 15178
+CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+def wait_http(url: str, timeout: float = 20.0) -> float:
+    t0 = time.perf_counter()
+    deadline = t0 + timeout
+    last_err = None
+    while time.perf_counter() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=1.5) as resp:
+                if resp.status == 200:
+                    return (time.perf_counter() - t0) * 1000.0
+        except Exception as exc:
+            last_err = exc
+        time.sleep(0.15)
+    raise RuntimeError(f"Timeout waiting for {url}: {last_err}")
+
+
+def read_rss_mb(pid: int) -> float:
+    out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True).strip()
+    return round(int(out) / 1024.0, 2) if out else 0.0
+
+
+def kill_group(proc: subprocess.Popen | None) -> None:
+    if proc is None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except Exception:
+        pass
+
+
+def run_verification() -> dict:
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    tmp_profile = tempfile.mkdtemp(prefix=f"btc-bench-{os.getpid()}-", dir="/tmp")
+    rust_proc = None
+    vite_proc = None
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    failed_requests: list[str] = []
+
+    try:
+        env_rust = os.environ.copy()
+        env_rust["PATH"] = f"{os.path.expanduser('~/.cargo/bin')}:{env_rust.get('PATH', '')}"
+        env_rust["CARGO_BUILD_JOBS"] = "1"
+        env_rust["FORMA_RUST_PORT"] = str(RUST_PORT)
+
+        subprocess.run(
+            ["cargo", "build", "--manifest-path", str(ROOT / "engine-rs/Cargo.toml")],
+            env=env_rust,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        rust_bin = ROOT / "engine-rs/target/debug/forma-engine"
+        rust_proc = subprocess.Popen(
+            [str(rust_bin)],
+            cwd=str(ROOT),
+            env=env_rust,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        wait_http(f"http://127.0.0.1:{RUST_PORT}/api/health", timeout=10.0)
+        t_health = time.perf_counter()
+        with urllib.request.urlopen(f"http://127.0.0.1:{RUST_PORT}/api/health", timeout=2.0) as r:
+            health_body = json.loads(r.read().decode("utf-8"))
+        health_ms = round((time.perf_counter() - t_health) * 1000.0, 2)
+        rust_rss_mb = read_rss_mb(rust_proc.pid)
+
+        env_vite = os.environ.copy()
+        env_vite["NODE_OPTIONS"] = "--max-old-space-size=1024"
+        env_vite["FORMA_RUST_URL"] = f"http://127.0.0.1:{RUST_PORT}"
+        vite_proc = subprocess.Popen(
+            ["npx", "vite", "--host", "127.0.0.1", "--port", str(VITE_PORT), "--strictPort"],
+            cwd=str(ROOT),
+            env=env_vite,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        wait_http(f"http://127.0.0.1:{VITE_PORT}/", timeout=20.0)
+
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                tmp_profile,
+                executable_path=CHROME_PATH,
+                headless=True,
+                viewport={"width": 1440, "height": 900},
+                args=["--no-first-run", "--disable-extensions"],
+            )
+            page = context.pages[0] if context.pages else context.new_page()
+            page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+            page.on("pageerror", lambda e: page_errors.append(str(e)))
+            page.on(
+                "requestfailed",
+                lambda req: failed_requests.append(f"{req.method} {req.url} ({req.failure})")
+                if req.failure != "net::ERR_ABORTED"
+                else None,
+            )
+
+            t_nav = time.perf_counter()
+            page.goto(f"http://127.0.0.1:{VITE_PORT}/", wait_until="domcontentloaded")
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=10000)
+            first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
+            page.get_by_role("button", name="Open allocation breakdown").wait_for(timeout=10000)
+            page.wait_for_timeout(450)
+
+            header_status = page.locator("header [role='status']").inner_text().strip()
+            assert "Rust SSE" in header_status, f"Expected Rust SSE status, got: {header_status}"
+
+            # 1. Slider direct manipulation -> 0ms live recalculation
+            before_text = page.locator("article").inner_text()
+            assert "$1,248" in before_text, f"Expected initial $1,248 monthly savings in:\n{before_text}"
+            slider = page.get_by_label("Savings rate")
+            t_slide = time.perf_counter()
+            slider.fill("40")
+            slider.dispatch_event("input")
+            slider.dispatch_event("change")
+            page.wait_for_timeout(120)
+            slider_recalc_ms = round((time.perf_counter() - t_slide) * 1000.0, 1)
+            after_slide_text = page.locator("article").inner_text()
+            assert "$2,080" in after_slide_text, f"Slider reactive update failed! Got:\n{after_slide_text}"
+
+            # 1b. ChoiceBar direct manipulation -> 0ms yield & balance recalculation
+            page.get_by_role("radio", name="Aggressive").click()
+            page.wait_for_timeout(120)
+            after_risk_text = page.locator("article").inner_text()
+            assert "8.5% annual yield" in after_risk_text, f"ChoiceBar reactive yield failed:\n{after_risk_text}"
+            page.get_by_role("radio", name="Balanced").click()
+            page.wait_for_timeout(100)
+
+            # Screenshot 1: Light Wide 1440x900
+            page.screenshot(path=str(ARTIFACTS / "01-light-wide-savings.png"), full_page=False)
+
+            # 2. Live mergeStatements in-place patch
+            page.get_by_role("button", name="Stress-test +2% yield").click()
+            page.locator("article").get_by_text("Upside vs base", exact=True).wait_for(timeout=6000)
+            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=6000)
+
+            # 3. Open OpenUI Lang Inspector & verify 0 errors + token savings
+            page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+            page.wait_for_timeout(380)
+            inspector_text = page.locator("#forma-inspector").inner_text()
+            assert "0 errors" in inspector_text, f"Expected 0 errors in inspector:\n{inspector_text}"
+            assert "root = Surface" in inspector_text, "Expected real OpenUI Lang in inspector"
+            page.screenshot(path=str(ARTIFACTS / "02-light-inspector.png"), full_page=False)
+            page.get_by_role("button", name="Close inspector").click()
+            page.wait_for_timeout(350)
+
+            # 4. Chained @ToAssistant screen + Back navigation
+            page.get_by_role("button", name="Open allocation breakdown").click()
+            page.get_by_role("heading", name="Allocation Breakdown").wait_for(timeout=8000)
+            page.wait_for_timeout(300)
+            page.get_by_role("button", name="Savings & Runway Simulator").click()
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
+
+            # 5. Laptop Decision Matrix + clickable OptionRow + dark mode capture
+            page.get_by_role("button", name="Decision Laptop").click()
+            page.get_by_role("heading", name="Laptop & Gear Decision Matrix").wait_for(timeout=8000)
+            page.wait_for_timeout(450)
+            page.get_by_text("ThinkPad X1 Carbon").first.click()
+            page.wait_for_timeout(150)
+            page.get_by_role("radio", name="Portability").click()
+            page.wait_for_timeout(150)
+            laptop_text = page.locator("article").inner_text()
+            assert "Finalist\nThinkPad X1 Carbon" in laptop_text, f"OptionRow human name failed:\n{laptop_text}"
+            assert "Portability fit score" in laptop_text, f"Priority ChoiceBar live update failed:\n{laptop_text}"
+
+            page.get_by_role("button", name="Switch to dark theme").click()
+            page.wait_for_timeout(250)
+            dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+            assert dark_bg == "rgb(15, 16, 18)", f"Unexpected dark mode bg: {dark_bg}"
+            page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
+
+            # 6. Sprint Planner + Checkbox toggle + Narrow 420x844 mobile/split check
+            page.get_by_role("button", name="Planning Sprint").click()
+            page.get_by_role("heading", name="Weekly Deep-Work Sprint Planner").wait_for(timeout=8000)
+            page.wait_for_timeout(450)
+            cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
+            before_checked = cb.get_attribute("aria-checked")
+            cb.click()
+            page.wait_for_timeout(120)
+            after_checked = cb.get_attribute("aria-checked")
+            assert before_checked != after_checked, f"Checkbox did not toggle ({before_checked} -> {after_checked})"
+
+            overflow_wide = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
+            page.set_viewport_size({"width": 420, "height": 844})
+            page.wait_for_timeout(250)
+            overflow_narrow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
+            page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
+
+            dom_nodes = page.evaluate("document.querySelectorAll('*').length")
+            context.close()
+
+        result = {
+            "ok": len(console_errors) == 0 and len(page_errors) == 0 and len(failed_requests) == 0 and not overflow_wide and not overflow_narrow,
+            "rust_engine": health_body,
+            "rust_health_ms": health_ms,
+            "rust_rss_mb": rust_rss_mb,
+            "first_heading_ms": first_heading_ms,
+            "header_status": header_status,
+            "slider_reactive_ok": True,
+            "slider_recalc_ms": slider_recalc_ms,
+            "live_patch_ok": True,
+            "chained_screen_ok": True,
+            "option_row_click_ok": True,
+            "checkbox_toggle_ok": True,
+            "inspector_zero_errors_ok": True,
+            "dark_mode_bg": dark_bg,
+            "overflow_wide": overflow_wide,
+            "overflow_narrow": overflow_narrow,
+            "dom_nodes": dom_nodes,
+            "console_errors": console_errors,
+            "page_errors": page_errors,
+            "failed_requests": failed_requests,
+            "screenshots": sorted(str(p.relative_to(ROOT)) for p in ARTIFACTS.glob("*.png")),
+        }
+        (ARTIFACTS / "report.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
+    finally:
+        kill_group(vite_proc)
+        kill_group(rust_proc)
+        shutil.rmtree(tmp_profile, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    report = run_verification()
+    print(json.dumps(report, indent=2))
+    sys.exit(0 if report["ok"] else 1)
