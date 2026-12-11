@@ -1,6 +1,7 @@
 import { ArrowLeft, CopyPlus, Layers, Lock, LockOpen, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 
 export interface WorkspaceBarItem {
   id: string;
@@ -82,6 +83,7 @@ export function WorkspaceBar({
   onToggleStatus,
 }: WorkspaceBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lockWave = useOpticalWave("positive");
   const [tabOrder, setTabOrder] = useState<string[]>([]);
   const cancelledRef = useRef(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -229,7 +231,7 @@ export function WorkspaceBar({
                             {item.title}
                           </span>
                           {item.patchCount > 0 ? (
-                            <span className="forma-mono shrink-0 text-[12px] leading-none tabular-nums text-[var(--fg-muted)]">
+                            <span className="shrink-0 text-[12px] leading-none tabular-nums text-[var(--fg-muted)]">
                               +{item.patchCount}
                             </span>
                           ) : null}
@@ -238,7 +240,7 @@ export function WorkspaceBar({
                               className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}
                               data-testid="workspace-verdict"
                             >
-                              {item.verdict}
+                              <span className="forma-mask-clip"><span key={item.verdict} className="forma-mask-roll">{item.verdict}</span></span>
                             </span>
                           ) : null}
                         </button>
@@ -251,8 +253,8 @@ export function WorkspaceBar({
                       ) : null}
 
                       {active && onToggleStatus ? (
-                        <button type="button" onClick={() => onToggleStatus(item.id)} aria-label={locked ? "Unlock decision" : "Lock decision"} title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"} className={MINI_BTN}>
-                          {locked ? <Lock size={11} strokeWidth={2} aria-hidden="true" className="text-[var(--positive)]" /> : <LockOpen size={11} strokeWidth={2} aria-hidden="true" />}
+                        <button type="button" onPointerDown={lockWave.onPointerDown} onClick={(event) => { lockWave.trigger(event, locked ? "signal" : "positive"); onToggleStatus(item.id); }} aria-label={locked ? "Unlock decision" : "Lock decision"} aria-pressed={locked} title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"} className={locked ? `${MINI_BTN} forma-wave-host bg-[var(--positive-soft)] text-[var(--positive)]` : `${MINI_BTN} forma-wave-host`}>
+                          <span key={locked ? "locked" : "open"} className={locked ? "forma-lock-confirm inline-flex items-center justify-center" : "inline-flex items-center justify-center"}>{locked ? <Lock size={11} strokeWidth={2} aria-hidden="true" /> : <LockOpen size={11} strokeWidth={2} aria-hidden="true" />}</span>
                         </button>
                       ) : null}
 

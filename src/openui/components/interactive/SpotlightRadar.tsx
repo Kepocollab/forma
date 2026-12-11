@@ -2,6 +2,7 @@ interface SpotlightRadarProps {
   labels: readonly string[];
   currentScores: readonly number[];
   runnerUpScores: readonly number[] | null;
+  primaryLabel?: string;
 }
 
 const CENTER_X = 130;
@@ -36,7 +37,7 @@ function ringPoints(count: number, fraction: number): string {
 }
 
 /** Compact geometric radar: Leader polygon over dashed Runner-up on concentric rings, 12px labels. */
-export function SpotlightRadar({ labels, currentScores, runnerUpScores }: SpotlightRadarProps) {
+export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryLabel = "Leader" }: SpotlightRadarProps) {
   const count = labels.length;
   if (count < 3) return null;
   const leaderPoints = currentScores.slice(0, count);
@@ -54,11 +55,11 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores }: Spotli
           return <line key={index} x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y} strokeWidth={1} style={{ stroke: "var(--line)" }} />;
         })}
         {runnerPoints && runnerPoints.length === count ? (
-          <polygon points={polygonPoints(runnerPoints, count)} fill="var(--fg-muted)" fillOpacity={0.04} strokeDasharray="3 3" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
+          <polygon points={polygonPoints(runnerPoints, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" strokeWidth={1.4} style={{ stroke: "var(--fg-muted)" }} />
         ) : null}
         {leaderPoints.length === count ? (
           <>
-            <polygon points={polygonPoints(leaderPoints, count)} fill="var(--signal)" fillOpacity={0.2} strokeWidth={2} style={{ stroke: "var(--signal)" }} />
+            <polygon points={polygonPoints(leaderPoints, count)} fill="var(--signal)" fillOpacity={0.16} strokeWidth={1.8} style={{ stroke: "var(--signal)" }} />
             {leaderVertices.map((point, index) => (
               <circle key={index} cx={point.x} cy={point.y} r={2.5} strokeWidth={1} style={{ fill: "var(--signal)", stroke: "var(--surface)" }} />
             ))}
@@ -78,7 +79,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores }: Spotli
         })}
       </svg>
       <div className="flex items-center justify-center gap-3 text-[12px] leading-4 text-[var(--fg-muted)]">
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--signal)]" />Leader</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--signal)]" />{primaryLabel}</span>
         <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-[var(--fg-muted)]" />Runner-up</span>
       </div>
     </div>

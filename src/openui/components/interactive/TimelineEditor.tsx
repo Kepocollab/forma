@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Check, Pencil } from "lucide-react";
 import type { CustomTimelineItem } from "./timelineContext";
 import { InlineRename } from "./InlineRename";
@@ -11,15 +12,23 @@ export function TimelineAddForm({
   phases,
   onAdd,
   onClose,
+  open = true,
 }: {
   phases: string[];
   onAdd: (item: { title: string; phase: string; window: string }) => void;
   onClose: () => void;
+  open?: boolean;
 }) {
   const [title, setTitle] = useState("");
   const [phase, setPhase] = useState(phases[0] ?? "Custom");
   const [windowLabel, setWindowLabel] = useState("");
+  const titleRef = useRef<HTMLInputElement | null>(null);
   const listId = `forma-timeline-phases-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  // Focus only once the liquid wrapper opens, so the closed form never steals focus.
+  useEffect(() => {
+    if (open) titleRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const submit = () => {
     const clean = title.trim();
@@ -43,8 +52,8 @@ export function TimelineAddForm({
       className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-1.5"
     >
       <input
+        ref={titleRef}
         value={title}
-        autoFocus
         placeholder="Title"
         aria-label="Milestone title"
         onChange={(event) => setTitle(event.currentTarget.value)}
@@ -104,15 +113,16 @@ export function CustomTimelineRow({
   onToggle: () => void;
   onRename: (title: string) => void;
 }) {
+  const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
 
   return (
-    <div className="group flex w-full items-start gap-3 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row group flex w-full items-start gap-3 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden="true"
-            className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${
+            className={`forma-check-glyph mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${
               item.done
                 ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
                 : "border-[color:var(--line-strong)] text-transparent"
@@ -125,7 +135,7 @@ export function CustomTimelineRow({
               <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                 {item.phase}
               </span>
-              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
                 {item.window}
               </span>
             </div>
@@ -145,12 +155,13 @@ export function CustomTimelineRow({
           type="button"
           role="checkbox"
           aria-checked={item.done}
-          onClick={onToggle}
+          onPointerDown={wave.onPointerDown}
+          onClick={(event) => { wave.trigger(event, !item.done ? "positive" : "signal"); onToggle(); }}
           className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           <span
             aria-hidden="true"
-            className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
+            className={`forma-check-glyph mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
               item.done
                 ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
                 : "border-[color:var(--line-strong)] text-transparent"
@@ -163,7 +174,7 @@ export function CustomTimelineRow({
               <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                 {item.phase}
               </span>
-              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
                 {item.window}
               </span>
             </span>

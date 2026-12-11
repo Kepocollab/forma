@@ -159,7 +159,7 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
 
   it("tints the locked tab verdict chip with the positive soft tokens", () => {
     const markup = renderWith(withVerdicts, "laptop");
-    const chips = markup.match(/<span class="[^"]*forma-verdict-chip[^"]*"[^>]*data-testid="workspace-verdict"[^>]*>[^<]*<\/span>/g) ?? [];
+    const chips = markup.match(/<span class="[^"]*forma-verdict-chip[^"]*"[^>]*data-testid="workspace-verdict"[^>]*>(?:<span[^>]*>)*[^<]*(?:<\/span>)+/g) ?? [];
     expect(chips).toHaveLength(2);
     const lockedChip = chips.find((chip) => chip.includes("$4,200"));
     const exploringChip = chips.find((chip) => chip.includes("$412,300"));

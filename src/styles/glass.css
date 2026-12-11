@@ -1,0 +1,162 @@
+/* ============================================================
+   Forma — Liquid Glass (LOT 12)
+   Rim-lit layered glass, GPU-light morphs via --ease-morph.
+   Imported at line 1 of motion.css. Zero bounce, zero glow.
+   ============================================================ */
+
+/* Geste 1 — Travel Lens: gliding rim-lit pill behind the active item. */
+.forma-travel-lens {
+  position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
+  background: var(--glass-lens);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: var(--shadow-lens);
+  transition: transform 280ms var(--ease-morph), width 280ms var(--ease-morph), height 280ms var(--ease-morph), opacity 180ms var(--ease-morph);
+  will-change: transform;
+}
+
+/* Geste 2 — Hold-to-Lens custom range. The input stays invisible and
+   native; the visual thumb tracks the pointer at 0 ms (ZERO transition
+   on `left`, so 120 Hz drags never lag). Holding morphs the thumb into
+   a liquid-glass capsule. */
+.forma-range-wrap {
+  position: relative; display: flex; align-items: center;
+  width: 100%; height: 24px;
+}
+.forma-range-input {
+  position: relative; z-index: 10;
+  width: 100%; height: 24px; margin: 0; padding: 0;
+  opacity: 0; cursor: pointer;
+}
+.forma-range-input:disabled { cursor: not-allowed; }
+.forma-range-wrap[data-disabled="true"] .forma-range-visual { opacity: 0.45; }
+.forma-range-visual {
+  pointer-events: none; position: absolute; inset: 0;
+  display: flex; align-items: center;
+}
+.forma-range-track {
+  position: relative; height: 4px; width: 100%;
+  overflow: hidden; border-radius: 999px; background: var(--line-strong);
+}
+.forma-range-fill {
+  height: 100%; width: 100%; transform-origin: left;
+  border-radius: 999px; background: var(--signal); will-change: transform;
+}
+.forma-range-thumb {
+  position: absolute; top: 50%; width: 18px; height: 18px;
+  border-radius: 999px; border: 1px solid var(--thumb-border);
+  background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
+  transform: translate3d(-50%, -50%, 0);
+  transition: width 200ms var(--ease-morph), height 200ms var(--ease-morph), background-color 200ms var(--ease-morph), border-color 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph);
+}
+.forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
+  outline: 2px solid var(--signal); outline-offset: 2px;
+}
+@media (hover: hover) {
+  .forma-range-wrap:hover .forma-range-thumb { border-color: var(--fg-muted); }
+}
+.forma-range-wrap[data-dragging="true"] .forma-range-thumb,
+.forma-range-wrap:active .forma-range-thumb {
+  width: 40px; height: 22px;
+  background: var(--glass-capsule); border-color: var(--glass-capsule-border);
+  backdrop-filter: blur(4px) saturate(140%);
+  -webkit-backdrop-filter: blur(4px) saturate(140%);
+  box-shadow: var(--shadow-z2);
+}
+
+/* Geste 3 — Liquid Expand & Merge/Lock confirmations (grid 0fr <-> 1fr). */
+.forma-liquid-expand {
+  display: grid; grid-template-rows: 0fr;
+  opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none;
+  transition: grid-template-rows 280ms var(--ease-morph), opacity 220ms var(--ease-morph), transform 280ms var(--ease-morph);
+}
+.forma-liquid-expand[data-open="true"] {
+  grid-template-rows: 1fr; opacity: 1;
+  transform: translate3d(0, 0, 0); pointer-events: auto;
+}
+.forma-liquid-inner { overflow: hidden; min-height: 0; }
+.forma-lock-confirm { animation: forma-lock-confirm 280ms var(--ease-morph) both; }
+@keyframes forma-lock-confirm {
+  from { opacity: 0.55; transform: scale(0.82); }
+  to { opacity: 1; transform: scale(1); }
+}
+.forma-merge-check { animation: forma-merge-check 260ms var(--ease-morph) both; }
+@keyframes forma-merge-check {
+  from { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.75); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Mask-Line Roll: text rolls up inside a clipped line box. */
+.forma-mask-clip {
+  display: inline-flex; overflow: hidden;
+  padding-top: 0.04em; margin-top: -0.04em;
+  padding-bottom: 0.08em; margin-bottom: -0.08em; vertical-align: bottom;
+}
+.forma-mask-roll { display: inline-block; animation: forma-mask-roll 320ms var(--ease-morph) both; }
+@keyframes forma-mask-roll {
+  from { opacity: 0; transform: translate3d(0, 100%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Geste 4 — Confirmation Optical Wave: tactile anticipation on press plus a
+   concentric optical ring emitted from the exact pointer origin on release.
+   Reserved for deliberate Lock / Copy / Patch / check-off confirmations —
+   never on hover or slider drags. GPU-only (transform + opacity). */
+.forma-wave-host { position: relative; overflow: hidden; }
+.forma-wave-host:not(:disabled):active { transform: scale(0.975); }
+.forma-press.forma-wave-host:not(:disabled):active { transform: scale(0.975); }
+.forma-wave-row { position: relative; overflow: hidden; }
+.forma-check-glyph { transition: transform 140ms var(--ease-tactile), background-color 200ms var(--ease-morph), border-color 200ms var(--ease-morph), color 200ms var(--ease-morph); }
+.forma-wave-row:active .forma-check-glyph { transform: scale(0.92); }
+.forma-optical-wave {
+  position: absolute; pointer-events: none; z-index: 20; border-radius: 999px;
+  --wave-color: var(--signal);
+  border: 1.5px solid var(--wave-color);
+  background: radial-gradient(circle, transparent 52%, color-mix(in srgb, var(--wave-color) 20%, transparent) 100%);
+  transform: translate3d(-50%, -50%, 0) scale(0.2); opacity: 0.65;
+  will-change: transform, opacity;
+  animation: forma-optical-wave var(--wave-dur, 460ms) var(--ease-morph) forwards;
+}
+.forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--signal); }
+.forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--positive); }
+.forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--prism-warm); }
+.forma-wave-on-accent .forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--accent-fg); }
+.forma-wave-on-accent .forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--accent-fg); }
+.forma-wave-on-accent .forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--accent-fg); }
+@keyframes forma-optical-wave {
+  0% { transform: translate3d(-50%, -50%, 0) scale(0.2); opacity: 0.65; }
+  100% { transform: translate3d(-50%, -50%, 0) scale(var(--wave-scale, 2.8)); opacity: 0; }
+}
+
+/* Rim-lit Layered Glass surfaces (z2 popover / z3 modal & tooltip). */
+.forma-glass-modal {
+  background: var(--glass-surface);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: var(--shadow-z3);
+}
+.forma-glass-popover {
+  background: var(--glass-surface);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: var(--shadow-z2);
+}
+.forma-glass-tooltip {
+  background: var(--glass-surface);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: var(--shadow-z3);
+}
+
+/* Reduced motion: snap cleanly, keep the resting visual state clear. */
+@media (prefers-reduced-motion: reduce) {
+  .forma-travel-lens, .forma-range-thumb, .forma-liquid-expand { transition: none; }
+  .forma-lock-confirm, .forma-merge-check, .forma-mask-roll { animation: none; }
+  .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
+  .forma-range-wrap:active .forma-range-thumb {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .forma-optical-wave { display: none !important; animation: none !important; }
+  .forma-wave-host:not(:disabled):active,
+  .forma-wave-row:active .forma-check-glyph { transform: none; }
+}

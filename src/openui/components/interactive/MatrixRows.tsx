@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import type { CSSProperties } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { Check, X } from "lucide-react";
 import { z } from "zod";
@@ -11,6 +10,7 @@ import {
   type WeightedCandidate,
   type WeightedCriterion,
 } from "./weightedContext";
+import { FormaRange } from "./FormaRange";
 
 function rankLabel(rank: number): string {
   return `#${rank > 0 ? rank : 1}`;
@@ -55,20 +55,17 @@ export const MatrixCriterion = defineComponent({
           <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
             {props.label}
           </span>
-          <span className="shrink-0 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] forma-mono">
+          <span className="shrink-0 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)]">
             {share}%
           </span>
         </div>
-        <input
-          type="range"
+        <FormaRange
           min={0}
           max={100}
           step={5}
           value={weight}
-          style={{ "--fill": `${weight}%` } as CSSProperties}
-          aria-label={`${props.label} weight`}
-          onChange={(event) => field.setValue(Number(event.currentTarget.value))}
-          className="forma-range w-full cursor-pointer"
+          ariaLabel={`${props.label} weight`}
+          onChange={(next) => field.setValue(next)}
         />
       </div>
     );
@@ -140,7 +137,7 @@ export const MatrixCandidate = defineComponent({
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
         ) : null}
-        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] forma-mono text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
+        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -158,7 +155,7 @@ export const MatrixCandidate = defineComponent({
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
               {props.meta}
             </span>
           </span>
@@ -166,11 +163,11 @@ export const MatrixCandidate = defineComponent({
           <span className="mt-0.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
-                className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+                className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
               {score}/100
             </span>
           </span>
@@ -218,7 +215,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
         ) : null}
-        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] forma-mono text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
+        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -236,7 +233,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
               {candidate.meta}
             </span>
           </span>
@@ -244,11 +241,11 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
           <span className="mt-0.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
-                className="block h-full w-full origin-left rounded-full bg-[var(--signal)]"
+                className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
               {score}/100
             </span>
           </span>

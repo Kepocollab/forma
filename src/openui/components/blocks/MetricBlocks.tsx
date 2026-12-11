@@ -33,7 +33,7 @@ export const MetricTile = defineComponent({
         <span className="truncate text-[12px] font-medium text-[var(--fg-muted)]">
           {props.label}
         </span>
-        <span className="truncate text-[clamp(1.25rem,1.75vw,1.625rem)] font-semibold leading-7 tracking-[-0.025em] forma-mono tabular-nums text-[var(--fg)]">
+        <span className="truncate text-[clamp(1.25rem,1.75vw,1.625rem)] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">
           {props.value}
         </span>
         {props.delta ? (

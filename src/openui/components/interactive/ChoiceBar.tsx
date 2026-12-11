@@ -1,4 +1,5 @@
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
 
 export const ChoiceBar = defineComponent({
@@ -15,6 +16,7 @@ export const ChoiceBar = defineComponent({
     const field = useStateField(props.name, props.value);
     const current = typeof field.value === "string" ? field.value : "";
     const options = (props.options ?? []).filter((option) => typeof option === "string");
+    const lens = useTravelLens(current, options.join("|"));
 
     return (
       <div
@@ -25,22 +27,27 @@ export const ChoiceBar = defineComponent({
           {props.label}
         </span>
         <div
+          ref={lens.containerRef}
           role="radiogroup"
           aria-label={props.label}
-          className="flex flex-wrap gap-1 rounded-[12px] bg-[var(--surface-alt)] p-1"
+          className="relative flex flex-wrap gap-1 rounded-[12px] bg-[var(--surface-alt)] p-1"
         >
+          {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[8px]" style={lens.lensStyle} /> : null}
           {options.map((option) => {
             const active = option === current;
             return (
               <button
                 key={option}
+                ref={lens.setItemRef(option)}
                 type="button"
                 role="radio"
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press flex-auto cursor-pointer whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+                className={`forma-press relative z-10 flex-auto cursor-pointer whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
                   active
-                    ? "bg-[var(--surface)] text-[var(--fg)]"
+                    ? lens.lensStyle
+                      ? "text-[var(--fg)]"
+                      : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                     : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                 }`}
               >

@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
@@ -13,6 +12,7 @@ import {
   type BudgetState,
   type BudgetTone,
 } from "./budgetContext";
+import { FormaRange } from "./FormaRange";
 
 function upsertSlice(list: BudgetSliceEntry[], entry: BudgetSliceEntry): BudgetSliceEntry[] {
   const index = list.findIndex((item) => item.id === entry.id);
@@ -69,27 +69,24 @@ export const BudgetSlice = defineComponent({
             {props.label}
           </span>
           {target !== null ? (
-            <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+            <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
               target {Math.round(target)}%
             </span>
           ) : null}
-          <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
+          <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
             {Math.round(pct)}%
           </span>
-          <span className="min-w-[4.5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+          <span className="min-w-[4.5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
             {share}
           </span>
         </div>
-        <input
-          type="range"
+        <FormaRange
           min={0}
           max={100}
           step={5}
           value={pct}
-          style={{ "--fill": `${pct}%` } as CSSProperties}
-          aria-label={props.label}
-          onChange={(event) => field.setValue(Number(event.currentTarget.value))}
-          className="forma-range w-full cursor-pointer"
+          ariaLabel={props.label}
+          onChange={(next) => field.setValue(next)}
         />
       </div>
     );
@@ -154,7 +151,7 @@ export const BudgetSplit = defineComponent({
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
             {props.title}
           </h3>
-          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
+          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
             {`${symbol}${formatNumber(total)}${unit}`}
           </span>
         </div>
@@ -165,7 +162,7 @@ export const BudgetSplit = defineComponent({
                 Allocation
               </span>
               <span
-                className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums forma-mono ${
+                className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${
                   status.settled
                     ? "bg-[var(--positive-soft)] text-[var(--positive)]"
                     : "bg-[var(--warning-soft)] text-[var(--warning)]"

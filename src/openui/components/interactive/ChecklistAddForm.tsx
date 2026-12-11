@@ -1,0 +1,62 @@
+import { useEffect, useRef } from "react";
+
+/** Inline `+ Add` task composer, revealed through the liquid-expand wrapper. */
+export function ChecklistAddForm({
+  open,
+  draft,
+  onDraftChange,
+  onSubmit,
+  onClose,
+}: {
+  open: boolean;
+  draft: string;
+  onDraftChange: (value: string) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Focus only once the liquid wrapper opens, so the closed form never steals focus.
+  useEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  return (
+    <div
+      className="forma-liquid-expand"
+      data-open={open ? "true" : "false"}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      <div className="forma-liquid-inner">
+        <div className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1.5">
+          <input
+            ref={inputRef}
+            value={draft}
+            placeholder="New task"
+            aria-label="New task label"
+            onChange={(event) => onDraftChange(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onSubmit();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                onClose();
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent px-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
+          />
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={draft.trim().length === 0}
+            className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          >
+            Add task
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

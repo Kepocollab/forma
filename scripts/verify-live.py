@@ -334,6 +334,255 @@ def assert_min_font_size(page: Page, label: str) -> None:
     assert issues == [], f"Typography floor failed ({label}): {issues}"
 
 
+def assert_dark_monochrome(page: Page, label: str) -> None:
+    """Pure-black dark mode: body #000, article surface #0a0a0b, --signal #fff."""
+    state = page.evaluate("""() => {
+      const article = document.querySelector('article');
+      return {
+        body: getComputedStyle(document.body).backgroundColor,
+        article: article ? getComputedStyle(article).backgroundColor : '',
+        signal: getComputedStyle(document.documentElement).getPropertyValue('--signal').trim().toLowerCase(),
+      };
+    }""")
+    assert isinstance(state, dict), f"Dark monochrome state missing ({label})"
+    assert state.get("body") == "rgb(0, 0, 0)", (
+        f"Dark body must be pure black rgb(0, 0, 0) ({label}): {state.get('body')!r}"
+    )
+    assert state.get("article") == "rgb(10, 10, 11)", (
+        f"Dark <article> surface must be neutral obsidian rgb(10, 10, 11) ({label}): {state.get('article')!r}"
+    )
+    assert state.get("signal") in {"#ffffff", "#fff", "rgb(255, 255, 255)"}, (
+        f"Dark --signal must resolve to #ffffff ({label}): {state.get('signal')!r}"
+    )
+
+
+def assert_no_monospace_kpis(page: Page, label: str) -> None:
+    """Zero-monospace KPIs: digit/currency text in <main>, the dock and dialogs
+    must never use a mono font stack. <code> (the LiveConnectModal CLI command)
+    and #forma-inspector are the only sanctioned mono surfaces."""
+    issues = page.evaluate("""() => {
+      const banned = ['jetbrains', 'ui-monospace', 'sf mono', 'menlo', 'consolas', 'courier', 'monospace'];
+      const kpiText = /\\d|[$€%]/;
+      const roots = [...document.querySelectorAll('main, .forma-dock-shell, [role="dialog"]')];
+      const seen = new Set();
+      const issues = [];
+      const directText = (el) => {
+        if (el.namespaceURI && el.namespaceURI.includes('svg')) return el.textContent || '';
+        let text = '';
+        for (const node of el.childNodes) {
+          if (node.nodeType === 3) text += node.textContent || '';
+        }
+        return text;
+      };
+      const check = (el) => {
+        if (seen.has(el)) return;
+        seen.add(el);
+        if (el.closest && (el.closest('#forma-inspector') || el.closest('code'))) return;
+        const text = directText(el).trim();
+        if (!text || !kpiText.test(text)) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return;
+        const family = (style.fontFamily || '').toLowerCase();
+        if (banned.some((name) => family.includes(name))) {
+          issues.push(`${el.tagName.toLowerCase()} "${text.slice(0, 40)}" font-family=${family.slice(0, 80)}`);
+        }
+      };
+      for (const root of roots) {
+        check(root);
+        for (const el of root.querySelectorAll('*')) check(el);
+      }
+      return issues.slice(0, 12);
+    }""")
+    assert issues == [], f"Monospace KPI leak ({label}): {issues}"
+
+
+def assert_inspector_code_uses_monospace(page: Page, label: str) -> None:
+    """Mono is preserved strictly for code: the OpenUI Lang stream inside
+    #forma-inspector (including the `root = Surface` line) must resolve to a
+    mono font stack."""
+    fonts = page.evaluate("""() => {
+      const inspector = document.querySelector('#forma-inspector');
+      if (!inspector || inspector.getAttribute('data-open') !== 'true') return [];
+      return [...inspector.querySelectorAll('*')]
+        .filter((el) => (el.textContent || '').includes('root = Surface'))
+        .map((el) => (getComputedStyle(el).fontFamily || '').toLowerCase());
+    }""")
+    assert any("jetbrains" in family or "monospace" in family for family in fonts), (
+        f"Inspector code stream must use monospace ({label}): {fonts}"
+    )
+
+
+def travel_lens_states(page: Page, container_selector: str) -> list:
+    """Visible (>10px) travel lenses under a container selector, with transforms."""
+    result = page.evaluate("""(selector) => {
+      const els = [...document.querySelectorAll(`${selector} [data-testid="forma-travel-lens"]`)];
+      return els.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { width: rect.width, height: rect.height, transform: getComputedStyle(el).transform };
+      }).filter((state) => state.width > 10 && state.height > 10);
+    }""", container_selector)
+    return result if isinstance(result, list) else []
+
+
+def assert_travel_lens_visible(page: Page, label: str, container_selector: str) -> str:
+    """Geste 1: a >10px travel lens exists under the container; returns its transform."""
+    deadline = time.perf_counter() + 4.0
+    while time.perf_counter() < deadline:
+        states = travel_lens_states(page, container_selector)
+        if states:
+            return str(states[0].get("transform") or "")
+        time.sleep(0.05)
+    raise AssertionError(f"Travel lens missing or <=10px ({label}, selector={container_selector!r})")
+
+
+def wait_travel_lens_transform_changed(
+    page: Page, label: str, container_selector: str, before_transform: str
+) -> str:
+    """Geste 1: clicking a second option glides the lens to a new computed transform."""
+    deadline = time.perf_counter() + 4.0
+    while time.perf_counter() < deadline:
+        states = travel_lens_states(page, container_selector)
+        current = str(states[0].get("transform") or "") if states else ""
+        if current and current != before_transform:
+            return current
+        time.sleep(0.05)
+    raise AssertionError(f"Travel lens transform did not update ({label}): still {before_transform!r}")
+
+
+def assert_hold_to_lens(page: Page, label: str, slider_label: str) -> None:
+    """Geste 2: thumb rests at ~18px, morphs into its capsule while held
+    (data-dragging="true"), and clears to "false" on pointerup."""
+    rest_width = page.evaluate("""(sliderLabel) => {
+      const input = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`);
+      const wrap = input?.closest('[data-testid="forma-range"]');
+      const thumb = wrap?.querySelector('[data-testid="forma-range-thumb"]');
+      if (!input || !wrap || !thumb) return null;
+      const width = thumb.getBoundingClientRect().width;
+      input.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1 }));
+      return width;
+    }""", slider_label)
+    assert rest_width is not None, f"Hold-to-Lens range/thumb missing ({label}, slider={slider_label!r})"
+    assert abs(float(rest_width) - 18.0) <= 2.0, f"Range thumb must rest at ~18px ({label}): {rest_width}px"
+    page.wait_for_function(
+        """(sliderLabel) => {
+          const wrap = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`)?.closest('[data-testid="forma-range"]');
+          return wrap?.getAttribute('data-dragging') === 'true';
+        }""",
+        arg=slider_label,
+        timeout=4000,
+        polling="raf",
+    )
+    page.wait_for_function(
+        """(sliderLabel) => {
+          const thumb = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`)?.closest('[data-testid="forma-range"]')?.querySelector('[data-testid="forma-range-thumb"]');
+          return !!thumb && thumb.getBoundingClientRect().width > 28;
+        }""",
+        arg=slider_label,
+        timeout=4000,
+        polling="raf",
+    )
+    page.evaluate("""(sliderLabel) => {
+      const input = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`);
+      input?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1 }));
+    }""", slider_label)
+    page.wait_for_function(
+        """(sliderLabel) => {
+          const wrap = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`)?.closest('[data-testid="forma-range"]');
+          return wrap?.getAttribute('data-dragging') === 'false';
+        }""",
+        arg=slider_label,
+        timeout=4000,
+        polling="raf",
+    )
+
+
+def wait_for_liquid_expand(page: Page, expected_open: bool) -> None:
+    """Geste 3: wait for .forma-liquid-expand zones to reach the expected data-open state."""
+    page.wait_for_function(
+        """(expectedOpen) => {
+          const els = [...document.querySelectorAll('.forma-liquid-expand')];
+          if (!els.length) return false;
+          return expectedOpen
+            ? els.some((el) => el.getAttribute('data-open') === 'true')
+            : els.every((el) => el.getAttribute('data-open') === 'false');
+        }""",
+        arg=expected_open,
+        timeout=4000,
+        polling="raf",
+    )
+
+
+def install_optical_wave_probe(page: Page) -> None:
+    """Geste 4 probe: record every transient optical wave (vars + host) via a
+    MutationObserver, so a ~650ms emission can never be missed between the
+    click and the next poll."""
+    page.evaluate("""() => {
+      window.__formaWaveSamples = [];
+      window.__formaWaveObserver?.disconnect();
+      const record = (node) => {
+        if (!(node instanceof Element)) return;
+        const waves = node.matches('[data-testid="forma-optical-wave"]')
+          ? [node]
+          : [...node.querySelectorAll('[data-testid="forma-optical-wave"]')];
+        for (const wave of waves) {
+          const computed = getComputedStyle(wave);
+          window.__formaWaveSamples.push({
+            scale: (wave.style.getPropertyValue('--wave-scale') || computed.getPropertyValue('--wave-scale') || '').trim(),
+            dur: (wave.style.getPropertyValue('--wave-dur') || computed.getPropertyValue('--wave-dur') || '').trim(),
+            inWaveHost: !!wave.closest('.forma-wave-host'),
+            inWaveRow: !!wave.closest('.forma-wave-row'),
+          });
+        }
+      };
+      window.__formaWaveObserver = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          for (const node of mutation.addedNodes) record(node);
+        }
+      });
+      window.__formaWaveObserver.observe(document.body, { childList: true, subtree: true });
+    }""")
+
+
+def stop_optical_wave_probe(page: Page) -> None:
+    page.evaluate("() => { window.__formaWaveObserver?.disconnect(); }")
+
+
+def optical_wave_samples(page: Page) -> list:
+    result = page.evaluate("() => window.__formaWaveSamples ?? []")
+    return result if isinstance(result, list) else []
+
+
+def wait_for_optical_wave_sample(page: Page, label: str) -> dict:
+    """Geste 4: a wave was emitted inside its host with --wave-scale and --wave-dur set."""
+    page.wait_for_function(
+        "() => (window.__formaWaveSamples ?? []).length > 0",
+        timeout=4000,
+        polling="raf",
+    )
+    samples = optical_wave_samples(page)
+    assert samples, f"Optical wave was never emitted ({label})"
+    sample = samples[0]
+    assert isinstance(sample, dict), f"Optical wave sample malformed ({label}): {sample!r}"
+    assert sample.get("scale"), f"Optical wave --wave-scale missing ({label}): {sample!r}"
+    assert sample.get("dur"), f"Optical wave --wave-dur missing ({label}): {sample!r}"
+    assert sample.get("inWaveHost") or sample.get("inWaveRow"), (
+        f"Optical wave emitted outside its host ({label}): {sample!r}"
+    )
+    return sample
+
+
+def wait_for_optical_wave_cleanup(page: Page, label: str) -> None:
+    """Geste 4: the wave cleans itself up (count returns to 0, well within timeout)."""
+    page.wait_for_function(
+        "() => document.querySelectorAll('[data-testid=\"forma-optical-wave\"]').length === 0",
+        timeout=4000,
+        polling="raf",
+    )
+    stop_optical_wave_probe(page)
+
+
 def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
     page.wait_for_function(
         "(needle) => (document.querySelector('article')?.innerText || '').includes(needle)",
@@ -600,6 +849,29 @@ def run_verification() -> dict:
             assert_column_balance(page, "1440x900-rent-vs-buy")
             assert_no_duplicate_copy_buttons(page, "rent-vs-buy")
             assert_min_font_size(page, "1440x900-rent-vs-buy")
+            assert_no_monospace_kpis(page, "1440x900-rent-vs-buy")
+            # Geste 1 — Travel Lens: TopBar ModeToggle lens asserted here; the
+            # second-option glide is exercised on the reversible ChoiceBar /
+            # TimelineBoard segmented controls (the no-key Live toggle opens
+            # the connect modal by design instead of flipping ModeToggle).
+            assert_travel_lens_visible(page, "1440x900-rent-vs-buy-topbar", 'header [aria-label="Engine mode"]')
+            rent_choice_selector = '[role="radiogroup"][aria-label="Mortgage rate"]'
+            rent_lens_before = assert_travel_lens_visible(
+                page, "1440x900-rent-vs-buy-choicebar", rent_choice_selector
+            )
+            page.get_by_role("radio", name="7.5%", exact=True).click()
+            wait_travel_lens_transform_changed(
+                page, "1440x900-rent-vs-buy-choicebar", rent_choice_selector, rent_lens_before
+            )
+            page.get_by_role("radio", name="6.5%", exact=True).click()
+            page.wait_for_function(
+                """() => {
+                  const el = document.querySelector('[data-testid="forma-breakeven"]');
+                  return !!el && (el.textContent || '').includes('Yr 6.2');
+                }""",
+                timeout=4000,
+                polling="raf",
+            )
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "01-light-wide-rent-vs-buy.png"), full_page=False)
 
@@ -612,18 +884,20 @@ def run_verification() -> dict:
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
 
-            # Obsidian Prism True Black (#050609) signature capture on the crossing curves
+            # Pure Black (#000000) signature capture on the crossing curves
             page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(5, 6, 9)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             rent_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert rent_dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg: {rent_dark_bg}"
+            assert rent_dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg: {rent_dark_bg}"
+            assert_dark_monochrome(page, "1440x900-rent-vs-buy-dark")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
+            assert_no_monospace_kpis(page, "1440x900-rent-vs-buy-dark")
             page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
 
             # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even slides Yr 6.2 -> Yr 4.3
@@ -661,6 +935,10 @@ def run_verification() -> dict:
             assert_zero_dock_occlusion(page, "1440x900-savings")
             assert_no_duplicate_copy_buttons(page, "savings")
             assert_column_balance(page, "1440x900-savings")
+            assert_no_monospace_kpis(page, "1440x900-savings")
+            assert_travel_lens_visible(
+                page, "1440x900-savings-choicebar", '[role="radiogroup"][aria-label="Risk profile"]'
+            )
 
             # Check 1280x800 MacBook 14" above-the-fold zero-occlusion & capture
             page.set_viewport_size({"width": 1280, "height": 800})
@@ -680,6 +958,8 @@ def run_verification() -> dict:
             assert len(initial_curve_d) > 20, "Expected ProjectionChart SVG curve path"
 
             slider = page.get_by_role("slider", name="Savings rate", exact=True)
+            # Geste 2 — Hold-to-Lens on the Savings rate FormaRange
+            assert_hold_to_lens(page, "1440x900-savings", "Savings rate")
             t_slide = time.perf_counter()
             slider.fill("40")
             slider.dispatch_event("input")
@@ -693,8 +973,15 @@ def run_verification() -> dict:
             assert updated_curve_d != initial_curve_d, "ProjectionChart SVG curve did not update on slider change"
 
             # 1b. ChoiceBar direct manipulation -> live yield & balance recalculation
+            savings_choice_selector = '[role="radiogroup"][aria-label="Risk profile"]'
+            savings_lens_before = assert_travel_lens_visible(
+                page, "1440x900-savings-choicebar", savings_choice_selector
+            )
             page.get_by_role("radio", name="Aggressive").click()
             wait_article_text(page, "8.5% annual yield", timeout=4000)
+            wait_travel_lens_transform_changed(
+                page, "1440x900-savings-choicebar", savings_choice_selector, savings_lens_before
+            )
             after_risk_text = page.locator("article").inner_text()
             assert "8.5% annual yield" in after_risk_text, f"ChoiceBar reactive yield failed:\n{after_risk_text}"
             aggressive_curve_d = chart_slider.locator("path").last.get_attribute("d") or ""
@@ -751,6 +1038,7 @@ def run_verification() -> dict:
             assert "0 errors" in inspector_text, f"Expected 0 errors in inspector:\n{inspector_text}"
             assert "root = Surface" in inspector_text, "Expected real OpenUI Lang in inspector"
             assert page.locator("#forma-inspector .forma-line-patched").count() >= 1, "Expected patched lines highlighted in inspector"
+            assert_inspector_code_uses_monospace(page, "1440x900-inspector")
             main_box = page.locator("main").bounding_box()
             inspector_box = page.locator("#forma-inspector").bounding_box()
             assert main_box and inspector_box, "Missing main or inspector bounding boxes"
@@ -842,11 +1130,22 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            # 5d. Add custom option -> persists across reload
+            # 5d. Add custom option -> persists across reload (Geste 3 — Liquid Expand)
+            wait_for_liquid_expand(page, False)
             page.get_by_role("button", name="+ Add option").click()
-            page.get_by_label("Option name").fill("Zenbook S 14")
+            wait_for_liquid_expand(page, True)
+            page.wait_for_function(
+                "() => { const el = document.querySelector('.forma-liquid-expand[data-open=\"true\"]'); return !!el && el.getBoundingClientRect().height > 10; }",
+                timeout=4000,
+                polling="raf",
+            )
+            option_name_input = page.get_by_label("Option name")
+            option_name_input.wait_for(state="visible", timeout=4000)
+            assert option_name_input.is_enabled(), "Liquid-expand option input must be interactive when open"
+            option_name_input.fill("Zenbook S 14")
             page.get_by_label("Option price or meta").fill("$1,399")
             page.get_by_role("button", name="Add option", exact=True).click()
+            wait_for_liquid_expand(page, False)
             wait_article_text(page, "Zenbook S 14", timeout=4000)
             wait_article_text(page, "4 finalists", timeout=4000)
             # Zenbook S 14 renders as a selectable radio row with its radio circle
@@ -880,15 +1179,17 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(5, 6, 9)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg: {dark_bg}"
+            assert dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg: {dark_bg}"
+            assert_dark_monochrome(page, "1440x900-laptop-dark")
             settle_animations(page)
             radar.wait_for(timeout=6000)
             assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark wide Laptop capture"
+            assert_no_monospace_kpis(page, "1440x900-laptop-dark")
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
             page.set_viewport_size({"width": 1280, "height": 800})
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
@@ -907,7 +1208,15 @@ def run_verification() -> dict:
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-sprint")
             wait_article_text(page, "1 / 4 done", timeout=6000)
+            # Geste 1 — Travel Lens inside TimelineBoard's phase filter
+            timeline_lens_selector = '[role="radiogroup"][aria-label="Filter by phase"]'
+            timeline_lens_before = assert_travel_lens_visible(
+                page, "1440x900-sprint-timeline", timeline_lens_selector
+            )
             page.get_by_role("radio", name="Wed–Thu").click()
+            wait_travel_lens_transform_changed(
+                page, "1440x900-sprint-timeline", timeline_lens_selector, timeline_lens_before
+            )
             page.get_by_role("checkbox", name="Block two 90-minute maker mornings").wait_for(
                 state="detached", timeout=4000
             )
@@ -915,6 +1224,9 @@ def run_verification() -> dict:
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
             cb.wait_for(state="visible", timeout=4000)
             before_checked = cb.get_attribute("aria-checked")
+            original_checked = before_checked or "false"
+            # Geste 4 — Confirmation Optical Wave on this TimelineItem check-off
+            install_optical_wave_probe(page)
             cb.click()
             expected_checked = "false" if before_checked == "true" else "true"
             page.wait_for_function(
@@ -927,6 +1239,36 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
+            wait_for_optical_wave_sample(page, "1440x900-sprint-checkbox")
+            wait_for_optical_wave_cleanup(page, "1440x900-sprint-checkbox")
+            # Geste 4 (reduced motion): the same confirmation toggles this item
+            # back and must emit NO wave under prefers-reduced-motion: reduce.
+            install_optical_wave_probe(page)
+            page.emulate_media(reduced_motion="reduce")
+            try:
+                cb.click()
+                page.wait_for_function(
+                    """({ label, checked }) => {
+                      const el = [...document.querySelectorAll('[role="checkbox"]')]
+                        .find((node) => (node.textContent || '').includes(label));
+                      return !!el && el.getAttribute('aria-checked') === checked;
+                    }""",
+                    arg={"label": "Batch meetings into two afternoons", "checked": original_checked},
+                    timeout=4000,
+                    polling="raf",
+                )
+                wait_two_raf(page)
+                settle_animations(page)
+                reduced_wave_samples = optical_wave_samples(page)
+                assert reduced_wave_samples == [], (
+                    f"Optical wave emitted under prefers-reduced-motion: reduce: {reduced_wave_samples}"
+                )
+                assert page.evaluate(
+                    "document.querySelectorAll('[data-testid=\"forma-optical-wave\"]').length"
+                ) == 0, "Optical wave element present under prefers-reduced-motion: reduce"
+            finally:
+                page.emulate_media(reduced_motion="no-preference")
+                stop_optical_wave_probe(page)
 
             overflow_wide = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
             page.set_viewport_size({"width": 420, "height": 844})
@@ -968,12 +1310,13 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(5, 6, 9)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             spend_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert spend_dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
+            assert spend_dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
+            assert_dark_monochrome(page, "1440x900-spend-audit-dark")
             page.get_by_role("button", name="Spend Audit", exact=True).click()
             page.get_by_role("heading", name="Recurring Burn & Subscription Audit").wait_for(timeout=8000)
             wait_button_enabled(page, "Route savings to runway")
@@ -981,6 +1324,7 @@ def run_verification() -> dict:
             assert_column_balance(page, "1440x900-spend-audit")
             assert_no_duplicate_copy_buttons(page, "spend-audit")
             settle_animations(page)
+            assert_no_monospace_kpis(page, "1440x900-spend-audit-dark")
             page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
             # Back to Architectural White for the light workspace/compare flow below
             page.get_by_role("button", name="Switch to light theme").click()
@@ -1055,6 +1399,7 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Live", exact=True).click()
             page.get_by_role("dialog", name="Connect live OpenUI").wait_for(timeout=4000)
             settle_animations(page)
+            assert_no_monospace_kpis(page, "live-connect-modal")
             page.screenshot(path=str(ARTIFACTS / "06-light-live-modal.png"), full_page=False)
             page.keyboard.press("Escape")
             page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
@@ -1110,6 +1455,7 @@ def run_verification() -> dict:
                     f"Raw internal flag {raw_flag!r} leaked as a Compare table header: {compare_header_texts}"
                 )
             settle_animations(page)
+            assert_no_monospace_kpis(page, "compare-modal-open")
             page.screenshot(path=str(ARTIFACTS / "13-light-wide-compare.png"), full_page=False)
             page.keyboard.press("Escape")
             compare_dialog.wait_for(state="detached", timeout=4000)
@@ -1226,6 +1572,12 @@ def run_verification() -> dict:
             "workspace_switch_ms": workspace_switch_ms,
             "reload_persistence_ok": True,
             "dark_mode_bg": dark_bg,
+            "no_monospace_kpis_ok": True,
+            "dark_monochrome_ok": True,
+            "travel_lens_ok": True,
+            "hold_to_lens_ok": True,
+            "liquid_expand_ok": True,
+            "optical_wave_ok": True,
             "overflow_wide": overflow_wide,
             "overflow_narrow": overflow_narrow,
             "dom_nodes": dom_nodes,

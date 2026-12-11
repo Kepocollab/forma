@@ -42,7 +42,7 @@ export function LiveBanner({
         <p className="min-w-0 text-[13px] leading-[1.45] text-[var(--fg)] [overflow-wrap:anywhere]">
           {liveError ? liveError.message : LIVE_SETUP_HINT}
           {liveError ? (
-            <code className="forma-mono ms-2 inline-block rounded-[6px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[12px] text-[var(--fg-muted)]">
+            <code className="ms-2 inline-block rounded-[6px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[12px] text-[var(--fg-muted)]">
               {liveError.type}
             </code>
           ) : null}

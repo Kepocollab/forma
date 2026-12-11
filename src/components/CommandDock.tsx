@@ -87,7 +87,7 @@ export function CommandDock({
               >
                 <span
                   aria-hidden="true"
-                  className={`forma-mono text-[12px] tabular-nums ${
+                  className={`text-[12px] tabular-nums ${
                     active ? "opacity-80" : "text-[var(--signal-ink)]"
                   }`}
                 >
@@ -101,7 +101,7 @@ export function CommandDock({
 
         <form
           onSubmit={handleSubmit}
-          className="forma-dock flex h-10 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-1 ps-4 shadow-[var(--shadow-thumb)]"
+          className="forma-dock flex h-10 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-1 ps-4 shadow-[var(--shadow-z2)]"
         >
           <input
             ref={inputRef}

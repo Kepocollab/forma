@@ -93,15 +93,15 @@ function buildRows(left: CompareWorkspace, right: CompareWorkspace): CompareRow[
 }
 
 function ValuePill({ value, differs }: { value: string; differs: boolean }) {
-  if (value === "—") return <span className="tabular-nums text-[var(--fg-muted)] forma-mono text-[12px]">—</span>;
-  return <span className={`inline-block max-w-[168px] truncate rounded-full px-1.5 py-0.5 text-[12px] tabular-nums forma-mono ${differs ? "bg-[var(--signal-soft)] text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>{value}</span>;
+  if (value === "—") return <span className="tabular-nums text-[var(--fg-muted)] text-[12px]">—</span>;
+  return <span className={`inline-block max-w-[168px] truncate rounded-full px-1.5 py-0.5 text-[12px] tabular-nums ${differs ? "bg-[var(--signal-soft)] text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>{value}</span>;
 }
 function VerdictCell({ label, verdict, status }: { label: string; verdict: WorkspaceVerdict; status?: WorkspaceStatus }) {
   const locked = status === "locked";
   return (
     <div className="min-w-0 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2">
       <p className="truncate text-[12px] font-medium text-[var(--fg-muted)]">{label}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-1.5"><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium tabular-nums forma-mono ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface)] text-[var(--fg-muted)]"}`}>{verdict.pill}</span><span className="min-w-0 truncate text-[12px] font-medium text-[var(--fg)]">{verdict.headline}</span><span className={`shrink-0 text-[12px] font-medium ${locked ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"}`}>{locked ? "Locked" : "Exploring"}</span></p>
+      <p className="mt-1 flex flex-wrap items-center gap-1.5"><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium tabular-nums ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface)] text-[var(--fg-muted)]"}`}>{verdict.pill}</span><span className="min-w-0 truncate text-[12px] font-medium text-[var(--fg)]">{verdict.headline}</span><span className={`shrink-0 text-[12px] font-medium ${locked ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"}`}>{locked ? "Locked" : "Exploring"}</span></p>
     </div>
   );
 }
@@ -155,7 +155,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} className="forma-scrim absolute inset-0 cursor-default" />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare saved workspaces" className="forma-modal-enter relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-dock)]">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare saved workspaces" className="forma-modal-enter forma-glass-modal relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)]">
         <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--fg)]">Compare workspaces</h2>
@@ -176,7 +176,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
                 <VerdictCell label={left.title} verdict={leftVerdict} status={left.status} />
                 <VerdictCell label={right.title} verdict={rightVerdict} status={right.status} />
                 {delta !== null ? (
-                  <div className="flex justify-center sm:col-span-2"><span data-testid="compare-delta" className="inline-flex items-center rounded-full bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[var(--signal-ink)] forma-mono">Plan B vs A: {formatSignedDelta(delta, rightVerdict.unit)}</span></div>
+                  <div className="flex justify-center sm:col-span-2"><span data-testid="compare-delta" className="inline-flex items-center rounded-full bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[var(--signal-ink)]">Plan B vs A: {formatSignedDelta(delta, rightVerdict.unit)}</span></div>
                 ) : null}
               </div>
             ) : null}
@@ -186,8 +186,8 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
                 <thead>
                   <tr className="text-left text-[12px] font-medium text-[var(--fg-muted)]">
                     <th className="w-[34%] pb-2 pr-3 font-medium">Parameter</th>
-                    <th className="w-[33%] pb-2 pr-3 font-medium"><span className="block truncate">A · {left.title}</span><span className="forma-mono text-[12px] tabular-nums">{left.patchCount} patches</span></th>
-                    <th className="w-[33%] pb-2 font-medium"><span className="block truncate">B · {right.title}</span><span className="forma-mono text-[12px] tabular-nums">{right.patchCount} patches</span></th>
+                    <th className="w-[33%] pb-2 pr-3 font-medium"><span className="block truncate">A · {left.title}</span><span className="text-[12px] tabular-nums">{left.patchCount} patches</span></th>
+                    <th className="w-[33%] pb-2 font-medium"><span className="block truncate">B · {right.title}</span><span className="text-[12px] tabular-nums">{right.patchCount} patches</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -207,7 +207,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
 
             <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-4 py-2.5">
               <div className="flex items-center gap-2">
-                <span className="text-[12px] tabular-nums text-[var(--fg-muted)] forma-mono">{differences} {differences === 1 ? "difference" : "differences"}</span>
+                <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{differences} {differences === 1 ? "difference" : "differences"}</span>
                 <button type="button" aria-pressed={diffOnly} onClick={() => setDiffOnly((value) => !value)} className={`forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-medium ${diffOnly ? "bg-[var(--surface-alt)] text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>Changes only</button>
               </div>
               <div className="flex items-center gap-1.5">
