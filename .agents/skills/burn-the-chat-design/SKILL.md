@@ -18,11 +18,11 @@ description: Enforces Forma's human-grade Apple Editorial Slow Burn visual craft
 ### Law 2 — Visual Weight & Composition Balance
 - **Balanced Columns:** Every `SectionGrid("2")` row must carry comparable height and visual density on left and right. Never leave a tall dead empty void beside an active board or list.
 - **Clean Mobile Rhythm (`420×844`):** Never leave an orphan half-width KPI tile next to an empty gap (use full-span lead tile or clean 1-column/3-column rhythm). Never truncate headings, tab labels, or button copy illegibly.
-- **Generous Breathing Room:** Use calm vertical rhythm (`gap-4` inside `Surface`, `gap-3` inside `ControlPanel`) so every block feels deliberate, never cramped.
+- **Generous Breathing Room & Physical Separation (`>= 12 px`):** Use calm vertical rhythm (`gap-4` inside `Surface`, `gap-3` inside `ControlPanel`). **NEVER glue a progress bar or status stripe onto a list border or directly above the first text row** (always place progress bars outside the list container with `>= 12 px` clear vertical separation before the first item).
 
-### Law 3 — Action Economy (*One Intent, One Control*)
-- **Zero Duplicate Actions:** One copy/export action per surface — never repeat `Copy` in both `SurfaceHeader` and `ActionStrip`.
-- **Single Primary Focus:** At most **one** high-contrast monochrome primary CTA (`--accent`) per surface. Secondary actions stay tonal (`--surface-alt`) or ghost.
+### Law 3 — Action Economy (*One Intent, One Control — Zero Chrome Bloat*)
+- **Zero Duplicate Actions or Duplicate Navigation:** One copy/export action per surface — never repeat `Copy` in both `SurfaceHeader` and `ActionStrip`. NEVER stack a saved-workspace jump row above `CommandDock` (already lives in `WorkspaceBar`), NEVER show both `+N` on tabs AND `Patched live · N` badges in `WorkspaceBar`, and hide the scenario ribbon while the command capsule is expanded so the bottom stays single-row and calm.
+- **Single Primary Focus:** At most **one** high-contrast monochrome primary CTA (`--accent`) per surface. Secondary actions stay tonal (`--surface-alt`) or ghost; tab utility icons (`Duplicate`, `Lock`, `Rename`) stay subtle until hovered.
 - **Calm Editorial Chrome (`TopBar`):** Keep the top bar sparse (brand mark, clean mode control, quiet ghost icon actions separated by `1px` hairlines). Never add novelty/demo gimmicks (like a `vs Chat Wall` button) or internal telemetry noise to the primary chrome.
 
 ### Law 4 — Tactile Honesty (*Direct Manipulation Truth*)
