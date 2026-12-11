@@ -31,7 +31,7 @@
 - **2026-12-11 — Zero-Crate Rust Living Workspaces Persistence (`engine-rs/src/workspaces.rs`):**
   File-backed atomic JSON store (`FORMA_DATA_DIR`, default `.forma-data/workspaces.json`, gitignored) serving `GET /api/workspaces`, `POST /api/workspaces`, `DELETE /api/workspaces/:id` (capped at 12 newest-first, `Json::to_json_string()` zero-crate serializer) with transparent `localStorage` fallback. Restores canonical OpenUI Lang + `$state` + live patches in `0 ms` across tab switches and full browser reloads.
 - **2026-12-11 — Neon X-High + OpenCode DeepSeek V4.1 Flash 1017 (`#max`):**
-  Verified live binary `/Applications/OpenCode.app/Contents/Resources/opencode-cli run --auto -m opencode-go/deepseek-v4.1-flash#max` (`reasoningEffort: "max"`, fallback `opencode/deepseek-v4.1-flash-free#max`, `OPENCODE_DISABLE_SHARE=1`, visible live in OpenCode sidebar). Note: OpenCode Go monthly & Free caps were reached at the end of Cycle 3 — if both hit limits again, check OpenCode Console or fall back cleanly to read-only independent subagent auditing for the blind judge.
+  Verified live binary `/Applications/OpenCode.app/Contents/Resources/opencode-cli run --auto -m opencode-go/deepseek-v4.1-flash#max` (`reasoningEffort: "max"`, fallback `opencode/deepseek-v4.1-flash-free#max`, `OPENCODE_DISABLE_SHARE=1`, visible live in OpenCode sidebar). Reconnected and verified live on OpenCode Go (`OK` smoke check) for Cycle 4+ parallel workers and blind judge.
 
 ---
 
