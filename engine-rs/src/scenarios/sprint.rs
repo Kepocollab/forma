@@ -34,7 +34,7 @@ aReset = ActionButton("Reset week", "ghost", Action([@Reset($c1), @Reset($c2), @
 pub const SCENARIO: Scenario = Scenario {
     id: "sprint",
     title: "Weekly Deep-Work Sprint Planner",
-    prompt: "Plan a focused deep-work sprint week",
+    prompt: "Plan a realistic sprint and protect daily deep work",
     tag: "Focus",
     keywords: &[
         "sprint",

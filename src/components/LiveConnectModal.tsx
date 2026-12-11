@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, KeyRound, Loader2, X } from "lucide-react";
+import { Check, Copy, KeyRound, X } from "lucide-react";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
 
@@ -34,6 +34,9 @@ const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
 const FIELD =
   "h-9 w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
 const LABEL = "mb-1.5 block text-[11.5px] font-medium text-[var(--fg-muted)]";
+function isInsecureRemoteHttp(value: string): boolean {
+  try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
+}
 
 export function LiveConnectModal({
   open,
@@ -112,17 +115,16 @@ export function LiveConnectModal({
       return;
     }
     if (provider === "openai-compatible") {
-      if (!/^https?:\/\/\S+$/i.test(baseUrl.trim())) {
-        setError("Enter a valid http(s) base URL for your endpoint.");
-        return;
-      }
-      if (!model.trim()) {
-        setError("Enter the model id your endpoint serves.");
-        return;
-      }
+      const trimmedBase = baseUrl.trim();
+      if (!/^https?:\/\/\S+$/i.test(trimmedBase)) { setError("Enter a valid http(s) base URL for your endpoint."); return; }
+      if (isInsecureRemoteHttp(trimmedBase)) { setError("Use an https:// endpoint URL."); return; }
+    }
+    if (!model.trim()) {
+      setError("Enter a model id to continue.");
+      return;
     }
     if (!onConnect) {
-      setError("Live transport is not wired yet. Restart Forma with the Rust engine.");
+      setError("Could not save key. Check your connection and retry.");
       return;
     }
     setSubmitting(true);
@@ -131,7 +133,7 @@ export function LiveConnectModal({
       await onConnect({
         provider,
         baseUrl: provider === "openui-gateway" ? GATEWAY_BASE_URL : baseUrl.trim(),
-        model: provider === "openui-gateway" ? GATEWAY_MODEL : model.trim(),
+        model: model.trim(),
         apiKey: key,
       });
       setApiKey("");
@@ -213,9 +215,12 @@ export function LiveConnectModal({
             </div>
           </div>
         ) : (
-          <p className="forma-mono truncate text-[10.5px] text-[var(--fg-muted)]">
-            {GATEWAY_BASE_URL} · {GATEWAY_MODEL}
-          </p>
+          <div>
+            <label className={LABEL} htmlFor="live-gateway-model">Model</label>
+            <input id="live-gateway-model" value={model} onChange={(event) => setModel(event.target.value)} placeholder={GATEWAY_MODEL}
+              autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[11.5px]`} />
+            <p className="forma-mono mt-1.5 truncate text-[10.5px] text-[var(--fg-muted)]">{GATEWAY_BASE_URL}</p>
+          </div>
         )}
 
         <div>
@@ -241,6 +246,7 @@ export function LiveConnectModal({
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
+          <a href="https://console.thesys.dev/keys" target="_blank" rel="noopener noreferrer" className="mt-1 block whitespace-nowrap text-right text-[10.5px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">Get a free key →</a>
           <p id="live-key-note" className="mt-1.5 text-[10.5px] leading-snug text-[var(--fg-muted)]">
             Stored strictly in local session memory (RAM only) — never saved to disk or
             localStorage.
@@ -281,10 +287,7 @@ export function LiveConnectModal({
             disabled={submitting}
             className="forma-press inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:opacity-60"
           >
-            {submitting ? (
-              <Loader2 size={13} strokeWidth={2} aria-hidden="true" className="animate-spin" />
-            ) : null}
-            Connect &amp; stream live
+            {submitting ? "Connecting…" : "Connect & stream live"}
           </button>
         </div>
       </form>

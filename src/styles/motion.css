@@ -31,6 +31,12 @@
   to { clip-path: inset(0 0 0 0); }
 }
 
+/* Break-even marker glides GPU-only with live recomputation. */
+.forma-breakeven-glide {
+  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
 /* mergeStatements in-place patch: ember hairline + settling wash. */
 .forma-patch-pulse {
   position: relative;
@@ -259,6 +265,10 @@
   .forma-main-stage,
   .forma-dock-shell,
   .forma-toast-anchor {
+    transition: none;
+  }
+
+  .forma-breakeven-glide {
     transition: none;
   }
 

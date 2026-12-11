@@ -1,9 +1,10 @@
 import { clamp } from "../../format";
+import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, computeDomain } from "./projectionDomain";
+export { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, computeDomain } from "./projectionDomain";
+export type { Domain } from "./projectionDomain";
 
-export interface PlotPoint {
-  x: number;
-  y: number;
-}
+export interface PlotPoint { x: number; y: number; }
+export interface BreakEvenPoint { x: number; y: number; value: number; fraction: number; index: number; }
 
 export interface ProjectionModel {
   last: number;
@@ -15,6 +16,8 @@ export interface ProjectionModel {
   hasBaseline: boolean;
   target: number | null;
   targetY: number | null;
+  breakEven: BreakEvenPoint | null;
+  zeroY: number | null;
   symbol: string;
   min: number;
   max: number;
@@ -28,70 +31,6 @@ export interface ProjectionModel {
   end: PlotPoint | null;
   cursor: PlotPoint | null;
   baseCursor: PlotPoint | null;
-}
-
-export const VIEW_W = 600;
-export const VIEW_H = 196;
-export const PLOT_L = 52;
-export const PLOT_R = 588;
-export const PLOT_T = 18;
-export const PLOT_B = 176;
-
-export interface Domain {
-  min: number;
-  max: number;
-  yTicks: number[];
-}
-
-const NICE_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
-
-function niceSteps(span: number): number[] {
-  if (!Number.isFinite(span) || span <= 0) return [1];
-  const exp = Math.floor(Math.log10(span)) - 1;
-  const steps: number[] = [];
-  for (let e = exp; e <= exp + 2; e += 1) {
-    for (const factor of NICE_FACTORS) steps.push(Number((factor * 10 ** e).toPrecision(12)));
-  }
-  return steps;
-}
-
-type DomainCandidate = { min: number; max: number; intervals: number };
-
-/**
- * Snap the Y domain to clean ticks with tight headroom over the data peak:
- * prefer 3-4 intervals whose max is the smallest clean step covering the peak.
- */
-export function computeDomain(values: number[]): Domain {
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return { min: 0, max: 1, yTicks: [0, 0.5, 1] };
-  const dataLo = Math.min(...finite);
-  const dataHi = Math.max(...finite);
-  const flat = dataHi - dataLo < 1e-9;
-  const pad = flat ? Math.max(Math.abs(dataHi) * 0.16, 1) : 0;
-  const lo = flat ? Math.max(0, dataLo - pad) : dataLo;
-  const hi = flat ? dataHi + pad : dataHi;
-  const span = hi - lo;
-  const keepZero = lo <= 0 || span / Math.max(Math.abs(hi), 1e-9) >= 0.7;
-  const snap = (v: number) => Number(v.toPrecision(12));
-  const topTarget = hi + span * 0.02;
-  let best: DomainCandidate | null = null;
-  for (const step of niceSteps(span)) {
-    const min = keepZero && lo >= 0 ? 0 : snap(Math.floor((keepZero ? lo - span * 0.08 : lo) / step) * step);
-    const intervals = Math.ceil((topTarget - min) / step - 1e-9);
-    if (intervals < 1 || intervals > 8) continue;
-    const candidate: DomainCandidate = { min, max: snap(min + intervals * step), intervals };
-    const group = intervals >= 3 && intervals <= 4 ? 0 : 1;
-    const bestGroup = best !== null && best.intervals >= 3 && best.intervals <= 4 ? 0 : 1;
-    const tie = best !== null && Math.abs(candidate.max - best.max) <= 1e-9 && intervals < best.intervals;
-    if (best === null || group < bestGroup || (group === bestGroup && (candidate.max < best.max - 1e-9 || tie))) {
-      best = candidate;
-    }
-  }
-  if (!best) return { min: snap(lo), max: snap(hi), yTicks: [snap(lo), snap(hi)] };
-  const yTicks = Array.from({ length: best.intervals + 1 }, (_, i) =>
-    snap(best.min + (best.max - best.min) * (i / best.intervals)),
-  );
-  return { min: best.min, max: best.max, yTicks };
 }
 
 function roundCoord(value: number): number {
@@ -158,11 +97,7 @@ export function deltaBandPath(upper: readonly PlotPoint[], lower: readonly PlotP
   return `${smoothCurvePath(upper)} ${smoothCurvePath([...lower].reverse(), true)} Z`;
 }
 
-/**
- * Scrub-invariant SVG geometry for ProjectionChart: sanitized values, domain,
- * plot coordinates, spline paths and endpoints. Computed once per series/
- * baseline/target/symbol change, never per pointer frame.
- */
+/** Scrub-invariant SVG geometry for ProjectionChart, computed once per series change. */
 export interface ProjectionGeometry {
   values: number[];
   baseline: number[] | null;
@@ -171,6 +106,8 @@ export interface ProjectionGeometry {
   hasBaseline: boolean;
   target: number | null;
   targetY: number | null;
+  breakEven: BreakEvenPoint | null;
+  zeroY: number | null;
   symbol: string;
   min: number;
   max: number;
@@ -213,25 +150,26 @@ export function buildProjectionGeometry(input: {
   const basePts = baseline ? baseline.map((v, i) => ({ x: xAt(i), y: yAt(v) })) : [];
   const band = deltaBandPath(primary, basePts);
   const area = band ? "" : areaUnderPath(primary);
+  let breakEven: BreakEvenPoint | null = null;
+  if (baseline !== null && values.length >= 2) {
+    for (let i = 0; i < values.length - 1 && breakEven === null; i += 1) {
+      const d0 = values[i]! - baseline[i]!;
+      const d1 = values[i + 1]! - baseline[i + 1]!;
+      if (d0 === 0 && d1 === 0) continue;
+      if (!((d0 < 0 && d1 >= 0) || (d0 > 0 && d1 <= 0))) continue;
+      const t = Math.abs(d0) / (Math.abs(d0) + Math.abs(d1));
+      const crossIndex = i + t;
+      const value = values[i]! + t * (values[i + 1]! - values[i]!);
+      breakEven = { x: xAt(crossIndex), y: yAt(value), value, fraction: last === 0 ? 0 : crossIndex / last, index: crossIndex };
+    }
+  }
 
   return {
-    values,
-    baseline,
-    last,
-    count: values.length,
-    hasBaseline: baseline !== null,
-    target,
-    targetY: target === null ? null : yAt(target),
-    symbol,
-    min,
-    max,
-    yTicks: domain.yTicks,
-    primary,
-    basePts,
+    values, baseline, last, count: values.length, hasBaseline: baseline !== null,
+    target, targetY: target === null ? null : yAt(target), breakEven, zeroY: domain.zeroY,
+    symbol, min, max, yTicks: domain.yTicks, primary, basePts,
     primaryPath: primary.length > 1 ? smoothCurvePath(primary) : "",
-    basePath: basePts.length > 0 ? smoothCurvePath(basePts) : "",
-    bandPath: band,
-    areaPath: area,
+    basePath: basePts.length > 0 ? smoothCurvePath(basePts) : "", bandPath: band, areaPath: area,
     end: primary[last] ?? null,
   };
 }
@@ -250,26 +188,12 @@ export function resolveProjectionModel(
   const percent = reference === 0 ? null : (delta / Math.abs(reference)) * 100;
 
   return {
-    last,
-    index,
-    count: geometry.count,
-    value,
-    delta,
-    percent,
-    hasBaseline: geometry.hasBaseline,
-    target: geometry.target,
-    targetY: geometry.targetY,
-    symbol: geometry.symbol,
-    min: geometry.min,
-    max: geometry.max,
-    yTicks: geometry.yTicks,
-    primary: geometry.primary,
-    basePts: geometry.basePts,
-    primaryPath: geometry.primaryPath,
-    basePath: geometry.basePath,
-    bandPath: geometry.bandPath,
-    areaPath: geometry.areaPath,
-    end: geometry.end,
+    last, index, count: geometry.count, value, delta, percent,
+    hasBaseline: geometry.hasBaseline, target: geometry.target, targetY: geometry.targetY,
+    breakEven: geometry.breakEven, zeroY: geometry.zeroY, symbol: geometry.symbol,
+    min: geometry.min, max: geometry.max, yTicks: geometry.yTicks, primary: geometry.primary,
+    basePts: geometry.basePts, primaryPath: geometry.primaryPath, basePath: geometry.basePath,
+    bandPath: geometry.bandPath, areaPath: geometry.areaPath, end: geometry.end,
     cursor: index === null ? null : (geometry.primary[index] ?? null),
     baseCursor: index === null ? null : (geometry.basePts[index] ?? null),
   };

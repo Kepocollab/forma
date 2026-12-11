@@ -17,7 +17,7 @@ import { subscriptionsProgram } from "./programs/subscriptions";
 import { travelProgram } from "./programs/travel";
 import type { ScenarioMeta } from "./types";
 
-/** The six flagship one-click scenarios shown on the welcome canvas. */
+/** The six flagship one-click scenarios of the Living Decision Studio. */
 export const SCENARIO_CATALOG: ScenarioMeta[] = [
   {
     id: "savings",
@@ -27,10 +27,17 @@ export const SCENARIO_CATALOG: ScenarioMeta[] = [
     tag: "Money",
   },
   {
+    id: "rent-vs-buy",
+    title: "Rent vs Buy Home Simulator",
+    shortLabel: "Rent vs Buy",
+    prompt: "Compare renting and buying a home over ten years",
+    tag: "Housing",
+  },
+  {
     id: "laptop",
     title: "Laptop & Gear Decision Matrix",
     shortLabel: "Laptop",
-    prompt: "Compare laptops under budget and pick the best value",
+    prompt: "Compare laptops under budget and pick the best fit",
     tag: "Decision",
   },
   {
@@ -43,23 +50,16 @@ export const SCENARIO_CATALOG: ScenarioMeta[] = [
   {
     id: "travel",
     title: "Trip & Travel Budget Planner",
-    shortLabel: "Trip",
+    shortLabel: "Trip Budget",
     prompt: "Plan a trip budget across flights, stays, food and activities",
     tag: "Travel",
   },
   {
-    id: "rent-vs-buy",
-    title: "Rent vs Buy Home Simulator",
-    shortLabel: "Rent vs Buy",
-    prompt: "Compare renting and buying a home over ten years",
-    tag: "Housing",
-  },
-  {
     id: "subscriptions",
     title: "Recurring Burn & Subscription Audit",
-    shortLabel: "Burn Audit",
+    shortLabel: "Spend Audit",
     prompt: "Audit recurring subscriptions and cap the monthly burn",
-    tag: "Burn",
+    tag: "Spend",
   },
 ];
 
@@ -107,8 +107,8 @@ interface MatchRule {
 const MATCH_RULES: MatchRule[] = [
   { id: "laptop-checklist", keywords: ["pre-purchase", "pre purchase", "before you buy", "laptop checklist", "checkout checklist", "finalist checklist"] },
   { id: "laptop", keywords: ["laptop", "macbook", "thinkpad", "notebook", "computer", "battery", "spec", "checkout", "gear", "ordinateur", "pc portable"] },
-  { id: "rent-vs-buy", keywords: ["rent vs", "renting", "mortgage", "loyer", "housing", "down payment", "home equity", "buy a home"], exactWords: ["rent"] },
-  { id: "subscriptions", keywords: ["subscription", "recurring", "abonnement", "abonnements", "dépenses", "depenses", "burn audit", "monthly burn", "saas", "cancel"] },
+  { id: "rent-vs-buy", keywords: ["rent vs", "renting", "mortgage", "loyer", "housing", "down payment", "home equity", "buy a home", "buying a home"], exactWords: ["rent"] },
+  { id: "subscriptions", keywords: ["subscription", "recurring", "abonnement", "abonnements", "dépenses", "depenses", "burn audit", "spend audit", "monthly burn", "saas", "cancel"] },
   { id: "travel", keywords: ["trip", "travel", "vacation", "holiday", "voyage", "vacances", "séjour", "sejour", "itinerary", "hotel", "flight", "destination"] },
   { id: "sprint", keywords: ["sprint", "scrum", "deadline", "capacity", "deep work", "focus time", "two-week", "semaine", "concentration"] },
   { id: "allocation", keywords: ["allocation", "portfolio", "rebalance", "stress-test", "stress test", "stocks", "bonds"] },

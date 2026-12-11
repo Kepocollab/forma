@@ -23,7 +23,7 @@ aBudget = ActionButton("Tighten budget under $1,500", "secondary", @PatchSurface
 pub const SCENARIO: Scenario = Scenario {
     id: "laptop",
     title: "Laptop & Gear Decision Matrix",
-    prompt: "Compare laptops and pick the right gear",
+    prompt: "Compare laptops under budget and pick the best fit",
     tag: "Decision",
     keywords: &[
         "laptop",

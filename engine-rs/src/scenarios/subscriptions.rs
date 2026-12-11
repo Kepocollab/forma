@@ -40,8 +40,8 @@ aTrim = ActionButton("Apply 20% trim plan", "secondary", @PatchSurface("sub-trim
 pub const SCENARIO: Scenario = Scenario {
     id: "subscriptions",
     title: "Recurring Burn & Subscription Audit",
-    prompt: "Audit recurring subscriptions and cut the monthly burn",
-    tag: "Burn",
+    prompt: "Audit recurring subscriptions and cap the monthly burn",
+    tag: "Spend",
     keywords: &[
         "subscription",
         "subscriptions",

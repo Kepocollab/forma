@@ -3,7 +3,7 @@ import path from "node:path";
 import { createParser, mergeStatements } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { formaLibrary } from "@/openui/library";
-import { LOCAL_PATCHES, LOCAL_PROGRAMS } from "./scenarios";
+import { LOCAL_PATCHES, LOCAL_PROGRAMS, SCENARIO_CATALOG } from "./scenarios";
 
 const parser = createParser(formaLibrary.toJSONSchema(), "Surface");
 const SCENARIOS_DIR = path.resolve(__dirname, "../../engine-rs/src/scenarios");
@@ -92,4 +92,56 @@ describe("Rust engine-rs OpenUI Lang 1.0 parity", () => {
       assertCleanOpenUi(merged, `rust-patch:${id}`);
     });
   }
+});
+
+function extractRustCatalogField(filename: string, field: string): string {
+  const src = fs.readFileSync(path.join(SCENARIOS_DIR, filename), "utf8");
+  const match = src.match(new RegExp(`${field}:\\s*"([^"]+)"`));
+  if (!match?.[1]) throw new Error(`Missing Rust catalog ${field} in ${filename}`);
+  return match[1];
+}
+
+describe("Rust↔TS Living Decision Studio catalog parity", () => {
+  const FILES: Record<string, string> = {
+    savings: "savings.rs",
+    laptop: "laptop.rs",
+    sprint: "sprint.rs",
+    travel: "travel.rs",
+    "rent-vs-buy": "rent_vs_buy.rs",
+    subscriptions: "subscriptions.rs",
+  };
+
+  it("syncs title, prompt and tag for every flagship scenario", () => {
+    expect(SCENARIO_CATALOG.map((scenario) => scenario.id)).toEqual([
+      "savings",
+      "rent-vs-buy",
+      "laptop",
+      "sprint",
+      "travel",
+      "subscriptions",
+    ]);
+    for (const scenario of SCENARIO_CATALOG) {
+      const file = FILES[scenario.id] ?? "";
+      expect(extractRustCatalogField(file, "title"), scenario.id).toBe(scenario.title);
+      expect(extractRustCatalogField(file, "prompt"), scenario.id).toBe(scenario.prompt);
+      expect(extractRustCatalogField(file, "tag"), scenario.id).toBe(scenario.tag);
+    }
+  });
+
+  it("keeps Rust SCENARIOS catalog order identical to TS SCENARIO_CATALOG 1-to-1", () => {
+    const src = fs.readFileSync(path.join(SCENARIOS_DIR, "..", "scenarios.rs"), "utf8");
+    const block = src.match(/pub static SCENARIOS[^=]*=\s*\[([\s\S]*?)\];/)?.[1] ?? "";
+    const moduleToId: Record<string, string> = {
+      savings: "savings",
+      rent_vs_buy: "rent-vs-buy",
+      laptop: "laptop",
+      sprint: "sprint",
+      travel: "travel",
+      subscriptions: "subscriptions",
+    };
+    const rustOrder = [...block.matchAll(/(\w+)::SCENARIO/g)].map(
+      (match) => moduleToId[match[1] ?? ""] ?? match[1] ?? "",
+    );
+    expect(rustOrder).toEqual(SCENARIO_CATALOG.map((scenario) => scenario.id));
+  });
 });

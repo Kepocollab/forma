@@ -83,6 +83,16 @@ export const ProjectionChart = defineComponent({
     const pillLeft = cursor ? clamp((cursor.x / VIEW_W) * 100, 14, 86) : 50;
     const pillTop = cursor && cursor.y > VIEW_H * 0.52 ? "5%" : "52%";
     const deltaLabel = m.hasBaseline ? "vs base" : "vs start";
+    const be = m.breakEven;
+    const beYears = be ? /(\d+)\s*years?/i.exec(props.horizonLabel ?? "")?.[1] : undefined;
+    const beMonths = be && beYears === undefined ? /(\d+)\s*months?/i.exec(props.horizonLabel ?? "")?.[1] : undefined;
+    const beLabel = be ? (beYears ? `Break-even · Yr ${(Number(beYears) * be.fraction).toFixed(1)}` : beMonths ? `Break-even · Mo ${Math.round(Number(beMonths) * be.fraction)}` : `Break-even · ${Math.round(be.fraction * 100)}%`) : null;
+    const bePillW = beLabel ? beLabel.length * 6 + 18 : 0;
+    const bePillLeft = be ? clamp(be.x - bePillW / 2, PLOT_L + 4, PLOT_R - bePillW - 4) : 0;
+    const bePillTop = be ? clamp(be.y - 27, PLOT_T + 2, PLOT_B - 24) : 0;
+    const beOffX = be ? bePillLeft - be.x : 0, beOffY = be ? bePillTop - be.y : 0;
+    const primary0 = geometry.values[0] ?? 0, base0 = geometry.baseline?.[0];
+    const showNoBreakEven = m.hasBaseline && be === null && base0 !== undefined && primary0 < base0;
 
     const scrubFromEvent = (event: PointerEvent<SVGSVGElement>) => {
       const rect = event.currentTarget.getBoundingClientRect();
@@ -128,6 +138,7 @@ export const ProjectionChart = defineComponent({
                 {item.label}
               </span>
             ))}
+            {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full border border-[color:var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
           </span>
         </div>
 
@@ -240,8 +251,21 @@ export const ProjectionChart = defineComponent({
               </g>
             ) : null}
 
+            {m.zeroY !== null ? (
+              <line x1={PLOT_L} x2={PLOT_R} y1={m.zeroY} y2={m.zeroY} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: 0.5 }} />
+            ) : null}
             {m.primaryPath ? (
               <path className="forma-chart-draw" d={m.primaryPath} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+            ) : null}
+
+            {be && beLabel ? (
+              <g data-testid="forma-breakeven" className="forma-breakeven-glide" style={{ transform: `translate(${be.x}px, ${be.y}px)` }}>
+                <line x1={0} x2={0} y1={0} y2={PLOT_B - be.y} strokeDasharray="2 3" strokeWidth={1} style={{ stroke: "var(--positive)", opacity: 0.65 }} />
+                <circle cx={0} cy={0} r={7} fillOpacity={0.16} style={{ fill: "var(--positive)" }} />
+                <circle cx={0} cy={0} r={4} strokeWidth={2} style={{ fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
+                <rect x={beOffX} y={beOffY} width={bePillW} height={17} rx={8.5} strokeWidth={1} style={{ fill: "var(--surface)", stroke: "var(--line-strong)" }} />
+                <text x={beOffX + bePillW / 2} y={beOffY + 12} textAnchor="middle" fontSize={11} fontWeight={600} className="tabular-nums" style={{ fill: "var(--positive)" }}>{beLabel}</text>
+              </g>
             ) : null}
 
             {m.cursor ? (

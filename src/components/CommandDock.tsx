@@ -19,7 +19,7 @@ export interface CommandDockProps {
 }
 
 const PLACEHOLDER_INSTANT =
-  'Try "10-day Japan trip for 2, €4500" or "Save $8k at 30% for 48 months"…';
+  'Try "Rent $2,400 vs buy $480k" or "10-day Japan trip for 2, €4500"…';
 const PLACEHOLDER_LIVE = "Describe any custom interface to stream via Live OpenUI…";
 
 /**

@@ -36,7 +36,7 @@ aStress = ActionButton("Stress-test +2% yield", "secondary", @PatchSurface("savi
 pub const SCENARIO: Scenario = Scenario {
     id: "savings",
     title: "Savings & Runway Simulator",
-    prompt: "Plan my savings and runway for the next three years",
+    prompt: "Model my monthly savings and project my emergency fund",
     tag: "Money",
     keywords: &[
         "savings",

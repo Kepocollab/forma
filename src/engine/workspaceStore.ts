@@ -160,14 +160,19 @@ export async function saveWorkspace(
   const safe: SavedWorkspace = { ...workspace, state: sanitizeStateSnapshot(workspace.state) };
   writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
   if (typeof fetch !== "function") return;
+  // Static deploys have no Rust workspaces backend: once a probe proved that,
+  // slider ticks stay local-only instead of spamming failed requests.
+  if (backendProbeKnownUnavailable()) return;
   try {
-    await fetch("/api/workspaces", {
+    const response = await fetch("/api/workspaces", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(safe),
       keepalive: opts?.keepalive === true,
     });
+    markBackendProbe(response.ok);
   } catch {
+    markBackendProbe(false);
     // Offline: the localStorage mirror already holds the workspace.
   }
 }
@@ -177,9 +182,12 @@ export async function deleteWorkspace(id: string): Promise<void> {
   if (id.length === 0) return;
   writeMirror(readMirror().filter((item) => item.id !== id));
   if (typeof fetch !== "function") return;
+  if (backendProbeKnownUnavailable()) return;
   try {
-    await fetch(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const response = await fetch(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" });
+    markBackendProbe(response.ok);
   } catch {
+    markBackendProbe(false);
     // Offline: the localStorage mirror already dropped the workspace.
   }
 }
