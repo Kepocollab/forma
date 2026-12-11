@@ -16,3 +16,4 @@ coverage/
 tmp/
 .btc-artifacts/
 .playwright-tmp/
+.forma-data/

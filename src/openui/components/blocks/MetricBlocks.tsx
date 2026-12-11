@@ -34,7 +34,7 @@ export const MetricTile = defineComponent({
           {props.value}
         </span>
         {props.delta ? (
-          <span className={`mt-0.5 truncate text-[11.5px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
+          <span className={`mt-0.5 line-clamp-2 text-[11.5px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
             {props.delta}
           </span>
         ) : (

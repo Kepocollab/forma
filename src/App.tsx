@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { OpenUiInspector } from "@/components/OpenUiInspector";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
+import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { SCENARIO_CATALOG } from "@/engine/scenarios";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
@@ -51,8 +51,21 @@ export function App() {
   );
 
   const handleReset = useCallback(() => {
-    void session.runSurface({ scenarioId: session.scenarioId, pushHistory: false });
+    session.resetSurface();
   }, [session]);
+
+  const workspaceItems = useMemo<WorkspaceBarItem[]>(
+    () =>
+      session.workspaces.map((ws) => ({
+        id: ws.id,
+        scenarioId: ws.scenarioId,
+        title: ws.title,
+        patchCount: ws.patchCount,
+        hasCustomState: Object.keys(ws.state).length > 0,
+        updatedAt: ws.updatedAt,
+      })),
+    [session.workspaces],
+  );
 
   const activeCatalogId = SCENARIO_CATALOG.some((s) => s.id === session.scenarioId)
     ? session.scenarioId
@@ -75,28 +88,15 @@ export function App() {
       />
 
       <main className="forma-main-stage mx-auto w-full max-w-[920px] flex-1 px-3.5 pb-40 pt-4 sm:px-6 sm:pb-44 sm:pt-8">
-        {parentEntry || session.patchCount > 0 ? (
-          <div className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
-            {parentEntry ? (
-              <button
-                type="button"
-                onClick={session.goBack}
-                className="forma-press forma-ghost inline-flex h-7 items-center gap-1.5 rounded-full pe-3 ps-2 text-[12px] font-medium text-[var(--fg-muted)]"
-              >
-                <ArrowLeft size={13} strokeWidth={1.9} aria-hidden="true" />
-                <span>{parentEntry.title}</span>
-              </button>
-            ) : (
-              <span />
-            )}
-
-            {session.patchCount > 0 ? (
-              <span className="inline-flex h-6 items-center rounded-full bg-[var(--positive-soft)] px-2.5 text-[11px] font-medium tabular-nums text-[var(--positive)]">
-                Patched live · {session.patchCount}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+        <WorkspaceBar
+          items={workspaceItems}
+          activeId={session.activeWorkspaceId}
+          onSelect={session.selectWorkspace}
+          onRemove={session.removeWorkspace}
+          parentEntry={parentEntry}
+          onGoBack={session.goBack}
+          patchCount={session.patchCount}
+        />
 
         <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
           <div className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
@@ -106,8 +106,10 @@ export function App() {
                 response={session.code}
                 library={formaLibrary}
                 isStreaming={session.isStreaming}
+                initialState={session.hydratedState}
                 publishObservability={false}
                 onAction={session.handleAction}
+                onStateUpdate={session.handleStateUpdate}
                 onParseResult={session.handleParseResult}
                 onError={session.handleErrors}
               />
@@ -153,13 +155,16 @@ export function App() {
       />
 
       {session.toast ? (
-        <div
-          key={session.toast.id}
-          role="status"
-          aria-live="polite"
-          className="forma-reveal fixed left-1/2 top-[62px] z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)] shadow-[var(--shadow-card)]"
-        >
-          {session.toast.message}
+        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[126px] z-40 flex justify-center px-4 sm:bottom-[134px]">
+          <div
+            key={session.toast.id}
+            role="status"
+            aria-live="polite"
+            data-testid="forma-toast"
+            className="forma-reveal pointer-events-auto max-w-full truncate rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)] shadow-[var(--shadow-card)]"
+          >
+            {session.toast.message}
+          </div>
         </div>
       ) : null}
     </div>
