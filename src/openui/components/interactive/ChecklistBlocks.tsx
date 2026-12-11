@@ -274,7 +274,7 @@ export const ChecklistBoard = defineComponent({
           </div>
         </div>
         <div aria-hidden="true" className="mx-3 mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
-          <span key={doneCount} className="forma-progress-sheen block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+          <span className="block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }}><span key={doneCount} className="forma-progress-sheen block h-full w-full" /></span>
         </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>

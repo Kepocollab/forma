@@ -4,6 +4,13 @@ const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
 const MAX_WORKSPACES = 12;
 
+/** Session-permanent gate: set once the deploy proves stateless (Vercel proxy) or /api/workspaces itself 404s. */
+let serverWorkspacesDisabledForSession = false;
+export function disableServerWorkspacesForSession(): void { serverWorkspacesDisabledForSession = true; markBackendProbe(false); }
+export function isServerWorkspacesDisabledForSession(): boolean { return serverWorkspacesDisabledForSession; }
+function isMissingWorkspacesEndpoint(status: number): boolean { return status === 404 || status === 405 || status === 501; }
+function workspacesNetworkBlocked(): boolean { return serverWorkspacesDisabledForSession || backendProbeKnownUnavailable(); }
+
 export type WorkspaceStatus = "exploring" | "locked";
 export const MAX_DECISION_NOTE_CHARS = 240;
 
@@ -143,7 +150,7 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
     source: "local-fallback",
   });
   if (typeof fetch !== "function") return fallback();
-  if (backendProbeKnownUnavailable()) return fallback();
+  if (workspacesNetworkBlocked()) return fallback();
   try {
     const response = await fetchWithTimeout(
       "/api/workspaces",
@@ -152,7 +159,8 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
       LOAD_TIMEOUT_MS,
     );
     if (!response.ok) {
-      markBackendProbe(false);
+      if (isMissingWorkspacesEndpoint(response.status)) disableServerWorkspacesForSession();
+      else markBackendProbe(false);
       return fallback();
     }
     const payload: unknown = await response.json();
@@ -178,9 +186,8 @@ export async function saveWorkspace(
   else delete safe.note;
   writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
   if (typeof fetch !== "function") return;
-  // Static deploys have no Rust workspaces backend: once a probe proved that,
-  // slider ticks stay local-only instead of spamming failed requests.
-  if (backendProbeKnownUnavailable()) return;
+  // Stateless (Vercel) or probe-proven absent backend: stay local-only, never hit /api/workspaces.
+  if (workspacesNetworkBlocked()) return;
   try {
     const response = await fetch("/api/workspaces", {
       method: "POST",
@@ -188,7 +195,8 @@ export async function saveWorkspace(
       body: JSON.stringify(safe),
       keepalive: opts?.keepalive === true,
     });
-    markBackendProbe(response.ok);
+    if (isMissingWorkspacesEndpoint(response.status)) disableServerWorkspacesForSession();
+    else markBackendProbe(response.ok);
   } catch {
     markBackendProbe(false);
     // Offline: the localStorage mirror already holds the workspace.
@@ -200,10 +208,11 @@ export async function deleteWorkspace(id: string): Promise<void> {
   if (id.length === 0) return;
   writeMirror(readMirror().filter((item) => item.id !== id));
   if (typeof fetch !== "function") return;
-  if (backendProbeKnownUnavailable()) return;
+  if (workspacesNetworkBlocked()) return;
   try {
     const response = await fetch(`/api/workspaces/${encodeURIComponent(id)}`, { method: "DELETE" });
-    markBackendProbe(response.ok);
+    if (isMissingWorkspacesEndpoint(response.status)) disableServerWorkspacesForSession();
+    else markBackendProbe(response.ok);
   } catch {
     markBackendProbe(false);
     // Offline: the localStorage mirror already dropped the workspace.

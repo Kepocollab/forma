@@ -10,9 +10,11 @@ import { BudgetSplit } from "./interactive/BudgetSplit";
 import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBlocks";
 import { ComparisonBoard } from "./interactive/ComparisonBoard";
+import { DataTable } from "./interactive/DataTable";
 import { SelectControl } from "./interactive/SelectControl";
 import { SliderControl } from "./interactive/SliderControl";
 import { TimelineBoard } from "./interactive/TimelineBoard";
+import { ToggleSwitch } from "./interactive/ToggleSwitch";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
@@ -29,6 +31,8 @@ const contentBlocks = [
   WeightedMatrix.ref,
   BudgetSplit.ref,
   TimelineBoard.ref,
+  ToggleSwitch.ref,
+  DataTable.ref,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);

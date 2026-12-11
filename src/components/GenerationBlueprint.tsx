@@ -1,9 +1,11 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 export interface GenerationBlueprintProps {
   phase: string;
   isStreaming: boolean;
   compact?: boolean;
+  /** User prompt echoed quietly while the first OpenUI chunk is in flight. */
+  prompt?: string;
 }
 
 export interface StreamingStatusPillProps {
@@ -13,6 +15,15 @@ export interface StreamingStatusPillProps {
 
 function slotIndex(index: number): CSSProperties {
   return { "--slot-index": `${index}` } as CSSProperties;
+}
+
+/** Calm pre-chunk micro-steps: factual intent handoff, never a progress bar. */
+const PRE_CHUNK_STEPS = ["Understanding inputs…", "Structuring controls…", "Streaming OpenUI…"] as const;
+
+/** Short single-line echo of the user's prompt (72 chars max, whitespace collapsed). */
+function shortEcho(prompt: string): string {
+  const clean = prompt.trim().replace(/\s+/g, " ");
+  return clean.length > 72 ? `${clean.slice(0, 72).trimEnd()}…` : clean;
 }
 
 /**
@@ -47,8 +58,19 @@ const CONTROL_FILLS = ["w-2/3", "w-1/2", "w-3/4"] as const;
  * in a calm domino stagger (0ms / 45ms / 90ms) instead of pulsing together.
  * Real OpenUI blocks crystallize into this exact shell once code arrives.
  */
-export function GenerationBlueprint({ phase, isStreaming, compact = false }: GenerationBlueprintProps) {
-  const statusText = phase || "Parsing inputs…";
+export function GenerationBlueprint({ phase, isStreaming, compact = false, prompt }: GenerationBlueprintProps) {
+  const echo = prompt ? shortEcho(prompt) : "";
+  // Pre-first-chunk: the session phase stays empty until the first lines land,
+  // so the micro-steps advance on a clean timer only until then (no fake bar).
+  const preChunk = isStreaming && phase.trim().length === 0;
+  const [step, setStep] = useState(0);
+  useEffect(() => { setStep(0); }, [echo]);
+  useEffect(() => {
+    if (!preChunk) return;
+    const timer = window.setInterval(() => setStep((prev) => Math.min(prev + 1, PRE_CHUNK_STEPS.length - 1)), 1200);
+    return () => window.clearInterval(timer);
+  }, [preChunk, echo]);
+  const statusText = preChunk ? (PRE_CHUNK_STEPS[step] ?? "Understanding inputs…") : phase || "Parsing inputs…";
   return (
     <div
       data-testid="forma-generation-blueprint"
@@ -74,6 +96,9 @@ export function GenerationBlueprint({ phase, isStreaming, compact = false }: Gen
           </span>
           <span aria-hidden="true" className="h-px flex-1 bg-[var(--line)]" />
         </div>
+        {echo ? (
+          <p className="truncate px-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">“{echo}”</p>
+        ) : null}
 
         <div
           className="forma-domino-slot flex items-center gap-3 rounded-[14px] bg-[var(--surface-alt)] px-3.5 py-3"

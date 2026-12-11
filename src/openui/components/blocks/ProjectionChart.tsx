@@ -24,6 +24,15 @@ export const ProjectionChart = defineComponent({
     const gradientId = `forma-proj-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const [active, setActive] = useState<number | null>(null);
     const dragging = useRef(false);
+    const chartBoxRef = useRef<HTMLDivElement | null>(null);
+    const [chartBox, setChartBox] = useState({ w: 0, h: 0 });
+    useEffect(() => {
+      const box = chartBoxRef.current; if (!box) return;
+      const sync = (): void => setChartBox({ w: box.clientWidth, h: box.clientHeight });
+      sync();
+      const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null; observer?.observe(box);
+      return () => observer?.disconnect();
+    }, []);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const rawPoints = props.points ?? [];
 
@@ -34,8 +43,7 @@ export const ProjectionChart = defineComponent({
     );
     const m = useMemo(() => resolveProjectionModel(geometry, active), [geometry, active]);
 
-    // Liquid rAF morph: SVG paints from renderedRef, gliding to the exact target
-    // frame via 1 - exp(-dt * 18), stopping at rest (< 0.05px); reduced motion snaps.
+    // Liquid rAF morph: SVG paints from renderedRef, gliding via 1 - exp(-dt * 18), stopping at rest (< 0.05px); reduced motion snaps.
     const [, setFrameTick] = useState(0);
     const renderedRef = useRef<LiquidFrame | null>(null);
     const exactRef = useRef<LiquidFrame | null>(null);
@@ -74,12 +82,9 @@ export const ProjectionChart = defineComponent({
     };
     useEffect(() => { if (animRef.current) startLiquidLoop(); }, [geometry]);
     useEffect(() => () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      animRef.current = null;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); rafRef.current = null; animRef.current = null;
     }, []);
-    // Mount-only draw-in gate: stripped after the sweep so data ticks, liquid
-    // morphs and scrub remounts of the endpoint dot never replay it.
+    // Mount-only draw-in gate: stripped after the sweep so data ticks, liquid morphs and scrub remounts never replay it.
     const [chartDrawIn, setChartDrawIn] = useState(true);
     useEffect(() => { const t = window.setTimeout(() => setChartDrawIn(false), 640); return () => window.clearTimeout(t); }, []);
 
@@ -109,8 +114,8 @@ export const ProjectionChart = defineComponent({
     const baseCursorR = m.index === null ? null : pointAtFraction(rf.basePts, scrubFrac);
     const endR = rf.primary.length > 0 ? rf.primary[rf.primary.length - 1]! : null;
     const rbe = rf.breakEven ?? m.breakEven;
-    const pillLeft = cursor ? clamp((cursor.x / VIEW_W) * 100, 16, 84) : 50;
-    const pillTop = cursor && cursor.y > VIEW_H * 0.52 ? "4%" : "52%";
+    const pillX = cursor ? clamp((cursor.x / VIEW_W) * chartBox.w, chartBox.w * 0.16, chartBox.w * 0.84) : chartBox.w / 2;
+    const pillY = cursor && cursor.y > VIEW_H * 0.52 ? chartBox.h * 0.04 : chartBox.h * 0.52;
     const deltaLabel = m.hasBaseline ? "vs base" : "vs start";
     const be = m.breakEven;
     const beYears = be ? /(\d+)\s*years?/i.exec(props.horizonLabel ?? "")?.[1] : undefined;
@@ -124,7 +129,7 @@ export const ProjectionChart = defineComponent({
     const showNoBreakEven = m.hasBaseline && be === null && base0 !== undefined && primary0 < base0;
 
     const scrubFromEvent = (event: PointerEvent<SVGSVGElement>) => {
-      const rect = event.currentTarget.getBoundingClientRect();
+      const rect = event.currentTarget.getBoundingClientRect(); setChartBox({ w: rect.width, h: rect.height });
       if (rect.width <= 0 || m.last <= 0) return;
       const localX = ((event.clientX - rect.left) / rect.width) * VIEW_W;
       setActive(Math.round(clamp((localX - PLOT_L) / (PLOT_R - PLOT_L), 0, 1) * m.last));
@@ -137,6 +142,7 @@ export const ProjectionChart = defineComponent({
       };
       if (!(event.key in steps)) return;
       event.preventDefault();
+      const box = chartBoxRef.current; if (box) setChartBox({ w: box.clientWidth, h: box.clientHeight });
       setActive(steps[event.key] ?? null);
     };
 
@@ -181,13 +187,13 @@ export const ProjectionChart = defineComponent({
           ) : null}
         </div>
 
-        <div className="relative">
+        <div ref={chartBoxRef} className="relative">
           {cursor ? (
             <div
               aria-hidden="true"
               data-chart-readout="true"
-              className="forma-glass-tooltip pointer-events-none absolute z-10 flex -translate-x-1/2 flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] px-3 py-2 transition-[left,top] duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
-              style={{ left: `${pillLeft}%`, top: pillTop }}
+              className="forma-glass-tooltip pointer-events-none absolute left-0 top-0 z-10 flex flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] px-3 py-2 transition-transform duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none will-change-transform"
+              style={{ transform: `translate3d(calc(${pillX}px - 50%), ${pillY}px, 0)` }}
             >
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-[var(--surface-alt)] px-1.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{`${(m.index ?? 0) + 1}/${m.count}`}</span>

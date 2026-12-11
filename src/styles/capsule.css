@@ -98,6 +98,13 @@
   transition: transform 240ms var(--ease-morph), background-color 180ms var(--ease-morph),
     color 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
 }
+/* Capsule-open emerge: orb settles in from the bar side (220ms morph).
+   Backwards fill only, so the merging translate keeps owning the orb next. */
+.forma-capsule-stage .forma-send-orb { animation: forma-send-orb-in 220ms var(--ease-morph) backwards; }
+@keyframes forma-send-orb-in {
+  from { transform: scale(0.84) translate3d(-10px, 0, 0); }
+  to { transform: scale(1) translate3d(0, 0, 0); }
+}
 .forma-capsule-stage[data-has-text="true"] .forma-send-orb {
   background: var(--accent); color: var(--accent-fg); border-color: transparent;
 }
@@ -230,7 +237,7 @@
   .forma-goo-layer { display: none; opacity: 0; filter: none; }
   .forma-goo-orb,
   .forma-capsule-stage[data-phase="merging"] .forma-send-orb { transform: none; transition: none; }
-  .forma-capsule-stage .forma-send-orb { transition: none; }
+  .forma-capsule-stage .forma-send-orb { transition: none; animation: none; }
   .forma-text-sheen {
     animation: none; background: none;
     color: var(--fg); -webkit-text-fill-color: var(--fg);

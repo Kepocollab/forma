@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
@@ -11,6 +12,7 @@ import {
   type WeightedCriterion,
 } from "./weightedContext";
 import { FormaRange } from "./FormaRange";
+import { CheckGlyph } from "./CheckGlyph";
 
 function rankLabel(rank: number): string {
   return `#${rank > 0 ? rank : 1}`;
@@ -100,6 +102,7 @@ export const MatrixCandidate = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const ctx = useWeightedMatrix();
+    const wave = useOpticalWave("signal");
     const scores = Array.isArray(props.scores) ? props.scores : [];
     const scoresKey = scores.join(",");
     const selected = ctx ? ctx.selected === props.id : false;
@@ -146,8 +149,9 @@ export const MatrixCandidate = defineComponent({
         aria-checked={selected}
         data-candidate-id={props.id}
         style={{ order: Math.max(0, rank - 1) }}
-        onClick={() => press(props.onSelect)}
-        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        onPointerDown={wave.onPointerDown}
+        onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
+        className={`forma-wave-row forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
@@ -188,14 +192,7 @@ export const MatrixCandidate = defineComponent({
             </span>
           </span>
         </span>
-        <span
-          aria-hidden="true"
-          className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
-            selected ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[color:var(--line-strong)] text-transparent"
-          }`}
-        >
-          <Check className="h-3 w-3" strokeWidth={2.5} />
-        </span>
+        <CheckGlyph checked={selected} shape="circle" className="mt-0.5" />
       </button>
     );
   },
@@ -204,6 +201,7 @@ export const MatrixCandidate = defineComponent({
 /** User-added option row: identical layout to MatrixCandidate, with a quiet remove. */
 export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate }) {
   const ctx = useWeightedMatrix();
+  const wave = useOpticalWave("signal");
   if (!ctx) return null;
   const selected = ctx.selected === candidate.id;
   const leader = ctx.leader?.id === candidate.id;
@@ -229,8 +227,9 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         role="radio"
         aria-label={ariaLabel}
         aria-checked={selected}
-        onClick={() => ctx.select(candidate.id)}
-        className="relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        onPointerDown={wave.onPointerDown}
+        onClick={(event) => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
+        className="forma-wave-row relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
@@ -269,14 +268,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
             </span>
           </span>
         </span>
-        <span
-          aria-hidden="true"
-          className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
-            selected ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[color:var(--line-strong)] text-transparent"
-          }`}
-        >
-          <Check className="h-3 w-3" strokeWidth={2.5} />
-        </span>
+        <CheckGlyph checked={selected} shape="circle" className="mt-0.5" />
       </button>
       <button
         type="button"

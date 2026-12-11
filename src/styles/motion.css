@@ -25,13 +25,6 @@
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-/* Calm dialog reveal: Setup -> Action -> Resolution, never opacity-only. */
-.forma-modal-enter { animation: formaModalIn 260ms var(--ease-morph) both; }
-@keyframes formaModalIn {
-  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.988); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
 /* One-shot first-load arrival on stable App wrappers: plays once on
    mount, never on SSE chunks, workspace switches or drags (backwards
    fill only, so no lingering transform hijacks later transitions). */
@@ -63,13 +56,6 @@
 @keyframes forma-tab-out {
   from { opacity: 1; transform: scale(1); }
   to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.94); }
-}
-
-/* ProjectionChart curves glide across on stream emergence. */
-.forma-chart-draw { animation: forma-chart-draw 640ms var(--ease-out) 60ms both; }
-@keyframes forma-chart-draw {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 0 0 0); }
 }
 
 /* Home entrance (LOT 24B): one-shot GPU mount stagger. Backwards fill only —
@@ -238,7 +224,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .forma-reveal, .forma-modal-enter, .forma-chart-draw, .forma-chart-stroke,
+  .forma-reveal, .forma-chart-stroke,
   .forma-chart-endpoint, .forma-chart-fade, .forma-home-in, .forma-home-mark,
   .forma-home-mask-roll, .forma-bar-grow,
   .forma-arrive-top, .forma-arrive-stage, .forma-arrive-dock,

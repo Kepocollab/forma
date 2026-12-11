@@ -1,8 +1,9 @@
 import { ArrowLeft, CopyPlus, Layers, Lock, LockOpen, MoreHorizontal, Pencil, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useTravelLens } from "@/hooks/useTravelLens";
 
 export interface WorkspaceBarItem {
   id: string; scenarioId: string; title: string; patchCount: number;
@@ -31,7 +32,7 @@ const FOCUS_IN = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] 
 const MINI_BTN = "forma-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
 const MINI_CALM = "opacity-45 transition-opacity duration-[180ms] ease-[var(--ease-out)] hover:opacity-100 focus-visible:opacity-100";
 const MORE_BTN = "forma-press inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--surface-hover)]";
-const MENU_ITEM = "forma-press flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[12px] font-medium hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
+const MENU_ITEM = "forma-press relative z-10 flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
 
 function isModified(item: WorkspaceBarItem): boolean { return item.hasCustomState || item.patchCount > 0; }
 
@@ -67,6 +68,7 @@ interface TabActionsMenuProps {
 function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, onToggleStatus, onRename, lockWave }: TabActionsMenuProps) {
   const btnRef = useRef<HTMLButtonElement | null>(null); const menuRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [highlighted, setHighlighted] = useState(0); const [highlight, setHighlight] = useState({ y: 0, h: 0 });
   useEffect(() => {
     if (!open) return;
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
@@ -77,6 +79,15 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
     window.addEventListener("resize", onDismiss); window.addEventListener("wheel", onDismiss, { passive: true });
     return () => { document.removeEventListener("pointerdown", onPointer); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", onDismiss); window.removeEventListener("wheel", onDismiss); };
   }, [open, onClose]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[highlighted];
+    if (el) setHighlight({ y: el.offsetTop, h: el.offsetHeight });
+  }, [open, highlighted]);
+  function syncHighlight(target: HTMLButtonElement): void {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+    const index = items.indexOf(target); if (index >= 0) setHighlighted(index);
+  }
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]; if (!items.length) return;
@@ -90,10 +101,13 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
   const lockLabel = locked ? "Unlock decision" : "Lock decision";
   const menu = (
     <div ref={menuRef} role="menu" hidden={!open} onKeyDown={onMenuKeyDown}
-      className="forma-glass-popover fixed z-50 w-44 rounded-[12px] border border-[var(--line)] p-1 shadow-[var(--shadow-z2)]"
+      className="forma-select-menu forma-glass-popover fixed z-50 w-44 rounded-[12px] border border-[var(--line)] p-1 shadow-[var(--shadow-z2)]"
       style={open && pos ? { top: pos.top, left: pos.left } : undefined}>
+      <div className="relative">
+        <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0" style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />
       {onDuplicate ? (
         <button type="button" role="menuitem" aria-label="Duplicate workspace" title="Duplicate workspace" className={`${MENU_ITEM} text-[var(--fg)]`}
+          onPointerEnter={(event) => syncHighlight(event.currentTarget)} onFocus={(event) => syncHighlight(event.currentTarget)}
           onClick={() => { onClose(); onDuplicate(item.id); }}>
           <CopyPlus size={13} strokeWidth={1.9} aria-hidden="true" />Duplicate
         </button>
@@ -101,7 +115,7 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
       {onToggleStatus ? (
         <button type="button" role="menuitem" aria-label={lockLabel} aria-pressed={locked}
           title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"}
-          onPointerDown={lockWave.onPointerDown}
+          onPointerDown={lockWave.onPointerDown} onPointerEnter={(event) => syncHighlight(event.currentTarget)} onFocus={(event) => syncHighlight(event.currentTarget)}
           onClick={(event) => { lockWave.trigger(event, locked ? "signal" : "positive"); onClose(); onToggleStatus(item.id); }}
           className={`${MENU_ITEM} forma-wave-host ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "text-[var(--fg)]"}`}>
           <span key={locked ? "locked" : "open"} className={locked ? "forma-lock-confirm inline-flex items-center justify-center" : "inline-flex items-center justify-center"}>
@@ -111,10 +125,12 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
       ) : null}
       {onRename ? (
         <button type="button" role="menuitem" aria-label="Rename workspace" title="Rename workspace" className={`${MENU_ITEM} text-[var(--fg)]`}
+          onPointerEnter={(event) => syncHighlight(event.currentTarget)} onFocus={(event) => syncHighlight(event.currentTarget)}
           onClick={() => { onClose(); onRename(item); }}>
           <Pencil size={13} strokeWidth={1.9} aria-hidden="true" />Rename
         </button>
       ) : null}
+      </div>
     </div>
   );
   return (
@@ -146,6 +162,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
     if (nextOrder.length !== tabOrder.length || nextOrder.some((id, index) => id !== tabOrder[index])) setTabOrder(nextOrder);
   }, [orderedItems, tabOrder]);
   const showTray = orderedItems.length > 0 && (forceTray || shouldShowTray(orderedItems));
+  const lens = useTravelLens(activeId, `${showTray}:${orderedItems.map((item) => `${item.id}:${item.title}`).join("|")}`);
   const showBack = Boolean(parentEntry && onGoBack);
   const railRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -202,13 +219,15 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
       {showTray ? (
         <>
           <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
-            <div role="tablist" aria-label="Saved workspaces" className="flex w-max items-center gap-1">
+            <div ref={lens.containerRef} role="tablist" aria-label="Saved workspaces" className="relative flex w-max items-center gap-1">
+              {lens.lensStyle && editingId !== activeId ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[10px]" style={lens.lensStyle} /> : null}
               {orderedItems.map((item, index) => {
                 const active = item.id === activeId; const modified = isModified(item);
                 const editing = active && editingId === item.id; const locked = item.status === "locked";
+                const lensOn = active && Boolean(lens.lensStyle) && !editing;
                 return (
                   <div key={item.id} data-closing={closingIds.has(item.id) ? "true" : "false"}
-                    className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${active ? "gap-1.5 bg-[var(--surface)] pe-1 text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
+                    className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${active ? (lensOn ? "gap-1.5 pe-1 text-[var(--fg)]" : "gap-1.5 bg-[var(--surface)] pe-1 text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
                     {editing ? (
                       <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()}
                         onBlur={() => { if (cancelledRef.current) { cancelledRef.current = false; return; } commitRename(); }}
@@ -216,10 +235,10 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
                         className={`h-7 w-[132px] rounded-[10px] bg-transparent px-2 text-[12px] font-medium text-[var(--fg)] outline-none ${FOCUS_IN}`} />
                     ) : (
                       <button type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1}
-                        ref={(node) => { tabRefs.current[index] = node; }}
+                        ref={(node) => { tabRefs.current[index] = node; lens.setItemRef(item.id)(node); }}
                         onClick={() => onSelect(item.id)} onDoubleClick={() => beginRename(item)}
                         onKeyDown={(event) => handleTabKeyDown(event, index)} title={item.title}
-                        className={`forma-press ${FOCUS_IN} inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${canRemove ? "pe-1" : "pe-2.5"}`}>
+                        className={`forma-press ${FOCUS_IN} relative z-10 inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${canRemove ? "pe-1" : "pe-2.5"}`}>
                         {modified ? (<><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--signal)]" /><span className="sr-only">Modified</span></>) : null}
                         <span className={orderedItems.length <= 2 ? "max-w-[200px] truncate sm:max-w-[260px]" : "max-w-[120px] truncate sm:max-w-[144px]"}>{item.title}</span>
                         {item.verdict ? (

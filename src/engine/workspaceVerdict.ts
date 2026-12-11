@@ -136,6 +136,107 @@ function laptopVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null {
   if (!top) return null;
   return { pill: `${shortName(top.name)} #1`, headline: `${top.name} leads (${topScore}/100)`, numericValue: topScore, unit: "pts" };
 }
+const TIMELINE_ITEM = /TimelineItem\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*(\$[A-Za-z_]\w*|true|false)/g;
+const TIMELINE_BOARD = /TimelineBoard\(\s*"((?:[^"\\]|\\.)*)"/;
+const BUDGET_SPLIT = /BudgetSplit\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*(\$[A-Za-z_]\w*|-?\d[\d,]*(?:\.\d+)?)\s*,\s*"((?:[^"\\]|\\.)*)"/;
+function unescapeQuoted(text: string): string { return text.replace(/\\"/g, '"'); }
+function metricExpression(code: string): { label: string; expr: string } | null {
+  const head = /MetricTile\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*/.exec(code); if (!head) return null;
+  const label = unescapeQuoted(head[1] ?? ""); const start = head.index + head[0].length;
+  let depth = 0; let quote: string | null = null; let escaped = false;
+  for (let i = start; i < code.length; i += 1) {
+    const ch = code[i]; if (ch === undefined) break;
+    if (quote !== null) { if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") { if (depth === 0) return { label, expr: code.slice(start, i).trim() }; depth -= 1; }
+    else if (ch === "," && depth === 0) return { label, expr: code.slice(start, i).trim() };
+  }
+  return null;
+}
+function evaluateArithmetic(source: string): number | null {
+  const text = source.replace(/,/g, ""); if (!/^[0-9+\-*/().\s]+$/.test(text)) return null;
+  let pos = 0; const peek = (): string => text[pos] ?? "";
+  function parseNumber(): number { const m = /^\d+(?:\.\d+)?|^\.\d+/.exec(text.slice(pos)); if (!m) return Number.NaN; pos += m[0].length; return Number(m[0]); }
+  function parseFactor(): number {
+    while (peek() === " " || peek() === "\t") pos += 1;
+    let sign = 1; while (peek() === "-" || peek() === "+") { if (peek() === "-") sign = -sign; pos += 1; while (peek() === " " || peek() === "\t") pos += 1; }
+    if (peek() === "(") { pos += 1; const v = parseExpr(); if (peek() !== ")") return Number.NaN; pos += 1; return sign * v; }
+    return sign * parseNumber();
+  }
+  function parseTerm(): number { let v = parseFactor(); for (;;) { while (peek() === " ") pos += 1; const op = peek(); if (op !== "*" && op !== "/") return v; pos += 1; const r = parseFactor(); v = op === "*" ? v * r : r !== 0 ? v / r : Number.NaN; } }
+  function parseExpr(): number { let v = parseTerm(); for (;;) { while (peek() === " ") pos += 1; const op = peek(); if (op !== "+" && op !== "-") return v; pos += 1; const r = parseTerm(); v = op === "+" ? v + r : v - r; } }
+  const value = parseExpr(); while (peek() === " " || peek() === "\t") pos += 1;
+  return pos >= text.length && Number.isFinite(value) ? value : null;
+}
+function resolveArithmetic(workspace: SavedWorkspace, expr: string): number | null {
+  let missing = false;
+  const replaced = expr.replace(/\$([A-Za-z_]\w*)/g, (_match: string, name: string) => { const v = readNumber(workspace, [name], Number.NaN); if (!Number.isFinite(v)) missing = true; return Number.isFinite(v) ? String(v) : "0"; });
+  return missing ? null : evaluateArithmetic(replaced);
+}
+function formatMetricNumber(value: number, decimals: number | null): string {
+  const sign = value < 0 ? "-" : "";
+  if (decimals === null) return `${sign}${groupDigits(value)}`;
+  const fixed = Math.abs(value).toFixed(decimals).replace(/\.?0+$/, "");
+  const [whole = "0", frac] = fixed.split(".");
+  return frac ? `${sign}${groupDigits(Number(whole))}.${frac}` : `${sign}${groupDigits(Number(whole))}`;
+}
+interface MetricValue { text: string; numeric: number | null; unit: string }
+function metricValue(workspace: SavedWorkspace, exprRaw: string): MetricValue | null {
+  const expr = exprRaw.trim();
+  const literal = /^"((?:[^"\\]|\\.)*)"$/.exec(expr);
+  if (literal) {
+    const text = unescapeQuoted(literal[1] ?? "").trim(); if (!text) return null;
+    const numeric = finiteNumber(text.replace(/[^0-9.,-]/g, ""));
+    return { text, numeric, unit: /[$€£]/.test(text) ? (text.match(/[$€£][^\d]*/)?.[0] ?? "").trim() : "" };
+  }
+  const currency = /^@FormatCurrency\((.+)\)$/.exec(expr);
+  if (currency) {
+    const value = resolveArithmetic(workspace, currency[1] ?? ""); if (value === null) return null;
+    const symbol = expr.includes("€") ? "€" : expr.includes("£") ? "£" : "$";
+    return { text: formatCurrency(value, symbol), numeric: value, unit: symbol };
+  }
+  const rounded = /^@Round\((.+),\s*(\d+)\)(?:\s*\+\s*"((?:[^"\\]|\\.)*)")?$/.exec(expr);
+  if (rounded) {
+    const value = resolveArithmetic(workspace, rounded[1] ?? ""); if (value === null) return null;
+    const suffix = unescapeQuoted(rounded[3] ?? "").trim();
+    const text = `${formatMetricNumber(value, Number(rounded[2] ?? "0"))}${suffix ? ` ${suffix}` : ""}`;
+    return { text, numeric: value, unit: suffix };
+  }
+  const variable = /^\$([A-Za-z_]\w*)(?:\s*\+\s*"((?:[^"\\]|\\.)*)")?$/.exec(expr);
+  const rawValue = variable ? readNumber(workspace, [variable[1] ?? ""], Number.NaN) : finiteNumber(expr);
+  if (rawValue === null || !Number.isFinite(rawValue)) return null;
+  const suffix = variable ? unescapeQuoted(variable[2] ?? "").trim() : "";
+  const symbol = suffix.includes("€") ? "€" : suffix.includes("£") ? "£" : suffix.includes("$") ? "$" : "";
+  const text = symbol ? `${formatCurrency(rawValue, symbol)}${suffix.replace(symbol, "")}` : suffix ? `${formatMetricNumber(rawValue, null)} ${suffix}` : formatMetricNumber(rawValue, null);
+  return { text, numeric: rawValue, unit: symbol || suffix };
+}
+function liveBudgetVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null {
+  const match = BUDGET_SPLIT.exec(workspace.code); if (!match) return null;
+  const title = unescapeQuoted(match[1] ?? "").trim(); const totalExpr = match[2] ?? ""; const unitPart = unescapeQuoted(match[3] ?? "");
+  const total = totalExpr.startsWith("$") ? readNumber(workspace, [totalExpr.slice(1)], Number.NaN) : finiteNumber(totalExpr);
+  if (total === null || !Number.isFinite(total)) return null;
+  const tail = workspace.code.slice(match.index, match.index + 600);
+  const symbol = /,\s*"([$€£])"\s*\)/.exec(tail)?.[1] ?? (unitPart.includes("$") ? "$" : "");
+  const text = `${symbol ? formatCurrency(total, symbol) : formatMetricNumber(total, null)}${unitPart}`;
+  return { pill: text, headline: title ? `${title}: ${text}` : text, numericValue: total, unit: `${symbol}${unitPart.trim()}` };
+}
+function liveTimelineVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null {
+  let total = 0; let done = 0;
+  for (const match of workspace.code.matchAll(TIMELINE_ITEM)) {
+    total += 1; const token = match[5] ?? ""; let isDone = token === "true";
+    if (token.startsWith("$")) { const bare = token.slice(1); const fromState = workspace.state[token] ?? workspace.state[bare]; isDone = typeof fromState === "boolean" ? fromState : codeBool(workspace.code, bare) ?? false; }
+    if (isDone) done += 1;
+  }
+  if (total === 0) return null;
+  const title = unescapeQuoted(TIMELINE_BOARD.exec(workspace.code)?.[1] ?? "").trim(); const summary = `${done}/${total} done`;
+  return { pill: summary, headline: title ? `${title}: ${summary}` : summary, numericValue: done, unit: "" };
+}
+function liveSurfaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null {
+  const metric = metricExpression(workspace.code);
+  if (metric) { const value = metricValue(workspace, metric.expr); if (value) return { pill: value.text, headline: `${metric.label}: ${value.text}`, numericValue: value.numeric, unit: value.unit }; }
+  return liveBudgetVerdict(workspace) ?? liveTimelineVerdict(workspace);
+}
 export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict {
   const scenarioId = workspace.scenarioId.trim().toLowerCase();
   const code = workspace.code;
@@ -183,5 +284,7 @@ export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerd
     return { pill: `${formatCurrency(rounded)}/mo`, headline: `${formatCurrency(rounded)}/mo allocation plan`, numericValue: rounded, unit: "$/mo" };
   }
   if (scenarioId !== "laptop-checklist" && code.includes("MatrixCandidate(")) { const inferred = laptopVerdict(workspace); if (inferred) return inferred; }
-  return checklistVerdict(workspace) ?? { pill: "", headline: workspace.title, numericValue: null, unit: "" };
+  const checklist = checklistVerdict(workspace); if (checklist) return checklist;
+  if (scenarioId === "live") { const live = liveSurfaceVerdict(workspace); if (live) return live; }
+  return { pill: "", headline: workspace.title, numericValue: null, unit: "" };
 }

@@ -1,6 +1,6 @@
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { validateOpenUiProgram } from "./liveRepair";
-import { sanitizeDecisionNote } from "./workspaceStore";
+import { sanitizeDecisionNote, sanitizeStateSnapshot } from "./workspaceStore";
 
 /** Minimal workspace shape needed to mint a share link. */
 export interface ShareWorkspaceInput {
@@ -12,7 +12,7 @@ export interface ShareWorkspaceInput {
 }
 
 export type ShareDecodeResult =
-  | { ok: true; title: string; scenarioId: string; code: string; note?: string }
+  | { ok: true; title: string; scenarioId: string; code: string; note?: string; state?: Record<string, unknown> }
   | { ok: false; error: string };
 
 interface SharePayload {
@@ -21,6 +21,8 @@ interface SharePayload {
   s: string;
   c: string;
   n?: string;
+  /** Custom non-$ form entries code-baking cannot carry (optional; older links omit it). */
+  st?: Record<string, unknown>;
 }
 
 const MAX_RAW_BYTES = 16 * 1024;
@@ -84,6 +86,29 @@ function clipScenario(scenarioId: string): string {
   return clean.length <= MAX_SCENARIO_CHARS ? clean : clean.slice(0, MAX_SCENARIO_CHARS);
 }
 
+function isShareStateKey(key: string): boolean {
+  return key === "weightedMatrix.customCandidates" || key.endsWith(".customCandidates") || key.startsWith("checklist:") || key.startsWith("timeline:");
+}
+
+function collectShareState(value: Record<string, unknown>, picked: Record<string, unknown>, depth: number): void {
+  if (depth > 4) return;
+  for (const [key, entry] of Object.entries(value)) {
+    if (isShareStateKey(key)) picked[key] = entry;
+    else if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) collectShareState(entry as Record<string, unknown>, picked, depth + 1);
+  }
+}
+
+/**
+ * Custom non-$ form entries (matrix/checklist/timeline storage keys) that
+ * code-baking cannot carry, collected flat so a shared link rehydrates them.
+ */
+function extractShareState(state: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!state) return {};
+  const picked: Record<string, unknown> = {};
+  collectShareState(sanitizeStateSnapshot(state), picked, 0);
+  return picked;
+}
+
 /**
  * Encodes the live workspace (with current $state baked in) as a compact
  * `d.` deflate-raw base64url token, falling back to raw `u.` UTF-8 when the
@@ -92,8 +117,11 @@ function clipScenario(scenarioId: string): string {
 export async function encodeSharePayload(input: ShareWorkspaceInput): Promise<string> {
   const bakedCode = applyStateOverridesToCode(input.code, input.state);
   const note = sanitizeDecisionNote(input.note);
-  const payload: SharePayload = { v: 1, t: clipTitle(input.title), s: clipScenario(input.scenarioId), c: bakedCode, ...(note ? { n: note } : {}) };
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const basePayload: SharePayload = { v: 1, t: clipTitle(input.title), s: clipScenario(input.scenarioId), c: bakedCode, ...(note ? { n: note } : {}) };
+  const customState = extractShareState(input.state);
+  const withCustomState: SharePayload = Object.keys(customState).length > 0 ? { ...basePayload, st: customState } : basePayload;
+  let bytes = new TextEncoder().encode(JSON.stringify(withCustomState));
+  if (bytes.length > MAX_RAW_BYTES && withCustomState !== basePayload) bytes = new TextEncoder().encode(JSON.stringify(basePayload));
   if (bytes.length > MAX_RAW_BYTES) {
     throw new Error("This workspace is too large for a share link (16 KB limit). Simplify it and try again.");
   }
@@ -125,7 +153,8 @@ function toSharePayload(value: unknown): SharePayload | null {
   if (record.v !== 1 || typeof record.t !== "string" || typeof record.s !== "string" || typeof record.c !== "string") return null;
   if (record.c.trim().length === 0) return null;
   const note = sanitizeDecisionNote(record.n);
-  return { v: 1, t: record.t, s: record.s, c: record.c, ...(note ? { n: note } : {}) };
+  const customState = typeof record.st === "object" && record.st !== null && !Array.isArray(record.st) ? extractShareState(record.st as Record<string, unknown>) : undefined;
+  return { v: 1, t: record.t, s: record.s, c: record.c, ...(note ? { n: note } : {}), ...(customState && Object.keys(customState).length > 0 ? { st: customState } : {}) };
 }
 
 /**
@@ -151,7 +180,7 @@ export async function decodeShareHash(hash: string): Promise<ShareDecodeResult> 
     if (payload === null) return { ok: false, error: "This share link does not hold a Forma workspace." };
     const validation = validateOpenUiProgram(payload.c);
     if (!validation.ok) return { ok: false, error: `Shared workspace failed validation: ${validation.errors[0] ?? "invalid OpenUI"}` };
-    return { ok: true, title: clipTitle(payload.t), scenarioId: clipScenario(payload.s), code: payload.c, ...(payload.n ? { note: payload.n } : {}) };
+    return { ok: true, title: clipTitle(payload.t), scenarioId: clipScenario(payload.s), code: payload.c, ...(payload.n ? { note: payload.n } : {}), ...(payload.st ? { state: payload.st } : {}) };
   } catch (error) {
     if (error instanceof Error && error.message.includes("16 KB limit")) return { ok: false, error: "Share link is too large." };
     return { ok: false, error: "This share link is damaged. Ask for a fresh one." };

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST, buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi, streamLivePatch } from "./liveClient";
 import { validateOpenUiProgram } from "./liveRepair";
+import { backendProbeKnownUnavailable } from "./transport";
+import { loadWorkspaces, saveWorkspace } from "./workspaceStore";
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const GATEWAY_STATUS = { available: true, provider: "openui-gateway", model: "openai/gpt-4.1-mini", models: ["openai/gpt-4.1-mini", "openai/gpt-4.1"], source: "session" };
@@ -64,9 +66,7 @@ describe("configureLiveKey", () => {
   it("prefers Rust RAM storage and never keeps a browser key", async () => {
     const fetchMock = jsonFetch(GATEWAY_STATUS);
     const status = await configureLiveKey({ apiKey: "demo-session-key", provider: "openui-gateway" });
-    expect(status).toEqual(GATEWAY_STATUS);
-    expect(hasSessionLiveKey()).toBe(false);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/live/config");
+    expect(status).toEqual(GATEWAY_STATUS); expect(hasSessionLiveKey()).toBe(false); expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/live/config");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
     expect((JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { apiKey: string }).apiKey).toBe("demo-session-key");
   });
@@ -92,9 +92,7 @@ describe("configureLiveKey", () => {
   it("surfaces a genuine server rejection instead of hiding it", async () => {
     jsonFetch({ error: { type: "invalid_api_key", message: "apiKey must be a non-empty string." } }, 400);
     const failure = await configureLiveKey({ apiKey: "demo-bad-key", provider: "openui-gateway" }).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(LiveStreamError);
-    expect((failure as LiveStreamError).info).toEqual({ type: "invalid_api_key", message: "apiKey must be a non-empty string.", status: 400 });
-    expect(hasSessionLiveKey()).toBe(false);
+    expect(failure).toBeInstanceOf(LiveStreamError); expect((failure as LiveStreamError).info).toEqual({ type: "invalid_api_key", message: "apiKey must be a non-empty string.", status: 400 }); expect(hasSessionLiveKey()).toBe(false);
   });
 
   it("rejects an empty key", async () => {
@@ -115,15 +113,9 @@ describe("streamLiveOpenUi", () => {
       onChunk: (fullCode, linesReceived, engine, ttfcMs) => { expect(engine).toBe("live-gateway"); expect(ttfcMs).not.toBeNull(); chunks.push(fullCode); lines.push(linesReceived); },
       onMeta: (meta) => titles.push(meta.title),
     });
-    expect(result.code).toBe(program);
-    expect(chunks.at(-1)).toBe(program);
-    expect(chunks[0]?.startsWith("```")).toBe(false);
-    expect(lines.at(-1)).toBe(3);
-    expect(result.title).toBe("Runway");
-    expect(titles.at(-1)).toBe("Runway");
-    expect(result.metrics.engine).toBe("live-gateway");
-    expect(result.scenarioId).toBe("live");
-    expect(result.metrics.ttfcMs).not.toBeNull();
+    expect(result.code).toBe(program); expect(chunks.at(-1)).toBe(program); expect(chunks[0]?.startsWith("```")).toBe(false);
+    expect(lines.at(-1)).toBe(3); expect(result.title).toBe("Runway"); expect(titles.at(-1)).toBe("Runway");
+    expect(result.metrics.engine).toBe("live-gateway"); expect(result.scenarioId).toBe("live"); expect(result.metrics.ttfcMs).not.toBeNull();
   });
 
   it("routes a RAM browser key through POST /api/live with byok (zero CORS)", async () => {
@@ -133,11 +125,8 @@ describe("streamLiveOpenUi", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/live");
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { prompt: string; currentCode: string; model: string; byok: { apiKey: string; provider: string; baseUrl: string; model: string } };
-    expect(body).toMatchObject({ prompt: "Build via proxy", currentCode: "root = Surface([])", model: "gpt-4.1-mini" });
-    expect(body.byok).toEqual({ apiKey: "demo-browser-key", provider: "openai-compatible", baseUrl: "https://provider.example/v1", model: "gpt-4.1-mini" });
-    expect(result.code).toBe('root = Surface([head])\nhead = SurfaceHeader("Proxy Runway", "Plan")');
-    expect(result.title).toBe("Proxy Runway");
-    expect(result.metrics.engine).toBe("live-gateway");
+    expect(body).toMatchObject({ prompt: "Build via proxy", currentCode: "root = Surface([])", model: "gpt-4.1-mini" }); expect(body.byok).toEqual({ apiKey: "demo-browser-key", provider: "openai-compatible", baseUrl: "https://provider.example/v1", model: "gpt-4.1-mini" });
+    expect(result.code).toBe('root = Surface([head])\nhead = SurfaceHeader("Proxy Runway", "Plan")'); expect(result.title).toBe("Proxy Runway"); expect(result.metrics.engine).toBe("live-gateway");
   });
 
   it("falls back to the provider only on 404 from /api/live", async () => {
@@ -151,16 +140,10 @@ describe("streamLiveOpenUi", () => {
     const proxyBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { byok?: { apiKey: string } };
     expect(proxyBody.byok?.apiKey).toBe("demo-browser-key");
     const init = fetchMock.mock.calls[1]?.[1];
-    expect(init?.method).toBe("POST");
-    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer demo-browser-key");
+    expect(init?.method).toBe("POST"); expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer demo-browser-key");
     const body = JSON.parse(String(init?.body)) as { model: string; stream: boolean; messages: Array<{ role: string; content: string }> };
-    expect(body.stream).toBe(true);
-    expect(body.model).toBe("gpt-4.1-mini");
-    expect(body.messages[0]?.role).toBe("system");
-    expect((body.messages[0]?.content.length ?? 0)).toBeGreaterThan(100);
-    expect(result.code).toBe(program);
-    expect(result.title).toBe("Japan Trip Budget");
-    expect(result.metrics.engine).toBe("live-gateway");
+    expect(body.stream).toBe(true); expect(body.model).toBe("gpt-4.1-mini"); expect(body.messages[0]?.role).toBe("system"); expect((body.messages[0]?.content.length ?? 0)).toBeGreaterThan(100);
+    expect(result.code).toBe(program); expect(result.title).toBe("Japan Trip Budget"); expect(result.metrics.engine).toBe("live-gateway");
   });
 
   it("falls back to the provider when /api/live has a network error", async () => {
@@ -197,6 +180,25 @@ describe("streamLiveOpenUi", () => {
   });
 });
 
+describe("streamLiveOpenUi repair buffering", () => {
+  it("buffers repair silently and delivers only the valid repaired program once", async () => {
+    const broken = 'root = Surface([head, panel])\nhead = SurfaceHeader("Broken surface", "Plan")\npanel = ControlPanel("Tune", [sl])\nsl = SliderControl("burn")';
+    const fixed = 'root = Surface([head, panel])\nhead = SurfaceHeader("Fixed surface", "Plan")\npanel = ControlPanel("Tune", [sl])\nsl = SliderControl("burn", "Monthly burn", 9800, 6000, 16000, 100, "$", "/ mo")';
+    let calls = 0;
+    stubFetch(() => Promise.resolve(calls++ === 0 ? sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n']) : sseResponse([deltaFrame("root = Surface([head, panel])\nhead = SurfaceHeader(\"Fixed surface\", \"Plan\")\npanel = ControlPanel(\"Tune\", [sl])\n"), deltaFrame('sl = SliderControl("burn", "Monthly burn", 9800, 6000, 16000, 100, "$", "/ mo")'), 'event: done\ndata: {"ok":true}\n\n'])));
+    const chunks: string[] = [];
+    const result = await streamLiveOpenUi({ prompt: "Build it", signal: new AbortController().signal, onChunk: (code) => chunks.push(code) });
+    expect(result.code).toBe(fixed); expect(chunks.filter((chunk) => chunk.includes("Fixed surface"))).toHaveLength(1); expect(chunks.at(-1)).toBe(fixed); expect(chunks.some((chunk) => chunk === "root = Surface([head, panel])\nhead = SurfaceHeader(\"Fixed surface\", \"Plan\")\npanel = ControlPanel(\"Tune\", [sl])")).toBe(false);
+  });
+
+  it("does not launch repair for an orphaned-only program", async () => {
+    const code = 'root = Surface([head])\nhead = SurfaceHeader("Tidy", "Plan")\norphan = MetricTile("Extra", "1")';
+    const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${code}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
+    const result = await stream({ prompt: "Build tidy" });
+    expect(result.code).toBe(code); expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("api/live stateless proxy helpers", () => {
   it("accepts public https bases and rejects SSRF targets", () => {
     const accepted = ["https://api.thesys.dev/v1", "https://api.openai.com/v1", "https://provider.example/v1", "https://172.32.0.1/v1"];
@@ -208,12 +210,9 @@ describe("api/live stateless proxy helpers", () => {
   it("builds env status payloads without leaking keys", () => {
     expect(buildLiveStatus({})).toMatchObject({ ok: true, available: false, provider: "none", model: "", source: "none", statelessProxy: true });
     const gateway = buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token" });
-    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-neon-free", source: "env", statelessProxy: true });
-    expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
+    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-neon-free", source: "env", statelessProxy: true }); expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
     const openai = buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", OPENUI_MODEL: "custom-model" });
-    expect(openai).toMatchObject({ available: true, provider: "openai-compatible", model: "custom-model", statelessProxy: true });
-    expect(openai.models).toContain("custom-model");
-    expect(JSON.stringify(openai)).not.toContain("demo-openai-token");
+    expect(openai).toMatchObject({ available: true, provider: "openai-compatible", model: "custom-model", statelessProxy: true }); expect(openai.models).toContain("custom-model"); expect(JSON.stringify(openai)).not.toContain("demo-openai-token");
   });
 
   it("rejects IPv6 literals and encoded IPv4 forms", () => {
@@ -228,13 +227,8 @@ describe("api/live stateless proxy helpers", () => {
     const response = await POST(request);
     expect(response.status).toBe(200);
     const text = await response.text();
-    expect(text).toContain("event: meta");
-    expect(text).toContain("event: delta");
-    expect(text).toContain("event: done");
-    expect(text).not.toContain(secret);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("error");
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
+    expect(text).toContain("event: meta"); expect(text).toContain("event: delta"); expect(text).toContain("event: done"); expect(text).not.toContain(secret);
+    expect(fetchMock).toHaveBeenCalledTimes(1); expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("error"); expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://provider.example/v1/chat/completions");
   });
 
@@ -261,11 +255,8 @@ describe("streamLivePatch (Gateway envelope, recorded shape)", () => {
     ];
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse(frames)));
     const live = await streamLivePatch({ patchId: "add-amsterdam", instruction: "Add Amsterdam as a 6th city", currentCode: BASE, signal: new AbortController().signal });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(live.patchCode).not.toContain("]]>");
-    expect(live.patchCode).not.toContain("openui:");
-    expect(live.mergedCode).toContain('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam"');
-    expect(live.mergedCode).toContain("Cities: +Amsterdam");
+    expect(fetchMock).toHaveBeenCalledTimes(1); expect(live.patchCode).not.toContain("]]>"); expect(live.patchCode).not.toContain("openui:");
+    expect(live.mergedCode).toContain('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam"'); expect(live.mergedCode).toContain("Cities: +Amsterdam");
   });
 
   // Prod replay (LOT 24A): destructive Refine redefines root = Surface([head, actions]).
@@ -275,24 +266,34 @@ describe("streamLivePatch (Gateway envelope, recorded shape)", () => {
   it("deterministically repairs a destructive Refine patch without a second network turn", async () => {
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${DESTRUCTIVE}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
     const live = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(live.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
-    expect(live.mergedCode).toContain("grid = SectionGrid");
-    expect(live.mergedCode).toContain("slBurn = SliderControl");
-    expect(live.mergedCode).toContain("board = ChecklistBoard");
-    expect(live.mergedCode).toContain("Trimmed 30%");
-    expect(live.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"');
-    expect(validateOpenUiProgram(live.mergedCode)).toEqual({ ok: true, errors: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(1); expect(live.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
+    expect(live.mergedCode).toContain("grid = SectionGrid"); expect(live.mergedCode).toContain("slBurn = SliderControl"); expect(live.mergedCode).toContain("board = ChecklistBoard");
+    expect(live.mergedCode).toContain("Trimmed 30%"); expect(live.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"'); expect(validateOpenUiProgram(live.mergedCode)).toEqual({ ok: true, errors: [] });
   });
 
   it("forces one repair turn carrying the CRITICAL message when fusion cannot validate", async () => {
     const broken = `${DESTRUCTIVE}\nslBurn = SliderControl("monthly", "Monthly burn")`;
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
     const failure = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal }).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(LiveStreamError);
-    expect((failure as LiveStreamError).info.type).toBe("parse_error");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(failure).toBeInstanceOf(LiveStreamError); expect((failure as LiveStreamError).info.type).toBe("parse_error"); expect(fetchMock).toHaveBeenCalledTimes(2);
     const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { prompt: string };
     expect(secondBody.prompt).toContain("CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.");
+  });
+});
+
+describe("statelessProxy separation (zero /api/workspaces on Vercel)", () => {
+  it("never marks the Rust backend available from /api/live and gates workspace calls", async () => {
+    const urls: string[] = [];
+    stubFetch((input) => { const url = String(input); urls.push(url);
+      if (url === "/api/live/status") return Promise.resolve(new Response(JSON.stringify({ ...GATEWAY_STATUS, source: "env", statelessProxy: true }), { status: 200 }));
+      if (url === "/api/live") return Promise.resolve(sseResponse([deltaFrame('root = Surface([head])\nhead = SurfaceHeader("Stateless", "Plan")\n'), 'event: done\ndata: {"ok":true}\n\n']));
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    });
+    await expect(fetchLiveStatus()).resolves.toMatchObject({ statelessProxy: true }); expect(backendProbeKnownUnavailable()).toBe(true);
+    await stream({ prompt: "Build stateless" }); expect(backendProbeKnownUnavailable()).toBe(true);
+    urls.length = 0;
+    const loaded = await loadWorkspaces();
+    await saveWorkspace({ id: "ws-x", scenarioId: "live", title: "X", code: "root = Surface([])", state: {}, patchCount: 0, updatedAt: 1 });
+    expect(loaded.source).toBe("local-fallback"); expect(urls).toEqual([]);
   });
 });
