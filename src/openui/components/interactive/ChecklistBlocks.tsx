@@ -67,7 +67,7 @@ export const CheckItem = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -118,7 +118,7 @@ function CustomCheckRow({
   const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
   return (
-    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />
@@ -272,12 +272,12 @@ export const ChecklistBoard = defineComponent({
             />
           </div>
         </div>
+        <div aria-hidden="true" className="mx-3 mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
+          <span key={doneCount} className="forma-progress-sheen block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+        </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
-          <div className="relative overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
-            <div aria-hidden="true" className="absolute inset-x-3 top-1 z-10 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
-              <span key={doneCount} className="forma-progress-sheen block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
-            </div>
+          <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
             <div className="divide-y divide-[color:var(--line)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (

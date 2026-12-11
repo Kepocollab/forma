@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
@@ -143,6 +143,22 @@ export const TimelineBoard = defineComponent({
       () => ({ activeFilter, entries, customItems, registerItem, removeItem, renamed, rename }),
       [activeFilter, entries, customItems, registerItem, removeItem, renamed, rename],
     );
+    // Gentle rows entrance only when the visible set changes (filter/patch) — never on unrelated re-renders.
+    const [rowsEntering, setRowsEntering] = useState(false);
+    const rowsSignatureRef = useRef<{ signature: string; populated: boolean }>({ signature: "", populated: false });
+    const visibleIds = [...entries.filter((entry) => activeFilter === "All" || entry.phase === activeFilter).map((entry) => entry.id), ...visibleCustom.map((item) => item.id)];
+    const visibleSignature = `${activeFilter}:${visibleIds.join(",")}`;
+    useLayoutEffect(() => {
+      const gate = rowsSignatureRef.current;
+      if (gate.signature === visibleSignature) return;
+      const shouldAnimate = gate.populated;
+      gate.signature = visibleSignature;
+      if (visibleSignature.split(":").slice(1).join(":").length > 0) gate.populated = true;
+      if (!shouldAnimate) return;
+      setRowsEntering(true);
+      const timer = window.setTimeout(() => setRowsEntering(false), 220);
+      return () => window.clearTimeout(timer);
+    }, [visibleSignature]);
 
     return (
       <section
@@ -219,11 +235,11 @@ export const TimelineBoard = defineComponent({
             </div>
           </div>
         </div>
-        <div className="relative overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
-          <div aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-[2px] bg-[var(--line)]">
-            <span key={doneCount} className="forma-progress-sheen block h-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
-          </div>
-          <div className="divide-y divide-[color:var(--line)]">
+        <div aria-hidden="true" className="mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
+          <span key={doneCount} className="forma-progress-sheen block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+        </div>
+        <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-reveal" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>
             <TimelineContext.Provider value={value}>
               {renderNode(props.items ?? [])}
               {visibleCustom.map((item) => (

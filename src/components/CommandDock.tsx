@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerE
 import type { StreamMode } from "@/engine/types";
 import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
-import { QuickJumpStrip } from "@/components/dock/QuickJumpStrip";
 import { ScenarioRibbon } from "@/components/dock/ScenarioRibbon";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 
@@ -22,6 +21,7 @@ export interface CommandDockProps {
   canRefine?: boolean;
   patchCount?: number;
   streamPhase?: string;
+  /** Kept for caller compatibility; quick-jump navigation now lives in WorkspaceBar. */
   savedWorkspaces?: ReadonlyArray<{ id: string; title: string; verdict?: string }>;
   onSelectWorkspace?: (id: string) => void;
 }
@@ -46,7 +46,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /** In-flow Liquid Glass capsule: zero occlusion at rest/expanded; retracts to a pill, expands via click/Cmd-K, detaches the Send orb 8px, merges via a transient goo layer, and drags to magnetic anchors on desktop (>= 520px). */
-export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase, savedWorkspaces, onSelectWorkspace }: CommandDockProps) {
+export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase }: CommandDockProps) {
   const [prompt, setPrompt] = useState(""); const [basePhase, setBasePhase] = useState<BasePhase>("retracted");
   const [pendingTarget, setPendingTarget] = useState<MergeTarget>("retracted"); const [done, setDone] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches);
@@ -67,7 +67,7 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   const placeholder = activePromptMode === "refine" ? (isMobile ? PLACEHOLDER_REFINE_MOBILE : PLACEHOLDER_REFINE) : mode === "live" ? (isMobile ? PLACEHOLDER_LIVE_MOBILE : PLACEHOLDER_LIVE) : isMobile ? PLACEHOLDER_INSTANT_MOBILE : PLACEHOLDER_INSTANT;
   const statusText = streamPhase?.trim() ? streamPhase : "Patching…";
   const doneText = patchCount && patchCount > 0 ? `${patchCount} patched` : "Ready";
-  const showQuickJump = effectivePhase === "expanded" && !!onSelectWorkspace && (savedWorkspaces?.length ?? 0) >= 2;
+  const ribbonCollapsed = effectivePhase === "expanded" || effectivePhase === "merging";
 
   const changeBasePhase = useCallback((phase: BasePhase) => { basePhaseRef.current = phase; setBasePhase(phase); }, []);
   const triggerDone = useCallback(() => {
@@ -87,7 +87,6 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   }, [changeBasePhase, scheduleStreamFallback]);
   const expand = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "retracted") return; changeBasePhase("expanded"); }, [changeBasePhase]);
   const retract = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); mergeTo("retracted"); }, [mergeTo]);
-  const handleSelectWorkspace = useCallback((id: string) => { onSelectWorkspace?.(id); retract(); }, [onSelectWorkspace, retract]);
   const applyFloat = useCallback((pos: DockPoint | null, anchor: DockAnchorId | "free") => { floatPosRef.current = pos; anchorRef.current = anchor; setFloatPos(pos); setAnchorId(anchor); }, []);
   const handleRedock = useCallback(() => {
     stageRef.current?.removeAttribute("style"); // clear drag-written inline fixed/transform
@@ -213,8 +212,11 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   return (
     <div className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
       <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col items-center gap-1.5">
-        <ScenarioRibbon scenarios={scenarios} activeScenarioId={activeScenarioId} onSelectScenario={onSelectScenario} />
-        {showQuickJump && savedWorkspaces ? <div className="flex w-full max-w-[592px] justify-center"><QuickJumpStrip savedWorkspaces={savedWorkspaces} onSelectWorkspace={handleSelectWorkspace} /></div> : null}
+        <div className="forma-dock-ribbon w-full" data-collapsed={ribbonCollapsed}>
+          <div className="forma-dock-ribbon-inner">
+            <ScenarioRibbon scenarios={scenarios} activeScenarioId={activeScenarioId} onSelectScenario={onSelectScenario} />
+          </div>
+        </div>
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}
           data-swell={effectivePhase === "done"} data-stream-done={effectivePhase === "done"} data-floating={floatPos !== null} data-dragging={dragging}
           data-redocking={redocking} data-anchor={anchorId} data-merge-to={effectivePhase === "merging" ? pendingTarget : undefined}

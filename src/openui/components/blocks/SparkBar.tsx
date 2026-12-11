@@ -56,7 +56,7 @@ export const SparkBar = defineComponent({
           className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
         >
           <div
-            className={`h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${fillTone}`}
+            className={`h-full w-full origin-left rounded-full transition-[transform,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${fillTone}`}
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>

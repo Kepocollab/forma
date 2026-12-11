@@ -4,6 +4,7 @@ import { deriveChainedState } from "@/engine/chainState";
 import {
   DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, fetchLiveStatus, hasSessionLiveKey, type LiveKeyConfig,
 } from "@/engine/liveClient";
+import { LOCAL_PATCHES } from "@/engine/scenarios";
 import { buildShareUrl, clearShareHashFromUrl, decodeShareHash } from "@/engine/shareLink";
 import { diffOpenUiStatements } from "@/engine/statementDiff";
 import { streamOpenUiPatch, type StreamedPatch } from "@/engine/streamClient";
@@ -123,18 +124,19 @@ export function useFormaSession() {
     userActedRef.current = true; const currentCode = codeRef.current;
     if (!currentCode) return;
     settlePendingSave("flush"); abortRef.current?.abort();
-    const controller = new AbortController(); abortRef.current = controller; markStreaming(true); setStreamPhase("Parsing inputs…");
+    const isLocalInstant = modeRef.current !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined; // catalog Instant: commit without dock cycle; Live/refine keeps streaming.
+    const controller = new AbortController(); abortRef.current = controller; if (isLocalInstant) streamingRef.current = true; else { markStreaming(true); setStreamPhase("Parsing inputs…"); }
     try {
       const patched = await streamOpenUiPatch({
         currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: liveStateRef.current, mode: modeRef.current, liveAvailable: liveStatus.available || hasSessionLiveKey(), signal: controller.signal,
-        onPatchLine: (patchSoFar) => setStreamPhase(streamPhaseForLines(patchSoFar.split("\n").length)),
+        ...(isLocalInstant ? {} : { onPatchLine: (patchSoFar) => setStreamPhase(streamPhaseForLines(patchSoFar.split("\n").length)) }),
       });
       if (controller.signal.aborted) return;
       commitPatch(patched, label);
     } catch (error) {
       if (!isAbortError(error)) notify(error instanceof Error && error.message ? error.message : "Could not apply live patch.");
     } finally {
-      if (abortRef.current === controller) { abortRef.current = null; markStreaming(false); setStreamPhase(""); }
+      if (abortRef.current === controller) { abortRef.current = null; streamingRef.current = false; if (!isLocalInstant) { markStreaming(false); setStreamPhase(""); } }
     }
   }
   async function applyPatch(patchId: string, label: string): Promise<void> { return runPatch(patchId, label); }

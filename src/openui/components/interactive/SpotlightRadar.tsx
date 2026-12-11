@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+
 interface SpotlightRadarProps {
   labels: readonly string[];
   currentScores: readonly number[];
@@ -12,9 +14,40 @@ const RADIUS = 60;
 const LABEL_RADIUS = 88;
 const VIEW_W = 304;
 const VIEW_H = 204;
+const REST_EPSILON = 0.05;
+const MAX_DT_MS = 50;
 
 function clampScore(value: number | undefined): number {
   return Number.isFinite(value) ? Math.min(100, Math.max(0, value ?? 0)) : 0;
+}
+
+function clampScores(scores: readonly number[]): number[] {
+  return scores.map((score) => clampScore(score));
+}
+
+function sameScores(a: readonly number[] | null, b: readonly number[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** One exponential-damping step (1 - exp(-dt * 18), dt clamped to 50ms). True at rest. */
+function stepScores(current: number[], target: readonly number[], dtMs: number): boolean {
+  const factor = 1 - Math.exp(-(Math.min(Math.max(dtMs, 0), MAX_DT_MS) / 1000) * 18);
+  let maxDelta = 0;
+  for (let i = 0; i < current.length; i += 1) {
+    const next = current[i]! + (target[i]! - current[i]!) * factor;
+    maxDelta = Math.max(maxDelta, Math.abs(target[i]! - next));
+    current[i] = next;
+  }
+  return maxDelta < REST_EPSILON;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 function axisPoint(index: number, count: number, fraction: number): { x: number; y: number } {
@@ -42,10 +75,86 @@ function ringPoints(count: number, fraction: number): string {
 /** Compact geometric radar: Leader polygon over dashed Runner-up on concentric rings, 12px labels. */
 export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryLabel = "Leader", secondaryLabel = "Runner-up" }: SpotlightRadarProps) {
   const count = labels.length;
+  const leaderTarget = clampScores(currentScores.slice(0, count));
+  const runnerTarget = runnerUpScores ? clampScores(runnerUpScores.slice(0, count)) : null;
+
+  // Liquid rAF morph of both polygons toward the exact target scores; stops at
+  // rest (< 0.05 score points) so idle cost is zero. Count/presence changes and
+  // reduced motion snap (a polygon cannot morph from nothing).
+  const [, setFrameTick] = useState(0);
+  const renderedLeaderRef = useRef<number[] | null>(null);
+  const renderedRunnerRef = useRef<number[] | null>(null);
+  const exactLeaderRef = useRef<number[] | null>(null);
+  const exactRunnerRef = useRef<number[] | null>(null);
+  const animLeaderRef = useRef<number[] | null>(null);
+  const animRunnerRef = useRef<number[] | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const lastTsRef = useRef<number | null>(null);
+  if (renderedLeaderRef.current === null) {
+    renderedLeaderRef.current = [...leaderTarget];
+    renderedRunnerRef.current = runnerTarget ? [...runnerTarget] : null;
+    exactLeaderRef.current = [...leaderTarget];
+    exactRunnerRef.current = runnerTarget ? [...runnerTarget] : null;
+  }
+  const leaderChanged = !sameScores(exactLeaderRef.current, leaderTarget);
+  const runnerChanged = !sameScores(exactRunnerRef.current, runnerTarget);
+  if (leaderChanged || runnerChanged) {
+    const reduced = prefersReducedMotion();
+    if (leaderChanged) {
+      exactLeaderRef.current = [...leaderTarget];
+      if (reduced || renderedLeaderRef.current!.length !== leaderTarget.length) {
+        renderedLeaderRef.current = [...leaderTarget];
+        animLeaderRef.current = null;
+      } else {
+        animLeaderRef.current = [...leaderTarget];
+      }
+    }
+    if (runnerChanged) {
+      exactRunnerRef.current = runnerTarget ? [...runnerTarget] : null;
+      if (runnerTarget === null || reduced || !renderedRunnerRef.current || renderedRunnerRef.current!.length !== runnerTarget.length) {
+        renderedRunnerRef.current = runnerTarget ? [...runnerTarget] : null;
+        animRunnerRef.current = null;
+      } else {
+        animRunnerRef.current = [...runnerTarget];
+      }
+    }
+  }
+  const startLoop = () => {
+    if (rafRef.current !== null) return;
+    const tick = (ts: number) => {
+      rafRef.current = null;
+      const leader = renderedLeaderRef.current;
+      if (!leader || (!animLeaderRef.current && !animRunnerRef.current)) { lastTsRef.current = null; return; }
+      const dt = lastTsRef.current === null ? 16.7 : ts - lastTsRef.current;
+      lastTsRef.current = ts;
+      let done = true;
+      if (animLeaderRef.current) done = stepScores(leader, animLeaderRef.current, dt) && done;
+      const runner = renderedRunnerRef.current;
+      if (animRunnerRef.current && runner) done = stepScores(runner, animRunnerRef.current, dt) && done;
+      if (done) {
+        if (exactLeaderRef.current) renderedLeaderRef.current = [...exactLeaderRef.current];
+        renderedRunnerRef.current = exactRunnerRef.current ? [...exactRunnerRef.current] : null;
+        animLeaderRef.current = null;
+        animRunnerRef.current = null;
+        lastTsRef.current = null;
+      }
+      setFrameTick((n) => n + 1);
+      if (!done) rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  };
+  useEffect(() => { if (animLeaderRef.current || animRunnerRef.current) startLoop(); });
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    animLeaderRef.current = null;
+    animRunnerRef.current = null;
+  }, []);
+
   if (count < 3) return null;
-  const leaderPoints = currentScores.slice(0, count);
-  const runnerPoints = runnerUpScores ? runnerUpScores.slice(0, count) : null;
-  const leaderVertices = leaderPoints.map((score, index) => axisPoint(index, count, clampScore(score) / 100));
+  const renderedLeader = renderedLeaderRef.current ?? leaderTarget;
+  const renderedRunner = renderedRunnerRef.current;
+  const leaderVertices = renderedLeader.map((score, index) => axisPoint(index, count, clampScore(score) / 100));
 
   return (
     <div className="flex flex-col gap-1">
@@ -57,12 +166,12 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
           const end = axisPoint(index, count, 1);
           return <line key={index} x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y} strokeWidth={1} style={{ stroke: "var(--line)" }} />;
         })}
-        {runnerPoints && runnerPoints.length === count ? (
-          <polygon points={polygonPoints(runnerPoints, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" strokeWidth={1.4} style={{ stroke: "var(--fg-muted)" }} />
+        {runnerTarget && runnerTarget.length === count && renderedRunner && renderedRunner.length === count ? (
+          <polygon points={polygonPoints(renderedRunner, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" strokeWidth={1.4} style={{ stroke: "var(--fg-muted)" }} />
         ) : null}
-        {leaderPoints.length === count ? (
+        {leaderTarget.length === count ? (
           <>
-            <polygon points={polygonPoints(leaderPoints, count)} fill="var(--signal)" fillOpacity={0.16} strokeWidth={1.8} style={{ stroke: "var(--signal)" }} />
+            <polygon points={polygonPoints(renderedLeader, count)} fill="var(--signal)" fillOpacity={0.16} strokeWidth={1.8} style={{ stroke: "var(--signal)" }} />
             {leaderVertices.map((point, index) => (
               <circle key={index} cx={point.x} cy={point.y} r={2.5} strokeWidth={1} style={{ fill: "var(--signal)", stroke: "var(--surface)" }} />
             ))}

@@ -33,7 +33,9 @@ export interface WorkspaceBarProps {
 const FOCUS_OUT = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
 const FOCUS_IN = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
 const MINI_BTN =
-  "forma-press inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
+  "forma-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
+const MINI_CALM =
+  "opacity-45 transition-opacity duration-[180ms] ease-[var(--ease-out)] hover:opacity-100 focus-visible:opacity-100";
 
 function isModified(item: WorkspaceBarItem): boolean {
   return item.hasCustomState || item.patchCount > 0;
@@ -77,7 +79,6 @@ export function WorkspaceBar({
   onRemove,
   parentEntry,
   onGoBack,
-  patchCount,
   onRename,
   onDuplicate,
   onToggleStatus,
@@ -98,7 +99,6 @@ export function WorkspaceBar({
   }, [orderedItems, tabOrder]);
   const showTray = shouldShowTray(orderedItems);
   const showBack = Boolean(parentEntry && onGoBack);
-  const showPatched = patchCount > 0;
   const railRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = railRef.current; if (!el) return;
@@ -107,7 +107,7 @@ export function WorkspaceBar({
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null; observer?.observe(el);
     return () => { el.removeEventListener("scroll", sync); observer?.disconnect(); };
   }, [showTray, orderedItems.length]);
-  if (!showTray && !showBack && !showPatched) return null;
+  if (!showTray && !showBack) return null;
 
   const canRemove = orderedItems.length > 1;
 
@@ -188,7 +188,7 @@ export function WorkspaceBar({
                       key={item.id} data-closing={closingIds.has(item.id) ? "true" : "false"}
                       className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${
                         active
-                          ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
+                          ? "gap-2 bg-[var(--surface)] pe-1 text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                           : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                       }`}
                     >
@@ -239,11 +239,6 @@ export function WorkspaceBar({
                           <span className={orderedItems.length <= 2 ? "max-w-[200px] truncate sm:max-w-[260px]" : "max-w-[120px] truncate sm:max-w-[144px]"}>
                             {item.title}
                           </span>
-                          {item.patchCount > 0 ? (
-                            <span className="shrink-0 text-[12px] leading-none tabular-nums text-[var(--fg-muted)]">
-                              +{item.patchCount}
-                            </span>
-                          ) : null}
                           {item.verdict ? (
                             <span
                               className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}
@@ -256,25 +251,25 @@ export function WorkspaceBar({
                       )}
 
                       {active && onDuplicate ? (
-                        <button type="button" onClick={() => onDuplicate(item.id)} aria-label="Duplicate workspace" title="Duplicate workspace" className={MINI_BTN}>
+                        <button type="button" onClick={() => onDuplicate(item.id)} aria-label="Duplicate workspace" title="Duplicate workspace" className={`${MINI_BTN} ${MINI_CALM}`}>
                           <CopyPlus size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}
 
                       {active && onToggleStatus ? (
-                        <button type="button" onPointerDown={lockWave.onPointerDown} onClick={(event) => { lockWave.trigger(event, locked ? "signal" : "positive"); onToggleStatus(item.id); }} aria-label={locked ? "Unlock decision" : "Lock decision"} aria-pressed={locked} title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"} className={locked ? `${MINI_BTN} forma-wave-host bg-[var(--positive-soft)] text-[var(--positive)]` : `${MINI_BTN} forma-wave-host`}>
+                        <button type="button" onPointerDown={lockWave.onPointerDown} onClick={(event) => { lockWave.trigger(event, locked ? "signal" : "positive"); onToggleStatus(item.id); }} aria-label={locked ? "Unlock decision" : "Lock decision"} aria-pressed={locked} title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"} className={locked ? `${MINI_BTN} forma-wave-host bg-[var(--positive-soft)] text-[var(--positive)]` : `${MINI_BTN} ${MINI_CALM} forma-wave-host`}>
                           <span key={locked ? "locked" : "open"} className={locked ? "forma-lock-confirm inline-flex items-center justify-center" : "inline-flex items-center justify-center"}>{locked ? <Lock size={11} strokeWidth={2} aria-hidden="true" /> : <LockOpen size={11} strokeWidth={2} aria-hidden="true" />}</span>
                         </button>
                       ) : null}
 
                       {active && onRename && !editing ? (
-                        <button type="button" onClick={() => beginRename(item)} aria-label="Rename workspace" title="Rename workspace" className={MINI_BTN}>
+                        <button type="button" onClick={() => beginRename(item)} aria-label="Rename workspace" title="Rename workspace" className={`${MINI_BTN} ${MINI_CALM}`}>
                           <Pencil size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}
 
                       {canRemove ? (
-                        <button type="button" onClick={() => handleRemove(item.id)} aria-label={`Remove ${item.title}`} className={`${MINI_BTN} me-1`}>
+                        <button type="button" onClick={() => handleRemove(item.id)} aria-label={`Remove ${item.title}`} className={`${MINI_BTN} ${MINI_CALM} me-1`}>
                           <X size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}
@@ -287,11 +282,6 @@ export function WorkspaceBar({
         ) : null}
       </div>
 
-      {showPatched ? (
-        <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--positive-soft)] px-2.5 text-[12px] font-medium tabular-nums text-[var(--positive)]">
-          Patched live · {patchCount}
-        </span>
-      ) : null}
     </div>
   );
 }

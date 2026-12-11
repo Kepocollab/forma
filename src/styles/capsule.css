@@ -15,6 +15,7 @@
    translate3d only (position/left/top never animate). */
 .forma-capsule-stage {
   --capsule-w: 186px;
+  --capsule-hairline: color-mix(in srgb, var(--fg) 22%, transparent);
   position: relative; height: 40px; width: var(--capsule-w);
   transition: width 420ms var(--ease-morph), transform 240ms var(--ease-morph);
 }
@@ -44,6 +45,8 @@
 }
 :root.dark .forma-goo-layer,
 [data-theme="dark"] .forma-goo-layer { filter: url("#liquid-goo-dark"); }
+:root.dark .forma-capsule-stage,
+[data-theme="dark"] .forma-capsule-stage { --capsule-hairline: color-mix(in srgb, var(--fg) 28%, transparent); }
 .forma-capsule-stage[data-phase="merging"] .forma-goo-layer { opacity: 1; }
 .forma-goo-bar {
   flex: 1 1 auto; min-width: 0; height: 40px; border-radius: 999px;
@@ -67,24 +70,29 @@
   position: relative; flex: 1 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 2px;
   height: 40px; padding: 4px 6px 4px 2px; border-radius: 999px;
-  border: 1px solid var(--glass-capsule-border);
+  border: 1px solid var(--capsule-hairline);
   background: var(--glass-surface);
   backdrop-filter: blur(20px) saturate(165%);
   -webkit-backdrop-filter: blur(20px) saturate(165%);
-  box-shadow: var(--shadow-z2),
-    inset 0 1px 0 color-mix(in srgb, var(--thumb-bg) 55%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--fg) 10%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 10%, transparent),
+    0 8px 24px -8px color-mix(in srgb, var(--fg) 18%, transparent);
+  transition: border-color 180ms var(--ease-morph);
+}
+/* Keyboard focus deepens the single hairline instead of a second outline ring. */
+.forma-dock:has(input:focus-visible) { outline: none; }
+.forma-dock:has(input:focus-visible) .forma-glass-bar {
+  border-color: color-mix(in srgb, var(--fg) 45%, transparent);
 }
 .forma-send-orb {
   flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px;
   display: grid; place-items: center;
-  border: 1px solid var(--glass-capsule-border);
+  border: 1px solid var(--capsule-hairline);
   background: var(--glass-surface);
   backdrop-filter: blur(20px) saturate(165%);
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   color: var(--fg-muted);
-  box-shadow: var(--shadow-z2),
-    inset 0 1px 0 color-mix(in srgb, var(--thumb-bg) 55%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 10%, transparent),
+    0 8px 24px -8px color-mix(in srgb, var(--fg) 18%, transparent);
 }
 .forma-capsule-stage .forma-send-orb {
   transition: transform 240ms var(--ease-morph), background-color 180ms var(--ease-morph),
@@ -96,6 +104,19 @@
 .forma-capsule-stage[data-phase="merging"] .forma-send-orb {
   transform: translate3d(-8px, 0, 0);
 }
+
+/* Scenario ribbon: gently collapses away while the capsule is expanded,
+   leaving one calm single bar. Grid-rows morph only; visibility gates
+   pointer/keyboard access once the collapse settles. */
+.forma-dock-ribbon {
+  display: grid; grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: grid-template-rows 280ms var(--ease-morph), opacity 220ms var(--ease-morph), visibility 0s 0s;
+}
+.forma-dock-ribbon[data-collapsed="true"] {
+  grid-template-rows: 0fr; opacity: 0; visibility: hidden; pointer-events: none;
+  transition: grid-template-rows 280ms var(--ease-morph), opacity 220ms var(--ease-morph), visibility 0s 280ms;
+}
+.forma-dock-ribbon-inner { overflow: hidden; min-height: 0; }
 
 /* Drag grip (6 dots) — desktop drag handle, inert below 520px. */
 .forma-dock-grip {
@@ -214,4 +235,6 @@
   .forma-capsule-check path { animation: none; stroke-dashoffset: 0; }
   .forma-capsule-stage[data-phase="done"] .forma-glass-bar { animation: none; }
   .forma-dock-snap-guide { transition: none; }
+  .forma-dock-ribbon, .forma-dock-ribbon[data-collapsed="true"] { transition: none; }
+  .forma-glass-bar { transition: none; }
 }
