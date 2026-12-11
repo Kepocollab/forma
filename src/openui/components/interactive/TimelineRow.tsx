@@ -54,10 +54,10 @@ export const TimelineItem = defineComponent({
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)]">
+                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                   {props.phase}
                 </span>
-                <span className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+                <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
                   {props.window}
                 </span>
               </div>
@@ -92,10 +92,10 @@ export const TimelineItem = defineComponent({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)]">
+                <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                   {props.phase}
                 </span>
-                <span className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+                <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
                   {props.window}
                 </span>
               </span>
@@ -109,7 +109,7 @@ export const TimelineItem = defineComponent({
                 {title}
               </span>
               {props.note ? (
-                <span className="line-clamp-2 text-[11.5px] leading-4 text-[var(--fg-muted)]">
+                <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">
                   {props.note}
                 </span>
               ) : null}

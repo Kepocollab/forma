@@ -136,7 +136,7 @@ describe("local mergeStatements patches", () => {
 
   it("savings stress updates balance, runway and chart without orphaning text", () => {
     const merged = mergeStatements(programFor("savings").code, LOCAL_PATCHES["savings-stress"] ?? "", "root");
-    expect(merged).toContain("At $3,900 monthly spend");
+    expect(merged).toContain("At $3,900/mo spend");
     expect(merged).toContain("8.5% stress yield");
     expect(merged).toContain("Stress-test (8.5% yield) vs 6.5% base");
     expect(merged).toContain("mBalance = MetricTile");

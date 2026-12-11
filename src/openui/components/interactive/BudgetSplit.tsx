@@ -62,21 +62,21 @@ export const BudgetSlice = defineComponent({
       : null;
 
     return (
-      <div {...(bindSource ? bindSource() : {})} className="flex flex-col gap-2 px-4 py-3">
+      <div {...(bindSource ? bindSource() : {})} className="flex flex-col gap-1.5 px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${budgetToneDot[tone]}`} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-5 text-[var(--fg)]">
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">
             {props.label}
           </span>
           {target !== null ? (
-            <span className="shrink-0 text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
+            <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
               target {Math.round(target)}%
             </span>
           ) : null}
-          <span className="shrink-0 text-[13.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+          <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
             {Math.round(pct)}%
           </span>
-          <span className="min-w-[4.5rem] shrink-0 text-right text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span className="min-w-[4.5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
             {share}
           </span>
         </div>
@@ -154,18 +154,18 @@ export const BudgetSplit = defineComponent({
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
             {props.title}
           </h3>
-          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
             {`${symbol}${formatNumber(total)}${unit}`}
           </span>
         </div>
         <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className="flex flex-col gap-3 px-4 py-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11.5px] font-medium leading-4 text-[var(--fg-muted)]">
+              <span className="text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
                 Allocation
               </span>
               <span
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium leading-4 tabular-nums ${
+                className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums forma-mono ${
                   status.settled
                     ? "bg-[var(--positive-soft)] text-[var(--positive)]"
                     : "bg-[var(--warning-soft)] text-[var(--warning)]"

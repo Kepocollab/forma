@@ -131,6 +131,10 @@ export const WeightedMatrix = defineComponent({
       () => [...registered, ...customCandidates],
       [registered, customCandidates],
     );
+    useEffect(() => {
+      if (candidates.length === 0 || typeof window === "undefined") return;
+      window.dispatchEvent(new CustomEvent("forma:matrix-count", { detail: { count: candidates.length } }));
+    }, [candidates.length]);
     const normalizedWeights = useMemo(() => normalizeWeights(criteria), [criteria]);
     const ranked = useMemo(
       () => rankCandidates(candidates, normalizedWeights),

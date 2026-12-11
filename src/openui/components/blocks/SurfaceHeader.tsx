@@ -1,4 +1,5 @@
 import { action, defineComponent, useFormName, useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
@@ -18,6 +19,26 @@ export const SurfaceHeader = defineComponent({
     const isStreaming = useIsStreaming();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const press = props.onPress;
+    const [liveCount, setLiveCount] = useState<number | null>(null);
+
+    useEffect(() => {
+      setLiveCount(null);
+    }, [props.badge]);
+
+    useEffect(() => {
+      const handler = (event: Event) => {
+        const count = (event as CustomEvent<{ count?: unknown }>).detail?.count;
+        if (typeof count === "number" && Number.isFinite(count)) setLiveCount(count);
+      };
+      window.addEventListener("forma:matrix-count", handler);
+      return () => window.removeEventListener("forma:matrix-count", handler);
+    }, []);
+
+    const isFinalistBadge = props.badge ? /^\d+\s+finalists?$/i.test(props.badge) : false;
+    const badgeText =
+      isFinalistBadge && liveCount !== null
+        ? `${liveCount} ${liveCount === 1 ? "finalist" : "finalists"}`
+        : props.badge;
     const handlePress = () => {
       if (press) void triggerAction(props.actionLabel ?? "Continue", formName, press);
     };
@@ -29,12 +50,12 @@ export const SurfaceHeader = defineComponent({
         className={`forma-reveal flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <h2 className="min-w-0 text-balance text-[clamp(1.35rem,2vw,1.75rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-[var(--fg)]">
+          <h2 className="min-w-0 text-balance text-[clamp(1.65rem,2.3vw,1.95rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-[var(--fg)]">
             {props.title}
           </h2>
           {props.badge ? (
-            <span className="max-w-[14rem] shrink-0 truncate rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[11px] font-medium leading-4 text-[var(--fg-muted)]">
-              {props.badge}
+            <span className="max-w-[14rem] shrink-0 truncate rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+              {badgeText}
             </span>
           ) : null}
         </div>
@@ -43,7 +64,7 @@ export const SurfaceHeader = defineComponent({
             type="button"
             onClick={handlePress}
             disabled={isStreaming}
-            className="forma-press inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--accent)] px-3 text-[12px] font-medium leading-none text-[var(--accent-fg)] hover:opacity-90 disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] hover:opacity-90 disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             {props.actionLabel}
           </button>

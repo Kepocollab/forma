@@ -307,6 +307,33 @@ def assert_no_orphan_metric_tiles(page: Page, label: str) -> None:
     assert issues == [], f"Veto #2 orphan metric tile failed ({label}): {issues}"
 
 
+def assert_min_font_size(page: Page, label: str) -> None:
+    """Typography floor: visible text in <main>, <header> and the dock (plus
+    visible SVG <text>) must never drop below 12px (11.5px tolerance)."""
+    issues = page.evaluate("""() => {
+      const issues = [];
+      const seen = new Set();
+      const check = (el) => {
+        if (seen.has(el)) return;
+        seen.add(el);
+        const text = (el.textContent || '').trim();
+        if (!text) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return;
+        if (parseFloat(style.opacity) === 0) return;
+        const size = parseFloat(style.fontSize);
+        if (!Number.isFinite(size) || size >= 11.5) return;
+        issues.push(`${el.tagName.toLowerCase()} "${text.slice(0, 40)}" at ${size.toFixed(1)}px`);
+      };
+      for (const el of document.querySelectorAll('main *, header *, .forma-dock-shell *')) check(el);
+      for (const el of document.querySelectorAll('main svg text, header svg text, .forma-dock-shell svg text')) check(el);
+      return issues.slice(0, 12);
+    }""")
+    assert issues == [], f"Typography floor failed ({label}): {issues}"
+
+
 def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
     page.wait_for_function(
         "(needle) => (document.querySelector('article')?.innerText || '').includes(needle)",
@@ -432,6 +459,8 @@ def bundle_metrics() -> dict[str, float | int | None]:
 
 def run_verification() -> dict:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    for old in ARTIFACTS.glob("*.png"):
+        old.unlink(missing_ok=True)
     tmp_profile = tempfile.mkdtemp(prefix=f"btc-bench-{os.getpid()}-", dir="/tmp")
     rust_proc: subprocess.Popen | None = None
     vite_proc: subprocess.Popen | None = None
@@ -539,18 +568,96 @@ def run_verification() -> dict:
 
             t_nav = time.perf_counter()
             page.goto(f"http://127.0.0.1:{VITE_PORT}/", wait_until="domcontentloaded")
-            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=10000)
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
-            page.get_by_role("button", name="Open allocation breakdown").wait_for(timeout=10000)
-            # Final streamed ActionButton proves the whole program committed and
-            # is enabled only after streaming ends; no post-stream sleep needed.
-            wait_button_enabled(page, "Stress-test +2% yield")
+            # Cold boot lands directly on Rent vs Buy. Its final streamed
+            # ActionButton is enabled only after streaming ends; no sleep needed.
+            wait_button_enabled(page, "Model down payment savings")
             settle_animations(page)
+
+            # Obsidian Prism canvas: Architectural White (#F8FAFC) in light mode.
+            page.wait_for_function(
+                "(expected) => getComputedStyle(document.body).backgroundColor === expected",
+                arg="rgb(248, 250, 252)",
+                timeout=4000,
+                polling="raf",
+            )
+            light_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+            assert light_bg == "rgb(248, 250, 252)", f"Unexpected light mode bg: {light_bg}"
 
             # Veto #4: TopBar must stay calm & clean — zero Rust SSE telemetry, zero vs Chat gimmick
             header_text = page.locator("header").first.inner_text().strip()
             assert "Rust SSE" not in header_text, f"Veto #4 failed: telemetry leaked into TopBar: {header_text}"
             assert "vs Chat" not in header_text, f"Veto #4 failed: gimmick leaked into TopBar: {header_text}"
+
+            # Signature sliding break-even marker on the crossing curves (default Yr 6.2)
+            breakeven_badge = page.get_by_test_id("forma-breakeven")
+            breakeven_badge.wait_for(timeout=6000)
+            rent_breakeven_before = (breakeven_badge.text_content() or "").strip()
+            assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
+            assert "Yr 6.2" in rent_breakeven_before, f"Expected default Break-even · Yr 6.2, got: {rent_breakeven_before!r}"
+            assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy")
+            assert_column_balance(page, "1440x900-rent-vs-buy")
+            assert_no_duplicate_copy_buttons(page, "rent-vs-buy")
+            assert_min_font_size(page, "1440x900-rent-vs-buy")
+            settle_animations(page)
+            page.screenshot(path=str(ARTIFACTS / "01-light-wide-rent-vs-buy.png"), full_page=False)
+
+            # Check 1280x800 MacBook 14" above-the-fold zero-occlusion & capture
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
+            settle_animations(page)
+            assert_zero_dock_occlusion(page, "1280x800-rent-vs-buy")
+            page.screenshot(path=str(ARTIFACTS / "09-light-1280-rent-vs-buy.png"), full_page=False)
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
+
+            # Obsidian Prism True Black (#050609) signature capture on the crossing curves
+            page.get_by_role("button", name="Switch to dark theme").click()
+            page.wait_for_function(
+                "(expected) => getComputedStyle(document.body).backgroundColor === expected",
+                arg="rgb(5, 6, 9)",
+                timeout=4000,
+                polling="raf",
+            )
+            rent_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+            assert rent_dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg: {rent_dark_bg}"
+            settle_animations(page)
+            assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
+            page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
+
+            # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even slides Yr 6.2 -> Yr 4.3
+            rent_slider = page.get_by_role("slider", name="Monthly rent", exact=True)
+            rent_slider.fill("3400")
+            page.wait_for_function(
+                """(expected) => {
+                  const el = document.querySelector('[data-testid="forma-breakeven"]');
+                  return !!el && (el.textContent || '').includes(expected);
+                }""",
+                arg="Yr 4.3",
+                timeout=4000,
+                polling="raf",
+            )
+            rent_breakeven_after = (breakeven_badge.text_content() or "").strip()
+            assert rent_breakeven_after != rent_breakeven_before, (
+                f"Break-even marker did not move when rent changed: {rent_breakeven_before!r}"
+            )
+            assert "Yr 4.3" in rent_breakeven_after, f"Expected Break-even · Yr 4.3 after rent drag, got: {rent_breakeven_after!r}"
+            settle_animations(page)
+
+            # Back to Architectural White, then the Savings dock pill (Savings flow below stays intact)
+            page.get_by_role("button", name="Switch to light theme").click()
+            page.wait_for_function(
+                "(expected) => getComputedStyle(document.body).backgroundColor === expected",
+                arg="rgb(248, 250, 252)",
+                timeout=4000,
+                polling="raf",
+            )
+            page.get_by_role("button", name="Savings", exact=True).click()
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=10000)
+            page.get_by_role("button", name="Open allocation breakdown").wait_for(timeout=10000)
+            wait_button_enabled(page, "Stress-test +2% yield")
+            settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-savings")
             assert_no_duplicate_copy_buttons(page, "savings")
             assert_column_balance(page, "1440x900-savings")
@@ -699,6 +806,11 @@ def run_verification() -> dict:
             assert_no_duplicate_copy_buttons(page, "laptop")
             assert_zero_dock_occlusion(page, "1440x900-laptop")
             assert_column_balance(page, "1440x900-laptop")
+            # 3-axis SVG radar must be visible on the matrix (dark captures below)
+            radar = page.get_by_test_id("forma-radar")
+            radar.wait_for(timeout=6000)
+            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on Laptop matrix"
+            wait_article_text(page, "3 finalists", timeout=4000)
             page.wait_for_function(
                 "() => document.querySelector('[data-candidate-id=\"air-m4\"]')?.style.order === '0'",
                 timeout=6000,
@@ -736,22 +848,54 @@ def run_verification() -> dict:
             page.get_by_label("Option price or meta").fill("$1,399")
             page.get_by_role("button", name="Add option", exact=True).click()
             wait_article_text(page, "Zenbook S 14", timeout=4000)
+            wait_article_text(page, "4 finalists", timeout=4000)
+            # Zenbook S 14 renders as a selectable radio row with its radio circle
+            zenbook_radio = page.locator("[role='radio']", has_text="Zenbook S 14").first
+            zenbook_radio.wait_for(state="visible", timeout=4000)
+            has_radio_circle = page.evaluate(
+                """(name) => {
+                  const row = [...document.querySelectorAll('[role="radio"]')]
+                    .find((el) => (el.textContent || '').includes(name));
+                  if (!row) return false;
+                  return [...row.querySelectorAll('span[aria-hidden="true"].rounded-full')].some((el) => {
+                    const r = el.getBoundingClientRect();
+                    return r.width >= 12 && r.width <= 24 && r.height >= 12 && r.height <= 24 && Math.abs(r.width - r.height) <= 2;
+                  });
+                }""",
+                "Zenbook S 14",
+            )
+            assert has_radio_circle, "Zenbook S 14 radio row is missing its radio circle"
+            zenbook_radio.click()
+            page.wait_for_function(
+                """({ name }) => {
+                  const el = [...document.querySelectorAll('[role="radio"]')]
+                    .find((node) => (node.textContent || '').includes(name));
+                  return !!el && el.getAttribute('aria-checked') === 'true';
+                }""",
+                arg={"name": "Zenbook S 14"},
+                timeout=4000,
+                polling="raf",
+            )
 
             page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(15, 16, 18)",
+                arg="rgb(5, 6, 9)",
                 timeout=4000,
                 polling="raf",
             )
             dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert dark_bg == "rgb(15, 16, 18)", f"Unexpected dark mode bg: {dark_bg}"
+            assert dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg: {dark_bg}"
             settle_animations(page)
+            radar.wait_for(timeout=6000)
+            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark wide Laptop capture"
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
             page.set_viewport_size({"width": 1280, "height": 800})
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1280x800-laptop")
+            radar.wait_for(timeout=6000)
+            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark 1280 Laptop capture"
             page.screenshot(path=str(ARTIFACTS / "10-dark-1280-laptop.png"), full_page=False)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
@@ -803,7 +947,7 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Switch to light theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(247, 247, 245)",
+                arg="rgb(248, 250, 252)",
                 timeout=4000,
                 polling="raf",
             )
@@ -813,35 +957,38 @@ def run_verification() -> dict:
             page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
             wait_article_text(page, "€4,500", timeout=6000)
             assert_zero_dock_occlusion(page, "1440x900-japan-trip")
+            # Primary ActionButton enabled == stream 100% finished (crisp, non-dimmed)
+            wait_button_enabled(page, "Fund from savings runway")
             settle_animations(page)
             assert_column_balance(page, "1440x900-japan-trip")
             page.screenshot(path=str(ARTIFACTS / "11-light-wide-japan-trip.png"), full_page=False)
 
-            # 6c. Living Decision Studio signature: Rent vs Buy sliding Break-even marker
-            page.get_by_role("button", name="Rent vs Buy").click()
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            breakeven_badge = page.get_by_test_id("forma-breakeven")
-            breakeven_badge.wait_for(timeout=6000)
-            rent_breakeven_before = (breakeven_badge.text_content() or "").strip()
-            assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
-            assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy")
-            assert_no_duplicate_copy_buttons(page, "1440x900-rent-vs-buy")
-            settle_animations(page)
-            assert_column_balance(page, "1440x900-rent-vs-buy")
-            page.screenshot(path=str(ARTIFACTS / "12-light-wide-rent-vs-buy.png"), full_page=False)
-
-            # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even point slides earlier
-            rent_slider = page.get_by_role("slider", name="Monthly rent", exact=True)
-            rent_slider.fill("3400")
+            # 6c. Sixth flagship screen — Spend Audit (subscriptions) in True Black.
+            # (The Rent vs Buy signature verification now runs at cold boot above.)
+            page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
-                "(prev) => { const el = document.querySelector('[data-testid=\"forma-breakeven\"]'); return !!el && el.textContent && el.textContent.trim() !== prev; }",
-                arg=rent_breakeven_before,
+                "(expected) => getComputedStyle(document.body).backgroundColor === expected",
+                arg="rgb(5, 6, 9)",
                 timeout=4000,
                 polling="raf",
             )
-            rent_breakeven_after = (breakeven_badge.text_content() or "").strip()
-            assert rent_breakeven_after != rent_breakeven_before, (
-                f"Break-even marker did not move when rent changed: {rent_breakeven_before!r}"
+            spend_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+            assert spend_dark_bg == "rgb(5, 6, 9)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
+            page.get_by_role("button", name="Spend Audit", exact=True).click()
+            page.get_by_role("heading", name="Recurring Burn & Subscription Audit").wait_for(timeout=8000)
+            wait_button_enabled(page, "Route savings to runway")
+            assert_zero_dock_occlusion(page, "1440x900-spend-audit")
+            assert_column_balance(page, "1440x900-spend-audit")
+            assert_no_duplicate_copy_buttons(page, "spend-audit")
+            settle_animations(page)
+            page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
+            # Back to Architectural White for the light workspace/compare flow below
+            page.get_by_role("button", name="Switch to light theme").click()
+            page.wait_for_function(
+                "(expected) => getComputedStyle(document.body).backgroundColor === expected",
+                arg="rgb(248, 250, 252)",
+                timeout=4000,
+                polling="raf",
             )
 
             # 7. Living Workspace Switching + Reload Persistence (Savings $2,080 + Laptop custom Zenbook S 14)
@@ -948,6 +1095,20 @@ def run_verification() -> dict:
             compare_delta_el.wait_for(timeout=4000)
             compare_delta_text = compare_delta_el.inner_text().strip()
             assert "+$" in compare_delta_text, f"Expected immediate signed positive delta after flushing Plan B, got: {compare_delta_text!r}"
+            # Compare defaults: "Changes only" pressed, and no raw S1/S2/S3 flags as <th> headers
+            changes_only = compare_dialog.get_by_role("button", name="Changes only")
+            changes_only.wait_for(timeout=4000)
+            assert changes_only.get_attribute("aria-pressed") == "true", (
+                'Expected "Changes only" to be pressed by default when comparing Plan A vs Plan B'
+            )
+            compare_header_texts = page.evaluate(
+                """() => [...document.querySelectorAll('[role="dialog"] th')]
+                  .map((el) => (el.textContent || '').trim())"""
+            )
+            for raw_flag in ("S1", "S2", "S3"):
+                assert raw_flag not in compare_header_texts, (
+                    f"Raw internal flag {raw_flag!r} leaked as a Compare table header: {compare_header_texts}"
+                )
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "13-light-wide-compare.png"), full_page=False)
             page.keyboard.press("Escape")
@@ -966,9 +1127,13 @@ def run_verification() -> dict:
             fc_info.value.set_files([{"name": "studio-check.openui", "mimeType": "text/plain", "buffer": sample_openui.encode("utf-8")}])
             page.get_by_role("heading", name="Imported Studio Check").wait_for(timeout=6000)
             wait_article_text(page, "$9,900", timeout=4000)
-            # Clean up imported snapshot so prod preview boots on Savings & Runway Simulator
+            # Clean up imported snapshot, then make Rent vs Buy the newest
+            # workspace so the production preview cold-boots on it cleanly.
             page.get_by_role("button", name="Remove Imported Studio Check").click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
+            page.get_by_role("button", name="Rent vs Buy", exact=True).click()
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            wait_for_workspace_first("ws-rent-vs-buy")
 
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
@@ -1004,7 +1169,7 @@ def run_verification() -> dict:
                     )
                     t_prod = time.perf_counter()
                     prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-                    prod_page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=10000)
+                    prod_page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
                     prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
                     prod_ctx.close()
                 prod_first_heading_ms = round(percentile_value(prod_first_heading_samples_ms, 50), 1)

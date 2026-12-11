@@ -3,7 +3,7 @@ import { clamp } from "../../format";
 import { useWeightedMatrix } from "./weightedContext";
 
 const inputClass =
-  "min-w-0 rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[11.5px] leading-4 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]";
+  "min-w-0 rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]";
 
 /**
  * Compact `+ Add option` composer. The candidate is handed to WeightedMatrix,
@@ -54,7 +54,7 @@ export function WeightedAddForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="forma-press h-8 cursor-pointer rounded-[10px] border border-dashed border-[color:var(--line-strong)] text-[11.5px] font-medium leading-4 text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="forma-press h-8 cursor-pointer rounded-[10px] border border-dashed border-[color:var(--line-strong)] text-[14px] font-medium leading-5 text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         + Add option
       </button>
@@ -97,7 +97,7 @@ export function WeightedAddForm() {
             key={criterion.id}
             className="flex min-w-0 items-center gap-1 rounded-[8px] bg-[var(--surface)] px-2 py-1"
           >
-            <span className="max-w-[5.5rem] truncate text-[10px] leading-3 text-[var(--fg-muted)]">
+            <span className="max-w-[5.5rem] truncate text-[13px] leading-4 text-[var(--fg-muted)]">
               {criterion.label}
             </span>
             <input
@@ -112,7 +112,7 @@ export function WeightedAddForm() {
               }}
               placeholder="70"
               aria-label={`${criterion.label} score`}
-              className="w-10 bg-transparent text-right text-[11.5px] font-medium leading-4 tabular-nums text-[var(--fg)] outline-none"
+              className="w-10 bg-transparent text-right text-[12px] font-medium leading-4 tabular-nums text-[var(--fg)] outline-none forma-mono"
             />
           </label>
         ))}
@@ -121,14 +121,14 @@ export function WeightedAddForm() {
         <button
           type="button"
           onClick={close}
-          className="cursor-pointer rounded-[8px] px-2 py-1 text-[11px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="cursor-pointer rounded-[8px] px-2 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={name.trim().length === 0}
-          className="forma-press h-8 cursor-pointer rounded-[8px] bg-[var(--accent)] px-3 text-[11.5px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press h-8 cursor-pointer rounded-[8px] bg-[var(--accent)] px-3 text-[14px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           Add option
         </button>

@@ -63,7 +63,7 @@ export const CheckItem = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -99,7 +99,7 @@ export const CheckItem = defineComponent({
           </button>
         )}
         {props.meta ? (
-          <span className="shrink-0 text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
             {props.meta}
           </span>
         ) : null}
@@ -120,7 +120,7 @@ function CustomCheckRow({
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <div className="group flex w-full items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />
@@ -154,7 +154,7 @@ function CustomCheckRow({
           </span>
         </button>
       )}
-      <span className="shrink-0 text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
+      <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
         {item.meta}
       </span>
       <RenameButton label={`Rename ${item.label}`} onClick={() => setEditing(true)} />
@@ -235,7 +235,7 @@ export const ChecklistBoard = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
@@ -244,7 +244,7 @@ export const ChecklistBoard = defineComponent({
           <button
             type="button"
             onClick={() => setAdding((prev) => !prev)}
-            className="forma-press h-7 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[11px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press h-6 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             + Add
           </button>
@@ -267,13 +267,13 @@ export const ChecklistBoard = defineComponent({
                   setDraft("");
                 }
               }}
-              className="min-w-0 flex-1 bg-transparent px-1 text-[12.5px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
+              className="min-w-0 flex-1 bg-transparent px-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
             />
             <button
               type="button"
               onClick={submit}
               disabled={draft.trim().length === 0}
-              className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[11px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
               Add task
             </button>

@@ -19,7 +19,7 @@ export const ChoiceBar = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-2"
+        className="forma-reveal flex flex-col gap-1"
       >
         <span className="px-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
@@ -38,7 +38,7 @@ export const ChoiceBar = defineComponent({
                 role="radio"
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press flex-auto cursor-pointer whitespace-nowrap rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+                className={`forma-press flex-auto cursor-pointer whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
                   active
                     ? "bg-[var(--surface)] text-[var(--fg)]"
                     : "text-[var(--fg-muted)] hover:text-[var(--fg)]"

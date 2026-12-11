@@ -2,7 +2,7 @@
 
 export const VIEW_W = 600;
 export const VIEW_H = 196;
-export const PLOT_L = 52;
+export const PLOT_L = 58;
 export const PLOT_R = 588;
 export const PLOT_T = 18;
 export const PLOT_B = 176;
@@ -23,7 +23,7 @@ function niceSteps(span: number): number[] {
 
 type DomainCandidate = { min: number; max: number; intervals: number };
 
-/** Snap the Y domain to clean ticks with tight headroom: prefer 3-4 intervals covering the peak. */
+/** Snap the Y domain to clean ticks with tight headroom: prefer 3 intervals (up to 4 when negative). */
 export function computeDomain(values: number[]): Domain {
   const zeroYFor = (loBound: number, hiBound: number): number | null =>
     loBound < 0 && hiBound > 0 ? PLOT_T + (1 - (0 - loBound) / (hiBound - loBound || 1)) * (PLOT_B - PLOT_T) : null;
@@ -45,7 +45,7 @@ export function computeDomain(values: number[]): Domain {
     const intervals = Math.ceil((topTarget - min) / step - 1e-9);
     if (intervals < 1 || intervals > 8) continue;
     const candidate: DomainCandidate = { min, max: snap(min + intervals * step), intervals };
-    const maxPref = lo < 0 ? 5 : 4;
+    const maxPref = lo < 0 ? 4 : 3;
     const group = intervals >= 3 && intervals <= maxPref ? 0 : 1;
     const bestGroup = best !== null && best.intervals >= 3 && best.intervals <= maxPref ? 0 : 1;
     const candSpan = candidate.max - candidate.min;

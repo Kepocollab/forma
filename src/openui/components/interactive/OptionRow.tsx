@@ -49,12 +49,12 @@ export const OptionRow = defineComponent({
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">{props.name}</span>
               {props.tag ? (
-                <span className="shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)]">
+                <span className="shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                   {props.tag}
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[13.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
               {props.price}
             </span>
           </span>
@@ -66,11 +66,11 @@ export const OptionRow = defineComponent({
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[10.5px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
               {Math.round(score)}/100
             </span>
           </span>
-          <span className="text-[11.5px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
+          <span className="text-[12px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
         </span>
         <span
           aria-hidden="true"

@@ -1,5 +1,5 @@
 import { ArrowUp, Square } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { StreamMode } from "@/engine/types";
 
 export interface CommandScenario {
@@ -37,6 +37,19 @@ export function CommandDock({
 }: CommandDockProps) {
   const [prompt, setPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const centerActive = () => {
+      const el = pillRefs.current[activeScenarioId];
+      if (!el || typeof el.scrollIntoView !== "function") return;
+      const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    };
+    centerActive();
+    window.addEventListener("resize", centerActive);
+    return () => window.removeEventListener("resize", centerActive);
+  }, [activeScenarioId]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -60,10 +73,13 @@ export function CommandDock({
             return (
               <button
                 key={scenario.id}
+                ref={(el) => {
+                  pillRefs.current[scenario.id] = el;
+                }}
                 type="button"
                 onClick={() => onSelectScenario(scenario.id)}
                 aria-pressed={active}
-                className={`forma-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium tracking-[-0.005em] ${
+                className={`forma-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium tracking-[-0.005em] ${
                   active
                     ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                     : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"
@@ -71,7 +87,7 @@ export function CommandDock({
               >
                 <span
                   aria-hidden="true"
-                  className={`forma-mono text-[10px] tabular-nums ${
+                  className={`forma-mono text-[12px] tabular-nums ${
                     active ? "opacity-80" : "text-[var(--signal-ink)]"
                   }`}
                 >
@@ -97,7 +113,7 @@ export function CommandDock({
             spellCheck={false}
             placeholder={mode === "live" ? PLACEHOLDER_LIVE : PLACEHOLDER_INSTANT}
             aria-label="Describe the interface you want"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]"
+            className="h-8 min-w-0 flex-1 bg-transparent text-[16px] sm:text-[14.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
           />
 
           {isStreaming ? (

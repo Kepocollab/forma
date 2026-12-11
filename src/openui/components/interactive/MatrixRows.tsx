@@ -52,10 +52,10 @@ export const MatrixCriterion = defineComponent({
         className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] px-2.5 py-2"
       >
         <div className="flex items-baseline justify-between gap-2">
-          <span className="min-w-0 truncate text-[11.5px] font-medium leading-4 text-[var(--fg-muted)]">
+          <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
             {props.label}
           </span>
-          <span className="shrink-0 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)]">
+          <span className="shrink-0 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] forma-mono">
             {share}%
           </span>
         </div>
@@ -133,48 +133,48 @@ export const MatrixCandidate = defineComponent({
         data-candidate-id={props.id}
         style={{ order: Math.max(0, rank - 1) }}
         onClick={() => press(props.onSelect)}
-        className={`relative flex w-full cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`relative flex w-full cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
         ) : null}
-        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[9.5px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
+        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] forma-mono text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[13.5px] font-medium leading-5 text-[var(--fg)]">{props.name}</span>
+              <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">{props.name}</span>
               {props.tag ? (
-                <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[10px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
+                <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
                   {props.tag}
                 </span>
               ) : null}
               {leader ? (
-                <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[10px] font-medium leading-4 text-[var(--signal-ink)]">
+                <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--signal-ink)]">
                   Leader
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
               {props.meta}
             </span>
           </span>
           <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{props.highlight}</span>
-          <span className="mt-1 flex items-center gap-2">
+          <span className="mt-0.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[10.5px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
               {score}/100
             </span>
           </span>
-          <span className="text-[11px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
+          <span className="text-[12px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
         </span>
         <span
           aria-hidden="true"
@@ -189,7 +189,7 @@ export const MatrixCandidate = defineComponent({
   },
 });
 
-/** User-added option row: same rhythm as MatrixCandidate, with a quiet remove. */
+/** User-added option row: identical layout to MatrixCandidate, with a quiet remove. */
 export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate }) {
   const ctx = useWeightedMatrix();
   if (!ctx) return null;
@@ -202,7 +202,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
     <div
       data-candidate-id={candidate.id}
       style={{ order: Math.max(0, rank - 1) }}
-      className={`group flex w-full items-start gap-1 transition-colors duration-[180ms] ${
+      className={`group relative flex w-full items-start transition-colors duration-[180ms] ${
         selected
           ? "bg-[var(--surface-alt)]"
           : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
@@ -213,49 +213,64 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         role="radio"
         aria-checked={selected}
         onClick={() => ctx.select(candidate.id)}
-        className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
-        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[9.5px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
+        {selected ? (
+          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
+        ) : null}
+        <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] forma-mono text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[13.5px] font-medium leading-5 text-[var(--fg)]">
+              <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
                 {candidate.name}
               </span>
-              <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[10px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
+              <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
                 Custom
               </span>
               {leader ? (
-                <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[10px] font-medium leading-4 text-[var(--signal-ink)]">
+                <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--signal-ink)]">
                   Leader
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
               {candidate.meta}
             </span>
           </span>
           <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{candidate.highlight}</span>
-          <span className="mt-1 flex items-center gap-2">
+          <span className="mt-0.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)]"
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[10.5px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
               {score}/100
             </span>
           </span>
+          {candidate.tradeoff ? <span className="text-[12px] leading-4 text-[var(--warning)]">{candidate.tradeoff}</span> : null}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
+            selected ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[color:var(--line-strong)] text-transparent"
+          }`}
+        >
+          <Check className="h-3 w-3" strokeWidth={2.5} />
         </span>
       </button>
       <button
         type="button"
         aria-label={`Remove ${candidate.name}`}
-        onClick={() => ctx.removeCustomCandidate(candidate.id)}
-        className="mt-2 mr-2 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] group-hover:opacity-100"
+        onClick={(event) => {
+          event.stopPropagation();
+          ctx.removeCustomCandidate(candidate.id);
+        }}
+        className="absolute bottom-1.5 right-2 z-10 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] group-hover:opacity-100"
       >
         <X className="h-3 w-3" strokeWidth={2} />
       </button>

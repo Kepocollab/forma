@@ -5,7 +5,7 @@ use super::Patch;
 /// Swap the base yield for a +2% stress yield and redraw the balance, runway
 /// and curve in place. No statement is added, so nothing can be orphaned.
 pub const SAVINGS_STRESS_PROGRAM: &str = r#"mBalance = MetricTile("Balance in " + $months + " months", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months)), "8.5% stress yield", "positive")
-mRunway = MetricTile("Runway covered", @Round(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months) / 3900, 1) + " months", "At $3,900 monthly spend", "neutral")
+mRunway = MetricTile("Runway covered", @Round(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months) / 3900, 1) + " mo", "At $3,900/mo spend", "neutral")
 chart = ProjectionChart("Stress-test (8.5% yield) vs 6.5% base", @CompoundSeries(@MonthlyAmount($income, $rate), 8.5, $months), $months + " months", null, @CompoundSeries(@MonthlyAmount($income, $rate), 6.5, $months), "$")
 "#;
 

@@ -27,6 +27,9 @@ export interface ProjectionModel {
   primaryPath: string;
   basePath: string;
   bandPath: string;
+  preBandPath: string;
+  postBandPath: string;
+  baseValue: number | null;
   areaPath: string;
   end: PlotPoint | null;
   cursor: PlotPoint | null;
@@ -117,8 +120,30 @@ export interface ProjectionGeometry {
   primaryPath: string;
   basePath: string;
   bandPath: string;
+  preBandPath: string;
+  postBandPath: string;
   areaPath: string;
   end: PlotPoint | null;
+}
+
+/** Closed band polygon on one side of the exact break-even crossing. */
+function bandSegment(
+  primary: readonly PlotPoint[],
+  basePts: readonly PlotPoint[],
+  be: BreakEvenPoint,
+  pre: boolean,
+): string {
+  if (primary.length < 2 || basePts.length !== primary.length) return "";
+  const bePoint: PlotPoint = { x: be.x, y: be.y };
+  const floorIdx = Math.min(primary.length - 1, Math.max(0, Math.floor(be.index)));
+  const dedupe = (pts: PlotPoint[]): PlotPoint[] =>
+    pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1]!.x) > 0.01);
+  const upper = dedupe(pre ? [...primary.slice(0, floorIdx + 1), bePoint] : [bePoint, ...primary.slice(floorIdx + 1)]);
+  const lower = dedupe(
+    pre ? [bePoint, ...basePts.slice(0, floorIdx + 1).reverse()] : [...basePts.slice(floorIdx + 1).reverse(), bePoint],
+  );
+  if (upper.length < 2 || lower.length < 2) return "";
+  return `${smoothCurvePath(upper)} ${smoothCurvePath(lower, true)} Z`;
 }
 
 /** Compute the static spline geometry once; pointer scrubbing never re-enters this. */
@@ -164,12 +189,16 @@ export function buildProjectionGeometry(input: {
     }
   }
 
+  const preBandPath = breakEven ? bandSegment(primary, basePts, breakEven, true) : "";
+  const postBandPath = breakEven ? bandSegment(primary, basePts, breakEven, false) : "";
+
   return {
     values, baseline, last, count: values.length, hasBaseline: baseline !== null,
     target, targetY: target === null ? null : yAt(target), breakEven, zeroY: domain.zeroY,
     symbol, min, max, yTicks: domain.yTicks, primary, basePts,
     primaryPath: primary.length > 1 ? smoothCurvePath(primary) : "",
-    basePath: basePts.length > 0 ? smoothCurvePath(basePts) : "", bandPath: band, areaPath: area,
+    basePath: basePts.length > 0 ? smoothCurvePath(basePts) : "", bandPath: band,
+    preBandPath, postBandPath, areaPath: area,
     end: primary[last] ?? null,
   };
 }
@@ -184,6 +213,7 @@ export function resolveProjectionModel(
   const read = index ?? last;
   const value = values[read] ?? 0;
   const reference = baseline ? (baseline[read] ?? 0) : (values[0] ?? 0);
+  const baseValue = baseline ? (baseline[read] ?? null) : null;
   const delta = value - reference;
   const percent = reference === 0 ? null : (delta / Math.abs(reference)) * 100;
 
@@ -193,7 +223,8 @@ export function resolveProjectionModel(
     breakEven: geometry.breakEven, zeroY: geometry.zeroY, symbol: geometry.symbol,
     min: geometry.min, max: geometry.max, yTicks: geometry.yTicks, primary: geometry.primary,
     basePts: geometry.basePts, primaryPath: geometry.primaryPath, basePath: geometry.basePath,
-    bandPath: geometry.bandPath, areaPath: geometry.areaPath, end: geometry.end,
+    bandPath: geometry.bandPath, preBandPath: geometry.preBandPath, postBandPath: geometry.postBandPath,
+    baseValue, areaPath: geometry.areaPath, end: geometry.end,
     cursor: index === null ? null : (geometry.primary[index] ?? null),
     baseCursor: index === null ? null : (geometry.basePts[index] ?? null),
   };

@@ -137,8 +137,8 @@ export function WorkspaceBar({
   }
 
   return (
-    <div className="forma-reveal mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <div className="forma-reveal mb-2.5 flex items-center justify-between gap-2 px-0.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {showBack && parentEntry && onGoBack ? (
           <button
             type="button"
@@ -155,7 +155,7 @@ export function WorkspaceBar({
         {showTray ? (
           <div className="forma-scroll-x min-w-0 max-w-full shrink overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
             <div className="flex w-max items-center">
-              <span className="hidden h-7 shrink-0 items-center gap-1.5 px-2 text-[11px] font-medium tabular-nums text-[var(--fg-muted)] sm:inline-flex">
+              <span className="hidden h-7 shrink-0 items-center gap-1.5 px-2 text-[12px] font-medium tabular-nums text-[var(--fg-muted)] sm:inline-flex">
                 <Layers size={12} strokeWidth={1.75} aria-hidden="true" />
                 Saved · {orderedItems.length}
               </span>
@@ -229,13 +229,13 @@ export function WorkspaceBar({
                             {item.title}
                           </span>
                           {item.patchCount > 0 ? (
-                            <span className="forma-mono shrink-0 text-[10px] leading-none tabular-nums text-[var(--fg-muted)]">
+                            <span className="forma-mono shrink-0 text-[12px] leading-none tabular-nums text-[var(--fg-muted)]">
                               +{item.patchCount}
                             </span>
                           ) : null}
                           {item.verdict ? (
                             <span
-                              className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}
+                              className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}
                               data-testid="workspace-verdict"
                             >
                               {item.verdict}
@@ -277,7 +277,7 @@ export function WorkspaceBar({
       </div>
 
       {showPatched ? (
-        <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--positive-soft)] px-2.5 text-[11px] font-medium tabular-nums text-[var(--positive)]">
+        <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--positive-soft)] px-2.5 text-[12px] font-medium tabular-nums text-[var(--positive)]">
           Patched live · {patchCount}
         </span>
       ) : null}

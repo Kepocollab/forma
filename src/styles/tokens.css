@@ -9,33 +9,36 @@
 :root {
   color-scheme: light;
 
-  --bg-canvas: #f7f7f5;
+  --bg-canvas: #f8fafc;
   --surface: #ffffff;
-  --surface-alt: #f1f1ee;
-  --surface-hover: #eaeae6;
+  --surface-alt: #f1f5f9;
+  --surface-hover: #e2e8f0;
 
-  --fg: #141517;
-  --fg-muted: #5c6069;
+  --fg: #090d16;
+  --fg-muted: #475569;
 
-  --line: rgba(20, 21, 23, 0.09);
-  --line-strong: rgba(20, 21, 23, 0.16);
+  --line: rgba(9, 13, 22, 0.09);
+  --line-strong: rgba(9, 13, 22, 0.17);
 
-  --accent: #141517;
+  --accent: #090d16;
   --accent-fg: #ffffff;
 
-  --signal: #c85524;
-  --signal-soft: rgba(200, 85, 36, 0.1);
-  /* Darker ember reserved for small text, so code tokens clear AA. */
-  --signal-ink: #a94b22;
+  --signal: #2563eb;
+  --signal-soft: rgba(37, 99, 235, 0.12);
+  /* Darker cobalt reserved for small text, so code tokens clear AA. */
+  --signal-ink: #1d4ed8;
 
-  --positive: #16794b;
-  --positive-soft: rgba(22, 121, 75, 0.1);
+  --positive: #047857;
+  --positive-soft: rgba(4, 120, 87, 0.12);
+
+  --prism-warm: #c2410c;
+  --prism-warm-soft: rgba(194, 65, 12, 0.12);
 
   --warning: #b45309;
-  --warning-soft: rgba(180, 83, 9, 0.1);
+  --warning-soft: rgba(180, 83, 9, 0.12);
 
   /* Modal scrim stays dark in both themes (never a white veil). */
-  --scrim: rgba(10, 11, 12, 0.42);
+  --scrim: rgba(5, 6, 9, 0.48);
 
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
   --dur-tactile: 150ms;
@@ -46,59 +49,54 @@
   --dur-chart: 520ms;
   --dur-patch: 950ms;
 
-  --shadow-thumb: 0 1px 2px rgba(20, 21, 23, 0.16);
+  --shadow-thumb: 0 1px 2px rgba(9, 13, 22, 0.16);
   --shadow-card:
-    0 1px 2px rgba(20, 21, 23, 0.04),
-    0 10px 30px -18px rgba(20, 21, 23, 0.18);
+    0 1px 2px rgba(9, 13, 22, 0.04),
+    0 10px 30px -18px rgba(9, 13, 22, 0.18);
   --shadow-dock:
-    0 1px 2px rgba(20, 21, 23, 0.05),
-    0 12px 32px -12px rgba(20, 21, 23, 0.16),
-    0 32px 64px -32px rgba(20, 21, 23, 0.2);
+    0 1px 2px rgba(9, 13, 22, 0.05),
+    0 12px 32px -12px rgba(9, 13, 22, 0.16),
+    0 32px 64px -32px rgba(9, 13, 22, 0.2);
 
-  --font-sans:
-    "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter",
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono:
-    ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 :root.dark,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-canvas: #0f1012;
-  --surface: #16181c;
-  --surface-alt: #1e2127;
-  --surface-hover: #262a32;
+  --bg-canvas: #050609;
+  --surface: #0c0f16;
+  --surface-alt: #131824;
+  --surface-hover: #1a2131;
 
-  --fg: #f3f4f6;
-  --fg-muted: #9ca3af;
+  --fg: #f8fafc;
+  --fg-muted: #94a3b8;
 
   --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-strong: rgba(255, 255, 255, 0.17);
 
-  --accent: #f3f4f6;
-  --accent-fg: #111214;
+  --accent: #f8fafc;
+  --accent-fg: #050609;
 
-  --signal: #eb7340;
-  --signal-soft: rgba(235, 115, 64, 0.16);
-  --signal-ink: #eb7340;
+  --signal: #3b82f6;
+  --signal-soft: rgba(59, 130, 246, 0.18);
+  --signal-ink: #60a5fa;
 
   --positive: #34d399;
-  --positive-soft: rgba(52, 211, 153, 0.14);
+  --positive-soft: rgba(52, 211, 153, 0.16);
+
+  --prism-warm: #fb923c;
+  --prism-warm-soft: rgba(251, 146, 60, 0.18);
 
   --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.14);
-  --scrim: rgba(0, 0, 0, 0.62);
+  --warning-soft: rgba(251, 191, 36, 0.16);
+  --scrim: rgba(2, 3, 6, 0.72);
 
   --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --shadow-card:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 12px 32px -20px rgba(0, 0, 0, 0.7);
-  --shadow-dock:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 16px 40px -12px rgba(0, 0, 0, 0.65),
-    0 32px 64px -32px rgba(0, 0, 0, 0.8);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.10) inset, 0 14px 36px -18px rgba(0, 0, 0, 0.85);
+  --shadow-dock: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 18px 44px -12px rgba(0, 0, 0, 0.82);
 }
 
 @layer base {
