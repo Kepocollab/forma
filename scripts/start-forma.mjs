@@ -15,6 +15,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const RUST_PORT = Number(process.env.FORMA_RUST_PORT ?? 4319);
+const WEB_PORT = Number(process.env.FORMA_WEB_PORT ?? 5178);
 const RUST_URL = `http://127.0.0.1:${RUST_PORT}`;
 const HEALTH_URL = `${RUST_URL}/api/health`;
 const NPX = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -59,13 +60,25 @@ async function waitForHealth(timeoutMs) {
   return false;
 }
 
-function stopChild(child) {
+function signalChild(child, signal) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   try {
-    child.kill("SIGTERM");
+    if (process.platform !== "win32" && child.pid) {
+      process.kill(-child.pid, signal);
+    } else {
+      child.kill(signal);
+    }
   } catch {
-    // Already gone.
+    try {
+      child.kill(signal);
+    } catch {
+      // Already gone.
+    }
   }
+}
+
+function stopChild(child) {
+  signalChild(child, "SIGTERM");
 }
 
 function shutdown(reason) {
@@ -80,13 +93,7 @@ function shutdown(reason) {
       (child) => child.exitCode === null && child.signalCode === null,
     );
     if (alive.length === 0 || Date.now() > deadline) {
-      for (const child of alive) {
-        try {
-          child.kill("SIGKILL");
-        } catch {
-          // Already gone.
-        }
-      }
+      for (const child of alive) signalChild(child, "SIGKILL");
       clearInterval(reaper);
       process.exit(0);
     }
@@ -100,9 +107,14 @@ function shutdown(reason) {
 
 function track(child, name) {
   children.add(child);
+  const optional = name === "rust engine";
   child.once("exit", (code, signal) => {
     children.delete(child);
     if (shuttingDown) return;
+    if (optional) {
+      console.log("[forma] Rust engine stopped — continuing in Instant OpenUI mode.");
+      return;
+    }
     const detail = signal ?? `code ${code ?? 0}`;
     console.log(`[forma] ${name} exited (${detail}) — shutting down.`);
     shutdown(`${name} exit`);
@@ -110,6 +122,10 @@ function track(child, name) {
   child.once("error", (error) => {
     children.delete(child);
     if (shuttingDown) return;
+    if (optional) {
+      console.log("[forma] Rust engine stopped — continuing in Instant OpenUI mode.");
+      return;
+    }
     console.error(`[forma] could not start ${name}: ${error.message}`);
     shutdown(`${name} error`);
   });
@@ -126,7 +142,8 @@ async function main() {
     track(
       spawn("cargo", ["run", "--manifest-path", manifest], {
         cwd: ROOT,
-        stdio: "inherit",
+        stdio: ["ignore", "inherit", "inherit"],
+        detached: process.platform !== "win32",
         env: { ...process.env, FORMA_RUST_PORT: String(RUST_PORT) },
       }),
       "rust engine",
@@ -141,11 +158,14 @@ async function main() {
     console.log("[forma] cargo not installed — Instant OpenUI mode, zero setup required.");
   }
 
-  console.log("[forma] starting web app on http://127.0.0.1:5178");
+  console.log(`[forma] starting web app on http://127.0.0.1:${WEB_PORT}`);
+  const viteArgs = ["vite", "--host", "127.0.0.1", "--port", String(WEB_PORT)];
+  if (process.env.FORMA_WEB_PORT) viteArgs.push("--bypass-lock");
   track(
-    spawn(NPX, ["vite", "--host", "127.0.0.1"], {
+    spawn(NPX, viteArgs, {
       cwd: ROOT,
-      stdio: "inherit",
+      stdio: ["ignore", "inherit", "inherit"],
+      detached: process.platform !== "win32",
       env: { ...process.env, FORMA_RUST_URL: RUST_URL },
     }),
     "vite",
