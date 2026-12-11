@@ -1,5 +1,6 @@
 import { Columns2, KeyRound, Moon, RotateCcw, Sun } from "lucide-react";
 import { ExportMenu, type ExportKind } from "@/components/ExportMenu";
+import { FormaMark } from "@/components/FormaMark";
 import type { StreamMode } from "@/engine/types";
 import { useTravelLens } from "@/hooks/useTravelLens";
 
@@ -91,25 +92,6 @@ function ModeToggle({
   );
 }
 
-function FormaMark() {
-  return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect x="1.5" y="1.5" width="21" height="21" rx="6.5" stroke="var(--line-strong)" strokeWidth="1.25" fill="var(--surface)" />
-      <path d="M5 5.5C8 8.5 10 11 12 12C14 13 17 15.5 19 18.5" stroke="var(--fg-muted)" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6" />
-      <path d="M5 18.5C8 15.5 10 13 12 12C14 11 17 8.5 19 5.5" stroke="var(--fg)" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="4.2" fill="var(--fg)" fillOpacity="0.18" />
-      <circle cx="12" cy="12" r="2.1" fill="var(--fg)" stroke="var(--surface)" strokeWidth="1" />
-    </svg>
-  );
-}
-
 const GHOST =
   "forma-press forma-ghost inline-flex h-8 items-center justify-center rounded-full text-[var(--fg-muted)]";
 
@@ -134,7 +116,7 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-canvas)]/92 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-        <FormaMark />
+        <FormaMark isStreaming={isStreaming} />
         <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
           Forma
         </span>

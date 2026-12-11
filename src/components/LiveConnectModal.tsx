@@ -174,7 +174,8 @@ export function LiveConnectModal({
         aria-hidden="true"
         tabIndex={-1}
         onClick={requestClose}
-        className="forma-scrim absolute inset-0 cursor-default"
+        data-closing={closing ? "true" : "false"}
+        className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default"
       />
       <form
         ref={dialogRef}

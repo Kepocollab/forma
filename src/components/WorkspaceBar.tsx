@@ -88,6 +88,8 @@ export function WorkspaceBar({
   const cancelledRef = useRef(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [closingIds, setClosingIds] = useState<ReadonlySet<string>>(new Set());
+  const closeTimersRef = useRef<Map<string, number>>(new Map()); useEffect(() => () => { closeTimersRef.current.forEach((timer) => window.clearTimeout(timer)); closeTimersRef.current.clear(); }, []);
 
   const orderedItems = mergeStableTabOrder(tabOrder, items);
   useEffect(() => {
@@ -121,9 +123,7 @@ export function WorkspaceBar({
 
   function beginRename(item: WorkspaceBarItem): void {
     if (!onRename) return;
-    cancelledRef.current = false;
-    setDraft(item.title);
-    setEditingId(item.id);
+    cancelledRef.current = false; setDraft(item.title); setEditingId(item.id);
   }
 
   function commitRename(): void {
@@ -134,15 +134,17 @@ export function WorkspaceBar({
     setEditingId(null);
   }
 
+  function handleRemove(id: string): void {
+    if (closingIds.has(id)) return;
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { onRemove(id); return; }
+    setClosingIds((prev) => new Set(prev).add(id));
+    const timer = window.setTimeout(() => { closeTimersRef.current.delete(id); setClosingIds((prev) => { const next = new Set(prev); next.delete(id); return next; }); onRemove(id); }, 180);
+    closeTimersRef.current.set(id, timer);
+  }
+
   function handleRenameKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      commitRename();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      cancelledRef.current = true;
-      setEditingId(null);
-    }
+    if (event.key === "Enter") { event.preventDefault(); commitRename(); }
+    else if (event.key === "Escape") { event.preventDefault(); cancelledRef.current = true; setEditingId(null); }
   }
 
   return (
@@ -183,8 +185,8 @@ export function WorkspaceBar({
 
                   return (
                     <div
-                      key={item.id}
-                      className={`flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${
+                      key={item.id} data-closing={closingIds.has(item.id) ? "true" : "false"}
+                      className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${
                         active
                           ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                           : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -272,7 +274,7 @@ export function WorkspaceBar({
                       ) : null}
 
                       {canRemove ? (
-                        <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.title}`} className={`${MINI_BTN} me-1`}>
+                        <button type="button" onClick={() => handleRemove(item.id)} aria-label={`Remove ${item.title}`} className={`${MINI_BTN} me-1`}>
                           <X size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}

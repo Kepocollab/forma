@@ -98,7 +98,7 @@ export const ActionStrip = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <div
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-wrap items-center gap-2 border-t border-[color:var(--line)] pt-1"
+      className="forma-reveal flex flex-wrap items-center gap-2 border-t border-[color:var(--line)] pt-2.5"
     >
       {renderNode(props.items ?? [])}
     </div>

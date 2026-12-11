@@ -1,0 +1,217 @@
+/* ============================================================
+   Forma — Liquid Glass Capsule v4 (LOT 14)
+   Two-layer sandwich: a transient SVG goo layer (visible only
+   during the ~240ms merge) behind a crisp rim-lit glass bar
+   with a detachable Send orb. GPU-only: transform + opacity,
+   plus the single measured width morph of the capsule itself.
+   Imported at line 1 of glass.css.
+   ============================================================ */
+
+.forma-liquid-filters-svg {
+  position: absolute; width: 0; height: 0; overflow: hidden;
+}
+
+/* Stage: width morphs per phase; a floating capsule rides
+   translate3d only (position/left/top never animate). */
+.forma-capsule-stage {
+  --capsule-w: 186px;
+  position: relative; height: 40px; width: var(--capsule-w);
+  transition: width 420ms var(--ease-morph), transform 240ms var(--ease-morph);
+}
+.forma-capsule-stage[data-phase="expanded"],
+.forma-capsule-stage[data-phase="merging"] {
+  --capsule-w: calc(min(540px, calc(100vw - 88px), calc(100% - 52px)) + 52px);
+}
+.forma-capsule-stage[data-phase="streaming"] { --capsule-w: 236px; }
+.forma-capsule-stage[data-phase="done"] { --capsule-w: 208px; }
+.forma-capsule-stage[data-floating="true"] {
+  position: fixed; left: 0; top: 0; z-index: 60;
+}
+/* While dragging (or re-docking) the transform must track the pointer
+   1:1 and land without a glide — width morph keeps its own transition. */
+.forma-capsule-stage[data-dragging="true"],
+.forma-capsule-stage[data-redocking="true"] {
+  transition: width 420ms var(--ease-morph);
+}
+
+/* Layer 1 (back): goo bridge. Opacity 0 except during merging. */
+.forma-goo-layer {
+  position: absolute; inset: 0; z-index: 0;
+  display: flex; align-items: center; gap: 8px;
+  pointer-events: none; opacity: 0;
+  transition: opacity 180ms var(--ease-morph);
+  filter: url("#liquid-goo-light");
+}
+:root.dark .forma-goo-layer,
+[data-theme="dark"] .forma-goo-layer { filter: url("#liquid-goo-dark"); }
+.forma-capsule-stage[data-phase="merging"] .forma-goo-layer { opacity: 1; }
+.forma-goo-bar {
+  flex: 1 1 auto; min-width: 0; height: 40px; border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 42%, transparent);
+}
+.forma-goo-orb {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 42%, transparent);
+  transition: transform 240ms var(--ease-morph);
+}
+.forma-capsule-stage[data-phase="merging"] .forma-goo-orb {
+  transform: translate3d(-8px, 0, 0);
+}
+
+/* Layer 2 (front): crisp rim-lit frosted glass, zero permanent neck. */
+.forma-crisp-layer {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 8px; height: 40px;
+}
+.forma-glass-bar {
+  position: relative; flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: center; gap: 2px;
+  height: 40px; padding: 4px 6px 4px 2px; border-radius: 999px;
+  border: 1px solid var(--glass-capsule-border);
+  background: var(--glass-surface);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  box-shadow: var(--shadow-z2),
+    inset 0 1px 0 color-mix(in srgb, var(--thumb-bg) 55%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.forma-send-orb {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px;
+  display: grid; place-items: center;
+  border: 1px solid var(--glass-capsule-border);
+  background: var(--glass-surface);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  color: var(--fg-muted);
+  box-shadow: var(--shadow-z2),
+    inset 0 1px 0 color-mix(in srgb, var(--thumb-bg) 55%, transparent);
+}
+.forma-capsule-stage .forma-send-orb {
+  transition: transform 240ms var(--ease-morph), background-color 180ms var(--ease-morph),
+    color 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
+}
+.forma-capsule-stage[data-has-text="true"] .forma-send-orb {
+  background: var(--accent); color: var(--accent-fg); border-color: transparent;
+}
+.forma-capsule-stage[data-phase="merging"] .forma-send-orb {
+  transform: translate3d(-8px, 0, 0);
+}
+
+/* Drag grip (6 dots) — desktop drag handle, inert below 520px. */
+.forma-dock-grip {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 24px; height: 32px; border-radius: 999px;
+  color: var(--fg-muted); cursor: grab; touch-action: none;
+}
+.forma-capsule-stage[data-dragging="true"] .forma-dock-grip { cursor: grabbing; }
+@media (hover: hover) {
+  .forma-dock-grip:hover { background: var(--surface-alt); color: var(--fg); }
+}
+.forma-grip-dots {
+  display: grid; grid-template-columns: repeat(2, 3px); gap: 3px;
+  pointer-events: none;
+}
+.forma-grip-dots i {
+  display: block; width: 3px; height: 3px; border-radius: 999px;
+  background: currentColor;
+}
+
+/* Retracted pill face + quiet ⌘K badge + tucked prism. */
+.forma-capsule-pill {
+  display: flex; align-items: center; gap: 8px;
+  flex: 1 1 auto; min-width: 0; height: 100%;
+  padding: 0 4px; background: transparent; border: 0;
+  color: var(--fg); font-size: 13.5px; font-weight: 500; text-align: left;
+}
+.forma-kbd-badge {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface-alt); color: var(--fg-muted);
+  font-size: 12px; line-height: 1; letter-spacing: 0.02em;
+}
+.forma-capsule-prism {
+  display: inline-flex; flex: 0 0 auto;
+  color: var(--fg-muted); margin-left: 2px;
+}
+
+/* Streaming: clipped text sheen + quiet spinner + Stop. */
+.forma-capsule-status {
+  min-width: 0; flex: 1 1 auto; margin-left: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: 500;
+}
+.forma-text-sheen {
+  background-image: linear-gradient(100deg, var(--fg-muted) 35%, var(--fg) 50%, var(--fg-muted) 65%);
+  background-size: 220% 100%; background-position: 120% 0;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: forma-capsule-sheen 1500ms linear infinite;
+}
+@keyframes forma-capsule-sheen { to { background-position: -120% 0; } }
+.forma-capsule-spinner {
+  width: 16px; height: 16px; flex: 0 0 auto; margin-left: 4px;
+  border-radius: 999px; border: 2px solid var(--line-strong);
+  border-top-color: var(--fg);
+  animation: forma-capsule-spin 720ms linear infinite;
+}
+@keyframes forma-capsule-spin { to { transform: rotate(360deg); } }
+.forma-capsule-stop {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  background: var(--surface-alt); color: var(--fg);
+  font-size: 12.5px; font-weight: 500;
+}
+
+/* Completion beat: self-drawing check + gentle glass swell. */
+.forma-capsule-done-btn {
+  display: flex; align-items: center; gap: 7px;
+  flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 6px;
+  background: transparent; border: 0; color: var(--fg);
+  font-size: 13px; font-weight: 500; text-align: left;
+}
+.forma-capsule-check { flex: 0 0 auto; color: var(--positive); }
+.forma-capsule-check path {
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: forma-capsule-check 340ms 80ms var(--ease-morph) both;
+}
+@keyframes forma-capsule-check { to { stroke-dashoffset: 0; } }
+.forma-capsule-stage[data-phase="done"] .forma-glass-bar {
+  animation: forma-capsule-swell 640ms var(--ease-morph) both;
+}
+@keyframes forma-capsule-swell {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+/* Magnetic snap guides shown only while dragging. */
+.forma-dock-snap-guide {
+  position: fixed; z-index: 59; border-radius: 999px;
+  border: 1.5px dashed color-mix(in srgb, var(--fg-muted) 60%, transparent);
+  pointer-events: none;
+  transition: border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph);
+}
+.forma-dock-snap-guide[data-active="true"] {
+  border-color: var(--signal); background: var(--signal-soft);
+}
+
+@media (max-width: 519px) {
+  .forma-dock-grip { cursor: default; touch-action: manipulation; }
+}
+
+/* Reduced motion: snap cleanly — no goo, no sheen, no swell. */
+@media (prefers-reduced-motion: reduce) {
+  .forma-capsule-stage { transition: none; }
+  .forma-goo-layer { display: none; opacity: 0; filter: none; }
+  .forma-goo-orb,
+  .forma-capsule-stage[data-phase="merging"] .forma-send-orb { transform: none; transition: none; }
+  .forma-capsule-stage .forma-send-orb { transition: none; }
+  .forma-text-sheen {
+    animation: none; background: none;
+    color: var(--fg); -webkit-text-fill-color: var(--fg);
+  }
+  .forma-capsule-spinner { animation: none; }
+  .forma-capsule-check path { animation: none; stroke-dashoffset: 0; }
+  .forma-capsule-stage[data-phase="done"] .forma-glass-bar { animation: none; }
+  .forma-dock-snap-guide { transition: none; }
+}
