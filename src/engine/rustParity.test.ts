@@ -3,7 +3,7 @@ import path from "node:path";
 import { createParser, mergeStatements } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { formaLibrary } from "@/openui/library";
-import { LOCAL_PATCHES, LOCAL_PROGRAMS, SCENARIO_CATALOG } from "./scenarios";
+import { LOCAL_PATCHES, LOCAL_PROGRAMS, SCENARIO_CATALOG, resolveLocalScenario } from "./scenarios";
 
 const parser = createParser(formaLibrary.toJSONSchema(), "Surface");
 const SCENARIOS_DIR = path.resolve(__dirname, "../../engine-rs/src/scenarios");
@@ -143,5 +143,73 @@ describe("Rust↔TS Living Decision Studio catalog parity", () => {
       (match) => moduleToId[match[1] ?? ""] ?? match[1] ?? "",
     );
     expect(rustOrder).toEqual(SCENARIO_CATALOG.map((scenario) => scenario.id));
+  });
+});
+
+const EXPECTED_UNIVERSAL_COMPARE = `root = Surface([header, board, actions])
+$selected = "lisbon"
+$wQuality = 40
+$wCost = 30
+$wFit = 30
+header = SurfaceHeader("Lisbon vs Tokyo vs Berlin", "3 options", "Copy shortlist", @CopySummary("Shortlist", "Lisbon leads the shortlist."))
+board = WeightedMatrix("Weighted finalists", $selected, [wQuality, wCost, wFit], [row0, row1, row2])
+wQuality = MatrixCriterion("w-quality", "Quality", $wQuality)
+wCost = MatrixCriterion("w-cost", "Cost", $wCost)
+wFit = MatrixCriterion("w-fit", "Fit", $wFit)
+row0 = MatrixCandidate("lisbon", "Lisbon", "Option 1", [82, 74, 88], "Strong overall fit", "Worth a closer look", "Front-runner", @Set($selected, "lisbon"))
+row1 = MatrixCandidate("tokyo", "Tokyo", "Option 2", [76, 85, 79], "Best value balance", "Trade-offs to weigh", "Best value", @Set($selected, "tokyo"))
+row2 = MatrixCandidate("berlin", "Berlin", "Option 3", [88, 68, 72], "Highest quality score", "Premium choice", "Top quality", @Set($selected, "berlin"))
+actions = ActionStrip([aLock])
+aLock = ActionButton("Lock decision", "primary", @CopySummary("Decision", "Lisbon leads the shortlist."))
+`;
+
+describe("Rust↔TS universal instant parity", () => {
+  const rustSource = fs.readFileSync(path.join(SCENARIOS_DIR, "universal.rs"), "utf8").replaceAll("\\", "");
+
+  it("emits the golden comparison program byte-for-byte in TS and Rust templates", () => {
+    const result = resolveLocalScenario({ prompt: "Compare Lisbon vs Tokyo vs Berlin" });
+    expect(result.id).toBe("universal-compare");
+    expect(result.code).toBe(EXPECTED_UNIVERSAL_COMPARE);
+    assertCleanOpenUi(result.code, "universal-compare-parity");
+    for (const fragment of [
+      "[82, 74, 88]",
+      "[76, 85, 79]",
+      "Strong overall fit",
+      "Worth a closer look",
+      "Front-runner",
+      "Weighted finalists",
+      'MatrixCriterion("w-quality", "Quality", $wQuality)',
+      'MatrixCriterion("w-cost", "Cost", $wCost)',
+      'MatrixCriterion("w-fit", "Fit", $wFit)',
+    ]) {
+      expect(rustSource, fragment).toContain(fragment);
+    }
+  });
+
+  it("emits the marathon plan with the same horizon, ranges and milestones in both engines", () => {
+    const result = resolveLocalScenario({ prompt: "12-week marathon training" });
+    expect(result.id).toBe("universal-plan");
+    expect(result.title).toBe("Marathon Training");
+    assertCleanOpenUi(result.code, "universal-plan-parity");
+    for (const fragment of [
+      "$horizon = 12",
+      'TimelineBoard("12-week milestones"',
+      '"Weeks 1-3"',
+      '"Weeks 10-12"',
+      "Easy aerobic base",
+      "Taper and finish strong",
+      'SliderControl("horizon"',
+      "SparkBar(",
+    ]) {
+      expect(result.code, fragment).toContain(fragment);
+    }
+    for (const fragment of ["Easy aerobic base", "Taper and finish strong", "12-week", "TimelineBoard"]) {
+      expect(rustSource, fragment).toContain(fragment);
+    }
+  });
+
+  it("keeps flagship exclusions identical in both engines", () => {
+    expect(resolveLocalScenario({ prompt: "Rent $2,400 vs buy $480k" }).id).toBe("rent-vs-buy");
+    expect(resolveLocalScenario({ prompt: "10-day Japan trip for 2, €4500" }).id).toBe("travel");
   });
 });

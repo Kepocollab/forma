@@ -1,5 +1,6 @@
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { validateOpenUiProgram } from "./liveRepair";
+import { sanitizeDecisionNote } from "./workspaceStore";
 
 /** Minimal workspace shape needed to mint a share link. */
 export interface ShareWorkspaceInput {
@@ -7,10 +8,11 @@ export interface ShareWorkspaceInput {
   scenarioId: string;
   code: string;
   state?: Record<string, unknown>;
+  note?: string;
 }
 
 export type ShareDecodeResult =
-  | { ok: true; title: string; scenarioId: string; code: string }
+  | { ok: true; title: string; scenarioId: string; code: string; note?: string }
   | { ok: false; error: string };
 
 interface SharePayload {
@@ -18,6 +20,7 @@ interface SharePayload {
   t: string;
   s: string;
   c: string;
+  n?: string;
 }
 
 const MAX_RAW_BYTES = 16 * 1024;
@@ -88,7 +91,8 @@ function clipScenario(scenarioId: string): string {
  */
 export async function encodeSharePayload(input: ShareWorkspaceInput): Promise<string> {
   const bakedCode = applyStateOverridesToCode(input.code, input.state);
-  const payload: SharePayload = { v: 1, t: clipTitle(input.title), s: clipScenario(input.scenarioId), c: bakedCode };
+  const note = sanitizeDecisionNote(input.note);
+  const payload: SharePayload = { v: 1, t: clipTitle(input.title), s: clipScenario(input.scenarioId), c: bakedCode, ...(note ? { n: note } : {}) };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   if (bytes.length > MAX_RAW_BYTES) {
     throw new Error("This workspace is too large for a share link (16 KB limit). Simplify it and try again.");
@@ -120,7 +124,8 @@ function toSharePayload(value: unknown): SharePayload | null {
   const record = value as Record<string, unknown>;
   if (record.v !== 1 || typeof record.t !== "string" || typeof record.s !== "string" || typeof record.c !== "string") return null;
   if (record.c.trim().length === 0) return null;
-  return { v: 1, t: record.t, s: record.s, c: record.c };
+  const note = sanitizeDecisionNote(record.n);
+  return { v: 1, t: record.t, s: record.s, c: record.c, ...(note ? { n: note } : {}) };
 }
 
 /**
@@ -146,7 +151,7 @@ export async function decodeShareHash(hash: string): Promise<ShareDecodeResult> 
     if (payload === null) return { ok: false, error: "This share link does not hold a Forma workspace." };
     const validation = validateOpenUiProgram(payload.c);
     if (!validation.ok) return { ok: false, error: `Shared workspace failed validation: ${validation.errors[0] ?? "invalid OpenUI"}` };
-    return { ok: true, title: clipTitle(payload.t), scenarioId: clipScenario(payload.s), code: payload.c };
+    return { ok: true, title: clipTitle(payload.t), scenarioId: clipScenario(payload.s), code: payload.c, ...(payload.n ? { note: payload.n } : {}) };
   } catch (error) {
     if (error instanceof Error && error.message.includes("16 KB limit")) return { ok: false, error: "Share link is too large." };
     return { ok: false, error: "This share link is damaged. Ask for a fresh one." };

@@ -14,6 +14,7 @@ pub const MAX_WORKSPACES: usize = 12;
 const MAX_ID_LEN: usize = 64;
 const MAX_SCENARIO_ID_LEN: usize = 64;
 const MAX_TITLE_CHARS: usize = 160;
+const MAX_NOTE_CHARS: usize = 240;
 const MAX_CODE_BYTES: usize = 200_000;
 const STORE_FILE: &str = "workspaces.json";
 const STORE_TEMP: &str = "workspaces.json.tmp";
@@ -30,6 +31,7 @@ pub struct SavedWorkspace {
     pub patch_count: u64,
     pub updated_at: u64,
     pub status: String,
+    pub note: String,
 }
 
 impl SavedWorkspace {
@@ -75,6 +77,17 @@ impl SavedWorkspace {
             Some(Json::Str(s)) if s == "exploring" || s == "locked" => s.clone(),
             Some(_) => return Err(INVALID),
         };
+        let note = match value.get("note") {
+            None | Some(Json::Null) => String::new(),
+            Some(Json::Str(s)) => s
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(MAX_NOTE_CHARS)
+                .collect(),
+            Some(_) => return Err(INVALID),
+        };
         Ok(SavedWorkspace {
             id: id.to_string(),
             scenario_id: scenario_id.to_string(),
@@ -84,6 +97,7 @@ impl SavedWorkspace {
             patch_count,
             updated_at,
             status,
+            note,
         })
     }
 
@@ -97,6 +111,7 @@ impl SavedWorkspace {
             ("patchCount".to_string(), Json::Num(self.patch_count as f64)),
             ("updatedAt".to_string(), Json::Num(self.updated_at as f64)),
             ("status".to_string(), Json::Str(self.status.clone())),
+            ("note".to_string(), Json::Str(self.note.clone())),
         ])
     }
 }

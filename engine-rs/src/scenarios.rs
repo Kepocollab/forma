@@ -15,6 +15,7 @@ mod savings;
 mod sprint;
 mod subscriptions;
 mod travel;
+mod universal;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
@@ -74,6 +75,9 @@ pub fn resolve_program(scenario_id: &str, prompt: &str) -> (String, String, Stri
     let chosen = match chosen {
         Some(screen) => screen,
         None => {
+            if let Some(universal) = universal::universal_program(prompt) {
+                return universal;
+            }
             let haystack = normalize(prompt);
             let mut best: Option<(&'static Scenario, usize)> = None;
             for screen in all_screens() {

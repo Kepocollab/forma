@@ -2,7 +2,7 @@ import { createParser } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { formaLibrary } from "@/openui/library";
 import { customizeProgramWithPrompt, parsePromptNumbers } from "./paramParser";
-import { LOCAL_PROGRAMS } from "./scenarios";
+import { LOCAL_PROGRAMS, resolveLocalScenario } from "./scenarios";
 
 const parser = createParser(formaLibrary.toJSONSchema(), "Surface");
 
@@ -174,5 +174,79 @@ describe("customizeProgramWithPrompt", () => {
       const result = customize(id, prompt);
       expectClean(result.code, id);
     }
+  });
+});
+
+describe("universal instant prompts", () => {
+  it("turns Lisbon vs Tokyo vs Berlin into a clean WeightedMatrix", () => {
+    const result = resolveLocalScenario({ prompt: "Compare Lisbon vs Tokyo vs Berlin" });
+    expect(result.id).toBe("universal-compare");
+    expect(result.code).toContain("WeightedMatrix(");
+    expect(result.code).toContain('MatrixCandidate("lisbon", "Lisbon"');
+    expect(result.code).toContain('"Tokyo"');
+    expect(result.code).toContain('"Berlin"');
+    expect(result.code).toContain('MatrixCriterion("w-quality", "Quality"');
+    expect(result.code).toContain('MatrixCriterion("w-cost", "Cost"');
+    expect(result.code).toContain('MatrixCriterion("w-fit", "Fit"');
+    expectClean(result.code, "universal-cities");
+  });
+
+  it("handles Postgres vs SQLite vs DuckDB and generic product comparisons", () => {
+    const databases = resolveLocalScenario({ prompt: "Postgres vs SQLite vs DuckDB" });
+    expect(databases.id).toBe("universal-compare");
+    expect(databases.code).toContain('"Postgres"');
+    expect(databases.code).toContain('"SQLite"');
+    expect(databases.code).toContain('"DuckDB"');
+    expectClean(databases.code, "universal-databases");
+    const laptops = resolveLocalScenario({ prompt: "MacBook vs ThinkPad vs Dell" });
+    expect(laptops.id).toBe("universal-compare");
+    expect(laptops.code).toContain('"MacBook"');
+    expectClean(laptops.code, "universal-laptops");
+  });
+
+  it("strips a trailing for-phrase from the last candidate", () => {
+    const result = resolveLocalScenario({ prompt: "Lisbon vs Tokyo vs Berlin for remote work" });
+    expect(result.id).toBe("universal-compare");
+    expect(result.code).toContain('"Berlin"');
+    expect(result.code).not.toContain("Berlin for remote work");
+    expectClean(result.code, "universal-remote-work");
+  });
+
+  it("keeps the rent-vs-buy flagship prompt on rent-vs-buy", () => {
+    const result = resolveLocalScenario({ prompt: "Rent $2,400 vs buy $480k" });
+    expect(result.id).toBe("rent-vs-buy");
+    expectClean(result.code, "rent-flagship-guard");
+  });
+
+  it("turns a 12-week marathon prompt into a clean TimelineBoard plan", () => {
+    const result = resolveLocalScenario({ prompt: "12-week marathon training" });
+    expect(result.id).toBe("universal-plan");
+    expect(result.title).toBe("Marathon Training");
+    expect(result.code).toContain("$horizon = 12");
+    expect(result.code).toContain('TimelineBoard("12-week milestones"');
+    expect(result.code).toContain('"Weeks 1-3"');
+    expect(result.code).toContain('"Weeks 10-12"');
+    expect(result.code).toContain("SliderControl(");
+    expect(result.code).toContain("SparkBar(");
+    expect(result.code).toContain("MetricStrip(");
+    expectClean(result.code, "universal-marathon");
+  });
+
+  it("turns a 5-day product launch prompt into a day plan", () => {
+    const result = resolveLocalScenario({ prompt: "5-day product launch plan" });
+    expect(result.id).toBe("universal-plan");
+    expect(result.title).toBe("Product Launch");
+    expect(result.code).toContain("$horizon = 5");
+    expect(result.code).toContain('TimelineBoard("5-day milestones"');
+    expect(result.code).toContain('"Day 1"');
+    expect(result.code).toContain('"Days 4-5"');
+    expectClean(result.code, "universal-launch");
+  });
+
+  it("keeps travel and savings flagship prompts on their scenarios", () => {
+    expect(resolveLocalScenario({ prompt: "10-day Japan trip for 2, €4500" }).id).toBe("travel");
+    const savings = resolveLocalScenario({ prompt: "Save $8k at 30% for 48 months" });
+    expect(savings.id).toBe("savings");
+    expectClean(savings.code, "savings-flagship-guard");
   });
 });

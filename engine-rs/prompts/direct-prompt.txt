@@ -46,10 +46,11 @@ Use BudgetSplit with BudgetSlice rows for live proportional money or time alloca
 SliderControl(name: string, label: string, value: $binding<number>, min: number, max: number, step: number, prefix?: string, unit?: string) — A live numeric slider. Bind value to a $variable: dragging writes the number back to $state immediately, so other blocks update while the user drags. min, max and step are numbers; prefix and unit are display-only.
 ChoiceBar(name: string, label: string, value: $binding<string>, options: string[]) — A segmented control. Bind value to a $variable and keep options to a short list of 2–5 labels: clicking writes the chosen label back to $state immediately.
 SelectControl(name: string, label: string, value: $binding<string>, options: string[]) — A compact studio dropdown selector. Bind value to a $variable and pass 2–12 short option strings (currency, region, cadence, category, level). Selecting writes the chosen string back to $state immediately.
+ToggleSwitch(id: string, label: string, checked: $binding<boolean>, note?: string) — A tactile on/off switch bound to a boolean $variable. Clicking writes the flipped value back to $state immediately. The optional note renders quietly beneath the label. Use as a standalone settings row or inside a ControlPanel.
 ControlPanel(title: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard)[]) — A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.
 SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ControlPanel)[]) — A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.
-Bind SliderControl, ChoiceBar and SelectControl values to $variables so reads stay live.
-Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes.
+Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.
+Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.
 
 ### Decisions
 WeightedMatrix(title: string, selected: $binding<string>, criteria: MatrixCriterion[], items: MatrixCandidate[]) — A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current leader instantly. Bind selected to a $variable; clicking a MatrixCandidate writes it and fires that row's onSelect.
@@ -61,8 +62,11 @@ TimelineBoard(title: string, filter: $binding<string>, items: TimelineItem[]) �
 TimelineItem(id: string, phase: string, title: string, window: string, done: $binding<boolean>, note?: string) — One milestone inside TimelineBoard: phase, time window, title, optional note and its own boolean $variable. Clicking toggles done and writes back to $state. Hidden when the board filter names another phase. Do not use outside TimelineBoard.
 ChecklistBoard(title: string, items: CheckItem[]) — A single-contour checklist panel of CheckItem rows separated by hairlines. Use for action plans and onboarding; each item toggles independently and stays live through $state.
 CheckItem(id: string, label: string, checked: $binding<boolean>, meta?: string) — One checklist row bound to its own boolean $variable. Clicking anywhere on the row toggles it and writes back to $state. meta is quiet right-aligned text such as "due Fri". Use inside ChecklistBoard.
+DataTable(title: string, columns: string[], rows: TableRow[], selected?: string) — A sortable, quick-filterable data table of TableRow children. Clicking a column header cycles ascending then descending with smart numeric sorting ("$1,200", "8.4%", "42 ms" sort as numbers); a filter box appears automatically at 5+ rows. Bind selected to a $variable: clicking a row writes its id and fires that row's onSelect.
+TableRow(id: string, cells: string[], badge?: string, onSelect?: ActionExpression) — One row inside DataTable: a stable id, one display string per column in header order, an optional quiet badge pill after the first cell, and an optional onSelect action fired on click. Do not use outside DataTable.
 MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.
-TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard.
+TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard; TableRow only inside DataTable.
+DataTable sorts numerically on header click and shows a filter box at 5+ rows; bind selected to a $variable and give rows @Set onSelect actions.
 
 ### Actions
 ActionStrip(items: ActionButton[]) — A wrapping row of ActionButton blocks for the next steps of a surface. Use at most one primary button per strip.
@@ -216,6 +220,22 @@ next = ActionStrip([aCopy, aRebalance])
 aCopy = ActionButton("Copy triage plan", "primary", @CopySummary("Incident triage", "Live handling first, then fix and review."))
 aRebalance = ActionButton("Rebalance hours", "secondary", @PatchSurface("rebalance-hours", "Rebalance hours"))
 
+$db = "postgres"
+$compact = false
+root = Surface([head, table, compact, next])
+head = SurfaceHeader("Choose a cloud database", "6 options", "Copy choice", @CopySummary("Database choice", "PostgreSQL is the balanced default; Redis and SQLite lead on read speed."))
+table = DataTable("Latency and throughput", ["Database", "p95 read", "Writes / s", "Home region"], [rPg, rMy, rLite, rMongo, rRedis, rClick], $db)
+rPg = TableRow("postgres", ["PostgreSQL", "12 ms", "9,400 ops/s", "EU-Central"], "Default pick", @Set($db, "postgres"))
+rMy = TableRow("mysql", ["MySQL", "18 ms", "11,200 ops/s", "EU-West"], null, @Set($db, "mysql"))
+rLite = TableRow("sqlite", ["SQLite", "3 ms", "1,800 ops/s", "Edge"], "Embedded", @Set($db, "sqlite"))
+rMongo = TableRow("mongodb", ["MongoDB", "9 ms", "10,600 ops/s", "Global"], null, @Set($db, "mongodb"))
+rRedis = TableRow("redis", ["Redis", "1 ms", "48,000 ops/s", "In-memory"], null, @Set($db, "redis"))
+rClick = TableRow("clickhouse", ["ClickHouse", "24 ms", "72,500 ops/s", "EU-Central"], "Analytics", @Set($db, "clickhouse"))
+compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows for small screens")
+next = ActionStrip([aCopy, aCompare])
+aCopy = ActionButton("Copy choice", "primary", @CopySummary("Database choice", "PostgreSQL by default, Redis for read speed."))
+aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))
+
 ## Important Rules
 - Choose components that best represent the content (tables for comparisons, charts for trends, forms for input, etc.)
 
@@ -226,10 +246,10 @@ Before finishing, walk your output and verify:
 3. Every $binding appears in at least one component or expression.
 
 - One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.
-- Declare state above root ($monthly = 9800, $focus = "Deep work") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.
+- Declare state above root ($monthly = 9800, $focus = "Deep work") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.
 - Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.
 - Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).
 - Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.
-- MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.
+- MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.
 - Group related controls with ControlPanel; use SectionGrid("2", [...]) or SectionGrid("3", [...]) for columns. Never put a bordered board inside another bordered block.
 - Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.

@@ -1,6 +1,6 @@
 /**
  * Few-shot OpenUI Lang programs for the Forma system prompt: one finance
- * surface and three non-finance surfaces proving the library speaks every
+ * surface and four non-finance surfaces proving the library speaks every
  * domain (kilometres, minutes, hours) without forcing currency formatting.
  * Every program here parses with zero errors against `formaLibrary`.
  */
@@ -80,5 +80,21 @@ next = ActionStrip([aCopy, aRebalance])
 aCopy = ActionButton("Copy triage plan", "primary", @CopySummary("Incident triage", "Live handling first, then fix and review."))
 aRebalance = ActionButton("Rebalance hours", "secondary", @PatchSurface("rebalance-hours", "Rebalance hours"))`;
 
+export const databaseExample = `$db = "postgres"
+$compact = false
+root = Surface([head, table, compact, next])
+head = SurfaceHeader("Choose a cloud database", "6 options", "Copy choice", @CopySummary("Database choice", "PostgreSQL is the balanced default; Redis and SQLite lead on read speed."))
+table = DataTable("Latency and throughput", ["Database", "p95 read", "Writes / s", "Home region"], [rPg, rMy, rLite, rMongo, rRedis, rClick], $db)
+rPg = TableRow("postgres", ["PostgreSQL", "12 ms", "9,400 ops/s", "EU-Central"], "Default pick", @Set($db, "postgres"))
+rMy = TableRow("mysql", ["MySQL", "18 ms", "11,200 ops/s", "EU-West"], null, @Set($db, "mysql"))
+rLite = TableRow("sqlite", ["SQLite", "3 ms", "1,800 ops/s", "Edge"], "Embedded", @Set($db, "sqlite"))
+rMongo = TableRow("mongodb", ["MongoDB", "9 ms", "10,600 ops/s", "Global"], null, @Set($db, "mongodb"))
+rRedis = TableRow("redis", ["Redis", "1 ms", "48,000 ops/s", "In-memory"], null, @Set($db, "redis"))
+rClick = TableRow("clickhouse", ["ClickHouse", "24 ms", "72,500 ops/s", "EU-Central"], "Analytics", @Set($db, "clickhouse"))
+compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows for small screens")
+next = ActionStrip([aCopy, aCompare])
+aCopy = ActionButton("Copy choice", "primary", @CopySummary("Database choice", "PostgreSQL by default, Redis for read speed."))
+aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
+
 /** All few-shot programs, finance first, in prompt order. */
-export const formaPromptExamples = [runwayExample, trainingExample, cityChoiceExample, incidentExample];
+export const formaPromptExamples = [runwayExample, trainingExample, cityChoiceExample, incidentExample, databaseExample];

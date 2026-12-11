@@ -5,7 +5,7 @@ import type { WorkspaceStatus } from "@/engine/workspaceStore";
 
 export interface CompareWorkspace {
   id: string; title: string; scenarioId: string; state: Record<string, unknown>;
-  patchCount: number; updatedAt: number; code: string; status?: WorkspaceStatus;
+  patchCount: number; updatedAt: number; code: string; status?: WorkspaceStatus; note?: string;
 }
 export interface CompareModalProps {
   open: boolean; workspaces: CompareWorkspace[]; activeId?: string; onClose: () => void; onSelect?: (id: string) => void;
@@ -84,6 +84,8 @@ function buildRows(left: CompareWorkspace, right: CompareWorkspace): CompareRow[
   const push = (label: string, l: string, r: string) => rows.push({ label, left: l, right: r, differs: l !== r });
   push("Patches applied", String(left.patchCount), String(right.patchCount));
   push("Updated", formatWhen(left.updatedAt), formatWhen(right.updatedAt));
+  const leftNote = left.note?.trim() ?? ""; const rightNote = right.note?.trim() ?? "";
+  if (leftNote || rightNote) push("Decision note", leftNote || "—", rightNote || "—");
   const flagLabels = new Map(extractFlagLabels(left.code ?? ""));
   for (const [key, label] of extractFlagLabels(right.code ?? "")) if (!flagLabels.has(key)) flagLabels.set(key, label);
   const leftParams = flattenState(left.state);

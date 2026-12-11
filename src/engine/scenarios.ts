@@ -16,6 +16,7 @@ import { sprintProgram } from "./programs/sprint";
 import { subscriptionsProgram } from "./programs/subscriptions";
 import { travelProgram } from "./programs/travel";
 import type { ScenarioMeta } from "./types";
+import { universalInstant } from "./universalInstant";
 
 /** The six flagship one-click scenarios of the Living Decision Studio. */
 export const SCENARIO_CATALOG: ScenarioMeta[] = [
@@ -165,6 +166,10 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
   const prompt = input.prompt?.trim() ?? "";
   if (requested && LOCAL_PROGRAMS[requested]) return toScenario(requested, prompt);
 
+  if (prompt.length > 0) {
+    const universal = universalInstant(prompt);
+    if (universal) return universal;
+  }
   const matched = prompt.length > 0 ? matchProgramId(prompt) : null;
   return toScenario(matched ?? FALLBACK_ID, prompt);
 }
