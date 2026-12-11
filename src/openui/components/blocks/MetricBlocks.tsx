@@ -1,6 +1,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
+import { AnimatedValue } from "./AnimatedValue";
 
 type Tone = "neutral" | "positive" | "signal" | "warning";
 
@@ -35,7 +36,7 @@ export const MetricTile = defineComponent({
           {props.label}
         </span>
         <span className="line-clamp-2 break-words text-[1.05rem] font-semibold leading-[1.35] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
-          {props.value}
+          <AnimatedValue text={props.value} />
         </span>
         {deltaText ? (
           <span className={`line-clamp-2 text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>

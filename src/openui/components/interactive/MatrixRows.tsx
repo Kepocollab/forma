@@ -61,7 +61,7 @@ export const MatrixCriterion = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] px-2.5 py-2"
+        className="flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2.5"
       >
         <div className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
@@ -176,7 +176,7 @@ export const MatrixCandidate = defineComponent({
               {metaText || null}
             </span>
           </span>
-          <span className="mt-1.5 flex items-center gap-2">
+          <span className="mt-2 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
@@ -257,7 +257,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               {metaText || null}
             </span>
           </span>
-          <span className="mt-1.5 flex items-center gap-2">
+          <span className="mt-2 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"

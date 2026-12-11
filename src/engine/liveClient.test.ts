@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST, buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi, streamLivePatch } from "./liveClient";
+import { validateOpenUiProgram } from "./liveRepair";
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const GATEWAY_STATUS = { available: true, provider: "openui-gateway", model: "openai/gpt-4.1-mini", models: ["openai/gpt-4.1-mini", "openai/gpt-4.1"], source: "session" };
@@ -265,5 +266,33 @@ describe("streamLivePatch (Gateway envelope, recorded shape)", () => {
     expect(live.patchCode).not.toContain("openui:");
     expect(live.mergedCode).toContain('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam"');
     expect(live.mergedCode).toContain("Cities: +Amsterdam");
+  });
+
+  // Prod replay (LOT 24A): destructive Refine redefines root = Surface([head, actions]).
+  const RECURRING = `$monthly = 2450\n$subsAmt = 620\n$pSubs = 25\n$pFood = 35\n$pOther = 40\n$doneStream = false\n$doneGym = true\nroot = Surface([head, grid, panel, board, actions])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Subscriptions and fixed costs")\ngrid = SectionGrid("2", [metrics, split])\nmetrics = MetricStrip([mBurn, mSubs])\nmBurn = MetricTile("Monthly burn", @FormatCurrency($monthly), "Drag to test", "neutral")\nmSubs = MetricTile("Subscriptions", @FormatCurrency($subsAmt), "6 active", "signal")\nsplit = BudgetSplit("Where the money goes", 2450, " / mo", [sliceSubs, sliceFood, sliceOther], "$")\nsliceSubs = BudgetSlice("subs", "Subscriptions", $pSubs, 25, "signal")\nsliceFood = BudgetSlice("food", "Food and essentials", $pFood, 35, "warning")\nsliceOther = BudgetSlice("other", "Everything else", $pOther, 40, "positive")\npanel = ControlPanel("Tune the burn", [slBurn, slSubs])\nslBurn = SliderControl("monthly", "Monthly burn", $monthly, 1200, 3600, 10, "$", "/ mo")\nslSubs = SliderControl("subsAmt", "Subscription spend", $subsAmt, 200, 1200, 5, "$", "/ mo")\nboard = ChecklistBoard("Cancel-anytime list", [cStream, cGym])\ncStream = CheckItem("stream", "Cancel the streaming trial", $doneStream, "due Fri")\ncGym = CheckItem("gym", "Pause the gym membership", $doneGym, "due Sat")\nactions = ActionStrip([aCopy])\naCopy = ActionButton("Copy audit", "primary", @CopySummary("Recurring Burn audit", "Burn at $2,450 per month."))`;
+  const DESTRUCTIVE = 'root = Surface([head, actions])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")\nactions = ActionStrip([aTrim])\naTrim = ActionButton("Apply 30% trim", "primary", @PatchSurface("trim-30", "Trim the burn by 30%"))';
+
+  it("deterministically repairs a destructive Refine patch without a second network turn", async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${DESTRUCTIVE}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
+    const live = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(live.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
+    expect(live.mergedCode).toContain("grid = SectionGrid");
+    expect(live.mergedCode).toContain("slBurn = SliderControl");
+    expect(live.mergedCode).toContain("board = ChecklistBoard");
+    expect(live.mergedCode).toContain("Trimmed 30%");
+    expect(live.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"');
+    expect(validateOpenUiProgram(live.mergedCode)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("forces one repair turn carrying the CRITICAL message when fusion cannot validate", async () => {
+    const broken = `${DESTRUCTIVE}\nslBurn = SliderControl("monthly", "Monthly burn")`;
+    const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
+    const failure = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(LiveStreamError);
+    expect((failure as LiveStreamError).info.type).toBe("parse_error");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { prompt: string };
+    expect(secondBody.prompt).toContain("CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.");
   });
 });

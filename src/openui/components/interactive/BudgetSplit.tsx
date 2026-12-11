@@ -250,7 +250,7 @@ export const BudgetSplit = defineComponent({
           <div className="flex flex-col gap-3 px-4 py-3">
             <BudgetStatusBar store={store} />
           </div>
-          <div className="divide-y divide-[color:var(--line)]">
+          <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}>
               {renderNode(props.slices ?? [])}
             </BudgetContext.Provider>

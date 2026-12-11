@@ -1,6 +1,6 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
-import { buildRepairPrompt, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
+import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
@@ -33,15 +33,9 @@ export interface LiveStreamOptions {
 }
 
 export interface LivePatchOptions {
-  patchId: string;
-  label?: string;
-  instruction?: string;
-  prompt?: string;
-  currentCode: string;
-  liveState?: Record<string, unknown>;
-  model?: string;
-  signal: AbortSignal;
-  onChunk?: (patchCode: string) => void;
+  patchId: string; label?: string; instruction?: string; prompt?: string;
+  currentCode: string; liveState?: Record<string, unknown>; model?: string;
+  signal: AbortSignal; onChunk?: (patchCode: string) => void;
 }
 
 export interface StreamedLivePatch {
@@ -242,9 +236,7 @@ function serializeLiveState(liveState: Record<string, unknown> | undefined): str
   return json.length <= MAX_LIVE_STATE_CHARS ? json : `${json.slice(0, MAX_LIVE_STATE_CHARS)}…`;
 }
 
-function patchInstructionText(options: LivePatchOptions): string {
-  return options.instruction?.trim() || options.label?.trim() || options.prompt?.trim() || options.patchId;
-}
+function patchInstructionText(options: LivePatchOptions): string { return options.instruction?.trim() || options.label?.trim() || options.prompt?.trim() || options.patchId; }
 
 function composePatchPrompt(options: LivePatchOptions): string {
   const stateText = serializeLiveState(options.liveState);
@@ -254,9 +246,7 @@ function composePatchPrompt(options: LivePatchOptions): string {
   return parts.join("\n");
 }
 
-function patchBodyExtra(options: LivePatchOptions): Record<string, unknown> {
-  return { mode: "patch", patchId: options.patchId, label: options.label ?? null, instruction: options.instruction ?? null, liveState: options.liveState ?? null };
-}
+function patchBodyExtra(options: LivePatchOptions): Record<string, unknown> { return { mode: "patch", patchId: options.patchId, label: options.label ?? null, instruction: options.instruction ?? null, liveState: options.liveState ?? null }; }
 
 async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: string, contextCode: string): Promise<string> {
   const adapter: LiveStreamOptions = {
@@ -276,23 +266,31 @@ async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: strin
 }
 /**
  * Surgical live patch (mode "patch"): mergeStatements into the current
- * program, validate, and silently repair once in patch mode when invalid.
+ * program, run the anti-effacement guard, validate, and silently repair once
+ * in patch mode when invalid or still destructive (CRITICAL message carried).
  */
 export async function streamLivePatch(options: LivePatchOptions): Promise<StreamedLivePatch> {
+  const instruction = patchInstructionText(options);
   let patchCode = sanitizeOpenUiOutput(await streamLivePatchOnce(options, composePatchPrompt(options), options.currentCode));
   let mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
+  const guard = guardDestructivePatch({ currentCode: options.currentCode, patchCode, mergedCode, instruction });
+  ({ patchCode, mergedCode } = guard);
   const validation = validateOpenUiProgram(mergedCode);
-  if (shouldRepair(mergedCode, validation) && !options.signal.aborted) {
+  const needsRepair = !options.signal.aborted && !guard.repaired && (guard.shouldRepair || shouldRepair(mergedCode, validation));
+  if (needsRepair) {
+    const repairErrors = guard.shouldRepair ? [...new Set([...guard.errors, ...validation.errors])] : validation.errors;
     try {
-      const repaired = await streamLivePatchOnce(options, buildRepairPrompt(patchInstructionText(options), patchCode, validation.errors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
+      const repaired = await streamLivePatchOnce(options, buildRepairPrompt(instruction, patchCode, repairErrors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
       patchCode = sanitizeOpenUiOutput(repaired);
       mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
+      const repairedGuard = guardDestructivePatch({ currentCode: options.currentCode, patchCode, mergedCode, instruction });
+      ({ patchCode, mergedCode } = repairedGuard);
       const repairedValidation = validateOpenUiProgram(mergedCode);
-      if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
+      if (repairedGuard.shouldRepair || (!repairedValidation.ok && hasBlockingErrors(repairedValidation))) throw parseErrorAfterRepair();
     } catch (error) {
       if (options.signal.aborted) throw abortError();
       if (error instanceof LiveStreamError && error.info.type === "parse_error") throw error;
-      if (hasBlockingErrors(validation)) throw parseErrorAfterRepair();
+      if (guard.shouldRepair || hasBlockingErrors(validation)) throw parseErrorAfterRepair();
     }
   }
   return { patchCode, mergedCode };

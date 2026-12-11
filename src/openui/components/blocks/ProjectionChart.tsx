@@ -6,6 +6,7 @@ import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight"
 import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry, resolveProjectionModel, type ProjectionGeometry } from "./projectionMath";
 import { cloneFrame, frameFromGeometry, pathsFromFrame, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
 import { compactAmount, preciseAmount } from "./projectionFormat";
+import { AnimatedValue } from "./AnimatedValue";
 
 export const ProjectionChart = defineComponent({
   name: "ProjectionChart",
@@ -77,6 +78,10 @@ export const ProjectionChart = defineComponent({
       rafRef.current = null;
       animRef.current = null;
     }, []);
+    // Mount-only draw-in gate: stripped after the sweep so data ticks, liquid
+    // morphs and scrub remounts of the endpoint dot never replay it.
+    const [chartDrawIn, setChartDrawIn] = useState(true);
+    useEffect(() => { const t = window.setTimeout(() => setChartDrawIn(false), 640); return () => window.clearTimeout(t); }, []);
 
     if (rawPoints.length === 0) {
       return (
@@ -162,7 +167,7 @@ export const ProjectionChart = defineComponent({
 
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]">{money(m.value)}</span>
+            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]"><AnimatedValue text={money(m.value)} /></span>
             <span className="shrink-0 text-[12px] tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : `${m.index + 1} / ${m.count}`}</span>
           </div>
           {m.last > 0 ? (
@@ -252,11 +257,11 @@ export const ProjectionChart = defineComponent({
               <line x1={PLOT_L} x2={PLOT_R} y1={rf.zeroY} y2={rf.zeroY} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {rp.primaryPath ? (
-              <path className="forma-chart-draw forma-curve-glow" d={rp.primaryPath} fill="none" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+              <path className={`${chartDrawIn ? "forma-chart-stroke " : ""}forma-curve-glow`} d={rp.primaryPath} fill="none" pathLength={1} strokeDasharray={1} strokeDashoffset={0} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
             ) : null}
 
             {be && beLabel && rbe ? (
-              <g data-testid="forma-breakeven" style={{ transform: `translate(${rbe.x}px, ${rbe.y}px)` }}>
+              <g data-testid="forma-breakeven" className={chartDrawIn ? "forma-chart-fade" : undefined} style={{ transform: `translate(${rbe.x}px, ${rbe.y}px)` }}>
                 <line x1={0} x2={0} y1={0} y2={PLOT_B - rbe.y} strokeDasharray="2 3" strokeWidth={1} style={{ stroke: "var(--positive)", opacity: 0.65 }} />
                 <circle cx={0} cy={0} r={7} fillOpacity={0.16} style={{ fill: "var(--positive)" }} />
                 <circle cx={0} cy={0} r={4} strokeWidth={2} style={{ fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
@@ -273,7 +278,7 @@ export const ProjectionChart = defineComponent({
                 <circle cx={cursor.x} cy={cursor.y} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--signal)" }} />
               </g>
             ) : endR ? (
-              <g>
+              <g className={chartDrawIn ? "forma-chart-endpoint" : undefined}>
                 <circle cx={endR.x} cy={endR.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
                 <circle cx={endR.x} cy={endR.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
               </g>
