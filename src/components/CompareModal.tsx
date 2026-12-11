@@ -183,7 +183,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
-      <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} className="forma-scrim absolute inset-0 cursor-default" />
+      <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare saved workspaces" data-closing={closing ? "true" : "false"} className={`forma-modal-sheet forma-glass-modal relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)] ${closing ? "pointer-events-none" : ""}`}>
         <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">

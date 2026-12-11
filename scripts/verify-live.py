@@ -208,6 +208,7 @@ def assert_zero_dock_occlusion(page: Page, label: str, check_above_fold: bool = 
       if (!checkAboveFold) return issues;
       const controls = [...document.querySelectorAll('article input, article button, article [role="radio"], article [role="checkbox"], article [role="slider"]')];
       for (const el of controls) {
+        if (el.closest('[inert]') || el.closest('.forma-liquid-expand[data-open="false"]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         if (r.bottom <= scrollerRect.top || r.top >= scrollerRect.bottom) continue;
@@ -810,6 +811,37 @@ def settle_animations(page: Page) -> None:
     page.evaluate(SETTLE_ANIMATIONS_JS)
 
 
+def ensure_capsule_expanded(page: Page) -> None:
+    """LOT 14: expand the Liquid Glass capsule when it is retracted.
+
+    CommandDock mounts the prompt input and the Prompt-mode group only in
+    the expanded/merging phases; at rest the capsule is a retracted
+    "Ask Forma" pill (the boot state). Transient merging/streaming/done
+    phases settle to retracted on their own (240ms merge / 900ms done in
+    CommandDock.tsx), so wait those out before clicking the trigger.
+    No-op (input-visibility check only) when already expanded, so this is
+    safe to call right before every prompt fill and Prompt-mode click.
+    """
+    capsule = page.get_by_test_id("forma-liquid-capsule")
+    phase = capsule.get_attribute("data-phase")
+    if phase == "expanded":
+        page.get_by_label("Describe the interface you want").wait_for(state="visible", timeout=4000)
+        return
+    if phase != "retracted":
+        page.wait_for_function(
+            "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'retracted'",
+            timeout=4000,
+            polling="raf",
+        )
+    capsule.get_by_role("button", name="Ask Forma", exact=True).click()
+    page.wait_for_function(
+        "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'expanded'",
+        timeout=4000,
+        polling="raf",
+    )
+    page.get_by_label("Describe the interface you want").wait_for(state="visible", timeout=4000)
+
+
 def percentile_value(values: list[float], percentile: float) -> float:
     ordered = sorted(values)
     rank = (len(ordered) - 1) * (percentile / 100.0)
@@ -1047,6 +1079,11 @@ def run_verification() -> dict:
             rent_breakeven_before = (breakeven_badge.text_content() or "").strip()
             assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
             assert "Yr 6.2" in rent_breakeven_before, f"Expected default Break-even · Yr 6.2, got: {rent_breakeven_before!r}"
+            # LOT 14 boot gate: the Liquid Glass capsule starts retracted
+            # on Rent vs Buy, with zero dock occlusion.
+            assert page.get_by_test_id("forma-liquid-capsule").get_attribute("data-phase") == "retracted", (
+                "Liquid Glass capsule must boot with data-phase=\"retracted\" on Rent vs Buy (LOT 14)"
+            )
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy")
             assert_column_balance(page, "1440x900-rent-vs-buy")
             assert_no_duplicate_copy_buttons(page, "rent-vs-buy")
@@ -1103,6 +1140,40 @@ def run_verification() -> dict:
             assert_no_monospace_kpis(page, "1440x900-rent-vs-buy-dark")
             assert_single_primary_cta(page, "1440x900-rent-vs-buy-dark")
             page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
+
+            # LOT 14 Liquid Glass Capsule v4 hard gate (dark): click the
+            # retracted pill to expand, prove the Send orb sits detached
+            # >= 6px right of .forma-glass-bar (8px flex gap in
+            # capsule.css — zero permanent neck), prove zero dock
+            # occlusion while expanded, capture, then Escape-retract.
+            capsule = page.get_by_test_id("forma-liquid-capsule")
+            assert capsule.get_attribute("data-phase") == "retracted", (
+                "Liquid Glass capsule must still be retracted before the LOT 14 expand choreography"
+            )
+            capsule.get_by_role("button", name="Ask Forma", exact=True).click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'expanded'",
+                timeout=4000,
+                polling="raf",
+            )
+            settle_animations(page)
+            orb_box = page.get_by_test_id("forma-send-orb").bounding_box()
+            glass_bar_box = page.locator(".forma-glass-bar").first.bounding_box()
+            assert orb_box is not None and glass_bar_box is not None, (
+                f"Send orb / glass bar bounding boxes must resolve while expanded: orb={orb_box!r} bar={glass_bar_box!r}"
+            )
+            orb_gap_px = orb_box["x"] - (glass_bar_box["x"] + glass_bar_box["width"])
+            assert orb_gap_px >= 6, (
+                f"Send orb must sit detached >= 6px right of .forma-glass-bar (zero permanent neck): gap={orb_gap_px:.1f}px orb={orb_box!r} bar={glass_bar_box!r}"
+            )
+            assert_zero_dock_occlusion(page, "1440x900-capsule-expanded")
+            page.screenshot(path=str(ARTIFACTS / "15-dark-wide-capsule-open.png"), full_page=False)
+            page.keyboard.press("Escape")
+            page.wait_for_function(
+                "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'retracted'",
+                timeout=4000,
+                polling="raf",
+            )
 
             # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even slides Yr 6.2 -> Yr 4.3
             rent_slider = page.get_by_role("slider", name="Monthly rent", exact=True)
@@ -1515,6 +1586,7 @@ def run_verification() -> dict:
                 polling="raf",
             )
             prompt_input = page.get_by_label("Describe the interface you want")
+            ensure_capsule_expanded(page)
             prompt_input.fill("10-day Japan trip for 2, €4500")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
@@ -1631,6 +1703,7 @@ def run_verification() -> dict:
 
             # 9b. Second documented placeholder prompt -> Savings & Runway (never planner)
             page.get_by_role("button", name="Instant", exact=True).click()
+            ensure_capsule_expanded(page)
             prompt_input.fill("Save $8k at 30% for 48 months")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
@@ -1715,6 +1788,9 @@ def run_verification() -> dict:
             # Clean up imported snapshot, then make Rent vs Buy the newest
             # workspace so the production preview cold-boots on it cleanly.
             page.get_by_role("button", name="Remove Imported Studio Check").click()
+            # WorkspaceBar animates the tab exit 180ms before onRemove fires;
+            # wait for the remove control to detach before asserting state.
+            page.get_by_role("button", name="Remove Imported Studio Check").wait_for(state="detached", timeout=4000)
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
             page.get_by_role("button", name="Rent vs Buy", exact=True).click()
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
@@ -1799,6 +1875,7 @@ def run_verification() -> dict:
             page.route("**/api/stream", _delay_stream_for_blueprint)
             try:
                 prompt_input = page.get_by_label("Describe the interface you want")
+                ensure_capsule_expanded(page)
                 prompt_input.fill("10-day Japan trip for 2, €4500")
                 page.get_by_role("button", name="Send prompt").click()
                 wait_for_generation_blueprint_sample(page, "living-generation-blueprint")
@@ -1863,6 +1940,9 @@ def run_verification() -> dict:
                 "SelectControl trigger must display the newly selected Monthly value"
             )
             page.get_by_role("button", name="Remove Cadence Studio Check").click()
+            # WorkspaceBar animates the tab exit 180ms before onRemove fires;
+            # wait for the remove control to detach before switching away.
+            page.get_by_role("button", name="Remove Cadence Studio Check").wait_for(state="detached", timeout=4000)
             page.get_by_role("button", name="Rent vs Buy", exact=True).click()
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_button_enabled(page, "Model down payment savings")
@@ -1874,6 +1954,7 @@ def run_verification() -> dict:
             assert "$" in rent_text_before_refine and "€" not in rent_text_before_refine, (
                 f"Refine fixture must start as a $ surface:\n{rent_text_before_refine}"
             )
+            ensure_capsule_expanded(page)
             prompt_mode_group = page.locator('[aria-label="Prompt mode"]')
             refine_button = prompt_mode_group.get_by_role("button", name="Refine", exact=True)
             refine_button.wait_for(state="visible", timeout=4000)
@@ -1889,10 +1970,12 @@ def run_verification() -> dict:
             )
             assert refine_button.get_attribute("aria-pressed") == "true", "Refine toggle must press on click"
             prompt_input = page.get_by_label("Describe the interface you want")
+            ensure_capsule_expanded(page)
             prompt_input.fill("switch to euros")
             page.get_by_role("button", name="Send prompt").click()
             wait_article_text(page, "€", timeout=6000)
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=4000)
+            ensure_capsule_expanded(page)
             new_button = prompt_mode_group.get_by_role("button", name="New", exact=True)
             new_button.click()
             page.wait_for_function(
@@ -2004,6 +2087,7 @@ def run_verification() -> dict:
             "travel_lens_ok": True,
             "hold_to_lens_ok": True,
             "liquid_expand_ok": True,
+            "liquid_capsule_v4_ok": True,
             "optical_wave_ok": True,
             "overflow_wide": overflow_wide,
             "overflow_narrow": overflow_narrow,

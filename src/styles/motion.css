@@ -12,6 +12,9 @@
   outline-offset: 2px;
 }
 
+/* Canonical tactile curve (tokens.css is imported first, so this wins). */
+:root { --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1); }
+
 /* Streaming block emergence: 360ms glide + micro-settle. */
 .forma-reveal {
   animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
@@ -27,6 +30,39 @@
 @keyframes formaModalIn {
   from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.988); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* One-shot first-load arrival on stable App wrappers: plays once on
+   mount, never on SSE chunks, workspace switches or drags (backwards
+   fill only, so no lingering transform hijacks later transitions). */
+.forma-arrive-top { animation: forma-arrive 340ms var(--ease-morph) backwards; }
+.forma-arrive-stage { animation: forma-arrive 340ms var(--ease-morph) 50ms backwards; }
+.forma-arrive-dock { animation: forma-arrive 340ms var(--ease-morph) 95ms backwards; }
+@keyframes forma-arrive {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Modal backdrop: fades in with the sheet, exits in unison (150ms ease-in). */
+.forma-backdrop-scrim { animation: forma-backdrop-in 180ms var(--ease-out) both; }
+.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 150ms ease-in both; }
+@keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Tab lifecycle: new/forked tabs settle in 220ms; a closing tab fades
+   and shrinks over 180ms before App unmounts it (JS timer matches). */
+.forma-tab-enter { animation: forma-tab-in 220ms var(--ease-morph) backwards; }
+.forma-tab-enter[data-closing="true"], .forma-tab-exit {
+  animation: forma-tab-out 180ms var(--ease-morph) both;
+  pointer-events: none;
+}
+@keyframes forma-tab-in {
+  from { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes forma-tab-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.94); }
 }
 
 /* ProjectionChart curves glide across on stream emergence. */
@@ -108,12 +144,14 @@
   50%, 100% { opacity: 0; }
 }
 
-/* Slide-over drawer: transition-based so open AND close stay smooth. */
+/* Slide-over drawer: transition-based so open AND close stay smooth.
+   300ms --ease-morph, shared with stage/dock below so <main> glides
+   in exact sync with the </> drawer (body overflow-x: clip in tokens). */
 .forma-drawer-enter {
   opacity: 0; pointer-events: none;
   transform: translate3d(100%, 0, 0);
   transition:
-    transform var(--dur-surface) var(--ease-morph),
+    transform 300ms var(--ease-morph),
     opacity 200ms var(--ease-morph);
 }
 .forma-drawer-enter[data-open="true"] {
@@ -123,7 +161,7 @@
 
 /* Cockpit stage, dock and toast glide clear of the open inspector. */
 .forma-dock-shell, .forma-main-stage, .forma-toast-anchor {
-  transition: transform var(--dur-surface) var(--ease-morph);
+  transition: transform 300ms var(--ease-morph);
 }
 
 @media (min-width: 768px) {
@@ -151,6 +189,8 @@
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .forma-reveal, .forma-modal-enter, .forma-chart-draw,
+  .forma-arrive-top, .forma-arrive-stage, .forma-arrive-dock,
+  .forma-tab-enter, .forma-tab-exit, .forma-backdrop-scrim,
   .forma-patch-pulse, .forma-patch-pulse-b,
   .forma-patch-pulse::after, .forma-patch-pulse-b::after,
   .forma-ember, .forma-caret { animation: none; }

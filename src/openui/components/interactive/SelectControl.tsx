@@ -135,7 +135,7 @@ export const SelectControl = defineComponent({
       <div
         ref={rootRef}
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal relative flex flex-col gap-1"
+        className={`forma-reveal relative flex flex-col gap-1 ${open ? "z-30" : ""}`}
       >
         <span id={labelId} className="px-0.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}

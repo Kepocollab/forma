@@ -65,9 +65,9 @@ export const SurfaceHeader = defineComponent({
       <header
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`forma-reveal flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2">
           <h2 className="min-w-0 text-balance text-[clamp(1.65rem,2.3vw,1.95rem)] font-semibold leading-[1.15] tracking-[-0.03em] text-[var(--fg)]">
             <span className="forma-mask-clip max-w-full">
               <span key={props.title} className="forma-mask-roll">

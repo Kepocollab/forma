@@ -28,12 +28,12 @@ export const MetricTile = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`flex min-w-0 flex-col gap-0.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`flex min-w-0 flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
         </span>
-        <span className="truncate text-[clamp(1.25rem,1.75vw,1.625rem)] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">
+        <span className="line-clamp-2 break-words text-[clamp(1.25rem,1.75vw,1.625rem)] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">
           {props.value}
         </span>
         {props.delta ? (
@@ -49,10 +49,10 @@ export const MetricTile = defineComponent({
 });
 
 function gridClass(count: number): string {
-  if (count <= 1) return "grid grid-cols-1 gap-2";
-  if (count === 2) return "grid grid-cols-2 gap-2";
-  if (count === 3) return "grid grid-cols-1 gap-2 sm:grid-cols-3";
-  return "grid grid-cols-2 gap-2 sm:grid-cols-4";
+  if (count <= 1) return "grid grid-cols-1 gap-1.5 sm:gap-2";
+  if (count === 2) return "grid grid-cols-2 gap-1.5 sm:gap-2";
+  if (count === 3) return "grid grid-cols-1 gap-1.5 sm:grid-cols-3 sm:gap-2";
+  return "grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2";
 }
 
 export const MetricStrip = defineComponent({

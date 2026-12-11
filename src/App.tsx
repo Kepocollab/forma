@@ -117,28 +117,30 @@ export function App() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
-      <TopBar
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        inspectorOpen={inspectorOpen}
-        onToggleInspector={() => setInspectorOpen((open) => !open)}
-        isStreaming={session.isStreaming}
-        onReset={handleReset}
-        canReset={session.code.length > 0}
-        mode={session.mode}
-        onChangeMode={session.setMode}
-        liveAvailable={session.liveStatus.available}
-        canCompare={canCompare}
-        onOpenCompare={() => {
-          session.flushPendingSave();
-          setCompareOpen(true);
-        }}
-        onOpenConnectLive={() => setConnectOpen(true)}
-        onExport={session.exportActiveWorkspace}
-        onImportOpenUi={session.importOpenUiSnapshot}
-      />
+      <div className="forma-arrive-top shrink-0">
+        <TopBar
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          inspectorOpen={inspectorOpen}
+          onToggleInspector={() => setInspectorOpen((open) => !open)}
+          isStreaming={session.isStreaming}
+          onReset={handleReset}
+          canReset={session.code.length > 0}
+          mode={session.mode}
+          onChangeMode={session.setMode}
+          liveAvailable={session.liveStatus.available}
+          canCompare={canCompare}
+          onOpenCompare={() => {
+            session.flushPendingSave();
+            setCompareOpen(true);
+          }}
+          onOpenConnectLive={() => setConnectOpen(true)}
+          onExport={session.exportActiveWorkspace}
+          onImportOpenUi={session.importOpenUiSnapshot}
+        />
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
           <LiveBanner
             mode={session.mode}
@@ -212,22 +214,26 @@ export function App() {
         </Suspense>
       ) : null}
 
-      <CommandDock
-        scenarios={SCENARIO_CATALOG.map((s) => ({
-          id: s.id,
-          shortLabel: s.shortLabel,
-          tag: s.tag,
-        }))}
-        activeScenarioId={activeCatalogId}
-        onSelectScenario={handleSelectScenario}
-        onSubmitPrompt={handleSubmitPrompt}
-        isStreaming={session.isStreaming}
-        onStop={session.stop}
-        mode={session.mode}
-        promptMode={session.promptMode}
-        onChangePromptMode={session.setPromptMode}
-        canRefine={session.code.length > 0}
-      />
+      <div className="forma-arrive-dock shrink-0">
+        <CommandDock
+          scenarios={SCENARIO_CATALOG.map((s) => ({
+            id: s.id,
+            shortLabel: s.shortLabel,
+            tag: s.tag,
+          }))}
+          activeScenarioId={activeCatalogId}
+          onSelectScenario={handleSelectScenario}
+          onSubmitPrompt={handleSubmitPrompt}
+          isStreaming={session.isStreaming}
+          onStop={session.stop}
+          mode={session.mode}
+          promptMode={session.promptMode}
+          onChangePromptMode={session.setPromptMode}
+          canRefine={session.code.length > 0}
+          patchCount={session.patchCount}
+          streamPhase={session.streamPhase}
+        />
+      </div>
 
       <LiveConnectModal
         open={connectOpen}
