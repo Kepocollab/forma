@@ -39,10 +39,10 @@ export function LiveBanner({
             liveError ? "bg-[var(--warning)]" : "bg-[var(--signal)]"
           }`}
         />
-        <p className="min-w-0 text-[12.5px] leading-[1.45] text-[var(--fg)] [overflow-wrap:anywhere]">
+        <p className="min-w-0 text-[13px] leading-[1.45] text-[var(--fg)] [overflow-wrap:anywhere]">
           {liveError ? liveError.message : LIVE_SETUP_HINT}
           {liveError ? (
-            <code className="forma-mono ms-2 inline-block rounded-[6px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[10.5px] text-[var(--fg-muted)]">
+            <code className="forma-mono ms-2 inline-block rounded-[6px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[12px] text-[var(--fg-muted)]">
               {liveError.type}
             </code>
           ) : null}
@@ -54,7 +54,7 @@ export function LiveBanner({
           <button
             type="button"
             onClick={onDismissError}
-            className="forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]"
+            className="forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]"
           >
             Dismiss
           </button>
@@ -63,7 +63,7 @@ export function LiveBanner({
           <button
             type="button"
             onClick={onOpenConnectLive}
-            className="forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-medium text-[var(--accent-fg)]"
+            className="forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)]"
           >
             Connect API key
           </button>
@@ -73,8 +73,8 @@ export function LiveBanner({
           onClick={onSwitchToInstant}
           className={
             showConnect
-              ? "forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]"
-              : "forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-medium text-[var(--accent-fg)]"
+              ? "forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]"
+              : "forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)]"
           }
         >
           Switch to Instant

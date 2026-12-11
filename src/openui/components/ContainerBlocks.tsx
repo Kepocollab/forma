@@ -43,7 +43,7 @@ export const ControlPanel = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
         {renderNode(props.items ?? [])}
@@ -93,7 +93,7 @@ export const Surface = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <article
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-col gap-3 rounded-[20px] bg-[var(--surface)] p-4"
+      className="forma-reveal flex flex-col gap-2.5 rounded-[20px] bg-[var(--surface)] p-3.5"
     >
       {renderNode(props.children ?? [])}
     </article>

@@ -25,7 +25,7 @@ const EMPTY_SYMBOLS: ReadonlySet<string> = new Set();
 const EMPTY_LINES: ReadonlySet<number> = new Set();
 
 export function useFormaSession() {
-  const [scenarioId, setScenarioId] = useState("savings"); const [title, setTitle] = useState("Savings & Runway Simulator");
+  const [scenarioId, setScenarioId] = useState("rent-vs-buy"); const [title, setTitle] = useState("Rent vs Buy Home Simulator");
   const [code, setCode] = useState(""); const [isStreaming, setIsStreaming] = useState(false);
   const [metrics, setMetrics] = useState<StreamMetrics>(INITIAL_METRICS); const [parseErrors, setParseErrors] = useState<string[]>([]);
   const [patchCount, setPatchCount] = useState(0); const [patchPulseKey, setPatchPulseKey] = useState(0);
@@ -216,7 +216,7 @@ export function useFormaSession() {
     const remaining = removePersisted(id); if (!removingActive) return;
     setHistory([]); const next = remaining[0];
     if (next) restoreWorkspace(next, metrics.engine);
-    else void runSurface({ scenarioId: "savings", pushHistory: false, forceFresh: true });
+    else void runSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true });
   }
   function resetSurface(): void {
     userActedRef.current = true; settlePendingSave("cancel"); removePersisted(activeIdRef.current);
@@ -256,7 +256,7 @@ export function useFormaSession() {
     void fetchLiveStatus(controller.signal).then((status) => { if (!controller.signal.aborted) setLiveStatus(status); });
     const localFirst = readLocalWorkspaceMirror()[0]; const restoredLocal = localFirst !== undefined && localFirst.code.length > 0;
     if (restoredLocal) restoreWorkspace(localFirst, "local-fallback");
-    else void startSurface({ scenarioId: "savings", pushHistory: false, forceFresh: true });
+    else void startSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true });
     void loadInto(controller.signal, { merge: true }).then((loaded) => {
       if (controller.signal.aborted) return;
       const rustHead = loaded.workspaces[0];

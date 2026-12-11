@@ -69,10 +69,10 @@ export const SliderControl = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2"
+        className="forma-reveal flex flex-col gap-0.5 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1.5"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[11.5px] font-medium leading-4 text-[var(--fg-muted)]">
+          <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
             {props.label}
           </span>
           {editing ? (
@@ -97,7 +97,7 @@ export const SliderControl = defineComponent({
                   cancel();
                 }
               }}
-              className="w-[6.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="w-[6.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none forma-mono focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             />
           ) : (
             <button
@@ -105,11 +105,11 @@ export const SliderControl = defineComponent({
               onClick={beginEdit}
               title="Click to type exact value"
               aria-label={`Edit ${props.label} value`}
-              className="group/readout shrink-0 cursor-text rounded-[4px] text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="group/readout shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] forma-mono focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
               {readout}
               {props.unit ? (
-                <span className="ml-0.5 text-[11px] font-normal text-[var(--fg-muted)]">{props.unit}</span>
+                <span className="ml-0.5 text-[12px] font-normal text-[var(--fg-muted)]">{props.unit}</span>
               ) : null}
             </button>
           )}
@@ -126,7 +126,7 @@ export const SliderControl = defineComponent({
           onChange={(event) => field.setValue(Number(event.currentTarget.value))}
           className="forma-range w-full cursor-pointer"
         />
-        <div className="-mt-1 flex items-center justify-between text-[10px] leading-3 tabular-nums text-[var(--fg-muted)]">
+        <div className="-mt-1 flex items-center justify-between text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
           <span>{`${props.prefix ?? ""}${formatNumber(min)}`}</span>
           <span>{`${props.prefix ?? ""}${formatNumber(max)}`}</span>
         </div>

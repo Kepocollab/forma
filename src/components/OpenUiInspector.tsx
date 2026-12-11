@@ -60,7 +60,7 @@ function Stat({
         : "text-[var(--fg)]";
   return (
     <div className="min-w-0 px-3" title={hint}>
-      <dt className="truncate text-[11px] text-[var(--fg-muted)]">{label}</dt>
+      <dt className="truncate text-[12px] text-[var(--fg-muted)]">{label}</dt>
       <dd
         className={`mt-0.5 truncate text-[13px] font-medium tracking-[-0.01em] tabular-nums ${toneClass}`}
       >
@@ -125,7 +125,7 @@ export function OpenUiInspector({
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="forma-mono rounded-[8px] bg-[var(--surface-alt)] px-1.5 py-1 text-[11px] leading-none text-[var(--fg-muted)]"
+            className="forma-mono rounded-[8px] bg-[var(--surface-alt)] px-1.5 py-1 text-[12px] leading-none text-[var(--fg-muted)]"
           >
             {"</>"}
           </span>
@@ -164,7 +164,7 @@ export function OpenUiInspector({
       {parseErrors.length > 0 ? (
         <p
           role="status"
-          className="mx-4 mt-2 shrink-0 rounded-[8px] bg-[var(--warning-soft)] px-3 py-2 text-[11px] leading-snug text-[var(--warning)]"
+          className="mx-4 mt-2 shrink-0 rounded-[8px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
         >
           {parseErrors[0] ?? "Parser reported an issue."}
         </p>
@@ -172,7 +172,7 @@ export function OpenUiInspector({
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-4">
         <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--fg-muted)]">
+          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--fg-muted)]">
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -187,7 +187,7 @@ export function OpenUiInspector({
             </span>
             <span className="tabular-nums">{metrics.linesReceived} lines</span>
             {highlightedLines && highlightedLines.size > 0 ? (
-              <span className="rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-[var(--signal-ink)]">
+              <span className="rounded-full bg-[var(--prism-warm-soft)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--prism-warm)]">
                 {highlightedLines.size} patched
               </span>
             ) : null}
@@ -197,7 +197,7 @@ export function OpenUiInspector({
               type="button"
               onClick={() => void handleCopy()}
               disabled={!code}
-              className={`forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
+              className={`forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
                 copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"
               }`}
             >
@@ -214,7 +214,7 @@ export function OpenUiInspector({
               disabled={!code}
               aria-label="Download .openui"
               title="Download .openui"
-              className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
+              className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
             >
               <Download size={12} strokeWidth={1.75} aria-hidden="true" />
               .openui
@@ -229,7 +229,7 @@ export function OpenUiInspector({
         />
       </div>
 
-      <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[11px] text-[var(--fg-muted)]">
+      <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[12px] text-[var(--fg-muted)]">
         <span className="truncate tabular-nums">
           {metrics.openuiChars.toLocaleString("en-US")} chars · JSON ≈{" "}
           {metrics.estimatedJsonChars.toLocaleString("en-US")}

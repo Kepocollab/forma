@@ -141,7 +141,7 @@ describe("streamOpenUiPatch", () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.at(-1)).toBe(result.patchCode);
     expect(result.mergedCode).toContain("8.5% stress yield");
-    expect(result.mergedCode).toContain("At $3,900 monthly spend");
+    expect(result.mergedCode).toContain("At $3,900/mo spend");
     expect(result.mergedCode).toContain("Stress-test (8.5% yield) vs 6.5% base");
     expect(result.mergedCode).not.toContain("summaryText");
     expect(result.durationMs).toBeGreaterThanOrEqual(0);

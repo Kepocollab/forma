@@ -29,10 +29,7 @@
 }
 
 /* ProjectionChart curves glide across on stream emergence. */
-.forma-chart-draw {
-  animation: forma-chart-draw var(--dur-chart) var(--ease-out) both;
-  animation-delay: var(--reveal-delay, 0ms);
-}
+.forma-chart-draw { animation: forma-chart-draw 640ms var(--ease-out) 60ms both; }
 
 @keyframes forma-chart-draw {
   from { clip-path: inset(0 100% 0 0); }
@@ -45,44 +42,40 @@
   will-change: transform;
 }
 
-/* mergeStatements in-place patch: ember hairline + settling wash. */
-.forma-patch-pulse {
+/* mergeStatements in-place patch: warm prism halo + 3px settle. */
+.forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
   outline: 1px solid transparent;
   outline-offset: 3px;
-  animation: forma-patch-ring var(--dur-patch) var(--ease-out) both;
+  animation: forma-patch-in-a var(--dur-patch) var(--ease-out) both;
 }
-
-.forma-patch-pulse::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--signal-soft);
+.forma-patch-pulse-b { animation-name: forma-patch-in-b; }
+.forma-patch-pulse::after, .forma-patch-pulse-b::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--prism-warm-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prism-warm) 55%, transparent);
   pointer-events: none;
   animation: forma-patch-wash var(--dur-patch) var(--ease-out) both;
 }
-
-@keyframes forma-patch-ring {
-  from {
-    outline-color: color-mix(in srgb, var(--signal) 46%, transparent);
-    transform: translate3d(0, 3px, 0);
-  }
+@keyframes forma-patch-in-a {
+  from { outline-color: color-mix(in srgb, var(--prism-warm) 46%, transparent); transform: translate3d(0, 3px, 0); }
   to { outline-color: transparent; transform: translate3d(0, 0, 0); }
 }
-
-@keyframes forma-patch-wash {
-  from { opacity: 1; }
-  60% { opacity: 0.35; }
-  to { opacity: 0; }
+@keyframes forma-patch-in-b {
+  from { outline-color: color-mix(in srgb, var(--prism-warm) 46%, transparent); transform: translate3d(0, 3px, 0); }
+  to { outline-color: transparent; transform: translate3d(0, 0, 0); }
 }
+@keyframes forma-patch-wash { from { opacity: 1; } 60% { opacity: 0.35; } to { opacity: 0; } }
 
 /* Patched line inside the OpenUI Lang code stream. */
 .forma-line-patched {
   border-radius: 0 4px 4px 0;
-  background-color: var(--signal-soft);
-  box-shadow: inset 2px 0 0 var(--signal);
+  background-color: var(--prism-warm-soft);
+  box-shadow: inset 2px 0 0 var(--prism-warm);
 }
+
+/* Active curves gain subtle optical depth only on deep obsidian. */
+:root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.38)); }
 
 /* Verdict chip: subtle tone shift only, no motion of its own. */
 .forma-verdict-chip { transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out); }
@@ -245,19 +238,17 @@
   .forma-modal-enter,
   .forma-chart-draw,
   .forma-patch-pulse,
+  .forma-patch-pulse-b,
   .forma-patch-pulse::after,
+  .forma-patch-pulse-b::after,
   .forma-ember,
   .forma-caret {
     animation: none;
   }
 
-  .forma-patch-pulse {
-    outline-color: transparent;
-  }
-
-  .forma-patch-pulse::after {
-    opacity: 0;
-  }
+  .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
+  .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
+  :root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: none; }
 
   .forma-press,
   .forma-press:not(:disabled):active {

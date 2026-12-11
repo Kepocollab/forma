@@ -1,4 +1,5 @@
 import { rankCandidates, useWeightedMatrix, weightedScore } from "./weightedContext";
+import { SpotlightRadar } from "./SpotlightRadar";
 
 function shortLabel(label: string): string {
   const first = label.trim().split(/\s+/)[0] ?? label;
@@ -23,8 +24,8 @@ export function WeightedSpotlight() {
   if (!current) {
     return (
       <aside className="flex min-h-[180px] flex-col justify-center gap-1.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-4">
-        <span className="text-[12.5px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
-        <span className="text-[11.5px] leading-4 text-[var(--fg-muted)]">
+        <span className="text-[13px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
+        <span className="text-[12px] leading-4 text-[var(--fg-muted)]">
           Add an option or stream a MatrixCandidate to start the scorecard.
         </span>
       </aside>
@@ -45,7 +46,7 @@ export function WeightedSpotlight() {
               {current.name}
             </h4>
             <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium leading-4 ${
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium leading-4 ${
                 isLeader
                   ? "bg-[var(--signal-soft)] text-[var(--signal-ink)]"
                   : "bg-[var(--surface-hover)] text-[var(--fg-muted)]"
@@ -54,20 +55,26 @@ export function WeightedSpotlight() {
               {isLeader ? "Leader" : "Selected"}
             </span>
           </div>
-          <span className="truncate text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
             {current.meta}
           </span>
         </div>
         <div className="shrink-0 text-right">
           <div className="flex items-baseline justify-end gap-0.5">
-            <span className="text-[22px] font-semibold leading-7 tracking-[-0.02em] tabular-nums text-[var(--fg)]">
+            <span className="text-[26px] font-semibold leading-7 tracking-[-0.025em] forma-mono tabular-nums text-[var(--fg)]">
               {score}
             </span>
-            <span className="text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
+            <span className="text-[12px] leading-4 forma-mono tabular-nums text-[var(--fg-muted)]">/100</span>
           </div>
-          <span className="text-[10px] leading-3 text-[var(--fg-muted)]">weighted</span>
+          <span className="text-[12px] leading-4 text-[var(--fg-muted)]">weighted</span>
         </div>
       </div>
+
+      <SpotlightRadar
+        labels={criteria.map((criterion) => criterion.label)}
+        currentScores={current.scores}
+        runnerUpScores={runnerUp ? runnerUp.scores : null}
+      />
 
       <div className="flex flex-col gap-2">
         {criteria.map((criterion, index) => {
@@ -76,7 +83,7 @@ export function WeightedSpotlight() {
           const share = Math.round((normalizedWeights[index] ?? 0) * 100);
           return (
             <div key={criterion.id} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-2 text-[10.5px] leading-4">
+              <div className="flex items-baseline justify-between gap-2 text-[12px] leading-4">
                 <span className="min-w-0 truncate text-[var(--fg-muted)]">{criterion.label}</span>
                 <span className="shrink-0 tabular-nums text-[var(--fg)]">
                   {value}
@@ -106,7 +113,7 @@ export function WeightedSpotlight() {
         })}
       </div>
 
-      <p className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+      <p className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
         {delta === null || !runnerUp ? (
           "Add another option to compare live."
         ) : delta > 0 ? (
@@ -123,16 +130,16 @@ export function WeightedSpotlight() {
       </p>
 
       <div className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] p-3">
-        <span className="text-[11.5px] leading-4 text-[var(--fg)]">{current.highlight}</span>
-        <span className="text-[11px] leading-4 text-[var(--warning)]">{current.tradeoff}</span>
+        <span className="text-[12px] leading-4 text-[var(--fg)]">{current.highlight}</span>
+        <span className="text-[12px] leading-4 text-[var(--warning)]">{current.tradeoff}</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-0.5 text-[10.5px] leading-4 text-[var(--fg-muted)]">Weigh</span>
+        <span className="mr-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">Weigh</span>
         <button
           type="button"
           onClick={() => ctx.applyPreset(criteria.map(() => 100))}
-          className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           Balanced
         </button>
@@ -143,7 +150,7 @@ export function WeightedSpotlight() {
             onClick={() =>
               ctx.applyPreset(criteria.map((_, other) => (other === index ? 100 : 20)))
             }
-            className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             {shortLabel(criterion.label)}
           </button>

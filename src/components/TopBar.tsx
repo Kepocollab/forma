@@ -65,7 +65,7 @@ function ModeToggle({
             type="button"
             onClick={() => (needsKey ? onOpenConnectLive?.() : onChangeMode(option.id))}
             aria-pressed={active}
-            className={`forma-press inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium sm:px-2.5 ${
+            className={`forma-press inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium sm:px-2.5 ${
               active
                 ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                 : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -91,15 +91,18 @@ function ModeToggle({
 function FormaMark() {
   return (
     <svg
-      width="22"
-      height="22"
-      viewBox="0 0 22 22"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className="shrink-0 text-[var(--fg)]"
+      className="shrink-0"
     >
-      <rect x="1" y="1" width="20" height="20" rx="6.5" stroke="currentColor" strokeWidth="1.4" />
-      <rect x="6.25" y="6.25" width="9.5" height="9.5" rx="2.75" stroke="var(--signal)" strokeWidth="1.4" />
+      <rect x="1.5" y="1.5" width="21" height="21" rx="6.5" stroke="var(--line-strong)" strokeWidth="1.25" fill="var(--surface)" />
+      <path d="M5 5.5C8 8.5 10 11 12 12C14 13 17 15.5 19 18.5" stroke="var(--fg-muted)" strokeWidth="1.6" strokeLinecap="round" strokeOpacity="0.65" />
+      <path d="M5 18.5C8 15.5 10 13 12 12C14 11 17 8.5 19 5.5" stroke="var(--signal)" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="4" fill="var(--prism-warm)" fillOpacity="0.22" />
+      <circle cx="12" cy="12" r="2.1" fill="var(--prism-warm)" stroke="var(--surface)" strokeWidth="1" />
     </svg>
   );
 }
@@ -183,7 +186,7 @@ export function TopBar({
             type="button"
             onClick={onOpenConnectLive}
             aria-label={liveAvailable ? "Manage Live API key" : "Connect API key"}
-            className="forma-press inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-2 text-[11.5px] font-medium text-[var(--fg)]"
+            className="forma-press inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-2 text-[12px] font-medium text-[var(--fg)]"
           >
             <KeyRound size={12} strokeWidth={1.9} aria-hidden="true" />
             <span className="hidden sm:inline">{liveAvailable ? "Key" : "Connect key"}</span>
@@ -193,14 +196,14 @@ export function TopBar({
         <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
 
         {canCompare && onOpenCompare ? (
-          <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[11.5px] font-medium sm:px-2.5`}>
+          <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
             <Columns2 size={14} strokeWidth={1.8} aria-hidden="true" />
             <span className="hidden sm:inline">Compare</span>
           </button>
         ) : null}
         {onExport || onImportOpenUi ? (
           <div ref={exportRef} className="relative">
-            <button type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace" aria-haspopup="menu" aria-expanded={exportOpen} className={`${GHOST} gap-1.5 px-2.5 text-[11.5px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
+            <button type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace" aria-haspopup="menu" aria-expanded={exportOpen} className={`${GHOST} gap-1.5 px-2.5 text-[12px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
               <Download size={14} strokeWidth={1.8} aria-hidden="true" />
               <span className="hidden md:inline">Export</span>
             </button>
@@ -236,7 +239,7 @@ export function TopBar({
           aria-label={inspectorOpen ? "Close OpenUI Lang inspector" : "Open OpenUI Lang inspector"}
           aria-expanded={inspectorOpen} aria-controls="forma-inspector"
           className={`${GHOST} w-8 ${inspectorOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
-          <span aria-hidden="true" className="forma-mono text-[11px] leading-none tracking-[-0.06em]">
+          <span aria-hidden="true" className="forma-mono text-[12px] leading-none tracking-[-0.06em]">
             {"</>"}
           </span>
         </button>

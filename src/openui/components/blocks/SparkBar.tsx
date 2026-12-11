@@ -19,6 +19,7 @@ export const SparkBar = defineComponent({
     const ratio = target > 0 ? clamp(current / target, 0, 1) : 0;
     const pct = Math.round(ratio * 100);
     const fillTone = ratio >= 1 ? "bg-[var(--positive)]" : "bg-[var(--signal)]";
+    const captionText = props.caption === "" ? null : (props.caption ?? `${formatNumber(current)} / ${formatNumber(target)}`);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
 
     return (
@@ -28,10 +29,10 @@ export const SparkBar = defineComponent({
         className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">
+          <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">
             {props.label}
           </span>
-          <span className="shrink-0 text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
+          <span className="shrink-0 text-[13px] font-semibold forma-mono tabular-nums text-[var(--fg)]">
             {pct}%
           </span>
         </div>
@@ -49,9 +50,9 @@ export const SparkBar = defineComponent({
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>
-        <span className="truncate text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
-          {props.caption ?? `${formatNumber(current)} / ${formatNumber(target)}`}
-        </span>
+        {captionText ? (
+          <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{captionText}</span>
+        ) : null}
       </div>
     );
   },

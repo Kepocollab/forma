@@ -4,7 +4,7 @@ import type { CustomTimelineItem } from "./timelineContext";
 import { InlineRename } from "./InlineRename";
 
 const fieldClass =
-  "min-w-0 rounded-[7px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[11.5px] leading-4 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]";
+  "min-w-0 rounded-[7px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]";
 
 /** Compact Title / Phase / Window composer for user-added milestones. */
 export function TimelineAddForm({
@@ -79,14 +79,14 @@ export function TimelineAddForm({
       <button
         type="submit"
         disabled={title.trim().length === 0}
-        className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[11px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         Add
       </button>
       <button
         type="button"
         onClick={onClose}
-        className="cursor-pointer rounded-[7px] px-1.5 py-1 text-[11px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="cursor-pointer rounded-[7px] px-1.5 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         Cancel
       </button>
@@ -122,10 +122,10 @@ export function CustomTimelineRow({
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)]">
+              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                 {item.phase}
               </span>
-              <span className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
                 {item.window}
               </span>
             </div>
@@ -160,10 +160,10 @@ export function CustomTimelineRow({
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10.5px] font-medium leading-4 text-[var(--fg-muted)]">
+              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
                 {item.phase}
               </span>
-              <span className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
                 {item.window}
               </span>
             </span>
@@ -177,7 +177,7 @@ export function CustomTimelineRow({
               {item.title}
             </span>
             {item.note ? (
-              <span className="line-clamp-2 text-[11.5px] leading-4 text-[var(--fg-muted)]">
+              <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">
                 {item.note}
               </span>
             ) : null}

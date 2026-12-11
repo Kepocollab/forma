@@ -138,7 +138,7 @@ export const TimelineBoard = defineComponent({
               {props.title}
             </h3>
             <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium leading-4 tabular-nums ${
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums forma-mono ${
                 settled
                   ? "bg-[var(--positive-soft)] text-[var(--positive)]"
                   : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"
@@ -149,7 +149,7 @@ export const TimelineBoard = defineComponent({
             <button
               type="button"
               onClick={() => setAdding((prev) => !prev)}
-              className="forma-press h-7 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[11px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press h-7 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
               + Add
             </button>
@@ -168,7 +168,7 @@ export const TimelineBoard = defineComponent({
                   role="radio"
                   aria-checked={active}
                   onClick={() => field.setValue(option)}
-                  className={`forma-press cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+                  className={`forma-press cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
                     active
                       ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                       : "text-[var(--fg-muted)] hover:text-[var(--fg)]"

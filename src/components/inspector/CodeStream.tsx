@@ -76,7 +76,7 @@ export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamPr
           <div key={index} className="flex min-w-full">
             <span
               aria-hidden="true"
-              className="sticky left-0 w-10 shrink-0 select-none bg-[var(--surface-alt)] pr-2.5 text-right text-[11px] tabular-nums text-[var(--fg-muted)]"
+              className="sticky left-0 w-10 shrink-0 select-none bg-[var(--surface-alt)] pr-2.5 text-right text-[12px] tabular-nums text-[var(--fg-muted)]"
             >
               {index + 1}
             </span>
