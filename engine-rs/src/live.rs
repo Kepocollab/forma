@@ -1,11 +1,14 @@
 //! Live OpenUI Gateway bridge: relays upstream chat completions as SSE.
 //!
-//! `curl` gets the JSON payload on stdin, so prompts never reach argv, and
-//! the child is always killed and reaped, including on client disconnect.
+//! `curl` gets the JSON payload on stdin and its bearer header from a private
+//! `0600` config file, so the key never reaches argv.
 
+use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::env_config::LiveConfig;
 use crate::http;
@@ -22,26 +25,26 @@ const MAX_ERROR_CHARS: usize = 400;
 #[cfg(test)]
 mod tests;
 
-pub fn handle_status(stream: &mut TcpStream) -> io::Result<()> {
-    http::write_json(stream, 200, &LiveConfig::from_env().status_json())
+pub fn handle_status(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
+    http::write_json(stream, 200, &LiveConfig::from_env().status_json(), cors_origin)
 }
 
-pub fn handle_stream(stream: &mut TcpStream, body: &str) -> io::Result<()> {
-    stream_with_config(stream, body, &LiveConfig::from_env())
+pub fn handle_stream(stream: &mut TcpStream, body: &str, cors_origin: Option<&str>) -> io::Result<()> {
+    stream_with_config(stream, body, &LiveConfig::from_env(), cors_origin)
 }
 
 type Rejection = (u16, &'static str, String);
 /// `(authorization header, upstream payload, title, scenario id)`.
 type Prepared = (String, String, String, String);
 
-pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig) -> io::Result<()> {
+pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig, cors_origin: Option<&str>) -> io::Result<()> {
     let (auth, payload, title, scenario) = match prepare(body, config) {
         Ok(prepared) => prepared,
-        Err((status, kind, message)) => return reject(stream, status, kind, &message),
+        Err((status, kind, message)) => return reject(stream, status, kind, &message, cors_origin),
     };
     let mut curl = match Curl::spawn(&config.endpoint(), &auth) {
         Ok(curl) => curl,
-        Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider."),
+        Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider.", cors_origin),
     };
     let mut stdin = curl.child.stdin.take().expect("curl stdin is piped");
     let _ = stdin.write_all(payload.as_bytes());
@@ -52,9 +55,9 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     if status != 200 {
         let mut rest = String::new();
         let _ = reader.read_to_string(&mut rest);
-        return reject_upstream(stream, status, &rest);
+        return reject_upstream(stream, status, &rest, cors_origin);
     }
-    http::begin_sse(stream)?;
+    http::begin_sse(stream, cors_origin)?;
     let meta = format!(
         "event: meta\ndata: {{\"scenarioId\":{},\"title\":{},\"engine\":\"live-gateway\",\"totalLines\":0}}\n\n",
         quote(&scenario), quote(&title)
@@ -87,11 +90,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         return Err((400, "invalid_request", "Prompt cannot be empty.".to_string()));
     }
     let Some(api_key) = config.api_key.clone() else {
-        return Err((
-            503,
-            "missing_api_key",
-            "Add THESYS_API_KEY in .env (or run npx @openuidev/cli@latest generate-api-key) to stream live models.".to_string(),
-        ));
+        return Err((503, "missing_api_key", "Add THESYS_API_KEY in .env (or run npx @openuidev/cli@latest generate-api-key) to stream live models.".to_string()));
     };
     let requested = payload.get("model").and_then(Json::as_str).map(str::trim).filter(|model| !model.is_empty());
     let model = match requested {
@@ -124,18 +123,18 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     Ok((format!("Authorization: Bearer {api_key}"), upstream, title, scenario))
 }
 
-fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str) -> io::Result<()> {
+fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str, cors_origin: Option<&str>) -> io::Result<()> {
     let body = format!(r#"{{"ok":false,"error":{{"type":{},"message":{}}}}}"#, quote(kind), quote(message));
-    http::write_json(stream, status, &body)
+    http::write_json(stream, status, &body, cors_origin)
 }
 
-fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str) -> io::Result<()> {
+fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: Option<&str>) -> io::Result<()> {
     let code = if (100..600).contains(&status) { status } else { 502 };
     let body = raw.trim();
     if let Ok(parsed) = Json::parse(body) {
         if let Some(error) = parsed.get("error") {
             let wrapped = Json::Obj(vec![("ok".into(), Json::Bool(false)), ("error".into(), error.clone())]);
-            return http::write_json(stream, code, &wrapped.to_json_string());
+            return http::write_json(stream, code, &wrapped.to_json_string(), cors_origin);
         }
     }
     let message = if body.is_empty() {
@@ -143,7 +142,7 @@ fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str) -> io::Result
     } else {
         clip(&format!("Upstream provider returned HTTP {code}: {body}"), MAX_ERROR_CHARS)
     };
-    reject(stream, code, "upstream_error", &message)
+    reject(stream, code, "upstream_error", &message, cors_origin)
 }
 
 fn emit(stream: &mut TcpStream, data: &str) -> io::Result<bool> {
@@ -209,22 +208,66 @@ fn clip(text: &str, limit: usize) -> String {
     out
 }
 
+/// One `header = "..."` curl config line: CR/LF stripped, `\` and `"` escaped.
+fn curl_config_header_line(auth: &str) -> String {
+    let mut escaped = String::with_capacity(auth.len() + 2);
+    for ch in auth.chars() {
+        match ch {
+            '\r' | '\n' => {}
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            other => escaped.push(other),
+        }
+    }
+    format!("header = \"{escaped}\"\n")
+}
+
+/// Owner-only (`0600`) curl config file, deleted when it falls out of scope.
+struct CurlConfigFile {
+    path: PathBuf,
+}
+
+impl CurlConfigFile {
+    fn create(auth: &str) -> io::Result<CurlConfigFile> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!("forma-curl-{}-{}.conf", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&path)?;
+        let config = CurlConfigFile { path };
+        file.write_all(curl_config_header_line(auth).as_bytes())?;
+        file.flush()?;
+        Ok(config)
+    }
+}
+
+impl Drop for CurlConfigFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 struct Curl {
     child: Child,
+    config: CurlConfigFile,
 }
 
 impl Curl {
     fn spawn(endpoint: &str, auth: &str) -> io::Result<Curl> {
+        let config = CurlConfigFile::create(auth)?;
         let child = Command::new("curl")
             .args([
-                "-sS", "-N", "--no-buffer", "-i", "--max-time", "90", "-X", "POST", endpoint,
-                "-H", auth, "-H", "Content-Type: application/json", "--data-binary", "@-",
+                "-sS", "-N", "--no-buffer", "-i", "--max-time", "90", "-X", "POST", endpoint, "-K",
             ])
+            .arg(&config.path)
+            .args(["-H", "Content-Type: application/json", "--data-binary", "@-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?;
-        Ok(Curl { child })
+        Ok(Curl { child, config })
     }
 }
 
@@ -232,5 +275,6 @@ impl Drop for Curl {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        let _ = std::fs::remove_file(&self.config.path);
     }
 }

@@ -66,47 +66,56 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let request = http::read_request(&stream)?;
+    let cors_origin = request
+        .origin
+        .as_deref()
+        .filter(|origin| http::is_local_origin(origin));
     match (request.method.as_str(), request.path.as_str()) {
-        ("OPTIONS", _) => http::write_no_content(&mut stream),
+        ("OPTIONS", _) => http::write_no_content(&mut stream, cors_origin),
         ("GET", "/api/health") | ("GET", "/") => {
-            http::write_json(&mut stream, 200, &health_json())
+            http::write_json(&mut stream, 200, &health_json(), cors_origin)
         }
         ("GET", "/api/scenarios") => {
-            http::write_json(&mut stream, 200, &scenarios::scenarios_json())
+            http::write_json(&mut stream, 200, &scenarios::scenarios_json(), cors_origin)
         }
-        ("GET", "/api/workspaces") => http::write_json(&mut stream, 200, &store.list_json()),
-        ("GET", "/api/live/status") => live::handle_status(&mut stream),
-        ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body),
+        ("GET", "/api/workspaces") => {
+            http::write_json(&mut stream, 200, &store.list_json(), cors_origin)
+        }
+        ("GET", "/api/live/status") => live::handle_status(&mut stream, cors_origin),
+        ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body, cors_origin),
         ("POST", "/api/workspaces") => {
-            respond_store(&mut stream, store.upsert_from_body(&request.body))
+            respond_store(&mut stream, store.upsert_from_body(&request.body), cors_origin)
         }
         ("DELETE", path) if path.starts_with(WORKSPACES_PREFIX) => {
             let id = &path[WORKSPACES_PREFIX.len()..];
-            respond_store(&mut stream, store.delete(id))
+            respond_store(&mut stream, store.delete(id), cors_origin)
         }
-        ("POST", "/api/stream") => stream_scenario(&mut stream, &request.body),
-        ("POST", "/api/patch") => stream_patch(&mut stream, &request.body),
-        (_, "/api/workspaces") => http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED),
+        ("POST", "/api/stream") => stream_scenario(&mut stream, &request.body, cors_origin),
+        ("POST", "/api/patch") => stream_patch(&mut stream, &request.body, cors_origin),
+        (_, "/api/workspaces") => {
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
+        }
         (_, "/api/live") | (_, "/api/live/status") => {
-            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED)
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
         (_, "/api/stream") | (_, "/api/patch") => {
-            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED)
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
-        _ => http::write_json(&mut stream, 404, NOT_FOUND),
+        _ => http::write_json(&mut stream, 404, NOT_FOUND, cors_origin),
     }
 }
 
 fn respond_store(
     stream: &mut TcpStream,
     result: Result<String, &'static str>,
+    cors_origin: Option<&str>,
 ) -> io::Result<()> {
     match result {
-        Ok(body) => http::write_json(stream, 200, &body),
+        Ok(body) => http::write_json(stream, 200, &body, cors_origin),
         Err(code) => {
             let status = respond_store_status(code);
             let body = format!(r#"{{"ok":false,"error":{}}}"#, json::quote(code));
-            http::write_json(stream, status, &body)
+            http::write_json(stream, status, &body, cors_origin)
         }
     }
 }
@@ -136,9 +145,13 @@ fn delay_for(payload: &json::Json, default_ms: f64) -> u64 {
     sse::clamp_delay(Some(requested))
 }
 
-fn stream_scenario(stream: &mut TcpStream, body: &str) -> io::Result<()> {
+fn stream_scenario(
+    stream: &mut TcpStream,
+    body: &str,
+    cors_origin: Option<&str>,
+) -> io::Result<()> {
     let Some(payload) = json::Json::parse(body).ok() else {
-        return http::write_json(stream, 400, BAD_REQUEST);
+        return http::write_json(stream, 400, BAD_REQUEST, cors_origin);
     };
     let scenario_id = payload
         .get("scenarioId")
@@ -150,12 +163,16 @@ fn stream_scenario(stream: &mut TcpStream, body: &str) -> io::Result<()> {
         .unwrap_or("");
     let delay = delay_for(&payload, 18.0);
     let (id, title, program) = scenarios::resolve_program(scenario_id, prompt);
-    stream_program(stream, id, title, program, delay)
+    stream_program(stream, id, title, program, delay, cors_origin)
 }
 
-fn stream_patch(stream: &mut TcpStream, body: &str) -> io::Result<()> {
+fn stream_patch(
+    stream: &mut TcpStream,
+    body: &str,
+    cors_origin: Option<&str>,
+) -> io::Result<()> {
     let Some(payload) = json::Json::parse(body).ok() else {
-        return http::write_json(stream, 400, BAD_REQUEST);
+        return http::write_json(stream, 400, BAD_REQUEST, cors_origin);
     };
     let patch_id = payload
         .get("patchId")
@@ -163,8 +180,8 @@ fn stream_patch(stream: &mut TcpStream, body: &str) -> io::Result<()> {
         .unwrap_or("");
     let delay = delay_for(&payload, 14.0);
     match scenarios::resolve_patch(patch_id) {
-        Some((id, title, program)) => stream_program(stream, id, title, program, delay),
-        None => http::write_json(stream, 404, UNKNOWN_PATCH),
+        Some((id, title, program)) => stream_program(stream, id, title, program, delay, cors_origin),
+        None => http::write_json(stream, 404, UNKNOWN_PATCH, cors_origin),
     }
 }
 
@@ -174,8 +191,9 @@ fn stream_program(
     title: &str,
     program: &str,
     delay: u64,
+    cors_origin: Option<&str>,
 ) -> io::Result<()> {
-    http::begin_sse(stream)?;
+    http::begin_sse(stream, cors_origin)?;
     let meta = sse::meta_event(&sse::Meta {
         id,
         title,

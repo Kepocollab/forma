@@ -1,7 +1,7 @@
 //! Minimal HTTP/1.1 request reader and response writers (std only).
 //!
-//! Every response is `Connection: close`; SSE bodies stream until done,
-//! with CORS enabled so the Vite dev server can call the engine directly.
+//! Every response is `Connection: close`; SSE bodies stream until done.
+//! CORS is echoed only for explicit loopback origins, never `*`.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -13,12 +13,14 @@ pub struct Request {
     pub method: String,
     pub path: String,
     pub body: String,
+    pub origin: Option<String>,
 }
 
 pub struct Head {
     pub method: String,
     pub path: String,
     pub content_length: usize,
+    pub origin: Option<String>,
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -33,10 +35,7 @@ pub fn read_request(stream: &TcpStream) -> io::Result<Request> {
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line)? == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "connection closed before a request arrived",
-            ));
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "connection closed before a request arrived"));
         }
         raw.push_str(&line);
         if line == "\r\n" || line == "\n" {
@@ -56,6 +55,7 @@ pub fn read_request(stream: &TcpStream) -> io::Result<Request> {
         method: head.method,
         path: head.path,
         body: String::from_utf8_lossy(&body).into_owned(),
+        origin: head.origin,
     })
 }
 
@@ -72,27 +72,68 @@ pub fn parse_head(raw: &str) -> Result<Head, String> {
     }
 
     let mut content_length = 0usize;
+    let mut origin = None;
     for line in lines {
         if line.is_empty() {
             break;
         }
         if let Some((name, value)) = line.split_once(':') {
-            if name.trim().eq_ignore_ascii_case("content-length") {
+            let name = name.trim();
+            if name.eq_ignore_ascii_case("content-length") {
                 content_length = value
                     .trim()
                     .parse::<usize>()
                     .map_err(|_| "invalid content-length".to_string())?;
+            } else if name.eq_ignore_ascii_case("origin") && origin.is_none() {
+                let value = value.trim();
+                if !value.is_empty() {
+                    origin = Some(value.to_string());
+                }
             }
         }
     }
     if content_length > MAX_BODY {
         return Err("request body too large".to_string());
     }
-    Ok(Head {
-        method: method.to_string(),
-        path,
-        content_length,
-    })
+    Ok(Head { method: method.to_string(), path, content_length, origin })
+}
+
+const LOOPBACK_ORIGINS: [&str; 6] = [
+    "http://localhost",
+    "https://localhost",
+    "http://127.0.0.1",
+    "https://127.0.0.1",
+    "http://[::1]",
+    "https://[::1]",
+];
+
+/// True only for a bare loopback origin with an optional non-zero port.
+pub fn is_local_origin(origin: &str) -> bool {
+    let Some(rest) = LOOPBACK_ORIGINS
+        .iter()
+        .find_map(|base| origin.strip_prefix(*base))
+    else {
+        return false;
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    let Some(port) = rest.strip_prefix(':') else {
+        return false;
+    };
+    !port.is_empty()
+        && port.len() <= 5
+        && port.bytes().all(|byte| byte.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|value| value != 0)
+}
+
+/// `Vary: Origin` always; `Access-Control-Allow-Origin` only for loopback.
+fn cors_headers(cors_origin: Option<&str>) -> String {
+    let mut headers = String::from("Vary: Origin\r\n");
+    if let Some(origin) = cors_origin.filter(|origin| is_local_origin(origin)) {
+        headers.push_str(&format!("Access-Control-Allow-Origin: {origin}\r\n"));
+    }
+    headers
 }
 
 fn reason(status: u16) -> &'static str {
@@ -113,17 +154,23 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-pub fn write_json(stream: &mut TcpStream, status: u16, body: &str) -> io::Result<()> {
+pub fn write_json(
+    stream: &mut TcpStream,
+    status: u16,
+    body: &str,
+    cors_origin: Option<&str>,
+) -> io::Result<()> {
     let head = format!(
         "HTTP/1.1 {} {}\r\n\
          Content-Type: application/json; charset=utf-8\r\n\
          Content-Length: {}\r\n\
          Cache-Control: no-store\r\n\
-         Access-Control-Allow-Origin: *\r\n\
+         {}\
          Connection: close\r\n\r\n",
         status,
         reason(status),
-        body.len()
+        body.len(),
+        cors_headers(cors_origin)
     );
     stream.write_all(head.as_bytes())?;
     stream.write_all(body.as_bytes())?;
@@ -131,26 +178,32 @@ pub fn write_json(stream: &mut TcpStream, status: u16, body: &str) -> io::Result
 }
 
 /// CORS preflight: 204 with no body.
-pub fn write_no_content(stream: &mut TcpStream) -> io::Result<()> {
-    let head = "HTTP/1.1 204 No Content\r\n\
-                Access-Control-Allow-Origin: *\r\n\
-                Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n\
-                Access-Control-Allow-Headers: Content-Type\r\n\
-                Access-Control-Max-Age: 86400\r\n\
-                Content-Length: 0\r\n\
-                Connection: close\r\n\r\n";
+pub fn write_no_content(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 204 No Content\r\n\
+         {}\
+         Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n\
+         Access-Control-Allow-Headers: Content-Type\r\n\
+         Access-Control-Max-Age: 86400\r\n\
+         Content-Length: 0\r\n\
+         Connection: close\r\n\r\n",
+        cors_headers(cors_origin)
+    );
     stream.write_all(head.as_bytes())?;
     stream.flush()
 }
 
 /// First SSE bytes: headers only, flushed before the meta event.
-pub fn begin_sse(stream: &mut TcpStream) -> io::Result<()> {
-    let head = "HTTP/1.1 200 OK\r\n\
-                Content-Type: text/event-stream; charset=utf-8\r\n\
-                Cache-Control: no-cache, no-transform\r\n\
-                Connection: close\r\n\
-                X-Accel-Buffering: no\r\n\
-                Access-Control-Allow-Origin: *\r\n\r\n";
+pub fn begin_sse(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: text/event-stream; charset=utf-8\r\n\
+         Cache-Control: no-cache, no-transform\r\n\
+         Connection: close\r\n\
+         X-Accel-Buffering: no\r\n\
+         {}\r\n",
+        cors_headers(cors_origin)
+    );
     stream.write_all(head.as_bytes())?;
     stream.flush()
 }
@@ -166,6 +219,7 @@ mod tests {
         assert_eq!(head.method, "GET");
         assert_eq!(head.path, "/api/health");
         assert_eq!(head.content_length, 0);
+        assert_eq!(head.origin, None);
     }
 
     #[test]
@@ -189,5 +243,42 @@ mod tests {
             MAX_BODY + 1
         );
         assert!(parse_head(&huge).is_err());
+    }
+
+    #[test]
+    fn parses_origin_header_case_insensitively() {
+        let head = parse_head(
+            "OPTIONS /api/live HTTP/1.1\r\nHost: x\r\nOrigin: http://localhost:5173\r\n\r\n",
+        )
+        .expect("valid options");
+        assert_eq!(head.origin.as_deref(), Some("http://localhost:5173"));
+        let lower = parse_head("GET / HTTP/1.1\r\norigin:  https://127.0.0.1:8443  \r\n\r\n")
+            .expect("valid get");
+        assert_eq!(lower.origin.as_deref(), Some("https://127.0.0.1:8443"));
+        let empty = parse_head("GET / HTTP/1.1\r\nOrigin:   \r\n\r\n").expect("empty origin");
+        assert_eq!(empty.origin, None);
+        assert_eq!(parse_head("GET / HTTP/1.1\r\n\r\n").expect("no origin").origin, None);
+    }
+
+    #[test]
+    fn accepts_bare_and_ported_loopback_origins() {
+        for origin in [
+            "http://localhost", "https://localhost", "http://localhost:5173", "http://127.0.0.1",
+            "https://127.0.0.1:8443", "http://[::1]", "https://[::1]:3000",
+        ] {
+            assert!(is_local_origin(origin), "should accept {origin}");
+        }
+    }
+
+    #[test]
+    fn rejects_foreign_spoofed_and_malformed_origins() {
+        for origin in [
+            "*", "null", "", "https://evil.com", "http://localhost.evil.com",
+            "http://127.0.0.1/path", "http://user@localhost", "http://localhost:",
+            "http://localhost:0", "http://localhost:65536", "http://localhost:123456",
+            "http://localhost:12ab", "ftp://localhost", "HTTP://LOCALHOST", " http://localhost",
+        ] {
+            assert!(!is_local_origin(origin), "should reject {origin}");
+        }
     }
 }

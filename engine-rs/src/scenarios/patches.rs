@@ -12,12 +12,12 @@ chart = ProjectionChart("Stress-test (8.5% yield) vs 6.5% base", @CompoundSeries
 /// Drop the over-budget ThinkPad and tighten the ceiling to $1,500.
 pub const LAPTOP_BUDGET_PROGRAM: &str = r#"$selected = "air-m4"
 mBudget = MetricTile("Budget ceiling", "$1,500", "ThinkPad X1 is over budget", "warning")
-board = ComparisonBoard("Finalists under $1,500", $selected, [rowAir, rowFramework])
+board = WeightedMatrix("Finalists under $1,500", $selected, [wBattery, wValue, wPortability], [rowAir, rowFramework])
 "#;
 
 /// Keep the sprint but move every milestone to a mornings-only frame.
-pub const SPRINT_PROTECT_PROGRAM: &str = r#"m2 = CheckItem("batching", "Keep afternoons meeting-free", $c2, "No batching window")
-m3 = CheckItem("shipping", "Ship the slice by Thursday noon", $c3, "Mornings-only deadline")
+pub const SPRINT_PROTECT_PROGRAM: &str = r#"m2 = TimelineItem("batching", "Wed–Thu", "Keep afternoons meeting-free", "No batching window", $c2, "Protected calendar")
+m3 = TimelineItem("shipping", "Thursday", "Ship the slice by Thursday noon", "Mornings-only deadline", $c3, "Early release")
 planPanel = ControlPanel("Mornings only", [spark, sprintList])
 "#;
 

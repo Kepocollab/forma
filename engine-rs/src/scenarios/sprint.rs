@@ -5,6 +5,7 @@ use super::Scenario;
 pub const PROGRAM: &str = r#"root = Surface([header, metrics, grid, actions])
 $focus = 22
 $mode = "Maker"
+$phase = "All"
 $c1 = true
 $c2 = false
 $c3 = false
@@ -20,11 +21,11 @@ slFocus = SliderControl("focus", "Deep-work hours", $focus, 8, 40, 2, null, " h"
 mode = ChoiceBar("mode", "Mode", $mode, ["Maker", "Manager", "Hybrid"])
 planPanel = ControlPanel("This week", [spark, sprintList])
 spark = SparkBar("Focus hours vs 32 h target", $focus, 32, "Protect the gap before meetings land")
-sprintList = ChecklistBoard("Sprint milestones", [m1, m2, m3, m4])
-m1 = CheckItem("mornings", "Block two 90-minute maker mornings", $c1, "Mon + Tue, 9:00")
-m2 = CheckItem("batching", "Batch meetings into two afternoons", $c2, "Wed + Thu")
-m3 = CheckItem("shipping", "Ship one shippable slice by Friday", $c3, "Demo ready")
-m4 = CheckItem("shutdown", "Write a 10-minute shutdown note", $c4, "Friday, 17:30")
+sprintList = TimelineBoard("Sprint timeline", $phase, [m1, m2, m3, m4])
+m1 = TimelineItem("mornings", "Mon–Tue", "Block two 90-minute maker mornings", "09:00–12:00", $c1, "Protected deep-work blocks")
+m2 = TimelineItem("batching", "Wed–Thu", "Batch meetings into two afternoons", "13:30–16:30", $c2, "Keep mornings clear")
+m3 = TimelineItem("shipping", "Friday", "Ship one shippable slice by Friday", "Demo ready", $c3, "Focus on one complete increment")
+m4 = TimelineItem("shutdown", "Friday", "Write a 10-minute shutdown note", "17:30", $c4, "Close the loop cleanly")
 actions = ActionStrip([aProtect, aEnergy, aReset])
 aProtect = ActionButton("Protect mornings only", "secondary", @PatchSurface("sprint-protect", "Protect mornings only"))
 aEnergy = ActionButton("Review weekly energy budget", "primary", @ToAssistant("Review weekly energy budget", { scenario: "savings" }))

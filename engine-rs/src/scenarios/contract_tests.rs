@@ -42,7 +42,9 @@ fn frozen_state_and_actions_match_the_contract() {
     let laptop = super::laptop::PROGRAM;
     assert!(laptop.contains("$priority = \"Battery\""));
     assert!(laptop.contains("$selected = \"air-m4\""));
-    assert!(laptop.contains("ComparisonBoard("));
+    assert!(laptop.contains("WeightedMatrix("));
+    assert!(laptop.contains("MatrixCriterion("));
+    assert!(laptop.contains("MatrixCandidate("));
     assert!(laptop.contains("ChoiceBar("));
     assert!(laptop.contains("SparkBar("));
     assert!(laptop.contains("@PatchSurface(\"laptop-budget\", \"Tighten budget under $1,500\")"));
@@ -57,7 +59,8 @@ fn frozen_state_and_actions_match_the_contract() {
     assert!(sprint.contains("SliderControl("));
     assert!(sprint.contains("ChoiceBar("));
     assert!(sprint.contains("@HoursPerDay($focus, 5)"));
-    assert!(sprint.contains("ChecklistBoard("));
+    assert!(sprint.contains("TimelineBoard("));
+    assert!(sprint.contains("TimelineItem("));
     assert!(sprint.contains("@PatchSurface(\"sprint-protect\", \"Protect mornings only\")"));
     assert!(sprint.contains("@ToAssistant(\"Review weekly energy budget\", { scenario: \"savings\" })"));
 }

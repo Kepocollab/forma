@@ -103,6 +103,13 @@ describe("forma library contract", () => {
       "ChoiceBar",
       "ComparisonBoard",
       "OptionRow",
+      "WeightedMatrix",
+      "MatrixCriterion",
+      "MatrixCandidate",
+      "BudgetSplit",
+      "BudgetSlice",
+      "TimelineBoard",
+      "TimelineItem",
       "ChecklistBoard",
       "CheckItem",
       "ActionStrip",
@@ -227,6 +234,48 @@ describe("forma library contract", () => {
     expect(html).toContain("24 months");
     expect(html).toContain("Target $30,000");
     expect(html).toContain("vs base");
+    expect(html).not.toContain("#ffffff");
+  });
+
+  it("parses and renders WeightedMatrix, BudgetSplit and TimelineBoard cleanly", () => {
+    const signatureProgram = [
+      '$pick = "alpha"',
+      "$w1 = 60",
+      "$w2 = 40",
+      "$s1 = 65",
+      "$s2 = 35",
+      '$phase = "All"',
+      "$t1 = true",
+      "$t2 = false",
+      "root = Surface([head, matrix, split, timeline])",
+      'head = SurfaceHeader("Signatures", "3 blocks")',
+      'matrix = WeightedMatrix("Pick one", $pick, [c1, c2], [cand1, cand2])',
+      'c1 = MatrixCriterion("c1", "Speed", $w1)',
+      'c2 = MatrixCriterion("c2", "Cost", $w2)',
+      'cand1 = MatrixCandidate("alpha", "Alpha", "$100", [92, 80], "Fast", "Higher cost", "Best")',
+      'cand2 = MatrixCandidate("beta", "Beta", "$70", [74, 95], "Affordable", "Slower")',
+      'split = BudgetSplit("Monthly split", 2000, " / mo", [sl1, sl2], "$")',
+      'sl1 = BudgetSlice("sl1", "Core", $s1, 60, "signal")',
+      'sl2 = BudgetSlice("sl2", "Buffer", $s2, 40, "positive")',
+      'timeline = TimelineBoard("Milestones", $phase, [ti1, ti2])',
+      'ti1 = TimelineItem("ti1", "Phase 1", "Draft spec", "Mon", $t1, "Morning block")',
+      'ti2 = TimelineItem("ti2", "Phase 2", "Ship slice", "Fri", $t2)',
+    ].join("\n");
+
+    const parsed = createParser(schema, "Surface").parse(signatureProgram);
+    expect(parsed.meta.errors).toEqual([]);
+    expect(parsed.meta.unresolved).toEqual([]);
+    expect(parsed.meta.orphaned).toEqual([]);
+
+    const html = renderToStaticMarkup(
+      createElement(Renderer, { response: signatureProgram, library: formaLibrary, isStreaming: false }),
+    );
+    expect(html).toContain("Pick one");
+    expect(html).toContain("Monthly split");
+    expect(html).toContain("$2,000 / mo");
+    expect(html).toContain("Draft spec");
+    expect(html).toContain("Ship slice");
+    expect(html).toContain("tabular-nums");
     expect(html).not.toContain("#ffffff");
   });
 });
