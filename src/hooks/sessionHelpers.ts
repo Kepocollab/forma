@@ -16,6 +16,8 @@ export interface RunSurfaceOptions {
   prompt?: string;
   pushHistory?: boolean;
   forceFresh?: boolean;
+  /** Home starter chips open the bundled catalog instantly, even when Live is armed. */
+  instantStarter?: boolean;
   inheritedState?: Record<string, unknown>;
 }
 

@@ -1,3 +1,4 @@
+import { StickyNote } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 export interface DecisionNoteBarProps {
@@ -14,9 +15,9 @@ const CHIP_CLASS =
   "forma-press forma-ghost inline-flex h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[12px] text-[var(--fg-muted)] transition-colors duration-[180ms] hover:text-[var(--fg)] disabled:opacity-50";
 
 /**
- * Slow Burn decision note: collapsed it is a single quiet ghost chip, so an
- * empty note costs one 28px pill row and nothing more. Clicking expands the
- * editor through the shared `.forma-liquid-expand` 0fr <-> 1fr morph.
+ * Slow Burn decision note (LOT 21): collapsed it is one quiet ghost chip;
+ * open it stays a compact 440px field with a 1px hairline — never a
+ * full-width prompt-like bar above the title.
  */
 export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNoteBarProps) {
   const [open, setOpen] = useState(false);
@@ -58,7 +59,7 @@ export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNote
   const hasNote = note.trim().length > 0;
 
   return (
-    <div className={open ? "w-full" : "shrink-0"}>
+    <div className="shrink-0">
       {!open ? (
         <button
           type="button"
@@ -68,6 +69,7 @@ export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNote
           onClick={openEditor}
           className={CHIP_CLASS}
         >
+          <StickyNote size={12} strokeWidth={1.8} aria-hidden="true" className="shrink-0 opacity-70" />
           {hasNote ? (
             <>
               <span className="shrink-0 font-medium">Note</span>
@@ -81,7 +83,8 @@ export function DecisionNoteBar({ note, onSave, disabled = false }: DecisionNote
       ) : null}
       <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open}>
         <div className="forma-liquid-inner">
-          <form onSubmit={submit} className="flex items-center gap-1.5 pb-0.5 pt-1">
+          <form onSubmit={submit} className="flex w-[min(440px,calc(100vw-2rem))] max-w-[440px] items-center gap-1.5 pb-0.5 pt-1">
+            <StickyNote size={13} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-[var(--fg-muted)]" />
             <input
               ref={inputRef}
               type="text"

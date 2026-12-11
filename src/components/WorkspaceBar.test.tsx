@@ -195,3 +195,30 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     expect(markup).toContain('aria-label="Lock decision"');
   });
 });
+
+describe("WorkspaceBar + New (LOT 21 home return)", () => {
+  it("renders the + New pill when onNew is provided", () => {
+    const markup = renderToStaticMarkup(
+      <WorkspaceBar items={ITEMS} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
+    );
+    expect(markup).toContain("+ New");
+  });
+
+  it("shows + New even for a single unmodified workspace, and omits it without onNew", () => {
+    const withNew = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
+    );
+    expect(withNew).toContain("+ New");
+    const withoutNew = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} />,
+    );
+    expect(withoutNew).not.toContain("+ New");
+  });
+
+  it("forceTray keeps the saved tray visible on the home canvas", () => {
+    const markup = renderToStaticMarkup(
+      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} forceTray />,
+    );
+    expect(markup).toContain('role="tablist"');
+  });
+});

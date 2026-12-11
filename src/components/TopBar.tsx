@@ -1,8 +1,7 @@
-import { Columns2, KeyRound, Moon, RotateCcw, Sun } from "lucide-react";
+import { Columns2, Moon, RotateCcw, Sun } from "lucide-react";
 import { ExportMenu, type ExportKind } from "@/components/ExportMenu";
 import { FormaMark } from "@/components/FormaMark";
 import type { StreamMode } from "@/engine/types";
-import { useTravelLens } from "@/hooks/useTravelLens";
 
 /** Export targets offered by the compact export menu (owned by ExportMenu). */
 export type { ExportKind } from "@/components/ExportMenu";
@@ -16,7 +15,8 @@ export interface TopBarProps {
   onReset: () => void;
   canReset: boolean;
   mode: StreamMode;
-  onChangeMode: (mode: StreamMode) => void;
+  /** @deprecated Mode switching lives in the connect modal; kept for caller compatibility. */
+  onChangeMode?: (mode: StreamMode) => void;
   liveAvailable: boolean;
   canCompare?: boolean;
   onOpenCompare?: () => void;
@@ -25,70 +25,22 @@ export interface TopBarProps {
   onImportOpenUi?: (rawText: string, filename: string) => void;
 }
 
-const MODE_OPTIONS: ReadonlyArray<{ id: StreamMode; label: string }> = [
-  { id: "instant", label: "Instant" },
-  { id: "live", label: "Live" },
-];
-
-function liveDotClass(isStreaming: boolean, liveAvailable: boolean): string {
-  if (isStreaming) return "bg-[var(--signal)] forma-ember";
-  return liveAvailable ? "bg-[var(--positive)]" : "bg-[var(--fg-muted)]/60";
-}
-
-interface ModeToggleProps {
-  mode: StreamMode;
-  onChangeMode: (mode: StreamMode) => void;
-  onOpenConnectLive?: () => void;
-  liveAvailable: boolean;
-  isStreaming: boolean;
-}
-
-function ModeToggle({
-  mode,
-  onChangeMode,
-  onOpenConnectLive,
-  liveAvailable,
-  isStreaming,
-}: ModeToggleProps) {
-  const lens = useTravelLens(mode, String(liveAvailable));
+/** One quiet status pill (LOT 21): live dot + `AI · Live` when connected, else `Demo · Connect AI`. */
+function AiStatusPill({ mode, liveAvailable, isStreaming, onOpenConnectLive }: { mode: StreamMode; liveAvailable: boolean; isStreaming: boolean; onOpenConnectLive?: () => void }) {
+  const isLive = mode === "live" && liveAvailable;
   return (
-    <div
-      ref={lens.containerRef}
-      role="group"
-      aria-label="Engine mode"
-      className="forma-lens-group relative inline-flex h-7 shrink-0 items-center rounded-full bg-[var(--surface-alt)] p-0.5"
+    <button
+      type="button"
+      onClick={onOpenConnectLive}
+      disabled={!onOpenConnectLive}
+      aria-label={isLive ? "AI Live — open live settings" : "Demo — connect AI"}
+      className="forma-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium text-[var(--fg)]"
     >
-      {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
-      {MODE_OPTIONS.map((option) => {
-        const active = mode === option.id;
-        const needsKey = option.id === "live" && !liveAvailable && onOpenConnectLive;
-        return (
-          <button
-            key={option.id}
-            ref={lens.setItemRef(option.id)}
-            type="button"
-            onClick={() => (needsKey ? onOpenConnectLive?.() : onChangeMode(option.id))}
-            aria-pressed={active}
-            className={`forma-press relative z-10 inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium sm:px-2.5 ${
-              active
-                ? lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
-                : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-            }`}
-          >
-            {option.id === "live" ? (
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${liveDotClass(
-                  isStreaming,
-                  liveAvailable,
-                )}`}
-              />
-            ) : null}
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+      {isLive ? (
+        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${isStreaming ? "bg-[var(--signal)] forma-ember" : "bg-[var(--positive)]"}`} />
+      ) : null}
+      {isLive ? "AI · Live" : "Demo · Connect AI"}
+    </button>
   );
 }
 
@@ -104,7 +56,6 @@ export function TopBar({
   onReset,
   canReset,
   mode,
-  onChangeMode,
   liveAvailable,
   canCompare = false,
   onOpenCompare,
@@ -112,7 +63,6 @@ export function TopBar({
   onExport,
   onImportOpenUi,
 }: TopBarProps) {
-  const showConnectKey = mode === "live" && Boolean(onOpenConnectLive);
   return (
     <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-canvas)]/92 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -124,24 +74,7 @@ export function TopBar({
         <span className="hidden truncate text-[12px] font-normal tracking-[-0.005em] text-[var(--fg-muted)] md:inline">Decision Studio</span>
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <ModeToggle
-          mode={mode}
-          onChangeMode={onChangeMode}
-          onOpenConnectLive={onOpenConnectLive}
-          liveAvailable={liveAvailable}
-          isStreaming={isStreaming && mode === "live"}
-        />
-        {showConnectKey && onOpenConnectLive ? (
-          <button
-            type="button"
-            onClick={onOpenConnectLive}
-            aria-label={liveAvailable ? "Live model settings (free Gateway active)" : "Connect API key"}
-            className="forma-press inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-2 text-[12px] font-medium text-[var(--fg)]"
-          >
-            <KeyRound size={12} strokeWidth={1.9} aria-hidden="true" />
-            <span className="hidden sm:inline">{liveAvailable ? "Key" : "Connect key"}</span>
-          </button>
-        ) : null}
+        <AiStatusPill mode={mode} liveAvailable={liveAvailable} isStreaming={isStreaming && mode === "live"} onOpenConnectLive={onOpenConnectLive} />
 
         <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
 

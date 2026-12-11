@@ -1,0 +1,103 @@
+import { ArrowUp } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { FormaMark } from "@/components/FormaMark";
+
+export interface HomeStarter { id: string; label: string; }
+
+export interface HomeCanvasProps {
+  onSubmitPrompt: (prompt: string) => void;
+  onSelectStarter: (scenarioId: string) => void;
+  isStreaming?: boolean;
+}
+
+/** Quiet one-click starters (LOT 21): catalog screens only, never a permanent bottom ribbon. */
+export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
+  { id: "rent-vs-buy", label: "Rent vs Buy" },
+  { id: "laptop", label: "Laptop Matrix" },
+  { id: "subscriptions", label: "Spend Audit" },
+  { id: "travel", label: "Trip Budget" },
+  { id: "sprint", label: "Sprint Planner" },
+  { id: "savings", label: "Savings Runway" },
+];
+
+/**
+ * AI-first home (LOT 21): a calm centered canvas with the Liquid Glass
+ * prompt already open and focused, a detached +8px Send orb, and six
+ * quiet starter chips. Free text streams in the armed engine (Live when
+ * the server key is ready); starters open the catalog in one click.
+ */
+export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false }: HomeCanvasProps) {
+  const [prompt, setPrompt] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const hasText = prompt.trim().length > 0;
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const value = prompt.trim();
+    if (!value || isStreaming) return;
+    setPrompt("");
+    onSubmitPrompt(value);
+  }
+
+  return (
+    <section data-testid="forma-home-canvas" className="flex min-h-[480px] flex-col items-center justify-center px-2 py-10 text-center sm:min-h-[540px] sm:py-14">
+      <FormaMark size={36} />
+      <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">What are you deciding?</h1>
+      <p className="mt-3 max-w-[560px] text-[14px] leading-relaxed text-[var(--fg-muted)]">
+        Type any trade-off, budget, plan, or comparison — Forma streams a live workspace you can drag, patch, and reopen tomorrow.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mt-8 w-full max-w-[600px]">
+        <div className="forma-home-prompt-wrap" data-has-text={hasText}>
+          <div className="forma-glass-bar forma-home-bar">
+            <input
+              ref={inputRef}
+              data-testid="forma-home-input"
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              type="text"
+              enterKeyHint="send"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={isStreaming}
+              placeholder={'Try "Compare Lisbon vs Tokyo vs Berlin"…'}
+              aria-label="What are you deciding?"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+            />
+          </div>
+          <button
+            type="submit"
+            data-testid="forma-home-send-orb"
+            data-has-text={hasText}
+            aria-label="Send prompt"
+            disabled={isStreaming || !hasText}
+            className="forma-send-orb forma-press"
+          >
+            <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+      </form>
+
+      <p className="mt-8 text-[12px] font-medium text-[var(--fg-muted)]">Or try a live workspace</p>
+      <div className="mt-3 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Starter workspaces">
+        {HOME_STARTERS.map((starter) => (
+          <button
+            key={starter.id}
+            type="button"
+            data-testid={`forma-home-starter-${starter.id}`}
+            onClick={() => onSelectStarter(starter.id)}
+            disabled={isStreaming}
+            className="forma-press inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+          >
+            {starter.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -19,6 +19,8 @@ export interface LiveConnectModalProps {
   onClose: () => void;
   onConnect?: (request: LiveConnectRequest) => Promise<void> | void;
   onDisconnect?: () => void;
+  /** Current engine mode, so the modal offers the quiet one-click switch back. */
+  isLiveMode?: boolean; liveAvailable?: boolean; onUseOfflineInstant?: () => void; onSwitchToLive?: () => void;
   defaultProvider?: LiveProviderId;
   defaultModel?: string;
   defaultBaseUrl?: string;
@@ -43,16 +45,7 @@ function isInsecureRemoteHttp(value: string): boolean {
   try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
 }
 
-export function LiveConnectModal({
-  open,
-  connected,
-  onClose,
-  onConnect,
-  onDisconnect,
-  defaultProvider,
-  defaultModel,
-  defaultBaseUrl,
-}: LiveConnectModalProps) {
+export function LiveConnectModal({ open, connected, onClose, onConnect, onDisconnect, isLiveMode = false, liveAvailable = false, onUseOfflineInstant, onSwitchToLive, defaultProvider, defaultModel, defaultBaseUrl }: LiveConnectModalProps) {
   const [provider, setProvider] = useState<LiveProviderId>(defaultProvider ?? "openui-gateway");
   const [baseUrl, setBaseUrl] = useState(defaultBaseUrl ?? GATEWAY_BASE_URL);
   const [model, setModel] = useState(defaultModel ?? GATEWAY_MODEL);
@@ -202,10 +195,7 @@ export function LiveConnectModal({
         </div>
 
         {connected ? (
-          <p className="inline-flex items-center gap-1.5 text-[12px] text-[var(--positive)]">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />
-            OpenUI Gateway ready (free model active) · Optional: use your own key
-          </p>
+          <p className="inline-flex items-center gap-1.5 text-[12px] text-[var(--positive)]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />OpenUI Gateway ready (free model active) · Optional: use your own key</p>
         ) : null}
         <div ref={lens.containerRef} role="group" aria-label="Live provider" className="forma-lens-group relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
           {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
@@ -271,6 +261,11 @@ export function LiveConnectModal({
         ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+          {isLiveMode && onUseOfflineInstant ? (
+            <button type="button" onClick={() => { onUseOfflineInstant(); onClose(); }} className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]">Use offline instant demo</button>
+          ) : !isLiveMode && liveAvailable && onSwitchToLive ? (
+            <button type="button" onClick={() => { onSwitchToLive(); onClose(); }} className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]">Switch back to Live</button>
+          ) : null}
           {connected && onDisconnect ? (
             <button type="button" onClick={() => { onDisconnect(); onClose(); }} className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]">
               Disconnect key

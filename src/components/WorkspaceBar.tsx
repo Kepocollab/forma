@@ -1,4 +1,4 @@
-import { ArrowLeft, CopyPlus, Layers, Lock, LockOpen, Pencil, X } from "lucide-react";
+import { ArrowLeft, CopyPlus, Layers, Lock, LockOpen, Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
@@ -28,6 +28,10 @@ export interface WorkspaceBarProps {
   onDuplicate?: (id: string) => void;
   /** Flip the active branch between exploring and locked-decision states. */
   onToggleStatus?: (id: string) => void;
+  /** LOT 21: quiet `+ New` pill back to the "What are you deciding?" home canvas. */
+  onNew?: () => void;
+  /** On the home canvas, keep the saved tray visible so reopening is one click. */
+  forceTray?: boolean;
 }
 
 const FOCUS_OUT = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
@@ -82,6 +86,8 @@ export function WorkspaceBar({
   onRename,
   onDuplicate,
   onToggleStatus,
+  onNew,
+  forceTray = false,
 }: WorkspaceBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lockWave = useOpticalWave("positive");
@@ -97,7 +103,7 @@ export function WorkspaceBar({
     const nextOrder = orderedItems.map((item) => item.id);
     if (nextOrder.length !== tabOrder.length || nextOrder.some((id, index) => id !== tabOrder[index])) setTabOrder(nextOrder);
   }, [orderedItems, tabOrder]);
-  const showTray = shouldShowTray(orderedItems);
+  const showTray = orderedItems.length > 0 && (forceTray || shouldShowTray(orderedItems));
   const showBack = Boolean(parentEntry && onGoBack);
   const railRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -107,7 +113,7 @@ export function WorkspaceBar({
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null; observer?.observe(el);
     return () => { el.removeEventListener("scroll", sync); observer?.disconnect(); };
   }, [showTray, orderedItems.length]);
-  if (!showTray && !showBack) return null;
+  if (!showTray && !showBack && !onNew) return null;
 
   const canRemove = orderedItems.length > 1;
 
@@ -150,6 +156,12 @@ export function WorkspaceBar({
   return (
     <div className="forma-reveal mb-2.5 flex items-center justify-between gap-2 px-0.5">
       <div className="flex min-w-0 flex-1 items-center gap-2">
+        {onNew ? (
+          <button type="button" onClick={onNew} className={`forma-press ${FOCUS_OUT} inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]`}>
+            <Plus size={12} strokeWidth={2} aria-hidden="true" />
+            + New
+          </button>
+        ) : null}
         {showBack && parentEntry && onGoBack ? (
           <button
             type="button"
