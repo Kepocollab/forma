@@ -1,0 +1,103 @@
+import { defineComponent } from "@openuidev/react-lang";
+import { z } from "zod";
+import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
+import { ActionStrip } from "./blocks/ActionBlocks";
+import { MetricStrip } from "./blocks/MetricBlocks";
+import { ProjectionChart } from "./blocks/ProjectionChart";
+import { SparkBar } from "./blocks/SparkBar";
+import { SurfaceHeader } from "./blocks/SurfaceHeader";
+import { BudgetSplit } from "./interactive/BudgetSplit";
+import { ChoiceBar } from "./interactive/ChoiceBar";
+import { ChecklistBoard } from "./interactive/ChecklistBlocks";
+import { ComparisonBoard } from "./interactive/ComparisonBoard";
+import { SelectControl } from "./interactive/SelectControl";
+import { SliderControl } from "./interactive/SliderControl";
+import { TimelineBoard } from "./interactive/TimelineBoard";
+import { WeightedMatrix } from "./interactive/WeightedMatrix";
+
+/** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
+const contentBlocks = [
+  MetricStrip.ref,
+  ProjectionChart.ref,
+  SparkBar.ref,
+  SliderControl.ref,
+  ChoiceBar.ref,
+  SelectControl.ref,
+  ComparisonBoard.ref,
+  ChecklistBoard.ref,
+  ActionStrip.ref,
+  WeightedMatrix.ref,
+  BudgetSplit.ref,
+  TimelineBoard.ref,
+] as const;
+
+const contentUnion = z.union(contentBlocks);
+
+export const ControlPanel = defineComponent({
+  name: "ControlPanel",
+  description:
+    "A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.",
+  props: z.object({ title: z.string(), items: z.array(contentUnion) }),
+  component: ({ props, renderNode, bindSource }) => {
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    return (
+      <section
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        aria-label={props.title}
+        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
+      >
+        <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
+        {renderNode(props.items ?? [])}
+      </section>
+    );
+  },
+});
+
+const gridChildUnion = z.union([...contentBlocks, ControlPanel.ref]);
+
+export const SectionGrid = defineComponent({
+  name: "SectionGrid",
+  description:
+    'A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.',
+  props: z.object({
+    columns: z.enum(["2", "3"]),
+    children: z.array(gridChildUnion),
+  }),
+  component: ({ props, renderNode, bindSource }) => {
+    const colClass =
+      props.columns === "3"
+        ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+        : "grid-cols-1 lg:grid-cols-2 lg:items-start";
+    return (
+      <div
+        {...(bindSource ? bindSource() : {})}
+        className={`forma-reveal grid gap-3.5 ${colClass}`}
+      >
+        {renderNode(props.children ?? [])}
+      </div>
+    );
+  },
+});
+
+const surfaceUnion = z.union([
+  SurfaceHeader.ref,
+  ...contentBlocks,
+  SectionGrid.ref,
+  ControlPanel.ref,
+]);
+
+export const Surface = defineComponent({
+  name: "Surface",
+  description:
+    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.",
+  props: z.object({ children: z.array(surfaceUnion) }),
+  component: ({ props, renderNode, bindSource }) => (
+    <article
+      {...(bindSource ? bindSource() : {})}
+      className="forma-reveal flex flex-col gap-2.5 rounded-[20px] bg-[var(--surface)] p-3.5"
+    >
+      {renderNode(props.children ?? [])}
+    </article>
+  ),
+});

@@ -1,0 +1,90 @@
+const CONNECT_TIMEOUT_MS = 1200;
+const PROBE_TTL_MS = 45_000;
+
+type BackendProbe = "unknown" | "available" | "unavailable";
+
+let backendProbe: BackendProbe = "unknown";
+let backendProbedAt = 0;
+
+/** Monotonic clock used by all latency metrics. */
+export function now(): number {
+  return performance.now();
+}
+
+/**
+ * Records the outcome of an explicit `/api/*` probe. The static web demo runs
+ * with no Rust server, so a single failed boot probe suppresses follow-up
+ * requests for a short window instead of retrying on every surface.
+ */
+export function markBackendProbe(available: boolean): void {
+  backendProbe = available ? "available" : "unavailable";
+  backendProbedAt = now();
+}
+
+/** True only after an explicit probe failed recently; streams still recover. */
+export function backendProbeKnownUnavailable(): boolean {
+  return backendProbe === "unavailable" && now() - backendProbedAt < PROBE_TTL_MS;
+}
+
+/** Clears cached availability, e.g. when the user starts the Rust server. */
+export function resetBackendProbe(): void {
+  backendProbe = "unknown";
+  backendProbedAt = 0;
+}
+
+/** Standard DOM cancellation error so callers can detect aborts. */
+export function abortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+/** Abortable delay used for calm line-by-line local streaming. */
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0) return signal.aborted ? Promise.reject(abortError()) : Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Fetches with a short connection budget. The timeout only covers the wait
+ * for response headers; body reads stay open until the stream ends.
+ */
+export async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  signal: AbortSignal,
+  timeoutMs: number = CONNECT_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const relayAbort = (): void => controller.abort();
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener("abort", relayAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", relayAbort);
+  }
+}
+
+/** Number of complete lines currently delivered. */
+export function countLines(code: string): number {
+  if (code.trim().length === 0) return 0;
+  return code.trimEnd().split("\n").length;
+}
+
+const STATEMENT_ASSIGNMENT = /^\s*\$?[A-Za-z_][\w]*\s*=/m;
+
+/** A program is usable once it contains at least one `name = value` statement line. */
+export function hasUsableProgram(code: string): boolean {
+  return STATEMENT_ASSIGNMENT.test(code);
+}

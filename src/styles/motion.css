@@ -1,0 +1,207 @@
+@import "./glass.css";
+@import "./affect.css";
+/* ============================================================
+   Forma — Calm Motion Primitives (LOT 12)
+   GPU-only (transform / opacity / clip-path), zero bounce,
+   zero layout shift, full reduced-motion parity.
+   Primary curve: --ease-morph cubic-bezier(0.45, 0, 0.15, 1).
+   ============================================================ */
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* Canonical tactile curve (tokens.css is imported first, so this wins). */
+:root { --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Streaming block emergence: 360ms glide + micro-settle. */
+.forma-reveal {
+  animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+@keyframes forma-reveal {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Calm dialog reveal: Setup -> Action -> Resolution, never opacity-only. */
+.forma-modal-enter { animation: formaModalIn 260ms var(--ease-morph) both; }
+@keyframes formaModalIn {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.988); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* One-shot first-load arrival on stable App wrappers: plays once on
+   mount, never on SSE chunks, workspace switches or drags (backwards
+   fill only, so no lingering transform hijacks later transitions). */
+.forma-arrive-top { animation: forma-arrive 340ms var(--ease-morph) backwards; }
+.forma-arrive-stage { animation: forma-arrive 340ms var(--ease-morph) 50ms backwards; }
+.forma-arrive-dock { animation: forma-arrive 340ms var(--ease-morph) 95ms backwards; }
+@keyframes forma-arrive {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Modal backdrop: fades in with the sheet, exits in unison (150ms ease-in). */
+.forma-backdrop-scrim { animation: forma-backdrop-in 180ms var(--ease-out) both; }
+.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 150ms ease-in both; }
+@keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Tab lifecycle: new/forked tabs settle in 220ms; a closing tab fades
+   and shrinks over 180ms before App unmounts it (JS timer matches). */
+.forma-tab-enter { animation: forma-tab-in 220ms var(--ease-morph) backwards; }
+.forma-tab-enter[data-closing="true"], .forma-tab-exit {
+  animation: forma-tab-out 180ms var(--ease-morph) both;
+  pointer-events: none;
+}
+@keyframes forma-tab-in {
+  from { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes forma-tab-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.94); }
+}
+
+/* ProjectionChart curves glide across on stream emergence. */
+.forma-chart-draw { animation: forma-chart-draw 640ms var(--ease-out) 60ms both; }
+@keyframes forma-chart-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* Break-even marker glides GPU-only with live recomputation. */
+.forma-breakeven-glide {
+  transition: transform 280ms var(--ease-morph);
+  will-change: transform;
+}
+
+/* mergeStatements in-place patch: warm prism halo + 3px settle. */
+.forma-patch-pulse, .forma-patch-pulse-b {
+  position: relative;
+  outline: 1px solid transparent; outline-offset: 3px;
+  animation: forma-patch-in-a var(--dur-patch) var(--ease-out) both;
+}
+.forma-patch-pulse-b { animation-name: forma-patch-in-b; }
+.forma-patch-pulse::after, .forma-patch-pulse-b::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--prism-warm-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prism-warm) 55%, transparent);
+  pointer-events: none;
+  animation: forma-patch-wash var(--dur-patch) var(--ease-out) both;
+}
+@keyframes forma-patch-in-a {
+  from { outline-color: color-mix(in srgb, var(--prism-warm) 46%, transparent); transform: translate3d(0, 3px, 0); }
+  to { outline-color: transparent; transform: translate3d(0, 0, 0); }
+}
+@keyframes forma-patch-in-b {
+  from { outline-color: color-mix(in srgb, var(--prism-warm) 46%, transparent); transform: translate3d(0, 3px, 0); }
+  to { outline-color: transparent; transform: translate3d(0, 0, 0); }
+}
+@keyframes forma-patch-wash {
+  from { opacity: 1; }
+  60% { opacity: 0.35; }
+  to { opacity: 0; }
+}
+
+/* Patched line inside the OpenUI Lang code stream. */
+.forma-line-patched {
+  border-radius: 0 4px 4px 0;
+  background-color: var(--prism-warm-soft);
+  box-shadow: inset 2px 0 0 var(--prism-warm);
+}
+
+/* Active curves gain subtle optical depth only in pure monochrome dark. */
+:root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.24)); }
+
+/* Verdict chip: subtle tone shift only, no motion of its own. */
+.forma-verdict-chip {
+  transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+}
+
+.forma-press {
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-tactile) var(--ease-tactile),
+    background-color var(--dur-hover) var(--ease-tactile),
+    color var(--dur-hover) var(--ease-tactile),
+    border-color var(--dur-hover) var(--ease-tactile),
+    opacity var(--dur-hover) var(--ease-tactile);
+}
+.forma-press:not(:disabled):active { transform: scale(0.97); }
+
+.forma-ember { animation: forma-ember-pulse 1.8s var(--ease-out) infinite; }
+@keyframes forma-ember-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.forma-caret { animation: forma-caret-blink 1s steps(1, end) infinite; }
+@keyframes forma-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* Slide-over drawer: transition-based so open AND close stay smooth.
+   300ms --ease-morph, shared with the padding-right stage/dock shift
+   below so <main> glides in sync with the </> drawer. */
+.forma-drawer-enter {
+  opacity: 0; pointer-events: none;
+  transform: translate3d(100%, 0, 0);
+  transition:
+    transform 300ms var(--ease-morph),
+    opacity 200ms var(--ease-morph);
+}
+.forma-drawer-enter[data-open="true"] {
+  opacity: 1; pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Cockpit stage, dock and toast glide clear of the open inspector.
+   padding-right (never transform+max-width): centred boxes re-centre in
+   the space left of </>, so <main> left edge stays >= 0 even mid-close. */
+.forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor {
+  transition: padding-right 300ms var(--ease-morph);
+}
+
+@media (min-width: 768px) {
+  html:has(#forma-inspector[data-open="true"]) .forma-arrive-stage,
+  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell,
+  html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {
+    padding-right: 420px;
+  }
+}
+
+/* Hold-to-Lens custom range lives in glass.css (.forma-range-*). */
+
+@media (hover: hover) {
+  .forma-ghost:not(:disabled):hover {
+    background-color: var(--surface-hover); color: var(--fg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .forma-reveal, .forma-modal-enter, .forma-chart-draw,
+  .forma-arrive-top, .forma-arrive-stage, .forma-arrive-dock,
+  .forma-tab-enter, .forma-tab-exit, .forma-backdrop-scrim,
+  .forma-patch-pulse, .forma-patch-pulse-b,
+  .forma-patch-pulse::after, .forma-patch-pulse-b::after,
+  .forma-ember, .forma-caret { animation: none; }
+  .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
+  .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
+  :root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: none; }
+  .forma-press, .forma-press:not(:disabled):active {
+    transform: none; transition: none;
+  }
+  .forma-drawer-enter, .forma-verdict-chip,
+  .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor,
+  .forma-breakeven-glide { transition: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

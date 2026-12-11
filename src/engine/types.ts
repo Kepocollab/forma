@@ -1,0 +1,65 @@
+/** Where the streamed OpenUI Lang came from. */
+export type EngineSource = "rust-sse" | "local-fallback" | "live-gateway";
+
+/** Instant (bundled catalog) or live (real model) surface generation. */
+export type StreamMode = "instant" | "live";
+
+/** Where a live credential currently resolves from. */
+export type LiveKeySource = "env" | "session" | "browser" | "none";
+
+/** Health of the `/api/live` gateway probe. */
+export interface LiveStatus {
+  available: boolean;
+  provider: "openui-gateway" | "openai-compatible" | "none";
+  model: string;
+  models: string[];
+  source?: LiveKeySource;
+}
+
+/** One-click, RAM-only live provider configuration (never persisted). */
+export interface LiveKeyConfig {
+  apiKey: string;
+  provider: "openui-gateway" | "openai-compatible";
+  baseUrl?: string;
+  model?: string;
+}
+
+/** Structured error surfaced by the live transport, shown in the banner. */
+export interface LiveErrorInfo {
+  type: string;
+  message: string;
+  status?: number;
+}
+
+/** One-click entry in the scenario catalog. */
+export interface ScenarioMeta {
+  id: string;
+  title: string;
+  shortLabel: string;
+  prompt: string;
+  tag: string;
+}
+
+/** Measured cost of one streamed program, shown in the inspector. */
+export interface StreamMetrics {
+  engine: EngineSource;
+  ttfcMs: number | null;
+  totalMs: number | null;
+  linesReceived: number;
+  openuiChars: number;
+  estimatedJsonChars: number;
+  tokenSavingsPct: number;
+  errorCount: number;
+}
+
+/** One living workspace tab rendered on the canvas. */
+export interface WorkspaceTab {
+  id: string;
+  scenarioId: string;
+  title: string;
+  prompt: string;
+  code: string;
+  isStreaming: boolean;
+  metrics: StreamMetrics;
+  patchCount: number;
+}

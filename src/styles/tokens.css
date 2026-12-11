@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Forma — Semantic Tokens (LOT 14 Pure Monochrome Dark)
+   Light: Architectural White, WCAG AA (see DESIGN.md §2).
+   Dark: pure #000000 OLED monochrome — ZERO blue-on-blue.
+   Components must consume variables only — never raw colors.
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  --bg-canvas: #f8fafc;
+  --surface: #ffffff;
+  --surface-alt: #f1f5f9;
+  --surface-hover: #e2e8f0;
+
+  --fg: #090d16;
+  --fg-muted: #475569;
+
+  --line: rgba(9, 13, 22, 0.09);
+  --line-strong: rgba(9, 13, 22, 0.17);
+
+  --accent: #090d16;
+  --accent-fg: #ffffff;
+
+  --signal: #2563eb;
+  --signal-soft: rgba(37, 99, 235, 0.12);
+  /* Darker signal reserved for small text, so code tokens clear AA. */
+  --signal-ink: #1d4ed8;
+
+  --positive: #047857;
+  --positive-soft: rgba(4, 120, 87, 0.12);
+
+  --prism-warm: #c2410c;
+  --prism-warm-soft: rgba(194, 65, 12, 0.12);
+
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.12);
+
+  /* Modal scrim stays dark in both themes (never a white veil). */
+  --scrim: rgba(5, 6, 9, 0.48);
+
+  /* Semantic chart fills (ProjectionChart). */
+  --chart-area-op: 0.22;
+  --chart-win-from: #2563eb;
+  --chart-win-to: #047857;
+  --chart-win-from-op: 0.24;
+  --chart-win-to-op: 0.22;
+  --chart-pre-op: 0.16;
+
+  --ease-morph: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-out: cubic-bezier(0.45, 0, 0.15, 1);
+  --ease-tactile: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-tactile: 150ms;
+  --dur-hover: 180ms;
+  --dur-surface: 340ms;
+  --dur-reveal: 360ms;
+  --dur-patch: 950ms;
+
+  /* Liquid glass + elevation-coupled shadows (z1 -> z3). */
+  --glass-surface: rgba(255, 255, 255, 0.86);
+  --glass-lens: rgba(255, 255, 255, 0.94);
+  --glass-capsule: rgba(255, 255, 255, 0.56);
+  --glass-capsule-border: rgba(9, 13, 22, 0.22);
+  --thumb-bg: #ffffff;
+  --thumb-border: rgba(9, 13, 22, 0.18);
+  --shadow-thumb: 0 1px 2px rgba(9, 13, 22, 0.16);
+  --shadow-card: 0 1px 2px rgba(9, 13, 22, 0.05), 0 2px 6px -2px rgba(9, 13, 22, 0.04), 0 12px 32px -16px rgba(9, 13, 22, 0.16);
+  --shadow-z2: 0 1px 0 rgba(255, 255, 255, 0.90) inset, 0 1px 2px rgba(9, 13, 22, 0.05), 0 8px 24px -8px rgba(9, 13, 22, 0.14), 0 0 0 1px rgba(9, 13, 22, 0.06);
+  --shadow-z3: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 2px 6px -2px rgba(9, 13, 22, 0.05), 0 12px 32px -12px rgba(9, 13, 22, 0.16), 0 32px 72px -24px rgba(9, 13, 22, 0.22), 0 0 0 1px rgba(9, 13, 22, 0.06);
+  --shadow-lens: 0 1px 0 rgba(255, 255, 255, 0.96) inset, 0 1px 3px rgba(9, 13, 22, 0.10), 0 0 0 1px rgba(9, 13, 22, 0.06);
+
+  /* Liquid Glass Capsule — capsule.css consumes these tokens only, never raw color.
+     --capsule-goo is the gooey stretch easing; rims are inset specular hairlines. */
+  --capsule-goo: cubic-bezier(0.45, 0, 0.15, 1);
+  --capsule-fill: rgba(255, 255, 255, 0.62);
+  --capsule-fill-hover: rgba(255, 255, 255, 0.78);
+  --capsule-rim-top: rgba(255, 255, 255, 0.95);
+  --capsule-rim-mid: rgba(9, 13, 22, 0.10);
+  --capsule-rim-bot: rgba(9, 13, 22, 0.18);
+  --capsule-spec: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 55%);
+  --capsule-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 1px 2px rgba(9, 13, 22, 0.06), 0 10px 28px -12px rgba(9, 13, 22, 0.18), 0 0 0 1px rgba(9, 13, 22, 0.07);
+  --capsule-orb-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 2px 8px -2px rgba(9, 13, 22, 0.22), 0 0 0 1px rgba(9, 13, 22, 0.08);
+
+  --font-sans: "Geist", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* PURE BLACK MONOCHROME — ZERO blue tint anywhere. */
+  --bg-canvas: #000000;
+  --surface: #0a0a0b;
+  --surface-alt: #121214;
+  --surface-hover: #1a1a1e;
+
+  /* Anti-halation optical off-white primary ink on OLED black. */
+  --fg: #fafafa;
+  --fg-muted: #a1a1aa;
+
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+
+  --accent: #ffffff;
+  --accent-fg: #000000;
+
+  --signal: #ffffff;
+  --signal-ink: #e4e4e7;
+  --signal-soft: rgba(255, 255, 255, 0.10);
+
+  --positive: #22c55e;
+  --positive-soft: rgba(34, 197, 94, 0.13);
+
+  --prism-warm: #f97316;
+  --prism-warm-soft: rgba(249, 115, 22, 0.14);
+
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --scrim: rgba(0, 0, 0, 0.78);
+
+  /* Dark charts: pure white curve, sober soft green post break-even,
+     very discreet coral pre break-even. ZERO blue-to-green mix. */
+  --chart-area-op: 0.12;
+  --chart-win-from: #22c55e;
+  --chart-win-to: #22c55e;
+  --chart-win-from-op: 0.20;
+  --chart-win-to-op: 0.08;
+  --chart-pre-op: 0.10;
+
+  --glass-surface: rgba(12, 12, 14, 0.84);
+  --glass-lens: rgba(255, 255, 255, 0.12);
+  --glass-capsule: rgba(255, 255, 255, 0.16);
+  --glass-capsule-border: rgba(255, 255, 255, 0.36);
+  --thumb-bg: #ffffff;
+  --thumb-border: rgba(0, 0, 0, 0.36);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.10) inset, 0 18px 40px -20px rgba(0, 0, 0, 0.92);
+  --shadow-z2: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 8px 22px -6px rgba(0, 0, 0, 0.84), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-z3: 0 1px 0 rgba(255, 255, 255, 0.20) inset, 0 24px 56px -12px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-lens: 0 1px 0 rgba(255, 255, 255, 0.24) inset, 0 2px 10px -2px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.10);
+
+  /* Liquid Glass Capsule (dark) — monotonic specular rims card < z2 < z3 < lens,
+     so #000000 -> #0a0a0b -> #121214 -> #1a1a1e steps read with precision. */
+  --capsule-goo: cubic-bezier(0.45, 0, 0.15, 1);
+  --capsule-fill: rgba(255, 255, 255, 0.10);
+  --capsule-fill-hover: rgba(255, 255, 255, 0.16);
+  --capsule-rim-top: rgba(255, 255, 255, 0.28);
+  --capsule-rim-mid: rgba(255, 255, 255, 0.12);
+  --capsule-rim-bot: rgba(0, 0, 0, 0.55);
+  --capsule-spec: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%);
+  --capsule-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --capsule-orb-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset, 0 4px 14px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+@layer base {
+  html {
+    height: 100%;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "ss01" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--signal) 26%, transparent);
+    color: var(--fg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-color: var(--line-strong);
+    background-clip: content-box;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .forma-mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  .forma-scroll-x {
+    scrollbar-width: none;
+  }
+
+  .forma-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Backdrop for modals — semantic token only, dark in both themes. */
+  .forma-scrim {
+    background-color: var(--scrim);
+  }
+}
+
+/* Command dock keyboard focus lives on the pill, not the inner input.
+   Ring shows only for keyboard navigation — never lingers after a click. */
+.forma-dock:has(input:focus-visible) {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.forma-dock input:focus-visible {
+  outline: none;
+}

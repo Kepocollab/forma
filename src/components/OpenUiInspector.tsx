@@ -1,0 +1,252 @@
+import { Check, Copy, Download, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useWidthMorph } from "@/hooks/useWidthMorph";
+import { CodeStream } from "./inspector/CodeStream";
+
+export interface InspectorMetrics {
+  engine: string;
+  ttfcMs: number | null;
+  totalMs: number | null;
+  linesReceived: number;
+  openuiChars: number;
+  estimatedJsonChars: number;
+  tokenSavingsPct: number;
+  errorCount: number;
+}
+
+export interface OpenUiInspectorProps {
+  open: boolean;
+  onClose: () => void;
+  code: string;
+  isStreaming: boolean;
+  metrics: InspectorMetrics;
+  parseErrors: string[];
+  /** Zero-based line indexes merged in place by `mergeStatements`. */
+  highlightedLines?: ReadonlySet<number>;
+}
+
+function formatMs(value: number): string {
+  return `${Math.max(0, Math.round(value))} ms`;
+}
+
+function downloadOpenUi(code: string): void {
+  if (!code) return;
+  const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "forma-workspace.openui";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Stat({
+  label,
+  value,
+  tone = "default",
+  hint,
+}: {
+  label: string;
+  value: string;
+  tone?: "default" | "positive" | "warning";
+  hint?: string;
+}) {
+  const toneClass =
+    tone === "positive"
+      ? "text-[var(--positive)]"
+      : tone === "warning"
+        ? "text-[var(--warning)]"
+        : "text-[var(--fg)]";
+  return (
+    <div className="min-w-0 px-3" title={hint}>
+      <dt className="truncate text-[12px] text-[var(--fg-muted)]">{label}</dt>
+      <dd
+        className={`mt-0.5 truncate text-[13px] font-medium tracking-[-0.01em] tabular-nums ${toneClass}`}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+export function OpenUiInspector({
+  open,
+  onClose,
+  code,
+  isStreaming,
+  metrics,
+  parseErrors,
+  highlightedLines,
+}: OpenUiInspectorProps) {
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+  const copyWave = useOpticalWave("positive");
+  const copyRef = useRef<HTMLButtonElement | null>(null);
+  useWidthMorph(copyRef, copied ? "Copied" : "Copy");
+
+  const errorCount = Math.max(metrics.errorCount, parseErrors.length);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  async function handleCopy(): Promise<void> {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <aside
+      id="forma-inspector"
+      role="complementary"
+      aria-label="OpenUI Lang Inspector"
+      aria-hidden={!open}
+      inert={!open}
+      data-open={open}
+      className="forma-drawer-enter fixed bottom-0 right-0 top-12 z-40 flex w-[min(420px,calc(100vw-0.75rem))] flex-col border-l border-[var(--line)] bg-[var(--surface)]"
+    >
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] px-4">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="forma-mono rounded-[8px] bg-[var(--surface-alt)] px-1.5 py-1 text-[12px] leading-none text-[var(--fg-muted)]"
+          >
+            {"</>"}
+          </span>
+          <h2 className="text-[13.5px] font-medium tracking-[-0.01em] text-[var(--fg)]">
+            OpenUI Lang
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close inspector"
+          className="forma-press forma-ghost inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--fg-muted)]"
+        >
+          <X size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
+
+      <dl className="mx-4 mt-3 grid shrink-0 grid-cols-3 divide-x divide-[var(--line)] rounded-[14px] bg-[var(--surface-alt)] py-2.5">
+        <Stat
+          label="TTFC"
+          value={metrics.ttfcMs === null ? "—" : formatMs(metrics.ttfcMs)}
+        />
+        <Stat
+          label="vs JSON"
+          value={`${Math.max(0, Math.round(metrics.tokenSavingsPct))}%`}
+          tone="positive"
+          hint={`${metrics.openuiChars} OpenUI Lang chars vs ≈${metrics.estimatedJsonChars} JSON chars`}
+        />
+        <Stat
+          label="Parser"
+          value={`${errorCount} ${errorCount === 1 ? "error" : "errors"}`}
+          tone={errorCount === 0 ? "positive" : "warning"}
+        />
+      </dl>
+
+      {parseErrors.length > 0 ? (
+        <p
+          role="status"
+          className="mx-4 mt-2 shrink-0 rounded-[8px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
+        >
+          {parseErrors[0] ?? "Parser reported an issue."}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex min-h-0 flex-1 flex-col px-4">
+        <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--fg-muted)]">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                isStreaming
+                  ? "bg-[var(--signal)] forma-ember"
+                  : "bg-[var(--line-strong)]"
+              }`}
+            />
+            <span>{isStreaming ? "Streaming" : "Stream"}</span>
+            <span aria-hidden="true" className="text-[var(--line-strong)]">
+              ·
+            </span>
+            <span className="tabular-nums">{metrics.linesReceived} lines</span>
+            {highlightedLines && highlightedLines.size > 0 ? (
+              <span className="rounded-full bg-[var(--prism-warm-soft)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--prism-warm)]">
+                {highlightedLines.size} patched
+              </span>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              ref={copyRef}
+              type="button"
+              onPointerDown={copyWave.onPointerDown}
+              onClick={(event) => { copyWave.trigger(event, "positive"); void handleCopy(); }}
+              disabled={!code}
+              className={`forma-press forma-ghost forma-wave-host inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
+                copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"
+              }`}
+            >
+              {copied ? (
+                <Check size={12} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy"}
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadOpenUi(code)}
+              disabled={!code}
+              aria-label="Download .openui"
+              title="Download .openui"
+              className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Download size={12} strokeWidth={1.75} aria-hidden="true" />
+              .openui
+            </button>
+          </div>
+        </div>
+
+        <CodeStream
+          code={code}
+          isStreaming={isStreaming}
+          highlightedLines={highlightedLines}
+        />
+      </div>
+
+      <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[12px] text-[var(--fg-muted)]">
+        <span className="truncate tabular-nums">
+          {metrics.openuiChars.toLocaleString("en-US")} chars · JSON ≈{" "}
+          {metrics.estimatedJsonChars.toLocaleString("en-US")}
+        </span>
+        <span className="shrink-0 tabular-nums">
+          {metrics.engine}
+          {" · "}
+          {metrics.totalMs === null ? "—" : formatMs(metrics.totalMs)}
+        </span>
+      </footer>
+    </aside>
+  );
+}
