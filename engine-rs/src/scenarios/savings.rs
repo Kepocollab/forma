@@ -2,7 +2,7 @@
 
 use super::Scenario;
 
-pub const PROGRAM: &str = r#"root = Surface([header, metrics, grid, actions])
+pub const PROGRAM: &str = r#"root = Surface([header, metrics, chart, grid, actions])
 $income = 5200
 $rate = 24
 $months = 36
@@ -16,6 +16,7 @@ mIncome = MetricTile("Monthly income", @FormatCurrency($income), "Take-home pay"
 mSave = MetricTile("Monthly savings", @FormatCurrency(@MonthlyAmount($income, $rate)), @Percent($rate, 100) + " of income", "positive")
 mBalance = MetricTile("Balance in " + $months + " months", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months)), ($risk == "Conservative" ? "4.5%" : ($risk == "Aggressive" ? "8.5%" : "6.5%")) + " annual yield", "signal")
 mRunway = MetricTile("Runway covered", @Round(@CompoundTotal(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months) / 3900, 1) + " months", "At $3,900 monthly spend", "neutral")
+chart = ProjectionChart("Projected balance vs contributions", @CompoundSeries(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months), $months + " months", null, @LinearSeries(@MonthlyAmount($income, $rate), $months), "$")
 grid = SectionGrid("2", [controls, runwayPanel])
 controls = ControlPanel("Tune the plan", [slIncome, slRate, slHorizon, risk])
 slIncome = SliderControl("income", "Monthly income", $income, 2000, 12000, 100, "$", null)

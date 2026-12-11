@@ -134,9 +134,14 @@ def run_verification() -> dict:
             header_status = page.locator("header [role='status']").inner_text().strip()
             assert "Rust SSE" in header_status, f"Expected Rust SSE status, got: {header_status}"
 
-            # 1. Slider direct manipulation -> 0ms live recalculation
+            # 1. Slider direct manipulation -> 0ms live recalculation + SVG ProjectionChart curve update
             before_text = page.locator("article").inner_text()
             assert "$1,248" in before_text, f"Expected initial $1,248 monthly savings in:\n{before_text}"
+            chart_slider = page.get_by_role("slider", name="Projected balance vs contributions projection curve")
+            chart_slider.wait_for(timeout=6000)
+            initial_curve_d = chart_slider.locator("path").last.get_attribute("d") or ""
+            assert len(initial_curve_d) > 20, "Expected ProjectionChart SVG curve path"
+
             slider = page.get_by_label("Savings rate")
             t_slide = time.perf_counter()
             slider.fill("40")
@@ -146,32 +151,55 @@ def run_verification() -> dict:
             slider_recalc_ms = round((time.perf_counter() - t_slide) * 1000.0, 1)
             after_slide_text = page.locator("article").inner_text()
             assert "$2,080" in after_slide_text, f"Slider reactive update failed! Got:\n{after_slide_text}"
+            updated_curve_d = chart_slider.locator("path").last.get_attribute("d") or ""
+            assert updated_curve_d != initial_curve_d, "ProjectionChart SVG curve did not update on slider change"
 
             # 1b. ChoiceBar direct manipulation -> 0ms yield & balance recalculation
             page.get_by_role("radio", name="Aggressive").click()
             page.wait_for_timeout(120)
             after_risk_text = page.locator("article").inner_text()
             assert "8.5% annual yield" in after_risk_text, f"ChoiceBar reactive yield failed:\n{after_risk_text}"
+            aggressive_curve_d = chart_slider.locator("path").last.get_attribute("d") or ""
+            assert aggressive_curve_d != updated_curve_d, "ProjectionChart SVG curve did not update on ChoiceBar change"
+
+            # 1c. Keyboard scrub on ProjectionChart -> inspects earlier point cleanly
+            chart_slider.focus()
+            chart_slider.press("ArrowLeft")
+            chart_slider.press("ArrowLeft")
+            page.wait_for_timeout(80)
+            scrub_valuetext = chart_slider.get_attribute("aria-valuetext") or ""
+            assert "Point " in scrub_valuetext, f"ProjectionChart keyboard scrub failed: {scrub_valuetext}"
+            chart_slider.press("Escape")
             page.get_by_role("radio", name="Balanced").click()
             page.wait_for_timeout(100)
 
-            # Screenshot 1: Light Wide 1440x900
+            # Screenshot 1: Light Wide 1440x900 (scroll cleanly to top so hero + chart + grid show)
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(120)
             page.screenshot(path=str(ARTIFACTS / "01-light-wide-savings.png"), full_page=False)
 
-            # 2. Live mergeStatements in-place patch
+            # 2. Live mergeStatements in-place patch (updates KPIs + ProjectionChart comparison)
             page.get_by_role("button", name="Stress-test +2% yield").click()
             page.locator("article").get_by_text("Upside vs base", exact=True).wait_for(timeout=6000)
+            page.locator("article").get_by_text("Stress-test (8.5% yield) vs 6.5% base", exact=True).wait_for(timeout=6000)
             page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=6000)
 
-            # 3. Open OpenUI Lang Inspector & verify 0 errors + token savings
+            # 3. Open OpenUI Lang Inspector & verify 0 errors + clean non-overlapping canvas shift
             page.get_by_role("button", name="Open OpenUI Lang inspector").click()
-            page.wait_for_timeout(380)
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(420)
             inspector_text = page.locator("#forma-inspector").inner_text()
             assert "0 errors" in inspector_text, f"Expected 0 errors in inspector:\n{inspector_text}"
             assert "root = Surface" in inspector_text, "Expected real OpenUI Lang in inspector"
+            main_box = page.locator("main").bounding_box()
+            inspector_box = page.locator("#forma-inspector").bounding_box()
+            assert main_box and inspector_box, "Missing main or inspector bounding boxes"
+            assert main_box["x"] >= 0 and main_box["x"] + main_box["width"] <= inspector_box["x"] + 1, (
+                f"Inspector overlaps <main>: main={main_box}, inspector={inspector_box}"
+            )
             page.screenshot(path=str(ARTIFACTS / "02-light-inspector.png"), full_page=False)
             page.get_by_role("button", name="Close inspector").click()
-            page.wait_for_timeout(350)
+            page.wait_for_timeout(380)
 
             # 4. Chained @ToAssistant screen + Back navigation
             page.get_by_role("button", name="Open allocation breakdown").click()
@@ -213,6 +241,8 @@ def run_verification() -> dict:
             page.set_viewport_size({"width": 420, "height": 844})
             page.wait_for_timeout(250)
             overflow_narrow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
+            devtools_count = page.locator("[data-openui-devtools-auto-mount]").count()
+            assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
 
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
@@ -227,6 +257,8 @@ def run_verification() -> dict:
             "header_status": header_status,
             "slider_reactive_ok": True,
             "slider_recalc_ms": slider_recalc_ms,
+            "projection_chart_ok": True,
+            "inspector_no_overlap_ok": True,
             "live_patch_ok": True,
             "chained_screen_ok": True,
             "option_row_click_ok": True,

@@ -37,13 +37,13 @@ export function CommandDock({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/92 to-transparent px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/92 to-transparent px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-6 sm:px-4 sm:pt-8">
       <div className="forma-dock-shell pointer-events-auto mx-auto w-full max-w-[760px]">
         <div className="mb-2 flex justify-center">
           <div
             role="group"
             aria-label="Quick scenarios"
-            className="forma-scroll-x flex w-max max-w-full gap-1.5 overflow-x-auto overscroll-contain px-1.5 py-1"
+            className="forma-scroll-x flex w-max max-w-full snap-x gap-1.5 overflow-x-auto overscroll-contain px-2 py-1.5 scroll-px-2"
           >
             {scenarios.map((scenario) => {
               const active = scenario.id === activeScenarioId;
@@ -53,7 +53,7 @@ export function CommandDock({
                   type="button"
                   onClick={() => onSelectScenario(scenario.id)}
                   aria-pressed={active}
-                  className={`forma-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium tracking-[-0.005em] ${
+                  className={`forma-press inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium tracking-[-0.005em] ${
                     active
                       ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                       : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"

@@ -70,3 +70,53 @@ export const HoursPerDay = defineFunction({
     return `${(weeklyHours / days).toFixed(1)} h/day`;
   },
 });
+
+function sampleStepCount(months: number): number {
+  const count = Math.max(0, Math.floor(months));
+  return count <= 1 ? 1 : Math.min(count, 24);
+}
+
+export const CompoundSeries = defineFunction({
+  name: "CompoundSeries",
+  description:
+    "Sampled monthly compound-growth curve from month 0 to months, ending at CompoundTotal(monthly, annualRatePct, months).",
+  params: z.object({ monthly: z.number(), annualRatePct: z.number(), months: z.number() }),
+  returns: z.array(z.number()),
+  fn: ({ monthly, annualRatePct, months }) => {
+    if (!Number.isFinite(monthly) || !Number.isFinite(annualRatePct) || !Number.isFinite(months)) {
+      return [0];
+    }
+    const count = Math.max(0, Math.floor(months));
+    if (count === 0) return [0];
+    const steps = sampleStepCount(count);
+    const rate = annualRatePct / 100 / 12;
+    const series: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const m = (count * i) / steps;
+      const value = rate === 0 ? monthly * m : monthly * ((Math.pow(1 + rate, m) - 1) / rate);
+      series.push(Number.isFinite(value) ? Math.round(value) : 0);
+    }
+    return series;
+  },
+});
+
+export const LinearSeries = defineFunction({
+  name: "LinearSeries",
+  description:
+    "Sampled principal-only cumulative contribution curve matching CompoundSeries sample count across months.",
+  params: z.object({ monthly: z.number(), months: z.number() }),
+  returns: z.array(z.number()),
+  fn: ({ monthly, months }) => {
+    if (!Number.isFinite(monthly) || !Number.isFinite(months)) return [0];
+    const count = Math.max(0, Math.floor(months));
+    if (count === 0) return [0];
+    const steps = sampleStepCount(count);
+    const series: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const m = (count * i) / steps;
+      const value = monthly * m;
+      series.push(Number.isFinite(value) ? Math.round(value) : 0);
+    }
+    return series;
+  },
+});

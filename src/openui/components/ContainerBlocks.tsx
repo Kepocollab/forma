@@ -2,6 +2,7 @@ import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { ActionStrip } from "./blocks/ActionBlocks";
 import { MetricStrip } from "./blocks/MetricBlocks";
+import { ProjectionChart } from "./blocks/ProjectionChart";
 import { SparkBar } from "./blocks/SparkBar";
 import { SurfaceHeader } from "./blocks/SurfaceHeader";
 import { ChoiceBar } from "./interactive/ChoiceBar";
@@ -12,6 +13,7 @@ import { SliderControl } from "./interactive/SliderControl";
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
   MetricStrip.ref,
+  ProjectionChart.ref,
   SparkBar.ref,
   SliderControl.ref,
   ChoiceBar.ref,

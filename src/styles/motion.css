@@ -84,14 +84,21 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Keep the floating dock clear of the open inspector (GPU transform only). */
-.forma-dock-shell {
+/* Keep the dock and main stage clear of the open inspector (GPU transform only). */
+.forma-dock-shell,
+.forma-main-stage {
   transition: transform 340ms var(--ease-out);
 }
 
 @media (min-width: 768px) {
   html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
     max-width: min(760px, calc(100vw - 452px));
+    transform: translate3d(-210px, 0, 0);
+  }
+
+  /* Re-center the canvas inside the remaining (100vw - 420px) stage. */
+  html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
+    max-width: min(920px, calc(100vw - 452px));
     transform: translate3d(-210px, 0, 0);
   }
 }
@@ -194,6 +201,11 @@
   }
 
   .forma-drawer-enter {
+    transition: none;
+  }
+
+  .forma-main-stage,
+  .forma-dock-shell {
     transition: none;
   }
 

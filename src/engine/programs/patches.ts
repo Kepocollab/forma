@@ -2,6 +2,7 @@ export const savingsStressPatch = `stressText = "If income drops 25%, essentials
 stressTile = MetricTile("Stress floor", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income * 0.75, $rate), 4, $months)), "-25% income scenario", "warning")
 header = SurfaceHeader("Savings simulator", "Stress-tested", "Copy plan", @CopySummary("Stress-tested plan", stressText))
 metrics = MetricStrip([monthlyTile, totalTile, goalTile, stressTile])
+chart = ProjectionChart("Stress-tested balance (-25% income) vs base", @CompoundSeries(@MonthlyAmount($income * 0.75, $rate), 4, $months), $months + " months", $goal, @CompoundSeries(@MonthlyAmount($income, $rate), 4, $months), "$")
 projection = SparkBar("Emergency fund path", @CompoundTotal(@MonthlyAmount($income * 0.75, $rate), 4, $months), $goal, "Stress case: essentials still funded, growth paused.")
 `;
 

@@ -66,7 +66,7 @@ export function TopBar({
       : "bg-[var(--fg-muted)]";
 
   return (
-    <header className="sticky top-0 z-50 flex h-[52px] items-center justify-between gap-4 border-b border-[var(--line)] bg-[var(--bg-canvas)]/90 px-3.5 backdrop-blur-md sm:px-5">
+    <header className="sticky top-0 z-50 flex h-[52px] items-center justify-between gap-4 border-b border-[var(--line)] bg-[var(--bg-canvas)]/90 px-3 backdrop-blur-md sm:px-5">
       <div className="flex min-w-0 items-center gap-2.5">
         <FormaMark />
         <span className="text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
@@ -78,13 +78,13 @@ export function TopBar({
         />
         <div
           role="status"
-          className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-2.5 text-[11.5px] text-[var(--fg-muted)]"
+          className="inline-flex h-7 min-w-0 max-w-[132px] items-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-2.5 text-[11.5px] text-[var(--fg-muted)] sm:max-w-[172px]"
         >
           <span
             aria-hidden="true"
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`}
           />
-          <span className="flex min-w-0 max-w-[156px] items-center gap-1">
+          <span className="flex min-w-0 items-center gap-1">
             <span className="truncate">{engineLabel}</span>
             {ttfcMs !== null ? (
               <span className="shrink-0 tabular-nums">
