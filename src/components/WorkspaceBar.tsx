@@ -201,7 +201,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
       ) : null}
       {showTray ? (
         <>
-          <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 flex-1 overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
+          <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
             <div role="tablist" aria-label="Saved workspaces" className="flex w-max items-center gap-1">
               {orderedItems.map((item, index) => {
                 const active = item.id === activeId; const modified = isModified(item);
