@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
+import { DecisionNoteBar } from "@/components/DecisionNoteBar";
 import { GenerationBlueprint, StreamingStatusPill } from "@/components/GenerationBlueprint";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
@@ -33,11 +34,9 @@ export function App() {
   const [compareOpen, setCompareOpen] = useState(false);
 
   const session = useFormaSession();
-
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
   }, [inspectorOpen]);
-
   useEffect(() => {
     if (inspectorMounted) return;
     const prewarm = () => setInspectorMounted(true);
@@ -53,6 +52,20 @@ export function App() {
   useEffect(() => {
     if (compareOpen || connectOpen) clearToast();
   }, [compareOpen, connectOpen, clearToast]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (compareOpen || connectOpen) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (!event.metaKey && !event.ctrlKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) { event.preventDefault(); session.undo(); }
+      else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); session.redo(); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [compareOpen, connectOpen, session]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -89,29 +102,12 @@ export function App() {
     [session],
   );
 
-  const handleReset = useCallback(() => {
-    session.resetSurface();
-  }, [session]);
-
+  const handleReset = useCallback(() => session.resetSurface(), [session]);
   const workspaceItems = useMemo<WorkspaceBarItem[]>(
-    () =>
-      session.workspaces.map((ws) => ({
-        id: ws.id,
-        scenarioId: ws.scenarioId,
-        title: ws.title,
-        patchCount: ws.patchCount,
-        verdict: deriveWorkspaceVerdict(ws).pill,
-        status: ws.status ?? "exploring",
-        hasCustomState: Object.keys(ws.state).length > 0,
-        updatedAt: ws.updatedAt,
-      })),
+    () => session.workspaces.map((ws) => ({ id: ws.id, scenarioId: ws.scenarioId, title: ws.title, patchCount: ws.patchCount, verdict: deriveWorkspaceVerdict(ws).pill, status: ws.status ?? "exploring", hasCustomState: Object.keys(ws.state).length > 0, updatedAt: ws.updatedAt })),
     [session.workspaces],
   );
-
-  const activeCatalogId = SCENARIO_CATALOG.some((s) => s.id === session.scenarioId)
-    ? session.scenarioId
-    : session.history[0]?.scenarioId ?? "";
-
+  const activeCatalogId = SCENARIO_CATALOG.some((s) => s.id === session.scenarioId) ? session.scenarioId : session.history[0]?.scenarioId ?? "";
   const parentEntry = session.history[session.history.length - 1];
   const canCompare = session.workspaces.length >= 2;
 
@@ -151,18 +147,23 @@ export function App() {
             onOpenConnectLive={() => setConnectOpen(true)}
           />
 
-          <WorkspaceBar
-            items={workspaceItems}
-            activeId={session.activeWorkspaceId}
-            onSelect={session.selectWorkspace}
-            onRemove={session.removeWorkspace}
-            onRename={session.renameWorkspace}
-            onDuplicate={session.duplicateWorkspace}
-            onToggleStatus={session.toggleWorkspaceStatus}
-            parentEntry={parentEntry}
-            onGoBack={session.goBack}
-            patchCount={session.patchCount}
-          />
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 [&>div]:mb-0">
+              <WorkspaceBar
+                items={workspaceItems}
+                activeId={session.activeWorkspaceId}
+                onSelect={session.selectWorkspace}
+                onRemove={session.removeWorkspace}
+                onRename={session.renameWorkspace}
+                onDuplicate={session.duplicateWorkspace}
+                onToggleStatus={session.toggleWorkspaceStatus}
+                parentEntry={parentEntry}
+                onGoBack={session.goBack}
+                patchCount={session.patchCount}
+              />
+            </div>
+            <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} />
+          </div>
 
           {session.isStreaming && session.code.length > 0 ? (
             <div className="mb-1.5 flex justify-end">
@@ -232,6 +233,8 @@ export function App() {
           canRefine={session.code.length > 0}
           patchCount={session.patchCount}
           streamPhase={session.streamPhase}
+          savedWorkspaces={workspaceItems.map((w) => ({ id: w.id, title: w.title, verdict: w.verdict }))}
+          onSelectWorkspace={session.selectWorkspace}
         />
       </div>
 
@@ -267,9 +270,12 @@ export function App() {
             role="status"
             aria-live="polite"
             data-testid="forma-toast"
-            className="forma-reveal forma-glass-popover pointer-events-auto max-w-full truncate rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]"
+            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]"
           >
-            {session.toast.message}
+            <span className="truncate">{session.toast.message}</span>
+            {session.toast.undoable ? (
+              <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">Undo</button>
+            ) : null}
           </div>
         </div>
       ) : null}

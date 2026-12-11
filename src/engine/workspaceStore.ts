@@ -5,6 +5,7 @@ const LOAD_TIMEOUT_MS = 650;
 const MAX_WORKSPACES = 12;
 
 export type WorkspaceStatus = "exploring" | "locked";
+export const MAX_DECISION_NOTE_CHARS = 240;
 
 /** One living OpenUI workspace persisted beside the Rust streaming engine. */
 export interface SavedWorkspace {
@@ -16,6 +17,15 @@ export interface SavedWorkspace {
   patchCount: number;
   updatedAt: number;
   status?: WorkspaceStatus;
+  /** Slow Burn decision note ("why this call?"), clipped to 240 chars. */
+  note?: string;
+}
+
+/** Single-line, whitespace-collapsed decision note; empty when absent. */
+export function sanitizeDecisionNote(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const clean = raw.replace(/\s+/g, " ").trim();
+  return clean.length <= MAX_DECISION_NOTE_CHARS ? clean : clean.slice(0, MAX_DECISION_NOTE_CHARS);
 }
 
 export interface WorkspaceLoadResult {
@@ -68,7 +78,7 @@ export function capWorkspaces(list: SavedWorkspace[]): SavedWorkspace[] {
 
 function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(value)) return null;
-  const { id, scenarioId, title, code, state, patchCount, updatedAt, status } = value;
+  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note } = value;
   if (typeof id !== "string" || id.length === 0) return null;
   if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
   if (typeof title !== "string" || typeof code !== "string") return null;
@@ -84,6 +94,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     patchCount: Math.max(0, Math.round(patchCount)),
     updatedAt,
     status: status === "locked" ? "locked" : "exploring",
+    ...(sanitizeDecisionNote(note) ? { note: sanitizeDecisionNote(note) } : {}),
   };
 }
 
@@ -162,6 +173,9 @@ export async function saveWorkspace(
   opts?: { keepalive?: boolean },
 ): Promise<void> {
   const safe: SavedWorkspace = { ...workspace, state: sanitizeStateSnapshot(workspace.state) };
+  const cleanNote = sanitizeDecisionNote(workspace.note);
+  if (cleanNote) safe.note = cleanNote;
+  else delete safe.note;
   writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
   if (typeof fetch !== "function") return;
   // Static deploys have no Rust workspaces backend: once a probe proved that,

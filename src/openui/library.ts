@@ -30,12 +30,15 @@ import {
   ChecklistBoard,
   ChoiceBar,
   ComparisonBoard,
+  DataTable,
   MatrixCandidate,
   MatrixCriterion,
   OptionRow,
   SelectControl,
   SliderControl,
+  TableRow,
   TimelineBoard,
+  ToggleSwitch,
   TimelineItem,
   WeightedMatrix,
 } from "./components/InteractiveComponents";
@@ -74,6 +77,9 @@ export const formaLibrary = createLibrary({
     ActionButton,
     ControlPanel,
     SectionGrid,
+    ToggleSwitch,
+    DataTable,
+    TableRow,
   ],
   componentGroups: [
     {
@@ -92,10 +98,10 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Controls",
-      components: ["SliderControl", "ChoiceBar", "SelectControl", "ControlPanel", "SectionGrid"],
+      components: ["SliderControl", "ChoiceBar", "SelectControl", "ToggleSwitch", "ControlPanel", "SectionGrid"],
       notes: [
-        "Bind SliderControl, ChoiceBar and SelectControl values to $variables so reads stay live.",
-        "Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes.",
+        "Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.",
+        "Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.",
       ],
     },
     {
@@ -110,10 +116,13 @@ export const formaLibrary = createLibrary({
         "TimelineItem",
         "ChecklistBoard",
         "CheckItem",
+        "DataTable",
+        "TableRow",
       ],
       notes: [
         "MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.",
-        "TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard.",
+        "TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard; TableRow only inside DataTable.",
+        "DataTable sorts numerically on header click and shows a filter box at 5+ rows; bind selected to a $variable and give rows @Set onSelect actions.",
       ],
     },
     {
@@ -143,11 +152,11 @@ export const formaPromptOptions: PromptOptions = {
   builtinFunctions: true,
   additionalRules: [
     "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.",
-    "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
+    "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
     "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",
     "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.",
-    "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.",
+    "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
   ],

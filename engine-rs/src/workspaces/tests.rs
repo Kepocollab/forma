@@ -280,3 +280,17 @@ fn status_persists_defaults_and_validates() {
     let invalid = r#"{"id":"ws_status","scenarioId":"savings","title":"Status","code":"root","status":"archived"}"#;
     assert_eq!(store.upsert_from_body(invalid), Err("invalid_workspace"));
 }
+
+#[test]
+fn note_persists_clips_and_defaults_empty() {
+    let dir = TempDir::new("note");
+    let store = dir.store();
+    let noted = r#"{"id":"ws_note","scenarioId":"savings","title":"Note","code":"root","note":"  Hold   until\nrates drop  "}"#;
+    let response = parse(&store.upsert_from_body(noted).expect("note upsert"));
+    assert_eq!(field(&response, "note").as_str(), Some("Hold until rates drop"));
+    assert_eq!(list_items(&dir.store())[0].get("note").and_then(Json::as_str), Some("Hold until rates drop"));
+    let long = format!(r#"{{"id":"ws_note","scenarioId":"savings","title":"Long","code":"root","note":"{}"}}"#, "x".repeat(300));
+    let clipped = parse(&store.upsert_from_body(&long).expect("long note"));
+    assert_eq!(field(&clipped, "note").as_str().map(str::len), Some(240));
+    assert_eq!(store.upsert_from_body(r#"{"id":"ws_note","scenarioId":"savings","title":"Bad","code":"root","note":42}"#), Err("invalid_workspace"));
+}

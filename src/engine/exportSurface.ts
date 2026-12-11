@@ -1,4 +1,4 @@
-import type { SavedWorkspace } from "./workspaceStore";
+import { sanitizeDecisionNote, type SavedWorkspace } from "./workspaceStore";
 import { deriveWorkspaceVerdict } from "./workspaceVerdict";
 
 const CHECK_ITEM = /CheckItem\("((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",\s*(\$[A-Za-z_]\w*)/g;
@@ -78,6 +78,9 @@ export function buildMarkdownExport(workspace: SavedWorkspace): string {
   if (verdict.headline.length > 0 && verdict.headline !== workspace.title) {
     lines.push(`> **Verdict:** ${verdict.headline}`, "");
   }
+
+  const note = sanitizeDecisionNote(workspace.note);
+  if (note) lines.push("## Decision note", "", note, "");
 
   const entries = Object.entries(workspace.state).filter(([key]) => !isInternalKey(key));
   if (entries.length > 0) {
