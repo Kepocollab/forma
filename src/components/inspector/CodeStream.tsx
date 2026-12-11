@@ -52,8 +52,10 @@ export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamPr
   useEffect(() => {
     if (!followRef.current) return;
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [code]);
+    if (!el) return;
+    if (isStreaming && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+    else if (!isStreaming) el.scrollTop = 0;
+  }, [code, isStreaming]);
 
   function handleScroll(): void {
     const el = scrollRef.current;
@@ -65,7 +67,7 @@ export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamPr
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className="forma-mono min-h-0 flex-1 overflow-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] py-3 text-[12px] leading-[1.8] text-[var(--fg)]"
+      className="forma-mono forma-scroll-shadows min-h-0 flex-1 overflow-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] py-3.5 text-[12px] leading-[1.8] text-[var(--fg)]"
     >
       {lines.length === 0 ? (
         <p className="px-4 text-[12px] text-[var(--fg-muted)]">

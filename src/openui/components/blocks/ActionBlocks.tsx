@@ -2,6 +2,7 @@ import { action, defineComponent, useFormName, useIsStreaming, useTriggerAction 
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useOpticalWave, type WaveTone } from "@/hooks/useOpticalWave";
+import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { z } from "zod";
 
 type Variant = "primary" | "secondary" | "ghost";
@@ -39,6 +40,8 @@ export const ActionButton = defineComponent({
     const press = props.onPress;
     const [confirmed, setConfirmed] = useState(false);
     const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const btnRef = useRef<HTMLButtonElement | null>(null);
+    useWidthMorph(btnRef, confirmed);
     const wave = useOpticalWave("signal");
     const labelLower = props.label.toLowerCase();
     const waveTone: WaveTone | null =
@@ -71,6 +74,7 @@ export const ActionButton = defineComponent({
     return (
       <button
         {...(bindSource ? bindSource() : {})}
+        ref={btnRef}
         type="button"
         onPointerDown={wave.onPointerDown}
         onClick={handlePress}
@@ -80,7 +84,7 @@ export const ActionButton = defineComponent({
         {confirmed && props.variant === "primary" ? (
           <Check aria-hidden="true" className="forma-merge-check h-3.5 w-3.5 shrink-0 text-[var(--accent-fg)]" strokeWidth={2.4} />
         ) : null}
-        {props.label}
+        <span key={confirmed ? "confirmed" : "idle"} className="forma-blur-swap">{props.label}</span>
       </button>
     );
   },

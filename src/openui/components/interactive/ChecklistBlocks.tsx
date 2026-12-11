@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { Check, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import {
@@ -12,26 +12,20 @@ import {
   type CustomCheckItem,
 } from "./checklistContext";
 import { ChecklistAddForm } from "./ChecklistAddForm";
+import { CheckGlyph } from "./CheckGlyph";
 import { InlineRename } from "./InlineRename";
 
-function CheckGlyph({ checked }: { checked: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`forma-check-glyph flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition-[background-color,border-color,color] duration-200 ${
-        checked
-          ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
-          : "border-[color:var(--line-strong)] text-transparent"
-      }`}
-    >
-      <Check
-        className={`h-3 w-3 transition-transform duration-200 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${
-          checked ? "scale-100" : "scale-0"
-        }`}
-        strokeWidth={3}
-      />
-    </span>
-  );
+type ChecklistProgressRegistration = { registerChecked: (id: string, checked: boolean) => void; removeChecked: (id: string) => void };
+
+/** Built-in CheckItem states feed the board header progress (same-file registry). */
+const ChecklistProgressContext = createContext<ChecklistProgressRegistration | null>(null);
+
+/** Rolls only when the count changes after first mount — never on plain re-renders. */
+function RollingCount({ value }: { value: number }) {
+  const prevRef = useRef<number | null>(null);
+  const roll = prevRef.current !== null && prevRef.current !== value;
+  prevRef.current = value;
+  return <span className="forma-mask-clip"><span key={value} className={roll ? "forma-mask-roll" : undefined}>{value}</span></span>;
 }
 function RenameButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -62,11 +56,18 @@ export const CheckItem = defineComponent({
     const checked = field.value === true;
     const label = ctx?.renamed[props.id] ?? props.label;
     const [editing, setEditing] = useState(false);
+    const progress = useContext(ChecklistProgressContext);
+    const registerChecked = progress?.registerChecked;
+    const removeChecked = progress?.removeChecked;
+    useLayoutEffect(() => () => removeChecked?.(props.id), [props.id, removeChecked]);
+    useLayoutEffect(() => {
+      registerChecked?.(props.id, checked);
+    }, [registerChecked, props.id, checked]);
 
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-wave-row group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -91,8 +92,8 @@ export const CheckItem = defineComponent({
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             <CheckGlyph checked={checked} />
-            <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]" : "text-[var(--fg)]"}`}>
-              {label}
+            <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+              <span data-done={checked ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{label}</span>
             </span>
           </button>
         )}
@@ -117,7 +118,7 @@ function CustomCheckRow({
   const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
   return (
-    <div className="forma-wave-row group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />
@@ -141,8 +142,8 @@ function CustomCheckRow({
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           <CheckGlyph checked={item.checked} />
-          <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${item.checked ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]" : "text-[var(--fg)]"}`}>
-            {item.label}
+          <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${item.checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+            <span data-done={item.checked ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{item.label}</span>
           </span>
         </button>
       )}
@@ -162,6 +163,7 @@ export const ChecklistBoard = defineComponent({
     const setFieldValue = useSetFieldValue();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const [customItems, setCustomItems] = useState<CustomCheckItem[]>([]);
+    const [checkedById, setCheckedById] = useState<Record<string, boolean>>({});
     const [renamed, setRenamed] = useState<Record<string, string>>({});
     const [ready, setReady] = useState(false);
     const [adding, setAdding] = useState(false);
@@ -170,13 +172,20 @@ export const ChecklistBoard = defineComponent({
     const hydratedKey = useRef("");
     const dirty = useRef(false);
 
+    // Render-time read: <Renderer> fills initialState in a parent effect
+    // (child effects run first) and getField never changes identity.
+    const storedRaw = getField(undefined, storageKey);
     useEffect(() => {
-      const stored = parseChecklistStored(getField(undefined, storageKey));
+      if (hydratedKey.current !== storageKey) {
+        dirty.current = false;
+        hydratedKey.current = storageKey;
+      }
+      if (dirty.current) return;
+      const stored = parseChecklistStored(storedRaw);
       setCustomItems(stored.customItems);
       setRenamed(stored.renamed);
-      hydratedKey.current = storageKey;
       setReady(true);
-    }, [getField, storageKey]);
+    }, [storedRaw, storageKey]);
     useEffect(() => {
       if (!ready || !dirty.current || hydratedKey.current !== storageKey) return;
       setFieldValue(undefined, "ChecklistBoard", storageKey, { customItems, renamed }, true);
@@ -215,6 +224,17 @@ export const ChecklistBoard = defineComponent({
       () => ({ customItems, renamed, addItem, toggleCustom, rename }),
       [customItems, renamed, addItem, toggleCustom, rename],
     );
+    const registerChecked = useCallback((id: string, checked: boolean) => setCheckedById((prev) => (prev[id] === checked ? prev : { ...prev, [id]: checked })), []);
+    const removeChecked = useCallback((id: string) => setCheckedById((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev }; delete next[id]; return next;
+    }), []);
+    const progressValue = useMemo(() => ({ registerChecked, removeChecked }), [registerChecked, removeChecked]);
+    const doneCount =
+      Object.values(checkedById).filter(Boolean).length +
+      customItems.filter((item) => item.checked).length;
+    const totalCount = Object.keys(checkedById).length + customItems.length;
+    const progressRatio = totalCount > 0 ? doneCount / totalCount : 0;
     const submit = () => { addItem(draft); setDraft(""); };
 
     return (
@@ -226,9 +246,14 @@ export const ChecklistBoard = defineComponent({
       >
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-              {props.title}
-            </h3>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+                {props.title}
+              </h3>
+              <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+                <RollingCount value={doneCount} /> / {totalCount} done
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setAdding((prev) => !prev)}
@@ -248,7 +273,11 @@ export const ChecklistBoard = defineComponent({
           </div>
         </div>
         <ChecklistContext.Provider value={value}>
-          <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <ChecklistProgressContext.Provider value={progressValue}>
+          <div className="relative overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+            <div aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-[2px] bg-[var(--line)]">
+              <span key={doneCount} className="forma-progress-sheen block h-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+            </div>
             <div className="divide-y divide-[color:var(--line)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (
@@ -261,6 +290,7 @@ export const ChecklistBoard = defineComponent({
               ))}
             </div>
           </div>
+          </ChecklistProgressContext.Provider>
         </ChecklistContext.Provider>
       </section>
     );

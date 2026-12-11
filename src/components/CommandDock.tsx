@@ -16,11 +16,17 @@ export interface CommandDockProps {
   isStreaming: boolean;
   onStop: () => void;
   mode?: StreamMode;
+  promptMode?: "new" | "refine";
+  onChangePromptMode?: (mode: "new" | "refine") => void;
+  canRefine?: boolean;
 }
 
-const PLACEHOLDER_INSTANT =
-  'Try "Rent $2,400 vs buy $480k" or "10-day Japan trip for 2, €4500"…';
-const PLACEHOLDER_LIVE = "Describe any custom interface to stream via Live OpenUI…";
+const PLACEHOLDER_INSTANT = 'Try "Rent $2,400 vs buy $480k" or "10-day Japan trip for 2, €4500"…';
+const PLACEHOLDER_INSTANT_MOBILE = "Rent vs buy, trip, sprint…";
+const PLACEHOLDER_LIVE = "Describe any live interface to stream via OpenUI…";
+const PLACEHOLDER_LIVE_MOBILE = "Describe any live workspace…";
+const PLACEHOLDER_REFINE = 'Refine this screen (e.g. "switch to euros", "add a train option")…';
+const PLACEHOLDER_REFINE_MOBILE = "Refine this screen…";
 
 /**
  * Docked (never floating) command bar: lives in the root flex column as a
@@ -34,10 +40,32 @@ export function CommandDock({
   isStreaming,
   onStop,
   mode,
+  promptMode,
+  onChangePromptMode,
+  canRefine,
 }: CommandDockProps) {
   const [prompt, setPrompt] = useState("");
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches,
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const activePromptMode = promptMode ?? "new";
+  const placeholder =
+    activePromptMode === "refine"
+      ? isMobile ? PLACEHOLDER_REFINE_MOBILE : PLACEHOLDER_REFINE
+      : mode === "live"
+        ? isMobile ? PLACEHOLDER_LIVE_MOBILE : PLACEHOLDER_LIVE
+        : isMobile ? PLACEHOLDER_INSTANT_MOBILE : PLACEHOLDER_INSTANT;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 480px)");
+    const onChange = (): void => setIsMobile(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const centerActive = () => {
@@ -57,7 +85,7 @@ export function CommandDock({
     if (!value || isStreaming) return;
     onSubmitPrompt(value);
     setPrompt("");
-    inputRef.current?.focus();
+    inputRef.current?.blur();
   }
 
   return (
@@ -103,6 +131,12 @@ export function CommandDock({
           onSubmit={handleSubmit}
           className="forma-dock flex h-10 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-1 ps-4 shadow-[var(--shadow-z2)]"
         >
+          {canRefine && onChangePromptMode ? (
+            <div role="group" aria-label="Prompt mode" className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5 text-[12px] font-medium">
+              <button type="button" aria-pressed={activePromptMode === "new"} onClick={() => onChangePromptMode("new")} className={`forma-press inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "new" ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>New</button>
+              <button type="button" aria-pressed={activePromptMode === "refine"} onClick={() => onChangePromptMode("refine")} className={`forma-press inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "refine" ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>Refine</button>
+            </div>
+          ) : null}
           <input
             ref={inputRef}
             value={prompt}
@@ -111,7 +145,7 @@ export function CommandDock({
             enterKeyHint="send"
             autoComplete="off"
             spellCheck={false}
-            placeholder={mode === "live" ? PLACEHOLDER_LIVE : PLACEHOLDER_INSTANT}
+            placeholder={placeholder}
             aria-label="Describe the interface you want"
             className="h-8 min-w-0 flex-1 bg-transparent text-[16px] sm:text-[14.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
           />

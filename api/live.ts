@@ -19,15 +19,22 @@ const MAX_ERROR_CHARS = 400;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true }
-interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string }
-interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string }
+interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[] }
 interface ChatMessage { role: string; content: string }
 interface StreamMeta { scenarioId: string; title: string; engine: "live-gateway"; totalLines: number }
 
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function clip(text: string, limit: number): string { return text.length <= limit ? text : `${text.slice(0, limit)}…`; }
-function modelsWith(model: string): string[] { const models = [...DEFAULT_MODELS]; if (model.length > 0 && !models.includes(model)) models.push(model); return models; }
+/** Server-key allowlist: FORMA_LIVE_MODELS, else Rust OPENUI_ALLOWED_MODELS, else defaults (+ operator default). */
+function serverAllowlist(env: EnvLike, defaultModel: string): string[] {
+  const raw = cleanString(env.FORMA_LIVE_MODELS) || cleanString(env.OPENUI_ALLOWED_MODELS);
+  const listed = raw.split(",").map((model) => model.trim()).filter((model) => model.length > 0);
+  const models = listed.length > 0 ? listed : [...DEFAULT_MODELS];
+  if (defaultModel.length > 0 && !models.includes(defaultModel)) models.push(defaultModel);
+  return models;
+}
 function trimBase(base: string): string { return base.replace(/\/+$/, ""); }
 function isThesysGatewayBase(value: string): boolean {
   try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "thesys.dev" || hostname.endsWith(".thesys.dev"); } catch { return false; }
@@ -36,7 +43,7 @@ function jsonResponse(status: number, payload: unknown): Response {
   return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 }
 function errorResponse(status: number, type: string, message: string): Response { return jsonResponse(status, { ok: false, error: { type, message } }); }
-function availableStatus(provider: ChatProvider, model: string): LiveStatusPayload { return { ok: true, available: true, provider, model, models: modelsWith(model), source: "env", statelessProxy: true }; }
+function availableStatus(provider: ChatProvider, model: string, models: string[]): LiveStatusPayload { return { ok: true, available: true, provider, model, models, source: "env", statelessProxy: true }; }
 
 function isPublicIpv4(host: string): boolean {
   const parts = host.split(".").map((part) => Number(part));
@@ -69,25 +76,54 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
     const provider: ChatProvider = custom === null ? "openui-gateway" : "openai-compatible";
     const model = requested.length > 0 ? requested : GATEWAY_DEFAULT_MODEL;
     const baseUrl = trimBase(custom ?? (customBase.length > 0 ? customBase : GATEWAY_BASE_URL));
-    return { status: availableStatus(provider, model), config: { apiKey: thesys, provider, baseUrl, defaultModel: model } };
+    const models = serverAllowlist(env, model);
+    return { status: availableStatus(provider, model, models), config: { apiKey: thesys, provider, baseUrl, defaultModel: model, models } };
   }
   const openai = get("OPENUI_API_KEY") || get("OPENAI_API_KEY");
   if (openai.length > 0) {
     const model = requested.length > 0 ? requested : OPENAI_DEFAULT_MODEL;
     const baseUrl = trimBase(customBase.length > 0 ? customBase : OPENAI_BASE_URL);
-    return { status: availableStatus("openai-compatible", model), config: { apiKey: openai, provider: "openai-compatible", baseUrl, defaultModel: model } };
+    const models = serverAllowlist(env, model);
+    return { status: availableStatus("openai-compatible", model, models), config: { apiKey: openai, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
-  const status: LiveStatusPayload = { ok: true, available: false, provider: "none", model: "", models: [...DEFAULT_MODELS], source: "none", statelessProxy: true };
+  const status: LiveStatusPayload = { ok: true, available: false, provider: "none", model: "", models: serverAllowlist(env, ""), source: "none", statelessProxy: true };
   return { status, config: null };
 }
 /** Public status payload for `GET /api/live` — never contains a key. */
 export function buildLiveStatus(env: EnvLike): LiveStatusPayload { return resolveFromEnv(env).status; }
+const promptCache = new Map<ChatProvider, string>();
 function readSystemPrompt(provider: ChatProvider): string {
+  const cached = promptCache.get(provider);
+  if (cached !== undefined) return cached;
   const file = provider === "openui-gateway" ? "cloud-prompt.txt" : "direct-prompt.txt";
-  return readFileSync(join(process.cwd(), "engine-rs/prompts", file), "utf8");
+  const text = readFileSync(join(process.cwd(), "engine-rs/prompts", file), "utf8");
+  promptCache.set(provider, text);
+  return text;
+}
+const PATCH_ADDENDUM = [
+  "PATCH MODE — surgical refinement of the current surface (the previous assistant message).",
+  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
+  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
+  "Match the user domain and units verbatim, and keep every statement on a single line.",
+].join("\n");
+function isPatchMode(record: Record<string, unknown>): boolean { return cleanString(record.mode) === "patch"; }
+function serializeLiveState(value: unknown): string {
+  if (!isRecord(value) || Object.keys(value).length === 0) return "";
+  return clip(JSON.stringify(value), 2000);
+}
+function patchUserMessage(record: Record<string, unknown>, prompt: string): string {
+  const instruction = cleanString(record.instruction) || cleanString(record.label) || prompt;
+  const parts = [`Patch the current surface in place: ${instruction}`];
+  const patchId = cleanString(record.patchId);
+  if (patchId.length > 0) parts.push(`Patch id: ${patchId}`);
+  const stateText = serializeLiveState(record.liveState);
+  if (stateText.length > 0) parts.push(`Live $state: ${stateText}`);
+  parts.push("Return only the changed or added OpenUI Lang statements (plus the updated container statement if you add a child), with no fences or prose.");
+  return parts.join("\n");
 }
 function buildMessages(record: Record<string, unknown>, prompt: string, system: string): ChatMessage[] {
-  const messages: ChatMessage[] = [{ role: "system", content: system }];
+  const patch = isPatchMode(record);
+  const messages: ChatMessage[] = [{ role: "system", content: patch ? `${system}\n\n${PATCH_ADDENDUM}` : system }];
   if (Array.isArray(record.history)) {
     for (const item of record.history.slice(-MAX_HISTORY)) {
       if (!isRecord(item)) continue;
@@ -98,7 +134,7 @@ function buildMessages(record: Record<string, unknown>, prompt: string, system: 
   }
   const currentCode = cleanString(record.currentCode);
   if (currentCode.length > 0) messages.push({ role: "assistant", content: clip(currentCode, MAX_CODE_CHARS) });
-  messages.push({ role: "user", content: prompt });
+  messages.push({ role: "user", content: patch ? patchUserMessage(record, prompt) : prompt });
   return messages;
 }
 function chunkContent(record: Record<string, unknown>): string {
@@ -174,6 +210,20 @@ async function upstreamErrorResponse(upstream: Response): Promise<Response> {
   const message = raw.length > 0 ? clip(`Upstream provider returned HTTP ${status}: ${raw}`, MAX_ERROR_CHARS) : `Upstream provider returned HTTP ${status} without a body.`;
   return errorResponse(status, "upstream_error", message);
 }
+const UPSTREAM_TIMEOUT_MS = 90_000;
+/** 90s upstream guard: AbortSignal.timeout(90_000) combined via AbortSignal.any, AbortController-timer fallback. */
+function upstreamSignal(requestSignal: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const forward = (): void => controller.abort();
+  if (requestSignal.aborted) controller.abort();
+  else requestSignal.addEventListener("abort", forward, { once: true });
+  const cleanup = (): void => { clearTimeout(timer); requestSignal.removeEventListener("abort", forward); };
+  const parts: AbortSignal[] = [controller.signal];
+  if (typeof AbortSignal.timeout === "function") parts.push(AbortSignal.timeout(UPSTREAM_TIMEOUT_MS));
+  if (typeof AbortSignal.any === "function") return { signal: AbortSignal.any([requestSignal, ...parts]), cleanup };
+  return { signal: controller.signal, cleanup };
+}
 function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig | Response {
   const byok = isRecord(record.byok) ? record.byok : null;
   const byokKey = byok === null ? "" : cleanString(byok.apiKey);
@@ -191,7 +241,9 @@ function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig |
   }
   const envConfig = resolveFromEnv(process.env).config;
   if (envConfig === null) return errorResponse(503, "missing_api_key", "No live API key is configured. Set THESYS_API_KEY or OPENAI_API_KEY, or paste a key in Forma.");
-  return { ...envConfig, defaultModel: cleanString(record.model) || envConfig.defaultModel };
+  const requestedModel = cleanString(record.model);
+  if (requestedModel.length > 0 && !(envConfig.models ?? []).includes(requestedModel)) return errorResponse(400, "invalid_model", "Requested model is not in the server allowlist.");
+  return { ...envConfig, defaultModel: requestedModel.length > 0 ? requestedModel : envConfig.defaultModel };
 }
 
 /** `GET /api/live` — also serves `/api/live/status` via the Vercel rewrite. */
@@ -203,7 +255,7 @@ export async function POST(request: Request): Promise<Response> {
   let parsedBody: unknown;
   try { parsedBody = await request.json(); } catch { return errorResponse(400, "invalid_json", "Request body must be valid JSON."); }
   const record: Record<string, unknown> = isRecord(parsedBody) ? parsedBody : {};
-  const prompt = cleanString(record.prompt);
+  const prompt = cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : "");
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
   const resolved = resolveRequestConfig(record);
@@ -211,13 +263,15 @@ export async function POST(request: Request): Promise<Response> {
   let systemPrompt: string;
   try { systemPrompt = readSystemPrompt(resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
   let upstream: Response;
+  const timeout = upstreamSignal(request.signal);
   try {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
-      method: "POST", redirect: "error", signal: request.signal,
+      method: "POST", redirect: "error", signal: timeout.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
       body: JSON.stringify({ model: resolved.defaultModel, stream: true, messages: buildMessages(record, prompt, systemPrompt) }),
     });
-  } catch { return errorResponse(502, "upstream_error", "Cannot reach the upstream provider."); }
+  } catch { timeout.cleanup(); return errorResponse(502, "upstream_error", "Cannot reach the upstream provider."); }
+  timeout.cleanup();
   if (!upstream.ok) return upstreamErrorResponse(upstream);
   if (upstream.body === null) return errorResponse(502, "upstream_error", "The upstream provider returned no stream.");
   const firstLine = prompt.split("\n")[0] ?? "Live surface";

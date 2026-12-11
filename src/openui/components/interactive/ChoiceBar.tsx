@@ -30,7 +30,7 @@ export const ChoiceBar = defineComponent({
           ref={lens.containerRef}
           role="radiogroup"
           aria-label={props.label}
-          className="relative flex flex-wrap gap-1 rounded-[12px] bg-[var(--surface-alt)] p-1"
+          className="forma-lens-group relative flex flex-wrap gap-1 rounded-[12px] bg-[var(--surface-alt)] p-1"
         >
           {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[8px]" style={lens.lensStyle} /> : null}
           {options.map((option) => {

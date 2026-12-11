@@ -3,6 +3,7 @@ interface SpotlightRadarProps {
   currentScores: readonly number[];
   runnerUpScores: readonly number[] | null;
   primaryLabel?: string;
+  secondaryLabel?: string;
 }
 
 const CENTER_X = 130;
@@ -37,7 +38,7 @@ function ringPoints(count: number, fraction: number): string {
 }
 
 /** Compact geometric radar: Leader polygon over dashed Runner-up on concentric rings, 12px labels. */
-export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryLabel = "Leader" }: SpotlightRadarProps) {
+export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryLabel = "Leader", secondaryLabel = "Runner-up" }: SpotlightRadarProps) {
   const count = labels.length;
   if (count < 3) return null;
   const leaderPoints = currentScores.slice(0, count);
@@ -46,7 +47,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
 
   return (
     <div className="flex flex-col gap-1">
-      <svg data-testid="forma-radar" viewBox="0 0 260 170" className="mx-auto block h-[156px] w-full max-w-[260px]" role="img" aria-label="Radar comparing current and runner-up scores across criteria">
+      <svg data-testid="forma-radar" viewBox="0 0 260 170" className="mx-auto block h-[156px] w-full max-w-[260px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
@@ -80,7 +81,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
       </svg>
       <div className="flex items-center justify-center gap-3 text-[12px] leading-4 text-[var(--fg-muted)]">
         <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--signal)]" />{primaryLabel}</span>
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-[var(--fg-muted)]" />Runner-up</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-[var(--fg-muted)]" />{secondaryLabel}</span>
       </div>
     </div>
   );

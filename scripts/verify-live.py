@@ -30,7 +30,6 @@ def pick_free_port() -> int:
 
 
 RUST_PORT = pick_free_port()
-VITE_PORT = pick_free_port()
 PREVIEW_PORT = pick_free_port()
 CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 RAF_FRAMES = 20
@@ -69,6 +68,10 @@ RAF_SWEEP_JS = """async ({ label, start, step, frames: frameCount }) => {
   const samples = [];
   const workSamples = [];
   try {
+    await nextFrame();
+    // LOT 13 hard gate: 2 warm-up frames (never sampled) so JIT/GC from the
+    // preceding interaction cannot pollute the steady-state 120 Hz sweep.
+    await nextFrame();
     await nextFrame();
     for (let index = 0; index < frameCount; index += 1) {
       const value = start + index * step;
@@ -224,6 +227,102 @@ def assert_no_duplicate_copy_buttons(page: Page, label: str) -> None:
         .filter((b) => /^copy\\b/i.test((b.textContent || '').trim())).length;
     }""")
     assert count <= 1, f"Veto #3 duplicate Copy button ({label}): found {count}"
+
+
+def assert_single_primary_cta(page: Page, label: str) -> None:
+    """Veto #3 hard gate (LOT 13): at most one visible primary CTA per surface.
+
+    Inside <article>, every visible <button> whose computed backgroundColor
+    resolves the --accent token counts (radio/checkbox/combobox controls and
+    inert collapsed liquid-expand composers are not primary CTAs). The count
+    must stay <= 1 so SurfaceHeader's secondary Copy button (surface-alt)
+    never competes with ActionStrip's single primary button.
+    """
+    result = page.evaluate("""() => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--accent)';
+      probe.style.display = 'none';
+      document.documentElement.appendChild(probe);
+      const accent = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const article = document.querySelector('article');
+      if (!article) return { accent, count: -1, labels: ['missing <article>'] };
+      const labels = [];
+      for (const el of article.querySelectorAll('button')) {
+        const role = el.getAttribute('role');
+        if (role === 'radio' || role === 'checkbox' || role === 'combobox') continue;
+        if (el.closest('[inert]')) continue;
+        if (el.closest('.forma-liquid-expand[data-open="false"]')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        if (typeof el.checkVisibility === 'function'
+          && !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) continue;
+        if (style.backgroundColor !== accent) continue;
+        labels.push((el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 48));
+      }
+      return { accent, count: labels.length, labels };
+    }""")
+    assert isinstance(result, dict), f"Single-primary-CTA probe malformed ({label}): {result!r}"
+    assert result.get("accent") in {"rgb(9, 13, 22)", "rgb(255, 255, 255)"}, (
+        f"--accent must resolve to rgb(9, 13, 22) in light or rgb(255, 255, 255) in dark ({label}): {result.get('accent')!r}"
+    )
+    assert int(result.get("count", -1)) <= 1, (
+        f"Veto #3 single primary CTA failed ({label}): {result.get('count')} accent buttons {result.get('labels')!r} at {result.get('accent')!r}"
+    )
+
+
+def assert_spend_audit_overcap(page: Page, label: str) -> None:
+    """LOT 13 hard gate: Monthly burn vs cap SparkBar must alert over cap.
+
+    Default $monthlyBurn=420 over $cap=300 must read 140%, carry
+    data-overcap="true", and fill with --prism-warm (rgb(249, 115, 22) in
+    dark), never --positive green (rgb(34, 197, 94) in dark).
+    """
+    state = page.evaluate("""() => {
+      const probeColor = (token) => {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = `var(${token})`;
+        probe.style.display = 'none';
+        document.documentElement.appendChild(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      };
+      const candidates = [...document.querySelectorAll('[data-overcap="true"]')];
+      const bar = candidates.find((el) => (el.textContent || '').includes('Monthly burn vs cap')) || candidates[0] || null;
+      if (!bar) return { found: false };
+      const rect = bar.getBoundingClientRect();
+      const pctEl = [...bar.querySelectorAll('span')].find((el) => (el.textContent || '').trim().endsWith('%'));
+      const fill = bar.querySelector('[role="progressbar"] > div');
+      return {
+        found: true,
+        visible: rect.width > 0 && rect.height > 0
+          && getComputedStyle(bar).display !== 'none'
+          && getComputedStyle(bar).visibility !== 'hidden'
+          && (typeof bar.checkVisibility !== 'function'
+            || bar.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })),
+        pct: pctEl ? (pctEl.textContent || '').trim() : '',
+        fillBg: fill ? getComputedStyle(fill).backgroundColor : '',
+        prismWarmBg: probeColor('--prism-warm'),
+        positiveBg: probeColor('--positive'),
+      };
+    }""")
+    assert isinstance(state, dict) and state.get("found") is True, (
+        f"Spend Audit over-cap bar missing ({label}): {state!r}"
+    )
+    assert state.get("visible") is True, f"Spend Audit over-cap bar not visible ({label}): {state!r}"
+    assert state.get("pct") == "140%", f"Spend Audit over-cap bar must read 140% ({label}): {state!r}"
+    assert state.get("fillBg") == state.get("prismWarmBg"), (
+        f"Spend Audit over-cap fill must compute to --prism-warm ({label}): {state!r}"
+    )
+    assert state.get("fillBg") == "rgb(249, 115, 22)", (
+        f"Spend Audit over-cap fill must be dark --prism-warm rgb(249, 115, 22) ({label}): {state!r}"
+    )
+    assert state.get("fillBg") != state.get("positiveBg") and state.get("positiveBg") == "rgb(34, 197, 94)", (
+        f"Spend Audit over-cap fill must NOT be --positive green rgb(34, 197, 94) ({label}): {state!r}"
+    )
 
 
 def assert_column_balance(page: Page, label: str) -> None:
@@ -465,6 +564,34 @@ def assert_hold_to_lens(page: Page, label: str, slider_label: str) -> None:
     }""", slider_label)
     assert rest_width is not None, f"Hold-to-Lens range/thumb missing ({label}, slider={slider_label!r})"
     assert abs(float(rest_width) - 18.0) <= 2.0, f"Range thumb must rest at ~18px ({label}): {rest_width}px"
+    # LOT 13 hard gate: the thumb itself never animates `left` (inline style
+    # stays empty, transition list excludes `left`); its carrier (.forma-range-
+    # carrier) rides GPU transform — inline translate3d computing to matrix().
+    thumb_state = page.evaluate("""(sliderLabel) => {
+      const input = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`);
+      const thumb = input?.closest('[data-testid="forma-range"]')?.querySelector('[data-testid="forma-range-thumb"]');
+      const carrier = thumb?.parentElement || null;
+      return {
+        inlineLeft: thumb ? thumb.style.left : null,
+        transitionProperty: thumb ? getComputedStyle(thumb).transitionProperty : '',
+        carrierInlineTransform: carrier ? carrier.style.transform : '',
+        carrierComputedTransform: carrier ? getComputedStyle(carrier).transform : '',
+      };
+    }""", slider_label)
+    assert isinstance(thumb_state, dict), f"Range thumb probe malformed ({label}): {thumb_state!r}"
+    assert thumb_state.get("inlineLeft") == "", (
+        f"Range thumb must keep inline style.left empty (no left animation) ({label}): {thumb_state!r}"
+    )
+    transition_props = [prop.strip() for prop in str(thumb_state.get("transitionProperty") or "").split(",")]
+    assert "left" not in transition_props, (
+        f"Range thumb transition must NOT animate `left` ({label}): {thumb_state!r}"
+    )
+    assert str(thumb_state.get("carrierInlineTransform") or "").startswith("translate3d("), (
+        f"Range carrier must move via inline translate3d ({label}): {thumb_state!r}"
+    )
+    assert str(thumb_state.get("carrierComputedTransform") or "").startswith("matrix("), (
+        f"Range carrier computed transform must be a GPU matrix() ({label}): {thumb_state!r}"
+    )
     page.wait_for_function(
         """(sliderLabel) => {
           const wrap = document.querySelector(`input[type="range"][aria-label="${sliderLabel}"]`)?.closest('[data-testid="forma-range"]');
@@ -583,6 +710,77 @@ def wait_for_optical_wave_cleanup(page: Page, label: str) -> None:
     stop_optical_wave_probe(page)
 
 
+def install_generation_blueprint_probe(page: Page) -> None:
+    """Blueprint probe: record every GenerationBlueprint mount via a
+    MutationObserver. The blueprint lives only until the first usable SSE
+    chunk (Rust paces lines ~18ms apart), so a JS-side observer — like the
+    optical-wave probe above — captures it deterministically even while the
+    Python route handler briefly delays /api/stream headers."""
+    page.evaluate("""() => {
+      window.__formaBlueprintSamples = [];
+      window.__formaBlueprintObserver?.disconnect();
+      const snapshot = () => {
+        const el = document.querySelector('[data-testid="forma-generation-blueprint"]');
+        if (!el) return;
+        const sample = {
+          gridCount: el.querySelectorAll('.forma-blueprint-grid').length,
+          sheenCount: el.querySelectorAll('.forma-text-sheen').length,
+          dominoCount: el.querySelectorAll('.forma-domino-slot').length,
+          text: (el.textContent || '').trim().slice(0, 200),
+        };
+        const key = JSON.stringify(sample);
+        if (!(window.__formaBlueprintSamples || []).some((entry) => JSON.stringify(entry) === key)) {
+          window.__formaBlueprintSamples.push(sample);
+        }
+      };
+      snapshot();
+      window.__formaBlueprintObserver = new MutationObserver(() => snapshot());
+      window.__formaBlueprintObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }""")
+
+
+def stop_generation_blueprint_probe(page: Page) -> None:
+    page.evaluate("() => { window.__formaBlueprintObserver?.disconnect(); }")
+
+
+def generation_blueprint_samples(page: Page) -> list:
+    result = page.evaluate("() => window.__formaBlueprintSamples ?? []")
+    return result if isinstance(result, list) else []
+
+
+def wait_for_generation_blueprint_sample(page: Page, label: str) -> dict:
+    """LOT 13 hard gate: the living blueprint mounted with grid + sheen +
+    exactly 3 domino slots and factual phase text (never "Loading…")."""
+    page.wait_for_function(
+        "() => (window.__formaBlueprintSamples ?? []).length > 0",
+        timeout=4000,
+        polling="raf",
+    )
+    samples = generation_blueprint_samples(page)
+    assert samples, f"GenerationBlueprint never mounted ({label})"
+    for sample in samples:
+        assert isinstance(sample, dict), f"GenerationBlueprint sample malformed ({label}): {sample!r}"
+        assert "Loading" not in str(sample.get("text") or ""), (
+            f"GenerationBlueprint must never show Loading… text ({label}): {sample!r}"
+        )
+    complete = next(
+        (
+            sample
+            for sample in samples
+            if isinstance(sample, dict)
+            and int(sample.get("gridCount") or 0) >= 1
+            and int(sample.get("sheenCount") or 0) >= 1
+            and int(sample.get("dominoCount") or 0) == 3
+            and str(sample.get("text") or "").strip()
+        ),
+        None,
+    )
+    assert complete is not None, (
+        f"GenerationBlueprint sample missing grid/sheen/3 domino slots ({label}): {samples!r}"
+    )
+    return complete
+
+
 def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
     page.wait_for_function(
         "(needle) => (document.querySelector('article')?.innerText || '').includes(needle)",
@@ -622,6 +820,8 @@ def percentile_value(values: list[float], percentile: float) -> float:
 
 
 def run_raf_sweep(page: Page, label: str) -> tuple[list[float], list[float], list[str]]:
+    # Brief settle + warm-up frames before the exact 20-frame sampled sweep.
+    wait_two_raf(page)
     result = page.evaluate(
         RAF_SWEEP_JS,
         {"label": label, "start": 5, "step": 5, "frames": RAF_FRAMES},
@@ -712,7 +912,6 @@ def run_verification() -> dict:
         old.unlink(missing_ok=True)
     tmp_profile = tempfile.mkdtemp(prefix=f"btc-bench-{os.getpid()}-", dir="/tmp")
     rust_proc: subprocess.Popen | None = None
-    vite_proc: subprocess.Popen | None = None
     preview_proc: subprocess.Popen | None = None
     prod_browser: Browser | None = None
     prod_first_heading_ms: float | None = None
@@ -784,18 +983,21 @@ def run_verification() -> dict:
         assert live_503_body.get("error", {}).get("type") == "missing_api_key"
         rust_rss_mb = read_rss_mb(rust_proc.pid)
 
+        if not ((ROOT / "dist" / "assets").is_dir() and int(bundle_metrics()["bundle_js_chunks"] or 0) > 0):
+            raise RuntimeError("Run 'npm run build' before scripts/verify-live.py so dist/ is built for production 120 Hz verification.")
+
         env_vite = os.environ.copy()
         env_vite["NODE_OPTIONS"] = "--max-old-space-size=1024"
         env_vite["FORMA_RUST_URL"] = f"http://127.0.0.1:{RUST_PORT}"
-        vite_proc = subprocess.Popen(
-            ["npx", "vite", "--host", "127.0.0.1", "--port", str(VITE_PORT), "--strictPort", "--bypass-lock"],
+        preview_proc = subprocess.Popen(
+            ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", str(PREVIEW_PORT), "--strictPort"],
             cwd=str(ROOT),
             env=env_vite,
             start_new_session=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        wait_http(f"http://127.0.0.1:{VITE_PORT}/", timeout=20.0, proc=vite_proc)
+        wait_http(f"http://127.0.0.1:{PREVIEW_PORT}/", timeout=20.0, proc=preview_proc)
 
         with sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
@@ -816,7 +1018,7 @@ def run_verification() -> dict:
             )
 
             t_nav = time.perf_counter()
-            page.goto(f"http://127.0.0.1:{VITE_PORT}/", wait_until="domcontentloaded")
+            page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             # Cold boot lands directly on Rent vs Buy. Its final streamed
@@ -848,6 +1050,7 @@ def run_verification() -> dict:
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy")
             assert_column_balance(page, "1440x900-rent-vs-buy")
             assert_no_duplicate_copy_buttons(page, "rent-vs-buy")
+            assert_single_primary_cta(page, "1440x900-rent-vs-buy")
             assert_min_font_size(page, "1440x900-rent-vs-buy")
             assert_no_monospace_kpis(page, "1440x900-rent-vs-buy")
             # Geste 1 — Travel Lens: TopBar ModeToggle lens asserted here; the
@@ -898,6 +1101,7 @@ def run_verification() -> dict:
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
             assert_no_monospace_kpis(page, "1440x900-rent-vs-buy-dark")
+            assert_single_primary_cta(page, "1440x900-rent-vs-buy-dark")
             page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
 
             # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even slides Yr 6.2 -> Yr 4.3
@@ -934,6 +1138,7 @@ def run_verification() -> dict:
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-savings")
             assert_no_duplicate_copy_buttons(page, "savings")
+            assert_single_primary_cta(page, "1440x900-savings")
             assert_column_balance(page, "1440x900-savings")
             assert_no_monospace_kpis(page, "1440x900-savings")
             assert_travel_lens_visible(
@@ -1063,6 +1268,7 @@ def run_verification() -> dict:
             alloc_text = page.locator("article").inner_text()
             assert "$2,080" in alloc_text, f"Veto #6 failed: chained Allocation did not inherit $2,080 live savings:\n{alloc_text}"
             assert_no_duplicate_copy_buttons(page, "allocation")
+            assert_single_primary_cta(page, "1440x900-allocation")
             assert_zero_dock_occlusion(page, "1440x900-allocation")
             assert_column_balance(page, "1440x900-allocation")
 
@@ -1072,6 +1278,14 @@ def run_verification() -> dict:
             assert not console_errors, f"Console errors during BudgetSplit rAF sweep: {console_errors}"
             assert not page_errors, f"Page errors during BudgetSplit rAF sweep: {page_errors}"
             budget_stats = raf_metrics("budget", budget_frames, budget_work)
+            # LOT 13 TRUE 120 Hz hard gate: steady-state work p95 within the
+            # 8.33ms frame budget and zero dropped 60 Hz frames.
+            assert budget_stats["budget_dropped_60hz_frames"] == 0, (
+                f"BudgetSplit dropped 60Hz frames (120 Hz gate): {budget_stats}"
+            )
+            assert float(budget_stats["budget_work_p95_ms"]) <= RAF_WORK_BUDGET_120HZ_MS, (
+                f"BudgetSplit work p95 {budget_stats['budget_work_p95_ms']}ms exceeds 120 Hz budget {RAF_WORK_BUDGET_120HZ_MS}ms: {budget_stats}"
+            )
 
             stocks_slider = page.get_by_label("Stocks")
             stocks_slider.fill("75")
@@ -1111,6 +1325,12 @@ def run_verification() -> dict:
             assert not console_errors, f"Console errors during WeightedMatrix rAF sweep: {console_errors}"
             assert not page_errors, f"Page errors during WeightedMatrix rAF sweep: {page_errors}"
             matrix_stats = raf_metrics("matrix", matrix_frames, matrix_work)
+            assert matrix_stats["matrix_dropped_60hz_frames"] == 0, (
+                f"WeightedMatrix dropped 60Hz frames (120 Hz gate): {matrix_stats}"
+            )
+            assert float(matrix_stats["matrix_work_p95_ms"]) <= RAF_WORK_BUDGET_120HZ_MS, (
+                f"WeightedMatrix work p95 {matrix_stats['matrix_work_p95_ms']}ms exceeds 120 Hz budget {RAF_WORK_BUDGET_120HZ_MS}ms: {matrix_stats}"
+            )
 
             # 5c. Synced priority preset -> moves real weight sliders & FLIP-reorders ThinkPad to #1 (order 0)
             page.locator("article button", has_text="Portability").last.click()
@@ -1190,6 +1410,7 @@ def run_verification() -> dict:
             radar.wait_for(timeout=6000)
             assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark wide Laptop capture"
             assert_no_monospace_kpis(page, "1440x900-laptop-dark")
+            assert_single_primary_cta(page, "1440x900-laptop-dark")
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
             page.set_viewport_size({"width": 1280, "height": 800})
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
@@ -1303,6 +1524,7 @@ def run_verification() -> dict:
             wait_button_enabled(page, "Fund from savings runway")
             settle_animations(page)
             assert_column_balance(page, "1440x900-japan-trip")
+            assert_single_primary_cta(page, "1440x900-japan-trip")
             page.screenshot(path=str(ARTIFACTS / "11-light-wide-japan-trip.png"), full_page=False)
 
             # 6c. Sixth flagship screen — Spend Audit (subscriptions) in True Black.
@@ -1323,7 +1545,9 @@ def run_verification() -> dict:
             assert_zero_dock_occlusion(page, "1440x900-spend-audit")
             assert_column_balance(page, "1440x900-spend-audit")
             assert_no_duplicate_copy_buttons(page, "spend-audit")
+            assert_single_primary_cta(page, "1440x900-spend-audit-dark")
             settle_animations(page)
+            assert_spend_audit_overcap(page, "1440x900-spend-audit-dark")
             assert_no_monospace_kpis(page, "1440x900-spend-audit-dark")
             page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
             # Back to Architectural White for the light workspace/compare flow below
@@ -1456,6 +1680,21 @@ def run_verification() -> dict:
                 )
             settle_animations(page)
             assert_no_monospace_kpis(page, "compare-modal-open")
+            # LOT 13 hard gate: diff rows carry units (Savings rate 30% -> 45%)
+            # and no toast leaks behind the modal scrim while Compare is open.
+            compare_text = compare_dialog.inner_text()
+            assert "Savings rate" in compare_text, f"Compare diff table missing Savings rate row:\n{compare_text}"
+            assert "30%" in compare_text and "45%" in compare_text, (
+                f"Compare diff table missing unit values 30%/45%:\n{compare_text}"
+            )
+            page.wait_for_function(
+                "() => document.querySelector('[data-testid=\"forma-toast\"]') === null",
+                timeout=4000,
+                polling="raf",
+            )
+            assert page.get_by_test_id("forma-toast").count() == 0, (
+                "Toast must be hidden behind the Compare modal scrim while the modal is open"
+            )
             page.screenshot(path=str(ARTIFACTS / "13-light-wide-compare.png"), full_page=False)
             page.keyboard.press("Escape")
             compare_dialog.wait_for(state="detached", timeout=4000)
@@ -1481,46 +1720,227 @@ def run_verification() -> dict:
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_for_workspace_first("ws-rent-vs-buy")
 
+            # 9f. Share-link round-trip (#forma=...): capture the copied URL,
+            # reopen it on a clean localStorage, verify clean hydration.
+            page.evaluate("""() => {
+              window.__formaCopiedShareUrl = "";
+              const capture = async (text) => { window.__formaCopiedShareUrl = String(text); };
+              try {
+                Object.defineProperty(navigator, "clipboard", { value: { writeText: capture }, configurable: true });
+              } catch { /* fall through to patching the Clipboard instance below */ }
+              try {
+                if (navigator.clipboard && navigator.clipboard.writeText !== capture) {
+                  navigator.clipboard.writeText = capture;
+                }
+              } catch { /* try defineProperty on the instance as a last resort */ }
+              try {
+                if (navigator.clipboard && navigator.clipboard.writeText !== capture) {
+                  Object.defineProperty(navigator.clipboard, "writeText", { value: capture, configurable: true, writable: true });
+                }
+              } catch { /* captured-URL wait below will surface any stub failure */ }
+            }""")
+            page.get_by_role("button", name="Export workspace").click()
+            page.get_by_role("menuitem", name="Copy share link").click()
+            page.wait_for_function(
+                "() => !!window.__formaCopiedShareUrl",
+                timeout=4000,
+                polling="raf",
+            )
+            shared_url = page.evaluate("() => window.__formaCopiedShareUrl")
+            assert isinstance(shared_url, str) and shared_url.startswith("http"), (
+                f"Copied share link must be an absolute http URL: {shared_url!r}"
+            )
+            assert "#forma=" in shared_url, f"Copied share link must contain #forma=: {shared_url!r}"
+            page.evaluate("localStorage.clear()")
+            # Hash-only goto would be a same-document navigation (no remount);
+            # via about:blank the #forma= URL mounts fresh and decodes cleanly.
+            page.goto("about:blank")
+            page.goto(shared_url, wait_until="domcontentloaded")
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            page.wait_for_function(
+                "() => window.location.hash === ''",
+                timeout=4000,
+                polling="raf",
+            )
+            assert page.evaluate("window.location.hash") == "", "Share hash must be cleaned cleanly after hydration"
+            page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+            page.wait_for_function(
+                "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
+                timeout=4000,
+                polling="raf",
+            )
+            share_inspector_text = page.locator("#forma-inspector").inner_text()
+            assert "0 errors" in share_inspector_text, (
+                f"Shared workspace must hydrate with 0 parser errors:\n{share_inspector_text}"
+            )
+            page.get_by_role("button", name="Close inspector").click()
+            page.wait_for_function(
+                "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'false'",
+                timeout=4000,
+                polling="raf",
+            )
+            # Restore Rent vs Buy as newest workspace before the tests below.
+            page.get_by_role("button", name="Rent vs Buy", exact=True).click()
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            wait_button_enabled(page, "Model down payment savings")
+            wait_for_workspace_first("ws-rent-vs-buy")
+
+            # 9g. Living Generation Blueprint: a fresh streamed prompt must
+            # mount the factual blueprint choreography, then settle cleanly.
+            # The /api/stream route delay (120ms, well under the 1200ms header
+            # timeout) plus the JS MutationObserver probe capture the mount
+            # deterministically regardless of local SSE pacing.
+            install_generation_blueprint_probe(page)
+
+            def _delay_stream_for_blueprint(route, request) -> None:
+                time.sleep(0.12)
+                route.continue_()
+
+            page.route("**/api/stream", _delay_stream_for_blueprint)
+            try:
+                prompt_input = page.get_by_label("Describe the interface you want")
+                prompt_input.fill("10-day Japan trip for 2, €4500")
+                page.get_by_role("button", name="Send prompt").click()
+                wait_for_generation_blueprint_sample(page, "living-generation-blueprint")
+                page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
+                wait_article_text(page, "€4,500", timeout=6000)
+                wait_button_enabled(page, "Fund from savings runway")
+            finally:
+                page.unroute("**/api/stream", _delay_stream_for_blueprint)
+                stop_generation_blueprint_probe(page)
+            assert page.get_by_test_id("forma-generation-blueprint").count() == 0, (
+                "GenerationBlueprint must disappear cleanly once the surface settles"
+            )
+            settle_animations(page)
+            page.get_by_role("button", name="Rent vs Buy", exact=True).click()
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            wait_button_enabled(page, "Model down payment savings")
+            wait_for_workspace_first("ws-rent-vs-buy")
+
+            # 9h. SelectControl via .openui import: menu highlight + tick draw,
+            # then a reactive MetricTile that follows the selection instantly.
+            select_openui = (
+                '$cadence = "Weekly"\n'
+                'root = Surface([head, panel])\n'
+                'head = SurfaceHeader("Cadence Studio Check", "Snapshot")\n'
+                'panel = ControlPanel("Checks", [sel, metrics])\n'
+                'sel = SelectControl("cadence", "Cadence", $cadence, ["Daily", "Weekly", "Monthly"])\n'
+                'metrics = MetricStrip([m1])\n'
+                'm1 = MetricTile("Cadence", $cadence, "Verified snapshot", "positive")\n'
+            )
+            page.get_by_role("button", name="Export workspace").click()
+            with page.expect_file_chooser(timeout=4000) as fc_info:
+                page.get_by_role("menuitem", name="Import .openui…").click()
+            fc_info.value.set_files([{"name": "cadence-check.openui", "mimeType": "text/plain", "buffer": select_openui.encode("utf-8")}])
+            page.get_by_role("heading", name="Cadence Studio Check").wait_for(timeout=6000)
+            select_trigger = page.get_by_test_id("forma-select")
+            select_trigger.wait_for(state="visible", timeout=6000)
+            select_trigger.click()
+            select_menu = page.get_by_test_id("forma-select-menu")
+            select_menu.wait_for(state="visible", timeout=4000)
+            assert select_menu.locator(".forma-menu-highlight").count() >= 1, (
+                "SelectControl menu must render its gliding .forma-menu-highlight"
+            )
+            assert page.locator(".forma-tick-draw").count() >= 1, (
+                "SelectControl selected option must draw its .forma-tick-draw checkmark"
+            )
+            select_menu_text = select_menu.inner_text()
+            assert "Daily" in select_menu_text and "Weekly" in select_menu_text and "Monthly" in select_menu_text, (
+                f"SelectControl menu options missing:\n{select_menu_text}"
+            )
+            page.get_by_role("option", name="Monthly").click()
+            select_menu.wait_for(state="detached", timeout=4000)
+            page.wait_for_function(
+                """() => {
+                  const delta = [...document.querySelectorAll('article span')]
+                    .find((el) => (el.textContent || '').trim() === 'Verified snapshot');
+                  return !!delta && (delta.previousElementSibling?.textContent || '').trim() === 'Monthly';
+                }""",
+                timeout=4000,
+                polling="raf",
+            )
+            assert "Monthly" in (select_trigger.first.inner_text() or ""), (
+                "SelectControl trigger must display the newly selected Monthly value"
+            )
+            page.get_by_role("button", name="Remove Cadence Studio Check").click()
+            page.get_by_role("button", name="Rent vs Buy", exact=True).click()
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            wait_button_enabled(page, "Model down payment savings")
+            wait_for_workspace_first("ws-rent-vs-buy")
+
+            # 9i. Refine mode: New | Refine toggle refines the living surface
+            # in place ("switch to euros" -> €) without error, then back to New.
+            rent_text_before_refine = page.locator("article").inner_text()
+            assert "$" in rent_text_before_refine and "€" not in rent_text_before_refine, (
+                f"Refine fixture must start as a $ surface:\n{rent_text_before_refine}"
+            )
+            prompt_mode_group = page.locator('[aria-label="Prompt mode"]')
+            refine_button = prompt_mode_group.get_by_role("button", name="Refine", exact=True)
+            refine_button.wait_for(state="visible", timeout=4000)
+            refine_button.click()
+            page.wait_for_function(
+                """() => {
+                  const btn = [...document.querySelectorAll('[aria-label="Prompt mode"] button')]
+                    .find((el) => (el.textContent || '').trim() === 'Refine');
+                  return !!btn && btn.getAttribute('aria-pressed') === 'true';
+                }""",
+                timeout=4000,
+                polling="raf",
+            )
+            assert refine_button.get_attribute("aria-pressed") == "true", "Refine toggle must press on click"
+            prompt_input = page.get_by_label("Describe the interface you want")
+            prompt_input.fill("switch to euros")
+            page.get_by_role("button", name="Send prompt").click()
+            wait_article_text(page, "€", timeout=6000)
+            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=4000)
+            new_button = prompt_mode_group.get_by_role("button", name="New", exact=True)
+            new_button.click()
+            page.wait_for_function(
+                """() => {
+                  const modeButtons = [...document.querySelectorAll('[aria-label="Prompt mode"] button')];
+                  const byText = (text) => modeButtons.find((el) => (el.textContent || '').trim() === text);
+                  return byText('New')?.getAttribute('aria-pressed') === 'true'
+                    && byText('Refine')?.getAttribute('aria-pressed') === 'false';
+                }""",
+                timeout=4000,
+                polling="raf",
+            )
+            assert new_button.get_attribute("aria-pressed") == "true", "New toggle must press after refine"
+            assert refine_button.get_attribute("aria-pressed") == "false", "Refine toggle must unpress after New"
+            wait_for_workspace_first("ws-rent-vs-buy")
+
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
 
             # 10. Production preview: 3 cold isolated loads prove real split-chunk median speed.
+            # Reuse the already-running preview_proc on PREVIEW_PORT instead of
+            # spawning a second preview server.
             prod_first_heading_samples_ms: list[float] = []
             bundle_stats = bundle_metrics()
-            if (ROOT / "dist" / "assets").is_dir() and int(bundle_stats["bundle_js_chunks"] or 0) > 0:
-                preview_proc = subprocess.Popen(
-                    ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", str(PREVIEW_PORT), "--strictPort"],
-                    cwd=str(ROOT),
-                    env=env_vite,
-                    start_new_session=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+            prod_browser = p.chromium.launch(
+                executable_path=CHROME_PATH,
+                headless=True,
+                args=["--no-first-run", "--disable-extensions"],
+            )
+            for _ in range(PROD_COLD_RUNS):
+                prod_ctx = prod_browser.new_context(viewport={"width": 1440, "height": 900})
+                prod_page = prod_ctx.new_page()
+                prod_page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+                prod_page.on("pageerror", lambda e: page_errors.append(str(e)))
+                prod_page.on(
+                    "requestfailed",
+                    lambda req: failed_requests.append(f"{req.method} {req.url} ({req.failure})")
+                    if req.failure != "net::ERR_ABORTED"
+                    else None,
                 )
-                wait_http(f"http://127.0.0.1:{PREVIEW_PORT}/", timeout=10.0, proc=preview_proc)
-                prod_browser = p.chromium.launch(
-                    executable_path=CHROME_PATH,
-                    headless=True,
-                    args=["--no-first-run", "--disable-extensions"],
-                )
-                for _ in range(PROD_COLD_RUNS):
-                    prod_ctx = prod_browser.new_context(viewport={"width": 1440, "height": 900})
-                    prod_page = prod_ctx.new_page()
-                    prod_page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-                    prod_page.on("pageerror", lambda e: page_errors.append(str(e)))
-                    prod_page.on(
-                        "requestfailed",
-                        lambda req: failed_requests.append(f"{req.method} {req.url} ({req.failure})")
-                        if req.failure != "net::ERR_ABORTED"
-                        else None,
-                    )
-                    t_prod = time.perf_counter()
-                    prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-                    prod_page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
-                    prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
-                    prod_ctx.close()
-                prod_first_heading_ms = round(percentile_value(prod_first_heading_samples_ms, 50), 1)
-                prod_browser.close()
-                prod_browser = None
+                t_prod = time.perf_counter()
+                prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
+                prod_page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
+                prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
+                prod_ctx.close()
+            prod_first_heading_ms = round(percentile_value(prod_first_heading_samples_ms, 50), 1)
+            prod_browser.close()
+            prod_browser = None
         result = {
             "ok": len(console_errors) == 0 and len(page_errors) == 0 and len(failed_requests) == 0 and not overflow_wide and not overflow_narrow,
             "git_sha": git_short_sha(),
@@ -1547,6 +1967,13 @@ def run_verification() -> dict:
             "savings_verdict_pill": savings_verdict_pill,
             "decision_lock_persisted_ok": True,
             "openui_snapshot_import_ok": True,
+            "single_primary_cta_ok": True,
+            "spend_audit_overcap_alert_ok": True,
+            "share_link_roundtrip_ok": True,
+            "living_generation_blueprint_ok": True,
+            "select_control_ok": True,
+            "compare_units_and_toast_hidden_ok": True,
+            "refine_mode_ok": True,
             "live_connect_modal_ok": True,
             "live_status_endpoint_ok": True,
             "cors_localhost_only_ok": True,
@@ -1600,7 +2027,6 @@ def run_verification() -> dict:
             except Exception:
                 pass
         kill_group(preview_proc)
-        kill_group(vite_proc)
         kill_group(rust_proc)
         shutil.rmtree(tmp_profile, ignore_errors=True)
 

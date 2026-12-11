@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
+import { GenerationBlueprint, StreamingStatusPill } from "@/components/GenerationBlueprint";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
@@ -48,6 +49,11 @@ export function App() {
     return () => window.clearTimeout(timeoutHandle);
   }, [inspectorMounted]);
 
+  const clearToast = session.clearToast;
+  useEffect(() => {
+    if (compareOpen || connectOpen) clearToast();
+  }, [compareOpen, connectOpen, clearToast]);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -74,7 +80,11 @@ export function App() {
 
   const handleSubmitPrompt = useCallback(
     (prompt: string) => {
-      void session.runSurface({ prompt, pushHistory: false });
+      if (session.promptMode === "refine" && session.code.length > 0) {
+        void session.refineSurface(prompt);
+      } else {
+        void session.runSurface({ prompt, pushHistory: false });
+      }
     },
     [session],
   );
@@ -152,38 +162,36 @@ export function App() {
             patchCount={session.patchCount}
           />
 
+          {session.isStreaming && session.code.length > 0 ? (
+            <div className="mb-1.5 flex justify-end">
+              <StreamingStatusPill phase={session.streamPhase} isStreaming={session.isStreaming} />
+            </div>
+          ) : null}
+
           <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
-            <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+            <div className="relative min-h-[420px] rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
               {session.code ? (
-                <PatchHighlightProvider
-                  patchedSymbols={session.patchedSymbols}
-                  pulseKey={session.patchPulseKey}
-                >
-                  <Renderer
-                    key={session.renderKey}
-                    response={session.code}
-                    library={formaLibrary}
-                    isStreaming={session.isStreaming}
-                    initialState={session.hydratedState}
-                    publishObservability={false}
-                    onAction={session.handleAction}
-                    onStateUpdate={session.handleStateUpdate}
-                    onParseResult={session.handleParseResult}
-                    onError={session.handleErrors}
-                  />
-                </PatchHighlightProvider>
-              ) : (
-                <div
-                  role="status"
-                  aria-label="Streaming interface"
-                  className="flex min-h-[320px] flex-col gap-4 p-4"
-                >
-                  <div className="h-7 w-56 rounded-[8px] bg-[var(--surface-alt)]" />
-                  <div className="grid gap-3 lg:grid-cols-2">
-                    <div className="h-44 rounded-[14px] bg-[var(--surface-alt)]" />
-                    <div className="h-44 rounded-[14px] bg-[var(--surface-alt)]" />
-                  </div>
+                <div className="relative">
+                  <PatchHighlightProvider
+                    patchedSymbols={session.patchedSymbols}
+                    pulseKey={session.patchPulseKey}
+                  >
+                    <Renderer
+                      key={session.renderKey}
+                      response={session.code}
+                      library={formaLibrary}
+                      isStreaming={session.isStreaming}
+                      initialState={session.hydratedState}
+                      publishObservability={false}
+                      onAction={session.handleAction}
+                      onStateUpdate={session.handleStateUpdate}
+                      onParseResult={session.handleParseResult}
+                      onError={session.handleErrors}
+                    />
+                  </PatchHighlightProvider>
                 </div>
+              ) : (
+                <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} />
               )}
             </div>
           </SurfaceErrorBoundary>
@@ -216,6 +224,9 @@ export function App() {
         isStreaming={session.isStreaming}
         onStop={session.stop}
         mode={session.mode}
+        promptMode={session.promptMode}
+        onChangePromptMode={session.setPromptMode}
+        canRefine={session.code.length > 0}
       />
 
       <LiveConnectModal
@@ -243,7 +254,7 @@ export function App() {
         }}
       />
 
-      {session.toast ? (
+      {session.toast && !compareOpen && !connectOpen ? (
         <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
           <div
             key={session.toast.id}

@@ -1,0 +1,182 @@
+/* ============================================================
+   Forma — AffectUI primitives (LOT 13, zero-dependency)
+   Imported at line 2 of motion.css (right under glass.css).
+   GPU-only motion; full reduced-motion disablement at the end.
+   ============================================================ */
+
+@property --fade-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Blueprint dot-grid backdrop: monochrome dots, never above 0.12. */
+.forma-blueprint-grid {
+  opacity: 0.12;
+  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Text sheen: luminance sweep clipped to the glyphs (100% -> 0%). */
+.forma-text-sheen {
+  background-image: linear-gradient(110deg, var(--fg) 40%, var(--fg-muted) 50%, var(--fg) 60%);
+  background-size: 200% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: forma-text-sheen 900ms var(--ease-morph) both;
+}
+@keyframes forma-text-sheen {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+/* Domino entrance: staggered slots via --slot-index, one calm pass. */
+.forma-domino-slot {
+  animation: forma-domino 420ms var(--ease-morph) both;
+  animation-delay: calc(var(--slot-index, 0) * 45ms);
+}
+@keyframes forma-domino {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Select menu: 200ms settle; flips origin when opened upward. */
+.forma-select-menu {
+  transform-origin: top center;
+  animation: forma-select-menu 200ms var(--ease-morph) both;
+}
+.forma-select-menu[data-up="true"] { transform-origin: bottom center; }
+@keyframes forma-select-menu {
+  from { opacity: 0; transform: scale(0.97) translate3d(0, -2px, 0); }
+  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+/* Menu highlight pill: glides (`transform`) and resizes (`height`). */
+.forma-menu-highlight {
+  pointer-events: none;
+  border-radius: 9px;
+  background: var(--surface-hover);
+  transition: transform 180ms var(--ease-morph), height 180ms var(--ease-morph);
+  will-change: transform;
+}
+
+/* Check beats: box pop (220ms), then the check self-draws (260ms + 40ms). */
+.forma-tick-pop { animation: forma-tick-pop 220ms var(--ease-morph) both; }
+@keyframes forma-tick-pop {
+  0% { transform: scale(0.9); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.forma-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.forma-tick-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: forma-tick-draw 260ms var(--ease-morph) 40ms both;
+}
+@keyframes forma-tick-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Zero-reflow strikethrough: the line paints (420ms) after a 140ms beat. */
+.forma-strike-text {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 0% 1px;
+  transition: color 200ms var(--ease-morph), background-size 420ms var(--ease-morph) 140ms;
+}
+.forma-strike-text[data-done="true"] { background-size: 100% 1px; }
+
+/* Progress hairline sheen: one luminance pass per key-remount. */
+.forma-progress-sheen { position: relative; overflow: hidden; }
+.forma-progress-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 32%, transparent), transparent);
+  animation: forma-progress-sheen 620ms var(--ease-morph) both;
+}
+@keyframes forma-progress-sheen {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+/* Row hover: quick 90ms arrival, gentler 140ms departure. */
+.forma-row-hover { transition: background-color 140ms ease-out; }
+@media (hover: hover) {
+  .forma-row-hover:hover { transition-duration: 90ms; }
+}
+
+/* Micro-blur swap for confirming labels (e.g. Copy -> check morph). */
+.forma-blur-swap { animation: forma-blur-swap 220ms var(--ease-morph) both; }
+@keyframes forma-blur-swap {
+  from { opacity: 0.35; filter: blur(4px); }
+  to { opacity: 1; filter: blur(0); }
+}
+
+/* Edge fade rail: @property lengths so the mask itself can transition. */
+.forma-fade-rail {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  transition: --fade-l 160ms ease, --fade-r 160ms ease;
+}
+
+/* Zero-JS scroll shadows: `local` fades under hairlines pinned by `scroll`. */
+.forma-scroll-shadows {
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(to bottom, var(--surface), transparent),
+    linear-gradient(to top, var(--surface), transparent),
+    linear-gradient(to bottom, var(--line-strong), transparent),
+    linear-gradient(to top, var(--line-strong), transparent);
+  background-position: top, bottom, top, bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 28px, 100% 28px, 100% 8px, 100% 8px;
+  background-attachment: local, local, scroll, scroll;
+}
+
+/* Modal sheet: 240ms morph in, 150ms ease-in out, bottom-sheet on small. */
+.forma-modal-sheet {
+  border-radius: 22px;
+  animation: forma-modal-sheet-in 240ms var(--ease-morph) both;
+}
+.forma-modal-sheet[data-closing="true"] {
+  animation: forma-modal-sheet-out 150ms ease-in both;
+}
+@keyframes forma-modal-sheet-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes forma-modal-sheet-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.99); }
+}
+@media (max-width: 519px) {
+  .forma-modal-sheet { border-radius: 22px 22px 0 0; }
+}
+
+/* Reduced motion: every AffectUI primitive snaps to its resting state. */
+@media (prefers-reduced-motion: reduce) {
+  .forma-blueprint-grid, .forma-text-sheen, .forma-domino-slot,
+  .forma-select-menu, .forma-menu-highlight, .forma-tick-pop,
+  .forma-tick-draw, .forma-strike-text, .forma-progress-sheen,
+  .forma-progress-sheen::after, .forma-row-hover, .forma-blur-swap,
+  .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet {
+    animation: none;
+    transition: none;
+  }
+  .forma-tick-draw { stroke-dashoffset: 0; }
+  .forma-text-sheen { background-position: 0% 0; }
+}

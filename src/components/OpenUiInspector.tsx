@@ -1,6 +1,7 @@
 import { Check, Copy, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { CodeStream } from "./inspector/CodeStream";
 
 export interface InspectorMetrics {
@@ -83,6 +84,8 @@ export function OpenUiInspector({
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
   const copyWave = useOpticalWave("positive");
+  const copyRef = useRef<HTMLButtonElement | null>(null);
+  useWidthMorph(copyRef, copied ? "Copied" : "Copy");
 
   const errorCount = Math.max(metrics.errorCount, parseErrors.length);
 
@@ -196,6 +199,7 @@ export function OpenUiInspector({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <button
+              ref={copyRef}
               type="button"
               onPointerDown={copyWave.onPointerDown}
               onClick={(event) => { copyWave.trigger(event, "positive"); void handleCopy(); }}

@@ -30,7 +30,7 @@ export const MetricTile = defineComponent({
         {...patchAttrs(isPatched, pulseKey)}
         className={`flex min-w-0 flex-col gap-0.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <span className="truncate text-[12px] font-medium text-[var(--fg-muted)]">
+        <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
         </span>
         <span className="truncate text-[clamp(1.25rem,1.75vw,1.625rem)] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">

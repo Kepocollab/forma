@@ -25,6 +25,14 @@ function upsertItem(list: TimelineEntry[], entry: TimelineEntry): TimelineEntry[
   return next;
 }
 
+/** Rolls only when the count changes after first mount — never on plain re-renders. */
+function RollingCount({ value }: { value: number }) {
+  const prevRef = useRef<number | null>(null);
+  const roll = prevRef.current !== null && prevRef.current !== value;
+  prevRef.current = value;
+  return <span className="forma-mask-clip"><span key={value} className={roll ? "forma-mask-roll" : undefined}>{value}</span></span>;
+}
+
 export const TimelineBoard = defineComponent({
   name: "TimelineBoard",
   description:
@@ -48,13 +56,21 @@ export const TimelineBoard = defineComponent({
     const hydratedKey = useRef("");
     const dirty = useRef(false);
 
+    // Render-time read: <Renderer> fills initialState in a parent effect
+    // (child effects run first) and getField never changes identity, so
+    // keying hydration on [storedRaw] is what catches the populated store.
+    const storedRaw = getField(undefined, storageKey);
     useEffect(() => {
-      const stored = parseTimelineStored(getField(undefined, storageKey));
+      if (hydratedKey.current !== storageKey) {
+        dirty.current = false;
+        hydratedKey.current = storageKey;
+      }
+      if (dirty.current) return;
+      const stored = parseTimelineStored(storedRaw);
       setCustomItems(stored.customItems);
       setRenamed(stored.renamed);
-      hydratedKey.current = storageKey;
       setReady(true);
-    }, [getField, storageKey]);
+    }, [storedRaw, storageKey]);
     useEffect(() => {
       if (!ready || !dirty.current || hydratedKey.current !== storageKey) return;
       setFieldValue(undefined, "TimelineBoard", storageKey, { customItems, renamed }, true);
@@ -119,6 +135,7 @@ export const TimelineBoard = defineComponent({
     );
     const totalCount = entries.length + customItems.length;
     const settled = totalCount > 0 && doneCount === totalCount;
+    const progressRatio = totalCount > 0 ? doneCount / totalCount : 0;
     const visibleCustom = customItems.filter(
       (item) => activeFilter === "All" || item.phase === activeFilter,
     );
@@ -147,7 +164,7 @@ export const TimelineBoard = defineComponent({
                     : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"
                 }`}
               >
-                {doneCount} / {totalCount} done
+                <RollingCount value={doneCount} /> / {totalCount} done
               </span>
               <button
                 type="button"
@@ -161,7 +178,7 @@ export const TimelineBoard = defineComponent({
               ref={lens.containerRef}
               role="radiogroup"
               aria-label="Filter by phase"
-              className="relative flex flex-wrap gap-1 rounded-full bg-[var(--surface-alt)] p-1"
+              className="forma-lens-group relative flex flex-wrap gap-1 rounded-full bg-[var(--surface-alt)] p-1"
             >
               {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
               {options.map((option) => {
@@ -202,7 +219,10 @@ export const TimelineBoard = defineComponent({
             </div>
           </div>
         </div>
-        <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+        <div className="relative overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-[2px] bg-[var(--line)]">
+            <span key={doneCount} className="forma-progress-sheen block h-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+          </div>
           <div className="divide-y divide-[color:var(--line)]">
             <TimelineContext.Provider value={value}>
               {renderNode(props.items ?? [])}

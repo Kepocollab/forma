@@ -14,9 +14,9 @@ export interface FormaRangeProps {
 
 /**
  * Hold-to-Lens slider: the thumb morphs into a rim-lit glass capsule while
- * held. Fill (scaleX) and thumb position (left) update synchronously with
- * zero transitions, so dragging tracks the pointer at 0 ms lag; only the
- * thumb shape transition is animated.
+ * held. Fill (scaleX) and carrier (`translate3d(ratio * 100%)` of the rail
+ * width) update on the compositor with zero layout work and zero carrier
+ * transition, so dragging tracks the pointer at 0 ms lag at 120 Hz.
  */
 export const FormaRange = memo(function FormaRange({
   min,
@@ -30,7 +30,6 @@ export const FormaRange = memo(function FormaRange({
 }: FormaRangeProps) {
   const [dragging, setDragging] = useState(false);
   const ratio = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
-  const half = dragging ? 20 : 9;
 
   // Safety: if the pointer is released outside the input, never stick stretched.
   useEffect(() => {
@@ -80,11 +79,14 @@ export const FormaRange = memo(function FormaRange({
         <div className="forma-range-track">
           <div className="forma-range-fill" style={{ transform: `scaleX(${ratio})` }} />
         </div>
-        <span
-          data-testid="forma-range-thumb"
-          className="forma-range-thumb"
-          style={{ left: `calc(${half}px + (100% - ${half * 2}px) * ${ratio})` }}
-        />
+        <div className="forma-range-rail">
+          <div
+            className="forma-range-carrier"
+            style={{ transform: `translate3d(${ratio * 100}%, 0, 0)` }}
+          >
+            <span data-testid="forma-range-thumb" className="forma-range-thumb" />
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { Check, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
+import { CheckGlyph } from "./CheckGlyph";
 import type { CustomTimelineItem } from "./timelineContext";
 import { InlineRename } from "./InlineRename";
 
@@ -117,19 +118,10 @@ export function CustomTimelineRow({
   const [editing, setEditing] = useState(false);
 
   return (
-    <div className="forma-wave-row group flex w-full items-start gap-3 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row forma-row-hover group flex w-full items-start gap-3 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span
-            aria-hidden="true"
-            className={`forma-check-glyph mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${
-              item.done
-                ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
-                : "border-[color:var(--line-strong)] text-transparent"
-            }`}
-          >
-            <Check className="h-3 w-3" strokeWidth={2.5} />
-          </span>
+          <CheckGlyph checked={item.done} shape="circle" className="mt-0.5" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
@@ -159,16 +151,7 @@ export function CustomTimelineRow({
           onClick={(event) => { wave.trigger(event, !item.done ? "positive" : "signal"); onToggle(); }}
           className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
-          <span
-            aria-hidden="true"
-            className={`forma-check-glyph mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
-              item.done
-                ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
-                : "border-[color:var(--line-strong)] text-transparent"
-            }`}
-          >
-            <Check className="h-3 w-3" strokeWidth={2.5} />
-          </span>
+          <CheckGlyph checked={item.done} shape="circle" className="mt-0.5" />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
@@ -178,14 +161,8 @@ export function CustomTimelineRow({
                 {item.window}
               </span>
             </span>
-            <span
-              className={`text-[13px] leading-5 transition-colors duration-200 ${
-                item.done
-                  ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]"
-                  : "text-[var(--fg)]"
-              }`}
-            >
-              {item.title}
+            <span className={`text-[13px] leading-5 transition-colors duration-200 ${item.done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+              <span data-done={item.done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{item.title}</span>
             </span>
             {item.note ? (
               <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">

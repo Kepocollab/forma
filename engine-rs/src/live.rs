@@ -15,6 +15,7 @@ use crate::http;
 use crate::json::{quote, Json};
 
 pub(crate) mod config;
+pub(crate) mod patch;
 pub(crate) mod runtime;
 pub use config::{handle_clear_config, handle_set_config};
 
@@ -89,7 +90,9 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
 
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     let payload = Json::parse(body).map_err(|_| (400, "invalid_json", "Request body must be valid JSON.".to_string()))?;
-    let prompt = payload.get("prompt").and_then(Json::as_str).unwrap_or("").trim();
+    let raw_prompt = payload.get("prompt").and_then(Json::as_str).unwrap_or("").trim();
+    let patch_mode = patch::is_patch(&payload);
+    let prompt = if raw_prompt.is_empty() && patch_mode { patch::instruction_of(&payload, raw_prompt) } else { raw_prompt };
     if prompt.is_empty() {
         return Err((400, "invalid_request", "Prompt cannot be empty.".to_string()));
     }
@@ -102,7 +105,9 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(_) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
         None => config.default_model.clone(),
     };
-    let system = if config.provider == "openui-gateway" { CLOUD_PROMPT } else { DIRECT_PROMPT };
+    let base_system = if config.provider == "openui-gateway" { CLOUD_PROMPT } else { DIRECT_PROMPT };
+    let patched_system: String;
+    let system: &str = if patch_mode { patched_system = format!("{base_system}\n\n{}", patch::PATCH_ADDENDUM); &patched_system } else { base_system };
     let mut messages = vec![message("system", system)];
     if let Some(Json::Arr(history)) = payload.get("history") {
         for item in &history[history.len().saturating_sub(MAX_HISTORY)..] {
@@ -116,7 +121,8 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     if let Some(code) = payload.get("currentCode").and_then(Json::as_str).map(str::trim).filter(|code| !code.is_empty()) {
         messages.push(message("assistant", &clip(code, MAX_CODE_CHARS)));
     }
-    messages.push(message("user", prompt));
+    let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
+    messages.push(message("user", &user));
     let upstream = Json::Obj(vec![
         ("model".to_string(), Json::Str(model)),
         ("stream".to_string(), Json::Bool(true)),

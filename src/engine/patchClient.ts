@@ -1,11 +1,15 @@
 import { mergeStatements } from "@openuidev/react-lang";
+import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
+import { streamLivePatch } from "./liveClient";
+import { validateOpenUiProgram } from "./liveRepair";
 import { streamCodeLines } from "./localStream";
 import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
-import type { EngineSource } from "./types";
+import type { EngineSource, StreamMode } from "./types";
 
 const DEFAULT_PATCH_DELAY_MS = 30;
+const LIVE_CONNECT_HINT = "Connect a Live API key to refine any screen in natural language.";
 
 export interface StreamPatchOptions {
   currentCode: string;
@@ -13,6 +17,11 @@ export interface StreamPatchOptions {
   delayMs?: number;
   signal: AbortSignal;
   onPatchLine?: (patchSoFar: string, engine: EngineSource) => void;
+  label?: string;
+  instruction?: string;
+  liveState?: Record<string, unknown>;
+  mode?: StreamMode;
+  liveAvailable?: boolean;
 }
 
 export interface StreamedPatch {
@@ -63,21 +72,11 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
     return null;
   }
 }
-
-/**
- * Streams a statement patch and merges it into the living program with
- * mergeStatements(). Unreachable statements are garbage-collected by the
- * merge, so the surface never accumulates orphaned nodes.
- */
-export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<StreamedPatch> {
-  const localPatch = LOCAL_PATCHES[options.patchId];
-  if (!localPatch) throw new Error(`Unknown patch: ${options.patchId}`);
-
-  const startedAt = now();
+/** Bundled instant patch: Rust `/api/patch` first, local catalog fallback. */
+async function streamBundledPatch(options: StreamPatchOptions, localPatch: string, startedAt: number): Promise<StreamedPatch> {
   const remotePatch = await tryRemotePatch(options);
   const engine: EngineSource = remotePatch ? "rust-sse" : "local-fallback";
   const patchCode = remotePatch ?? localPatch.trimEnd();
-
   if (!remotePatch) {
     await streamCodeLines({
       code: patchCode,
@@ -88,12 +87,213 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
       onLine: (patchSoFar) => options.onPatchLine?.(patchSoFar, engine),
     });
   }
-
-  const mergedCode = mergeStatements(options.currentCode, patchCode, "root");
   return {
-    mergedCode,
+    mergedCode: mergeStatements(options.currentCode, patchCode, "root"),
     patchCode,
     engine,
     durationMs: Math.max(0, Math.round(now() - startedAt)),
   };
+}
+
+const STATEMENT_SYMBOL = /^\s*(\$?[A-Za-z_][\w]*)\s*=/;
+
+function symbolOf(line: string): string | null {
+  return STATEMENT_SYMBOL.exec(line)?.[1] ?? null;
+}
+/** Statement lines of `after` that are new or changed versus `before`. */
+function changedPatchLines(before: string, after: string): string {
+  const previous = new Map<string, string>();
+  for (const line of before.split("\n")) {
+    const symbol = symbolOf(line);
+    if (symbol) previous.set(symbol, line);
+  }
+  return after
+    .split("\n")
+    .filter((line) => {
+      const symbol = symbolOf(line);
+      return symbol !== null && previous.get(symbol) !== line;
+    })
+    .join("\n");
+}
+
+function uniqueSymbol(code: string, base: string): string {
+  let candidate = base;
+  let counter = 2;
+  const pattern = (name: string): RegExp => new RegExp(`^${name.replace(/\$/g, "\\$")}\\s*=`, "m");
+  while (pattern(candidate).test(code)) {
+    candidate = `${base}${counter}`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+function currencyRefine(code: string, instruction: string): string | null {
+  const lower = instruction.toLowerCase();
+  const wantsEuro = lower.includes("€") || /\beuros?\b/.test(lower);
+  const wantsDollar = lower.includes("dollar") || /\busd\b/.test(lower) || /(^|\s)\$(?![A-Za-z_])/.test(instruction);
+  if (wantsEuro === wantsDollar) return null;
+  if (wantsEuro) {
+    return code.replace(/\$(?![A-Za-z_])/g, "€").replace(/\bdollars?\b/gi, "euros");
+  }
+  return code.replace(/€/g, "$").replace(/\beuros?\b/gi, "dollars");
+}
+
+function camelWords(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length >= 3);
+}
+
+function numericRefine(code: string, instruction: string): string | null {
+  const vars = [...code.matchAll(/^\$([A-Za-z_][\w]*)\s*=\s*(-?[\d.]+)/gm)].map((match) => ({
+    name: match[1] ?? "",
+    value: Number(match[2]),
+  }));
+  if (vars.length === 0) return null;
+  const numberMatch = instruction.match(/-?\d[\d,]*(?:\.\d+)?/);
+  if (!numberMatch) return null;
+  const value = Number(numberMatch[0].replace(/,/g, ""));
+  if (!Number.isFinite(value)) return null;
+  const lower = instruction.toLowerCase();
+  const explicit = vars.find((item) => lower.includes(`$${item.name.toLowerCase()}`));
+  const wordMatches = vars.filter((item) => camelWords(item.name).some((word) => lower.includes(word)));
+  const target = explicit ?? (wordMatches.length === 1 ? wordMatches[0] : vars.length === 1 ? vars[0] : undefined);
+  if (!target) return null;
+  return applyStateOverridesToCode(code, { [`$${target.name}`]: value });
+}
+
+function extractAddedLabel(instruction: string): string | null {
+  const quoted = instruction.match(/["“]([^"”]{2,60})["”]/);
+  if (quoted?.[1]?.trim()) return quoted[1].trim();
+  const match = instruction.match(/(?:add|include|new)\s+(?:a\s+|an\s+)?(?:check\s*item|task|item|candidate|option)?\s*[:\-]?\s*(.+)$/i);
+  const text = match?.[1]?.trim().replace(/\.$/, "");
+  return text !== undefined && text.length >= 3 && text.length <= 60 ? text : null;
+}
+
+function addCheckItemRefine(code: string, instruction: string): string | null {
+  if (!/check|checklist|task|item/i.test(instruction)) return null;
+  const label = extractAddedLabel(instruction);
+  const board = /^(\w+)\s*=\s*ChecklistBoard\("([^"]*)",\s*\[([^\]]*)\]\)/m.exec(code);
+  if (label === null || board?.[0] === undefined || board[3] === undefined) return null;
+  const itemSymbol = uniqueSymbol(code, "chkAdded");
+  const flag = uniqueSymbol(code, "$addedFlag").replace("$", "");
+  const existing = board[3].split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  const nextBoard = board[0].replace(/\[([^\]]*)\]/, `[${[...existing, itemSymbol].join(", ")}]`);
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "added";
+  const itemLine = `${itemSymbol} = CheckItem("${slug}", ${JSON.stringify(label)}, $${flag}, "added")`;
+  return code.replace(board[0], `${nextBoard}\n${itemLine}`).replace(/^/m, `$${flag} = false\n`);
+}
+
+function addCandidateRefine(code: string, instruction: string): string | null {
+  if (!/candidate|option|add|include/i.test(instruction)) return null;
+  const name = extractAddedLabel(instruction);
+  const board = /^(\w+)\s*=\s*WeightedMatrix\("([^"]*)",\s*(\$?[\w]+),\s*\[([^\]]*)\],\s*\[([^\]]*)\]\)/m.exec(code);
+  if (name === null || board?.[0] === undefined || board[4] === undefined || board[5] === undefined) return null;
+  const criteria = board[4].split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  const items = board[5].split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  if (criteria.length === 0) return null;
+  const symbol = uniqueSymbol(code, "rowAdded");
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "added";
+  const scores = criteria.map(() => "50").join(", ");
+  const candidateLine = `${symbol} = MatrixCandidate("${slug}", ${JSON.stringify(name)}, "added by you", [${scores}], "Added in place", "Score it with the sliders", "New")`;
+  const nextBoard = board[0].replace(/,(\s*)\[([^\]]*)\]\)$/, (tail) => `${tail.slice(0, tail.lastIndexOf("[") + 1)}${[...items, symbol].join(", ")}])`);
+  return code.replace(board[0], `${nextBoard}\n${candidateLine}`);
+}
+/**
+ * Best-effort instant refine for natural-language instructions when no live
+ * engine is connected: currency switches, numeric parameters and simple
+ * checklist/candidate additions. Returns null when nothing clearly matches.
+ */
+export function applyInstantRefine(
+  currentCode: string,
+  instruction: string,
+  liveState?: Record<string, unknown>,
+): { mergedCode: string; patchCode: string } | null {
+  const transformed =
+    currencyRefine(currentCode, instruction) ??
+    addCheckItemRefine(currentCode, instruction) ??
+    addCandidateRefine(currentCode, instruction) ??
+    numericRefine(currentCode, instruction);
+  if (transformed === null) return null;
+  const mergedCode = liveState ? applyStateOverridesToCode(transformed, liveState) : transformed;
+  if (mergedCode === currentCode) return null;
+  return { mergedCode, patchCode: changedPatchLines(currentCode, mergedCode) };
+}
+
+async function streamInstantRefineLines(options: StreamPatchOptions, patchCode: string, startedAt: number): Promise<void> {
+  if (patchCode.trim().length === 0) return;
+  await streamCodeLines({
+    code: patchCode,
+    delayMs: options.delayMs ?? DEFAULT_PATCH_DELAY_MS,
+    signal: options.signal,
+    engine: "local-fallback",
+    startedAt,
+    onLine: (patchSoFar) => options.onPatchLine?.(patchSoFar, "local-fallback"),
+  });
+}
+/**
+ * Streams a statement patch and merges it into the living program with
+ * mergeStatements(). Resolution: bundled instant patches first (Instant
+ * mode, no instruction), then smart local refines, then the universal live
+ * patch transport — which self-heals once before anything is committed.
+ */
+export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<StreamedPatch> {
+  const startedAt = now();
+  const localPatch = LOCAL_PATCHES[options.patchId];
+  const instruction = options.instruction?.trim() || options.label?.trim() || "";
+  const wantLive = options.mode === "live" || options.liveAvailable === true;
+
+  if (!options.instruction && localPatch !== undefined && options.mode !== "live") {
+    return streamBundledPatch(options, localPatch, startedAt);
+  }
+
+  if (instruction.length > 0 && !wantLive) {
+    const refined = applyInstantRefine(options.currentCode, instruction, options.liveState);
+    if (refined !== null && validateOpenUiProgram(refined.mergedCode).ok) {
+      await streamInstantRefineLines(options, refined.patchCode, startedAt);
+      if (options.signal.aborted) throw abortError();
+      return {
+        mergedCode: refined.mergedCode,
+        patchCode: refined.patchCode,
+        engine: "local-fallback",
+        durationMs: Math.max(0, Math.round(now() - startedAt)),
+      };
+    }
+    throw new Error(LIVE_CONNECT_HINT);
+  }
+
+  if (wantLive || instruction.length > 0) {
+    try {
+      const live = await streamLivePatch({
+        patchId: options.patchId,
+        label: options.label,
+        instruction: options.instruction,
+        prompt: options.label,
+        currentCode: options.currentCode,
+        liveState: options.liveState,
+        signal: options.signal,
+        onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
+      });
+      const validation = validateOpenUiProgram(live.mergedCode);
+      if (!validation.ok) {
+        throw new Error(`Live patch returned invalid OpenUI (${validation.errors[0] ?? "validation failed"}). Try again.`);
+      }
+      return {
+        mergedCode: live.mergedCode,
+        patchCode: live.patchCode,
+        engine: "live-gateway",
+        durationMs: Math.max(0, Math.round(now() - startedAt)),
+      };
+    } catch (error) {
+      if (options.signal.aborted) throw abortError();
+      if (localPatch !== undefined && !options.instruction) return streamBundledPatch(options, localPatch, startedAt);
+      throw error;
+    }
+  }
+
+  if (localPatch !== undefined) return streamBundledPatch(options, localPatch, startedAt);
+  throw new Error(`Unknown patch: ${options.patchId}`);
 }

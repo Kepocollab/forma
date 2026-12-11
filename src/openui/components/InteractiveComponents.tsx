@@ -8,5 +8,6 @@ export { CheckItem, ChecklistBoard } from "./interactive/ChecklistBlocks";
 export { ComparisonBoard } from "./interactive/ComparisonBoard";
 export { MatrixCandidate, MatrixCriterion, WeightedMatrix } from "./interactive/WeightedMatrix";
 export { OptionRow } from "./interactive/OptionRow";
+export { SelectControl } from "./interactive/SelectControl";
 export { SliderControl } from "./interactive/SliderControl";
 export { TimelineBoard, TimelineItem } from "./interactive/TimelineBoard";

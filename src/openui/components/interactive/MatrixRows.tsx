@@ -34,6 +34,10 @@ export const MatrixCriterion = defineComponent({
     const setWeight = useCallback((next: number) => {
       fieldRef.current.setValue(clamp(next, 0, 100));
     }, []);
+    const handleRangeChange = useCallback(
+      (next: number) => fieldRef.current.setValue(next),
+      [],
+    );
     const latest = useRef<WeightedCriterion>({ id: props.id, label: props.label, weight, setWeight });
     latest.current = { id: props.id, label: props.label, weight, setWeight };
     const register = ctx?.registerCriterion;
@@ -65,7 +69,7 @@ export const MatrixCriterion = defineComponent({
           step={5}
           value={weight}
           ariaLabel={`${props.label} weight`}
-          onChange={(next) => field.setValue(next)}
+          onChange={handleRangeChange}
         />
       </div>
     );
@@ -130,7 +134,7 @@ export const MatrixCandidate = defineComponent({
         data-candidate-id={props.id}
         style={{ order: Math.max(0, rank - 1) }}
         onClick={() => press(props.onSelect)}
-        className={`relative flex w-full cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
@@ -171,7 +175,7 @@ export const MatrixCandidate = defineComponent({
               {score}/100
             </span>
           </span>
-          <span className="text-[12px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
+          <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{props.tradeoff}</span>
         </span>
         <span
           aria-hidden="true"
@@ -199,7 +203,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
     <div
       data-candidate-id={candidate.id}
       style={{ order: Math.max(0, rank - 1) }}
-      className={`group relative flex w-full items-start transition-colors duration-[180ms] ${
+      className={`forma-row-hover group relative flex w-full items-start transition-colors duration-[180ms] ${
         selected
           ? "bg-[var(--surface-alt)]"
           : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
@@ -249,7 +253,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               {score}/100
             </span>
           </span>
-          {candidate.tradeoff ? <span className="text-[12px] leading-4 text-[var(--warning)]">{candidate.tradeoff}</span> : null}
+          {candidate.tradeoff ? <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{candidate.tradeoff}</span> : null}
         </span>
         <span
           aria-hidden="true"

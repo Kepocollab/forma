@@ -1,6 +1,7 @@
 import { action, defineComponent, useFormName, useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
@@ -21,7 +22,16 @@ export const SurfaceHeader = defineComponent({
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const press = props.onPress;
     const [liveCount, setLiveCount] = useState<number | null>(null);
+    const [copied, setCopied] = useState(false);
+    const copyTimer = useRef<number | null>(null);
+    const actionRef = useRef<HTMLButtonElement | null>(null);
     const headerWave = useOpticalWave("positive");
+    const isCopyLabel = (props.actionLabel ?? "").startsWith("Copy");
+    useWidthMorph(actionRef, copied ? "✓ Copied" : (props.actionLabel ?? ""));
+
+    useEffect(() => () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    }, []);
 
     useEffect(() => {
       setLiveCount(null);
@@ -43,6 +53,11 @@ export const SurfaceHeader = defineComponent({
         : props.badge;
     const handlePress = (event: MouseEvent<HTMLButtonElement>) => {
       headerWave.trigger(event, "positive");
+      if (isCopyLabel) {
+        setCopied(true);
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopied(false), 900);
+      }
       if (press) void triggerAction(props.actionLabel ?? "Continue", formName, press);
     };
 
@@ -72,13 +87,16 @@ export const SurfaceHeader = defineComponent({
         </div>
         {props.actionLabel && press ? (
           <button
+            ref={actionRef}
             type="button"
             onPointerDown={headerWave.onPointerDown}
             onClick={handlePress}
             disabled={isStreaming}
-            className="forma-press forma-wave-host forma-wave-on-accent inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] hover:opacity-90 disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press forma-wave-host inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[13px] font-medium leading-none text-[var(--fg)] hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
-            {props.actionLabel}
+            <span key={copied ? "copied" : "rest"} className="forma-blur-swap">
+              {copied && isCopyLabel ? "✓ Copied" : props.actionLabel}
+            </span>
           </button>
         ) : null}
       </header>

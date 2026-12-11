@@ -4,9 +4,9 @@ import {
   LiveStreamError,
   OPENAI_BASE_URL,
   defaultModelFor,
-  extractOpenUiProgram,
   readHttpError,
 } from "./liveShared";
+import { normalizeOpenUiSyntax } from "./liveRepair";
 import { readSseStream, type SseFrame } from "./sse";
 import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveKeyConfig } from "./types";
@@ -62,6 +62,7 @@ export interface BrowserStreamOptions {
   config: LiveKeyConfig;
   prompt: string;
   currentCode?: string;
+  systemAddendum?: string;
   signal: AbortSignal;
   onCode: (code: string, ttfcMs: number | null) => void;
 }
@@ -78,8 +79,9 @@ export async function streamBrowserCompletion(
   const gateway = options.config.provider === "openui-gateway";
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
+  const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
   const messages = [
-    { role: "system", content: gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt() },
+    { role: "system", content: options.systemAddendum ? `${basePrompt}\n\n${options.systemAddendum}` : basePrompt },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
     { role: "user", content: options.prompt },
   ];
@@ -123,7 +125,7 @@ export async function streamBrowserCompletion(
         if (payload.error) throw new LiveStreamError(payload.error);
         if (payload.done || payload.delta.length === 0) return;
         raw += payload.delta;
-        cleaned = extractOpenUiProgram(raw);
+        cleaned = normalizeOpenUiSyntax(raw);
         if (!hasUsableProgram(cleaned)) return;
         if (ttfcMs === null) ttfcMs = Math.round(now() - startedAt);
         options.onCode(cleaned, ttfcMs);

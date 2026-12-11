@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, X } from "lucide-react";
 import { deriveWorkspaceVerdict, formatSignedDelta, type WorkspaceVerdict } from "@/engine/workspaceVerdict";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
@@ -46,7 +46,20 @@ function formatWhen(timestamp: number): string {
   return hours < 24 ? `${hours} h ago` : new Date(timestamp).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-const PARAM_LABELS: Record<string, string> = { monthlyBurn: "Monthly burn", rateMode: "Mortgage rate", downPct: "Down payment", wBattery: "Battery weight", wValue: "Value weight", wPortability: "Portability weight" };
+const PARAM_LABELS: Record<string, string> = { monthlyBurn: "Monthly burn", rateMode: "Mortgage rate", downPct: "Down payment", wBattery: "Battery weight", wValue: "Value weight", wPortability: "Portability weight", rate: "Savings rate", income: "Monthly income", months: "Horizon", horizon: "Horizon", monthlyRent: "Monthly rent", homePrice: "Home price", cap: "Monthly cap", budget: "Trip budget", days: "Trip length", travelers: "Travelers", hours: "Deep-work hours" };
+const PERCENT_PARAMS = new Set(["rate", "downPct", "sCloud", "sTools", "sMedia", "sOther", "stocks", "bonds", "cash", "pFlights", "pStay", "pFood", "pAct", "wBattery", "wValue", "wPortability"]);
+const CURRENCY_PARAMS = new Set(["income", "monthlyRent", "homePrice", "monthlyBurn", "cap", "contribution", "tradeIn"]);
+function withUnit(raw: string, leaf: string, code: string): string {
+  if (!/^-?[\d,]+(?:\.\d+)?$/.test(raw)) return raw;
+  if (PERCENT_PARAMS.has(leaf)) return `${raw}%`;
+  if (leaf === "budget") return `${code.includes("€") ? "€" : "$"}${raw}`;
+  if (CURRENCY_PARAMS.has(leaf)) return `$${raw}`;
+  if (leaf === "months") return `${raw} mo`;
+  if (leaf === "horizon") return `${raw} yrs`;
+  if (leaf === "days") return `${raw} days`;
+  if (leaf === "hours") return `${raw} h`;
+  return raw;
+}
 
 function humanizeParamLabel(label: string): string {
   if (label.includes(".")) return label.split(".").map(humanizeParamLabel).join(" · ");
@@ -87,7 +100,8 @@ function buildRows(left: CompareWorkspace, right: CompareWorkspace): CompareRow[
       } else parts.push(humanizeParamLabel(part));
     }
     if (skip) continue;
-    push(parts.join(" · "), leftParams.get(label) ?? "—", rightParams.get(label) ?? "—");
+    const leaf = label.split(".").pop() ?? label;
+    push(parts.join(" · "), withUnit(leftParams.get(label) ?? "—", leaf, left.code ?? ""), withUnit(rightParams.get(label) ?? "—", leaf, right.code ?? ""));
   }
   return rows;
 }
@@ -110,7 +124,22 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
   const [leftId, setLeftId] = useState("");
   const [rightId, setRightId] = useState("");
   const [diffOnly, setDiffOnly] = useState(true);
+  const [closing, setClosing] = useState(false);
+  const [mounted, setMounted] = useState(open);
+  const wasOpenRef = useRef(open);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the sheet mounted for its 150ms ease-in exit after `open` flips
+  // false (0ms under reduced motion), then unmount cleanly.
+  useLayoutEffect(() => {
+    if (open) { wasOpenRef.current = true; setMounted(true); setClosing(false); return; }
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
+    setClosing(true);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +169,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
     return () => { window.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus({ preventScroll: true }); };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const left = workspaces.find((item) => item.id === leftId) ?? workspaces[0];
   const right = workspaces.find((item) => item.id === rightId) ?? workspaces.find((item) => item.id !== left?.id);
@@ -155,7 +184,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} className="forma-scrim absolute inset-0 cursor-default" />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare saved workspaces" className="forma-modal-enter forma-glass-modal relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)]">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Compare saved workspaces" data-closing={closing ? "true" : "false"} className={`forma-modal-sheet forma-glass-modal relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)] ${closing ? "pointer-events-none" : ""}`}>
         <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--fg)]">Compare workspaces</h2>
@@ -181,7 +210,7 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
               </div>
             ) : null}
 
-            <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3">
+            <div className="forma-scroll-shadows min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3">
               <table className="w-full border-collapse text-[12px]">
                 <thead>
                   <tr className="text-left text-[12px] font-medium text-[var(--fg-muted)]">
