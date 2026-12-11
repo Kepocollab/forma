@@ -11,9 +11,11 @@ import {
   type EvaluationContext,
 } from "@openuidev/lang-core";
 import {
+  CompoundSeries,
   CompoundTotal,
   FormatCurrency,
   HoursPerDay,
+  LinearSeries,
   MonthlyAmount,
   Percent,
 } from "./functions";
@@ -72,6 +74,19 @@ describe("forma @Functions", () => {
     expect(HoursPerDay.fn({ weeklyHours: 22, days: 5 })).toBe("4.4 h/day");
     expect(HoursPerDay.fn({ weeklyHours: 22, days: 0 })).toBe("0 h/day");
   });
+
+  it("generates aligned CompoundSeries and LinearSeries curves", () => {
+    const compound = CompoundSeries.fn({ monthly: 1000, annualRatePct: 12, months: 12 });
+    const linear = LinearSeries.fn({ monthly: 1000, months: 12 });
+    expect(compound.length).toBe(linear.length);
+    expect(compound[0]).toBe(0);
+    expect(linear[0]).toBe(0);
+    expect(compound[compound.length - 1]).toBe(
+      CompoundTotal.fn({ monthly: 1000, annualRatePct: 12, months: 12 }),
+    );
+    expect(linear[linear.length - 1]).toBe(12000);
+    expect(CompoundSeries.fn({ monthly: 500, annualRatePct: 6.5, months: 36 }).length).toBe(25);
+  });
 });
 
 describe("forma library contract", () => {
@@ -82,6 +97,7 @@ describe("forma library contract", () => {
       "SurfaceHeader",
       "MetricStrip",
       "MetricTile",
+      "ProjectionChart",
       "SparkBar",
       "SliderControl",
       "ChoiceBar",
@@ -96,6 +112,8 @@ describe("forma library contract", () => {
       "FormatCurrency",
       "Percent",
       "CompoundTotal",
+      "CompoundSeries",
+      "LinearSeries",
       "MonthlyAmount",
       "HoursPerDay",
       "CopySummary",
@@ -166,5 +184,49 @@ describe("forma library contract", () => {
     const coverage = nodes.find((node) => node.typeName === "SparkBar");
     expect(typeof coverage?.props.current).toBe("number");
     expect(coverage?.props.target).toBe(24);
+  });
+
+  it("evaluates and renders ProjectionChart with reactive $state curves, baseline and target line", () => {
+    const reactiveProgram = [
+      "$monthly = 1200",
+      "$months = 24",
+      "root = Surface([head, chart])",
+      'head = SurfaceHeader("Growth", "Live")',
+      'chart = ProjectionChart("Projected balance", @CompoundSeries($monthly, 6.5, $months), $months + " months", 30000, @LinearSeries($monthly, $months), "$")',
+    ].join("\n");
+    const parsed = createParser(schema, "Surface").parse(reactiveProgram);
+    expect(parsed.meta.errors).toEqual([]);
+    expect(parsed.meta.unresolved).toEqual([]);
+    expect(parsed.meta.orphaned).toEqual([]);
+
+    const store = createStore();
+    store.initialize({ $monthly: 1200, $months: 24 }, {});
+    let nodes = renderTree(reactiveProgram, store);
+    let chart = nodes.find((node) => node.typeName === "ProjectionChart");
+    const initialPoints = chart?.props.points as number[];
+    expect(initialPoints).toHaveLength(25);
+    expect(initialPoints[24]).toBe(CompoundTotal.fn({ monthly: 1200, annualRatePct: 6.5, months: 24 }));
+
+    store.set("$monthly", 2400);
+    nodes = renderTree(reactiveProgram, store);
+    chart = nodes.find((node) => node.typeName === "ProjectionChart");
+    expect((chart?.props.points as number[])[24]).toBe(
+      CompoundTotal.fn({ monthly: 2400, annualRatePct: 6.5, months: 24 }),
+    );
+
+    const staticProgram = [
+      "root = Surface([head, chart])",
+      'head = SurfaceHeader("Growth", "Live")',
+      'chart = ProjectionChart("Projected balance", @CompoundSeries(1200, 6.5, 24), "24 months", 30000, @LinearSeries(1200, 24), "$")',
+    ].join("\n");
+    const html = renderToStaticMarkup(
+      createElement(Renderer, { response: staticProgram, library: formaLibrary, isStreaming: false }),
+    );
+    expect(html).toContain("<svg");
+    expect(html).toContain("Projected balance");
+    expect(html).toContain("24 months");
+    expect(html).toContain("Target $30,000");
+    expect(html).toContain("vs base");
+    expect(html).not.toContain("#ffffff");
   });
 });

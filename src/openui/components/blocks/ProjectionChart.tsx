@@ -1,0 +1,223 @@
+import { defineComponent } from "@openuidev/react-lang";
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { z } from "zod";
+import { clamp, formatNumber } from "../../format";
+import {
+  PLOT_B,
+  PLOT_L,
+  PLOT_R,
+  PLOT_T,
+  VIEW_H,
+  VIEW_W,
+  buildProjectionModel,
+  compactAmount,
+  preciseAmount,
+} from "./projectionMath";
+
+export const ProjectionChart = defineComponent({
+  name: "ProjectionChart",
+  description:
+    "Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, and currency symbol.",
+  props: z.object({
+    title: z.string(),
+    points: z.array(z.number()),
+    horizonLabel: z.string().optional(),
+    target: z.number().optional(),
+    baseline: z.array(z.number()).optional(),
+    symbol: z.string().optional(),
+  }),
+  component: ({ props, bindSource }) => {
+    const gradientId = `forma-proj-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    const [active, setActive] = useState<number | null>(null);
+    const dragging = useRef(false);
+    const bind = bindSource ? bindSource() : {};
+    const rawPoints = props.points ?? [];
+
+    if (rawPoints.length === 0) {
+      return (
+        <div
+          {...bind}
+          className="forma-reveal flex min-w-0 flex-col gap-2 rounded-[14px] bg-[var(--surface-alt)] p-4"
+        >
+          <span className="truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">
+            {props.title}
+          </span>
+          <div className="flex h-[112px] items-center justify-center">
+            <span className="text-[11.5px] leading-4 tabular-nums text-[var(--fg-muted)]">
+              No projection points yet
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    const m = buildProjectionModel({
+      rawPoints,
+      rawBaseline: props.baseline,
+      rawTarget: props.target,
+      rawSymbol: props.symbol,
+      active,
+    });
+    const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(v)}`;
+    const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
+    const tone =
+      m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
+
+    const scrubFromEvent = (event: PointerEvent<SVGSVGElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || m.last <= 0) return;
+      const localX = ((event.clientX - rect.left) / rect.width) * VIEW_W;
+      setActive(Math.round(clamp((localX - PLOT_L) / (PLOT_R - PLOT_L), 0, 1) * m.last));
+    };
+
+    const handleKey = (event: KeyboardEvent<SVGSVGElement>) => {
+      const steps: Record<string, number | null> = {
+        ArrowLeft: Math.max(0, (m.index ?? m.last) - 1),
+        ArrowRight: Math.min(m.last, (m.index ?? m.last) + 1),
+        Home: 0,
+        End: m.last,
+        Escape: null,
+      };
+      if (!(event.key in steps)) return;
+      event.preventDefault();
+      setActive(steps[event.key] ?? null);
+    };
+
+    const legend = [
+      { label: "Projected", marker: "h-1.5 w-1.5 rounded-full bg-[var(--signal)]" },
+      ...(m.hasBaseline ? [{ label: "Base", marker: "h-0 w-3 border-t border-dashed border-[var(--fg-muted)]" }] : []),
+      ...(m.target !== null ? [{ label: "Target", marker: "h-px w-3 bg-[var(--positive)]" }] : []),
+    ];
+
+    return (
+      <div
+        {...bind}
+        className="forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">
+            {props.title}
+          </span>
+          <span className="flex shrink-0 items-center gap-3 text-[10.5px] leading-4 text-[var(--fg-muted)]">
+            {legend.map((item) => (
+              <span key={item.label} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={item.marker} />
+                {item.label}
+              </span>
+            ))}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-[24px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-[var(--fg)]">
+              {money(m.value)}
+            </span>
+            <span className="shrink-0 text-[10.5px] tabular-nums text-[var(--fg-muted)]">
+              {m.index === null ? (m.last === 0 ? "start" : "final") : `${m.index + 1} / ${m.count}`}
+            </span>
+          </div>
+          {m.last > 0 ? (
+            <span className={`shrink-0 text-[11.5px] font-medium leading-5 tabular-nums ${tone}`}>
+              {`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${compactAmount(Math.abs(m.delta), 1)}`}
+              {m.percent === null ? "" : ` · ${m.percent > 0 ? "+" : m.percent < 0 ? "-" : ""}${formatNumber(Math.abs(m.percent), 1)}%`}
+              <span className="ml-1 font-normal text-[var(--fg-muted)]">
+                {m.hasBaseline ? "vs base" : "vs start"}
+              </span>
+            </span>
+          ) : null}
+        </div>
+
+        <svg
+          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+          role="slider"
+          aria-label={`${props.title} projection curve`}
+          aria-valuemin={0}
+          aria-valuemax={m.last}
+          aria-valuenow={m.index ?? m.last}
+          aria-valuetext={`${m.index === null ? "Final" : `Point ${m.index + 1} of ${m.count}`}: ${money(m.value)}`}
+          aria-orientation="horizontal"
+          tabIndex={0}
+          className="w-full cursor-crosshair touch-pan-y select-none rounded-[6px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          onKeyDown={handleKey}
+          onBlur={() => { if (!dragging.current) setActive(null); }}
+          onPointerDown={(event) => {
+            dragging.current = true;
+            event.currentTarget.focus({ preventScroll: true });
+            event.currentTarget.setPointerCapture(event.pointerId);
+            scrubFromEvent(event);
+          }}
+          onPointerMove={(event) => {
+            if (event.pointerType === "touch" && !dragging.current) return;
+            scrubFromEvent(event);
+          }}
+          onPointerUp={(event) => {
+            dragging.current = false;
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+          }}
+          onPointerCancel={() => { dragging.current = false; }}
+          onPointerLeave={() => { if (!dragging.current) setActive(null); }}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: 0.14 }} />
+              <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
+            </linearGradient>
+          </defs>
+
+          {[0, 0.5, 1].map((fraction) => {
+            const gy = PLOT_T + fraction * (PLOT_B - PLOT_T);
+            return (
+              <g key={fraction}>
+                <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
+                <text x={PLOT_L - 8} y={gy + 3.5} textAnchor="end" fontSize={10} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>
+                  {tick(m.max - (m.max - m.min) * fraction)}
+                </text>
+              </g>
+            );
+          })}
+
+          {m.bandPath ? <path d={m.bandPath} fillOpacity={0.11} style={{ fill: "var(--signal)" }} /> : null}
+          {m.areaPath ? <path d={m.areaPath} fill={`url(#${gradientId})`} /> : null}
+          {m.basePath ? (
+            <path d={m.basePath} fill="none" strokeDasharray="4 4" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
+          ) : null}
+
+          {m.target !== null && m.targetY !== null ? (
+            <g>
+              <line x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--positive)" }} />
+              <text x={PLOT_R} y={Math.max(PLOT_T + 8, m.targetY - 5)} textAnchor="end" fontSize={9.5} className="tabular-nums" style={{ fill: "var(--positive)" }}>
+                {`Target ${money(m.target)}`}
+              </text>
+            </g>
+          ) : null}
+
+          {m.primaryPath ? (
+            <path d={m.primaryPath} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+          ) : null}
+
+          {m.cursor ? (
+            <g>
+              <line x1={m.cursor.x} x2={m.cursor.x} y1={PLOT_T} y2={PLOT_B} strokeWidth={1} style={{ stroke: "var(--line-strong)" }} />
+              {m.hasBaseline && m.baseCursor ? <circle cx={m.baseCursor.x} cy={m.baseCursor.y} r={3} style={{ fill: "var(--fg-muted)" }} /> : null}
+              <circle cx={m.cursor.x} cy={m.cursor.y} r={4.5} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
+            </g>
+          ) : m.end ? (
+            <g>
+              <circle cx={m.end.x} cy={m.end.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
+              <circle cx={m.end.x} cy={m.end.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
+            </g>
+          ) : null}
+        </svg>
+
+        <div className="flex items-baseline justify-between gap-2 text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span>Start</span>
+          <span>50%</span>
+          <span className="truncate text-right">{props.horizonLabel ?? "Horizon"}</span>
+        </div>
+      </div>
+    );
+  },
+});

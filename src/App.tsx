@@ -74,7 +74,7 @@ export function App() {
         canReset={session.code.length > 0}
       />
 
-      <main className="mx-auto w-full max-w-[920px] flex-1 px-4 pb-44 pt-6 sm:px-6 sm:pt-8">
+      <main className="forma-main-stage mx-auto w-full max-w-[920px] flex-1 px-3.5 pb-40 pt-4 sm:px-6 sm:pb-44 sm:pt-8">
         {parentEntry || session.patchCount > 0 ? (
           <div className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
             {parentEntry ? (

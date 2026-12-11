@@ -1,13 +1,22 @@
 import type { PromptOptions } from "@openuidev/lang-core";
 import { createLibrary } from "@openuidev/react-lang";
 import { CopySummary, PatchSurface } from "./actions";
-import { CompoundTotal, FormatCurrency, HoursPerDay, MonthlyAmount, Percent } from "./functions";
+import {
+  CompoundSeries,
+  CompoundTotal,
+  FormatCurrency,
+  HoursPerDay,
+  LinearSeries,
+  MonthlyAmount,
+  Percent,
+} from "./functions";
 import {
   ActionButton,
   ActionStrip,
   ControlPanel,
   MetricStrip,
   MetricTile,
+  ProjectionChart,
   SectionGrid,
   SparkBar,
   Surface,
@@ -35,6 +44,7 @@ export const formaLibrary = createLibrary({
     SurfaceHeader,
     MetricStrip,
     MetricTile,
+    ProjectionChart,
     SparkBar,
     SliderControl,
     ChoiceBar,
@@ -55,8 +65,11 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Numbers",
-      components: ["MetricStrip", "MetricTile", "SparkBar"],
-      notes: ["MetricTile only inside MetricStrip; pass tiles most important first."],
+      components: ["MetricStrip", "MetricTile", "ProjectionChart", "SparkBar"],
+      notes: [
+        "MetricTile only inside MetricStrip; pass tiles most important first.",
+        "Use ProjectionChart with @CompoundSeries and @LinearSeries for live horizon curves.",
+      ],
     },
     {
       name: "Controls",
@@ -74,7 +87,15 @@ export const formaLibrary = createLibrary({
       notes: ["ActionButton only inside ActionStrip; use at most one primary per strip."],
     },
   ],
-  functions: [FormatCurrency, Percent, CompoundTotal, MonthlyAmount, HoursPerDay],
+  functions: [
+    FormatCurrency,
+    Percent,
+    CompoundTotal,
+    CompoundSeries,
+    LinearSeries,
+    MonthlyAmount,
+    HoursPerDay,
+  ],
   actions: [CopySummary, PatchSurface],
 });
 
@@ -107,7 +128,7 @@ export const formaPromptOptions: PromptOptions = {
   additionalRules: [
     "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
-    "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay. String props take formatted strings; number props take raw numbers.",
+    "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries. String props take formatted strings; number props take raw numbers.",
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard. Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",

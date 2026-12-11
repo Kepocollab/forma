@@ -2,10 +2,11 @@
 
 use super::Patch;
 
-/// Swap the base yield for a +2% stress yield while keeping a balanced 4-tile strip.
+/// Swap the base yield for a +2% stress yield and redraw the chart as 8.5% vs 6.5%.
 pub const SAVINGS_STRESS_PROGRAM: &str = r#"mBalance = MetricTile("Balance in " + $months + " months", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months)), "8.5% stress yield", "positive")
 metrics = MetricStrip([mSave, mBalance, mStress, mRunway])
 mStress = MetricTile("Upside vs base", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months) - @CompoundTotal(@MonthlyAmount($income, $rate), 6.5, $months)), "+2% yield over the horizon", "signal")
+chart = ProjectionChart("Stress-test (8.5% yield) vs 6.5% base", @CompoundSeries(@MonthlyAmount($income, $rate), 8.5, $months), $months + " months", null, @CompoundSeries(@MonthlyAmount($income, $rate), 6.5, $months), "$")
 "#;
 
 /// Drop the over-budget ThinkPad and tighten the ceiling to $1,500.

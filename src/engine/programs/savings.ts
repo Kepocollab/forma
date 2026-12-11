@@ -1,6 +1,6 @@
 export const savingsProgram = {
   title: "Savings simulator",
-  code: `root = Surface([header, metrics, controls, projection, actions])
+  code: `root = Surface([header, metrics, chart, controls, projection, actions])
 $income = 6400
 $rate = 18
 $months = 24
@@ -12,6 +12,7 @@ monthlyTile = MetricTile("Monthly saving", @FormatCurrency(@MonthlyAmount($incom
 totalTile = MetricTile("Projected total", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), 4, $months)), "at 4% annual growth", "positive")
 goalTile = MetricTile("Goal progress", @Percent(@CompoundTotal(@MonthlyAmount($income, $rate), 4, $months), $goal), "target " + @FormatCurrency($goal), "signal")
 rateTile = MetricTile("Savings rate", @Percent($rate, 100), "of monthly income", "neutral")
+chart = ProjectionChart("Projected balance vs contributions", @CompoundSeries(@MonthlyAmount($income, $rate), 4, $months), $months + " months", $goal, @LinearSeries(@MonthlyAmount($income, $rate), $months), "$")
 controls = ControlPanel("Tune the plan", [incomeSlider, rateSlider, monthsSlider])
 incomeSlider = SliderControl("income", "Monthly take-home", $income, 2000, 15000, 100, "$")
 rateSlider = SliderControl("rate", "Savings rate", $rate, 5, 45, 1, null, "%")
