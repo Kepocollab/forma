@@ -3,7 +3,7 @@ import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
 import { DecisionNoteBar } from "@/components/DecisionNoteBar";
-import { GenerationBlueprint, StreamingStatusPill } from "@/components/GenerationBlueprint";
+import { GenerationBlueprint } from "@/components/GenerationBlueprint";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
@@ -164,12 +164,6 @@ export function App() {
             </div>
             <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} />
           </div>
-
-          {session.isStreaming && session.code.length > 0 ? (
-            <div className="mb-1.5 flex justify-end">
-              <StreamingStatusPill phase={session.streamPhase} isStreaming={session.isStreaming} />
-            </div>
-          ) : null}
 
           <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
             <div className="relative min-h-[420px] rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">

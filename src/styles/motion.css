@@ -72,12 +72,6 @@
   to { clip-path: inset(0 0 0 0); }
 }
 
-/* Break-even marker glides GPU-only with live recomputation. */
-.forma-breakeven-glide {
-  transition: transform 280ms var(--ease-morph);
-  will-change: transform;
-}
-
 /* mergeStatements in-place patch: warm prism halo + 3px settle. */
 .forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
@@ -197,8 +191,7 @@
     transform: none; transition: none;
   }
   .forma-drawer-enter, .forma-verdict-chip,
-  .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor,
-  .forma-breakeven-glide { transition: none; }
+  .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor { transition: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

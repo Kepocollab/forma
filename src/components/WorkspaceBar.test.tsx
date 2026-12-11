@@ -108,7 +108,8 @@ describe("WorkspaceBar tab semantics", () => {
   it("flags patched and custom-state tabs with the Modified indicator", () => {
     const modified = markup.match(/Modified<\/span>/g) ?? [];
     expect(modified).toHaveLength(2);
-    expect(markup).toContain("Patched live");
+    expect(markup).not.toContain("Patched live");
+    expect(markup).not.toContain("+2");
   });
 
   it("renders the tablist for a single modified workspace", () => {

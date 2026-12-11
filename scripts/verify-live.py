@@ -211,8 +211,13 @@ def assert_zero_dock_occlusion(page: Page, label: str, check_above_fold: bool = 
         if (el.closest('[inert]') || el.closest('.forma-liquid-expand[data-open="false"]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
-        if (r.bottom <= scrollerRect.top || r.top >= scrollerRect.bottom) continue;
-        if (r.bottom > dockRect.top + 1 && r.top < dockRect.bottom) {
+        // Clip-aware: a control straddling the scrollport bottom is CLIPPED by
+        // the scroller, not painted over the (in-flow) dock. Only the visible
+        // intersection with the scrollport can ever be occluded.
+        const visTop = Math.max(r.top, scrollerRect.top);
+        const visBottom = Math.min(r.bottom, scrollerRect.bottom);
+        if (visBottom - visTop <= 0) continue;
+        if (visBottom > dockRect.top + 1 && visTop < dockRect.bottom) {
           issues.push(`control ${(el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32)} overlaps dock`);
         }
       }
@@ -1166,6 +1171,27 @@ def run_verification() -> dict:
             assert orb_gap_px >= 6, (
                 f"Send orb must sit detached >= 6px right of .forma-glass-bar (zero permanent neck): gap={orb_gap_px:.1f}px orb={orb_box!r} bar={glass_bar_box!r}"
             )
+            # LOT 20 (Worker 20D): expanded capsule = ONE calm bar. ScenarioRibbon
+            # gently collapsed, no QuickJumpStrip row, single 1px glass hairline.
+            ribbon = page.locator(".forma-dock-ribbon")
+            assert ribbon.count() == 1, "LOT20: expected exactly one .forma-dock-ribbon wrapper"
+            assert ribbon.get_attribute("data-collapsed") == "true", (
+                "LOT20: ScenarioRibbon must be collapsed while capsule is expanded"
+            )
+            ribbon_box = ribbon.bounding_box()
+            assert ribbon_box is not None and ribbon_box["height"] <= 1, (
+                f"LOT20: collapsed ribbon must take ~0px height, got {ribbon_box!r}"
+            )
+            dock_shell_children = page.evaluate(
+                "() => document.querySelector('.forma-dock-shell')?.children.length ?? -1"
+            )
+            assert dock_shell_children == 2, (
+                f"LOT20: dock shell must hold only ribbon+capsule (no QuickJumpStrip row), got {dock_shell_children}"
+            )
+            glass_border_w = page.evaluate(
+                "() => getComputedStyle(document.querySelector('.forma-glass-bar')).borderTopWidth"
+            )
+            assert glass_border_w == "1px", f"LOT20: glass bar outline must be a single 1px hairline, got {glass_border_w!r}"
             assert_zero_dock_occlusion(page, "1440x900-capsule-expanded")
             page.screenshot(path=str(ARTIFACTS / "15-dark-wide-capsule-open.png"), full_page=False)
             page.keyboard.press("Escape")
@@ -1287,10 +1313,26 @@ def run_verification() -> dict:
             page.screenshot(path=str(ARTIFACTS / "01-light-wide-savings.png"), full_page=False)
 
             # 2. Live mergeStatements in-place patch (updates KPIs + ProjectionChart comparison + surgical pulse)
+            # LOT 20 (Worker 20C): a local patch must move the surface by EXACTLY 0px
+            # (no StreamingStatusPill insert/remove above the card, no dock flash).
+            article_top_before_patch = page.evaluate(
+                "() => document.querySelector('article')?.getBoundingClientRect().top ?? -9999"
+            )
             page.get_by_role("button", name="Stress-test +2% yield").click()
             page.locator("article").get_by_text("8.5% stress yield", exact=True).wait_for(timeout=6000)
             page.locator("article").get_by_text("Stress-test (8.5% yield) vs 6.5% base", exact=True).wait_for(timeout=6000)
-            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=6000)
+            # LOT 20: toast carries the patch label; the duplicate WorkspaceBar
+            # badge (`Patched live · 1`) was removed by Worker 20D.
+            page.get_by_test_id("forma-toast").get_by_text("Patched live · Stress-test +2% yield", exact=True).wait_for(timeout=6000)
+            settle_animations(page)
+            article_top_after_patch = page.evaluate(
+                "() => document.querySelector('article')?.getBoundingClientRect().top ?? -9999"
+            )
+            patch_jump_px = abs(article_top_after_patch - article_top_before_patch)
+            assert patch_jump_px <= 1, (
+                f"LOT20 zero-jump veto failed: article moved {patch_jump_px:.1f}px on local patch "
+                f"(before={article_top_before_patch:.1f} after={article_top_after_patch:.1f})"
+            )
             patched_dom_count = page.locator("article [data-forma-patched='true']").count()
             assert patched_dom_count >= 1, f"Veto #8 failed: expected patched block pulse, found {patched_dom_count}"
             toast_box = page.get_by_test_id("forma-toast").bounding_box()
@@ -1530,6 +1572,19 @@ def run_verification() -> dict:
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-sprint")
             wait_article_text(page, "1 / 4 done", timeout=6000)
+            # LOT 20 (Worker 20C): progress bar lives BETWEEN header and list with
+            # >= 12px designed air (assert >= 8px measured) — never glued to row 1.
+            progress_gap_px = page.evaluate(
+                """() => {
+                  const bar = document.querySelector('article .forma-progress-sheen')?.parentElement;
+                  const cb = document.querySelector('article [role=\"checkbox\"]');
+                  if (!bar || !cb) return -1;
+                  return cb.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+                }"""
+            )
+            assert progress_gap_px >= 8, (
+                f"LOT20 separation veto failed: progress bar sits {progress_gap_px:.1f}px above first row (need >= 8px, designed 12px)"
+            )
             # Geste 1 — Travel Lens inside TimelineBoard's phase filter
             timeline_lens_selector = '[role="radiogroup"][aria-label="Filter by phase"]'
             timeline_lens_before = assert_travel_lens_visible(
@@ -1541,6 +1596,18 @@ def run_verification() -> dict:
             )
             page.get_by_role("checkbox", name="Block two 90-minute maker mornings").wait_for(
                 state="detached", timeout=4000
+            )
+            # LOT 20 (Worker 20C): filtering 4 rows -> 1 must not brutally collapse
+            # the card (list zone keeps its coherent min-height floor).
+            filtered_card_h = page.evaluate(
+                """() => {
+                  const bar = document.querySelector('article .forma-progress-sheen')?.parentElement;
+                  const card = bar?.nextElementSibling;
+                  return card ? card.getBoundingClientRect().height : -1;
+                }"""
+            )
+            assert filtered_card_h >= 160, (
+                f"LOT20 timeline collapse veto failed: filtered list card is only {filtered_card_h:.1f}px tall (floor ~168px)"
             )
             page.get_by_role("radio", name="All").click()
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
@@ -1601,6 +1668,7 @@ def run_verification() -> dict:
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             settle_animations(page)
             assert_no_orphan_metric_tiles(page, "420x844-sprint")
+            wait_two_raf(page)  # let the post-resize compositor frame paint before capture
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
             page.evaluate("document.querySelector('main')?.parentElement?.scrollTo(0, 520)")
             settle_animations(page)
@@ -1681,6 +1749,22 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Lock decision").click()
             page.get_by_role("button", name="Unlock decision").wait_for(timeout=4000)
             settle_animations(page)
+            # LOT 20 (Worker 20D): WorkspaceBar carries NO duplicate `Patched live`
+            # badge and NO `+N` tab counters even though this workspace is patched.
+            workspace_bar_text = page.evaluate(
+                """() => {
+                  const tl = document.querySelector('[aria-label=\"Saved workspaces\"]');
+                  let node = tl;
+                  for (let i = 0; i < 4 && node; i += 1) node = node.parentElement;
+                  return node?.innerText || '';
+                }"""
+            )
+            assert "Patched live" not in workspace_bar_text, (
+                f"LOT20: duplicate Patched-live badge still in WorkspaceBar: {workspace_bar_text!r}"
+            )
+            assert not re.search(r"\+\d", workspace_bar_text), (
+                f"LOT20: +N patch counter still on a WorkspaceBar tab: {workspace_bar_text!r}"
+            )
             page.screenshot(path=str(ARTIFACTS / "05-light-wide-workspaces.png"), full_page=False)
 
             # LOT 15 hard gate: Decision note saves to the collapsed pill and
@@ -2265,6 +2349,10 @@ def run_verification() -> dict:
             "weighted_matrix_ok": True,
             "budget_split_ok": True,
             "timeline_board_ok": True,
+            "patch_zero_jump_ok": True,
+            "progress_separation_ok": True,
+            "timeline_filter_no_collapse_ok": True,
+            "chrome_debloat_ok": True,
             "checkbox_toggle_ok": True,
             "inspector_zero_errors_ok": True,
             "toast_above_dock_ok": True,
