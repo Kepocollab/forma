@@ -63,8 +63,12 @@ function createSliceStore(): SliceStore {
       const raw = current.map((slice) => (clamp(slice.pct, 0, 100) * 100) / total);
       const next = raw.map((value) => Math.floor(value));
       const byRemainder = raw.map((_, index) => index).sort((a, b) => (raw[b] ?? 0) - Math.floor(raw[b] ?? 0) - ((raw[a] ?? 0) - Math.floor(raw[a] ?? 0)) || a - b);
-      for (let k = 0; k < 100 - next.reduce((sum, value) => sum + value, 0); k += 1) {
-        const idx = byRemainder[k];
+      // Deficit computed ONCE: the previous loop re-read the mutating sum every
+      // iteration, so it stopped after roughly half the deficit was handed out
+      // and Balance never reached exactly 100 in one click.
+      const deficit = 100 - next.reduce((sum, value) => sum + value, 0);
+      for (let k = 0; k < deficit; k += 1) {
+        const idx = byRemainder[k % Math.max(byRemainder.length, 1)];
         if (idx !== undefined) next[idx] = (next[idx] ?? 0) + 1;
       }
       current.forEach((slice, index) => { const value = next[index]; if (value !== undefined) setters.get(slice.id)?.(value); });
@@ -171,6 +175,20 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
   // Idle-only: hide Balance while values flow (drag) so it never mounts mid-tick.
   const [idle, setIdle] = useState(true);
   useEffect(() => { setIdle(false); const timer = window.setTimeout(() => setIdle(true), 220); return () => window.clearTimeout(timer); }, [slices]);
+  // Balance click is a discrete jump: segments glide their width for this one
+  // move only. Every other update (drag ticks included) keeps transition-none.
+  const [balancing, setBalancing] = useState(false);
+  const balanceTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (balanceTimerRef.current !== null) { window.clearTimeout(balanceTimerRef.current); balanceTimerRef.current = null; }
+    setBalancing(false);
+  }, []);
+  const handleBalance = (): void => {
+    setBalancing(true);
+    if (balanceTimerRef.current !== null) window.clearTimeout(balanceTimerRef.current);
+    balanceTimerRef.current = window.setTimeout(() => { balanceTimerRef.current = null; setBalancing(false); }, 300);
+    store.balance();
+  };
   return (
     <>
       <div className="flex items-center justify-between gap-3">
@@ -180,7 +198,7 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
             {status.label}
           </span>
           {!status.settled && idle && slices.length > 0 && sumPct > 0 ? (
-            <button type="button" onClick={() => store.balance()} className="forma-press cursor-pointer rounded-full bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--accent-fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]">
+            <button type="button" onClick={handleBalance} className="forma-press cursor-pointer rounded-full bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--accent-fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]">
               Balance 100%
             </button>
           ) : null}
@@ -188,7 +206,7 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
       </div>
       <div aria-hidden="true" style={{ contain: "layout style" }} className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--surface-alt)]">
         {slices.map((slice) => (
-          <span key={slice.id} className={`h-full rounded-[2px] transition-none ${budgetToneDot[slice.tone]}`} style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }} />
+          <span key={slice.id} className={`h-full rounded-[2px] ${balancing ? "transition-[width] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" : "transition-none"} ${budgetToneDot[slice.tone]}`} style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }} />
         ))}
       </div>
     </>

@@ -120,7 +120,7 @@ function planProgram(prompt: string, horizon: Horizon): UniversalInstantProgram 
     return `t${index + 1} = TimelineItem("phase-${index + 1}", "${label}", "${escapeQuoted(itemTitle)}", "${label}", $c${index + 1}, "${escapeQuoted(note)}")`;
   });
   const code = [
-    "root = Surface([header, metrics, controls, plan, actions])", `$horizon = ${count}`, '$phase = "All"', "$c1 = true", "$c2 = false", "$c3 = false", "$c4 = false",
+    "root = Surface([header, metrics, controls, plan])", `$horizon = ${count}`, '$phase = "All"', "$c1 = true", "$c2 = false", "$c3 = false", "$c4 = false",
     `header = SurfaceHeader("${topicEscaped}", "${badge}", "Copy plan", @CopySummary("${topicEscaped} plan", "${summary}"))`,
     "metrics = MetricStrip([mHorizon, mPhases, mUnit])",
     `mHorizon = MetricTile("Horizon", $horizon + " ${unitWord}", "Adjust the slider", "signal")`,
@@ -130,8 +130,7 @@ function planProgram(prompt: string, horizon: Horizon): UniversalInstantProgram 
     `slHorizon = SliderControl("horizon", "Horizon (${unit}s)", $horizon, 1, ${max}, 1, null, " ${unitWord}")`,
     `spark = SparkBar("Progress vs ${count}-${unit} target", $horizon, ${count}, "${count} ${unitWord}")`,
     `plan = TimelineBoard("${count}-${unit} milestones", $phase, [t1, t2, t3, t4])`,
-    ...items, "actions = ActionStrip([aCopy])",
-    `aCopy = ActionButton("Copy plan", "primary", @CopySummary("${topicEscaped} plan", "${summary}"))`,
+    ...items,
   ].join("\n") + "\n";
   return { id: "universal-plan", title: topic, code };
 }

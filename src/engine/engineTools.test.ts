@@ -38,7 +38,7 @@ describe("diffOpenUiStatements", () => {
 });
 
 describe("buildMarkdownExport (Decision Brief)", () => {
-  it("includes status, verdict, live assumptions, checklist and next steps", () => {
+  it("includes status, verdict, live assumptions and next steps", () => {
     const markdown = buildMarkdownExport(sampleWorkspace);
     expect(markdown).toContain("# Savings & Runway Simulator");
     expect(markdown).toContain("_Status: Exploring · Exported 2026-12-11T10:30:00.000Z · 2 live patches_");
@@ -47,12 +47,18 @@ describe("buildMarkdownExport (Decision Brief)", () => {
     expect(markdown).toContain("| Income | 5200 |");
     expect(markdown).toContain("| Rate | 24 |");
     expect(markdown).not.toContain("`$income`");
-    expect(markdown).toContain("## Checklist (1/3)");
-    expect(markdown).toContain("- [x] Three months of expenses in cash");
-    expect(markdown).toContain("- [ ] Automate transfers on payday");
+    expect(markdown).not.toContain("## Checklist");
     expect(markdown).toContain("## Next steps");
     expect(markdown).toContain("Open allocation breakdown");
     expect(markdown).toContain("Built with Forma · The Living Decision Studio (OpenUI Lang)");
+  });
+
+  it("renders the subscriptions checklist with live check state (LOT 26: checklist lives on subscriptions)", () => {
+    const subscriptions = workspaceFor("subscriptions", programFor("subscriptions"), { $k1: false, $k2: true, $k3: false }, "Recurring Burn & Subscription Audit");
+    const markdown = buildMarkdownExport(subscriptions);
+    expect(markdown).toContain("## Checklist (1/3)");
+    expect(markdown).toContain("- [x] Downgrade unused work tools");
+    expect(markdown).toContain("- [ ] Cancel duplicate cloud storage");
   });
 
   it("shows Locked status and skips internal state keys", () => {

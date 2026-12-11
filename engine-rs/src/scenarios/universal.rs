@@ -125,7 +125,7 @@ fn plan_program(prompt: &str, horizon: &Horizon) -> (String, String, String) {
     let unit_word = if count == 1 { unit.to_string() } else { format!("{unit}s") }; let unit_title = if count == 1 { capitalize_first(unit) } else { format!("{}s", capitalize_first(unit)) };
     let badge = format!("{count}-{unit} plan"); let max = if horizon.weeks { 52 } else { 90 }; let topic_escaped = escape_quoted(&topic); let summary = format!("{count} {unit_word}, phased into 4 milestones.");
     let mut lines: Vec<String> = vec![
-        "root = Surface([header, metrics, controls, plan, actions])".to_string(), format!("$horizon = {count}"),
+        "root = Surface([header, metrics, controls, plan])".to_string(), format!("$horizon = {count}"),
         "$phase = \"All\"".to_string(), "$c1 = true".to_string(), "$c2 = false".to_string(), "$c3 = false".to_string(), "$c4 = false".to_string(),
         format!("header = SurfaceHeader(\"{topic_escaped}\", \"{badge}\", \"Copy plan\", @CopySummary(\"{topic_escaped} plan\", \"{summary}\"))"),
         "metrics = MetricStrip([mHorizon, mPhases, mUnit])".to_string(), format!("mHorizon = MetricTile(\"Horizon\", $horizon + \" {unit_word}\", \"Adjust the slider\", \"signal\")"),
@@ -139,8 +139,6 @@ fn plan_program(prompt: &str, horizon: &Horizon) -> (String, String, String) {
         let label = range_label(horizon.weeks, start, end);
         lines.push(format!("t{} = TimelineItem(\"phase-{}\", \"{}\", \"{}\", \"{}\", $c{}, \"{}\")", index + 1, index + 1, label, escape_quoted(item_title), label, index + 1, escape_quoted(note)));
     }
-    lines.push("actions = ActionStrip([aCopy])".to_string());
-    lines.push(format!("aCopy = ActionButton(\"Copy plan\", \"primary\", @CopySummary(\"{topic_escaped} plan\", \"{summary}\"))"));
     ("universal-plan".to_string(), topic, format!("{}\n", lines.join("\n")))
 }
 /// Resolve a free comparison or horizon plan prompt, or return `None`.

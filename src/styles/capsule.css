@@ -67,7 +67,7 @@
   display: flex; align-items: center; gap: 8px; height: 40px;
 }
 .forma-glass-bar {
-  position: relative; flex: 1 1 auto; min-width: 0;
+  position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden;
   display: flex; align-items: center; gap: 2px;
   height: 40px; padding: 4px 6px 4px 2px; border-radius: 999px;
   border: 1px solid var(--capsule-hairline);

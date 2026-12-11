@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
@@ -10,7 +10,9 @@ import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
+import { hasRenderableSurface } from "@/engine/transport";
 import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
+import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
 import { PatchHighlightProvider } from "@/openui/patchHighlight";
@@ -34,6 +36,9 @@ export function App() {
   const [compareOpen, setCompareOpen] = useState(false);
 
   const session = useFormaSession();
+  const [, setInspectorStateTick] = useState(0);
+  const inspectorOpenRef = useRef(inspectorOpen);
+  inspectorOpenRef.current = inspectorOpen;
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
   }, [inspectorOpen]);
@@ -81,6 +86,12 @@ export function App() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }, []);
 
+  // Sync only the inspector code prop with live $state (never Renderer hydratedState/initialState).
+  const handleStateUpdate = useCallback((snapshot: Record<string, unknown>) => {
+    session.handleStateUpdate(snapshot);
+    if (inspectorOpenRef.current) setInspectorStateTick((n) => n + 1);
+  }, [session]);
+
   const closeConnect = useCallback(() => setConnectOpen(false), []);
   const closeCompare = useCallback(() => setCompareOpen(false), []);
 
@@ -102,6 +113,7 @@ export function App() {
   );
   const parentEntry = session.history[session.history.length - 1];
   const canCompare = session.workspaces.length >= 2;
+  const surfaceReady = hasRenderableSurface(session.code);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
@@ -173,7 +185,7 @@ export function App() {
           {!session.showHome ? (
           <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
             <div className="relative min-h-[420px] rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-              {session.code ? (
+              {surfaceReady ? (
                 <div className="relative">
                   <PatchHighlightProvider
                     patchedSymbols={session.patchedSymbols}
@@ -187,14 +199,14 @@ export function App() {
                       initialState={session.hydratedState}
                       publishObservability={false}
                       onAction={session.handleAction}
-                      onStateUpdate={session.handleStateUpdate}
+                      onStateUpdate={handleStateUpdate}
                       onParseResult={session.handleParseResult}
                       onError={session.handleErrors}
                     />
                   </PatchHighlightProvider>
                 </div>
               ) : (
-                <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} />
+                <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} prompt={session.activePrompt} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
               )}
             </div>
           </SurfaceErrorBoundary>
@@ -207,7 +219,7 @@ export function App() {
           <OpenUiInspector
             open={inspectorOpen}
             onClose={() => setInspectorOpen(false)}
-            code={session.code}
+            code={applyStateOverridesToCode(session.code, session.liveState)}
             isStreaming={session.isStreaming}
             metrics={session.metrics}
             parseErrors={session.parseErrors}

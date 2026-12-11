@@ -36,7 +36,8 @@ export async function executeLiveSurface(
         committed = true;
         cb.onFirstLiveCommit(cb.initialId);
       }
-      cb.onChunk(fullCode, streamMetrics(fullCode, engine, ttfcMs, linesReceived));
+      const patched = cb.inherited ? applyStateOverridesToCode(fullCode, cb.inherited) : fullCode;
+      cb.onChunk(patched, streamMetrics(patched, engine, ttfcMs, linesReceived));
     },
   });
   if (cb.signal.aborted) return;
@@ -46,8 +47,8 @@ export async function executeLiveSurface(
       id: cb.initialId,
       scenarioId: requestScenario,
       title: live.title,
-      code: live.code,
-      state: {},
+      code: cb.inherited ? applyStateOverridesToCode(live.code, cb.inherited) : live.code,
+      state: cb.inherited ?? {},
       patchCount: 0,
       updatedAt: Date.now(),
     },

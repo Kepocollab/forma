@@ -144,11 +144,13 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
     rafRef.current = requestAnimationFrame(tick);
   };
   useEffect(() => { if (animLeaderRef.current || animRunnerRef.current) startLoop(); });
+  // StrictMode-safe cleanup: cancel the pending frame only. Animation targets
+  // stay in refs so a remount resumes the same morph instead of losing it or
+  // starting a second loop (startLoop is guarded by rafRef).
   useEffect(() => () => {
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
-    animLeaderRef.current = null;
-    animRunnerRef.current = null;
+    lastTsRef.current = null;
   }, []);
 
   if (count < 3) return null;
@@ -158,7 +160,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
 
   return (
     <div className="flex flex-col gap-1">
-      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="mx-auto block h-[164px] w-full max-w-[304px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
+      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="mx-auto block h-[144px] w-full max-w-[304px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}

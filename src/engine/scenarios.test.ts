@@ -90,7 +90,12 @@ describe("scenario catalog", () => {
     expect(code).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12)");
     expect(code).toContain('MetricTile("Buy net equity"');
     expect(code).toContain('MetricTile("Renter portfolio"');
-    expect(code).toContain('MetricTile("Down payment"');
+    // LOT 26 anti-overload: the duplicate Down-payment KPI + spark are gone;
+    // Horizon is a compact ChoiceBar driving the derived $years.
+    expect(code).not.toContain('MetricTile("Down payment"');
+    expect(code).not.toContain("SparkBar");
+    expect(code).toContain('ChoiceBar("horizon", "Horizon", $horizon, ["5 yr", "10 yr", "15 yr", "20 yr"])');
+    expect(code).toContain('$years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))');
   });
 });
 

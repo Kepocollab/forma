@@ -206,10 +206,10 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     expect(markup.match(/aria-label="Workspace actions"/g)).toHaveLength(1);
   });
 
-  it("pins the Saved count outside the scrollable tab rail", () => {
+  it("renders no redundant Saved counter (LOT 26 anti-overload)", () => {
     const markup = renderWith(withVerdicts, "laptop", () => {});
-    expect(markup).toContain("Saved · 3");
-    expect(markup.indexOf("Saved · 3")).toBeGreaterThan(markup.indexOf('role="tablist"'));
+    expect(markup).not.toContain("Saved ·");
+    expect(markup).not.toContain("lucide-layers");
   });
 
   it("never renders status toggles on inactive tabs", () => {

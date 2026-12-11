@@ -21,7 +21,7 @@ import urllib.request
 
 from datetime import datetime, timezone
 
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ARTIFACTS = ROOT / ".btc-artifacts" / "verify-live"
@@ -345,58 +345,6 @@ def assert_single_primary_cta(page: Page, label: str) -> None:
     )
 
 
-def assert_spend_audit_overcap(page: Page, label: str) -> None:
-    """LOT 13 hard gate: Monthly burn vs cap SparkBar must alert over cap.
-
-    Default $monthlyBurn=420 over $cap=300 must read 140%, carry
-    data-overcap="true", and fill with --prism-warm (rgb(249, 115, 22) in
-    dark), never --positive green (rgb(34, 197, 94) in dark).
-    """
-    state = page.evaluate("""() => {
-      const probeColor = (token) => {
-        const probe = document.createElement('span');
-        probe.style.backgroundColor = `var(${token})`;
-        probe.style.display = 'none';
-        document.documentElement.appendChild(probe);
-        const color = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return color;
-      };
-      const candidates = [...document.querySelectorAll('[data-overcap="true"]')];
-      const bar = candidates.find((el) => (el.textContent || '').includes('Monthly burn vs cap')) || candidates[0] || null;
-      if (!bar) return { found: false };
-      const rect = bar.getBoundingClientRect();
-      const pctEl = [...bar.querySelectorAll('span')].find((el) => (el.textContent || '').trim().endsWith('%'));
-      const fill = bar.querySelector('[role="progressbar"] > div');
-      return {
-        found: true,
-        visible: rect.width > 0 && rect.height > 0
-          && getComputedStyle(bar).display !== 'none'
-          && getComputedStyle(bar).visibility !== 'hidden'
-          && (typeof bar.checkVisibility !== 'function'
-            || bar.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })),
-        pct: pctEl ? (pctEl.textContent || '').trim() : '',
-        fillBg: fill ? getComputedStyle(fill).backgroundColor : '',
-        prismWarmBg: probeColor('--prism-warm'),
-        positiveBg: probeColor('--positive'),
-      };
-    }""")
-    assert isinstance(state, dict) and state.get("found") is True, (
-        f"Spend Audit over-cap bar missing ({label}): {state!r}"
-    )
-    assert state.get("visible") is True, f"Spend Audit over-cap bar not visible ({label}): {state!r}"
-    assert state.get("pct") == "140%", f"Spend Audit over-cap bar must read 140% ({label}): {state!r}"
-    assert state.get("fillBg") == state.get("prismWarmBg"), (
-        f"Spend Audit over-cap fill must compute to --prism-warm ({label}): {state!r}"
-    )
-    assert state.get("fillBg") == "rgb(249, 115, 22)", (
-        f"Spend Audit over-cap fill must be dark --prism-warm rgb(249, 115, 22) ({label}): {state!r}"
-    )
-    assert state.get("fillBg") != state.get("positiveBg") and state.get("positiveBg") == "rgb(34, 197, 94)", (
-        f"Spend Audit over-cap fill must NOT be --positive green rgb(34, 197, 94) ({label}): {state!r}"
-    )
-
-
 def assert_column_balance(page: Page, label: str) -> None:
     """Veto #2 (desktop 1440px): every 2-column grid in <article> stays height-balanced.
 
@@ -438,14 +386,16 @@ def assert_column_balance(page: Page, label: str) -> None:
     assert issues == [], f"Veto #2 column balance failed ({label}): {issues}"
 
 
-def assert_no_orphan_metric_tiles(page: Page, label: str) -> None:
+def assert_no_orphan_metric_tiles(page: Page, label: str, require_three_grid: bool = True) -> None:
     """Veto #2 (mobile 420px): no 3-tile metric grid may strand a half-width orphan.
 
     A grid with exactly 3 visible children that wraps 2+1, where the lone
     last-row tile is narrower than 75% of the grid (an empty half beside it),
     fails. A 1-column stack (each tile full-width) or a 3-across row passes.
+    LOT 26: deliberately 2-KPI surfaces (sprint) pass require_three_grid=False —
+    the wrap logic still runs if any 3-tile grid is present.
     """
-    issues = page.evaluate("""() => {
+    issues = page.evaluate("""(requireThree) => {
       const issues = [];
       let checked = 0;
       for (const grid of document.querySelectorAll('article .grid')) {
@@ -472,9 +422,9 @@ def assert_no_orphan_metric_tiles(page: Page, label: str) -> None:
           issues.push(`3-tile grid wraps ${rows.map((row) => row.items.length).join('+')} with lone last tile ${last[0].width.toFixed(0)}px of ${gridW.toFixed(0)}px grid`);
         }
       }
-      if (checked === 0) issues.push('no 3-tile metric grid found in <article>');
+      if (checked === 0 && requireThree) issues.push('no 3-tile metric grid found in <article>');
       return issues;
-    }""")
+    }""", require_three_grid)
     assert issues == [], f"Veto #2 orphan metric tile failed ({label}): {issues}"
 
 
@@ -853,6 +803,25 @@ def wait_for_generation_blueprint_sample(page: Page, label: str) -> dict:
     return complete
 
 
+def assert_action_strip_unclipped(page: Page, label: str) -> None:
+    """LOT 26 above-the-fold gate: the surface's last primary (accent) button
+    — the ActionStrip CTA — must sit 100% inside the viewport at both
+    1440x900 and 1280x800 (zero clipped bottom button)."""
+    state = page.evaluate(
+        """() => {
+          const article = document.querySelector('article');
+          if (!article) return { ok: false, reason: 'no article' };
+          const primaries = [...article.querySelectorAll('button')].filter((b) =>
+            b.className.includes('bg-[var(--accent)]') && b.getBoundingClientRect().width > 0);
+          if (!primaries.length) return { ok: false, reason: 'no primary button' };
+          const b = primaries[primaries.length - 1];
+          const r = b.getBoundingClientRect();
+          return { ok: r.bottom <= window.innerHeight + 0.5 && r.top >= 0, bottom: r.bottom, top: r.top, vh: window.innerHeight, text: b.textContent };
+        }"""
+    )
+    assert state["ok"], f"LOT26 action strip clipped at {label}: {state}"
+
+
 def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
     page.wait_for_function(
         "(needle) => (document.querySelector('article')?.innerText || '').includes(needle)",
@@ -882,12 +851,21 @@ def settle_animations(page: Page) -> None:
     page.evaluate(SETTLE_ANIMATIONS_JS)
 
 
+CAPSULE_PILL_NAME = re.compile(r"^(Ask AI|Refine with AI)$")
+
+
+def click_capsule_pill(capsule: Locator) -> None:
+    """LOT 26: the retracted pill reads 'Ask AI' (no workspace yet) or
+    'Refine with AI' (canRefine) — never the old static 'Ask Forma'."""
+    capsule.get_by_role("button", name=CAPSULE_PILL_NAME).click()
+
+
 def ensure_capsule_expanded(page: Page) -> None:
     """LOT 14: expand the Liquid Glass capsule when it is retracted.
 
     CommandDock mounts the prompt input and the Prompt-mode group only in
     the expanded/merging phases; at rest the capsule is a retracted
-    "Ask Forma" pill (the boot state). Transient merging/streaming/done
+    "Ask AI" / "Refine with AI" pill (LOT 26). Transient merging/streaming/done
     phases settle to retracted on their own (240ms merge / 900ms done in
     CommandDock.tsx), so wait those out before clicking the trigger.
     No-op (input-visibility check only) when already expanded, so this is
@@ -904,7 +882,7 @@ def ensure_capsule_expanded(page: Page) -> None:
             timeout=4000,
             polling="raf",
         )
-    capsule.get_by_role("button", name="Ask Forma", exact=True).click()
+    click_capsule_pill(capsule)
     page.wait_for_function(
         "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'expanded'",
         timeout=4000,
@@ -1326,6 +1304,7 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1280x800-rent-vs-buy")
+            assert_action_strip_unclipped(page, "1280x800-rent-vs-buy")
             page.screenshot(path=str(ARTIFACTS / "09-light-1280-rent-vs-buy.png"), full_page=False)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
@@ -1345,6 +1324,7 @@ def run_verification() -> dict:
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
             assert_no_monospace_kpis(page, "1440x900-rent-vs-buy-dark")
             assert_single_primary_cta(page, "1440x900-rent-vs-buy-dark")
+            assert_action_strip_unclipped(page, "1440x900-rent-vs-buy-dark")
             page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
 
             # LOT 14 Liquid Glass Capsule v4 hard gate (dark): click the
@@ -1356,7 +1336,7 @@ def run_verification() -> dict:
             assert capsule.get_attribute("data-phase") == "retracted", (
                 "Liquid Glass capsule must still be retracted before the LOT 14 expand choreography"
             )
-            capsule.get_by_role("button", name="Ask Forma", exact=True).click()
+            click_capsule_pill(capsule)
             page.wait_for_function(
                 "() => document.querySelector('[data-testid=\"forma-liquid-capsule\"]')?.getAttribute('data-phase') === 'expanded'",
                 timeout=4000,
@@ -1434,12 +1414,14 @@ def run_verification() -> dict:
             assert_travel_lens_visible(
                 page, "1440x900-savings-choicebar", '[role="radiogroup"][aria-label="Risk profile"]'
             )
+            assert_action_strip_unclipped(page, "1440x900-savings")
 
             # Check 1280x800 MacBook 14" above-the-fold zero-occlusion & capture
             page.set_viewport_size({"width": 1280, "height": 800})
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1280x800-savings")
+            assert_action_strip_unclipped(page, "1280x800-savings")
             page.screenshot(path=str(ARTIFACTS / "09-light-1280-savings.png"), full_page=False)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
@@ -1580,6 +1562,20 @@ def run_verification() -> dict:
             assert "root = Surface" in inspector_text, "Expected real OpenUI Lang in inspector"
             assert page.locator("#forma-inspector .forma-line-patched").count() >= 1, "Expected patched lines highlighted in inspector"
             assert_inspector_code_uses_monospace(page, "1440x900-inspector")
+            # LOT 26 inspector_state_synced_ok: live $state mirrors into </> while
+            # the inspector is open (move Horizon 36 -> 42 -> 36, code follows).
+            page.get_by_role("slider", name="Horizon", exact=True).fill("42")
+            page.wait_for_function(
+                "() => document.querySelector('#forma-inspector')?.textContent?.includes('$months = 42') ?? false",
+                timeout=4000,
+                polling="raf",
+            )
+            page.get_by_role("slider", name="Horizon", exact=True).fill("36")
+            page.wait_for_function(
+                "() => document.querySelector('#forma-inspector')?.textContent?.includes('$months = 36') ?? false",
+                timeout=4000,
+                polling="raf",
+            )
             main_box = page.locator("main").bounding_box()
             inspector_box = page.locator("#forma-inspector").bounding_box()
             assert main_box and inspector_box, "Missing main or inspector bounding boxes"
@@ -1774,7 +1770,9 @@ def run_verification() -> dict:
             # 6. Sprint Planner (TimelineBoard) + Phase filter + Checkbox toggle + Narrow 420x844 check
             start_scenario_from_home(page, "sprint")
             page.get_by_role("heading", name="Weekly Deep-Work Sprint Planner").wait_for(timeout=8000)
-            wait_button_enabled(page, "Reset week")
+            # LOT 26: duplicate 'Reset week' button removed (TopBar owns Reset);
+            # the timeline progress text proves the sprint surface is live.
+            wait_article_text(page, "1 / 4 done", timeout=8000)
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-sprint")
             wait_article_text(page, "1 / 4 done", timeout=6000)
@@ -1807,8 +1805,11 @@ def run_verification() -> dict:
             # the card (list zone keeps its coherent min-height floor).
             filtered_card_h = page.evaluate(
                 """() => {
-                  const bar = document.querySelector('article .forma-progress-sheen')?.parentElement;
-                  const card = bar?.nextElementSibling;
+                  // LOT 26 judge fix: LOT 25 wrapped the sheen in a scaleX span, so
+                  // the card is the next sibling of the bar CONTAINER (closest div),
+                  // not of the sheen's direct parent. Intent unchanged (LOT 20 veto).
+                  const sheen = document.querySelector('article .forma-progress-sheen');
+                  const card = sheen?.closest('div')?.nextElementSibling;
                   return card ? card.getBoundingClientRect().height : -1;
                 }"""
             )
@@ -1873,7 +1874,8 @@ def run_verification() -> dict:
             devtools_count = page.locator("[data-openui-devtools-auto-mount]").count()
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             settle_animations(page)
-            assert_no_orphan_metric_tiles(page, "420x844-sprint")
+            # LOT 26: sprint is a deliberate 2-KPI surface (mMode duplicate removed).
+            assert_no_orphan_metric_tiles(page, "420x844-sprint", require_three_grid=False)
             wait_two_raf(page)  # let the post-resize compositor frame paint before capture
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
             page.evaluate("document.querySelector('main')?.parentElement?.scrollTo(0, 520)")
@@ -1924,7 +1926,10 @@ def run_verification() -> dict:
             assert_no_duplicate_copy_buttons(page, "spend-audit")
             assert_single_primary_cta(page, "1440x900-spend-audit-dark")
             settle_animations(page)
-            assert_spend_audit_overcap(page, "1440x900-spend-audit-dark")
+            # LOT 26: duplicate 'Monthly burn vs cap' SparkBar removed from
+            # subscriptions (the cap slider + Annual burn/savings KPIs carry it);
+            # the over-cap SparkBar gate is retired with the block.
+            assert_action_strip_unclipped(page, "1440x900-spend-audit")
             assert_no_monospace_kpis(page, "1440x900-spend-audit-dark")
             page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
             # Back to Architectural White for the light workspace/compare flow below
@@ -1984,6 +1989,14 @@ def run_verification() -> dict:
             note_toggle.click()
             note_input = page.get_by_label("Decision note")
             note_input.wait_for(state="visible", timeout=4000)
+            # LOT 26 (26B): the editor opens one rAF after mounting and stays
+            # inert until data-open — wait for the real open state like a human
+            # (fill/click inside that single frame would hit the inert wrapper).
+            page.wait_for_function(
+                "() => document.querySelector('input[aria-label=\"Decision note\"]')?.closest('.forma-liquid-expand')?.dataset.open === 'true'",
+                timeout=4000,
+                polling="raf",
+            )
             # LOT 21: the open editor is a compact field (<= 480px, 32px tall),
             # never a full-width prompt-like bar above the title.
             note_box = note_input.bounding_box()
@@ -2705,7 +2718,6 @@ def run_verification() -> dict:
             "decision_lock_persisted_ok": True,
             "openui_snapshot_import_ok": True,
             "single_primary_cta_ok": True,
-            "spend_audit_overcap_alert_ok": True,
             "share_link_roundtrip_ok": True,
             "living_generation_blueprint_ok": True,
             "select_control_ok": True,
@@ -2727,6 +2739,8 @@ def run_verification() -> dict:
             "rent_breakeven_before": rent_breakeven_before,
             "rent_breakeven_after": rent_breakeven_after,
             "inspector_no_overlap_ok": True,
+            "inspector_state_synced_ok": True,
+            "action_strip_unclipped_ok": True,
             "live_patch_ok": True,
             "chained_screen_ok": True,
             "option_row_click_ok": True,

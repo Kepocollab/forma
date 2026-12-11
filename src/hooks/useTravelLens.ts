@@ -3,7 +3,7 @@ import type { CSSProperties, RefObject } from "react";
 
 export interface TravelLensState {
   containerRef: RefObject<HTMLDivElement | null>;
-  setItemRef: (key: string) => (el: HTMLButtonElement | null) => void;
+  setItemRef: (key: string) => (el: HTMLElement | null) => void;
   lensStyle: CSSProperties | null;
   ready: boolean;
 }
@@ -13,8 +13,10 @@ type LensDir = "left" | "right" | "none";
 
 export function useTravelLens(activeKey: string, depsKey = ""): TravelLensState {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const itemsRef = useRef<Map<string, HTMLButtonElement | null>>(new Map());
-  const callbacksRef = useRef<Map<string, (el: HTMLButtonElement | null) => void>>(new Map());
+  const itemsRef = useRef<Map<string, HTMLElement | null>>(new Map());
+  const callbacksRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map());
+  const observedRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
   const measuredRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const prevXRef = useRef<number | null>(null);
@@ -27,7 +29,7 @@ export function useTravelLens(activeKey: string, depsKey = ""): TravelLensState 
   const setItemRef = useCallback((key: string) => {
     let setter = callbacksRef.current.get(key);
     if (!setter) {
-      setter = (el: HTMLButtonElement | null) => { itemsRef.current.set(key, el); };
+      setter = (el: HTMLElement | null) => { itemsRef.current.set(key, el); };
       callbacksRef.current.set(key, setter);
     }
     return setter;
@@ -65,34 +67,65 @@ export function useTravelLens(activeKey: string, depsKey = ""): TravelLensState 
     measure();
   }, [activeKey, depsKey, measure]);
 
-  // Mount-only observers: ResizeObserver, window resize, fonts.ready.
+  // Reactive container attach: runs after every commit and (re)attaches the
+  // ResizeObserver as soon as the container element actually exists. The old
+  // mount-only effect missed containers mounted conditionally after the first
+  // commit (LiveConnectModal sheet, CommandDock prompt-mode group), leaving
+  // the lens dead on first open. Identity-guarded, so steady-state renders
+  // only re-measure when nothing is measured yet; StrictMode-safe.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      if (observedRef.current) {
+        observerRef.current?.disconnect();
+        observerRef.current = null;
+        observedRef.current = null;
+      }
+      return;
+    }
+    if (observedRef.current !== container) {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+      observedRef.current = container;
+      if (typeof ResizeObserver !== "undefined") {
+        observerRef.current = new ResizeObserver(measure);
+        observerRef.current.observe(container);
+      }
+      measure();
+    } else if (rect === null) {
+      measure();
+    }
+  });
+
+  // Mount-only observers: window resize + fonts.ready (container-independent).
   useLayoutEffect(() => {
     let cancelled = false;
     measure();
     if (typeof document !== "undefined" && document.fonts?.ready) {
       document.fonts.ready.then(() => { if (!cancelled) measure(); });
     }
-    const container = containerRef.current;
-    let observer: ResizeObserver | null = null;
-    if (container && typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(measure);
-      observer.observe(container);
-    }
     if (typeof window !== "undefined") {
       window.addEventListener("resize", measure);
     }
     return () => {
       cancelled = true;
-      observer?.disconnect();
       if (typeof window !== "undefined") {
         window.removeEventListener("resize", measure);
       }
-      if (rafRef.current !== null && typeof cancelAnimationFrame !== "undefined") {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
     };
   }, [measure]);
+
+  // Unmount teardown: observer + pending ready rAF. On a StrictMode remount
+  // the reactive attach effect above re-attaches (observedRef reset here).
+  useLayoutEffect(() => () => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    observedRef.current = null;
+    if (rafRef.current !== null && typeof cancelAnimationFrame !== "undefined") {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
 
   const lensStyle: CSSProperties | null = rect ? {
     width: rect.w, height: rect.h,

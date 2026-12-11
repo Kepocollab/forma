@@ -160,6 +160,7 @@ export const formaPromptOptions: PromptOptions = {
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
     "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
+    "Above the fold at 1440x900 and 1280x800: at most 3 sliders per panel, 2–3 KPIs per MetricStrip, at most 3 checklist items; never pair a SparkBar with a MetricTile showing the same value; always prefer SectionGrid(\"2\", [...]) coupling controls and visual together so the ActionStrip stays visible without scrolling.",
   ],
   examples: formaPromptExamples,
 };

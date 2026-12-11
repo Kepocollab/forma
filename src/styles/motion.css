@@ -20,6 +20,9 @@
   animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
   animation-delay: var(--reveal-delay, 0ms);
 }
+/* Anti double-animation: a reveal nested inside another reveal (legacy
+   MetricBlocks/SparkBar/etc. wrappers) plays once, at the outer level only. */
+.forma-reveal .forma-reveal { animation: none; }
 @keyframes forma-reveal {
   from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -118,9 +121,12 @@
   to { opacity: 1; }
 }
 
-/* mergeStatements in-place patch: warm prism halo + 3px settle. */
+/* mergeStatements in-place patch: warm prism halo + 3px settle. The 12px
+   radius gives the outline halo (and its ::after wash, which inherits it) a
+   calm corner on wrappers that carry no radius of their own. */
 .forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
+  border-radius: 12px;
   outline: 1px solid transparent; outline-offset: 3px;
   animation: forma-patch-in-a var(--dur-patch) var(--ease-out) both;
 }

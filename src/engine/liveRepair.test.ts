@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { formaLibrary } from "@/openui/library";
 import { extractOpenUiProgram } from "./liveShared";
 import { DESTRUCTIVE_PATCH_MESSAGE, PATCH_MODE_ADDENDUM, countStatements, extractRootChildren, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
-import { hasUsableProgram } from "./transport";
+import { hasRenderableSurface, hasUsableProgram } from "./transport";
 
 const BASE_SURFACE = `$pick = "lisbon"
 root = Surface([head, matrix])
@@ -55,6 +55,25 @@ describe("sanitizeOpenUiOutput (Gateway envelope)", () => {
     expect(extractOpenUiProgram(envelopeOnly)).toBe("");
     expect(hasUsableProgram(sanitizeOpenUiOutput(envelopeOnly))).toBe(false);
     expect(hasUsableProgram(envelopeOnly)).toBe(false);
+  });
+});
+
+describe("hasRenderableSurface (LOT 26 empty-box gate)", () => {
+  it("rejects a lone $var line (the 420px empty box) and partial programs", () => {
+    expect(hasRenderableSurface("$monthly = 9800")).toBe(false);
+    expect(hasRenderableSurface('root = Surface([head])')).toBe(false);
+    expect(hasRenderableSurface('head = SurfaceHeader("Runway", "Plan")')).toBe(false);
+    expect(hasRenderableSurface("")).toBe(false);
+  });
+
+  it("accepts root Surface with a header or metric child, spacing tolerant", () => {
+    expect(hasRenderableSurface(BASE_SURFACE)).toBe(true);
+    expect(hasRenderableSurface('root=Surface([m])\nm = MetricStrip([t])')).toBe(true);
+  });
+
+  it("keeps hasUsableProgram semantics for transport callers", () => {
+    expect(hasUsableProgram("$monthly = 9800")).toBe(true);
+    expect(hasUsableProgram(BASE_SURFACE)).toBe(true);
   });
 });
 

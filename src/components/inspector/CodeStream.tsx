@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 export interface CodeStreamProps {
   code: string;
@@ -47,14 +47,22 @@ function renderLine(line: string): ReactNode[] {
 export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
+  const wasStreamingRef = useRef(false);
   const lines = code.trim().length > 0 ? code.split("\n") : [];
 
   useEffect(() => {
-    if (!followRef.current) return;
     const el = scrollRef.current;
     if (!el) return;
-    if (isStreaming && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
-    else if (!isStreaming) el.scrollTop = 0;
+    if (isStreaming) {
+      wasStreamingRef.current = true;
+      if (followRef.current && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+      return;
+    }
+    // Stream end: keep the user's position; only settle at the bottom if already following it.
+    if (wasStreamingRef.current) {
+      wasStreamingRef.current = false;
+      if (followRef.current) el.scrollTop = el.scrollHeight;
+    }
   }, [code, isStreaming]);
 
   function handleScroll(): void {
@@ -67,6 +75,7 @@ export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamPr
     <div
       ref={scrollRef}
       onScroll={handleScroll}
+      style={{ "--surface": "var(--surface-alt)" } as CSSProperties}
       className="forma-mono forma-scroll-shadows min-h-0 flex-1 overflow-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] py-3.5 text-[12px] leading-[1.8] text-[var(--fg)]"
     >
       {lines.length === 0 ? (
@@ -75,7 +84,7 @@ export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamPr
         </p>
       ) : (
         lines.map((line, index) => (
-          <div key={index} className="flex min-w-full">
+          <div key={index} className="flex w-max min-w-full">
             <span
               aria-hidden="true"
               className="sticky left-0 w-10 shrink-0 select-none bg-[var(--surface-alt)] pr-2.5 text-right text-[12px] tabular-nums text-[var(--fg-muted)]"

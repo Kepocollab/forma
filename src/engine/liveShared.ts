@@ -3,7 +3,7 @@ import type { LiveErrorInfo, LiveKeyConfig, LiveKeySource, LiveStatus } from "./
 export const DEFAULT_LIVE_STATUS: LiveStatus = {
   available: false,
   provider: "none",
-  model: "openai/gpt-4.1-mini",
+  model: "google/gemini-4-neon-free",
   models: [],
   source: "none",
 };
@@ -13,7 +13,7 @@ export type LiveStatusInfo = LiveStatus & { statelessProxy?: boolean };
 
 export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
-export const GATEWAY_DEFAULT_MODEL = "openai/gpt-4.1-mini";
+export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
 export const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
 
 /** A live gateway failure that keeps its machine-readable shape. */

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry, resolveProjectionModel, type ProjectionGeometry } from "./projectionMath";
-import { cloneFrame, frameFromGeometry, pathsFromFrame, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
+import { cloneFrame, frameFromGeometry, niceTickValue, pathsFromFrame, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
 import { compactAmount, preciseAmount } from "./projectionFormat";
 import { AnimatedValue } from "./AnimatedValue";
 
@@ -48,11 +48,11 @@ export const ProjectionChart = defineComponent({
     const renderedRef = useRef<LiquidFrame | null>(null);
     const exactRef = useRef<LiquidFrame | null>(null);
     const animRef = useRef<LiquidFrame | null>(null);
-    const prevGeometryRef = useRef<ProjectionGeometry | null>(null);
+    const prevGeometryRef = useRef<ProjectionGeometry | null>(null); const geometryCountRef = useRef(0);
     const rafRef = useRef<number | null>(null);
     const lastTsRef = useRef<number | null>(null);
     if (prevGeometryRef.current !== geometry) {
-      prevGeometryRef.current = geometry;
+      prevGeometryRef.current = geometry; geometryCountRef.current += 1;
       const exact = frameFromGeometry(geometry);
       exactRef.current = exact;
       if (!renderedRef.current || geometry.count === 0 || prefersReducedMotion()) {
@@ -81,10 +81,8 @@ export const ProjectionChart = defineComponent({
       rafRef.current = requestAnimationFrame(tick);
     };
     useEffect(() => { if (animRef.current) startLiquidLoop(); }, [geometry]);
-    useEffect(() => () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); rafRef.current = null; animRef.current = null;
-    }, []);
-    // Mount-only draw-in gate: stripped after the sweep so data ticks, liquid morphs and scrub remounts never replay it.
+    useEffect(() => () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); rafRef.current = null; lastTsRef.current = null; }, []);
+    // Mount-only draw-in gate: skipped once hydrated/morphing (showDrawIn) and stripped after the sweep.
     const [chartDrawIn, setChartDrawIn] = useState(true);
     useEffect(() => { const t = window.setTimeout(() => setChartDrawIn(false), 640); return () => window.clearTimeout(t); }, []);
 
@@ -108,6 +106,7 @@ export const ProjectionChart = defineComponent({
     const tone =
       m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
     const rf = renderedRef.current as LiquidFrame;
+    const showDrawIn = chartDrawIn && animRef.current === null && geometryCountRef.current <= 1;
     const rp = pathsFromFrame(rf, geometry.hasBaseline, geometry.breakEven !== null);
     const scrubFrac = m.index === null ? 0 : m.last === 0 ? 0 : m.index / m.last;
     const cursor = m.index === null ? null : pointAtFraction(rf.primary, scrubFrac);
@@ -230,7 +229,7 @@ export const ProjectionChart = defineComponent({
 
             {rf.tickFracs.map((frac, tickIndex) => {
               const gy = PLOT_T + (1 - frac) * (PLOT_B - PLOT_T);
-              const value = rf.min + frac * (rf.max - rf.min);
+              const value = niceTickValue(rf.min + frac * (rf.max - rf.min), rf.max - rf.min, Math.max(1, rf.tickFracs.length - 1));
               return (
                 <g key={tickIndex}>
                   <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
@@ -263,11 +262,11 @@ export const ProjectionChart = defineComponent({
               <line x1={PLOT_L} x2={PLOT_R} y1={rf.zeroY} y2={rf.zeroY} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {rp.primaryPath ? (
-              <path className={`${chartDrawIn ? "forma-chart-stroke " : ""}forma-curve-glow`} d={rp.primaryPath} fill="none" pathLength={1} strokeDasharray={1} strokeDashoffset={0} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+              <path className={`${showDrawIn ? "forma-chart-stroke " : ""}forma-curve-glow`} d={rp.primaryPath} fill="none" {...(showDrawIn ? { pathLength: 1, strokeDasharray: 1, strokeDashoffset: 0 } : {})} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
             ) : null}
 
             {be && beLabel && rbe ? (
-              <g data-testid="forma-breakeven" className={chartDrawIn ? "forma-chart-fade" : undefined} style={{ transform: `translate(${rbe.x}px, ${rbe.y}px)` }}>
+              <g data-testid="forma-breakeven" className={showDrawIn ? "forma-chart-fade" : undefined} style={{ transform: `translate(${rbe.x}px, ${rbe.y}px)` }}>
                 <line x1={0} x2={0} y1={0} y2={PLOT_B - rbe.y} strokeDasharray="2 3" strokeWidth={1} style={{ stroke: "var(--positive)", opacity: 0.65 }} />
                 <circle cx={0} cy={0} r={7} fillOpacity={0.16} style={{ fill: "var(--positive)" }} />
                 <circle cx={0} cy={0} r={4} strokeWidth={2} style={{ fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
@@ -284,7 +283,7 @@ export const ProjectionChart = defineComponent({
                 <circle cx={cursor.x} cy={cursor.y} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--signal)" }} />
               </g>
             ) : endR ? (
-              <g className={chartDrawIn ? "forma-chart-endpoint" : undefined}>
+              <g className={showDrawIn ? "forma-chart-endpoint" : undefined}>
                 <circle cx={endR.x} cy={endR.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
                 <circle cx={endR.x} cy={endR.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
               </g>
