@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkServerRateLimit, extractClientIp } from "./rateLimit";
+import { checkServerRateLimit, extractClientIp } from "./rateLimit.js";
 
 /**
  * Stateless live proxy for static deployments (Vercel Node.js runtime).

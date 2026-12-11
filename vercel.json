@@ -4,6 +4,9 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/live.ts": { "includeFiles": "engine-rs/prompts/*.txt" }
+    "api/live.ts": {
+      "includeFiles": "engine-rs/prompts/*.txt",
+      "maxDuration": 60
+    }
   }
 }

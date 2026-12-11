@@ -1,6 +1,6 @@
 # Forma — The Living Decision Studio
 
-> **Live Demo:** [Try Forma live](https://forma-studio.vercel.app) *(deploy in 1 click below)*
+> **Live Demo:** [Try Forma live](https://forma-tau-ten.vercel.app/) *(instant 0-key start + 1-click free Live OpenUI Gateway)*
 
 ## Decisions are not paragraphs
 
