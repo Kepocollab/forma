@@ -1,5 +1,5 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
 import {
@@ -9,9 +9,10 @@ import {
   PLOT_T,
   VIEW_H,
   VIEW_W,
-  buildProjectionModel,
+  buildProjectionGeometry,
   compactAmount,
   preciseAmount,
+  resolveProjectionModel,
 } from "./projectionMath";
 
 export const ProjectionChart = defineComponent({
@@ -33,6 +34,21 @@ export const ProjectionChart = defineComponent({
     const bind = bindSource ? bindSource() : {};
     const rawPoints = props.points ?? [];
 
+    // Static spline geometry: recomputed only when the series/baseline/target/
+    // symbol values change, never on 120 Hz pointer scrubs.
+    const geometry = useMemo(
+      () =>
+        buildProjectionGeometry({
+          rawPoints: props.points ?? [],
+          rawBaseline: props.baseline,
+          rawTarget: props.target,
+          rawSymbol: props.symbol,
+        }),
+      [props.points, props.baseline, props.target, props.symbol],
+    );
+    // Per-scrub frame: O(1) cursor lookup over the memoized geometry.
+    const m = useMemo(() => resolveProjectionModel(geometry, active), [geometry, active]);
+
     if (rawPoints.length === 0) {
       return (
         <div
@@ -51,13 +67,6 @@ export const ProjectionChart = defineComponent({
       );
     }
 
-    const m = buildProjectionModel({
-      rawPoints,
-      rawBaseline: props.baseline,
-      rawTarget: props.target,
-      rawSymbol: props.symbol,
-      active,
-    });
     const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(v)}`;
     const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
     const tone =

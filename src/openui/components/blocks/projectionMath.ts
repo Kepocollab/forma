@@ -151,29 +151,47 @@ export function deltaBandPath(upper: readonly PlotPoint[], lower: readonly PlotP
   return `${smoothCurvePath(upper)} ${smoothCurvePath([...lower].reverse(), true)} Z`;
 }
 
-/** Build the complete normalized SVG geometry and delta metrics for ProjectionChart. */
-export function buildProjectionModel(input: {
+/**
+ * Scrub-invariant SVG geometry for ProjectionChart: sanitized values, domain,
+ * plot coordinates, spline paths and endpoints. Computed once per series/
+ * baseline/target/symbol change, never per pointer frame.
+ */
+export interface ProjectionGeometry {
+  values: number[];
+  baseline: number[] | null;
+  last: number;
+  count: number;
+  hasBaseline: boolean;
+  target: number | null;
+  targetY: number | null;
+  symbol: string;
+  min: number;
+  max: number;
+  primary: PlotPoint[];
+  basePts: PlotPoint[];
+  primaryPath: string;
+  basePath: string;
+  bandPath: string;
+  areaPath: string;
+  end: PlotPoint | null;
+}
+
+/** Compute the static spline geometry once; pointer scrubbing never re-enters this. */
+export function buildProjectionGeometry(input: {
   rawPoints: number[];
   rawBaseline?: number[];
   rawTarget?: number;
   rawSymbol?: string;
-  active: number | null;
-}): ProjectionModel {
-  const points = input.rawPoints.map((v) => (Number.isFinite(v) ? v : 0));
+}): ProjectionGeometry {
+  const values = input.rawPoints.map((v) => (Number.isFinite(v) ? v : 0));
   const cleanBase = input.rawBaseline?.map((v) => (Number.isFinite(v) ? v : 0)) ?? null;
-  const baseline = cleanBase !== null && cleanBase.length === points.length ? cleanBase : null;
+  const baseline = cleanBase !== null && cleanBase.length === values.length ? cleanBase : null;
   const target =
     typeof input.rawTarget === "number" && Number.isFinite(input.rawTarget) ? input.rawTarget : null;
   const symbol = input.rawSymbol?.trim() ?? "";
-  const last = points.length - 1;
-  const index = input.active === null ? null : clamp(Math.trunc(input.active), 0, last);
-  const read = index ?? last;
-  const value = points[read] ?? 0;
-  const reference = baseline ? (baseline[read] ?? 0) : (points[0] ?? 0);
-  const delta = value - reference;
-  const percent = reference === 0 ? null : (delta / Math.abs(reference)) * 100;
+  const last = values.length - 1;
   const { min, max } = computeDomain([
-    ...points,
+    ...values,
     ...(baseline ?? []),
     ...(target === null ? [] : [target]),
   ]);
@@ -182,18 +200,16 @@ export function buildProjectionModel(input: {
     last === 0 ? (PLOT_L + PLOT_R) / 2 : PLOT_L + (i / last) * (PLOT_R - PLOT_L);
   const yAt = (v: number) => PLOT_T + (1 - (v - min) / (max - min || 1)) * (PLOT_B - PLOT_T);
 
-  const primary = points.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
+  const primary = values.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
   const basePts = baseline ? baseline.map((v, i) => ({ x: xAt(i), y: yAt(v) })) : [];
   const band = deltaBandPath(primary, basePts);
   const area = band ? "" : areaUnderPath(primary);
 
   return {
+    values,
+    baseline,
     last,
-    index,
-    count: points.length,
-    value,
-    delta,
-    percent,
+    count: values.length,
     hasBaseline: baseline !== null,
     target,
     targetY: target === null ? null : yAt(target),
@@ -207,7 +223,54 @@ export function buildProjectionModel(input: {
     bandPath: band,
     areaPath: area,
     end: primary[last] ?? null,
-    cursor: index === null ? null : (primary[index] ?? null),
-    baseCursor: index === null ? null : (basePts[index] ?? null),
   };
+}
+
+/** Resolve one cursor frame from precomputed geometry — O(1), zero spline math. */
+export function resolveProjectionModel(
+  geometry: ProjectionGeometry,
+  active: number | null,
+): ProjectionModel {
+  const { values, baseline, last } = geometry;
+  const index = active === null ? null : clamp(Math.trunc(active), 0, last);
+  const read = index ?? last;
+  const value = values[read] ?? 0;
+  const reference = baseline ? (baseline[read] ?? 0) : (values[0] ?? 0);
+  const delta = value - reference;
+  const percent = reference === 0 ? null : (delta / Math.abs(reference)) * 100;
+
+  return {
+    last,
+    index,
+    count: geometry.count,
+    value,
+    delta,
+    percent,
+    hasBaseline: geometry.hasBaseline,
+    target: geometry.target,
+    targetY: geometry.targetY,
+    symbol: geometry.symbol,
+    min: geometry.min,
+    max: geometry.max,
+    primary: geometry.primary,
+    basePts: geometry.basePts,
+    primaryPath: geometry.primaryPath,
+    basePath: geometry.basePath,
+    bandPath: geometry.bandPath,
+    areaPath: geometry.areaPath,
+    end: geometry.end,
+    cursor: index === null ? null : (geometry.primary[index] ?? null),
+    baseCursor: index === null ? null : (geometry.basePts[index] ?? null),
+  };
+}
+
+/** Backwards-compatible one-shot model builder: geometry plus cursor in one call. */
+export function buildProjectionModel(input: {
+  rawPoints: number[];
+  rawBaseline?: number[];
+  rawTarget?: number;
+  rawSymbol?: string;
+  active: number | null;
+}): ProjectionModel {
+  return resolveProjectionModel(buildProjectionGeometry(input), input.active);
 }

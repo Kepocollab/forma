@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { Check } from "lucide-react";
 import { z } from "zod";
@@ -114,17 +114,26 @@ export const TimelineBoard = defineComponent({
       );
     }, []);
 
-    const phases: string[] = [];
-    for (const entry of entries) {
-      if (entry.phase !== "All" && !phases.includes(entry.phase)) phases.push(entry.phase);
-    }
-    const options = ["All", ...phases];
+    const phases = useMemo(() => {
+      const next: string[] = [];
+      for (const entry of entries) {
+        if (entry.phase !== "All" && !next.includes(entry.phase)) next.push(entry.phase);
+      }
+      return next;
+    }, [entries]);
+    const options = useMemo(() => ["All", ...phases], [phases]);
     const rawFilter = typeof field.value === "string" ? field.value : "";
     const activeFilter = options.includes(rawFilter) ? rawFilter : "All";
-    const doneCount = entries.reduce((count, entry) => count + (entry.done ? 1 : 0), 0);
+    const doneCount = useMemo(
+      () => entries.reduce((count, entry) => count + (entry.done ? 1 : 0), 0),
+      [entries],
+    );
     const totalCount = entries.length;
     const settled = totalCount > 0 && doneCount === totalCount;
-    const value: TimelineState = { activeFilter, entries, registerItem, removeItem };
+    const value: TimelineState = useMemo(
+      () => ({ activeFilter, entries, registerItem, removeItem }),
+      [activeFilter, entries, registerItem, removeItem],
+    );
 
     return (
       <section
