@@ -1,5 +1,6 @@
-import { ArrowLeft, CopyPlus, Layers, Pencil, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, CopyPlus, Layers, Lock, LockOpen, Pencil, X } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { WorkspaceStatus } from "@/engine/workspaceStore";
 
 export interface WorkspaceBarItem {
   id: string;
@@ -8,6 +9,8 @@ export interface WorkspaceBarItem {
   patchCount: number;
   hasCustomState: boolean;
   updatedAt: number;
+  verdict?: string;
+  status?: WorkspaceStatus;
 }
 
 export interface WorkspaceBarProps {
@@ -22,12 +25,12 @@ export interface WorkspaceBarProps {
   onRename?: (id: string, title: string) => void;
   /** Clone the active branch, state and patches included, into a new tab. */
   onDuplicate?: (id: string) => void;
+  /** Flip the active branch between exploring and locked-decision states. */
+  onToggleStatus?: (id: string) => void;
 }
 
-const FOCUS_OUT =
-  "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
-const FOCUS_IN =
-  "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
+const FOCUS_OUT = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
+const FOCUS_IN = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
 const MINI_BTN =
   "forma-press inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
 
@@ -35,11 +38,7 @@ function isModified(item: WorkspaceBarItem): boolean {
   return item.hasCustomState || item.patchCount > 0;
 }
 
-export function resolveTabTargetIndex(
-  currentIndex: number,
-  key: string,
-  count: number,
-): number | null {
+export function resolveTabTargetIndex(currentIndex: number, key: string, count: number): number | null {
   if (count <= 0) return null;
   const base = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
   if (key === "ArrowRight") return (base + 1) % count;
@@ -49,10 +48,7 @@ export function resolveTabTargetIndex(
   return null;
 }
 
-export function mergeStableTabOrder(
-  previousOrder: string[],
-  items: WorkspaceBarItem[],
-): WorkspaceBarItem[] {
+export function mergeStableTabOrder(previousOrder: string[], items: WorkspaceBarItem[]): WorkspaceBarItem[] {
   const byId = new Map(items.map((item) => [item.id, item]));
   const seen = new Set<string>();
   const kept: WorkspaceBarItem[] = [];
@@ -83,15 +79,19 @@ export function WorkspaceBar({
   patchCount,
   onRename,
   onDuplicate,
+  onToggleStatus,
 }: WorkspaceBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const tabOrderRef = useRef<string[]>([]);
+  const [tabOrder, setTabOrder] = useState<string[]>([]);
   const cancelledRef = useRef(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
-  const orderedItems = mergeStableTabOrder(tabOrderRef.current, items);
-  tabOrderRef.current = orderedItems.map((item) => item.id);
+  const orderedItems = mergeStableTabOrder(tabOrder, items);
+  useEffect(() => {
+    const nextOrder = orderedItems.map((item) => item.id);
+    if (nextOrder.length !== tabOrder.length || nextOrder.some((id, index) => id !== tabOrder[index])) setTabOrder(nextOrder);
+  }, [orderedItems, tabOrder]);
   const showTray = shouldShowTray(orderedItems);
   const showBack = Boolean(parentEntry && onGoBack);
   const showPatched = patchCount > 0;
@@ -170,6 +170,7 @@ export function WorkspaceBar({
                   const active = item.id === activeId;
                   const modified = isModified(item);
                   const editing = active && editingId === item.id;
+                  const locked = item.status === "locked";
 
                   return (
                     <div
@@ -232,40 +233,37 @@ export function WorkspaceBar({
                               +{item.patchCount}
                             </span>
                           ) : null}
+                          {item.verdict ? (
+                            <span
+                              className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}
+                              data-testid="workspace-verdict"
+                            >
+                              {item.verdict}
+                            </span>
+                          ) : null}
                         </button>
                       )}
 
                       {active && onDuplicate ? (
-                        <button
-                          type="button"
-                          onClick={() => onDuplicate(item.id)}
-                          aria-label="Duplicate workspace"
-                          title="Duplicate workspace"
-                          className={MINI_BTN}
-                        >
+                        <button type="button" onClick={() => onDuplicate(item.id)} aria-label="Duplicate workspace" title="Duplicate workspace" className={MINI_BTN}>
                           <CopyPlus size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}
 
+                      {active && onToggleStatus ? (
+                        <button type="button" onClick={() => onToggleStatus(item.id)} aria-label={locked ? "Unlock decision" : "Lock decision"} title={locked ? "Locked — click to mark exploring" : "Exploring — click to lock decision"} className={MINI_BTN}>
+                          {locked ? <Lock size={11} strokeWidth={2} aria-hidden="true" className="text-[var(--positive)]" /> : <LockOpen size={11} strokeWidth={2} aria-hidden="true" />}
+                        </button>
+                      ) : null}
+
                       {active && onRename && !editing ? (
-                        <button
-                          type="button"
-                          onClick={() => beginRename(item)}
-                          aria-label="Rename workspace"
-                          title="Rename workspace"
-                          className={MINI_BTN}
-                        >
+                        <button type="button" onClick={() => beginRename(item)} aria-label="Rename workspace" title="Rename workspace" className={MINI_BTN}>
                           <Pencil size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}
 
                       {canRemove ? (
-                        <button
-                          type="button"
-                          onClick={() => onRemove(item.id)}
-                          aria-label={`Remove ${item.title}`}
-                          className={`${MINI_BTN} me-1`}
-                        >
+                        <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.title}`} className={`${MINI_BTN} me-1`}>
                           <X size={11} strokeWidth={2} aria-hidden="true" />
                         </button>
                       ) : null}

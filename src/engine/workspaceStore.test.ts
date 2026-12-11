@@ -156,6 +156,36 @@ describe("saveWorkspace and deleteWorkspace", () => {
   });
 });
 
+describe("workspace status persistence", () => {
+  it("parses locked status from Rust and defaults unknown status to exploring", async () => {
+    const lockedRaw = { ...saved({ id: "ws-locked", updatedAt: 30 }), status: "locked" };
+    const bogusRaw = { ...saved({ id: "ws-bogus", updatedAt: 20 }), status: "archived" };
+    const missingRaw = saved({ id: "ws-plain", updatedAt: 10 });
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(jsonResponse({ ok: true, workspaces: [missingRaw, bogusRaw, lockedRaw] })),
+    );
+    const result = await loadWorkspaces();
+    expect(result.workspaces.map((item) => [item.id, item.status])).toEqual([
+      ["ws-locked", "locked"],
+      ["ws-bogus", "exploring"],
+      ["ws-plain", "exploring"],
+    ]);
+    expect(mirrored().find((item) => item.id === "ws-locked")?.status).toBe("locked");
+  });
+
+  it("persists locked status through save, mirror and local-fallback load", async () => {
+    await saveWorkspace(saved({ id: "ws-locked", status: "locked", state: { $rate: 24 }, updatedAt: 41 }));
+    expect(mirrored()[0]?.status).toBe("locked");
+    const post = fetchMock.mock.calls.at(-1);
+    const body = JSON.parse(String(post?.[1]?.body)) as SavedWorkspace;
+    expect(body.status).toBe("locked");
+    fetchMock.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+    const loaded = await loadWorkspaces();
+    expect(loaded.source).toBe("local-fallback");
+    expect(loaded.workspaces[0]?.status).toBe("locked");
+  });
+});
+
 describe("upsertWorkspaceList", () => {
   it("deduplicates by id, sorts newest first and caps at 12", () => {
     let list: SavedWorkspace[] = [];

@@ -4,6 +4,8 @@ const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
 const MAX_WORKSPACES = 12;
 
+export type WorkspaceStatus = "exploring" | "locked";
+
 /** One living OpenUI workspace persisted beside the Rust streaming engine. */
 export interface SavedWorkspace {
   id: string;
@@ -13,6 +15,7 @@ export interface SavedWorkspace {
   state: Record<string, unknown>;
   patchCount: number;
   updatedAt: number;
+  status?: WorkspaceStatus;
 }
 
 export interface WorkspaceLoadResult {
@@ -65,7 +68,7 @@ export function capWorkspaces(list: SavedWorkspace[]): SavedWorkspace[] {
 
 function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(value)) return null;
-  const { id, scenarioId, title, code, state, patchCount, updatedAt } = value;
+  const { id, scenarioId, title, code, state, patchCount, updatedAt, status } = value;
   if (typeof id !== "string" || id.length === 0) return null;
   if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
   if (typeof title !== "string" || typeof code !== "string") return null;
@@ -80,6 +83,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     state: sanitizeStateSnapshot(state),
     patchCount: Math.max(0, Math.round(patchCount)),
     updatedAt,
+    status: status === "locked" ? "locked" : "exploring",
   };
 }
 

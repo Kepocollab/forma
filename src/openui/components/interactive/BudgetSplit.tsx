@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -47,14 +47,12 @@ export const BudgetSlice = defineComponent({
     const ctx = useBudget();
     const pct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const tone: BudgetTone = props.tone ?? "neutral";
-    const latest = useRef<BudgetSliceEntry>({ id: props.id, label: props.label, pct, tone });
-    latest.current = { id: props.id, label: props.label, pct, tone };
     const register = ctx?.registerSlice;
     const remove = ctx?.removeSlice;
     const id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
     useLayoutEffect(() => {
-      register?.(latest.current);
+      register?.({ id, label: props.label, pct, tone });
     }, [register, id, props.label, pct, tone]);
 
     const amount = ((ctx?.total ?? 0) * pct) / 100;
@@ -141,8 +139,8 @@ export const BudgetSplit = defineComponent({
     const barTotal = useMemo(() => Math.max(sumPct, 100), [sumPct]);
     const status = useMemo(() => allocationStatus(sumPct), [sumPct]);
     const value: BudgetState = useMemo(
-      () => ({ total, unit, symbol, slices, registerSlice, removeSlice }),
-      [total, unit, symbol, slices, registerSlice, removeSlice],
+      () => ({ total, unit, symbol, registerSlice, removeSlice }),
+      [total, unit, symbol, registerSlice, removeSlice],
     );
 
     return (
@@ -178,6 +176,7 @@ export const BudgetSplit = defineComponent({
             </div>
             <div
               aria-hidden="true"
+              style={{ contain: "layout style" }}
               className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--surface-alt)]"
             >
               {slices.map((slice) => (

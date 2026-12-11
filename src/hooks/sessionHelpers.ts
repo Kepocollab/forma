@@ -129,7 +129,7 @@ export function exportWorkspaceBundle(
 ): string {
   const slug = slugifyFilename(workspace.title);
   if (kind === "download-openui") {
-    downloadTextFile(`${slug}.openui`, workspace.code, "text/plain;charset=utf-8");
+    downloadTextFile(`${slug}.openui`, applyStateOverridesToCode(workspace.code, workspace.state), "text/plain;charset=utf-8");
     return `Exported · ${slug}.openui`;
   }
   const markdown = buildMarkdownExport(workspace);
@@ -144,6 +144,21 @@ export function exportWorkspaceBundle(
 /** Dedupes by id, puts the freshest workspace first and caps the list at 12. */
 export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace): SavedWorkspace[] {
   return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)]);
+}
+
+/**
+ * Next fork title for a duplicated workspace: strips any existing
+ * `(Plan X)` / `(Copy)` suffix, then picks the first free
+ * `(Plan B)`, `(Plan C)`, … letter against the taken titles.
+ */
+export function nextForkTitle(baseTitle: string, existingTitles: string[]): string {
+  const base = baseTitle.replace(/(?:\s*\((?:Plan [A-Za-z0-9]+|Copy)\))+$/i, "").trim() || baseTitle.trim() || "Workspace";
+  const taken = new Set(existingTitles);
+  for (let code = "B".charCodeAt(0); code <= "Z".charCodeAt(0); code += 1) {
+    const candidate = `${base} (Plan ${String.fromCharCode(code)})`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base} (Plan ${existingTitles.length + 1})`;
 }
 
 /** Routes one OpenUI `@Action` event to the session handlers. */

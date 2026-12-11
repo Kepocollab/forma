@@ -856,14 +856,22 @@ def run_verification() -> dict:
             assert "8.5% stress yield" in page.locator("article").inner_text()
             wait_for_workspace_state("ws-savings", "$rate", 40)
             wait_for_workspace_first("ws-savings")
+            # Lock Savings decision and verify status + living verdict survive full reload
+            verdict_pill = page.locator('[data-testid="workspace-verdict"]').first
+            verdict_pill.wait_for(timeout=4000)
+            savings_verdict_pill = verdict_pill.inner_text().strip()
+            assert len(savings_verdict_pill) > 0, "Expected non-empty living verdict pill in WorkspaceBar"
+            page.get_by_role("button", name="Lock decision").click()
+            page.get_by_role("button", name="Unlock decision").wait_for(timeout=4000)
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "05-light-wide-workspaces.png"), full_page=False)
 
-            # Full reload -> Savings $state + Laptop custom Zenbook S 14 must both survive!
+            # Full reload -> Savings $state + locked status + Laptop custom Zenbook S 14 must all survive!
             page.reload(wait_until="domcontentloaded")
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=8000)
             assert "8.5% stress yield" in page.locator("article").inner_text()
+            page.get_by_role("button", name="Unlock decision").wait_for(timeout=4000)
             page.get_by_role("tab", name="Laptop & Gear Decision Matrix").click()
             wait_article_text(page, "Zenbook S 14", timeout=6000)
             page.get_by_role("tab", name="Savings & Runway Simulator").click()
@@ -927,6 +935,41 @@ def run_verification() -> dict:
             income_input.press("Enter")
             wait_article_text(page, "$6,400", timeout=4000)
 
+            # 9d. Fork Plan B -> tweak slider -> surgical A/B Compare signed net delta
+            page.get_by_role("button", name="Duplicate workspace").click()
+            page.locator('[role="tab"][aria-selected="true"]').filter(has_text="Plan B").wait_for(timeout=4000)
+            rate_b = page.get_by_role("slider", name="Savings rate", exact=True)
+            rate_b.fill("45")
+            wait_article_text(page, "45%", timeout=4000)
+            page.get_by_role("button", name="Compare saved workspaces").click()
+            compare_dialog = page.get_by_role("dialog")
+            compare_dialog.wait_for(timeout=4000)
+            compare_delta_el = compare_dialog.get_by_test_id("compare-delta")
+            compare_delta_el.wait_for(timeout=4000)
+            compare_delta_text = compare_delta_el.inner_text().strip()
+            assert "+$" in compare_delta_text, f"Expected immediate signed positive delta after flushing Plan B, got: {compare_delta_text!r}"
+            settle_animations(page)
+            page.screenshot(path=str(ARTIFACTS / "13-light-wide-compare.png"), full_page=False)
+            page.keyboard.press("Escape")
+            compare_dialog.wait_for(state="detached", timeout=4000)
+
+            # 9e. Validated .openui snapshot import via Export menu
+            sample_openui = (
+                'root = Surface([head, panel])\n'
+                'head = SurfaceHeader("Imported Studio Check", "Snapshot")\n'
+                'panel = ControlPanel("Checks", [m1])\n'
+                'm1 = MetricTile("Imported metric", "$9,900", "Verified snapshot", "positive")\n'
+            )
+            page.get_by_role("button", name="Export workspace").click()
+            with page.expect_file_chooser(timeout=4000) as fc_info:
+                page.get_by_role("menuitem", name="Import .openui…").click()
+            fc_info.value.set_files([{"name": "studio-check.openui", "mimeType": "text/plain", "buffer": sample_openui.encode("utf-8")}])
+            page.get_by_role("heading", name="Imported Studio Check").wait_for(timeout=6000)
+            wait_article_text(page, "$9,900", timeout=4000)
+            # Clean up imported snapshot so prod preview boots on Savings & Runway Simulator
+            page.get_by_role("button", name="Remove Imported Studio Check").click()
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
+
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
 
@@ -989,6 +1032,10 @@ def run_verification() -> dict:
             "inline_numeric_edit_ok": True,
             "patch_highlight_ok": True,
             "compare_modal_ok": True,
+            "compare_delta_text": compare_delta_text,
+            "savings_verdict_pill": savings_verdict_pill,
+            "decision_lock_persisted_ok": True,
+            "openui_snapshot_import_ok": True,
             "live_connect_modal_ok": True,
             "live_status_endpoint_ok": True,
             "cors_localhost_only_ok": True,

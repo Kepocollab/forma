@@ -8,6 +8,7 @@ import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { SCENARIO_CATALOG } from "@/engine/scenarios";
+import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
 import { PatchHighlightProvider } from "@/openui/patchHighlight";
@@ -61,6 +62,9 @@ export function App() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }, []);
 
+  const closeConnect = useCallback(() => setConnectOpen(false), []);
+  const closeCompare = useCallback(() => setCompareOpen(false), []);
+
   const handleSelectScenario = useCallback(
     (id: string) => {
       void session.runSurface({ scenarioId: id, pushHistory: false });
@@ -86,6 +90,8 @@ export function App() {
         scenarioId: ws.scenarioId,
         title: ws.title,
         patchCount: ws.patchCount,
+        verdict: deriveWorkspaceVerdict(ws).pill,
+        status: ws.status ?? "exploring",
         hasCustomState: Object.keys(ws.state).length > 0,
         updatedAt: ws.updatedAt,
       })),
@@ -113,9 +119,13 @@ export function App() {
         onChangeMode={session.setMode}
         liveAvailable={session.liveStatus.available}
         canCompare={canCompare}
-        onOpenCompare={() => setCompareOpen(true)}
+        onOpenCompare={() => {
+          session.flushPendingSave();
+          setCompareOpen(true);
+        }}
         onOpenConnectLive={() => setConnectOpen(true)}
         onExport={session.exportActiveWorkspace}
+        onImportOpenUi={session.importOpenUiSnapshot}
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -136,6 +146,7 @@ export function App() {
             onRemove={session.removeWorkspace}
             onRename={session.renameWorkspace}
             onDuplicate={session.duplicateWorkspace}
+            onToggleStatus={session.toggleWorkspaceStatus}
             parentEntry={parentEntry}
             onGoBack={session.goBack}
             patchCount={session.patchCount}
@@ -210,7 +221,7 @@ export function App() {
       <LiveConnectModal
         open={connectOpen}
         connected={session.liveStatus.available}
-        onClose={() => setConnectOpen(false)}
+        onClose={closeConnect}
         onConnect={session.connectLiveKey}
         onDisconnect={() => void session.disconnectLiveKey()}
         defaultProvider={
@@ -225,7 +236,7 @@ export function App() {
         open={compareOpen}
         workspaces={session.workspaces}
         activeId={session.activeWorkspaceId}
-        onClose={() => setCompareOpen(false)}
+        onClose={closeCompare}
         onSelect={(id) => {
           session.selectWorkspace(id);
           setCompareOpen(false);

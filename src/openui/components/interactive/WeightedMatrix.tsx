@@ -155,7 +155,7 @@ export const WeightedMatrix = defineComponent({
 
     const selected = typeof field.value === "string" ? field.value : "";
     const setField = useRef(field.setValue);
-    setField.current = field.setValue;
+    useLayoutEffect(() => { setField.current = field.setValue; }, [field.setValue]);
     const select = useCallback(
       (id: string, actionValue?: ActionValue) => {
         setField.current(id);
@@ -212,7 +212,7 @@ export const WeightedMatrix = defineComponent({
         row.style.transition = "none";
         row.style.transform = `translate3d(0, ${dy}px, 0)`;
         void row.offsetHeight;
-        row.style.transition = "transform 340ms cubic-bezier(0.22, 0.61, 0.36, 1)";
+        row.style.transition = "transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)";
         row.style.transform = "translate3d(0, 0, 0)";
         row.addEventListener(
           "transitionend",
