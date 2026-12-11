@@ -1,5 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
 type Tone = "neutral" | "positive" | "signal" | "warning";
 
@@ -22,23 +23,25 @@ export const MetricTile = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const tone = props.tone ?? "neutral";
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     return (
       <div
-        {...(bindSource ? bindSource() : {})}
-        className="flex min-w-0 flex-col gap-1 rounded-[14px] bg-[var(--surface-alt)] p-4"
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        className={`flex min-w-0 flex-col gap-0.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <span className="truncate text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+        <span className="truncate text-[11.5px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
         </span>
-        <span className="truncate text-[24px] font-semibold leading-7 tracking-[-0.02em] tabular-nums text-[var(--fg)]">
+        <span className="truncate text-[20px] font-semibold leading-6 tracking-[-0.02em] tabular-nums text-[var(--fg)]">
           {props.value}
         </span>
         {props.delta ? (
-          <span className={`mt-0.5 line-clamp-2 text-[11.5px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
+          <span className={`line-clamp-2 text-[11px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
             {props.delta}
           </span>
         ) : (
-          <span className="mt-0.5 h-4" aria-hidden="true" />
+          <span className="h-4" aria-hidden="true" />
         )}
       </div>
     );
@@ -46,10 +49,10 @@ export const MetricTile = defineComponent({
 });
 
 function gridClass(count: number): string {
-  if (count <= 1) return "grid grid-cols-1 gap-2.5";
-  if (count === 2) return "grid grid-cols-2 gap-2.5";
-  if (count === 3) return "grid grid-cols-2 gap-2.5 sm:grid-cols-3";
-  return "grid grid-cols-2 gap-2.5 lg:grid-cols-4";
+  if (count <= 1) return "grid grid-cols-1 gap-2";
+  if (count === 2) return "grid grid-cols-2 gap-2";
+  if (count === 3) return "grid grid-cols-1 gap-2 sm:grid-cols-3";
+  return "grid grid-cols-2 gap-2 sm:grid-cols-4";
 }
 
 export const MetricStrip = defineComponent({
@@ -59,10 +62,12 @@ export const MetricStrip = defineComponent({
   props: z.object({ items: z.array(MetricTile.ref) }),
   component: ({ props, renderNode, bindSource }) => {
     const items = props.items ?? [];
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     return (
       <div
-        {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal ${gridClass(items.length)}`}
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        className={`forma-reveal ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
       >
         {renderNode(items)}
       </div>

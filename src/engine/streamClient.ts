@@ -2,7 +2,15 @@ import { streamCodeLines } from "./localStream";
 import { buildMetrics } from "./metrics";
 import { resolveLocalScenario } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
-import { abortError, countLines, fetchWithTimeout, hasUsableProgram, now } from "./transport";
+import {
+  abortError,
+  backendProbeKnownUnavailable,
+  countLines,
+  fetchWithTimeout,
+  hasUsableProgram,
+  markBackendProbe,
+  now,
+} from "./transport";
 import type { EngineSource, StreamMetrics } from "./types";
 
 const DEFAULT_PROGRAM_DELAY_MS = 26;
@@ -47,6 +55,7 @@ async function tryRemoteProgram(
   options: StreamProgramOptions,
   startedAt: number,
 ): Promise<RemoteProgram | null> {
+  if (backendProbeKnownUnavailable()) return null;
   try {
     const response = await fetchWithTimeout(
       "/api/stream",
@@ -88,6 +97,7 @@ async function tryRemoteProgram(
 
     if (options.signal.aborted) throw abortError();
     if (!hasUsableProgram(code)) return null;
+    markBackendProbe(true);
     return { code: code.trimEnd(), ttfcMs, scenarioId, title };
   } catch {
     if (options.signal.aborted) throw abortError();
@@ -154,8 +164,10 @@ export async function checkRustHealth(signal?: AbortSignal): Promise<boolean> {
   const timer = setTimeout(() => controller.abort(), 1200);
   try {
     const response = await fetch("/api/health", { method: "GET", signal: controller.signal });
+    markBackendProbe(response.ok);
     return response.ok;
   } catch {
+    markBackendProbe(false);
     return false;
   } finally {
     clearTimeout(timer);

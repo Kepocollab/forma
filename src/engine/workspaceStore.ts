@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from "./transport";
+import { backendProbeKnownUnavailable, fetchWithTimeout, markBackendProbe } from "./transport";
 
 const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
@@ -128,6 +128,7 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
     source: "local-fallback",
   });
   if (typeof fetch !== "function") return fallback();
+  if (backendProbeKnownUnavailable()) return fallback();
   try {
     const response = await fetchWithTimeout(
       "/api/workspaces",
@@ -135,13 +136,18 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
       signal ?? new AbortController().signal,
       LOAD_TIMEOUT_MS,
     );
-    if (!response.ok) return fallback();
+    if (!response.ok) {
+      markBackendProbe(false);
+      return fallback();
+    }
     const payload: unknown = await response.json();
     if (!isLoadPayload(payload)) return fallback();
+    markBackendProbe(true);
     const workspaces = capWorkspaces(payload.workspaces.map(toSavedWorkspace).filter(isSaved));
     writeMirror(workspaces);
     return { workspaces, source: "rust-sse" };
   } catch {
+    markBackendProbe(false);
     return fallback();
   }
 }

@@ -4,6 +4,50 @@ use super::all_screens;
 use super::test_support::{
     balanced, declarations, has_named_arg_equals, reachable_statements,
 };
+use super::{PATCHES, SCENARIOS};
+
+fn merge(base: &str, patch: &str) -> String {
+    let mut lines: Vec<String> = base.lines().map(str::to_string).collect();
+    for statement in patch.lines() {
+        let name = statement.split_once(" = ").map(|(name, _)| name).unwrap_or("");
+        let prefix = format!("{name} = ");
+        if let Some(slot) = lines.iter_mut().find(|line| line.starts_with(&prefix)) {
+            *slot = statement.to_string();
+        } else {
+            lines.push(statement.to_string());
+        }
+    }
+    lines.join("\n")
+}
+
+#[test]
+fn every_patch_merges_with_zero_orphans() {
+    let targets = [
+        ("savings-stress", "savings"),
+        ("laptop-budget", "laptop"),
+        ("sprint-protect", "sprint"),
+        ("travel-cut", "travel"),
+        ("rent-stress", "rent-vs-buy"),
+        ("sub-trim", "subscriptions"),
+    ];
+    for (patch_id, base_id) in targets {
+        let patch = PATCHES.iter().find(|patch| patch.id == patch_id).expect("patch");
+        let base = SCENARIOS.iter().find(|screen| screen.id == base_id).expect("base");
+        let base_names: Vec<&str> = declarations(base.program).iter().map(|(name, _)| *name).collect();
+        for (name, _) in declarations(patch.program) {
+            assert!(base_names.contains(&name), "{patch_id} replaces unknown {name}");
+        }
+        let merged = merge(base.program, patch.program);
+        assert!(balanced(&merged), "{patch_id} merge is unbalanced");
+        let reachable = reachable_statements(&merged);
+        assert!(reachable.contains("root"));
+        for (name, _) in declarations(&merged) {
+            if !name.starts_with('$') {
+                assert!(reachable.contains(name), "{patch_id} orphaned {name}");
+            }
+        }
+    }
+}
 
 #[test]
 fn every_screen_is_well_formed_openui_lang() {

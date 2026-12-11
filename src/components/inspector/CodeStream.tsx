@@ -3,6 +3,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 export interface CodeStreamProps {
   code: string;
   isStreaming: boolean;
+  /** Zero-based line indexes patched in place by `mergeStatements`. */
+  highlightedLines?: ReadonlySet<number>;
 }
 
 const TOKEN_RE = /(\$[A-Za-z_][\w.]*|@[A-Za-z_][\w]*|\broot\b|"[^"]*")/g;
@@ -42,7 +44,7 @@ function renderLine(line: string): ReactNode[] {
   });
 }
 
-export function CodeStream({ code, isStreaming }: CodeStreamProps) {
+export function CodeStream({ code, isStreaming, highlightedLines }: CodeStreamProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
   const lines = code.trim().length > 0 ? code.split("\n") : [];
@@ -78,7 +80,11 @@ export function CodeStream({ code, isStreaming }: CodeStreamProps) {
             >
               {index + 1}
             </span>
-            <span className="min-w-0 whitespace-pre pr-4">
+            <span
+              className={`min-w-0 whitespace-pre pr-4 ${
+                highlightedLines?.has(index) ? "forma-line-patched" : ""
+              }`}
+            >
               {line.length > 0 ? renderLine(line) : "\u00A0"}
               {isStreaming && index === lines.length - 1 ? (
                 <span

@@ -4,12 +4,24 @@ export type EngineSource = "rust-sse" | "local-fallback" | "live-gateway";
 /** Instant (bundled catalog) or live (real model) surface generation. */
 export type StreamMode = "instant" | "live";
 
+/** Where a live credential currently resolves from. */
+export type LiveKeySource = "env" | "session" | "browser" | "none";
+
 /** Health of the `/api/live` gateway probe. */
 export interface LiveStatus {
   available: boolean;
   provider: "openui-gateway" | "openai-compatible" | "none";
   model: string;
   models: string[];
+  source?: LiveKeySource;
+}
+
+/** One-click, RAM-only live provider configuration (never persisted). */
+export interface LiveKeyConfig {
+  apiKey: string;
+  provider: "openui-gateway" | "openai-compatible";
+  baseUrl?: string;
+  model?: string;
 }
 
 /** Structured error surfaced by the live transport, shown in the banner. */

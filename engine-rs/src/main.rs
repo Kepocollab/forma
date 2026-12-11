@@ -83,6 +83,10 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         }
         ("GET", "/api/live/status") => live::handle_status(&mut stream, cors_origin),
         ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body, cors_origin),
+        ("POST", "/api/live/config") => {
+            live::handle_set_config(&mut stream, &request.body, cors_origin)
+        }
+        ("DELETE", "/api/live/config") => live::handle_clear_config(&mut stream, cors_origin),
         ("POST", "/api/workspaces") => {
             respond_store(&mut stream, store.upsert_from_body(&request.body), cors_origin)
         }
@@ -95,7 +99,7 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         (_, "/api/workspaces") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
-        (_, "/api/live") | (_, "/api/live/status") => {
+        (_, "/api/live") | (_, "/api/live/status") | (_, "/api/live/config") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
         (_, "/api/stream") | (_, "/api/patch") => {
@@ -163,7 +167,7 @@ fn stream_scenario(
         .unwrap_or("");
     let delay = delay_for(&payload, 18.0);
     let (id, title, program) = scenarios::resolve_program(scenario_id, prompt);
-    stream_program(stream, id, title, program, delay, cors_origin)
+    stream_program(stream, &id, &title, &program, delay, cors_origin)
 }
 
 fn stream_patch(
@@ -212,7 +216,7 @@ mod tests {
     fn health_payload_matches_the_public_contract() {
         assert_eq!(
             health_json(),
-            r#"{"ok":true,"engine":"forma-rust","version":"0.1.0","scenarios":3}"#
+            r#"{"ok":true,"engine":"forma-rust","version":"0.1.0","scenarios":6}"#
         );
     }
 

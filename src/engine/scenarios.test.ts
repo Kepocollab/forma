@@ -45,10 +45,11 @@ function expectCleanProgram(code: string, label: string): void {
 }
 
 describe("scenario catalog", () => {
-  it("offers three unique flagship scenarios that all resolve locally", () => {
-    expect(SCENARIO_CATALOG).toHaveLength(3);
+  it("offers six unique flagship scenarios that all resolve locally", () => {
+    expect(SCENARIO_CATALOG).toHaveLength(6);
     const ids = SCENARIO_CATALOG.map((scenario) => scenario.id);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(6);
+    expect(ids).toEqual(["savings", "laptop", "sprint", "travel", "rent-vs-buy", "subscriptions"]);
     for (const scenario of SCENARIO_CATALOG) {
       expect(scenario.title.length).toBeGreaterThan(0);
       expect(scenario.shortLabel.length).toBeGreaterThan(0);
@@ -75,7 +76,8 @@ describe("local OpenUI programs", () => {
 });
 
 describe("local mergeStatements patches", () => {
-  it("maps every patch to an existing base program", () => {
+  it("maps all six patches to existing base programs", () => {
+    expect(Object.keys(LOCAL_PATCHES)).toHaveLength(6);
     for (const patchId of Object.keys(LOCAL_PATCHES)) {
       const target = PATCH_TARGETS[patchId];
       expect(target, patchId).toBeDefined();
@@ -98,6 +100,23 @@ describe("local mergeStatements patches", () => {
       expectCleanProgram(reapplied, `${patchId} reapplied`);
     });
   }
+
+  it("savings stress updates balance, runway and chart without orphaning text", () => {
+    const merged = mergeStatements(programFor("savings").code, LOCAL_PATCHES["savings-stress"] ?? "", "root");
+    expect(merged).toContain("At $3,900 monthly spend");
+    expect(merged).toContain("8.5% stress yield");
+    expect(merged).toContain("Stress-test (8.5% yield) vs 6.5% base");
+    expect(merged).toContain("mBalance = MetricTile");
+    expect(merged).toContain("mRunway = MetricTile");
+    expect(merged).toContain("chart = ProjectionChart");
+  });
+
+  it("laptop budget keeps the refurbished finalist under the cap", () => {
+    const merged = mergeStatements(programFor("laptop").code, LOCAL_PATCHES["laptop-budget"] ?? "", "root");
+    expect(merged).toContain("ThinkPad X1 (Refurb)");
+    expect(merged).toContain("@FormatCurrency(1389)");
+    expect(merged).toContain("Finalists under $1,500");
+  });
 });
 
 describe("token savings estimate", () => {
@@ -124,7 +143,7 @@ describe("resolveLocalScenario", () => {
     }
   });
 
-  it("routes chained screens from natural language prompts", () => {
+  it("routes chained screens and flagship prompts from natural language", () => {
     expect(resolveLocalScenario({ prompt: "Build my laptop pre-purchase checklist" }).id).toBe(
       "laptop-checklist",
     );
@@ -134,7 +153,64 @@ describe("resolveLocalScenario", () => {
     expect(resolveLocalScenario({ prompt: "Open my savings simulator" }).id).toBe("savings");
     expect(resolveLocalScenario({ prompt: "Compare laptops under budget" }).id).toBe("laptop");
     expect(resolveLocalScenario({ prompt: "Plan my next two-week sprint" }).id).toBe("sprint");
+    expect(resolveLocalScenario({ prompt: "Plan a 10-day trip to Japan" }).id).toBe("travel");
+    expect(resolveLocalScenario({ prompt: "Compare renting and buying a home" }).id).toBe("rent-vs-buy");
+    expect(resolveLocalScenario({ prompt: "Audit my recurring subscriptions" }).id).toBe("subscriptions");
     expect(resolveLocalScenario({ prompt: "Fix the patio door" }).id).toBe("planner");
+  });
+
+  it("routes flagship free prompts to the right screen with the right numbers", () => {
+    const saveK = resolveLocalScenario({ prompt: "Save $8k at 30% for 48 months" });
+    expect(saveK.id).toBe("savings");
+    expect(saveK.code).toContain("$income = 8000");
+    expect(saveK.code).toContain("$rate = 30");
+    expect(saveK.code).toContain("$months = 48");
+    expectCleanProgram(saveK.code, "save-8k");
+
+    const saveFull = resolveLocalScenario({ prompt: "Save $8,500 at 30% for 48 months" });
+    expect(saveFull.id).toBe("savings");
+    expect(saveFull.code).toContain("$income = 8500");
+    expect(saveFull.code).toContain("$rate = 30");
+    expect(saveFull.code).toContain("$months = 48");
+    expectCleanProgram(saveFull.code, "save-8500");
+
+    const travel = resolveLocalScenario({ prompt: "10-day Japan trip for 2, €4500" });
+    expect(travel.id).toBe("travel");
+    expect(travel.title).toBe("Japan Trip Budget");
+    expect(travel.code).toContain("$budget = 4500");
+    expect(travel.code).toContain("$days = 10");
+    expect(travel.code).toContain("$travelers = 2");
+    expect(travel.code).toContain('"€"');
+    expectCleanProgram(travel.code, "travel-4500");
+
+    const rent = resolveLocalScenario({ prompt: "Rent, buy, or invest $2,400/mo?" });
+    expect(rent.id).toBe("rent-vs-buy");
+    expect(rent.code).toContain("$rent = 2400");
+    expectCleanProgram(rent.code, "rent-2400");
+
+    // Word-boundary safety: substrings inside other words never mean "rent".
+    expect(resolveLocalScenario({ prompt: "Ask my parent about a different plan" }).id).toBe("planner");
+    expect(resolveLocalScenario({ prompt: "Compare different laptops for my parent" }).id).toBe("laptop");
+
+    // French flagship vocabulary routes like the English prompts.
+    expect(resolveLocalScenario({ prompt: "Épargner 30% de mes revenus chaque mois" }).id).toBe("savings");
+    expect(resolveLocalScenario({ prompt: "Préparer un voyage au Japon" }).id).toBe("travel");
+    expect(resolveLocalScenario({ prompt: "Organiser des vacances en Italie" }).id).toBe("travel");
+    expect(resolveLocalScenario({ prompt: "Choisir un pc portable" }).id).toBe("laptop");
+    expect(resolveLocalScenario({ prompt: "Comparer les ordinateurs portables" }).id).toBe("laptop");
+    expect(resolveLocalScenario({ prompt: "Une semaine de concentration" }).id).toBe("sprint");
+    expect(resolveLocalScenario({ prompt: "Auditer mes abonnements et mes dépenses" }).id).toBe("subscriptions");
+  });
+
+  it("customizes a travel prompt into a clean Japan budget", () => {
+    const resolved = resolveLocalScenario({ prompt: "Japan trip 10 days for 2, €4500" });
+    expect(resolved.id).toBe("travel");
+    expect(resolved.title).toBe("Japan Trip Budget");
+    expect(resolved.code).toContain("$budget = 4500");
+    expect(resolved.code).toContain("$days = 10");
+    expect(resolved.code).toContain("$travelers = 2");
+    expect(resolved.code).toContain('"€"');
+    expectCleanProgram(resolved.code, "custom-travel");
   });
 
   it("falls back to the interactive planner for unknown ids and empty input", () => {

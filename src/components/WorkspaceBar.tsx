@@ -1,5 +1,5 @@
-import { ArrowLeft, Layers, X } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { ArrowLeft, CopyPlus, Layers, Pencil, X } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 export interface WorkspaceBarItem {
   id: string;
@@ -18,12 +18,18 @@ export interface WorkspaceBarProps {
   parentEntry?: { scenarioId: string; title: string } | null;
   onGoBack?: () => void;
   patchCount: number;
+  /** Rename the active branch inline (Enter / blur saves, Escape cancels). */
+  onRename?: (id: string, title: string) => void;
+  /** Clone the active branch, state and patches included, into a new tab. */
+  onDuplicate?: (id: string) => void;
 }
 
 const FOCUS_OUT =
   "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
 const FOCUS_IN =
   "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
+const MINI_BTN =
+  "forma-press inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
 
 function isModified(item: WorkspaceBarItem): boolean {
   return item.hasCustomState || item.patchCount > 0;
@@ -75,9 +81,15 @@ export function WorkspaceBar({
   parentEntry,
   onGoBack,
   patchCount,
+  onRename,
+  onDuplicate,
 }: WorkspaceBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tabOrderRef = useRef<string[]>([]);
+  const cancelledRef = useRef(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+
   const orderedItems = mergeStableTabOrder(tabOrderRef.current, items);
   tabOrderRef.current = orderedItems.map((item) => item.id);
   const showTray = shouldShowTray(orderedItems);
@@ -98,8 +110,34 @@ export function WorkspaceBar({
     tabRefs.current[targetIndex]?.focus();
   }
 
+  function beginRename(item: WorkspaceBarItem): void {
+    if (!onRename) return;
+    cancelledRef.current = false;
+    setDraft(item.title);
+    setEditingId(item.id);
+  }
+
+  function commitRename(): void {
+    if (editingId === null) return;
+    const title = draft.trim();
+    const current = orderedItems.find((item) => item.id === editingId);
+    if (title && title !== current?.title) onRename?.(editingId, title);
+    setEditingId(null);
+  }
+
+  function handleRenameKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitRename();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelledRef.current = true;
+      setEditingId(null);
+    }
+  }
+
   return (
-    <div className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
+    <div className="forma-reveal mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {showBack && parentEntry && onGoBack ? (
           <button
@@ -127,14 +165,11 @@ export function WorkspaceBar({
                 className="mx-1 hidden h-3.5 w-px shrink-0 bg-[var(--line)] sm:block"
               />
 
-              <div
-                role="tablist"
-                aria-label="Saved workspaces"
-                className="flex items-center gap-1"
-              >
+              <div role="tablist" aria-label="Saved workspaces" className="flex items-center gap-1">
                 {orderedItems.map((item, index) => {
                   const active = item.id === activeId;
                   const modified = isModified(item);
+                  const editing = active && editingId === item.id;
 
                   return (
                     <div
@@ -145,46 +180,91 @@ export function WorkspaceBar({
                           : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
                       }`}
                     >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        tabIndex={active ? 0 : -1}
-                        ref={(node) => {
-                          tabRefs.current[index] = node;
-                        }}
-                        onClick={() => onSelect(item.id)}
-                        onKeyDown={(event) => handleTabKeyDown(event, index)}
-                        title={item.title}
-                        className={`forma-press ${FOCUS_IN} inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${
-                          canRemove ? "pe-1" : "pe-2.5"
-                        }`}
-                      >
-                        {modified ? (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--signal)]"
-                            />
-                            <span className="sr-only">Modified</span>
-                          </>
-                        ) : null}
-                        <span className="max-w-[116px] truncate sm:max-w-[138px]">
-                          {item.title}
-                        </span>
-                        {item.patchCount > 0 ? (
-                          <span className="forma-mono shrink-0 text-[10px] leading-none tabular-nums text-[var(--fg-muted)]">
-                            +{item.patchCount}
+                      {editing ? (
+                        <input
+                          autoFocus
+                          value={draft}
+                          onChange={(event) => setDraft(event.target.value)}
+                          onFocus={(event) => event.currentTarget.select()}
+                          onBlur={() => {
+                            if (cancelledRef.current) {
+                              cancelledRef.current = false;
+                              return;
+                            }
+                            commitRename();
+                          }}
+                          onKeyDown={handleRenameKeyDown}
+                          aria-label="Workspace title"
+                          maxLength={64}
+                          className={`h-7 w-[132px] rounded-[10px] bg-transparent px-2 text-[12px] font-medium text-[var(--fg)] outline-none ${FOCUS_IN}`}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          tabIndex={active ? 0 : -1}
+                          ref={(node) => {
+                            tabRefs.current[index] = node;
+                          }}
+                          onClick={() => onSelect(item.id)}
+                          onDoubleClick={() => beginRename(item)}
+                          onKeyDown={(event) => handleTabKeyDown(event, index)}
+                          title={item.title}
+                          className={`forma-press ${FOCUS_IN} inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${
+                            canRemove ? "pe-1" : "pe-2.5"
+                          }`}
+                        >
+                          {modified ? (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--signal)]"
+                              />
+                              <span className="sr-only">Modified</span>
+                            </>
+                          ) : null}
+                          <span className="max-w-[116px] truncate sm:max-w-[138px]">
+                            {item.title}
                           </span>
-                        ) : null}
-                      </button>
+                          {item.patchCount > 0 ? (
+                            <span className="forma-mono shrink-0 text-[10px] leading-none tabular-nums text-[var(--fg-muted)]">
+                              +{item.patchCount}
+                            </span>
+                          ) : null}
+                        </button>
+                      )}
+
+                      {active && onDuplicate ? (
+                        <button
+                          type="button"
+                          onClick={() => onDuplicate(item.id)}
+                          aria-label="Duplicate workspace"
+                          title="Duplicate workspace"
+                          className={MINI_BTN}
+                        >
+                          <CopyPlus size={11} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      ) : null}
+
+                      {active && onRename && !editing ? (
+                        <button
+                          type="button"
+                          onClick={() => beginRename(item)}
+                          aria-label="Rename workspace"
+                          title="Rename workspace"
+                          className={MINI_BTN}
+                        >
+                          <Pencil size={11} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      ) : null}
 
                       {canRemove ? (
                         <button
                           type="button"
                           onClick={() => onRemove(item.id)}
                           aria-label={`Remove ${item.title}`}
-                          className={`forma-press ${FOCUS_IN} me-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]`}
+                          className={`${MINI_BTN} me-1`}
                         >
                           <X size={11} strokeWidth={2} aria-hidden="true" />
                         </button>

@@ -1,4 +1,5 @@
 import type { LibraryActionEvent } from "@openuidev/react-lang";
+import { buildMarkdownExport, downloadTextFile } from "@/engine/exportSurface";
 import { estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
 import { countLines } from "@/engine/transport";
 import type { EngineSource, StreamMetrics } from "@/engine/types";
@@ -7,7 +8,13 @@ import type { formaLibrary } from "@/openui/library";
 
 export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
 
-export interface RunSurfaceOptions { scenarioId?: string; prompt?: string; pushHistory?: boolean; forceFresh?: boolean }
+export interface RunSurfaceOptions {
+  scenarioId?: string;
+  prompt?: string;
+  pushHistory?: boolean;
+  forceFresh?: boolean;
+  inheritedState?: Record<string, unknown>;
+}
 
 export interface ActionHandlers {
   applyPatch: (patchId: string, label: string) => void;
@@ -85,6 +92,53 @@ export function metricsAfterPatch(
     ...streamMetrics(code, engine, previous.ttfcMs, countLines(code)),
     totalMs: durationMs,
   };
+}
+
+export function applyStateOverridesToCode(
+  code: string,
+  overrides: Record<string, unknown> | undefined,
+): string {
+  if (!overrides) return code;
+  const entries = Object.entries(overrides).filter(([key]) => key.startsWith("$"));
+  if (entries.length === 0) return code;
+  let next = code;
+  for (const [key, value] of entries) {
+    let literal: string | null = null;
+    if (typeof value === "number" && Number.isFinite(value)) literal = String(value);
+    else if (typeof value === "boolean") literal = value ? "true" : "false";
+    else if (typeof value === "string") literal = JSON.stringify(value);
+    if (literal === null) continue;
+    const escaped = key.replace("$", "\\$");
+    const rx = new RegExp(`^${escaped}\\s*=\\s*[^\\n]+$`, "m");
+    if (rx.test(next)) next = next.replace(rx, `${key} = ${literal}`);
+  }
+  return next;
+}
+
+export function slugifyFilename(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "forma-workspace";
+}
+
+export function exportWorkspaceBundle(
+  workspace: SavedWorkspace,
+  kind: "copy" | "download-markdown" | "download-openui",
+): string {
+  const slug = slugifyFilename(workspace.title);
+  if (kind === "download-openui") {
+    downloadTextFile(`${slug}.openui`, workspace.code, "text/plain;charset=utf-8");
+    return `Exported · ${slug}.openui`;
+  }
+  const markdown = buildMarkdownExport(workspace);
+  if (kind === "download-markdown") {
+    downloadTextFile(`${slug}.md`, markdown, "text/markdown;charset=utf-8");
+    return `Exported · ${slug}.md`;
+  }
+  void navigator.clipboard?.writeText(markdown).catch(() => undefined);
+  return "Copied Markdown brief";
 }
 
 /** Dedupes by id, puts the freshest workspace first and caps the list at 12. */

@@ -20,17 +20,20 @@ import {
   Percent,
 } from "./functions";
 import { formaLibrary, formaPromptOptions } from "./library";
+import { computeDomain } from "./components/blocks/projectionMath";
+import { rankCandidates, type WeightedCandidate } from "./components/interactive/weightedContext";
+import { PatchHighlightProvider, patchAttrs, usePatchHighlight } from "./patchHighlight";
+function PatchProbe({ symbol }: { symbol: string }) { const { bind, isPatched, pulseKey } = usePatchHighlight(() => ({ "data-openui-source": symbol })); return createElement("div", { ...bind, ...patchAttrs(isPatched, pulseKey) }); }
+const candidate = (id: string, scores: number[]): WeightedCandidate => ({ id, name: id, meta: "", scores, highlight: "", tradeoff: "" });
 
 const examples = formaPromptOptions.examples ?? [];
 const schema = formaLibrary.toJSONSchema();
-
 const functions = Object.fromEntries(
   Object.entries(schema.functions ?? {}).flatMap(([name, spec]) => {
     const fn = formaLibrary.functions?.[name]?.fn;
     return fn ? [[name, { ...spec, fn }]] : [];
   }),
 );
-
 function isElement(value: unknown): value is ElementNode {
   return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "element";
 }
@@ -134,19 +137,13 @@ describe("forma library contract", () => {
   });
 
   it.each(examples.map((example, index) => [index, example]))(
-    "parses shipped example %i cleanly",
+    "parses and renders shipped example %i cleanly",
     (_index, example) => {
       const result = createParser(schema, "Surface").parse(example);
       expect(result.meta.errors).toEqual([]);
       expect(result.meta.unresolved).toEqual([]);
       expect(result.meta.orphaned).toEqual([]);
       expect(result.root?.typeName).toBe("Surface");
-    },
-  );
-
-  it.each(examples.map((example, index) => [index, example]))(
-    "renders shipped example %i to token-only HTML",
-    (_index, example) => {
       const html = renderToStaticMarkup(
         createElement(Renderer, { response: example, library: formaLibrary, isStreaming: false }),
       );
@@ -239,14 +236,8 @@ describe("forma library contract", () => {
 
   it("parses and renders WeightedMatrix, BudgetSplit and TimelineBoard cleanly", () => {
     const signatureProgram = [
-      '$pick = "alpha"',
-      "$w1 = 60",
-      "$w2 = 40",
-      "$s1 = 65",
-      "$s2 = 35",
-      '$phase = "All"',
-      "$t1 = true",
-      "$t2 = false",
+      '$pick = "alpha"', "$w1 = 60", "$w2 = 40", "$s1 = 65", "$s2 = 35",
+      '$phase = "All"', "$t1 = true", "$t2 = false",
       "root = Surface([head, matrix, split, timeline])",
       'head = SurfaceHeader("Signatures", "3 blocks")',
       'matrix = WeightedMatrix("Pick one", $pick, [c1, c2], [cand1, cand2])',
@@ -261,12 +252,10 @@ describe("forma library contract", () => {
       'ti1 = TimelineItem("ti1", "Phase 1", "Draft spec", "Mon", $t1, "Morning block")',
       'ti2 = TimelineItem("ti2", "Phase 2", "Ship slice", "Fri", $t2)',
     ].join("\n");
-
     const parsed = createParser(schema, "Surface").parse(signatureProgram);
     expect(parsed.meta.errors).toEqual([]);
     expect(parsed.meta.unresolved).toEqual([]);
     expect(parsed.meta.orphaned).toEqual([]);
-
     const html = renderToStaticMarkup(
       createElement(Renderer, { response: signatureProgram, library: formaLibrary, isStreaming: false }),
     );
@@ -277,5 +266,34 @@ describe("forma library contract", () => {
     expect(html).toContain("Ship slice");
     expect(html).toContain("tabular-nums");
     expect(html).not.toContain("#ffffff");
+  });
+});
+describe("Slow Burn craft math", () => {
+  it("keeps dynamic chart ticks tight without jumping to 100k", () => {
+    const domain = computeDomain([0, 82434]);
+    expect(domain.max).toBeLessThanOrEqual(90000);
+    expect(computeDomain([0, 84953]).max).toBeLessThanOrEqual(95000);
+    expect(computeDomain([0, 49460]).yTicks).toEqual([0, 20000, 40000, 60000]);
+    expect(domain.max).toBeGreaterThanOrEqual(82434);
+    expect(domain.yTicks.length).toBeGreaterThanOrEqual(3);
+    expect(domain.yTicks[0]).toBe(domain.min);
+    expect(domain.yTicks.at(-1)).toBe(domain.max);
+  });
+  it("reorders candidates live as weights shift", () => {
+    const list = [candidate("alpha", [90, 40]), candidate("beta", [40, 95])];
+    expect(rankCandidates(list, [0.7, 0.3]).map((entry) => entry.id)).toEqual(["alpha", "beta"]);
+    expect(rankCandidates(list, [0.2, 0.8]).map((entry) => entry.id)).toEqual(["beta", "alpha"]);
+  });
+  it("marks only patched symbols through the provider", () => {
+    const html = renderToStaticMarkup(
+      createElement(PatchHighlightProvider, {
+        patchedSymbols: new Set(["chart"]), pulseKey: 3,
+        children: ["chart", "idle"].map((symbol) => createElement(PatchProbe, { key: symbol, symbol })),
+      }),
+    );
+    expect(html).toContain('data-openui-source="chart"');
+    expect(html).toContain('data-forma-patched="true"');
+    expect(html).toContain('data-patch-key="3"');
+    expect(html).not.toMatch(/data-openui-source="idle"[^>]*data-forma-patched/);
   });
 });

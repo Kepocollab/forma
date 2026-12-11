@@ -1,4 +1,4 @@
-import { Check, Copy, X } from "lucide-react";
+import { Check, Copy, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CodeStream } from "./inspector/CodeStream";
 
@@ -20,10 +20,25 @@ export interface OpenUiInspectorProps {
   isStreaming: boolean;
   metrics: InspectorMetrics;
   parseErrors: string[];
+  /** Zero-based line indexes merged in place by `mergeStatements`. */
+  highlightedLines?: ReadonlySet<number>;
 }
 
 function formatMs(value: number): string {
   return `${Math.max(0, Math.round(value))} ms`;
+}
+
+function downloadOpenUi(code: string): void {
+  if (!code) return;
+  const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "forma-workspace.openui";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function Stat({
@@ -62,6 +77,7 @@ export function OpenUiInspector({
   isStreaming,
   metrics,
   parseErrors,
+  highlightedLines,
 }: OpenUiInspectorProps) {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
@@ -103,7 +119,7 @@ export function OpenUiInspector({
       aria-hidden={!open}
       inert={!open}
       data-open={open}
-      className="forma-drawer-enter fixed bottom-0 right-0 top-[52px] z-40 flex w-[min(420px,calc(100vw-0.75rem))] flex-col border-l border-[var(--line)] bg-[var(--surface)]"
+      className="forma-drawer-enter fixed bottom-0 right-0 top-12 z-40 flex w-[min(420px,calc(100vw-0.75rem))] flex-col border-l border-[var(--line)] bg-[var(--surface)]"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] px-4">
         <div className="flex items-center gap-2.5">
@@ -186,9 +202,25 @@ export function OpenUiInspector({
             )}
             {copied ? "Copied" : "Copy"}
           </button>
+          <button
+            type="button"
+            onClick={() => downloadOpenUi(code)}
+            disabled={!code}
+            aria-label="Download .openui"
+            title="Download .openui"
+            className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Download size={12} strokeWidth={1.75} aria-hidden="true" />
+            Download
+            <span className="hidden min-[400px]:inline">.openui</span>
+          </button>
         </div>
 
-        <CodeStream code={code} isStreaming={isStreaming} />
+        <CodeStream
+          code={code}
+          isStreaming={isStreaming}
+          highlightedLines={highlightedLines}
+        />
       </div>
 
       <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[11px] text-[var(--fg-muted)]">

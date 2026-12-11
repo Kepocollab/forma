@@ -1,0 +1,293 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, KeyRound, Loader2, X } from "lucide-react";
+
+export type LiveProviderId = "openui-gateway" | "openai-compatible";
+
+export interface LiveConnectRequest {
+  provider: LiveProviderId;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+export interface LiveConnectModalProps {
+  open: boolean;
+  connected: boolean;
+  onClose: () => void;
+  onConnect?: (request: LiveConnectRequest) => Promise<void> | void;
+  onDisconnect?: () => void;
+  defaultProvider?: LiveProviderId;
+  defaultModel?: string;
+  defaultBaseUrl?: string;
+}
+
+const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
+const GATEWAY_MODEL = "openai/gpt-4.1-mini";
+const BYOK_MODEL = "gpt-4.1-mini";
+const KEY_COMMAND = "npx @openuidev/cli@latest generate-api-key";
+
+const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
+  { id: "openui-gateway", label: "OpenUI Gateway" },
+  { id: "openai-compatible", label: "BYOK endpoint" },
+];
+
+const FIELD =
+  "h-9 w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
+const LABEL = "mb-1.5 block text-[11.5px] font-medium text-[var(--fg-muted)]";
+
+export function LiveConnectModal({
+  open,
+  connected,
+  onClose,
+  onConnect,
+  onDisconnect,
+  defaultProvider,
+  defaultModel,
+  defaultBaseUrl,
+}: LiveConnectModalProps) {
+  const [provider, setProvider] = useState<LiveProviderId>(defaultProvider ?? "openui-gateway");
+  const [baseUrl, setBaseUrl] = useState(defaultBaseUrl ?? GATEWAY_BASE_URL);
+  const [model, setModel] = useState(defaultModel ?? GATEWAY_MODEL);
+  const [apiKey, setApiKey] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setProvider(defaultProvider ?? "openui-gateway");
+    setBaseUrl(defaultBaseUrl ?? GATEWAY_BASE_URL);
+    setModel(defaultModel ?? GATEWAY_MODEL);
+    setApiKey("");
+    setError(null);
+    setSubmitting(false);
+  }, [open, defaultProvider, defaultModel, defaultBaseUrl]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  if (!open) return null;
+
+  function chooseProvider(next: LiveProviderId): void {
+    setProvider(next);
+    setError(null);
+    if (next === "openui-gateway") {
+      setBaseUrl(GATEWAY_BASE_URL);
+      setModel(GATEWAY_MODEL);
+    } else {
+      setBaseUrl(defaultBaseUrl ?? "");
+      setModel(defaultModel ?? BYOK_MODEL);
+    }
+  }
+
+  async function copyCommand(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(KEY_COMMAND);
+      setCopied(true);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  async function handleConnect(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const key = apiKey.trim();
+    if (!key) {
+      setError("Paste an API key to continue.");
+      return;
+    }
+    if (provider === "openai-compatible") {
+      if (!/^https?:\/\/\S+$/i.test(baseUrl.trim())) {
+        setError("Enter a valid http(s) base URL for your endpoint.");
+        return;
+      }
+      if (!model.trim()) {
+        setError("Enter the model id your endpoint serves.");
+        return;
+      }
+    }
+    if (!onConnect) {
+      setError("Live transport is not wired yet. Restart Forma with the Rust engine.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onConnect({
+        provider,
+        baseUrl: provider === "openui-gateway" ? GATEWAY_BASE_URL : baseUrl.trim(),
+        model: provider === "openui-gateway" ? GATEWAY_MODEL : model.trim(),
+        apiKey: key,
+      });
+      setApiKey("");
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not connect. Check the key and retry.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
+      <button
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        onClick={onClose}
+        className="forma-scrim absolute inset-0 cursor-default"
+      />
+      <form
+        onSubmit={(event) => void handleConnect(event)}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="live-connect-title"
+        className="forma-reveal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-dock)]"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-alt)] text-[var(--fg)]"
+            >
+              <KeyRound size={15} strokeWidth={1.8} />
+            </span>
+            <div className="min-w-0">
+              <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">
+                Connect live OpenUI
+              </h2>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--fg-muted)]">
+                One key, streamed straight into a live workspace.
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close connect key dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+            <X size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </div>
+
+        {connected ? (
+          <p className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--positive)]">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />
+            Connected · replace the key below or disconnect.
+          </p>
+        ) : null}
+        <div role="group" aria-label="Live provider" className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
+          {PROVIDERS.map((option) => (
+            <button key={option.id} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press inline-flex h-7 items-center justify-center rounded-full text-[11.5px] font-medium ${
+                provider === option.id
+                  ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
+                  : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              }`}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {provider === "openai-compatible" ? (
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label className={LABEL} htmlFor="live-base-url">Base URL</label>
+              <input id="live-base-url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.openai.com/v1"
+                autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[11.5px]`} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="live-model">Model</label>
+              <input id="live-model" value={model} onChange={(event) => setModel(event.target.value)} placeholder={BYOK_MODEL}
+                autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[11.5px]`} />
+            </div>
+          </div>
+        ) : (
+          <p className="forma-mono truncate text-[10.5px] text-[var(--fg-muted)]">
+            {GATEWAY_BASE_URL} · {GATEWAY_MODEL}
+          </p>
+        )}
+
+        <div>
+          <label className={LABEL} htmlFor="live-api-key">API key</label>
+          <input id="live-api-key" autoFocus type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)}
+            placeholder="Paste your key" autoComplete="off" spellCheck={false} aria-describedby="live-key-note"
+            className={`${FIELD} forma-mono text-[12px]`} />
+          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[8px] bg-[var(--surface-alt)] px-2 py-1">
+            <code className="forma-mono min-w-0 truncate text-[10px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
+            <button
+              type="button"
+              onClick={() => void copyCommand()}
+              aria-label="Copy API key command"
+              className={`forma-press inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium ${
+                copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              }`}
+            >
+              {copied ? (
+                <Check size={11} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Copy size={11} strokeWidth={1.8} aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <p id="live-key-note" className="mt-1.5 text-[10.5px] leading-snug text-[var(--fg-muted)]">
+            Stored strictly in local session memory (RAM only) — never saved to disk or
+            localStorage.
+          </p>
+        </div>
+
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-[8px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[11.5px] leading-snug text-[var(--warning)]"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+          {connected && onDisconnect ? (
+            <button
+              type="button"
+              onClick={() => {
+                onDisconnect();
+                onClose();
+              }}
+              className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]"
+            >
+              Disconnect key
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="forma-press forma-ghost inline-flex h-8 items-center rounded-full px-3 text-[12px] font-medium text-[var(--fg-muted)]"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="forma-press inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:opacity-60"
+          >
+            {submitting ? (
+              <Loader2 size={13} strokeWidth={2} aria-hidden="true" className="animate-spin" />
+            ) : null}
+            Connect &amp; stream live
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

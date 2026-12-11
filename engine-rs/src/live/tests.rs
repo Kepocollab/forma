@@ -17,7 +17,22 @@ fn gateway_config(port: u16) -> LiveConfig {
         base_url: format!("http://127.0.0.1:{port}"),
         default_model: "openai/gpt-4.1-mini".to_string(),
         models: vec!["openai/gpt-4.1-mini".to_string()],
+        source: "env",
     }
+}
+
+#[test]
+fn session_key_sets_source_and_never_leaks() {
+    let _guard = runtime::TEST_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
+    let key = runtime::RuntimeLiveKey { api_key: "sk-session-secret".to_string(), provider: "openui-gateway".to_string(), base_url: None, model: None };
+    runtime::set_runtime_key(key);
+    let config = LiveConfig::resolve();
+    assert_eq!(config.source, "session");
+    let status = config.status_json();
+    assert!(status.contains("\"source\":\"session\""));
+    assert!(!status.contains("sk-session-secret"));
+    runtime::clear_runtime_key();
+    assert_ne!(LiveConfig::resolve().source, "session");
 }
 
 #[test]

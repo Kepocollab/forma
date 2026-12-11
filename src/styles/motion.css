@@ -1,6 +1,7 @@
 /* ============================================================
    Forma — Calm Motion Primitives
-   GPU-only (transform / opacity), zero bounce, zero layout shift.
+   GPU-only (transform / opacity / clip-path), zero bounce,
+   zero layout shift, full reduced-motion parity.
    ============================================================ */
 
 :focus-visible {
@@ -8,29 +9,75 @@
   outline-offset: 2px;
 }
 
+/* Streaming block emergence: 360ms glide + micro-settle. */
 .forma-reveal {
-  animation: forma-reveal 340ms var(--ease-out) both;
+  animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
+  animation-delay: var(--reveal-delay, 0ms);
 }
 
 @keyframes forma-reveal {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ProjectionChart curves glide across on stream emergence. */
+.forma-chart-draw {
+  animation: forma-chart-draw var(--dur-chart) var(--ease-out) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+@keyframes forma-chart-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* mergeStatements in-place patch: ember hairline + settling wash. */
+.forma-patch-pulse {
+  position: relative;
+  outline: 1px solid transparent;
+  outline-offset: 3px;
+  animation: forma-patch-ring var(--dur-patch) var(--ease-out) both;
+}
+
+.forma-patch-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--signal-soft);
+  pointer-events: none;
+  animation: forma-patch-wash var(--dur-patch) var(--ease-out) both;
+}
+
+@keyframes forma-patch-ring {
   from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    outline-color: color-mix(in srgb, var(--signal) 46%, transparent);
+    transform: translate3d(0, 3px, 0);
   }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+  to { outline-color: transparent; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes forma-patch-wash {
+  from { opacity: 1; }
+  60% { opacity: 0.35; }
+  to { opacity: 0; }
+}
+
+/* Patched line inside the OpenUI Lang code stream. */
+.forma-line-patched {
+  border-radius: 0 4px 4px 0;
+  background-color: var(--signal-soft);
+  box-shadow: inset 2px 0 0 var(--signal);
 }
 
 .forma-press {
   touch-action: manipulation;
   transition:
-    transform 150ms var(--ease-out),
-    background-color 180ms var(--ease-out),
-    color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out),
-    opacity 180ms var(--ease-out);
+    transform var(--dur-tactile) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out);
 }
 
 .forma-press:not(:disabled):active {
@@ -43,14 +90,8 @@
 
 @keyframes forma-ember-pulse {
   0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.85);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
 }
 
 .forma-caret {
@@ -59,13 +100,9 @@
 
 @keyframes forma-caret-blink {
   0%,
-  49% {
-    opacity: 1;
-  }
+  49% { opacity: 1; }
   50%,
-  100% {
-    opacity: 0;
-  }
+  100% { opacity: 0; }
 }
 
 /* Slide-over drawer: transition-based so open AND close stay smooth. */
@@ -74,7 +111,7 @@
   pointer-events: none;
   transform: translate3d(100%, 0, 0);
   transition:
-    transform 340ms var(--ease-out),
+    transform var(--dur-surface) var(--ease-out),
     opacity 200ms var(--ease-out);
 }
 
@@ -84,31 +121,26 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Keep the dock and main stage clear of the open inspector (GPU transform only). */
+/* Cockpit stage, dock and toast glide clear of the open inspector. */
 .forma-dock-shell,
-.forma-main-stage {
-  transition: transform 340ms var(--ease-out);
-}
-
-/* Toast anchor: centered above the dock, shifts with the stage when inspecting. */
+.forma-main-stage,
 .forma-toast-anchor {
-  transition: transform 340ms var(--ease-out);
+  transition: transform var(--dur-surface) var(--ease-out);
 }
 
 @media (min-width: 768px) {
-  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
-    max-width: min(760px, calc(100vw - 452px));
-    transform: translate3d(-210px, 0, 0);
-  }
-
-  /* Re-center the canvas inside the remaining (100vw - 420px) stage. */
-  html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
-    max-width: min(920px, calc(100vw - 452px));
-    transform: translate3d(-210px, 0, 0);
-  }
-
+  html:has(#forma-inspector[data-open="true"]) .forma-main-stage,
+  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell,
   html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {
     transform: translate3d(-210px, 0, 0);
+  }
+
+  html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
+    max-width: min(1220px, calc(100vw - 452px));
+  }
+
+  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
+    max-width: min(1220px, calc(100vw - 452px));
   }
 }
 
@@ -145,7 +177,7 @@
   border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-thumb);
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--dur-tactile) var(--ease-out);
 }
 
 .forma-range::-moz-range-track {
@@ -167,7 +199,7 @@
   border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-thumb);
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--dur-tactile) var(--ease-out);
 }
 
 .forma-range:disabled {
@@ -198,9 +230,20 @@
   }
 
   .forma-reveal,
+  .forma-chart-draw,
+  .forma-patch-pulse,
+  .forma-patch-pulse::after,
   .forma-ember,
   .forma-caret {
     animation: none;
+  }
+
+  .forma-patch-pulse {
+    outline-color: transparent;
+  }
+
+  .forma-patch-pulse::after {
+    opacity: 0;
   }
 
   .forma-press,

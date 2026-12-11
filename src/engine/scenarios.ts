@@ -1,43 +1,78 @@
+import { customizeProgramWithPrompt } from "./paramParser";
 import { allocationProgram } from "./programs/allocation";
 import { laptopChecklistProgram, laptopProgram } from "./programs/laptop";
-import { laptopBudgetPatch, savingsStressPatch, sprintProtectPatch } from "./programs/patches";
+import {
+  laptopBudgetPatch,
+  rentStressPatch,
+  savingsStressPatch,
+  sprintProtectPatch,
+  subTrimPatch,
+  travelCutPatch,
+} from "./programs/patches";
 import { plannerProgram } from "./programs/planner";
+import { rentVsBuyProgram } from "./programs/rentVsBuy";
 import { savingsProgram } from "./programs/savings";
 import { sprintProgram } from "./programs/sprint";
+import { subscriptionsProgram } from "./programs/subscriptions";
+import { travelProgram } from "./programs/travel";
 import type { ScenarioMeta } from "./types";
 
-/** The three one-click Slow Burn scenarios shown on the welcome canvas. */
+/** The six flagship one-click scenarios shown on the welcome canvas. */
 export const SCENARIO_CATALOG: ScenarioMeta[] = [
   {
     id: "savings",
-    title: "Savings simulator",
+    title: "Savings & Runway Simulator",
     shortLabel: "Savings",
     prompt: "Model my monthly savings and project my emergency fund",
     tag: "Money",
   },
   {
     id: "laptop",
-    title: "Laptop decision matrix",
+    title: "Laptop & Gear Decision Matrix",
     shortLabel: "Laptop",
     prompt: "Compare laptops under budget and pick the best value",
     tag: "Decision",
   },
   {
     id: "sprint",
-    title: "Sprint planner",
+    title: "Weekly Deep-Work Sprint Planner",
     shortLabel: "Sprint",
     prompt: "Plan a realistic sprint and protect daily deep work",
-    tag: "Planning",
+    tag: "Focus",
+  },
+  {
+    id: "travel",
+    title: "Trip & Travel Budget Planner",
+    shortLabel: "Trip",
+    prompt: "Plan a trip budget across flights, stays, food and activities",
+    tag: "Travel",
+  },
+  {
+    id: "rent-vs-buy",
+    title: "Rent vs Buy Home Simulator",
+    shortLabel: "Rent vs Buy",
+    prompt: "Compare renting and buying a home over ten years",
+    tag: "Housing",
+  },
+  {
+    id: "subscriptions",
+    title: "Recurring Burn & Subscription Audit",
+    shortLabel: "Burn Audit",
+    prompt: "Audit recurring subscriptions and cap the monthly burn",
+    tag: "Burn",
   },
 ];
 
 /** Complete, hand-written OpenUI Lang 1.0 programs used by the instant engine. */
 export const LOCAL_PROGRAMS: Record<string, { title: string; code: string }> = {
   savings: savingsProgram,
-  allocation: allocationProgram,
   laptop: laptopProgram,
-  "laptop-checklist": laptopChecklistProgram,
   sprint: sprintProgram,
+  travel: travelProgram,
+  "rent-vs-buy": rentVsBuyProgram,
+  subscriptions: subscriptionsProgram,
+  allocation: allocationProgram,
+  "laptop-checklist": laptopChecklistProgram,
   planner: plannerProgram,
 };
 
@@ -46,6 +81,9 @@ export const LOCAL_PATCHES: Record<string, string> = {
   "savings-stress": savingsStressPatch,
   "laptop-budget": laptopBudgetPatch,
   "sprint-protect": sprintProtectPatch,
+  "travel-cut": travelCutPatch,
+  "rent-stress": rentStressPatch,
+  "sub-trim": subTrimPatch,
 };
 
 /** Which base program each patch is designed to refine. */
@@ -53,6 +91,9 @@ export const PATCH_TARGETS: Record<string, string> = {
   "savings-stress": "savings",
   "laptop-budget": "laptop",
   "sprint-protect": "sprint",
+  "travel-cut": "travel",
+  "rent-stress": "rent-vs-buy",
+  "sub-trim": "subscriptions",
 };
 
 const FALLBACK_ID = "planner";
@@ -60,35 +101,60 @@ const FALLBACK_ID = "planner";
 interface MatchRule {
   id: string;
   keywords: string[];
+  exactWords?: string[];
 }
 
 const MATCH_RULES: MatchRule[] = [
-  { id: "laptop-checklist", keywords: ["pre-purchase", "pre purchase", "before you buy", "laptop checklist", "checkout checklist"] },
-  { id: "allocation", keywords: ["allocation", "stress-test", "stress test", "rebalance", "split", "essentials", "buffer"] },
-  { id: "laptop", keywords: ["laptop", "macbook", "notebook", "computer", "battery", "spec", "checkout"] },
-  { id: "sprint", keywords: ["sprint", "scrum", "deadline", "capacity", "deep work", "focus time", "two-week"] },
-  { id: "savings", keywords: ["saving", "savings", "emergency fund", "income", "salary", "invest", "money", "budget", "goal"] },
+  { id: "laptop-checklist", keywords: ["pre-purchase", "pre purchase", "before you buy", "laptop checklist", "checkout checklist", "finalist checklist"] },
+  { id: "laptop", keywords: ["laptop", "macbook", "thinkpad", "notebook", "computer", "battery", "spec", "checkout", "gear", "ordinateur", "pc portable"] },
+  { id: "rent-vs-buy", keywords: ["rent vs", "renting", "mortgage", "loyer", "housing", "down payment", "home equity", "buy a home"], exactWords: ["rent"] },
+  { id: "subscriptions", keywords: ["subscription", "recurring", "abonnement", "abonnements", "dépenses", "depenses", "burn audit", "monthly burn", "saas", "cancel"] },
+  { id: "travel", keywords: ["trip", "travel", "vacation", "holiday", "voyage", "vacances", "séjour", "sejour", "itinerary", "hotel", "flight", "destination"] },
+  { id: "sprint", keywords: ["sprint", "scrum", "deadline", "capacity", "deep work", "focus time", "two-week", "semaine", "concentration"] },
+  { id: "allocation", keywords: ["allocation", "portfolio", "rebalance", "stress-test", "stress test", "stocks", "bonds"] },
+  { id: "savings", keywords: ["save", "saving", "savings", "épargn", "épargne", "epargn", "économis", "economis", "emergency fund", "income", "salary", "invest", "money", "budget", "goal", "runway"] },
   { id: "planner", keywords: ["daily", "today", "schedule", "routine", "planner", "plan", "priorit"] },
 ];
 
+/** Lowercases and turns punctuation into spaces so `$2,400/mo?` becomes tokens. */
+function normalizeForMatch(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+function ruleMatches(rule: MatchRule, tokens: string[], normalized: string): boolean {
+  if ((rule.exactWords ?? []).some((word) => tokens.includes(word))) return true;
+  const padded = ` ${normalized} `;
+  return rule.keywords.some((keyword) => {
+    const needle = normalizeForMatch(keyword);
+    if (needle.length === 0) return false;
+    return needle.includes(" ")
+      ? padded.includes(` ${needle} `)
+      : tokens.some((token) => token.startsWith(needle));
+  });
+}
+
 function matchProgramId(prompt: string): string | null {
-  const normalized = prompt.toLowerCase();
+  const normalized = normalizeForMatch(prompt);
+  if (normalized.length === 0) return null;
+  const tokens = normalized.split(" ");
   for (const rule of MATCH_RULES) {
-    if (rule.keywords.some((keyword) => normalized.includes(keyword))) return rule.id;
+    if (ruleMatches(rule, tokens, normalized)) return rule.id;
   }
   return null;
 }
 
-function toScenario(id: string): { id: string; title: string; code: string } {
+function toScenario(id: string, prompt: string): { id: string; title: string; code: string } {
   const program = LOCAL_PROGRAMS[id] ?? LOCAL_PROGRAMS[FALLBACK_ID];
   if (!program) throw new Error(`Missing local OpenUI program: ${id}`);
-  return { id, title: program.title, code: program.code };
+  const customized = customizeProgramWithPrompt(id, program.title, program.code, prompt);
+  return { id, title: customized.title, code: customized.code };
 }
 
 /**
  * Resolve a scenario id or a free-form prompt to a complete local program.
  * Explicit ids win; otherwise keywords pick a flagship screen, and anything
- * unrecognised receives the general interactive planner.
+ * unrecognised receives the general interactive planner. A free-form prompt
+ * also rewrites money, horizon, party size, currency and destination values.
  */
 export function resolveLocalScenario(input: { scenarioId?: string; prompt?: string }): {
   id: string;
@@ -96,11 +162,11 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
   code: string;
 } {
   const requested = input.scenarioId?.trim();
-  if (requested && LOCAL_PROGRAMS[requested]) return toScenario(requested);
-
   const prompt = input.prompt?.trim() ?? "";
+  if (requested && LOCAL_PROGRAMS[requested]) return toScenario(requested, prompt);
+
   const matched = prompt.length > 0 ? matchProgramId(prompt) : null;
-  return toScenario(matched ?? FALLBACK_ID);
+  return toScenario(matched ?? FALLBACK_ID, prompt);
 }
 
 const JSON_VERBOSITY_FACTOR = 2.4;

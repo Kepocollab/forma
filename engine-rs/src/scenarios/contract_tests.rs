@@ -1,15 +1,20 @@
-//! Contract tests for scenario state, actions, patches and JSON payloads.
+//! Contract tests for scenario state, actions, patches, prompt customization.
 
-use super::test_support::balanced;
+use super::param_parser::customize_program;
+use super::test_support::{balanced, declarations, reachable_statements};
 use super::{all_screens, resolve_patch, resolve_program, scenarios_json, PATCHES, SCENARIOS};
 use crate::json::Json;
 
 #[test]
 fn prompts_and_ids_resolve_to_the_right_screen() {
     for screen in all_screens() {
-        let (id, _, program) = resolve_program("", screen.prompt);
+        let (id, title, program) = resolve_program("", screen.prompt);
         assert_eq!(id, screen.id, "prompt {:?} mis-resolved", screen.prompt);
-        assert_eq!(program, screen.program);
+        if screen.id != "travel" {
+            assert_eq!(title, screen.title);
+            assert_eq!(program, screen.program);
+        }
+        assert!(program.starts_with("root = Surface("));
     }
     for screen in all_screens() {
         let (id, _, _) = resolve_program(screen.id, "ignored words");
@@ -19,6 +24,8 @@ fn prompts_and_ids_resolve_to_the_right_screen() {
     assert_eq!(resolve_program("portfolio", "").0, "allocation");
     assert_eq!(resolve_program("", "totally unrelated").0, "savings");
     assert_eq!(resolve_program("", "").0, "savings");
+    assert_eq!(resolve_program("trip", "").0, "travel");
+    assert_eq!(resolve_program("burn", "").0, "subscriptions");
 }
 
 #[test]
@@ -38,17 +45,15 @@ fn frozen_state_and_actions_match_the_contract() {
     ] {
         assert!(savings.contains(call), "savings missing {call}");
     }
+    assert!(!savings.contains("aCopy"), "savings must not duplicate copy actions");
 
     let laptop = super::laptop::PROGRAM;
-    assert!(laptop.contains("$priority = \"Battery\""));
     assert!(laptop.contains("$selected = \"air-m4\""));
-    assert!(laptop.contains("WeightedMatrix("));
-    assert!(laptop.contains("MatrixCriterion("));
-    assert!(laptop.contains("MatrixCandidate("));
-    assert!(laptop.contains("ChoiceBar("));
-    assert!(laptop.contains("SparkBar("));
-    assert!(laptop.contains("@PatchSurface(\"laptop-budget\", \"Tighten budget under $1,500\")"));
-    assert!(laptop.contains("@ToAssistant(\"Lock finalist checklist\", { scenario: \"laptop-checklist\" })"));
+    for call in ["WeightedMatrix(", "MatrixCriterion(", "MatrixCandidate(", "@PatchSurface(", "@ToAssistant("] {
+        assert!(laptop.contains(call), "laptop missing {call}");
+    }
+    assert!(!laptop.contains("aCopy"), "laptop must not duplicate copy actions");
+    assert!(!laptop.contains("SectionGrid("), "laptop board is the cockpit");
 
     let sprint = super::sprint::PROGRAM;
     assert!(sprint.contains("$focus = 22"));
@@ -56,17 +61,39 @@ fn frozen_state_and_actions_match_the_contract() {
     for var in ["$c1 = true", "$c2 = false", "$c3 = false", "$c4 = false"] {
         assert!(sprint.contains(var), "sprint missing {var}");
     }
-    assert!(sprint.contains("SliderControl("));
-    assert!(sprint.contains("ChoiceBar("));
-    assert!(sprint.contains("@HoursPerDay($focus, 5)"));
-    assert!(sprint.contains("TimelineBoard("));
-    assert!(sprint.contains("TimelineItem("));
-    assert!(sprint.contains("@PatchSurface(\"sprint-protect\", \"Protect mornings only\")"));
-    assert!(sprint.contains("@ToAssistant(\"Review weekly energy budget\", { scenario: \"savings\" })"));
+    for call in ["@HoursPerDay($focus, 5)", "TimelineBoard(", "TimelineItem(", "@PatchSurface("] {
+        assert!(sprint.contains(call), "sprint missing {call}");
+    }
+
+    let travel = super::travel::PROGRAM;
+    for state in ["$budget = 3600", "$days = 10", "$travelers = 2", "$pFlights = 35", "$pStay = 35"] {
+        assert!(travel.contains(state), "travel missing {state}");
+    }
+    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "@PatchSurface(\"travel-cut\""] {
+        assert!(travel.contains(call), "travel missing {call}");
+    }
+    assert!(!travel.contains("spark"), "travel spark removed in the 50/50 rebalance, no orphans");
+
+    let rent = super::rent_vs_buy::PROGRAM;
+    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$years = 10", "$rateMode = \"6.5%\""] {
+        assert!(rent.contains(state), "rent missing {state}");
+    }
+    for call in ["ProjectionChart(", "ChoiceBar(", "SparkBar(", "@PatchSurface(\"rent-stress\""] {
+        assert!(rent.contains(call), "rent missing {call}");
+    }
+
+    let subs = super::subscriptions::PROGRAM;
+    for state in ["$monthlyBurn = 420", "$cap = 300", "$sCloud = 35", "$sTools = 30"] {
+        assert!(subs.contains(state), "subscriptions missing {state}");
+    }
+    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "SparkBar(", "@PatchSurface(\"sub-trim\""] {
+        assert!(subs.contains(call), "subscriptions missing {call}");
+    }
 }
 
 #[test]
 fn patches_resolve_and_stay_delta_sized() {
+    assert_eq!(PATCHES.len(), 6);
     for patch in PATCHES.iter() {
         let (id, title, program) = resolve_patch(patch.id).expect("patch resolves by id");
         assert_eq!(id, patch.id);
@@ -74,15 +101,13 @@ fn patches_resolve_and_stay_delta_sized() {
         assert_eq!(program, patch.program);
         assert!(balanced(program), "{} has unbalanced brackets", patch.id);
         assert!(!program.starts_with("root ="), "{} must not resend root", patch.id);
-        assert!(
-            program.lines().count() <= 5,
-            "{} should stay a small delta",
-            patch.id
-        );
+        assert!(program.lines().count() <= 5, "{} should stay a small delta", patch.id);
     }
     assert_eq!(resolve_patch("stress my yield").map(|p| p.0), Some("savings-stress"));
     assert_eq!(resolve_patch("protect my mornings").map(|p| p.0), Some("sprint-protect"));
     assert_eq!(resolve_patch("trim the budget").map(|p| p.0), Some("laptop-budget"));
+    assert_eq!(resolve_patch("trim the subscription burn").map(|p| p.0), Some("sub-trim"));
+    assert_eq!(resolve_patch("cut the trip").map(|p| p.0), Some("travel-cut"));
     assert!(resolve_patch("").is_none());
     assert!(resolve_patch("unrelated").is_none());
 }
@@ -94,11 +119,90 @@ fn scenarios_endpoint_payload_is_valid_json() {
         Json::Arr(items) => items,
         other => panic!("expected array, got {other:?}"),
     };
-    assert_eq!(items.len(), 3);
+    assert_eq!(items.len(), SCENARIOS.len());
     for (item, screen) in items.iter().zip(SCENARIOS.iter()) {
         assert_eq!(item.get("id").and_then(Json::as_str), Some(screen.id));
         assert_eq!(item.get("title").and_then(Json::as_str), Some(screen.title));
         assert_eq!(item.get("prompt").and_then(Json::as_str), Some(screen.prompt));
         assert_eq!(item.get("tag").and_then(Json::as_str), Some(screen.tag));
     }
+}
+
+fn valid(program: &str) -> bool {
+    balanced(program)
+        && reachable_statements(program).contains("root")
+        && declarations(program)
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !name.starts_with('$'))
+            .all(|name| reachable_statements(program).contains(name))
+}
+
+#[test]
+fn prompts_customize_state_and_stay_reachable() {
+    let cases = [
+        ("travel", "trip to Japan for 5 days with 2 people and a 4500 budget in €"),
+        ("savings", "save 30% of my 6000 income over 5 years"),
+        ("rent-vs-buy", "rent 2400 for a 480000 home with 20% down over 10 years"),
+        ("sprint", "plan 30 hours in manager mode"),
+        ("subscriptions", "monthly burn 420 with a 300 cap"),
+        ("laptop", "laptop under $2200 with portability priority"),
+    ];
+    for (id, prompt) in cases {
+        let screen = super::all_screens().find(|screen| screen.id == id).expect("screen");
+        let (_, program) = customize_program(id, screen.title, screen.program, prompt);
+        assert!(valid(&program), "{id} customization broke the program");
+    }
+}
+
+#[test]
+fn prompt_numbers_rewrite_the_expected_states() {
+    let travel = super::travel::SCENARIO;
+    let (title, program) = customize_program("travel", travel.title, travel.program, "5 days in Japan for 2 people with a 4500 budget in €");
+    assert_eq!(title, "Japan Trip Budget");
+    for state in ["$budget = 4500", "$days = 5", "$travelers = 2"] {
+        assert!(program.contains(state), "travel missing {state}");
+    }
+    assert!(program.contains("\"€\"") && !program.contains("\"$\""));
+    assert!(program.contains("Japan Trip Budget"));
+
+    let savings = super::savings::SCENARIO;
+    let (_, program) = customize_program("savings", savings.title, savings.program, "save 30% of my 6000 income over 5 years");
+    for state in ["$income = 6000", "$rate = 30", "$months = 60"] {
+        assert!(program.contains(state), "savings missing {state}");
+    }
+
+    let rent = super::rent_vs_buy::SCENARIO;
+    let (_, program) = customize_program("rent-vs-buy", rent.title, rent.program, "rent 2400 for a 480000 home with 20% down over 10 years");
+    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$years = 10"] {
+        assert!(program.contains(state), "rent missing {state}");
+    }
+
+    let sprint = super::sprint::SCENARIO;
+    let (_, program) = customize_program("sprint", sprint.title, sprint.program, "plan 30 hours in manager mode");
+    assert!(program.contains("$focus = 30"));
+    assert!(program.contains("$mode = \"Manager\""));
+
+    let subs = super::subscriptions::SCENARIO;
+    let (_, program) = customize_program("subscriptions", subs.title, subs.program, "monthly burn 420 with a 300 cap");
+    assert!(program.contains("$monthlyBurn = 420"));
+    assert!(program.contains("$cap = 300"));
+
+    let laptop = super::laptop::SCENARIO;
+    let (_, program) = customize_program("laptop", laptop.title, laptop.program, "laptop under $2200 with portability priority");
+    assert!(program.contains("$wPortability = 60"));
+    assert!(program.contains("\"Cap: $2,200\""));
+}
+
+#[test]
+fn high_amounts_widen_slider_bounds_instead_of_overflowing() {
+    let travel = super::travel::SCENARIO;
+    let (_, program) = customize_program("travel", travel.title, travel.program, "trip to Spain with a 9000 budget for 10 days");
+    assert!(program.contains("$budget = 9000"));
+    assert!(program.contains("$budget, 500, 15000, 100"), "budget slider max must widen");
+
+    let savings = super::savings::SCENARIO;
+    let (_, program) = customize_program("savings", savings.title, savings.program, "save 25% of 20000 income for 24 months");
+    assert!(program.contains("$income = 20000"));
+    assert!(program.contains("$income, 2000, 24000, 100"));
 }

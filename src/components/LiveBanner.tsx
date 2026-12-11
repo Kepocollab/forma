@@ -1,7 +1,7 @@
 import type { LiveErrorInfo, LiveStatus, StreamMode } from "@/engine/types";
 
 const LIVE_SETUP_HINT =
-  "Live mode needs THESYS_API_KEY in .env (or npx @openuidev/cli@latest generate-api-key).";
+  "Live mode needs an API key. Connect one in seconds, or set THESYS_API_KEY in .env.";
 
 export interface LiveBannerProps {
   mode: StreamMode;
@@ -9,6 +9,8 @@ export interface LiveBannerProps {
   liveError: LiveErrorInfo | null;
   onDismissError?: () => void;
   onSwitchToInstant: () => void;
+  /** Opens the one-click Connect API key modal. */
+  onOpenConnectLive?: () => void;
 }
 
 export function LiveBanner({
@@ -17,9 +19,12 @@ export function LiveBanner({
   liveError,
   onDismissError,
   onSwitchToInstant,
+  onOpenConnectLive,
 }: LiveBannerProps) {
   if (mode !== "live") return null;
   if (!liveError && liveStatus.available) return null;
+
+  const showConnect = !liveStatus.available && Boolean(onOpenConnectLive);
 
   return (
     <div
@@ -54,10 +59,23 @@ export function LiveBanner({
             Dismiss
           </button>
         ) : null}
+        {showConnect ? (
+          <button
+            type="button"
+            onClick={onOpenConnectLive}
+            className="forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-medium text-[var(--accent-fg)]"
+          >
+            Connect API key
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onSwitchToInstant}
-          className="forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-medium text-[var(--accent-fg)]"
+          className={
+            showConnect
+              ? "forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]"
+              : "forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-medium text-[var(--accent-fg)]"
+          }
         >
           Switch to Instant
         </button>

@@ -2,6 +2,7 @@ import { defineComponent } from "@openuidev/react-lang";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import {
   PLOT_B,
   PLOT_L,
@@ -10,10 +11,16 @@ import {
   VIEW_H,
   VIEW_W,
   buildProjectionGeometry,
-  compactAmount,
-  preciseAmount,
   resolveProjectionModel,
 } from "./projectionMath";
+import { compactAmount, preciseAmount } from "./projectionFormat";
+
+/* One-shot clip-path reveal so the streamed curve glides left to right. */
+const CHART_CSS = `
+.forma-chart-draw{clip-path:inset(0 100% 0 0);animation:forma-chart-reveal 880ms var(--ease-out) 80ms forwards}
+@keyframes forma-chart-reveal{to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.forma-chart-draw{clip-path:none;animation:none}}
+`;
 
 export const ProjectionChart = defineComponent({
   name: "ProjectionChart",
@@ -31,7 +38,7 @@ export const ProjectionChart = defineComponent({
     const gradientId = `forma-proj-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const [active, setActive] = useState<number | null>(null);
     const dragging = useRef(false);
-    const bind = bindSource ? bindSource() : {};
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const rawPoints = props.points ?? [];
 
     // Static spline geometry: recomputed only when the series/baseline/target/
@@ -53,7 +60,8 @@ export const ProjectionChart = defineComponent({
       return (
         <div
           {...bind}
-          className="forma-reveal flex min-w-0 flex-col gap-2 rounded-[14px] bg-[var(--surface-alt)] p-4"
+          {...patchAttrs(isPatched, pulseKey)}
+          className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
         >
           <span className="truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">
             {props.title}
@@ -71,6 +79,10 @@ export const ProjectionChart = defineComponent({
     const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
     const tone =
       m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
+    const cursor = m.cursor;
+    const pillLeft = cursor ? clamp((cursor.x / VIEW_W) * 100, 14, 86) : 50;
+    const pillTop = cursor && cursor.y > VIEW_H * 0.52 ? "5%" : "52%";
+    const deltaLabel = m.hasBaseline ? "vs base" : "vs start";
 
     const scrubFromEvent = (event: PointerEvent<SVGSVGElement>) => {
       const rect = event.currentTarget.getBoundingClientRect();
@@ -101,8 +113,10 @@ export const ProjectionChart = defineComponent({
     return (
       <div
         {...bind}
-        className="forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4"
+        {...patchAttrs(isPatched, pulseKey)}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
       >
+        <style>{CHART_CSS}</style>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">
             {props.title}
@@ -137,89 +151,113 @@ export const ProjectionChart = defineComponent({
           ) : null}
         </div>
 
-        <svg
-          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-          role="slider"
-          aria-label={`${props.title} projection curve`}
-          aria-valuemin={0}
-          aria-valuemax={m.last}
-          aria-valuenow={m.index ?? m.last}
-          aria-valuetext={`${m.index === null ? "Final" : `Point ${m.index + 1} of ${m.count}`}: ${money(m.value)}`}
-          aria-orientation="horizontal"
-          tabIndex={0}
-          className="w-full cursor-crosshair touch-pan-y select-none rounded-[6px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
-          onKeyDown={handleKey}
-          onBlur={() => { if (!dragging.current) setActive(null); }}
-          onPointerDown={(event) => {
-            dragging.current = true;
-            event.currentTarget.focus({ preventScroll: true });
-            event.currentTarget.setPointerCapture(event.pointerId);
-            scrubFromEvent(event);
-          }}
-          onPointerMove={(event) => {
-            if (event.pointerType === "touch" && !dragging.current) return;
-            scrubFromEvent(event);
-          }}
-          onPointerUp={(event) => {
-            dragging.current = false;
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-              event.currentTarget.releasePointerCapture(event.pointerId);
-            }
-          }}
-          onPointerCancel={() => { dragging.current = false; }}
-          onPointerLeave={() => { if (!dragging.current) setActive(null); }}
-        >
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: 0.14 }} />
-              <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
-            </linearGradient>
-          </defs>
+        <div className="relative">
+          {cursor ? (
+            <div
+              aria-hidden="true"
+              data-chart-readout="true"
+              className="pointer-events-none absolute z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 shadow-[var(--shadow-thumb)] transition-[left,top] duration-150 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+              style={{ left: `${pillLeft}%`, top: pillTop }}
+            >
+              <span className="text-[10px] font-medium tabular-nums text-[var(--fg-muted)]">
+                {`${(m.index ?? 0) + 1}/${m.count}`}
+              </span>
+              <span className="text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)]">
+                {money(m.value)}
+              </span>
+              <span className={`text-[10.5px] font-medium tabular-nums ${tone}`}>
+                {`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${compactAmount(Math.abs(m.delta), 1)}`}
+                <span className="ml-1 font-normal text-[var(--fg-muted)]">{deltaLabel}</span>
+              </span>
+            </div>
+          ) : null}
 
-          {[0, 0.5, 1].map((fraction) => {
-            const gy = PLOT_T + fraction * (PLOT_B - PLOT_T);
-            return (
-              <g key={fraction}>
-                <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
-                <text x={PLOT_L - 8} y={gy + 3.5} textAnchor="end" fontSize={10} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>
-                  {tick(m.max - (m.max - m.min) * fraction)}
+          <svg
+            viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+            role="slider"
+            aria-label={`${props.title} projection curve`}
+            aria-valuemin={0}
+            aria-valuemax={m.last}
+            aria-valuenow={m.index ?? m.last}
+            aria-valuetext={`${m.index === null ? "Final" : `Point ${m.index + 1} of ${m.count}`}: ${money(m.value)}`}
+            aria-orientation="horizontal"
+            tabIndex={0}
+            className="w-full cursor-crosshair touch-pan-y select-none rounded-[6px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            onKeyDown={handleKey}
+            onBlur={() => { if (!dragging.current) setActive(null); }}
+            onPointerDown={(event) => {
+              dragging.current = true;
+              event.currentTarget.focus({ preventScroll: true });
+              event.currentTarget.setPointerCapture(event.pointerId);
+              scrubFromEvent(event);
+            }}
+            onPointerMove={(event) => {
+              if (event.pointerType === "touch" && !dragging.current) return;
+              scrubFromEvent(event);
+            }}
+            onPointerUp={(event) => {
+              dragging.current = false;
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }
+            }}
+            onPointerCancel={() => { dragging.current = false; }}
+            onPointerLeave={() => { if (!dragging.current) setActive(null); }}
+          >
+            <defs>
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: 0.14 }} />
+                <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
+              </linearGradient>
+            </defs>
+
+            {m.yTicks.map((value) => {
+              const gy =
+                PLOT_T +
+                (1 - (value - m.min) / (m.max - m.min || 1)) * (PLOT_B - PLOT_T);
+              return (
+                <g key={value}>
+                  <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
+                  <text x={PLOT_L - 8} y={gy + 3.5} textAnchor="end" fontSize={10} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>
+                    {tick(value)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {m.bandPath ? <path d={m.bandPath} fillOpacity={0.11} style={{ fill: "var(--signal)" }} /> : null}
+            {m.areaPath ? <path d={m.areaPath} fill={`url(#${gradientId})`} /> : null}
+            {m.basePath ? (
+              <path d={m.basePath} fill="none" strokeDasharray="4 4" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
+            ) : null}
+
+            {m.target !== null && m.targetY !== null ? (
+              <g>
+                <line x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--positive)" }} />
+                <text x={PLOT_R} y={Math.max(PLOT_T + 8, m.targetY - 5)} textAnchor="end" fontSize={9.5} className="tabular-nums" style={{ fill: "var(--positive)" }}>
+                  {`Target ${money(m.target)}`}
                 </text>
               </g>
-            );
-          })}
+            ) : null}
 
-          {m.bandPath ? <path d={m.bandPath} fillOpacity={0.11} style={{ fill: "var(--signal)" }} /> : null}
-          {m.areaPath ? <path d={m.areaPath} fill={`url(#${gradientId})`} /> : null}
-          {m.basePath ? (
-            <path d={m.basePath} fill="none" strokeDasharray="4 4" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
-          ) : null}
+            {m.primaryPath ? (
+              <path className="forma-chart-draw" d={m.primaryPath} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+            ) : null}
 
-          {m.target !== null && m.targetY !== null ? (
-            <g>
-              <line x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--positive)" }} />
-              <text x={PLOT_R} y={Math.max(PLOT_T + 8, m.targetY - 5)} textAnchor="end" fontSize={9.5} className="tabular-nums" style={{ fill: "var(--positive)" }}>
-                {`Target ${money(m.target)}`}
-              </text>
-            </g>
-          ) : null}
-
-          {m.primaryPath ? (
-            <path d={m.primaryPath} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
-          ) : null}
-
-          {m.cursor ? (
-            <g>
-              <line x1={m.cursor.x} x2={m.cursor.x} y1={PLOT_T} y2={PLOT_B} strokeWidth={1} style={{ stroke: "var(--line-strong)" }} />
-              {m.hasBaseline && m.baseCursor ? <circle cx={m.baseCursor.x} cy={m.baseCursor.y} r={3} style={{ fill: "var(--fg-muted)" }} /> : null}
-              <circle cx={m.cursor.x} cy={m.cursor.y} r={4.5} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
-            </g>
-          ) : m.end ? (
-            <g>
-              <circle cx={m.end.x} cy={m.end.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
-              <circle cx={m.end.x} cy={m.end.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
-            </g>
-          ) : null}
-        </svg>
+            {m.cursor ? (
+              <g>
+                <line x1={m.cursor.x} x2={m.cursor.x} y1={PLOT_T} y2={PLOT_B} strokeWidth={1} style={{ stroke: "var(--line-strong)" }} />
+                {m.hasBaseline && m.baseCursor ? <circle cx={m.baseCursor.x} cy={m.baseCursor.y} r={3} style={{ fill: "var(--fg-muted)" }} /> : null}
+                <circle cx={m.cursor.x} cy={m.cursor.y} r={4.5} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
+              </g>
+            ) : m.end ? (
+              <g>
+                <circle cx={m.end.x} cy={m.end.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
+                <circle cx={m.end.x} cy={m.end.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
+              </g>
+            ) : null}
+          </svg>
+        </div>
 
         <div className="flex items-baseline justify-between gap-2 text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
           <span>Start</span>

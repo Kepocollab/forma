@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import {
   BudgetContext,
   budgetToneDot,
@@ -120,6 +121,7 @@ export const BudgetSplit = defineComponent({
   }),
   component: ({ props, renderNode, bindSource }) => {
     const [slices, setSlices] = useState<BudgetSliceEntry[]>([]);
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const registerSlice = useCallback((entry: BudgetSliceEntry) => {
       setSlices((prev) => upsertSlice(prev, entry));
     }, []);
@@ -145,9 +147,10 @@ export const BudgetSplit = defineComponent({
 
     return (
       <section
-        {...(bindSource ? bindSource() : {})}
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className="forma-reveal flex flex-col gap-2.5"
+        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5">
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">

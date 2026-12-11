@@ -1,29 +1,31 @@
 export const sprintProgram = {
-  title: "Sprint planner",
-  code: `root = Surface([header, metrics, controls, plan, actions])
-$hours = 40
-$days = 5
-$scope = "core"
+  title: "Weekly Deep-Work Sprint Planner",
+  code: `root = Surface([header, grid, actions])
+$focus = 22
+$mode = "Maker"
 $phase = "All"
-$deepWork = true
-$buffer = false
-$review = true
-header = SurfaceHeader("Sprint planner", "Week 1 of 2", "Copy plan", @CopySummary("Sprint plan", sprintText))
-sprintText = "Capacity " + $hours + " hours over " + $days + " days, scope set to " + $scope + "."
-metrics = MetricStrip([capacityTile, focusTile, scopeTile])
-capacityTile = MetricTile("Weekly capacity", $hours + " h", "across " + $days + " working days", "neutral")
-focusTile = MetricTile("Focus per day", @HoursPerDay($hours, $days), "deep-work ceiling", "positive")
-scopeTile = MetricTile("Scope", $scope, "tap a segment to switch", "signal")
-controls = ControlPanel("Capacity", [hoursSlider, daysSlider, scopeBar])
-hoursSlider = SliderControl("hours", "Committed hours", $hours, 20, 60, 5, null, " h")
-daysSlider = SliderControl("days", "Working days", $days, 3, 7, 1, null, " d")
-scopeBar = ChoiceBar("scope", "Sprint scope", $scope, ["core", "stretch", "polish"])
-plan = TimelineBoard("Sprint timeline", $phase, [deepItem, bufferItem, reviewItem])
-deepItem = TimelineItem("deep", "Mon–Tue", "Two uninterrupted deep-work blocks", "09:00–12:00", $deepWork, "Notifications off")
-bufferItem = TimelineItem("buffer", "Daily", "Hold 20% for unplanned work", "Reserve 1.5 h", $buffer, "Book the buffer before the sprint starts")
-reviewItem = TimelineItem("review", "Friday", "Friday demo and retro", "15:00–15:30", $review, "30 minutes with the whole team")
-actions = ActionStrip([protectButton, nextButton])
-protectButton = ActionButton("Protect focus time", "primary", @PatchSurface("sprint-protect", "Protect focus time"))
-nextButton = ActionButton("Plan the next sprint", "secondary", @ToAssistant("Plan my next two-week sprint with balanced scope", { scenario: "sprint" }))
+$c1 = true
+$c2 = false
+$c3 = false
+$c4 = false
+header = SurfaceHeader("Weekly Deep-Work Sprint Planner", "Weekly sprint", "Copy sprint", @CopySummary("Sprint plan", $mode + " mode, " + $focus + " deep-work hours."))
+grid = SectionGrid("2", [controls, sprintList])
+controls = ControlPanel("Shape the week", [metrics, slFocus, mode, spark])
+metrics = MetricStrip([mFocus, mDaily, mMode])
+mFocus = MetricTile("Deep-work hours", $focus + " h", "Weekly target: 32 h", "signal")
+mDaily = MetricTile("Per workday", @HoursPerDay($focus, 5), "Across five workdays", "neutral")
+mMode = MetricTile("Sprint mode", $mode, "Maker blocks first", "positive")
+slFocus = SliderControl("focus", "Deep-work hours", $focus, 8, 40, 2, null, " h")
+mode = ChoiceBar("mode", "Mode", $mode, ["Maker", "Manager", "Hybrid"])
+spark = SparkBar("Focus hours vs 32 h target", $focus, 32, "Protect the gap before meetings land")
+sprintList = TimelineBoard("Sprint timeline", $phase, [m1, m2, m3, m4])
+m1 = TimelineItem("mornings", "Mon–Tue", "Block two 90-minute maker mornings", "09:00–12:00", $c1, "Protected deep-work blocks")
+m2 = TimelineItem("batching", "Wed–Thu", "Batch meetings into two afternoons", "13:30–16:30", $c2, "Keep mornings clear")
+m3 = TimelineItem("shipping", "Friday", "Ship one shippable slice by Friday", "Demo ready", $c3, "Focus on one complete increment")
+m4 = TimelineItem("shutdown", "Friday", "Write a 10-minute shutdown note", "17:30", $c4, "Close the loop cleanly")
+actions = ActionStrip([aEnergy, aProtect, aReset])
+aEnergy = ActionButton("Review weekly energy budget", "primary", @ToAssistant("Review weekly energy budget", { scenario: "savings" }))
+aProtect = ActionButton("Protect mornings only", "secondary", @PatchSurface("sprint-protect", "Protect mornings only"))
+aReset = ActionButton("Reset week", "ghost", Action([@Reset($c1), @Reset($c2), @Reset($c3), @Reset($c4)]))
 `,
 } as const;

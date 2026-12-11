@@ -1,13 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
+import { CompareModal } from "@/components/CompareModal";
 import { LiveBanner } from "@/components/LiveBanner";
+import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { SCENARIO_CATALOG } from "@/engine/scenarios";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
+import { PatchHighlightProvider } from "@/openui/patchHighlight";
 
 const OpenUiInspector = lazy(() =>
   import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
@@ -24,6 +27,8 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const session = useFormaSession();
 
@@ -92,76 +97,87 @@ export function App() {
     : session.history[0]?.scenarioId ?? "";
 
   const parentEntry = session.history[session.history.length - 1];
+  const canCompare = session.workspaces.length >= 2;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--fg)]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <TopBar
         theme={theme}
         onToggleTheme={toggleTheme}
         inspectorOpen={inspectorOpen}
         onToggleInspector={() => setInspectorOpen((open) => !open)}
-        engineLabel={session.engineLabel}
         isStreaming={session.isStreaming}
-        ttfcMs={session.metrics.ttfcMs}
         onReset={handleReset}
         canReset={session.code.length > 0}
         mode={session.mode}
         onChangeMode={session.setMode}
         liveAvailable={session.liveStatus.available}
+        canCompare={canCompare}
+        onOpenCompare={() => setCompareOpen(true)}
+        onOpenConnectLive={() => setConnectOpen(true)}
+        onExport={session.exportActiveWorkspace}
       />
 
-      <main className="forma-main-stage mx-auto w-full max-w-[920px] flex-1 px-3.5 pb-40 pt-4 sm:px-6 sm:pb-44 sm:pt-8">
-        <LiveBanner
-          mode={session.mode}
-          liveStatus={session.liveStatus}
-          liveError={session.liveError}
-          onDismissError={session.clearLiveError}
-          onSwitchToInstant={() => session.setMode("instant")}
-        />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
+          <LiveBanner
+            mode={session.mode}
+            liveStatus={session.liveStatus}
+            liveError={session.liveError}
+            onDismissError={session.clearLiveError}
+            onSwitchToInstant={() => session.setMode("instant")}
+            onOpenConnectLive={() => setConnectOpen(true)}
+          />
 
-        <WorkspaceBar
-          items={workspaceItems}
-          activeId={session.activeWorkspaceId}
-          onSelect={session.selectWorkspace}
-          onRemove={session.removeWorkspace}
-          parentEntry={parentEntry}
-          onGoBack={session.goBack}
-          patchCount={session.patchCount}
-        />
+          <WorkspaceBar
+            items={workspaceItems}
+            activeId={session.activeWorkspaceId}
+            onSelect={session.selectWorkspace}
+            onRemove={session.removeWorkspace}
+            onRename={session.renameWorkspace}
+            onDuplicate={session.duplicateWorkspace}
+            parentEntry={parentEntry}
+            onGoBack={session.goBack}
+            patchCount={session.patchCount}
+          />
 
-        <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
-          <div className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-            {session.code ? (
-              <Renderer
-                key={session.renderKey}
-                response={session.code}
-                library={formaLibrary}
-                isStreaming={session.isStreaming}
-                initialState={session.hydratedState}
-                publishObservability={false}
-                onAction={session.handleAction}
-                onStateUpdate={session.handleStateUpdate}
-                onParseResult={session.handleParseResult}
-                onError={session.handleErrors}
-              />
-            ) : (
-              <div
-                role="status"
-                aria-label="Streaming interface"
-                className="flex min-h-[320px] flex-col gap-4 p-5"
-              >
-                <div className="h-7 w-56 rounded-[8px] bg-[var(--surface-alt)]" />
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="h-24 rounded-[14px] bg-[var(--surface-alt)]" />
-                  <div className="h-24 rounded-[14px] bg-[var(--surface-alt)]" />
-                  <div className="h-24 rounded-[14px] bg-[var(--surface-alt)]" />
+          <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
+            <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+              {session.code ? (
+                <PatchHighlightProvider
+                  patchedSymbols={session.patchedSymbols}
+                  pulseKey={session.patchPulseKey}
+                >
+                  <Renderer
+                    key={session.renderKey}
+                    response={session.code}
+                    library={formaLibrary}
+                    isStreaming={session.isStreaming}
+                    initialState={session.hydratedState}
+                    publishObservability={false}
+                    onAction={session.handleAction}
+                    onStateUpdate={session.handleStateUpdate}
+                    onParseResult={session.handleParseResult}
+                    onError={session.handleErrors}
+                  />
+                </PatchHighlightProvider>
+              ) : (
+                <div
+                  role="status"
+                  aria-label="Streaming interface"
+                  className="flex min-h-[320px] flex-col gap-4 p-4"
+                >
+                  <div className="h-7 w-56 rounded-[8px] bg-[var(--surface-alt)]" />
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="h-44 rounded-[14px] bg-[var(--surface-alt)]" />
+                    <div className="h-44 rounded-[14px] bg-[var(--surface-alt)]" />
+                  </div>
                 </div>
-                <div className="h-36 rounded-[14px] bg-[var(--surface-alt)]" />
-              </div>
-            )}
-          </div>
-        </SurfaceErrorBoundary>
-      </main>
+              )}
+            </div>
+          </SurfaceErrorBoundary>
+        </main>
+      </div>
 
       {inspectorMounted ? (
         <Suspense fallback={null}>
@@ -172,6 +188,7 @@ export function App() {
             isStreaming={session.isStreaming}
             metrics={session.metrics}
             parseErrors={session.parseErrors}
+            highlightedLines={session.highlightedLines}
           />
         </Suspense>
       ) : null}
@@ -190,8 +207,33 @@ export function App() {
         mode={session.mode}
       />
 
+      <LiveConnectModal
+        open={connectOpen}
+        connected={session.liveStatus.available}
+        onClose={() => setConnectOpen(false)}
+        onConnect={session.connectLiveKey}
+        onDisconnect={() => void session.disconnectLiveKey()}
+        defaultProvider={
+          session.liveStatus.provider === "openai-compatible"
+            ? "openai-compatible"
+            : "openui-gateway"
+        }
+        defaultModel={session.liveStatus.model || undefined}
+      />
+
+      <CompareModal
+        open={compareOpen}
+        workspaces={session.workspaces}
+        activeId={session.activeWorkspaceId}
+        onClose={() => setCompareOpen(false)}
+        onSelect={(id) => {
+          session.selectWorkspace(id);
+          setCompareOpen(false);
+        }}
+      />
+
       {session.toast ? (
-        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[126px] z-40 flex justify-center px-4 sm:bottom-[134px]">
+        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
           <div
             key={session.toast.id}
             role="status"
@@ -206,4 +248,3 @@ export function App() {
     </div>
   );
 }
-export default App;

@@ -1,5 +1,6 @@
 import { action, defineComponent, useFormName, useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
 export const SurfaceHeader = defineComponent({
   name: "SurfaceHeader",
@@ -15,6 +16,7 @@ export const SurfaceHeader = defineComponent({
     const triggerAction = useTriggerAction();
     const formName = useFormName();
     const isStreaming = useIsStreaming();
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const press = props.onPress;
     const handlePress = () => {
       if (press) void triggerAction(props.actionLabel ?? "Continue", formName, press);
@@ -22,11 +24,12 @@ export const SurfaceHeader = defineComponent({
 
     return (
       <header
-        {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        className={`forma-reveal flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <h2 className="min-w-0 text-balance text-[clamp(1.6rem,2.4vw,2.15rem)] font-semibold leading-[1.08] tracking-[-0.035em] text-[var(--fg)]">
+          <h2 className="min-w-0 text-balance text-[clamp(1.35rem,2vw,1.75rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-[var(--fg)]">
             {props.title}
           </h2>
           {props.badge ? (

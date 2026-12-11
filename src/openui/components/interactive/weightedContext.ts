@@ -5,12 +5,19 @@ export interface WeightedCriterion {
   id: string;
   label: string;
   weight: number;
+  /** Writes this criterion's weight back to its OpenUI `$state` variable. */
+  setWeight?: (weight: number) => void;
 }
 
 export interface WeightedCandidate {
   id: string;
   name: string;
+  meta: string;
   scores: number[];
+  highlight: string;
+  tradeoff: string;
+  tag?: string;
+  isCustom?: boolean;
 }
 
 export interface WeightedLeader {
@@ -22,17 +29,23 @@ export interface WeightedLeader {
 export interface WeightedMatrixState {
   criteria: WeightedCriterion[];
   candidates: WeightedCandidate[];
+  rankedIds: string[];
+  customCandidates: WeightedCandidate[];
   normalizedWeights: number[];
   leader: WeightedLeader | null;
   selected: string;
   select: (id: string, action?: ActionValue) => void;
+  addCandidate: (candidate: WeightedCandidate) => void;
+  removeCustomCandidate: (id: string) => void;
+  /** Push one weight per criterion into its registered `$state` setter. */
+  applyPreset: (weights: number[]) => void;
   registerCriterion: (entry: WeightedCriterion) => void;
   removeCriterion: (id: string) => void;
   registerCandidate: (entry: WeightedCandidate) => void;
   removeCandidate: (id: string) => void;
 }
 
-/** Live registry shared by WeightedMatrix with its criteria and candidate rows. */
+/** Live registry shared by WeightedMatrix with its criteria, rows and spotlight. */
 export const WeightedMatrixContext = createContext<WeightedMatrixState | null>(null);
 
 export function useWeightedMatrix(): WeightedMatrixState | null {
@@ -66,17 +79,32 @@ export function sameScores(a: number[], b: number[]): boolean {
   return a.every((value, index) => value === b[index]);
 }
 
+/**
+ * Candidates sorted by live weighted score descending. Equal scores keep the
+ * original registration order, so the list never flickers on ties.
+ */
+export function rankCandidates(
+  candidates: WeightedCandidate[],
+  weights: number[],
+): WeightedCandidate[] {
+  return candidates
+    .map((candidate, order) => ({
+      candidate,
+      order,
+      score: weightedScore(candidate.scores, weights),
+    }))
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((entry) => entry.candidate);
+}
+
 /** Highest weighted candidate; the first registered candidate wins a tie. */
 export function pickLeader(
   candidates: WeightedCandidate[],
   weights: number[],
 ): WeightedLeader | null {
-  return candidates.reduce<WeightedLeader | null>((best, candidate) => {
-    const score = weightedScore(candidate.scores, weights);
-    return !best || score > best.score
-      ? { id: candidate.id, name: candidate.name, score }
-      : best;
-  }, null);
+  const top = rankCandidates(candidates, weights)[0];
+  if (!top) return null;
+  return { id: top.id, name: top.name, score: weightedScore(top.scores, weights) };
 }
 
 /** Replace an entry by id in place; returns the same array when nothing changed. */
