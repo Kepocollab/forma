@@ -52,6 +52,10 @@ def main() -> int:
         "MEMORY.md",
         "DESIGN.md",
         "CARNET_DE_GUERRE_BURN_THE_CHAT.md",
+        "vercel.json",
+        "scripts/start-forma.mjs",
+        "engine-rs/prompts/cloud-prompt.txt",
+        "engine-rs/prompts/direct-prompt.txt",
     ]:
         p = ROOT / doc
         if p.is_file():

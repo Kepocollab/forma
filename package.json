@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Forma — Living OpenUI streaming workspace built for Burn The Chat (Slow Burn track)",
+  "description": "Forma — The Living Decision Studio powered by streaming OpenUI (Burn The Chat · Slow Burn)",
   "scripts": {
     "start": "node scripts/start-forma.mjs",
     "dev": "vite --host 127.0.0.1",

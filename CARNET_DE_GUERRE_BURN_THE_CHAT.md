@@ -29,13 +29,13 @@
 
 ## 2. État Actuel & Tableau de Bord
 
-- **Cycles exécutés :** `9` (`LOT C / contest/lot-009-slow-burn-continuity` fusionné sur `contest/burn-the-chat`)
-- **Dernier moteur exécuté :** `Cycle 9 · LOT C (Verdicts vivants dans WorkspaceBar + statut Exploring/Locked persisté Rust & reload, Fork (Plan B) & Compare A/B chirurgical avec écart chiffré +$52,464 + filtre Changes only + flush synchrone 0 ms, Export Decision Brief Markdown + snapshot .openui lossless & import validé createParser, optimisation 120 Hz BudgetSplit p95 7,67 ms & focus-traps accessibles)`
-- **Prochain moteur prévu :** `Cycle 10 · LOT D (Validation démarrage 1 commande npm start avec/sans cargo, vérification déploiement Vercel, README produit fini, audit confidentialité fichiers + historique git complet, Kit Soumission 75 s)`
+- **Cycles exécutés :** `10` (`LOT A + B + C + D` tous fusionnés sur `contest/burn-the-chat` — prêt pour déploiement Vercel & tournage vidéo)
+- **Dernier moteur exécuté :** `Cycle 10 · LOT D (Validation démarrage 1 commande npm start avec et sans cargo + 0 orphelin SIGINT, vérification déploiement Vercel api/live.ts + includeFiles, README produit fini 108 L, audit confidentialité complet 189 fichiers + historique git, Kit Soumission 75 s vérifié geste par geste)`
+- **Prochain moteur prévu :** `GEL PRÉ-SOUMISSION — Actions humaines uniquement (squash public optionnel, déploiement Vercel 1-clic, tournage vidéo 75 s, publication X/LinkedIn & formulaire Burn The Chat avant le 21 déc. 08 h 59 Paris)`
 - **Recalibrage de vérité acté :** Les anciennes notes `96–98/100` (`15/15`) des cycles 1–6 produites sans contrôle visuel géométrique ont été invalidées. Les notes ci-dessous sont les **vraies notes visuelles multimodales honnêtes** jugées par Neon X-High sur captures réelles (`1440×900`, `1280×800`, `420×844` clair & sombre) :
   - **Vetos Humains (`.agents/rules/human-design-veto.md`) :** **`8 / 8 PASS`** (`0 px` occlusion, balance colonnes `>= 0.65`, 0 tuile orpheline, 0 doublon, TopBar & Compare sans télémétrie brute, contrôles synchronisés, persistance + chaînage + snapshots lossless réels, parité Rust↔TS 100 %, motion Loi 5 GPU-only)
-  - **Jury officiel Burn The Chat (honnête, avant LOT D) :** **`14,5 / 15`** (`Utilité 5,0/5 · Justesse 5,0/5 · Finition & Manipulation 4,5/5` — dernière étape LOT D pour essai juge 3 s, audit historique git et kit 75 s)
-  - **Craft interne honnête (Neon X-High) :** **Exécution LOT C `96 / 100`** · **Global Note A `95 / 100`** · **Global Note B `96 / 100`** (`0` défaut critique/majeur, `0` régression, `0` erreur console/réseau/parser)
+  - **Jury officiel Burn The Chat (honnête, prêt à soumettre) :** **`14,5 / 15`** (`Utilité 5,0/5 · Justesse 5,0/5 · Finition & Manipulation 4,5/5` — `15/15` atteignable en direct une fois l'URL Vercel déployée et la vidéo 75 s tournée)
+  - **Craft interne honnête (Neon X-High) :** **Exécution LOT D `96 / 100`** · **Global Note A `95 / 100`** · **Global Note B `96 / 100`** (`0` défaut critique/majeur, `0` régression, `0` erreur console/réseau/parser)
 
 ---
 
@@ -90,6 +90,7 @@
 | `7` | **LOT A — Refonte Cockpit 0 px d'occlusion (`1440×900`, `1280×800`, `420×844`)** + **TopBar épurée** + **6 scénarios quotidiens parité octet-à-octet Rust↔TS + parseur EN/FR** + **FLIP GPU `WeightedMatrix` + `WeightedSpotlight` + `+ Add option` / tâches / édition inline persistés** + **Chaînage `$state` réel (`$2,080` → Allocation)** + **Halo `mergeStatements` + diff `</>`** + **Modales `Connect Live` (RAM-only) & `Compare`** + **Lanceur 1 commande (`npm start`)** | LOT A (4 ouvriers + 4 passes/audits **Muse Ember 1.1 Free `#max`**) | **8/8 Vetos PASS** · **Exécution `95/100`** · **Jury `13,5/15`** · **Global A `91/100`**, **Global B `95/100`** (`0` critique/majeur) | `124` fichiers `<= 300` L (`0` fuite) · `61/61` Rust, `142/142` Vitest (`28/28` parité stricte), build **`281 ms`** (`51,92 Ko gz` entrée) · Rust `2,23 Mo` RSS, `0,93 ms` health · `0` frame perdue (`matrix work_p50 2,6 ms`, `100 % <= 8,33 ms`), `0 px` occlusion, balance colonnes `>= 0,65`, `0` erreur console/réseau | `Fusionné` |
 | `8` | **LOT B — Identité *Living Decision Studio*** + **`@OffsetSeries` & courbe croisée *Rent vs Buy* (marqueur `Break-even` GPU glissant `Yr 6.2 → Yr 4.3`, axe Y dynamique `-$50k..$200k`, état `"No break-even in horizon"`)** + **Relais stateless Vercel `api/live.ts` (0 CORS, SSRF IPv4/IPv6/redirect bloqué, `includeFiles` prompts, `tsc` strict)** + **Banc Live réel 5/5 prompts hors catalogue (`0` erreur parser)** + **Parité ordre catalogue Rust↔TS** + **Inspecteur `</>` badge `patched` 1 ligne** | LOT B (6 ouvriers + 2 auditeurs **Muse Ember 1.1 Free `#max`**) | **8/8 Vetos PASS** · **Exécution `96/100`** · **Jury `14,0/15`** · **Global A `93/100`**, **Global B `95/100`** (`0` critique/majeur) | `126` fichiers `<= 300` L (`0` fuite, `api/` scanné) · `61/61` Rust, `157/157` Vitest (`30/30` parité + SSRF/SSE), build **`492 ms`** (`53,24 Ko gz` entrée) · **5/5** prompts Live hors catalogue (`1-job-offer`, `2-sabbatical`, `3-ev-lease-buy`, `4-relocate-city`, `5-freelance-pricing`) = **`0` erreur / `0` unresolved / `0` orphan** + SSE `api/live.ts` `49` deltas `0` erreur · `Break-even · Yr 6.2 → Yr 4.3` vérifié live | `Fusionné` |
 | `9` | **LOT C — Verdicts vivants d'onglets (`WorkspaceBar`) & statut `Exploring`/`Locked` persisté Rust+reload** + **Fork `(Plan B)` & `CompareModal` chirurgical (`Plan B vs A: +$52,464`, filtre `Changes only`, libellés humanisés, flush 0 ms)** + **Export *Decision Brief* Markdown & snapshot `.openui` lossless (bake `$state` + import validé `createParser`)** + **Optimisation `BudgetSplit` 120 Hz (`3,3 ms` p50 / `7,67 ms` p95) & focus-traps modales** | LOT C (6 ouvriers + 2 auditeurs **Muse Ember 1.1 Free `#max`**) | **8/8 Vetos PASS** · **Exécution `96/100`** · **Jury `14,5/15`** · **Global A `95/100`**, **Global B `96/100`** (`0` critique/majeur) | `128` fichiers `<= 300` L (`0` fuite) · `62/62` Rust, `176/176` Vitest (`0` skipped), build **`350 ms`** · `Plan B vs A: +$52,464` vérifié à l'ouverture, `Lock decision` survit au reload, import `.openui` validé live, `BudgetSplit` p95 **`7,67 ms <= 8,33 ms`**, `0` erreur console/réseau | `Fusionné` |
+| `10` | **LOT D — Essai juge 3 s & Kit Soumission complet** : lanceur 1 commande `npm start` durci (process-groups détachés, `0` orphelin `SIGINT`, repli transparent sans `cargo` testé live), `README.md` produit fini (108 L, chiffres exacts vérifiés), scanner confidentialité étendu (`vercel.json` + prompts + lanceur), audit complet 189 fichiers suivis (`0` fuite) + historique git, Kit Soumission calibré (accroche 207 car., script vidéo 75 s vérifié geste par geste, post X/LinkedIn `@openuidev`) | LOT D (2 ouvriers + 2 auditeurs **Muse Ember 1.1 Free `#max`**) | **8/8 Vetos PASS** · **Exécution `96/100`** · **Jury `14,5/15`** (`15/15` post-déploiement/vidéo) · **Global A `95/100`**, **Global B `96/100`** (`0` critique/majeur) | `128` fichiers `<= 300` L (`0` fuite) · `62/62` Rust, `176/176` Vitest (`0` skipped), `MODE_A_WITH_CARGO: PASS`, `MODE_B_WITHOUT_CARGO: PASS`, `verify-live.py ok: true`, `0` erreur console/réseau · 1 trace historique `/Users/` détectée dans commit bootstrap `a8d69e5` (déjà absente de HEAD ; procédure squash propre documentée avant push) | `Fusionné` |
 
 ---
 
@@ -102,22 +103,23 @@
 
 ## 8. Kit de Soumission Vivant (Mis à Jour à Chaque Cycle)
 
-- **Nom produit :** **Forma**
+- **Nom produit :** **Forma — The Living Decision Studio**
 - **Piste :** `02 · APPLICATION (Slow Burn)`
-- **Accroche anglaise officielle (196 caractères — cible 30–400) :**
-  > `Forma burns the text wall: every prompt streams a real, directly manipulable OpenUI workspace—live sliders, decision matrices, and chained action screens you click through instead of retyping.`
-- **Scénario minuté vidéo démo (60 s — limite officielle 2 min) :**
-  - `0:00–0:04` : Ouverture sur Forma propre (mode clair), 0 mur de chat. Clic immédiat sur **Savings Simulator** -> les composants OpenUI se déploient en direct en streaming progressif dès la 3e seconde.
-  - `0:04–0:16` : Glissement fluide des curseurs (`Monthly Income`, `Savings Rate`, `Horizon`) -> tous les KPIs et la courbe SVG `ProjectionChart` (`Projected` vs `Base`) se recalculent à `0 ms` via OpenUI `$state`, `@CompoundSeries` et `@LinearSeries`, avec inspection au survol point par point.
-  - `0:16–0:28` : Clic sur **Stress-test +2% yield** (`mergeStatements`) -> la courbe passe en comparaison **8,5 % vs 6,5 %** en place, puis clic sur **Open allocation breakdown** (`@ToAssistant`) -> un nouvel écran OpenUI interactif surgit sans taper un mot. Bascule instantanée Mode Sombre pour prouver la finition.
-  - `0:28–0:42` : Ouverture de **Decision Matrix** -> tri/filtre par priorité au clic, sélection du finaliste, puis retour 1-clic dans **`WorkspaceBar`** (`Saved · 3`) sur **Savings & Runway Simulator** et **rechargement complet de la page** : les curseurs (`$2,080`) et la courbe stress-testée sont toujours là instantanément (*« Open it again tomorrow. It will still be here. »*).
-  - `0:42–0:52` : Ouverture du tiroir **OpenUI Inspector (`</>`)** -> on voit le vrai code OpenUI Lang streamer ligne par ligne (`0 errors`, `~65%` de tokens économisés vs JSON).
-  - `0:52–1:00` : Plan final sur le slogan : *« Stop reading paragraphs. Click your answers. — Forma, powered by OpenUI. »* + lien dépôt public.
-- **Brouillon post X / LinkedIn :**
-  > Tired of reading 500-word AI chat walls when you just want to decide, simulate, or plan?
+- **Accroche anglaise officielle (207 caractères — vérifié par comptage exact) :**
+  > `Forma — The Living Decision Studio: everyday trade-offs stream as live, directly manipulable OpenUI workspaces — drag the numbers, fork a Plan B, lock the call, and reopen it tomorrow exactly as you left it.`
+- **Scénario minuté vidéo démo (75 secondes — effet waouh dès 0:03) :**
+  - `0:00–0:03` : Opening hook — 0 bulle de chat. Forma streame **Savings / Rent vs Buy** en direct à l'écran, composants OpenUI qui émergent en streaming progressif.
+  - `0:03–0:16` : **Rent vs Buy Home Simulator** — glisser Monthly rent (`$2,400 -> $3,400`), regarder le marqueur émeraude **Break-even** glisser avec fluidité de `Yr 6.2` à `Yr 4.3` en `0 ms`, basculer `7.5%` pour afficher `"No break-even in horizon"`.
+  - `0:16–0:29` : **Laptop & Gear Decision Matrix** — cliquer le préréglage de priorité **Portability** dans le panneau droit (`20/20/100`) -> **FLIP reorder** GPU fluide qui promeut `ThinkPad X1 Carbon` en `#1` (`91/100`) pendant que le spotlight finaliste se met à jour en direct ; clic `+ Add option` pour ajouter son propre candidat.
+  - `0:29–0:42` : **In-place OpenUI Magic (`mergeStatements` + `</>`)** — sur Savings (taux monté à `40%` → `$2,080/mo`), clic `Stress-test +2% yield` -> le halo ember chaud ne pulse que les blocs modifiés (`$84,953`) pendant que `</>` montre `3 patched` lignes surlignées, `0 errors`, `62%` de tokens en moins que JSON.
+  - `0:42–0:57` : **True Slow Burn ("Come Back Tomorrow")** — chaîner `Open allocation breakdown` (`@ToAssistant` hérite du `$2,080/mo` vivant), revenir sur Savings, dupliquer en `(Plan B)` et monter le taux à `55%` -> clic **Compare** (`Plan B vs A: +$31,857`, filtre `Changes only`), clic **Lock decision**, recharger complètement le navigateur -> chaque curseur, verdict d'onglet (`$85.0k`, `ThinkPad #1`) et badge verrouillé survivent intacts.
+  - `0:57–1:08` : **1-Click Live AI & Portability** — montrer la modale **Live** (OpenUI Gateway / BYOK en RAM via proxy stateless) + un prompt libre (`10-day Japan trip for 2, €4500`) + menu **Export** (`Copy Markdown`, `Download .md`, `Download .openui`, `Import .openui…`).
+  - `1:08–1:15` : Beat de clôture — *"Decisions aren't paragraphs. Open Forma tomorrow — your numbers are still waiting."* + lien démo live & GitHub.
+- **Brouillon post X / LinkedIn (anglais) :**
+  > Decisions aren't paragraphs.
   >
-  > Meet **Forma** — built for #BurnTheChat (Slow Burn track) with @openuidev.
+  > Meet **Forma — The Living Decision Studio**, built with @openuidev for #BurnTheChat (Slow Burn track).
   >
-  > Every prompt streams a live, directly manipulable OpenUI interface: drag sliders that recalculate in 0ms, compare options with one click, check off plans, and chain straight into the next screen without retyping.
+  > Every prompt streams a live OpenUI workspace you drag, fork, compare, and lock — then reopen tomorrow, exactly as you left it. No wall of text. Just your numbers, still waiting.
   >
-  > Try it in 10 seconds (zero API key needed, plus OpenUI Gateway live mode): [REPO_LINK]
+  > Try it live: [LIVE_DEMO_LINK]
