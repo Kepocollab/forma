@@ -18,6 +18,12 @@ function rankLabel(rank: number): string {
 
 const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
 
+const LEADER_TAG_TOKENS = new Set(["leader", "front runner", "#1"]);
+function isLeaderTag(tag: string | undefined): boolean {
+  const normalized = tag?.trim().toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
+  return LEADER_TAG_TOKENS.has(normalized);
+}
+
 export const MatrixCriterion = defineComponent({
   name: "MatrixCriterion",
   description:
@@ -81,7 +87,7 @@ export const MatrixCriterion = defineComponent({
 export const MatrixCandidate = defineComponent({
   name: "MatrixCandidate",
   description:
-    'One candidate inside WeightedMatrix: name, right-aligned meta, one highlight, scores 0–100 in criterion order, one tradeoff, optional tag and onSelect. Its weighted score recalculates live. Do not use outside WeightedMatrix.',
+    'One candidate inside WeightedMatrix: name, right-aligned meta, scores 0–100 in criterion order, one highlight and one tradeoff for the spotlight, optional tag and onSelect. Row shows only rank, name, tag, meta and score; highlight/tradeoff appear only in the spotlight for the selected option. Its weighted score recalculates live. Do not use outside WeightedMatrix.',
   props: z.object({
     id: z.string(),
     name: z.string(),
@@ -126,17 +132,22 @@ export const MatrixCandidate = defineComponent({
       register?.(latest.current);
     }, [register, id, props.name, props.meta, props.highlight, props.tradeoff, props.tag, scoresKey]);
     const press = (actionValue?: ActionValue) => ctx?.select(props.id, actionValue);
+    const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim();
+    const tagText = props.tag?.trim() ?? "";
+    const showTag = tagText.length > 0 && !(leader && isLeaderTag(tagText));
+    const ariaLabel = [props.name, metaText, leader ? "Leader" : showTag ? tagText : "", `${score} out of 100`].filter(Boolean).join(", ");
 
     return (
       <button
         {...(bindSource ? bindSource() : {})}
         type="button"
         role="radio"
+        aria-label={ariaLabel}
         aria-checked={selected}
         data-candidate-id={props.id}
         style={{ order: Math.max(0, rank - 1) }}
         onClick={() => press(props.onSelect)}
-        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
@@ -146,13 +157,13 @@ export const MatrixCandidate = defineComponent({
         <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">{props.name}</span>
-              {props.tag && !(leader && props.tag.trim().toLowerCase() === "front-runner") ? (
+              <span className="truncate text-[14px] font-medium leading-6 text-[var(--fg)]">{props.name}</span>
+              {showTag ? (
                 <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
-                  {props.tag}
+                  {tagText}
                 </span>
               ) : null}
               {leader ? (
@@ -162,11 +173,10 @@ export const MatrixCandidate = defineComponent({
               ) : null}
             </span>
             <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
-              {isGenericMeta(props.meta) ? null : props.meta}
+              {metaText || null}
             </span>
           </span>
-          <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{props.highlight}</span>
-          <span className="mt-0.5 flex items-center gap-2">
+          <span className="mt-1.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
@@ -177,7 +187,6 @@ export const MatrixCandidate = defineComponent({
               {score}/100
             </span>
           </span>
-          <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{props.tradeoff}</span>
         </span>
         <span
           aria-hidden="true"
@@ -200,6 +209,10 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const leader = ctx.leader?.id === candidate.id;
   const rank = ctx.rankedIds.indexOf(candidate.id) + 1;
   const score = weightedScore(candidate.scores, ctx.normalizedWeights);
+  const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
+  const tagText = candidate.tag?.trim() ?? "";
+  const showTag = !leader && tagText.length > 0;
+  const ariaLabel = [candidate.name, metaText, leader ? "Leader" : showTag ? tagText : "Custom", `${score} out of 100`].filter(Boolean).join(", ");
 
   return (
     <div
@@ -214,9 +227,10 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
       <button
         type="button"
         role="radio"
+        aria-label={ariaLabel}
         aria-checked={selected}
         onClick={() => ctx.select(candidate.id)}
-        className="relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3 py-1.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
@@ -224,16 +238,14 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
+              <span className="truncate text-[14px] font-medium leading-6 text-[var(--fg)]">
                 {candidate.name}
               </span>
               {!leader ? (
-                <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
-                  Custom
-                </span>
+                <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">{showTag ? tagText : "Custom"}</span>
               ) : null}
               {leader ? (
                 <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--signal-ink)]">
@@ -242,11 +254,10 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               ) : null}
             </span>
             <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
-              {isGenericMeta(candidate.meta) ? null : candidate.meta}
+              {metaText || null}
             </span>
           </span>
-          <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">{candidate.highlight}</span>
-          <span className="mt-0.5 flex items-center gap-2">
+          <span className="mt-1.5 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
                 className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
@@ -257,7 +268,6 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
               {score}/100
             </span>
           </span>
-          {candidate.tradeoff ? <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{candidate.tradeoff}</span> : null}
         </span>
         <span
           aria-hidden="true"

@@ -188,7 +188,6 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
             </span>
             <div className="min-w-0">
               <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">Connect live OpenUI</h2>
-              <p className="mt-0.5 text-[12px] leading-snug text-[var(--fg-muted)]">One key, streamed straight into a live workspace.</p>
             </div>
           </div>
           <button type="button" onClick={requestClose} aria-label="Close connect key dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
@@ -252,10 +251,7 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
             </button>
           </div>
           <a href="https://console.thesys.dev/keys" target="_blank" rel="noopener noreferrer" className="mt-1 block whitespace-nowrap text-right text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">Get a free key →</a>
-          <p id="live-key-note" className="mt-1.5 text-[12px] leading-snug text-[var(--fg-muted)]">
-            Stored strictly in local session memory (RAM only) — never saved to disk or
-            localStorage.
-          </p>
+          <p id="live-key-note" className="mt-1.5 text-[12px] leading-snug text-[var(--fg-muted)]">Session memory only — never saved.</p>
         </div>
 
         {error ? (

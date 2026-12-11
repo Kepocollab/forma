@@ -36,18 +36,19 @@ const contentUnion = z.union(contentBlocks);
 export const ControlPanel = defineComponent({
   name: "ControlPanel",
   description:
-    "A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.",
-  props: z.object({ title: z.string(), items: z.array(contentUnion) }),
+    "A group of related content blocks with calm vertical spacing and no extra card border. Title is optional and discreet (omit or empty for no heading). Use to organise two or more controls or metrics.",
+  props: z.object({ title: z.string().optional().default(""), items: z.array(contentUnion) }),
   component: ({ props, renderNode, bindSource }) => {
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    const title = (props.title ?? "").trim();
     return (
       <section
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        aria-label={props.title}
+        aria-label={title || undefined}
         className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
+        {title ? <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
         {renderNode(props.items ?? [])}
       </section>
     );

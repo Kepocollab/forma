@@ -25,7 +25,7 @@ mSave = MetricTile("Monthly savings", @FormatCurrency(@MonthlyAmount($income, $r
 mBalance = MetricTile("Balance in " + $months + " months", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months)), ($risk == "Conservative" ? "4.5%" : ($risk == "Aggressive" ? "8.5%" : "6.5%")) + " annual yield", "signal")
 mRunway = MetricTile("Runway covered", @Round(@CompoundTotal(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months) / 3900, 1) + " mo", "At $3,900/mo spend", "neutral")
 chart = ProjectionChart("Projected balance vs contributions", @CompoundSeries(@MonthlyAmount($income, $rate), $risk == "Conservative" ? 4.5 : ($risk == "Aggressive" ? 8.5 : 6.5), $months), $months + " months", null, @LinearSeries(@MonthlyAmount($income, $rate), $months), "$")
-spark = SparkBar("Monthly savings vs $1,500 target", @MonthlyAmount($income, $rate), 1500, "$1,500 monthly goal")
+spark = SparkBar("Monthly savings vs $1,500 target", @MonthlyAmount($income, $rate), 1500, "")
 actions = ActionStrip([aAlloc, aStress])
 aAlloc = ActionButton("Open allocation breakdown", "primary", @ToAssistant("Open allocation breakdown", { scenario: "allocation" }))
 aStress = ActionButton("Stress-test +2% yield", "secondary", @PatchSurface("savings-stress", "Stress-test +2% yield"))

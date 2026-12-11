@@ -49,9 +49,6 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
     <section data-testid="forma-home-canvas" className="flex min-h-[480px] flex-col items-center justify-center px-2 py-10 text-center sm:min-h-[540px] sm:py-14">
       <FormaMark size={36} />
       <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">What are you deciding?</h1>
-      <p className="mt-3 max-w-[560px] text-[14px] leading-relaxed text-[var(--fg-muted)]">
-        Type any trade-off, budget, plan, or comparison — Forma streams a live workspace you can drag, patch, and reopen tomorrow.
-      </p>
 
       <form onSubmit={handleSubmit} className="mt-8 w-full max-w-[600px]">
         <div className="forma-home-prompt-wrap" data-has-text={hasText}>
@@ -84,8 +81,7 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
         </div>
       </form>
 
-      <p className="mt-8 text-[12px] font-medium text-[var(--fg-muted)]">Or try a live workspace</p>
-      <div className="mt-3 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Starter workspaces">
+      <div className="mt-6 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Starter workspaces">
         {HOME_STARTERS.map((starter) => (
           <button
             key={starter.id}

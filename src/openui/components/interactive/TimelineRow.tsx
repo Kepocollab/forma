@@ -7,10 +7,15 @@ import { CheckGlyph } from "./CheckGlyph";
 import { InlineRename } from "./InlineRename";
 import { useTimeline, type TimelineEntry } from "./timelineContext";
 
+function shortNote(note: string | undefined): string | null {
+  const clean = note?.trim() ?? "";
+  return clean && clean.length <= 40 ? clean : null;
+}
+
 export const TimelineItem = defineComponent({
   name: "TimelineItem",
   description:
-    'One milestone inside TimelineBoard: phase, time window, title, optional note and its own boolean $variable. Clicking toggles done and writes back to $state. Hidden when the board filter names another phase. Do not use outside TimelineBoard.',
+    'One milestone inside TimelineBoard: phase, time window, title, optional short note (<=40 chars, shown discreetly right; longer notes are omitted) and its own boolean $variable. Clicking toggles done and writes back to $state. Hidden when the board filter names another phase. Do not use outside TimelineBoard.',
   props: z.object({
     id: z.string(),
     phase: z.string(),
@@ -25,6 +30,7 @@ export const TimelineItem = defineComponent({
     const wave = useOpticalWave("positive");
     const done = field.value === true;
     const title = ctx?.renamed[props.id] ?? props.title;
+    const noteText = shortNote(props.note);
     const [editing, setEditing] = useState(false);
     const latest = useRef<TimelineEntry>({ id: props.id, phase: props.phase, done });
     latest.current = { id: props.id, phase: props.phase, done };
@@ -85,14 +91,14 @@ export const TimelineItem = defineComponent({
                   {props.window}
                 </span>
               </span>
-              <span className={`text-[13px] leading-5 transition-colors duration-200 ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
-                <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
-              </span>
-              {props.note ? (
-                <span className="line-clamp-2 text-[12px] leading-4 text-[var(--fg-muted)]">
-                  {props.note}
+              <span className="flex min-w-0 items-baseline justify-between gap-3">
+                <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+                  <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
                 </span>
-              ) : null}
+                {noteText ? (
+                  <span title={noteText} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 text-[var(--fg-muted)]">{noteText}</span>
+                ) : null}
+              </span>
             </span>
           </button>
         )}

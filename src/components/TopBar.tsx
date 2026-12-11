@@ -92,8 +92,6 @@ export function TopBar({
             </span>
           </>
         )}
-        <span aria-hidden="true" className="hidden h-3.5 w-px shrink-0 bg-[var(--line)] md:block" />
-        <span className="hidden truncate text-[12px] font-normal tracking-[-0.005em] text-[var(--fg-muted)] md:inline">Decision Studio</span>
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <AiStatusPill mode={mode} liveAvailable={liveAvailable} isStreaming={isStreaming && mode === "live"} onOpenConnectLive={onOpenConnectLive} />

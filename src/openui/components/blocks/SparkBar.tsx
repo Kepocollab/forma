@@ -1,7 +1,38 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
-import { clamp, formatNumber } from "../../format";
+import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
+
+const CAPTION_STOPWORDS = new Set(["vs", "the", "a", "an", "of", "per", "to", "for", "and", "at", "on", "in", "is", "as"]);
+
+function normalizeForCompare(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function captionTokens(value: string): string[] {
+  return normalizeForCompare(value)
+    .replace(/[$€£]/g, "")
+    .replace(/,/g, "")
+    .split(/[^a-z0-9%]+/)
+    .map((token) => token.replace(/%+$/, ""))
+    .filter((token) => token.length > 0 && !CAPTION_STOPWORDS.has(token));
+}
+
+/** Conservative: suppress only empty, label-contained, token-subset, or majority-overlap numeric captions. */
+function isRedundantCaption(label: string, caption: string): boolean {
+  const normLabel = normalizeForCompare(label);
+  const normCaption = normalizeForCompare(caption);
+  if (!normCaption) return true;
+  if (normLabel.includes(normCaption)) return true;
+  const labelTokens = new Set(captionTokens(label));
+  const tokens = captionTokens(caption);
+  if (tokens.length === 0) return true;
+  if (tokens.every((token) => labelTokens.has(token))) return true;
+  const numericTokens = tokens.filter((token) => /\d/.test(token));
+  if (numericTokens.length === 0 || !numericTokens.every((token) => labelTokens.has(token))) return false;
+  const shared = tokens.filter((token) => labelTokens.has(token)).length;
+  return shared / tokens.length >= 0.5;
+}
 
 export const SparkBar = defineComponent({
   name: "SparkBar",
@@ -28,7 +59,8 @@ export const SparkBar = defineComponent({
         : ratio >= 1
           ? "bg-[var(--positive)]"
           : "bg-[var(--signal)]";
-    const captionText = props.caption === "" ? null : (props.caption ?? `${formatNumber(current)} / ${formatNumber(target)}`);
+    const captionRaw = props.caption?.trim() ?? "";
+    const captionText = captionRaw && !isRedundantCaption(props.label, captionRaw) ? captionRaw : null;
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
 
     return (

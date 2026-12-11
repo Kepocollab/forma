@@ -23,6 +23,7 @@ export const MetricTile = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const tone = props.tone ?? "neutral";
+    const deltaText = props.delta?.trim() ?? "";
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     return (
       <div
@@ -36,13 +37,11 @@ export const MetricTile = defineComponent({
         <span className="line-clamp-2 break-words text-[1.05rem] font-semibold leading-[1.35] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
           {props.value}
         </span>
-        {props.delta ? (
+        {deltaText ? (
           <span className={`line-clamp-2 text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
-            {props.delta}
+            {deltaText}
           </span>
-        ) : (
-          <span className="h-4" aria-hidden="true" />
-        )}
+        ) : null}
       </div>
     );
   },
