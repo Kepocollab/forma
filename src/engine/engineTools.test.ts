@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { deriveChainedState } from "./chainState";
 import { buildMarkdownExport, downloadTextFile } from "./exportSurface";
 import { extractOpenUiProgram } from "./liveShared";
-import { LOCAL_PROGRAMS } from "./scenarios";
+import { parseImportedOpenUiSnapshot } from "./openuiImport";
+import { deriveWorkspaceVerdict, formatSignedDelta } from "./workspaceVerdict";
+import { LOCAL_PATCHES, LOCAL_PROGRAMS } from "./scenarios";
 import { diffOpenUiStatements } from "./statementDiff";
 import type { SavedWorkspace } from "./workspaceStore";
 
@@ -15,6 +17,11 @@ const sampleWorkspace: SavedWorkspace = {
   patchCount: 2,
   updatedAt: Date.UTC(2026, 11, 11, 10, 30, 0),
 };
+
+function workspaceFor(scenarioId: string, code: string, state: Record<string, unknown>, title = "Test decision"): SavedWorkspace {
+  return { id: `ws-${scenarioId}`, scenarioId, title, code, state, patchCount: 0, updatedAt: Date.UTC(2026, 11, 11) };
+}
+function programFor(id: string): string { return LOCAL_PROGRAMS[id]?.code ?? ""; }
 
 describe("diffOpenUiStatements", () => {
   it("reports changed blocks and exact line indices, skipping $state symbols", () => {
@@ -30,25 +37,38 @@ describe("diffOpenUiStatements", () => {
   });
 });
 
-describe("buildMarkdownExport", () => {
-  it("includes title, timestamp, live state, checklist and next steps", () => {
+describe("buildMarkdownExport (Decision Brief)", () => {
+  it("includes status, verdict, live assumptions, checklist and next steps", () => {
     const markdown = buildMarkdownExport(sampleWorkspace);
     expect(markdown).toContain("# Savings & Runway Simulator");
-    expect(markdown).toContain("2026-12-11T10:30:00.000Z");
-    expect(markdown).toContain("2 live patches");
-    expect(markdown).toContain("| `$income` | 5200 |");
-    expect(markdown).toContain("| `$rate` | 24 |");
+    expect(markdown).toContain("_Status: Exploring · Exported 2026-12-11T10:30:00.000Z · 2 live patches_");
+    expect(markdown).toContain("> **Verdict:** $49,460 in 36 mo ($1,248/mo)");
+    expect(markdown).toContain("## Live assumptions");
+    expect(markdown).toContain("| Income | 5200 |");
+    expect(markdown).toContain("| Rate | 24 |");
+    expect(markdown).not.toContain("`$income`");
+    expect(markdown).toContain("## Checklist (1/3)");
     expect(markdown).toContain("- [x] Three months of expenses in cash");
     expect(markdown).toContain("- [ ] Automate transfers on payday");
     expect(markdown).toContain("## Next steps");
     expect(markdown).toContain("Open allocation breakdown");
-    expect(markdown).toContain("Built with Forma");
+    expect(markdown).toContain("Built with Forma · The Living Decision Studio (OpenUI Lang)");
   });
 
-  it("handles an empty state without a parameters table", () => {
+  it("shows Locked status and skips internal state keys", () => {
+    const locked = { ...sampleWorkspace, status: "locked" as const, state: { ...sampleWorkspace.state, __openui_secret: "hidden", "__openui_selected": "root" } };
+    const markdown = buildMarkdownExport(locked);
+    expect(markdown).toContain("_Status: Locked ·");
+    expect(markdown).not.toContain("__openui");
+    expect(markdown).not.toContain("hidden");
+  });
+
+  it("handles an empty state without an assumptions table", () => {
     const markdown = buildMarkdownExport({ ...sampleWorkspace, state: {}, patchCount: 0 });
+    expect(markdown).not.toContain("## Live assumptions");
     expect(markdown).not.toContain("## Live parameters");
     expect(markdown).toContain("0 live patches");
+    expect(markdown).toContain("## Next steps");
   });
 
   it("never throws when no document exists", () => {
@@ -125,5 +145,101 @@ describe("extractOpenUiProgram", () => {
   it("handles bare prose lines without fences during streaming", () => {
     const raw = `Here is the surface:\n$x = 10\nroot = Surface([h])\nh = SurfaceHeader("Budget", "Live")\nEnjoy!`;
     expect(extractOpenUiProgram(raw)).toBe(`$x = 10\nroot = Surface([h])\nh = SurfaceHeader("Budget", "Live")`);
+  });
+});
+
+describe("deriveWorkspaceVerdict", () => {
+  it("computes savings from code defaults, live state and the stress patch", () => {
+    expect(deriveWorkspaceVerdict(workspaceFor("savings", programFor("savings"), {}))).toEqual({ pill: "$49.5k", headline: "$49,460 in 36 mo ($1,248/mo)", numericValue: 49460, unit: "$" });
+    expect(deriveWorkspaceVerdict(workspaceFor("savings", programFor("savings"), { $risk: "Conservative" })).numericValue).toBe(48006);
+    expect(deriveWorkspaceVerdict(workspaceFor("savings", programFor("savings"), { $risk: "Aggressive" })).numericValue).toBe(50972);
+    const stressed = `${programFor("savings")}\n${LOCAL_PATCHES["savings-stress"] ?? ""}`;
+    expect(deriveWorkspaceVerdict(workspaceFor("savings", stressed, { $income: 5200, $rate: 40 }))).toEqual({ pill: "$85.0k", headline: "$84,953 in 36 mo ($2,080/mo)", numericValue: 84953, unit: "$" });
+  });
+
+  it("computes rent-vs-buy including rate modes and stress", () => {
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), {}))).toEqual({ pill: "Buy +$12.7k", headline: "Buy leads by +$12,731 over 10 yr", numericValue: 12731, unit: "$" });
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), { $rateMode: "7.5%" }))).toEqual({ pill: "Rent +$4.0k", headline: "Rent leads by +$3,973 over 10 yr", numericValue: -3973, unit: "$" });
+    const stressed = `${programFor("rent-vs-buy")}\n${LOCAL_PATCHES["rent-stress"] ?? ""}`;
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", stressed, {})).numericValue).toBe(-5938);
+  });
+
+  it("ranks laptops by normalized weights, $w1-$w3 aliases and custom candidates", () => {
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", programFor("laptop"), {}))).toEqual({ pill: "MacBook #1", headline: "MacBook Air 14 leads (92/100)", numericValue: 92, unit: "pts" });
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", programFor("laptop"), { $wBattery: 10, $wValue: 10, $wPortability: 80 }))).toEqual({ pill: "ThinkPad #1", headline: "ThinkPad X1 Carbon leads (92/100)", numericValue: 92, unit: "pts" });
+    const synthetic = `$w1 = 34\n$w2 = 33\n$w3 = 33\na = MatrixCandidate("alpha", "Alpha One", "$100", [90, 90, 90], "x", "y")\nb = MatrixCandidate("beta", "Beta Pro Max", "$100", [80, 80, 95], "x", "y")`;
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", synthetic, { $w1: 0, $w2: 0, $w3: 10 }))).toEqual({ pill: "Beta #1", headline: "Beta Pro Max leads (95/100)", numericValue: 95, unit: "pts" });
+    const customState = { "weightedMatrix.customCandidates": [{ id: "zephyr", name: "Zephyr 14 Ultra", scores: [100, 100, 100] }] };
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", programFor("laptop"), customState))).toEqual({ pill: "Zephyr #1", headline: "Zephyr 14 Ultra leads (100/100)", numericValue: 100, unit: "pts" });
+    const nestedState = { WeightedMatrix: { "weightedMatrix.customCandidates": [{ id: "nova", name: "Nova Air 13", scores: [99, 99, 99] }] } };
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", programFor("laptop"), nestedState)).pill).toBe("Nova #1");
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop", programFor("laptop"), { $w1: 0, $w2: 0, $w3: 10 }))).toEqual({ pill: "ThinkPad #1", headline: "ThinkPad X1 Carbon leads (95/100)", numericValue: 95, unit: "pts" });
+  });
+
+  it("covers sprint, travel (with currency detection) and subscriptions", () => {
+    expect(deriveWorkspaceVerdict(workspaceFor("sprint", programFor("sprint"), {}))).toEqual({ pill: "22/32h", headline: "22h deep work · Maker mode", numericValue: 22, unit: "h" });
+    expect(deriveWorkspaceVerdict(workspaceFor("sprint", programFor("sprint"), { $focus: 28, $mode: "Manager" })).headline).toBe("28h deep work · Manager mode");
+    expect(deriveWorkspaceVerdict(workspaceFor("travel", programFor("travel"), {}))).toEqual({ pill: "$360/day", headline: "$3,600 total · $360/day for 2", numericValue: 3600, unit: "$" });
+    const euroCode = `$budget = 4500\n$days = 10\n$travelers = 2\nnote = "Trip €4500"`;
+    expect(deriveWorkspaceVerdict(workspaceFor("travel", euroCode, {}))).toEqual({ pill: "€450/day", headline: "€4,500 total · €450/day for 2", numericValue: 4500, unit: "€" });
+    expect(deriveWorkspaceVerdict(workspaceFor("subscriptions", programFor("subscriptions"), {}))).toEqual({ pill: "$420/mo", headline: "$420/mo · $300 cap", numericValue: 420, unit: "$/mo" });
+    expect(deriveWorkspaceVerdict(workspaceFor("subscriptions", programFor("subscriptions"), { $total: 184, $limit: 200 }))).toEqual({ pill: "$184/mo", headline: "$184/mo · under $200 cap", numericValue: 184, unit: "$/mo" });
+  });
+
+  it("covers allocation, checklist fallback and plain fallback", () => {
+    expect(deriveWorkspaceVerdict(workspaceFor("allocation", programFor("allocation"), { $contribution: 2080 }))).toEqual({ pill: "$2,080/mo", headline: "$2,080/mo allocation plan", numericValue: 2080, unit: "$/mo" });
+    expect(deriveWorkspaceVerdict(workspaceFor("allocation", `$monthly = 1248`, {}))).toEqual({ pill: "$1,248/mo", headline: "$1,248/mo allocation plan", numericValue: 1248, unit: "$/mo" });
+    expect(deriveWorkspaceVerdict(workspaceFor("allocation", programFor("allocation"), {})).numericValue).toBe(1250);
+    expect(deriveWorkspaceVerdict(workspaceFor("allocation", programFor("allocation"), { $income: 5200, $rate: 40 })).numericValue).toBe(2080);
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop-checklist", programFor("laptop-checklist"), {}))).toEqual({ pill: "1/4 done", headline: "1/4 done", numericValue: 1, unit: "" });
+    expect(deriveWorkspaceVerdict(workspaceFor("laptop-checklist", programFor("laptop-checklist"), { $v2: true, $v3: true })).pill).toBe("3/4 done");
+    expect(deriveWorkspaceVerdict(workspaceFor("planner", programFor("planner"), {}, "Daily planner"))).toEqual({ pill: "", headline: "Daily planner", numericValue: null, unit: "" });
+  });
+});
+
+describe("formatSignedDelta", () => {
+  it("formats signed currency and unit deltas crisply", () => {
+    expect(formatSignedDelta(14200, "$")).toBe("+$14,200");
+    expect(formatSignedDelta(-3, "pts")).toBe("-3 pts");
+    expect(formatSignedDelta(6, "h")).toBe("+6 h");
+    expect(formatSignedDelta(0, "$")).toBe("$0");
+    expect(formatSignedDelta(0, "pts")).toBe("0 pts");
+    expect(formatSignedDelta(-420, "$/mo")).toBe("-$420/mo");
+  });
+});
+
+describe("parseImportedOpenUiSnapshot", () => {
+  it("accepts a valid Forma Surface and extracts its header title", () => {
+    const result = parseImportedOpenUiSnapshot(programFor("savings"));
+    expect(result).toEqual(expect.objectContaining({ ok: true, title: "Savings & Runway Simulator", scenarioId: "savings" }));
+    expect(result.ok && result.code.includes("SurfaceHeader")).toBe(true);
+    const fenced = parseImportedOpenUiSnapshot(`Prose\n\`\`\`openui\n${programFor("travel")}\n\`\`\``);
+    expect(fenced).toEqual(expect.objectContaining({ ok: true, title: "Trip & Travel Budget Planner" }));
+  });
+
+  it("keeps the exact living verdict pill for a tuned Savings snapshot", () => {
+    const tuned = programFor("savings").replace("$rate = 24", "$rate = 40");
+    const result = parseImportedOpenUiSnapshot(tuned, "tuned-savings.openui");
+    expect(result).toEqual(expect.objectContaining({ ok: true, scenarioId: "savings" }));
+    if (!result.ok) throw new Error(result.error);
+    expect(deriveWorkspaceVerdict(workspaceFor(result.scenarioId, result.code, {}))).toEqual({ pill: "$82.4k", headline: "$82,434 in 36 mo ($2,080/mo)", numericValue: 82434, unit: "$" });
+  });
+
+  it("falls back to a cleaned filename stem, then to Imported Decision", () => {
+    const bare = `root = Surface([])`;
+    expect(parseImportedOpenUiSnapshot(bare, "my-trip-plan.openui")).toEqual(expect.objectContaining({ ok: true, title: "my trip plan" }));
+    expect(parseImportedOpenUiSnapshot(bare)).toEqual(expect.objectContaining({ ok: true, title: "Imported Decision" }));
+  });
+
+  it("rejects empty, oversized and malformed snapshots", () => {
+    expect(parseImportedOpenUiSnapshot("")).toEqual({ ok: false, error: "File is empty." });
+    expect(parseImportedOpenUiSnapshot("  \n\t ")).toEqual({ ok: false, error: "File is empty." });
+    expect(parseImportedOpenUiSnapshot("x".repeat(180_001))).toEqual({ ok: false, error: "File exceeds 180 KB limit." });
+    expect(parseImportedOpenUiSnapshot("not a program at all").ok).toBe(false);
+    const unknown = `root = Surface([h])\nh = SurfaceHeader("Bad", "x")\nbad = UnknownThing("x")`;
+    const rejected = parseImportedOpenUiSnapshot(unknown);
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.error.length).toBeGreaterThan(0);
+    expect(parseImportedOpenUiSnapshot(`root = Surface([missing])`).ok).toBe(false);
   });
 });

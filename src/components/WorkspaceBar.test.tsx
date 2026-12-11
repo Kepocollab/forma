@@ -135,3 +135,62 @@ describe("WorkspaceBar tab semantics", () => {
     expect(modifiedSingle).toContain("Modified");
   });
 });
+
+describe("WorkspaceBar living verdict & lock toggle", () => {
+  const withVerdicts: WorkspaceBarItem[] = [
+    { ...SAVINGS, verdict: "$412,300 net worth" },
+    { ...LAPTOP, verdict: "$4,200 left this month", status: "locked" },
+    { ...SPRINT, verdict: "" },
+  ];
+
+  function renderWith(items: WorkspaceBarItem[], activeId: string, onToggleStatus?: (id: string) => void): string {
+    return renderToStaticMarkup(
+      <WorkspaceBar items={items} activeId={activeId} onSelect={() => {}} onRemove={() => {}} patchCount={0} onToggleStatus={onToggleStatus} />,
+    );
+  }
+
+  it("renders a verdict chip only for tabs with a non-empty verdict", () => {
+    const markup = renderWith(withVerdicts, "laptop");
+    expect(markup.match(/data-testid="workspace-verdict"/g)).toHaveLength(2);
+    expect(markup).toContain("$412,300 net worth");
+    expect(markup).toContain("$4,200 left this month");
+    expect(markup).toContain("forma-verdict-chip");
+  });
+
+  it("tints the locked tab verdict chip with the positive soft tokens", () => {
+    const markup = renderWith(withVerdicts, "laptop");
+    const chips = markup.match(/<span class="[^"]*forma-verdict-chip[^"]*"[^>]*data-testid="workspace-verdict"[^>]*>[^<]*<\/span>/g) ?? [];
+    expect(chips).toHaveLength(2);
+    const lockedChip = chips.find((chip) => chip.includes("$4,200"));
+    const exploringChip = chips.find((chip) => chip.includes("$412,300"));
+    expect(lockedChip).toContain("bg-[var(--positive-soft)]");
+    expect(lockedChip).toContain("text-[var(--positive)]");
+    expect(exploringChip).not.toContain("bg-[var(--positive-soft)]");
+  });
+
+  it("shows a Lock decision toggle on the active exploring tab only", () => {
+    const markup = renderWith(withVerdicts, "savings", () => {});
+    expect(markup.match(/aria-label="Lock decision"/g)).toHaveLength(1);
+    expect(markup).toContain('title="Exploring — click to lock decision"');
+    expect(markup).not.toContain('aria-label="Unlock decision"');
+  });
+
+  it("shows an Unlock decision toggle on the active locked tab only", () => {
+    const markup = renderWith(withVerdicts, "laptop", () => {});
+    expect(markup.match(/aria-label="Unlock decision"/g)).toHaveLength(1);
+    expect(markup).toContain('title="Locked — click to mark exploring"');
+    expect(markup).not.toContain('aria-label="Lock decision"');
+  });
+
+  it("omits the status toggle when onToggleStatus is not provided", () => {
+    const markup = renderWith(withVerdicts, "laptop");
+    expect(markup).not.toContain("Lock decision");
+    expect(markup).not.toContain("Unlock decision");
+  });
+
+  it("never renders status toggles on inactive tabs", () => {
+    const markup = renderWith(withVerdicts, "savings", () => {});
+    expect(markup.match(/aria-label="(?:Lock|Unlock) decision"/g)).toHaveLength(1);
+    expect(markup).toContain('aria-label="Lock decision"');
+  });
+});

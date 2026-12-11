@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Braces, Columns2, Copy, Download, FileDown, KeyRound, Moon, RotateCcw, Sun,
+  Braces, Columns2, Copy, Download, FileDown, KeyRound, Moon, RotateCcw, Sun, Upload,
 } from "lucide-react";
 import type { StreamMode } from "@/engine/types";
 
@@ -22,6 +22,7 @@ export interface TopBarProps {
   onOpenCompare?: () => void;
   onOpenConnectLive?: () => void;
   onExport?: (kind: ExportKind) => void;
+  onImportOpenUi?: (rawText: string, filename: string) => void;
 }
 
 const MODE_OPTIONS: ReadonlyArray<{ id: StreamMode; label: string }> = [
@@ -127,9 +128,20 @@ export function TopBar({
   onOpenCompare,
   onOpenConnectLive,
   onExport,
+  onImportOpenUi,
 }: TopBarProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement | null>(null);
+  const importRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleImportFile(file: File): Promise<void> {
+    try {
+      if (file.size > 180_000) { onImportOpenUi?.("", file.name); return; }
+      onImportOpenUi?.(await file.text(), file.name);
+    }
+    catch { /* Unreadable file: leave the current workspace untouched. */ }
+    finally { if (importRef.current) importRef.current.value = ""; }
+  }
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -186,29 +198,31 @@ export function TopBar({
             <span className="hidden sm:inline">Compare</span>
           </button>
         ) : null}
-        {onExport ? (
+        {onExport || onImportOpenUi ? (
           <div ref={exportRef} className="relative">
-            <button type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace"
-              aria-haspopup="menu" aria-expanded={exportOpen}
-              className={`${GHOST} gap-1.5 px-2.5 text-[11.5px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
+            <button type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace" aria-haspopup="menu" aria-expanded={exportOpen} className={`${GHOST} gap-1.5 px-2.5 text-[11.5px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
               <Download size={14} strokeWidth={1.8} aria-hidden="true" />
               <span className="hidden md:inline">Export</span>
             </button>
 
             {exportOpen ? (
-              <div
-                role="menu"
-                aria-label="Export workspace"
-                className="forma-reveal absolute right-0 top-[calc(100%+6px)] z-50 w-52 rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-dock)]"
-              >
+              <div role="menu" aria-label="Export workspace" className="forma-reveal absolute right-0 top-[calc(100%+6px)] z-50 w-52 rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-dock)]">
                 {EXPORT_ITEMS.map(({ kind, label, Icon }) => (
-                  <button key={kind} type="button" role="menuitem"
-                    onClick={() => { setExportOpen(false); onExport(kind); }}
-                    className="forma-press flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-alt)]">
+                  <button key={kind} type="button" role="menuitem" onClick={() => { setExportOpen(false); onExport?.(kind); }} className="forma-press flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-alt)]">
                     <Icon size={13} strokeWidth={1.8} aria-hidden="true" />
                     {label}
                   </button>
                 ))}
+                {onImportOpenUi ? (
+                  <>
+                    <div aria-hidden="true" className="h-px bg-[var(--line)] my-1" />
+                    <button type="button" role="menuitem" onClick={() => importRef.current?.click()} className="forma-press flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-alt)]">
+                      <Upload size={13} strokeWidth={1.8} aria-hidden="true" />
+                      Import .openui…
+                    </button>
+                    <input ref={importRef} type="file" accept=".openui,.txt" className="hidden" tabIndex={-1} aria-hidden="true" onChange={(event) => { const file = event.currentTarget.files?.[0]; setExportOpen(false); if (file) void handleImportFile(file); }} />
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>

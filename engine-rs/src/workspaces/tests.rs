@@ -264,3 +264,19 @@ fn corrupt_store_files_recover_to_an_empty_list() {
     .expect("write mixed array");
     assert_eq!(list_ids(&dir.store()), vec!["good"]);
 }
+
+#[test]
+fn status_persists_defaults_and_validates() {
+    let dir = TempDir::new("status");
+    let store = dir.store();
+    let base = r#"{"id":"ws_status","scenarioId":"savings","title":"Status","code":"root"}"#;
+    let response = parse(&store.upsert_from_body(base).expect("default status"));
+    assert_eq!(field(&response, "status").as_str(), Some("exploring"));
+    let locked = r#"{"id":"ws_status","scenarioId":"savings","title":"Status","code":"root","status":"locked","updatedAt":200}"#;
+    let response = parse(&store.upsert_from_body(locked).expect("locked status"));
+    assert_eq!(field(&response, "status").as_str(), Some("locked"));
+    let reloaded = list_items(&dir.store());
+    assert_eq!(reloaded[0].get("status").and_then(Json::as_str), Some("locked"));
+    let invalid = r#"{"id":"ws_status","scenarioId":"savings","title":"Status","code":"root","status":"archived"}"#;
+    assert_eq!(store.upsert_from_body(invalid), Err("invalid_workspace"));
+}

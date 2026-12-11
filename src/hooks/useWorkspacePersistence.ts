@@ -46,7 +46,10 @@ export function useWorkspacePersistence() {
     pendingSaveRef.current = null;
     if (!pending) return;
     window.clearTimeout(pending.timer);
-    if (mode === "flush") void saveWorkspace(pending.workspace, { keepalive });
+    if (mode === "flush") {
+      if (!keepalive) replaceList(upsertWorkspaceList(workspacesRef.current, pending.workspace));
+      void saveWorkspace(pending.workspace, { keepalive });
+    }
   }
 
   function scheduleSave(workspace: SavedWorkspace): void {

@@ -1,4 +1,5 @@
 import type { SavedWorkspace } from "./workspaceStore";
+import { deriveWorkspaceVerdict } from "./workspaceVerdict";
 
 const CHECK_ITEM = /CheckItem\("((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",\s*(\$[A-Za-z_]\w*)/g;
 const ACTION_LABEL = /ActionButton\("((?:[^"\\]|\\.)*)"/g;
@@ -19,6 +20,23 @@ function formatValue(value: unknown): string {
   }
 }
 
+function codeBoolDefault(code: string, variable: string): boolean | null {
+  const bare = variable.replace(/^\$/, "");
+  const match = new RegExp(`\\$${bare}\\s*=(?!=)\\s*(true|false)`).exec(code);
+  return match?.[1] === "true" ? true : match?.[1] === "false" ? false : null;
+}
+
+function humanizeKey(key: string): string {
+  const bare = key.startsWith("$") ? key.slice(1) : key;
+  const spaced = bare.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+  if (spaced.length === 0) return bare;
+  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
+}
+
+function isInternalKey(key: string): boolean {
+  return key.startsWith("__") || key.includes("customCandidates");
+}
+
 interface ChecklistLine {
   label: string;
   checked: boolean;
@@ -30,7 +48,9 @@ function extractChecklist(workspace: SavedWorkspace): ChecklistLine[] {
     const label = match[2];
     const variable = match[3];
     if (!label || !variable) continue;
-    items.push({ label: cleanText(label), checked: workspace.state[variable] === true });
+    const fromState = workspace.state[variable];
+    const checked = typeof fromState === "boolean" ? fromState : codeBoolDefault(workspace.code, variable) ?? false;
+    items.push({ label: cleanText(label), checked });
   }
   return items;
 }
@@ -46,35 +66,47 @@ function extractActions(code: string): string[] {
   return labels;
 }
 
-/** Crisp shareable Markdown: title, timestamp, live state, checklist, actions. */
+/** Notion/Slack-ready Decision Brief: status, live verdict, assumptions and checklist. */
 export function buildMarkdownExport(workspace: SavedWorkspace): string {
   const lines: string[] = [];
   lines.push(`# ${workspace.title}`, "");
   const patches = workspace.patchCount === 1 ? "1 live patch" : `${workspace.patchCount} live patches`;
-  lines.push(`_Exported ${new Date(workspace.updatedAt).toISOString()} · ${patches}_`, "");
+  const status = workspace.status === "locked" ? "Locked" : "Exploring";
+  lines.push(`_Status: ${status} · Exported ${new Date(workspace.updatedAt).toISOString()} · ${patches}_`, "");
 
-  const entries = Object.entries(workspace.state);
+  const verdict = deriveWorkspaceVerdict(workspace);
+  if (verdict.headline.length > 0 && verdict.headline !== workspace.title) {
+    lines.push(`> **Verdict:** ${verdict.headline}`, "");
+  }
+
+  const entries = Object.entries(workspace.state).filter(([key]) => !isInternalKey(key));
   if (entries.length > 0) {
-    lines.push("## Live parameters", "", "| Parameter | Value |", "| :--- | :--- |");
-    for (const [key, value] of entries) lines.push(`| \`${key}\` | ${formatValue(value)} |`);
+    lines.push("## Live assumptions", "", "| Assumption | Value |", "| :--- | :--- |");
+    for (const [key, value] of entries) lines.push(`| ${humanizeKey(key)} | ${formatValue(value)} |`);
     lines.push("");
   }
 
   const checklist = extractChecklist(workspace);
+  const done = checklist.filter((item) => item.checked).length;
   if (checklist.length > 0) {
-    lines.push("## Checklist", "");
+    lines.push(`## Checklist (${done}/${checklist.length})`, "");
     for (const item of checklist) lines.push(`- [${item.checked ? "x" : " "}] ${item.label}`);
     lines.push("");
   }
 
+  lines.push("## Next steps", "");
   const actions = extractActions(workspace.code);
   if (actions.length > 0) {
-    lines.push("## Next steps", "");
     for (const action of actions) lines.push(`- ${action}`);
-    lines.push("");
+  } else {
+    const openItems = checklist.filter((item) => !item.checked);
+    if (openItems.length > 0) {
+      for (const item of openItems) lines.push(`- ${item.label}`);
+    } else {
+      lines.push("- Revisit the live assumptions above");
+    }
   }
-
-  lines.push("---", "", "Built with Forma · OpenUI Lang");
+  lines.push("", "---", "", "Built with Forma · The Living Decision Studio (OpenUI Lang)");
   return lines.join("\n");
 }
 

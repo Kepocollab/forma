@@ -34,6 +34,8 @@ const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
 const FIELD =
   "h-9 w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
 const LABEL = "mb-1.5 block text-[11.5px] font-medium text-[var(--fg-muted)]";
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 function isInsecureRemoteHttp(value: string): boolean {
   try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
 }
@@ -56,31 +58,32 @@ export function LiveConnectModal({
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const copyTimer = useRef<number | null>(null);
+  const dialogRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setProvider(defaultProvider ?? "openui-gateway");
-    setBaseUrl(defaultBaseUrl ?? GATEWAY_BASE_URL);
-    setModel(defaultModel ?? GATEWAY_MODEL);
-    setApiKey("");
-    setError(null);
-    setSubmitting(false);
+    setProvider(defaultProvider ?? "openui-gateway"); setBaseUrl(defaultBaseUrl ?? GATEWAY_BASE_URL); setModel(defaultModel ?? GATEWAY_MODEL);
+    setApiKey(""); setError(null); setSubmitting(false);
   }, [open, defaultProvider, defaultModel, defaultBaseUrl]);
 
   useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") { onClose(); return; }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((el) => el.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => { window.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus({ preventScroll: true }); };
   }, [open, onClose]);
 
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
-  }, []);
+  useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
 
   if (!open) return null;
 
@@ -155,11 +158,12 @@ export function LiveConnectModal({
         className="forma-scrim absolute inset-0 cursor-default"
       />
       <form
+        ref={dialogRef}
         onSubmit={(event) => void handleConnect(event)}
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-connect-title"
-        className="forma-reveal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-dock)]"
+        className="forma-modal-enter relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-dock)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -170,12 +174,8 @@ export function LiveConnectModal({
               <KeyRound size={15} strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
-              <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">
-                Connect live OpenUI
-              </h2>
-              <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--fg-muted)]">
-                One key, streamed straight into a live workspace.
-              </p>
+              <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">Connect live OpenUI</h2>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--fg-muted)]">One key, streamed straight into a live workspace.</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close connect key dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
@@ -191,11 +191,7 @@ export function LiveConnectModal({
         ) : null}
         <div role="group" aria-label="Live provider" className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
           {PROVIDERS.map((option) => (
-            <button key={option.id} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press inline-flex h-7 items-center justify-center rounded-full text-[11.5px] font-medium ${
-                provider === option.id
-                  ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
-                  : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-              }`}>
+            <button key={option.id} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press inline-flex h-7 items-center justify-center rounded-full text-[11.5px] font-medium ${provider === option.id ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
               {option.label}
             </button>
           ))}
@@ -254,24 +250,12 @@ export function LiveConnectModal({
         </div>
 
         {error ? (
-          <p
-            role="alert"
-            className="rounded-[8px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[11.5px] leading-snug text-[var(--warning)]"
-          >
-            {error}
-          </p>
+          <p role="alert" className="rounded-[8px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[11.5px] leading-snug text-[var(--warning)]">{error}</p>
         ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
           {connected && onDisconnect ? (
-            <button
-              type="button"
-              onClick={() => {
-                onDisconnect();
-                onClose();
-              }}
-              className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]"
-            >
+            <button type="button" onClick={() => { onDisconnect(); onClose(); }} className="forma-press forma-ghost me-auto inline-flex h-8 items-center rounded-full px-2.5 text-[11.5px] font-medium text-[var(--fg-muted)]">
               Disconnect key
             </button>
           ) : null}

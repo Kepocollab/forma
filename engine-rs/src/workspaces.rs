@@ -29,6 +29,7 @@ pub struct SavedWorkspace {
     pub state: Json,
     pub patch_count: u64,
     pub updated_at: u64,
+    pub status: String,
 }
 
 impl SavedWorkspace {
@@ -69,6 +70,11 @@ impl SavedWorkspace {
                 stamp => stamp,
             },
         };
+        let status = match value.get("status") {
+            None | Some(Json::Null) => "exploring".to_string(),
+            Some(Json::Str(s)) if s == "exploring" || s == "locked" => s.clone(),
+            Some(_) => return Err(INVALID),
+        };
         Ok(SavedWorkspace {
             id: id.to_string(),
             scenario_id: scenario_id.to_string(),
@@ -77,6 +83,7 @@ impl SavedWorkspace {
             state,
             patch_count,
             updated_at,
+            status,
         })
     }
 
@@ -89,6 +96,7 @@ impl SavedWorkspace {
             ("state".to_string(), self.state.clone()),
             ("patchCount".to_string(), Json::Num(self.patch_count as f64)),
             ("updatedAt".to_string(), Json::Num(self.updated_at as f64)),
+            ("status".to_string(), Json::Str(self.status.clone())),
         ])
     }
 }

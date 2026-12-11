@@ -14,7 +14,6 @@ export interface BudgetState {
   total: number;
   unit: string;
   symbol: string;
-  slices: BudgetSliceEntry[];
   registerSlice: (entry: BudgetSliceEntry) => void;
   removeSlice: (id: string) => void;
 }
