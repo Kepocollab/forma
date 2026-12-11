@@ -148,7 +148,7 @@ export function OpenUiInspector({
         </button>
       </div>
 
-      <dl className="mx-4 mt-3 grid shrink-0 grid-cols-3 divide-x divide-[var(--line)] rounded-[14px] bg-[var(--surface-alt)] py-2.5">
+      <dl className="mx-4 mt-3 grid shrink-0 grid-cols-3 divide-x divide-[var(--line)] rounded-[16px] bg-[var(--surface-alt)] py-2.5">
         <Stat
           label="TTFC"
           value={metrics.ttfcMs === null ? "—" : formatMs(metrics.ttfcMs)}
@@ -169,7 +169,7 @@ export function OpenUiInspector({
       {parseErrors.length > 0 ? (
         <p
           role="status"
-          className="mx-4 mt-2 shrink-0 rounded-[8px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
+          className="mx-4 mt-2 shrink-0 rounded-[12px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
         >
           {parseErrors[0] ?? "Parser reported an issue."}
         </p>
@@ -178,15 +178,7 @@ export function OpenUiInspector({
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-4">
         <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--fg-muted)]">
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                isStreaming
-                  ? "bg-[var(--signal)] forma-ember"
-                  : "bg-[var(--line-strong)]"
-              }`}
-            />
-            <span>{isStreaming ? "Streaming" : "Stream"}</span>
+            <span className={isStreaming ? "forma-text-sheen" : undefined}>{isStreaming ? "Streaming" : "Stream"}</span>
             <span aria-hidden="true" className="text-[var(--line-strong)]">
               ·
             </span>

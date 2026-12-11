@@ -23,7 +23,7 @@ export const ToggleSwitch = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal rounded-[12px] bg-[var(--surface-alt)] px-3 py-2"
+        className="forma-reveal rounded-[16px] bg-[var(--surface-alt)] px-3 py-2"
       >
         <button
           type="button"

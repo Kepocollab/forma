@@ -91,7 +91,7 @@ export const ProjectionChart = defineComponent({
         <div
           {...bind}
           {...patchAttrs(isPatched, pulseKey)}
-          className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
+          className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
         >
           <span className="truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
           <div className="flex h-[112px] items-center justify-center">
@@ -146,7 +146,7 @@ export const ProjectionChart = defineComponent({
     };
 
     const legend = [
-      { label: "Projected", marker: "h-1.5 w-1.5 rounded-full bg-[var(--signal)]" },
+      { label: "Projected", marker: "h-[2.5px] w-3 rounded-full bg-[var(--signal)]" },
       ...(m.hasBaseline ? [{ label: "Base", marker: "h-0 w-3 border-t border-dashed border-[var(--fg-muted)]" }] : []),
       ...(m.target !== null ? [{ label: "Target", marker: "h-px w-3 bg-[var(--positive)]" }] : []),
     ];
@@ -155,7 +155,7 @@ export const ProjectionChart = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
@@ -191,7 +191,7 @@ export const ProjectionChart = defineComponent({
             <div
               aria-hidden="true"
               data-chart-readout="true"
-              className="forma-glass-tooltip pointer-events-none absolute left-0 top-0 z-10 flex flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] px-3 py-2 transition-transform duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none will-change-transform"
+              className="forma-glass-tooltip pointer-events-none absolute left-0 top-0 z-10 flex flex-col gap-0.5 whitespace-nowrap rounded-[14px] border border-[color:var(--line-strong)] px-3 py-2 transition-transform duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none will-change-transform"
               style={{ transform: `translate3d(calc(${pillX}px - 50%), ${pillY}px, 0)` }}
             >
               <div className="flex items-center gap-2">

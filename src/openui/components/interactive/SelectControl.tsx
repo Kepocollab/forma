@@ -156,7 +156,7 @@ export const SelectControl = defineComponent({
             else openMenu(selectedIndex >= 0 ? selectedIndex : 0);
           }}
           onKeyDown={onTriggerKeyDown}
-          className="forma-press flex w-full cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press flex w-full cursor-pointer items-center gap-2 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           <span id={valueId} className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
             {displayValue}
@@ -178,7 +178,7 @@ export const SelectControl = defineComponent({
             aria-labelledby={labelId}
             data-testid="forma-select-menu"
             data-up={flipUp ? "true" : "false"}
-            className={`forma-select-menu forma-glass-popover absolute inset-x-0 z-50 max-h-[248px] overflow-y-auto overscroll-contain rounded-[12px] border border-[var(--line)] p-1 ${
+            className={`forma-select-menu forma-glass-popover absolute inset-x-0 z-50 max-h-[248px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line)] p-1.5 ${
               flipUp ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
             }`}
           >
@@ -202,7 +202,7 @@ export const SelectControl = defineComponent({
                     data-highlighted={index === highlighted ? "true" : "false"}
                     onPointerEnter={() => setHighlighted(index)}
                     onClick={() => selectAt(index)}
-                    className={`forma-row-hover relative z-10 flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-2 text-[13px] leading-4 ${
+                    className={`forma-row-hover relative z-10 flex cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] leading-4 ${
                       selected ? "font-semibold text-[var(--fg)]" : "font-medium text-[var(--fg)]"
                     }`}
                   >

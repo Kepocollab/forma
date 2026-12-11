@@ -240,7 +240,7 @@ export const TimelineBoard = defineComponent({
             <span key={doneCount} className="forma-progress-sheen block h-full w-full" />
           </span>
         </div>
-        <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+        <div className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-home-in" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>
             <TimelineContext.Provider value={value}>
               {renderNode(props.items ?? [])}

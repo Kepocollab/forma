@@ -49,31 +49,30 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* Select menu: 200ms settle; flips origin when opened upward. */
+/* Select menu: 220ms settle; flips origin when opened upward. */
 .forma-select-menu {
   transform-origin: top center;
-  animation: forma-select-menu 200ms var(--ease-morph) both;
+  animation: forma-select-menu 220ms var(--ease-morph) both;
 }
 .forma-select-menu[data-up="true"] { transform-origin: bottom center; }
 @keyframes forma-select-menu {
-  from { opacity: 0; transform: scale(0.97) translate3d(0, -2px, 0); }
+  from { opacity: 0; transform: scale(0.985) translate3d(0, -2px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
 /* Menu highlight pill: glides (`transform`) and resizes (`height`). */
 .forma-menu-highlight {
   pointer-events: none;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--surface-hover);
-  transition: transform 180ms var(--ease-morph), height 180ms var(--ease-morph);
+  transition: transform 220ms var(--ease-morph), height 220ms var(--ease-morph);
   will-change: transform;
 }
 
-/* Check beats: box pop (220ms), then the check self-draws (260ms + 40ms). */
-.forma-tick-pop { animation: forma-tick-pop 220ms var(--ease-morph) both; }
+/* Check beats: zero-bounce box settle (240ms), then the check draws. */
+.forma-tick-pop { animation: forma-tick-pop 240ms var(--ease-morph) both; }
 @keyframes forma-tick-pop {
-  0% { transform: scale(0.9); }
-  55% { transform: scale(1.06); }
+  0% { transform: scale(0.94); }
   100% { transform: scale(1); }
 }
 .forma-tick {
@@ -113,10 +112,10 @@
   to { transform: translate3d(100%, 0, 0); }
 }
 
-/* Row hover: quick 90ms arrival, gentler 140ms departure. */
-.forma-row-hover { transition: background-color 140ms ease-out; }
+/* Row hover: calm 200ms arrival, gentler 240ms departure. */
+.forma-row-hover { transition: background-color 240ms var(--ease-morph); }
 @media (hover: hover) {
-  .forma-row-hover:hover { transition-duration: 90ms; }
+  .forma-row-hover:hover { transition-duration: 200ms; }
 }
 
 /* Micro-blur swap for confirming labels (e.g. Copy -> check morph). The
@@ -154,16 +153,16 @@
   background-attachment: local, local, scroll, scroll;
 }
 
-/* Modal sheet: 240ms morph in, 150ms ease-in out, bottom-sheet on small. */
+/* Modal sheet: 280ms morph in, 180ms morph out, bottom-sheet on small. */
 .forma-modal-sheet {
-  border-radius: 22px;
-  animation: forma-modal-sheet-in 240ms var(--ease-morph) both;
+  border-radius: 24px;
+  animation: forma-modal-sheet-in 280ms var(--ease-morph) both;
 }
 .forma-modal-sheet[data-closing="true"] {
-  animation: forma-modal-sheet-out 150ms ease-in both;
+  animation: forma-modal-sheet-out 180ms var(--ease-morph) both;
 }
 @keyframes forma-modal-sheet-in {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes forma-modal-sheet-out {
@@ -171,22 +170,22 @@
   to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.99); }
 }
 @media (max-width: 519px) {
-  .forma-modal-sheet { border-radius: 22px 22px 0 0; }
+  .forma-modal-sheet { border-radius: 24px 24px 0 0; }
 }
 
 /* Switch thumb: 16px travel; on press it stretches +5px toward travel. */
 .forma-switch-thumb {
   transform: translate3d(0, 0, 0);
   transform-origin: left center;
-  transition: transform 180ms var(--ease-morph);
+  transition: transform 220ms var(--ease-morph);
   will-change: transform;
 }
 .forma-switch[data-checked="true"] .forma-switch-thumb {
   transform: translate3d(16px, 0, 0);
   transform-origin: right center;
 }
-.forma-switch:active .forma-switch-thumb { transform: translate3d(0, 0, 0) scaleX(1.25); }
-.forma-switch[data-checked="true"]:active .forma-switch-thumb { transform: translate3d(16px, 0, 0) scaleX(1.25); }
+.forma-switch:active .forma-switch-thumb { transform: translate3d(0, 0, 0) scaleX(1.12); }
+.forma-switch[data-checked="true"]:active .forma-switch-thumb { transform: translate3d(16px, 0, 0) scaleX(1.12); }
 
 /* Reduced motion: every AffectUI primitive snaps to its resting state. */
 @media (prefers-reduced-motion: reduce) {

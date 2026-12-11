@@ -6,7 +6,7 @@ import type { CustomTimelineItem } from "./timelineContext";
 import { InlineRename } from "./InlineRename";
 
 const fieldClass =
-  "min-w-0 rounded-[7px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
+  "min-w-0 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
 
 /** Compact Title / Phase / Window composer for user-added milestones. */
 export function TimelineAddForm({
@@ -74,7 +74,7 @@ export function TimelineAddForm({
         submit();
       }}
       aria-label="Add a milestone"
-      className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-1.5 py-1.5"
+      className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-1.5 py-1.5"
     >
       <input
         ref={titleRef}
@@ -113,14 +113,14 @@ export function TimelineAddForm({
       <button
         type="submit"
         disabled={title.trim().length === 0}
-        className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+        className="forma-press h-7 cursor-pointer rounded-full bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
       >
         Add
       </button>
       <button
         type="button"
         onClick={closeForm}
-        className="cursor-pointer rounded-[7px] px-1.5 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+        className="cursor-pointer rounded-full px-1.5 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
       >
         Cancel
       </button>

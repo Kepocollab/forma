@@ -88,7 +88,12 @@ Never hide AI/OpenUI generation behind a dead spinner, blank box, or fake linear
 ## 5. Absolute Banned List (Zero Tolerance)
 
 NEVER ship any of the following in UI or video:
-- **Bouncy / elastic springs** or cartoonish overshoot.
+- **Rigid, overly straight boxy geometry** (sharp sterile rectangles, stiff monotonous straight-edge grids instead of soft organic concentric curvature and sculptural rhythm).
+- **Status dots / colored pastilles beside labels** (e.g. `●` green/amber/red circles next to `"AI · Live"`, `"Active"`, `"Online"` — ZERO status pastilles anywhere).
+- **Visible "AI mode" chrome, pills, or toggles** (`AI · Live`, `AI Mode`, `Instant | Live`, `Powered by AI`, sparkles `✨`) — intelligence must stay native and invisible, never branded as a mode switch.
+- **Overloaded text zones (`> 4` text elements per zone):** Never exceed **4 text elements** inside any single card, header, strip, or visual zone; enforce strict 8pt / Gestalt spacing and visual clarity everywhere.
+- **Generic logos or stock AI marks** (crossed lines, sparkles, generic hexagons/cubes/globes/bolts/gradients) — always craft a bespoke, distinctive brand mark or custom-kerned wordmark.
+- **Generic or nervous animations** (twitchy micro-bounces, jittery rapid pops, anxious fast transitions, copy-pasted SaaS `fadeInUp` cascades, frantic pulsing loaders) or **bouncy / elastic springs**.
 - **Neon AI slop glows**, blurry rainbow blobs, gradient headline text, or gratuitous floating particles.
 - **Flat muddy un-tinted grays** or cheap fake code-only rainbow backgrounds.
 - **Hard cuts / instant teleports** between related states, or opacity-only swaps on critical feedback.
@@ -106,7 +111,7 @@ When scripting, recording, or rendering Forma's launch video:
 - **Minimum-Jerk Quintic + Curved Bézier Arc Physics (`1.0x` Playback Law):** Move along `s(tau) = 10*tau^3 - 15*tau^4 + 6*tau^5` with lateral Quadratic Bézier arc `±clamp(0.04 * D, 6px, 28px)`, demo-paced Fitts duration `360–900ms` (peak `<= 1900 px/s` at 60fps — NEVER `2.5x–3.2x` speed-ramp cursor moves!), `300–450ms` pre-click hover dwell, and `500–850ms` smooth slider drags.
 - **Landmark-Safe Camera Zoom Clamping:** Limit hero zoom to `1.25x–1.45x` (`1.6x` max) inside an `overflow: hidden` window frame, clamped to `[0.5 - 0.5*(1 - 1/Z), 0.5 + 0.5*(1 - 1/Z)]`, pulling back cleanly to `1.0x` (`480–620ms`) before top-bar logos or bottom dock beats.
 - **Zero-Freeze True 60fps Proof:** BAN Chrome CDP `Page.startScreencast` / Playwright `recordVideo` (collapses to 8–15 fps). Capture via macOS `ScreenCaptureKit` / Screen Studio, Chrome 153+ `Page.startScreenRecording`, or deterministic virtual-time PNG stepping, and pass `ffmpeg freezedetect` (`0` freezes `>=150ms` during motion) + two-pass `-14 LUFS` `ebur128` verification.
-- **Silent-First Clarity:** Bold minimal mask-line text beats (`3–5 words`) + unmistakable Live AI generation (`● AI · Live`), break-even rAF glide, FLIP rank swap, surgical patch rim light, and zero-flash `⌘R` reload persistence readable with sound muted on a `390px` phone screen.
+- **Silent-First Clarity:** Bold minimal mask-line text beats (`3–5 words`) + unmistakable native live generation, break-even rAF glide, FLIP rank swap, surgical patch rim light, and zero-flash `⌘R` reload persistence readable with sound muted on a `390px` phone screen.
 
 ---
 

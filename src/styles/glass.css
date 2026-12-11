@@ -15,11 +15,11 @@
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   box-shadow: var(--shadow-lens);
   scale: 1;
-  transition: transform var(--lens-left-dur, 220ms) cubic-bezier(0.25, 0.9, 0.3, 1), width var(--lens-right-dur, 160ms) cubic-bezier(0.25, 0.9, 0.3, 1), height 220ms cubic-bezier(0.25, 0.9, 0.3, 1), opacity 180ms var(--ease-morph), scale 120ms var(--ease-tactile);
+  transition: transform var(--lens-left-dur, 220ms) cubic-bezier(0.25, 0.9, 0.3, 1), width var(--lens-right-dur, 160ms) cubic-bezier(0.25, 0.9, 0.3, 1), height 220ms cubic-bezier(0.25, 0.9, 0.3, 1), opacity 180ms var(--ease-morph), scale 180ms var(--ease-tactile);
   will-change: transform;
 }
 /* Press dip: scoped strictly to Travel Lens containers (zero universal :has). */
-.forma-lens-group:active > .forma-travel-lens { scale: 0.97; }
+.forma-lens-group:active > .forma-travel-lens { scale: 0.985; }
 
 /* Geste 2 — Hold-to-Lens custom range. The input stays invisible and
    native; the thumb rides the carrier via GPU `translate3d` (ZERO
@@ -71,7 +71,7 @@
   border-radius: 999px; border: 1px solid var(--thumb-border);
   background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
   transform: translate3d(-50%, -50%, 0);
-  transition: width 200ms var(--ease-morph), height 200ms var(--ease-morph), background-color 200ms var(--ease-morph), border-color 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph);
+  transition: width 220ms var(--ease-morph), height 220ms var(--ease-morph), background-color 220ms var(--ease-morph), border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
 }
 .forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
   outline: 2px solid var(--signal); outline-offset: 2px;
@@ -114,7 +114,7 @@
 .forma-mask-clip {
   display: inline-block; overflow: hidden;
   padding-top: 0.04em; margin-top: -0.04em;
-  padding-bottom: 0.08em; margin-bottom: -0.08em; vertical-align: bottom;
+  padding-bottom: 0.14em; margin-bottom: -0.14em; vertical-align: bottom;
 }
 .forma-mask-roll { display: inline-block; animation: forma-mask-roll 320ms var(--ease-morph) both; }
 @keyframes forma-mask-roll {
@@ -130,8 +130,8 @@
 .forma-wave-host:not(:disabled):active { transform: scale(0.975); }
 .forma-press.forma-wave-host:not(:disabled):active { transform: scale(0.975); }
 .forma-wave-row { position: relative; overflow: hidden; }
-.forma-check-glyph { transition: transform 140ms var(--ease-tactile), background-color 200ms var(--ease-morph), border-color 200ms var(--ease-morph), color 200ms var(--ease-morph); }
-.forma-wave-row:active .forma-check-glyph { transform: scale(0.92); }
+.forma-check-glyph { transition: transform 180ms var(--ease-tactile), background-color 220ms var(--ease-morph), border-color 220ms var(--ease-morph), color 220ms var(--ease-morph); }
+.forma-wave-row:active .forma-check-glyph { transform: scale(0.94); }
 .forma-optical-wave {
   position: absolute; pointer-events: none; z-index: 20; border-radius: 999px;
   --wave-color: var(--signal);
@@ -154,9 +154,7 @@
 
 /* Rim-lit Layered Glass surfaces (z2 popover / z3 modal & tooltip). */
 .forma-glass-modal {
-  background: var(--glass-modal, var(--glass-surface));
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background: var(--glass-modal, var(--surface));
   box-shadow: var(--shadow-z3);
 }
 .forma-glass-popover {

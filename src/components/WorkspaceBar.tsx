@@ -29,10 +29,10 @@ export interface WorkspaceBarProps {
 
 const FOCUS_OUT = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
 const FOCUS_IN = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
-const MINI_BTN = "forma-press relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
+const MINI_BTN = "forma-press relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]";
 const MINI_CALM = "opacity-45 transition-opacity duration-[180ms] ease-[var(--ease-out)] hover:opacity-100 focus-visible:opacity-100";
-const MORE_BTN = "forma-press inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--surface-hover)]";
-const MENU_ITEM = "forma-press relative z-10 flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
+const MORE_BTN = "forma-press inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-full hover:bg-[var(--surface-hover)]";
+const MENU_ITEM = "forma-press relative z-10 flex h-8 w-full items-center gap-2 rounded-[10px] px-2.5 text-left text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]";
 
 function isModified(item: WorkspaceBarItem): boolean { return item.hasCustomState || item.patchCount > 0; }
 
@@ -101,7 +101,7 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
   const lockLabel = locked ? "Unlock decision" : "Lock decision";
   const menu = (
     <div ref={menuRef} role="menu" hidden={!open} onKeyDown={onMenuKeyDown}
-      className="forma-select-menu forma-glass-popover fixed z-50 w-44 rounded-[12px] border border-[var(--line)] p-1 shadow-[var(--shadow-z2)]"
+      className="forma-select-menu forma-glass-popover fixed z-50 w-44 rounded-[16px] border border-[var(--line)] p-1.5 shadow-[var(--shadow-z2)]"
       style={open && pos ? { top: pos.top, left: pos.left } : undefined}>
       <div className="relative">
         <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0" style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />
@@ -218,32 +218,32 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
       ) : null}
       {showTray ? (
         <>
-          <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
+          <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 overflow-x-auto overscroll-contain rounded-full bg-[var(--surface-alt)] p-1">
             <div ref={lens.containerRef} role="tablist" aria-label="Saved workspaces" className="forma-lens-group relative flex w-max items-center gap-1">
-              {lens.lensStyle && editingId !== activeId ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[10px]" style={lens.lensStyle} /> : null}
+              {lens.lensStyle && editingId !== activeId ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
               {orderedItems.map((item, index) => {
                 const active = item.id === activeId; const modified = isModified(item);
                 const editing = active && editingId === item.id; const locked = item.status === "locked";
                 const lensOn = active && Boolean(lens.lensStyle) && !editing;
                 return (
                   <div key={item.id} ref={lens.setItemRef(item.id)} data-closing={closingIds.has(item.id) ? "true" : "false"}
-                    className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-[10px] transition-colors duration-[180ms] ease-[var(--ease-out)] ${active ? (lensOn ? "gap-1.5 pe-1 text-[var(--fg)]" : "gap-1.5 bg-[var(--surface)] pe-1 text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
+                    className={`forma-tab-enter ${closingIds.has(item.id) ? "forma-tab-exit " : ""}flex shrink-0 items-center rounded-full transition-colors duration-[180ms] ease-[var(--ease-out)] ${active ? (lensOn ? "gap-1.5 pe-1 text-[var(--fg)]" : "gap-1.5 bg-[var(--surface)] pe-1 text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
                     {editing ? (
                       <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()}
                         onBlur={() => { if (cancelledRef.current) { cancelledRef.current = false; return; } commitRename(); }}
                         onKeyDown={handleRenameKeyDown} aria-label="Workspace title" maxLength={64}
-                        className={`relative z-10 h-7 w-[132px] rounded-[10px] bg-transparent px-2 text-[12px] font-medium text-[var(--fg)] outline-none ${FOCUS_IN}`} />
+                        className={`relative z-10 h-7 w-[132px] rounded-full bg-transparent px-2 text-[12px] font-medium text-[var(--fg)] outline-none ${FOCUS_IN}`} />
                     ) : (
                       <button type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1}
                         ref={(node) => { tabRefs.current[index] = node; }}
                         onClick={() => onSelect(item.id)} onDoubleClick={() => beginRename(item)}
                         onKeyDown={(event) => handleTabKeyDown(event, index)} title={item.title}
-                        className={`forma-press ${FOCUS_IN} relative z-10 inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${canRemove ? "pe-1" : "pe-2.5"}`}>
-                        {modified ? (<><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--signal)]" /><span className="sr-only">Modified</span></>) : null}
+                        className={`forma-press ${FOCUS_IN} relative z-10 inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full ps-2.5 text-[12px] font-medium ${canRemove ? "pe-1" : "pe-2.5"}`}>
+                        {modified ? (<span className="sr-only">Modified</span>) : null}
                         <span className={orderedItems.length <= 2 ? "max-w-[200px] truncate sm:max-w-[260px]" : "max-w-[120px] truncate sm:max-w-[144px]"}>{item.title}</span>
                         {locked ? (<><Lock size={11} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--positive)]" /><span className="sr-only">Locked</span></>) : null}
                         {item.verdict ? (
-                          <span className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-none tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : lensOn ? "bg-transparent text-[var(--fg-muted)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`} data-testid="workspace-verdict">
+                          <span className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-[1.25] tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : lensOn ? "bg-transparent text-[var(--fg-muted)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`} data-testid="workspace-verdict">
                             <span className="forma-mask-clip"><span key={item.verdict} className="forma-mask-roll">{item.verdict}</span></span>
                           </span>
                         ) : null}

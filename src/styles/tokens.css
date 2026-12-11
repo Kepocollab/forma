@@ -52,15 +52,15 @@
   --ease-morph: cubic-bezier(0.45, 0, 0.15, 1);
   --ease-out: cubic-bezier(0.45, 0, 0.15, 1);
   --ease-tactile: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --dur-tactile: 150ms;
-  --dur-hover: 180ms;
-  --dur-surface: 340ms;
-  --dur-reveal: 360ms;
-  --dur-patch: 950ms;
+  --dur-tactile: 180ms;
+  --dur-hover: 220ms;
+  --dur-surface: 420ms;
+  --dur-reveal: 440ms;
+  --dur-patch: 1050ms;
 
   /* Liquid glass + elevation-coupled shadows (z1 -> z3). */
   --glass-surface: rgba(255, 255, 255, 0.86);
-  --glass-modal: rgba(255, 255, 255, 0.95);
+  --glass-modal: #ffffff;
   --glass-lens: rgba(255, 255, 255, 0.94);
   --glass-capsule: rgba(255, 255, 255, 0.56);
   --glass-capsule-border: rgba(9, 13, 22, 0.22);
@@ -132,7 +132,7 @@
   --chart-pre-op: 0.10;
 
   --glass-surface: rgba(12, 12, 14, 0.84);
-  --glass-modal: rgba(14, 14, 18, 0.94);
+  --glass-modal: #0e0e12;
   --glass-lens: rgba(255, 255, 255, 0.12);
   --glass-capsule: rgba(255, 255, 255, 0.16);
   --glass-capsule-border: rgba(255, 255, 255, 0.36);

@@ -15,27 +15,27 @@
 /* Canonical tactile curve (tokens.css is imported first, so this wins). */
 :root { --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1); }
 
-/* Streaming block emergence: 360ms glide + micro-settle. */
+/* Streaming block emergence: calm grounded settle over --dur-reveal. */
 .forma-reveal {
-  animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
+  animation: forma-reveal var(--dur-reveal) var(--ease-morph) both;
   animation-delay: var(--reveal-delay, 0ms);
 }
 /* Anti double-animation: a reveal nested inside another reveal (legacy
    MetricBlocks/SparkBar/etc. wrappers) plays once, at the outer level only. */
 .forma-reveal .forma-reveal { animation: none; }
 @keyframes forma-reveal {
-  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
+  from { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.996); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 /* One-shot first-load arrival on stable App wrappers: plays once on
    mount, never on SSE chunks, workspace switches or drags (backwards
    fill only, so no lingering transform hijacks later transitions). */
-.forma-arrive-top { animation: forma-arrive 340ms var(--ease-morph) backwards; }
-.forma-arrive-stage { animation: forma-arrive 340ms var(--ease-morph) 50ms backwards; }
-.forma-arrive-dock { animation: forma-arrive 340ms var(--ease-morph) 95ms backwards; }
+.forma-arrive-top { animation: forma-arrive 420ms var(--ease-morph) backwards; }
+.forma-arrive-stage { animation: forma-arrive 420ms var(--ease-morph) 50ms backwards; }
+.forma-arrive-dock { animation: forma-arrive 420ms var(--ease-morph) 95ms backwards; }
 @keyframes forma-arrive {
-  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
@@ -45,35 +45,35 @@
 @keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* Tab lifecycle: new/forked tabs settle in 220ms; a closing tab fades
+/* Tab lifecycle: new/forked tabs settle in 260ms; a closing tab fades
    and shrinks over 180ms before App unmounts it (JS timer matches). */
-.forma-tab-enter { animation: forma-tab-in 220ms var(--ease-morph) backwards; }
+.forma-tab-enter { animation: forma-tab-in 260ms var(--ease-morph) backwards; }
 .forma-tab-enter[data-closing="true"], .forma-tab-exit {
   animation: forma-tab-out 180ms var(--ease-morph) both;
   pointer-events: none;
 }
 @keyframes forma-tab-in {
-  from { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.96); }
+  from { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.975); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes forma-tab-out {
   from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.94); }
+  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.96); }
 }
 
 /* Home entrance (LOT 24B): one-shot GPU mount stagger. Backwards fill only —
    resting state is the natural opacity 1 / transform none, so nothing stays
    hidden if animation is disabled and no lingering transform hijacks press. */
 .forma-home-in {
-  animation: forma-home-in var(--home-dur, 360ms) cubic-bezier(0.22, 1, 0.36, 1) var(--home-delay, 0ms) backwards;
+  animation: forma-home-in var(--home-dur, 440ms) var(--ease-morph) var(--home-delay, 0ms) backwards;
 }
 @keyframes forma-home-in {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.forma-home-mark { display: inline-flex; animation: forma-home-mark 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.forma-home-mark { display: inline-flex; animation: forma-home-mark 420ms var(--ease-morph) backwards; }
 @keyframes forma-home-mark {
-  from { opacity: 0; transform: scale(0.92); }
+  from { opacity: 0; transform: scale(0.96); }
   to { opacity: 1; transform: scale(1); }
 }
 .forma-home-mask-roll { animation: forma-mask-roll 420ms var(--ease-morph) 50ms both; }
@@ -121,12 +121,12 @@
   to { opacity: 1; }
 }
 
-/* mergeStatements in-place patch: warm prism halo + 3px settle. The 12px
+/* mergeStatements in-place patch: warm prism halo + 3px settle. The 16px
    radius gives the outline halo (and its ::after wash, which inherits it) a
-   calm corner on wrappers that carry no radius of their own. */
+   calm corner matching the organic concentric wells. */
 .forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
-  border-radius: 12px;
+  border-radius: 16px;
   outline: 1px solid transparent; outline-offset: 3px;
   animation: forma-patch-in-a var(--dur-patch) var(--ease-out) both;
 }
@@ -176,12 +176,12 @@
     border-color var(--dur-hover) var(--ease-tactile),
     opacity var(--dur-hover) var(--ease-tactile);
 }
-.forma-press:not(:disabled):active { transform: scale(0.97); }
+.forma-press:not(:disabled):active { transform: scale(0.985); }
 
-.forma-ember { animation: forma-ember-pulse 1.8s var(--ease-out) infinite; }
+.forma-ember { animation: forma-ember-pulse 2.6s var(--ease-morph) infinite; }
 @keyframes forma-ember-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1); }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
 .forma-caret { animation: forma-caret-blink 1s steps(1, end) infinite; }

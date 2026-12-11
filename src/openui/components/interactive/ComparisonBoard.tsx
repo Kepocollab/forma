@@ -34,7 +34,7 @@ export const ComparisonBoard = defineComponent({
         <h3 className="px-0.5 text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
           {props.title}
         </h3>
-        <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
+        <div className="overflow-hidden rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div role="radiogroup" aria-label={props.title} className="divide-y divide-[color:var(--line)]">
             <ComparisonContext.Provider value={{ selected, select }}>
               {renderNode(props.items ?? [])}

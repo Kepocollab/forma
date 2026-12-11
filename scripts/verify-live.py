@@ -851,12 +851,12 @@ def settle_animations(page: Page) -> None:
     page.evaluate(SETTLE_ANIMATIONS_JS)
 
 
-CAPSULE_PILL_NAME = re.compile(r"^(Ask AI|Refine with AI)$")
+CAPSULE_PILL_NAME = re.compile(r"^(Ask Forma|Refine)$")
 
 
 def click_capsule_pill(capsule: Locator) -> None:
-    """LOT 26: the retracted pill reads 'Ask AI' (no workspace yet) or
-    'Refine with AI' (canRefine) — never the old static 'Ask Forma'."""
+    """LOT 27: the retracted pill reads 'Ask Forma' (no workspace yet) or
+    'Refine' (canRefine) — zero 'AI' buzzword chrome."""
     capsule.get_by_role("button", name=CAPSULE_PILL_NAME).click()
 
 
@@ -1054,6 +1054,8 @@ def run_verification() -> dict:
     live_preview_proc: subprocess.Popen | None = None
     live_mock_server: http.server.ThreadingHTTPServer | None = None
     auto_live_pill_ok = False
+    zero_status_dots_ok = False
+    zero_ai_mode_chrome_ok = False
     no_double_plus_ok = False
     zero_subtitles_ok = False
     no_double_leader_ok = False
@@ -1214,16 +1216,31 @@ def run_verification() -> dict:
                 polling="raf",
             )
 
-            # Veto #4: TopBar stays calm — ONE quiet pill (Demo · Connect AI
-            # with no server key), zero Instant|Live developer toggle noise.
+            # Veto #4 & LOT 27: TopBar stays pure — zero status dots, zero "AI · Live"
+            # or "Demo · Connect AI" pills; connection settings live behind one quiet icon.
             header_text = page.locator("header").first.inner_text().strip()
             assert "Rust SSE" not in header_text, f"Veto #4 failed: telemetry leaked into TopBar: {header_text}"
             assert "vs Chat" not in header_text, f"Veto #4 failed: gimmick leaked into TopBar: {header_text}"
-            assert "Demo · Connect AI" in header_text, f"LOT21: single quiet pill must read Demo · Connect AI here: {header_text!r}"
-            assert "Instant" not in header_text and "Key" not in header_text.split("Demo")[0], (
-                f"LOT21: developer toggle clutter leaked into TopBar: {header_text!r}"
+            assert "AI · Live" not in header_text and "Demo · Connect AI" not in header_text, (
+                f"LOT27: AI mode pill leaked into TopBar: {header_text!r}"
             )
-            # LOT 22: on Home the TopBar is logo + pill + theme only.
+            assert "Instant" not in header_text, f"LOT27: developer toggle clutter leaked into TopBar: {header_text!r}"
+            conn_btn = page.get_by_test_id("forma-connection-settings")
+            conn_btn.wait_for(state="visible", timeout=4000)
+            assert conn_btn.get_attribute("data-live-status") == "offline", (
+                f"LOT27: connection settings must report offline without server key, got {conn_btn.get_attribute('data-live-status')!r}"
+            )
+            dot_count = page.evaluate(
+                """() => [...document.querySelectorAll('header span, [role="tablist"] span')].filter((el) => {
+                  const cs = getComputedStyle(el);
+                  const r = el.getBoundingClientRect();
+                  return r.width > 0 && r.width <= 9 && Math.abs(r.width - r.height) < 1.5 && parseFloat(cs.borderRadius) >= 4 && cs.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                }).length"""
+            )
+            assert dot_count == 0, f"LOT27: status dot pastille leaked into header/tabs (count={dot_count})"
+            zero_status_dots_ok = True
+            zero_ai_mode_chrome_ok = True
+            # LOT 22/27: on Home the TopBar is logo + connection settings icon + theme only.
             assert "</>" not in header_text, f"LOT22: inspector leaked into Home TopBar: {header_text!r}"
             assert "Compare" not in header_text, f"LOT22: Compare leaked into Home TopBar: {header_text!r}"
             assert page.get_by_role("button", name="Open OpenUI Lang inspector").count() == 0, (
@@ -2063,9 +2080,8 @@ def run_verification() -> dict:
             page.keyboard.press("Escape")
             page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
 
-            # 9. Clicking the single TopBar pill (Demo · Connect AI here)
-            # opens the 1-click LiveConnectModal cleanly.
-            page.get_by_role("button", name="Demo — connect AI").click()
+            # 9. Clicking the quiet TopBar connection settings icon opens LiveConnectModal cleanly.
+            page.get_by_test_id("forma-connection-settings").click()
             page.get_by_role("dialog", name="Connect live OpenUI").wait_for(timeout=4000)
             settle_animations(page)
             # LOT 22 gate: the Live panel is opaque in light mode (0.95) over a
@@ -2076,7 +2092,7 @@ def run_verification() -> dict:
             scrim_bg = page.evaluate(
                 "() => { const s = document.querySelector('.forma-backdrop-scrim'); return s ? getComputedStyle(s).backgroundColor : ''; }"
             )
-            assert modal_bg == "rgba(255, 255, 255, 0.95)", f"LOT22: Live modal must be opaque in light mode, got: {modal_bg!r}"
+            assert modal_bg == "rgb(255, 255, 255)", f"LOT27: Live modal must be 100% opaque in light mode, got: {modal_bg!r}"
             assert scrim_bg == "rgba(5, 6, 9, 0.56)", f"LOT22: modal scrim must be strengthened, got: {scrim_bg!r}"
             modal_opaque_ok = True
             assert_no_monospace_kpis(page, "live-connect-modal")
@@ -2645,11 +2661,17 @@ def run_verification() -> dict:
                 )
                 live_page.goto(f"http://127.0.0.1:{live_preview_port}/", wait_until="domcontentloaded")
                 live_page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=10000)
-                # Auto-Live proof: with a server key the single TopBar pill
-                # must already read AI · Live before any user action.
-                live_pill = live_page.get_by_role("button", name="AI Live — open live settings")
-                live_pill.wait_for(state="visible", timeout=8000)
-                assert "AI · Live" in (live_pill.inner_text() or ""), "LOT21: pill must read AI · Live when the server key is active"
+                # Auto-Live proof (LOT 27): with a server key the engine arms live
+                # silently at boot with ZERO "AI · Live" pill or status dot.
+                live_conn = live_page.get_by_test_id("forma-connection-settings")
+                live_conn.wait_for(state="visible", timeout=8000)
+                live_page.wait_for_function(
+                    "() => document.querySelector('[data-testid=\"forma-connection-settings\"]')?.getAttribute('data-live-status') === 'live'",
+                    timeout=8000,
+                    polling="raf",
+                )
+                live_header_text = live_page.locator("header").first.inner_text().strip()
+                assert "AI · Live" not in live_header_text, f"LOT27: AI · Live pill must not appear: {live_header_text!r}"
                 auto_live_pill_ok = True
 
                 live_prompt = "Compare Lisbon vs Tokyo vs Berlin"
@@ -2757,6 +2779,8 @@ def run_verification() -> dict:
             "decision_note_compact_ok": decision_note_compact_ok,
             "no_double_plus_ok": no_double_plus_ok,
             "zero_subtitles_ok": zero_subtitles_ok,
+            "zero_status_dots_ok": zero_status_dots_ok,
+            "zero_ai_mode_chrome_ok": zero_ai_mode_chrome_ok,
             "no_double_leader_ok": no_double_leader_ok,
             "modal_opaque_ok": modal_opaque_ok,
             "auto_live_pill_ok": auto_live_pill_ok,

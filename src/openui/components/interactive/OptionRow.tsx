@@ -74,7 +74,7 @@ export const OptionRow = defineComponent({
               {Math.round(score)}/100
             </span>
           </span>
-          <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{props.tradeoff}</span>
+          <span className="text-[12px] leading-4 text-[var(--fg-muted)]">{props.tradeoff}</span>
         </span>
         <CheckGlyph checked={selected} shape="circle" className="mt-0.5" />
       </button>

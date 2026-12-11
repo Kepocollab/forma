@@ -278,7 +278,7 @@ export const ChecklistBoard = defineComponent({
         </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
-          <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
             <div className="divide-y divide-[color:var(--line)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (

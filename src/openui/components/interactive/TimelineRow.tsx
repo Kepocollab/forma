@@ -91,12 +91,12 @@ export const TimelineItem = defineComponent({
                   {props.window}
                 </span>
               </span>
-              <span className="flex min-w-0 items-baseline justify-between gap-3">
+              <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                 <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
                   <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
                 </span>
                 {noteText ? (
-                  <span title={noteText} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 text-[var(--fg-muted)]">{noteText}</span>
+                  <span title={noteText} className="text-[12px] leading-4 text-[var(--fg-muted)] sm:max-w-[45%] sm:shrink-0 sm:truncate sm:text-right">{noteText}</span>
                 ) : null}
               </span>
             </span>

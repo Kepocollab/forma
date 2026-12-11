@@ -77,7 +77,7 @@ export const SectionGrid = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-4 sm:gap-5 ${colClass}`}
+        className={`forma-reveal grid gap-5 sm:gap-6 ${colClass}`}
       >
         {renderNode(props.children ?? [])}
       </div>
@@ -100,7 +100,7 @@ export const Surface = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <article
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-col gap-3.5 rounded-[22px] bg-[var(--surface)] p-4 sm:gap-4 sm:p-5"
+      className="forma-reveal flex flex-col gap-3.5 rounded-[26px] bg-[var(--surface)] p-4 sm:gap-4 sm:p-5"
     >
       {renderNode(props.children ?? [])}
     </article>

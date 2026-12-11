@@ -193,7 +193,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
         })}
       </svg>
       <div className="flex items-center justify-center gap-3 text-[12px] leading-4 text-[var(--fg-muted)]">
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--signal)]" />{primaryLabel}</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-[2.5px] w-3 rounded-full bg-[var(--signal)]" />{primaryLabel}</span>
         <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-[var(--fg-muted)]" />{secondaryLabel}</span>
       </div>
     </div>

@@ -1,10 +1,10 @@
 /**
- * FormaMark — refined optical prism monogram (extracted from TopBar, LOT 14).
- * Two balanced intersecting trajectories cross at a luminous fulcrum inside a
- * crisp rounded-square frame (rx 6), razor-sharp at 16/20/24/32px.
- * Completely static at rest. While streaming ONLY, the fulcrum pulses gently
- * and the primary trajectory breathes +/-6deg (12deg sweep) about the pivot —
- * GPU-safe transform/opacity only, fully disabled under reduced motion.
+ * FormaMark — bespoke sculptural F monogram (LOT 27).
+ * Two asymmetric folded ribbons form a living-surface F: a `var(--fg)` upper
+ * canopy plane and a `var(--fg-muted)` inner counter-plane below a diagonal
+ * fold gap. Borderless, static at rest; while streaming ONLY, a calm 2.8s
+ * opacity/translate breath, fully disabled under reduced motion.
+ * Geometry mirrors `public/favicon.svg` exactly.
  */
 export interface FormaMarkProps {
   isStreaming?: boolean;
@@ -12,12 +12,9 @@ export interface FormaMarkProps {
 }
 
 const MARK_CSS = `
-.forma-mark-traj,.forma-mark-fulcrum{transform-box:fill-box;transform-origin:center}
-.forma-mark--streaming .forma-mark-traj--active{animation:forma-mark-breathe 2.4s cubic-bezier(0.45,0,0.15,1) infinite alternate}
-.forma-mark--streaming .forma-mark-fulcrum{animation:forma-mark-pulse 2.4s cubic-bezier(0.45,0,0.15,1) infinite alternate}
-@keyframes forma-mark-breathe{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
-@keyframes forma-mark-pulse{from{transform:scale(1);opacity:.9}to{transform:scale(1.18);opacity:1}}
-@media (prefers-reduced-motion:reduce){.forma-mark--streaming .forma-mark-traj--active,.forma-mark--streaming .forma-mark-fulcrum{animation:none}}`;
+.forma-mark--streaming{animation:forma-mark-breathe 2.8s cubic-bezier(0.45,0,0.15,1) infinite alternate}
+@keyframes forma-mark-breathe{from{opacity:.72;transform:translateY(.45px)}to{opacity:1;transform:translateY(-.45px)}}
+@media (prefers-reduced-motion:reduce){.forma-mark--streaming{animation:none}}`;
 
 export function FormaMark({ isStreaming = false, size = 24 }: FormaMarkProps) {
   return (
@@ -31,13 +28,8 @@ export function FormaMark({ isStreaming = false, size = 24 }: FormaMarkProps) {
       className={`shrink-0${isStreaming ? " forma-mark--streaming" : ""}`}
     >
       <style>{MARK_CSS}</style>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="6" stroke="var(--line-strong)" strokeWidth="1.25" fill="var(--surface)" />
-      <path d="M5 5.5C8 8.5 10 11 12 12C14 13 17 15.5 19 18.5" className="forma-mark-traj" stroke="var(--fg-muted)" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6" />
-      <path d="M5 18.5C8 15.5 10 13 12 12C14 11 17 8.5 19 5.5" className="forma-mark-traj forma-mark-traj--active" stroke="var(--fg)" strokeWidth="2" strokeLinecap="round" />
-      <g className="forma-mark-fulcrum">
-        <circle cx="12" cy="12" r="4.2" fill="var(--fg)" fillOpacity="0.18" />
-        <circle cx="12" cy="12" r="2.1" fill="var(--fg)" stroke="var(--surface)" strokeWidth="1" />
-      </g>
+      <path d="M6.8 3.8h11c1.1 0 1.8.9 1.7 1.9-.1.9-.8 1.4-1.8 1.4H9.1c-.5 0-.8.3-.9.8l-.3 2.3c-.1.8-.7 1.3-1.5 1.1l-.9-.2c-.3-2.1-.3-4.8 0-6.4.2-.6.7-.9 1.3-.9Z" fill="var(--fg)" />
+      <path d="M5.5 12.7c3-0.4 7-0.25 10.4 0.4.9.2 1.3.9 1 1.7-.3.7-1 1-1.9 0.8-2.4-0.45-4.6-0.5-6.3-0.1l-.35 3.8c-.1.9-.7 1.4-1.6 1.2-.9-.2-1.35-1.1-1.25-2.3.1-1.8.05-3.8.05-5.5Z" fill="var(--fg-muted)" />
     </svg>
   );
 }

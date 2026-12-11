@@ -37,7 +37,7 @@ const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
 ];
 
 const FIELD =
-  "h-9 w-full rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
+  "h-9 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
 const LABEL = "mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]";
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -179,11 +179,11 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
         data-closing={closing ? "true" : "false"}
         data-modal-panel="live"
         style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
-        className={`forma-modal-sheet forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
+        className={`forma-modal-sheet forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[24px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-alt)] text-[var(--fg)]">
+            <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-alt)] text-[var(--fg)]">
               <KeyRound size={15} strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
@@ -196,7 +196,7 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
         </div>
 
         {connected ? (
-          <p className="inline-flex items-center gap-1.5 text-[12px] text-[var(--positive)]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />OpenUI Gateway ready (free model active) · Optional: use your own key</p>
+          <p className="inline-flex items-center gap-1.5 text-[12px] text-[var(--positive)]"><Check size={13} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />Gateway active · Optional: use your own key</p>
         ) : null}
         <div ref={lens.containerRef} role="group" aria-label="Live provider" className="forma-lens-group relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
           {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
@@ -234,7 +234,7 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
           <input id="live-api-key" autoFocus type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)}
             placeholder="Paste your key" autoComplete="off" spellCheck={false} aria-describedby="live-key-note"
             className={`${FIELD} text-[13px]`} />
-          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[8px] bg-[var(--surface-alt)] px-2 py-1">
+          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1.5">
             <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
             <button
               ref={copyRef}
@@ -255,7 +255,7 @@ export function LiveConnectModal({ open, connected, onClose, onConnect, onDiscon
         </div>
 
         {error ? (
-          <p role="alert" className="rounded-[8px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error}</p>
+          <p role="alert" className="rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error}</p>
         ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">

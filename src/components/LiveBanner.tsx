@@ -1,3 +1,4 @@
+import { AlertCircle } from "lucide-react";
 import type { LiveErrorInfo, LiveStatus, StreamMode } from "@/engine/types";
 
 const LIVE_SETUP_HINT =
@@ -34,19 +35,16 @@ export function LiveBanner({
     <div
       role="status"
       aria-live="polite"
-      className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5"
+      className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5"
     >
       <div className="flex min-w-0 flex-1 items-start gap-2">
-        <span
-          aria-hidden="true"
-          className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${
-            liveError ? "bg-[var(--warning)]" : "bg-[var(--signal)]"
-          }`}
-        />
+        {liveError ? (
+          <AlertCircle size={15} strokeWidth={1.75} aria-hidden="true" className="mt-[3px] shrink-0 text-[var(--warning)]" />
+        ) : null}
         <p className="min-w-0 text-[13px] leading-[1.45] text-[var(--fg)] [overflow-wrap:anywhere]">
           {liveError ? liveError.message : LIVE_SETUP_HINT}
           {liveError ? (
-            <code className="ms-2 inline-block rounded-[6px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[12px] text-[var(--fg-muted)]">
+            <code className="ms-2 inline-block rounded-[8px] bg-[var(--surface-alt)] px-1.5 py-0.5 align-[1px] text-[12px] text-[var(--fg-muted)]">
               {liveError.type}
             </code>
           ) : null}
