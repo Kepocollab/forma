@@ -97,7 +97,7 @@ export async function streamBrowserCompletion(
           Accept: "text/event-stream",
           Authorization: `Bearer ${options.config.apiKey}`,
         },
-        body: JSON.stringify({ model, stream: true, messages }),
+        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
       },
       options.signal,
       CONNECT_TIMEOUT_MS,

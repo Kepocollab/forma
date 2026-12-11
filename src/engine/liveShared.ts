@@ -89,11 +89,29 @@ export async function readHttpError(response: Response): Promise<LiveStreamError
 const STATEMENT_LINE = /^\s*(?:\$[A-Za-z_][\w]*|[A-Za-z_][\w]*)\s*=/;
 
 /**
+ * Strips OpenUI Gateway (`cloud: true`) envelope markers from a streamed
+ * program. The gateway wraps output in `]]>openui:content?...` /
+ * `]]>openui:end` markers (optionally inside `<![CDATA[...]]>`), sometimes
+ * glued to a statement with no newline — on its own line, at the end of a
+ * statement line, or prefixed to the next statement (`]]>openui:endhead = …`).
+ * Only the marker token is removed; every following statement is preserved.
+ */
+export function stripOpenUiEnvelope(raw: string): string {
+  return raw
+    .replace(/\r\n/g, "\n")
+    .replace(/<!\[CDATA\[/g, "")
+    .replace(/\]\]>openui:(?:content|config|context|end)(?:\?[^\s\]]*)?/g, "")
+    .replace(/\]\]>openui:[A-Za-z]+(?:\?[^\s\]]*)/g, "")
+    .replace(/\]\]>/g, "")
+    .replace(/^\s*"(?=\$?[A-Za-z_][\w]*\s*=)/gm, "");
+}
+
+/**
  * Extracts pure OpenUI Lang statements from a live model stream, stripping
  * Markdown code fences and any accidental prose before or after the program.
  */
 export function extractOpenUiProgram(raw: string): string {
-  const normalized = raw.replace(/\r\n/g, "\n");
+  const normalized = stripOpenUiEnvelope(raw);
   const fenceStart = normalized.indexOf("```");
   let body = normalized;
   if (fenceStart >= 0) {
@@ -105,7 +123,7 @@ export function extractOpenUiProgram(raw: string): string {
   }
   const lines = body.split("\n");
   const start = lines.findIndex((line) => STATEMENT_LINE.test(line));
-  if (start < 0) return body.trim();
+  if (start < 0) return "";
   const kept: string[] = [];
   for (let i = start; i < lines.length; i += 1) {
     const line = lines[i] ?? "";

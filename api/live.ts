@@ -274,7 +274,7 @@ export async function POST(request: Request): Promise<Response> {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
       method: "POST", redirect: "error", signal: timeout.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, messages: buildMessages(record, prompt, systemPrompt) }),
+      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages: buildMessages(record, prompt, systemPrompt) }),
     });
   } catch { timeout.cleanup(); return errorResponse(502, "upstream_error", "Cannot reach the upstream provider."); }
   timeout.cleanup();

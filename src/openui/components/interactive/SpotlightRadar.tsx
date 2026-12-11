@@ -6,10 +6,12 @@ interface SpotlightRadarProps {
   secondaryLabel?: string;
 }
 
-const CENTER_X = 130;
-const CENTER_Y = 104;
-const RADIUS = 64;
-const LABEL_RADIUS = 82;
+const CENTER_X = 136;
+const CENTER_Y = 98;
+const RADIUS = 60;
+const LABEL_RADIUS = 88;
+const VIEW_W = 304;
+const VIEW_H = 204;
 
 function clampScore(value: number | undefined): number {
   return Number.isFinite(value) ? Math.min(100, Math.max(0, value ?? 0)) : 0;
@@ -47,7 +49,7 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
 
   return (
     <div className="flex flex-col gap-1">
-      <svg data-testid="forma-radar" viewBox="0 0 260 170" className="mx-auto block h-[156px] w-full max-w-[260px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
+      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="mx-auto block h-[164px] w-full max-w-[304px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
@@ -73,9 +75,9 @@ export function SpotlightRadar({ labels, currentScores, runnerUpScores, primaryL
           const sin = Math.sin(angle);
           const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
           const estWidth = label.length * 6.8;
-          const shifted = anchor === "start" ? Math.min(point.x, 252 - estWidth) : anchor === "end" ? Math.max(point.x, 8 + estWidth) : point.x;
-          const x = Math.min(252, Math.max(8, shifted));
-          const y = Math.min(162, Math.max(12, point.y + (sin > 0.4 ? 9 : 0)));
+          const shifted = anchor === "start" ? Math.min(point.x, VIEW_W - 8 - estWidth) : anchor === "end" ? Math.max(point.x, 8 + estWidth) : point.x;
+          const x = Math.min(VIEW_W - 8, Math.max(8, shifted));
+          const y = Math.min(VIEW_H - 8, Math.max(12, point.y + (sin > 0.4 ? 9 : 0)));
           return <text key={`${label}-${index}`} x={x} y={y} textAnchor={anchor} dominantBaseline="middle" fontSize={12} fontWeight={500} style={{ fill: "var(--fg-muted)" }}>{label}</text>;
         })}
       </svg>

@@ -231,7 +231,7 @@ fn mock_openai_sse_streams_meta_delta_and_done() {
     let head = request.head.to_ascii_lowercase();
     assert!(head.contains("authorization: bearer sk-test-key"), "{}", request.head);
     assert!(request.body.contains("]]>openui:config"));
-    assert!(request.body.contains("\"stream\":true"));
+    assert!(request.body.contains("\"reasoning_effort\":\"low\"") && request.body.contains("\"stream\":true"));
     assert!(request.body.contains("\"role\":\"system\""));
     assert!(request.body.contains("Plan a calm month"));
 }

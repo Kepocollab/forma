@@ -123,11 +123,15 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     }
     let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
     messages.push(message("user", &user));
-    let upstream = Json::Obj(vec![
-        ("model".to_string(), Json::Str(model)),
+    let mut upstream_fields = vec![
+        ("model".to_string(), Json::Str(model.clone())),
         ("stream".to_string(), Json::Bool(true)),
-        ("messages".to_string(), Json::Arr(messages)),
-    ]).to_json_string();
+    ];
+    if crate::env_config::wants_low_reasoning(&model) {
+        upstream_fields.push(("reasoning_effort".to_string(), Json::Str("low".to_string())));
+    }
+    upstream_fields.push(("messages".to_string(), Json::Arr(messages)));
+    let upstream = Json::Obj(upstream_fields).to_json_string();
     let title = clip(prompt.lines().next().unwrap_or("Live surface"), MAX_TITLE_CHARS);
     let scenario = clip(payload.get("scenarioId").and_then(Json::as_str).unwrap_or("live"), MAX_SCENARIO_CHARS);
     Ok((format!("Authorization: Bearer {api_key}"), upstream, title, scenario))

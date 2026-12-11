@@ -1,6 +1,6 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
-import { buildRepairPrompt, normalizeOpenUiSyntax, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
+import { buildRepairPrompt, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
@@ -279,14 +279,14 @@ async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: strin
  * program, validate, and silently repair once in patch mode when invalid.
  */
 export async function streamLivePatch(options: LivePatchOptions): Promise<StreamedLivePatch> {
-  let patchCode = await streamLivePatchOnce(options, composePatchPrompt(options), options.currentCode);
-  let mergedCode = mergeStatements(options.currentCode, patchCode, "root");
+  let patchCode = sanitizeOpenUiOutput(await streamLivePatchOnce(options, composePatchPrompt(options), options.currentCode));
+  let mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
   const validation = validateOpenUiProgram(mergedCode);
   if (shouldRepair(mergedCode, validation) && !options.signal.aborted) {
     try {
       const repaired = await streamLivePatchOnce(options, buildRepairPrompt(patchInstructionText(options), patchCode, validation.errors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
-      patchCode = repaired;
-      mergedCode = mergeStatements(options.currentCode, repaired, "root");
+      patchCode = sanitizeOpenUiOutput(repaired);
+      mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
       const repairedValidation = validateOpenUiProgram(mergedCode);
       if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
     } catch (error) {

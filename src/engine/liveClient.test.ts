@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST, buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
-import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi } from "./liveClient";
+import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi, streamLivePatch } from "./liveClient";
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const GATEWAY_STATUS = { available: true, provider: "openui-gateway", model: "openai/gpt-4.1-mini", models: ["openai/gpt-4.1-mini", "openai/gpt-4.1"], source: "session" };
@@ -235,5 +235,35 @@ describe("api/live stateless proxy helpers", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("error");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://provider.example/v1/chat/completions");
+  });
+
+  it("POST sends reasoning_effort low only for -free gateway models", async () => {
+    const fetchMock = stubFetch(() => Promise.resolve(sseResponse([openAiDelta("root = Surface([])\n"), "data: [DONE]\n\n"])));
+    const body = { prompt: "Build a surface", byok: { apiKey: "demo-secret-proxy-key", provider: "openui-gateway", baseUrl: "https://api.thesys.dev/v1", model: "google/gemini-4-neon-free" } };
+    const response = await POST(new Request("https://example.test/api/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    expect(response.status).toBe(200);
+    await response.text();
+    const upstreamBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { model: string; reasoning_effort?: string };
+    expect(upstreamBody).toMatchObject({ model: "google/gemini-4-neon-free", reasoning_effort: "low" });
+  });
+});
+
+describe("streamLivePatch (Gateway envelope, recorded shape)", () => {
+  const BASE = `$pick = "lisbon"\nroot = Surface([head, matrix])\nhead = SurfaceHeader("Cities", "3 cities")\nmatrix = WeightedMatrix("Score", $pick, [cCost, cTz], [mLisbon, mTokyo, mBerlin])\ncCost = MatrixCriterion("cost", "Monthly cost", 50)\ncTz = MatrixCriterion("tz", "Timezone", 50)\nmLisbon = MatrixCandidate("lisbon", "Lisbon", "UTC+0", [80, 85], "Sun", "Crowds", "Balanced")\nmTokyo = MatrixCandidate("tokyo", "Tokyo", "UTC+9", [70, 60], "Transit", "Distance", "Fastest")\nmBerlin = MatrixCandidate("berlin", "Berlin", "UTC+1", [75, 90], "Rail", "Winter", "Hub")`;
+
+  it("merges a glued-marker Refine patch on the first pass (single fetch, no retry)", async () => {
+    const frames = [
+      deltaFrame("]]>openui:con"),
+      deltaFrame('tent?thesys=true&libraryVersion=forma-slow-burn\nhead = SurfaceHeader("Cities: +Amsterdam", "4 cities")\nmatrix = WeightedMatrix("Score", $pick, [cCost, cTz], [mLisbon, mTokyo, mBerlin, mAmsterdam])\n'),
+      deltaFrame('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam", "UTC+1", [56, 92], "Bikes", "Housing", "Best transit")]]>openui:end'),
+      'event: done\ndata: {"ok":true}\n\n',
+    ];
+    const fetchMock = stubFetch(() => Promise.resolve(sseResponse(frames)));
+    const live = await streamLivePatch({ patchId: "add-amsterdam", instruction: "Add Amsterdam as a 6th city", currentCode: BASE, signal: new AbortController().signal });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(live.patchCode).not.toContain("]]>");
+    expect(live.patchCode).not.toContain("openui:");
+    expect(live.mergedCode).toContain('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam"');
+    expect(live.mergedCode).toContain("Cities: +Amsterdam");
   });
 });

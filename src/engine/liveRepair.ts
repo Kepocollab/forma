@@ -1,6 +1,6 @@
 import { createParser } from "@openuidev/lang-core";
 import { formaLibrary } from "@/openui/library";
-import { extractOpenUiProgram } from "./liveShared";
+import { extractOpenUiProgram, stripOpenUiEnvelope } from "./liveShared";
 
 export interface OpenUiValidation {
   ok: boolean;
@@ -19,12 +19,23 @@ const SMART_DOUBLE = /[“”«»]/g;
 const SMART_SINGLE = /[‘’]/g;
 
 /**
- * Deterministic safe cleanup of a streamed program: strips Markdown fences
- * and stray prose, straightens smart quotes, removes trailing semicolons
- * and blank noise. Purely textual, so it is safe to run per chunk.
+ * Removes OpenUI Gateway envelope markers (`]]>openui:content?...`,
+ * `]]>openui:end`, `<![CDATA[`) from gateway output while preserving every
+ * valid OpenUI Lang statement that follows or precedes them on the same line.
+ * Must run before `mergeStatements` and before `createParser`.
+ */
+export function sanitizeOpenUiOutput(raw: string): string {
+  return stripOpenUiEnvelope(raw);
+}
+
+/**
+ * Deterministic safe cleanup of a streamed program: strips the gateway
+ * envelope, Markdown fences and stray prose, straightens smart quotes,
+ * removes trailing semicolons and blank noise. Purely textual, so it is
+ * safe to run per chunk.
  */
 export function normalizeOpenUiSyntax(raw: string): string {
-  return extractOpenUiProgram(raw)
+  return extractOpenUiProgram(sanitizeOpenUiOutput(raw))
     .replace(SMART_DOUBLE, '"')
     .replace(SMART_SINGLE, "'")
     .split("\n")
@@ -46,8 +57,9 @@ function parser(): ReturnType<typeof createParser> {
  * is committable only when all three channels are empty.
  */
 export function validateOpenUiProgram(code: string): OpenUiValidation {
-  if (code.trim().length === 0) return { ok: false, errors: ["empty: no OpenUI statements"] };
-  const result = parser().parse(code);
+  const clean = sanitizeOpenUiOutput(code);
+  if (clean.trim().length === 0) return { ok: false, errors: ["empty: no OpenUI statements"] };
+  const result = parser().parse(clean);
   const errors = [
     ...result.meta.errors.map((entry) => `${entry.code}: ${entry.component} ${entry.message}`.trim()),
     ...result.meta.unresolved.map((name) => `unresolved: ${name} is referenced but never defined`),

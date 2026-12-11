@@ -1,7 +1,7 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { streamLivePatch } from "./liveClient";
-import { validateOpenUiProgram } from "./liveRepair";
+import { sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
 import { streamCodeLines } from "./localStream";
 import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
@@ -58,7 +58,7 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
           const needsBreak = payload.lineMode && patchCode.length > 0 && !patchCode.endsWith("\n");
           patchCode = needsBreak ? `${patchCode}\n${payload.delta}` : patchCode + payload.delta;
         }
-        if (hasUsableProgram(patchCode)) options.onPatchLine?.(patchCode, "rust-sse");
+        if (hasUsableProgram(patchCode)) options.onPatchLine?.(sanitizeOpenUiOutput(patchCode), "rust-sse");
       },
       options.signal,
     );
@@ -66,7 +66,7 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
     if (options.signal.aborted) throw abortError();
     if (!hasUsableProgram(patchCode)) return null;
     markBackendProbe(true);
-    return patchCode.trimEnd();
+    return sanitizeOpenUiOutput(patchCode).trimEnd();
   } catch {
     if (options.signal.aborted) throw abortError();
     return null;
@@ -76,7 +76,7 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
 async function streamBundledPatch(options: StreamPatchOptions, localPatch: string, startedAt: number): Promise<StreamedPatch> {
   const remotePatch = await tryRemotePatch(options);
   const engine: EngineSource = remotePatch ? "rust-sse" : "local-fallback";
-  const patchCode = remotePatch ?? localPatch.trimEnd();
+  const patchCode = sanitizeOpenUiOutput(remotePatch ?? localPatch).trimEnd();
   if (!remotePatch) {
     await streamCodeLines({
       code: patchCode,
@@ -88,7 +88,7 @@ async function streamBundledPatch(options: StreamPatchOptions, localPatch: strin
     });
   }
   return {
-    mergedCode: mergeStatements(options.currentCode, patchCode, "root"),
+    mergedCode: mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root"),
     patchCode,
     engine,
     durationMs: Math.max(0, Math.round(now() - startedAt)),
@@ -277,7 +277,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
         signal: options.signal,
         onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
       });
-      const validation = validateOpenUiProgram(live.mergedCode);
+      const validation = validateOpenUiProgram(sanitizeOpenUiOutput(live.mergedCode));
       if (!validation.ok) {
         throw new Error(`Live patch returned invalid OpenUI (${validation.errors[0] ?? "validation failed"}). Try again.`);
       }

@@ -141,6 +141,12 @@ fn default_models() -> Vec<String> {
     DEFAULT_MODELS.iter().map(|model| model.to_string()).collect()
 }
 
+/// Free-tier gateway models think deeply by default (TTFC 28-38 s measured);
+/// the gateway accepts `reasoning_effort: "low"` for them (HTTP 200, TTFC ~11 s).
+pub fn wants_low_reasoning(model: &str) -> bool {
+    model.ends_with("-free")
+}
+
 /// Parse `.env` text: blank lines and `#` comments ignored, quotes trimmed.
 pub fn parse_dotenv(contents: &str) -> Vec<(String, String)> {
     contents
@@ -166,4 +172,16 @@ fn unquote(value: &str) -> &str {
         }
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_low_reasoning;
+
+    #[test]
+    fn low_reasoning_only_for_free_models() {
+        assert!(wants_low_reasoning("google/gemini-4-neon-free"));
+        assert!(!wants_low_reasoning("gpt-4.1-mini"));
+        assert!(!wants_low_reasoning("openai/gpt-5"));
+    }
 }

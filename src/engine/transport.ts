@@ -82,7 +82,9 @@ export function countLines(code: string): number {
   return code.trimEnd().split("\n").length;
 }
 
-/** A program is usable once it contains at least one `name = value` statement. */
+const STATEMENT_ASSIGNMENT = /^\s*\$?[A-Za-z_][\w]*\s*=/m;
+
+/** A program is usable once it contains at least one `name = value` statement line. */
 export function hasUsableProgram(code: string): boolean {
-  return code.trim().length > 0 && code.includes("=");
+  return STATEMENT_ASSIGNMENT.test(code);
 }
