@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
+import { LiveBanner } from "@/components/LiveBanner";
 import { OpenUiInspector } from "@/components/OpenUiInspector";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
@@ -85,9 +86,20 @@ export function App() {
         ttfcMs={session.metrics.ttfcMs}
         onReset={handleReset}
         canReset={session.code.length > 0}
+        mode={session.mode}
+        onChangeMode={session.setMode}
+        liveAvailable={session.liveStatus.available}
       />
 
       <main className="forma-main-stage mx-auto w-full max-w-[920px] flex-1 px-3.5 pb-40 pt-4 sm:px-6 sm:pb-44 sm:pt-8">
+        <LiveBanner
+          mode={session.mode}
+          liveStatus={session.liveStatus}
+          liveError={session.liveError}
+          onDismissError={session.clearLiveError}
+          onSwitchToInstant={() => session.setMode("instant")}
+        />
+
         <WorkspaceBar
           items={workspaceItems}
           activeId={session.activeWorkspaceId}
@@ -152,6 +164,7 @@ export function App() {
         onSubmitPrompt={handleSubmitPrompt}
         isStreaming={session.isStreaming}
         onStop={session.stop}
+        mode={session.mode}
       />
 
       {session.toast ? (

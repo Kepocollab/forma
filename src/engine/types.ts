@@ -1,5 +1,23 @@
 /** Where the streamed OpenUI Lang came from. */
-export type EngineSource = "rust-sse" | "local-fallback";
+export type EngineSource = "rust-sse" | "local-fallback" | "live-gateway";
+
+/** Instant (bundled catalog) or live (real model) surface generation. */
+export type StreamMode = "instant" | "live";
+
+/** Health of the `/api/live` gateway probe. */
+export interface LiveStatus {
+  available: boolean;
+  provider: "openui-gateway" | "openai-compatible" | "none";
+  model: string;
+  models: string[];
+}
+
+/** Structured error surfaced by the live transport, shown in the banner. */
+export interface LiveErrorInfo {
+  type: string;
+  message: string;
+  status?: number;
+}
 
 /** One-click entry in the scenario catalog. */
 export interface ScenarioMeta {

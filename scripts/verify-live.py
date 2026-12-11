@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -92,6 +93,24 @@ def run_verification() -> dict:
         with urllib.request.urlopen(f"http://127.0.0.1:{RUST_PORT}/api/health", timeout=2.0) as r:
             health_body = json.loads(r.read().decode("utf-8"))
         health_ms = round((time.perf_counter() - t_health) * 1000.0, 2)
+        with urllib.request.urlopen(f"http://127.0.0.1:{RUST_PORT}/api/live/status", timeout=2.0) as r:
+            live_status_body = json.loads(r.read().decode("utf-8"))
+        assert live_status_body.get("ok") is True and live_status_body.get("available") is False
+        assert live_status_body.get("provider") == "none" and "api_key" not in json.dumps(live_status_body)
+        req_live = urllib.request.Request(
+            f"http://127.0.0.1:{RUST_PORT}/api/live",
+            data=json.dumps({"prompt": "Build a calm planner"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        live_503_body: dict = {}
+        try:
+            urllib.request.urlopen(req_live, timeout=2.0)
+            raise AssertionError("Expected HTTP 503 when THESYS_API_KEY is unset")
+        except urllib.error.HTTPError as err:
+            assert err.code == 503, f"Expected 503 from /api/live without key, got {err.code}"
+            live_503_body = json.loads(err.read().decode("utf-8"))
+        assert live_503_body.get("error", {}).get("type") == "missing_api_key"
         rust_rss_mb = read_rss_mb(rust_proc.pid)
 
         env_vite = os.environ.copy()
@@ -277,6 +296,29 @@ def run_verification() -> dict:
             assert "Upside vs base" in reloaded_text, f"Full reload lost persisted live patch:\n{reloaded_text}"
             page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=4000)
 
+            # 8. WorkspaceBar tablist arrow-key navigation + active-tab guard
+            active_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
+            active_tab.click()  # Active-tab guard: must keep surface & state intact without error
+            assert active_tab.get_attribute("aria-selected") == "true"
+            active_tab.focus()
+            active_tab.press("ArrowRight")
+            page.wait_for_timeout(150)
+            sprint_tab = page.get_by_role("tab", name="Weekly Deep-Work Sprint Planner")
+            assert sprint_tab.get_attribute("aria-selected") == "true", "ArrowRight did not move to next workspace tab"
+            sprint_tab.press("Home")
+            page.wait_for_timeout(150)
+            assert active_tab.get_attribute("aria-selected") == "true", "Home did not return to first workspace tab"
+
+            # 9. 1-click Instant <-> Live toggle + LiveBanner guidance + Switch to Instant
+            page.get_by_role("button", name="Live", exact=True).click()
+            page.get_by_text("Live mode needs THESYS_API_KEY", exact=False).wait_for(timeout=4000)
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(150)
+            page.screenshot(path=str(ARTIFACTS / "06-light-live-banner.png"), full_page=False)
+            page.get_by_role("button", name="Switch to Instant").click()
+            page.wait_for_timeout(150)
+            assert page.get_by_role("button", name="Instant", exact=True).get_attribute("aria-pressed") == "true"
+
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
 
@@ -287,6 +329,10 @@ def run_verification() -> dict:
             "rust_rss_mb": rust_rss_mb,
             "first_heading_ms": first_heading_ms,
             "header_status": header_status,
+            "live_status_endpoint_ok": True,
+            "live_503_missing_key_ok": True,
+            "live_toggle_banner_ok": True,
+            "tablist_keyboard_nav_ok": True,
             "slider_reactive_ok": True,
             "slider_recalc_ms": slider_recalc_ms,
             "projection_chart_ok": True,

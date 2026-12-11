@@ -3,8 +3,10 @@
 //! `cargo run --manifest-path engine-rs/Cargo.toml`
 //! Binds 127.0.0.1:4319 (override with FORMA_RUST_PORT).
 
+mod env_config;
 mod http;
 mod json;
+mod live;
 mod scenarios;
 mod sse;
 mod workspaces;
@@ -73,6 +75,8 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
             http::write_json(&mut stream, 200, &scenarios::scenarios_json())
         }
         ("GET", "/api/workspaces") => http::write_json(&mut stream, 200, &store.list_json()),
+        ("GET", "/api/live/status") => live::handle_status(&mut stream),
+        ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body),
         ("POST", "/api/workspaces") => {
             respond_store(&mut stream, store.upsert_from_body(&request.body))
         }
@@ -83,6 +87,9 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         ("POST", "/api/stream") => stream_scenario(&mut stream, &request.body),
         ("POST", "/api/patch") => stream_patch(&mut stream, &request.body),
         (_, "/api/workspaces") => http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED),
+        (_, "/api/live") | (_, "/api/live/status") => {
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED)
+        }
         (_, "/api/stream") | (_, "/api/patch") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED)
         }
@@ -96,7 +103,20 @@ fn respond_store(
 ) -> io::Result<()> {
     match result {
         Ok(body) => http::write_json(stream, 200, &body),
-        Err(_) => http::write_json(stream, 400, BAD_REQUEST),
+        Err(code) => {
+            let status = respond_store_status(code);
+            let body = format!(r#"{{"ok":false,"error":{}}}"#, json::quote(code));
+            http::write_json(stream, status, &body)
+        }
+    }
+}
+
+/// Storage failures must not masquerade as client errors.
+fn respond_store_status(code: &str) -> u16 {
+    match code {
+        "storage_unavailable" => 503,
+        "invalid_workspace" => 400,
+        _ => 500,
     }
 }
 
@@ -175,6 +195,21 @@ mod tests {
         assert_eq!(
             health_json(),
             r#"{"ok":true,"engine":"forma-rust","version":"0.1.0","scenarios":3}"#
+        );
+    }
+
+    #[test]
+    fn store_errors_map_to_http_statuses() {
+        assert_eq!(respond_store_status("storage_unavailable"), 503);
+        assert_eq!(respond_store_status("invalid_workspace"), 400);
+        assert_eq!(respond_store_status("unexpected_failure"), 500);
+    }
+
+    #[test]
+    fn store_error_body_quotes_the_code() {
+        assert_eq!(
+            format!(r#"{{"ok":false,"error":{}}}"#, json::quote("invalid_workspace")),
+            r#"{"ok":false,"error":"invalid_workspace"}"#
         );
     }
 }

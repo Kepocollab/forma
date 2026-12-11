@@ -1,4 +1,5 @@
 import { ArrowLeft, Layers, X } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
 
 export interface WorkspaceBarItem {
   id: string;
@@ -28,6 +29,38 @@ function isModified(item: WorkspaceBarItem): boolean {
   return item.hasCustomState || item.patchCount > 0;
 }
 
+export function resolveTabTargetIndex(
+  currentIndex: number,
+  key: string,
+  count: number,
+): number | null {
+  if (count <= 0) return null;
+  const base = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
+  if (key === "ArrowRight") return (base + 1) % count;
+  if (key === "ArrowLeft") return (base - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+export function mergeStableTabOrder(
+  previousOrder: string[],
+  items: WorkspaceBarItem[],
+): WorkspaceBarItem[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  const kept: WorkspaceBarItem[] = [];
+  for (const id of previousOrder) {
+    const item = byId.get(id);
+    if (item) {
+      kept.push(item);
+      seen.add(id);
+    }
+  }
+  const added = items.filter((item) => !seen.has(item.id));
+  return [...added, ...kept];
+}
+
 function shouldShowTray(items: WorkspaceBarItem[]): boolean {
   if (items.length >= 2) return true;
   const first = items[0];
@@ -43,13 +76,27 @@ export function WorkspaceBar({
   onGoBack,
   patchCount,
 }: WorkspaceBarProps) {
-  const showTray = shouldShowTray(items);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabOrderRef = useRef<string[]>([]);
+  const orderedItems = mergeStableTabOrder(tabOrderRef.current, items);
+  tabOrderRef.current = orderedItems.map((item) => item.id);
+  const showTray = shouldShowTray(orderedItems);
   const showBack = Boolean(parentEntry && onGoBack);
   const showPatched = patchCount > 0;
 
   if (!showTray && !showBack && !showPatched) return null;
 
-  const canRemove = items.length > 1;
+  const canRemove = orderedItems.length > 1;
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const targetIndex = resolveTabTargetIndex(index, event.key, orderedItems.length);
+    if (targetIndex === null) return;
+    const target = orderedItems[targetIndex];
+    if (!target) return;
+    event.preventDefault();
+    onSelect(target.id);
+    tabRefs.current[targetIndex]?.focus();
+  }
 
   return (
     <div className="forma-reveal mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
@@ -72,7 +119,7 @@ export function WorkspaceBar({
             <div className="flex w-max items-center">
               <span className="hidden h-7 shrink-0 items-center gap-1.5 px-2 text-[11px] font-medium tabular-nums text-[var(--fg-muted)] sm:inline-flex">
                 <Layers size={12} strokeWidth={1.75} aria-hidden="true" />
-                Saved · {items.length}
+                Saved · {orderedItems.length}
               </span>
 
               <span
@@ -85,7 +132,7 @@ export function WorkspaceBar({
                 aria-label="Saved workspaces"
                 className="flex items-center gap-1"
               >
-                {items.map((item) => {
+                {orderedItems.map((item, index) => {
                   const active = item.id === activeId;
                   const modified = isModified(item);
 
@@ -102,7 +149,12 @@ export function WorkspaceBar({
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        tabIndex={active ? 0 : -1}
+                        ref={(node) => {
+                          tabRefs.current[index] = node;
+                        }}
                         onClick={() => onSelect(item.id)}
+                        onKeyDown={(event) => handleTabKeyDown(event, index)}
                         title={item.title}
                         className={`forma-press ${FOCUS_IN} inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[10px] ps-2.5 text-[12px] font-medium ${
                           canRemove ? "pe-1" : "pe-2.5"
