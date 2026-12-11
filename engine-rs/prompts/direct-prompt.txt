@@ -181,16 +181,17 @@ $t1 = true
 $t2 = false
 $t3 = false
 $t4 = false
-root = Surface([head, metrics, controls, plan, next])
+root = Surface([head, grid, next])
 head = SurfaceHeader("Half-marathon · 10 weeks", "10-week plan", "Copy plan", @CopySummary("Half-marathon plan", "Base phase at " + $weeklyKm + " km per week."))
+grid = SectionGrid("2", [controls, visualPanel])
+controls = ControlPanel("Shape the block", [slKm, level])
+slKm = SliderControl("weeklyKm", "Weekly kilometres", $weeklyKm, 18, 55, 2, null, " km")
+level = SelectControl("level", "Experience level", $level, ["Beginner", "Base", "Build", "Peak"])
+visualPanel = ControlPanel("", [metrics, plan])
 metrics = MetricStrip([mKm, mLong, mLevel])
 mKm = MetricTile("Weekly distance", $weeklyKm + " km")
 mLong = MetricTile("Long run", @Round($weeklyKm * 0.35, 0) + " km")
 mLevel = MetricTile("Phase", $level)
-controls = ControlPanel("Shape the block", [slKm, level, spark])
-slKm = SliderControl("weeklyKm", "Weekly kilometres", $weeklyKm, 18, 55, 2, null, " km")
-level = SelectControl("level", "Experience level", $level, ["Beginner", "Base", "Build", "Peak"])
-spark = SparkBar("Weekly load vs peak week", $weeklyKm, 48)
 plan = TimelineBoard("10-week plan", $phase, [t1, t2, t3, t4])
 t1 = TimelineItem("easy", "Base", "Easy aerobic runs three times a week", "Mon · Wed · Fri", $t1, "30-45 min at a comfortable effort")
 t2 = TimelineItem("long", "Base", "Sunday long run plus strides", "Sunday", $t2, "Build to 90 minutes")
@@ -269,3 +270,4 @@ Before finishing, walk your output and verify:
 - Group related controls with ControlPanel; use SectionGrid("2", [...]) or SectionGrid("3", [...]) for columns. Never put a bordered board inside another bordered block.
 - Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.
 - Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.
+- Above the fold at 1440x900 and 1280x800: at most 3 sliders per panel, 2–3 KPIs per MetricStrip, at most 3 checklist items; never pair a SparkBar with a MetricTile showing the same value; always prefer SectionGrid("2", [...]) coupling controls and visual together so the ActionStrip stays visible without scrolling.

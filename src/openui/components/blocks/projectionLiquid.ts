@@ -276,3 +276,20 @@ export function pathsFromFrame(
   }
   return { primaryPath, basePath, bandPath, preBandPath, postBandPath, areaPath };
 }
+
+const NICE_STEP_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
+
+/** Snap an interpolated tick value to the nearest nice step for the current span (kills `$239.9k` mid-morph labels). */
+export function niceTickValue(value: number, span: number, intervals: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(span) || span <= 0 || intervals < 1) return value;
+  const rawStep = span / intervals;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  let step = magnitude;
+  let bestGap = Infinity;
+  for (const factor of NICE_STEP_FACTORS) {
+    const candidate = factor * magnitude;
+    const gap = Math.abs(candidate - rawStep);
+    if (gap < bestGap) { bestGap = gap; step = candidate; }
+  }
+  return Number((Math.round(value / step) * step).toPrecision(12));
+}

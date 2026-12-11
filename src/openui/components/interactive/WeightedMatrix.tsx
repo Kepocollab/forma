@@ -203,6 +203,11 @@ export const WeightedMatrix = defineComponent({
     // only — zero `offsetHeight` reads inside the loop, zero reflow.
     const listRef = useRef<HTMLDivElement | null>(null);
     const prevTops = useRef(new Map<string, number>());
+    const flipAnims = useRef(new Map<string, Animation>());
+    useEffect(() => () => {
+      flipAnims.current.forEach((anim) => anim.cancel());
+      flipAnims.current.clear();
+    }, []);
     const orderKey = rankedIds.join("|");
     useLayoutEffect(() => {
       const list = listRef.current;
@@ -212,7 +217,7 @@ export const WeightedMatrix = defineComponent({
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const rows = list.querySelectorAll<HTMLElement>("[data-candidate-id]");
       // Pass 1 — READ ONLY: collect tops and deltas before any write.
-      const moved: { row: HTMLElement; dy: number }[] = [];
+      const moved: { row: HTMLElement; dy: number; id: string }[] = [];
       const nextTops = new Map<string, number>();
       for (const row of rows) {
         const id = row.dataset.candidateId;
@@ -223,20 +228,24 @@ export const WeightedMatrix = defineComponent({
         const previous = prevTops.current.get(id);
         if (previous === undefined) continue;
         const dy = previous - top;
-        if (Math.abs(dy) >= 2) moved.push({ row, dy });
+        if (Math.abs(dy) >= 2) moved.push({ row, dy, id });
       }
       prevTops.current = nextTops;
       // Pass 2 — WRITE ONLY: WAAPI replay, no forced synchronous reflow.
       if (reduce) return;
-      for (const { row, dy } of moved) {
+      for (const { row, dy, id } of moved) {
         if (typeof row.animate !== "function") continue;
-        row.animate(
+        // Cancel the row's previous FLIP first: rapid re-ranks restart clean
+        // from the measured delta instead of stacking WAAPI animations.
+        flipAnims.current.get(id)?.cancel();
+        const anim = row.animate(
           [
             { transform: `translate3d(0, ${dy}px, 0)` },
             { transform: "translate3d(0, 0, 0)" },
           ],
           { duration: 280, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
         );
+        flipAnims.current.set(id, anim);
       }
     }, [orderKey]);
 

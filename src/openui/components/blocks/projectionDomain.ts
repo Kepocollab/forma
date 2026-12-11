@@ -1,11 +1,11 @@
 /** Plot viewport geometry and Y-domain snapping for ProjectionChart. */
 
 export const VIEW_W = 600;
-export const VIEW_H = 196;
+export const VIEW_H = 168;
 export const PLOT_L = 58;
 export const PLOT_R = 588;
 export const PLOT_T = 18;
-export const PLOT_B = 176;
+export const PLOT_B = 148;
 
 export interface Domain { min: number; max: number; yTicks: number[]; zeroY: number | null; }
 

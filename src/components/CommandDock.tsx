@@ -57,7 +57,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
   const [snapId, setSnapId] = useState<DockAnchorId | null>(null); const [dragBox, setDragBox] = useState<DragBox | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null); const inputRef = useRef<HTMLInputElement | null>(null);
   const basePhaseRef = useRef<BasePhase>("retracted"); const isStreamingRef = useRef(isStreaming); const prevStreamingRef = useRef(isStreaming);
-  const submittedRef = useRef(false); const stopRef = useRef(false); const doneRef = useRef(false);
+  const submittedRef = useRef(false); const stopRef = useRef(false); const doneRef = useRef(false); const streamEndedDuringMergeRef = useRef(false);
   const floatPosRef = useRef<DockPoint | null>(null); const anchorRef = useRef<DockAnchorId | "free">("bottom-center");
   const dragRef = useRef<DragState | null>(null); const dragSizeRef = useRef<DockSize | null>(null);
   const mergeTimerRef = useRef<number | null>(null); const doneTimerRef = useRef<number | null>(null);
@@ -85,15 +85,15 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
   const mergeTo = useCallback((target: MergeTarget) => {
     setPendingTarget(target); changeBasePhase("merging");
     if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current);
-    mergeTimerRef.current = window.setTimeout(() => { mergeTimerRef.current = null; if (target === "streaming") { changeBasePhase("streaming"); scheduleStreamFallback(); } else changeBasePhase("retracted"); }, prefersReducedMotion() ? 0 : MERGE_MS);
-  }, [changeBasePhase, scheduleStreamFallback]);
+    mergeTimerRef.current = window.setTimeout(() => { mergeTimerRef.current = null; const endedDuringMerge = streamEndedDuringMergeRef.current; streamEndedDuringMergeRef.current = false; if (target === "streaming" && endedDuringMerge && submittedRef.current && !doneRef.current) triggerDone(); else if (target === "streaming") { changeBasePhase("streaming"); scheduleStreamFallback(); } else changeBasePhase("retracted"); }, prefersReducedMotion() ? 0 : MERGE_MS);
+  }, [changeBasePhase, scheduleStreamFallback, triggerDone]);
   const expand = useCallback(() => {
     if (isStreamingRef.current || doneRef.current) return;
     if (basePhaseRef.current !== "retracted") return;
     changeBasePhase("expanded");
     if (canRefine && onChangePromptMode) onChangePromptMode("refine");
   }, [changeBasePhase, canRefine, onChangePromptMode]);
-  const retract = useCallback(() => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); mergeTo("retracted"); }, [mergeTo]);
+  const retract = useCallback((direct = false) => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); if (direct) { if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current); mergeTimerRef.current = null; changeBasePhase("retracted"); return; } mergeTo("retracted"); }, [mergeTo, changeBasePhase]);
   const applyFloat = useCallback((pos: DockPoint | null, anchor: DockAnchorId | "free") => { floatPosRef.current = pos; anchorRef.current = anchor; setFloatPos(pos); setAnchorId(anchor); }, []);
   const handleRedock = useCallback(() => {
     stageRef.current?.removeAttribute("style"); // clear drag-written inline fixed/transform
@@ -105,7 +105,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
     if (isStreamingRef.current) return;
     const value = prompt.trim();
     if (!value) { retract(); return; }
-    submittedRef.current = true; stopRef.current = false; onSubmitPrompt(value); setPrompt(""); inputRef.current?.blur(); mergeTo("streaming");
+    submittedRef.current = true; stopRef.current = false; streamEndedDuringMergeRef.current = false; onSubmitPrompt(value); setPrompt(""); inputRef.current?.blur(); mergeTo("streaming");
   }, [onSubmitPrompt, prompt, mergeTo, retract]);
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
   function handleStop(): void { stopRef.current = true; onStop(); }
@@ -127,6 +127,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
     if (!prev && isStreaming) { if (basePhaseRef.current === "expanded") changeBasePhase("retracted"); return; }
     if (prev && !isStreaming) {
       if (stopRef.current) { stopRef.current = false; submittedRef.current = false; if (basePhaseRef.current === "streaming") changeBasePhase("retracted"); return; }
+      if (submittedRef.current && basePhaseRef.current === "merging") streamEndedDuringMergeRef.current = true;
       if (submittedRef.current && (basePhaseRef.current === "streaming" || basePhaseRef.current === "retracted")) triggerDone();
     }
   }, [isStreaming, changeBasePhase, triggerDone]);
@@ -147,7 +148,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
       event.preventDefault();
       if (basePhaseRef.current === "retracted") expand(); else if (basePhaseRef.current === "expanded") inputRef.current?.focus({ preventScroll: true });
     };
-    const onPointerDown = (event: PointerEvent): void => { const t = event.target; if (!(t instanceof Element)) return; if (stageRef.current?.contains(t)) return; retract(); };
+    const onPointerDown = (event: PointerEvent): void => { const t = event.target; if (!(t instanceof Element)) return; if (stageRef.current?.contains(t)) return; retract(true); };
     window.addEventListener("keydown", onKeyDown); window.addEventListener("pointerdown", onPointerDown);
     return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("pointerdown", onPointerDown); };
   }, [expand, retract]);
@@ -228,7 +229,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
           <div className="forma-crisp-layer">
             {effectivePhase === "retracted" ? (
               <div className="forma-glass-bar">{grip}
-                <button type="button" className="forma-capsule-pill forma-press" onClick={expand} aria-label="Ask Forma" aria-keyshortcuts="Meta+K Control+K"><span>Ask Forma</span><span className="forma-kbd-badge" aria-hidden="true">⌘K</span></button>
+                <button type="button" className="forma-capsule-pill forma-press whitespace-nowrap" onClick={expand} aria-label={canRefine ? "Refine with AI" : "Ask AI"} aria-keyshortcuts="Meta+K Control+K"><span>{canRefine ? "Refine with AI" : "Ask AI"}</span><span className="forma-kbd-badge" aria-hidden="true">⌘K</span></button>
                 {prismMark}
               </div>
             ) : null}
@@ -244,7 +245,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
                   <input ref={inputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     disabled={effectivePhase === "merging"} placeholder={placeholder} aria-label="Describe the interface you want"
                     className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]" />
-                  <button type="button" data-testid="forma-capsule-close" aria-label="Close prompt" onClick={retract} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
+                  <button type="button" data-testid="forma-capsule-close" aria-label="Close prompt" onClick={() => retract()} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
                 <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label="Send prompt" onClick={submitPrompt} disabled={effectivePhase === "merging"} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
               </>

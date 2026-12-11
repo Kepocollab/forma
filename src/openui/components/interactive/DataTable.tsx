@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Search } from "lucide-react";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -94,6 +94,11 @@ export const DataTable = defineComponent({
     useLayoutEffect(() => { setFieldRef.current = field.setValue; }, [field.setValue]);
     const rowsRef = useRef<HTMLDivElement | null>(null);
     const pendingTops = useRef<Map<string, number> | null>(null);
+    const flipAnims = useRef(new Map<string, Animation>());
+    useEffect(() => () => {
+      flipAnims.current.forEach((anim) => anim.cancel());
+      flipAnims.current.clear();
+    }, []);
     const registerRow = useCallback((entry: TableRowEntry) => {
       setEntries((prev) => {
         const index = prev.findIndex((row) => row.id === entry.id);
@@ -156,20 +161,24 @@ export const DataTable = defineComponent({
       pendingTops.current = null;
       const list = rowsRef.current;
       if (!list || (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-      const moved: { row: HTMLElement; dy: number }[] = [];
+      const moved: { row: HTMLElement; dy: number; id: string }[] = [];
       list.querySelectorAll<HTMLElement>("[data-row-id]").forEach((row) => {
         const id = row.dataset.rowId;
         const previous = id ? pending.get(id) : undefined;
-        if (previous === undefined) return;
+        if (previous === undefined || !id) return;
         const dy = previous - row.offsetTop;
-        if (Math.abs(dy) >= 2) moved.push({ row, dy });
+        if (Math.abs(dy) >= 2) moved.push({ row, dy, id });
       });
-      for (const { row, dy } of moved) {
+      for (const { row, dy, id } of moved) {
         if (typeof row.animate !== "function") continue;
-        row.animate(
+        // Cancel the row's previous FLIP first: rapid sort clicks restart
+        // clean from the measured delta instead of stacking WAAPI animations.
+        flipAnims.current.get(id)?.cancel();
+        const anim = row.animate(
           [{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
           { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
         );
+        flipAnims.current.set(id, anim);
       }
     }, [sort]);
     const showFilter = rowCount >= 5;

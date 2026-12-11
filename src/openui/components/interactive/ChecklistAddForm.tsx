@@ -16,9 +16,17 @@ export function ChecklistAddForm({
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Focus only once the liquid wrapper opens, so the closed form never steals focus.
+  // Focus one frame after the liquid wrapper starts opening (1fr), never into
+  // the collapsed form; cancelled on close/unmount (StrictMode-safe).
   useEffect(() => {
-    if (open) inputRef.current?.focus({ preventScroll: true });
+    if (!open) return;
+    let raf = 0;
+    if (typeof requestAnimationFrame === "function") {
+      raf = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    } else {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+    return () => { if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); };
   }, [open]);
 
   return (
@@ -29,7 +37,7 @@ export function ChecklistAddForm({
       inert={!open}
     >
       <div className="forma-liquid-inner">
-        <div className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1.5">
+        <div className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-1.5 py-1.5">
           <input
             ref={inputRef}
             value={draft}
@@ -45,13 +53,13 @@ export function ChecklistAddForm({
                 onClose();
               }
             }}
-            className="min-w-0 flex-1 bg-transparent px-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
+            className="min-w-0 flex-1 bg-transparent px-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
           />
           <button
             type="button"
             onClick={onSubmit}
             disabled={draft.trim().length === 0}
-            className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
           >
             Add task
           </button>

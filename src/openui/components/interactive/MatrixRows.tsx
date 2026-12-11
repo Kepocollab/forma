@@ -137,7 +137,7 @@ export const MatrixCandidate = defineComponent({
     const press = (actionValue?: ActionValue) => ctx?.select(props.id, actionValue);
     const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim();
     const tagText = props.tag?.trim() ?? "";
-    const showTag = tagText.length > 0 && !(leader && isLeaderTag(tagText));
+    const showTag = !leader && tagText.length > 0 && !isLeaderTag(tagText);
     const ariaLabel = [props.name, metaText, leader ? "Leader" : showTag ? tagText : "", `${score} out of 100`].filter(Boolean).join(", ");
 
     return (
@@ -209,7 +209,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const score = weightedScore(candidate.scores, ctx.normalizedWeights);
   const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
   const tagText = candidate.tag?.trim() ?? "";
-  const showTag = !leader && tagText.length > 0;
+  const showTag = !leader && tagText.length > 0 && !isLeaderTag(tagText);
   const ariaLabel = [candidate.name, metaText, leader ? "Leader" : showTag ? tagText : "Custom", `${score} out of 100`].filter(Boolean).join(", ");
 
   return (
@@ -229,7 +229,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         aria-checked={selected}
         onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
-        className="forma-wave-row relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="forma-wave-row relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 py-3 pl-3.5 pr-10 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         {selected ? (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />

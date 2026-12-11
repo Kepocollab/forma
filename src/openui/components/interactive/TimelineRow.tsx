@@ -47,7 +47,7 @@ export const TimelineItem = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-wave-row forma-row-hover group flex w-full items-start gap-3 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="forma-wave-row forma-row-hover group flex w-full items-start gap-3 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-start gap-3">

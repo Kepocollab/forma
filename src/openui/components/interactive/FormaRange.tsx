@@ -191,6 +191,21 @@ export const FormaRange = memo(function FormaRange({
     };
   }, [dragging, settling]);
 
+  // External value change (Balance 100%, preset, patch): arm the 140ms settle
+  // transition so fill + carrier glide instead of teleporting. Own drags and
+  // keyboard steps already manage settling themselves (draggingRef guard), and
+  // the first post-mount run is a no-op (prev === value), StrictMode-safe.
+  const prevValueRef = useRef(value);
+  useEffect(() => {
+    const prev = prevValueRef.current;
+    prevValueRef.current = value;
+    if (prev === value || draggingRef.current || settlingRef.current) return;
+    clearSettleTimer();
+    continuousRef.current = null;
+    settleTargetRef.current = null;
+    enableSettling();
+  }, [value]);
+
   useEffect(
     () => () => {
       clearSettleTimer();

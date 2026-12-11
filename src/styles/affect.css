@@ -119,10 +119,15 @@
   .forma-row-hover:hover { transition-duration: 90ms; }
 }
 
-/* Micro-blur swap for confirming labels (e.g. Copy -> check morph). */
+/* Micro-blur swap for confirming labels (e.g. Copy -> check morph). The
+   departure state is deliberately soft (0.55 / 2.5px, not a hard 0.35 / 4px
+   flash) and, under a .forma-reveal ancestor, the swap waits out the tail of
+   the parent entrance so first paint reads as one calm arrival. Keyed remounts
+   (WeightedSpotlight candidate change) keep the full morph. */
 .forma-blur-swap { animation: forma-blur-swap 220ms var(--ease-morph) both; }
+.forma-reveal .forma-blur-swap { animation-delay: 120ms; }
 @keyframes forma-blur-swap {
-  from { opacity: 0.35; filter: blur(4px); }
+  from { opacity: 0.55; filter: blur(2.5px); }
   to { opacity: 1; filter: blur(0); }
 }
 

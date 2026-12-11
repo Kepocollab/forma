@@ -34,8 +34,8 @@ function isNearDuplicate(a: string, b: string): boolean {
 }
 
 /**
- * Right-hand finalist scorecard: the selected candidate (or the live leader)
- * with per-criterion comparative bars against the runner-up. Bars and delta
+ * Right-hand finalist scorecard: the selected candidate (or the live leader),
+ * its animated score and radar against the runner-up. Score and delta
  * recompute on every weight-slider frame, so the decision is felt, not read.
  */
 export function WeightedSpotlight() {
@@ -83,7 +83,7 @@ export function WeightedSpotlight() {
       ? topIndex
       : -1;
   const pillClass = (active: boolean): string =>
-    `forma-press cursor-pointer rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
+    `forma-press cursor-pointer rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--surface-hover)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
 
   return (
     <aside className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
@@ -114,7 +114,6 @@ export function WeightedSpotlight() {
             </span>
             <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
           </div>
-          <span className="text-[12px] leading-4 text-[var(--fg-muted)]">weighted</span>
         </div>
       </div>
 
@@ -125,40 +124,6 @@ export function WeightedSpotlight() {
         primaryLabel={isLeader ? "Leader" : "Selected"}
         secondaryLabel={isLeader ? "Runner-up" : "Leader"}
       />
-
-      <div className="flex flex-col gap-2">
-        {criteria.map((criterion, index) => {
-          const value = Math.round(Math.min(100, Math.max(0, current.scores[index] ?? 0)));
-          const rivalValue = rival ? Math.round(Math.min(100, Math.max(0, rival.scores[index] ?? 0))) : null;
-          const share = Math.round((normalizedWeights[index] ?? 0) * 100);
-          return (
-            <div key={criterion.id} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-2 text-[12px] leading-4">
-                <span className="min-w-0 truncate text-[var(--fg-muted)]">{criterion.label}</span>
-                <span className="shrink-0 tabular-nums text-[var(--fg)]">
-                  {value}
-                  <span className="text-[var(--fg-muted)]">{` · ${share}% wt`}</span>
-                </span>
-              </div>
-              <div
-                role="presentation"
-                className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-y-0 left-0 rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
-                  style={{ width: "100%", transform: `scaleX(${value / 100})`, transformOrigin: "left" }}
-                />
-                {rivalValue !== null ? (
-                  <span aria-hidden="true" title={`${rival?.name ?? "Rival"}: ${rivalValue}`} className="pointer-events-none absolute inset-0 transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `translate3d(${rivalValue}%, 0, 0)` }}>
-                    <span className="block h-full w-px bg-[var(--fg-muted)] opacity-70" />
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-      </div>
 
       <p className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
         {delta === null || !rival ? (

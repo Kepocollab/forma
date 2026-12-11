@@ -6,6 +6,10 @@ export interface GenerationBlueprintProps {
   compact?: boolean;
   /** User prompt echoed quietly while the first OpenUI chunk is in flight. */
   prompt?: string;
+  /** False until the first streamed OpenUI statement lands. */
+  hasFirstChunk?: boolean;
+  /** Real streamed statement/line count shown once the first chunk lands. */
+  linesReceived?: number;
 }
 
 export interface StreamingStatusPillProps {
@@ -58,11 +62,11 @@ const CONTROL_FILLS = ["w-2/3", "w-1/2", "w-3/4"] as const;
  * in a calm domino stagger (0ms / 45ms / 90ms) instead of pulsing together.
  * Real OpenUI blocks crystallize into this exact shell once code arrives.
  */
-export function GenerationBlueprint({ phase, isStreaming, compact = false, prompt }: GenerationBlueprintProps) {
+export function GenerationBlueprint({ phase, isStreaming, compact = false, prompt, hasFirstChunk, linesReceived }: GenerationBlueprintProps) {
   const echo = prompt ? shortEcho(prompt) : "";
-  // Pre-first-chunk: the session phase stays empty until the first lines land,
-  // so the micro-steps advance on a clean timer only until then (no fake bar).
-  const preChunk = isStreaming && phase.trim().length === 0;
+  // Pre-first-chunk steps run until the first streamed statement lands — never gated on phase text.
+  const firstChunk = hasFirstChunk ?? (linesReceived ?? 0) > 0;
+  const preChunk = isStreaming && !firstChunk;
   const [step, setStep] = useState(0);
   useEffect(() => { setStep(0); }, [echo]);
   useEffect(() => {
@@ -70,7 +74,7 @@ export function GenerationBlueprint({ phase, isStreaming, compact = false, promp
     const timer = window.setInterval(() => setStep((prev) => Math.min(prev + 1, PRE_CHUNK_STEPS.length - 1)), 1200);
     return () => window.clearInterval(timer);
   }, [preChunk, echo]);
-  const statusText = preChunk ? (PRE_CHUNK_STEPS[step] ?? "Understanding inputs…") : phase || "Parsing inputs…";
+  const statusText = preChunk ? (PRE_CHUNK_STEPS[step] ?? "Understanding inputs…") : isStreaming && linesReceived !== undefined ? `${phase || "Streaming OpenUI…"} · ${linesReceived} statement${linesReceived === 1 ? "" : "s"}` : phase || "Parsing inputs…";
   return (
     <div
       data-testid="forma-generation-blueprint"

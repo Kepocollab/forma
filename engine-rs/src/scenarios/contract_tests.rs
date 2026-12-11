@@ -69,26 +69,36 @@ fn frozen_state_and_actions_match_the_contract() {
     for state in ["$budget = 3600", "$days = 10", "$travelers = 2", "$pFlights = 35", "$pStay = 35"] {
         assert!(travel.contains(state), "travel missing {state}");
     }
-    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "@PatchSurface(\"travel-cut\""] {
+    for call in ["BudgetSplit(", "BudgetSlice(", "@PatchSurface(\"travel-cut\""] {
         assert!(travel.contains(call), "travel missing {call}");
     }
+    // LOT 26 anti-overload: static Before-departure checklist removed (-255px);
+    // the header badge is reactive to $travelers.
+    assert!(!travel.contains("ChecklistBoard("), "travel checklist removed LOT 26");
+    assert!(travel.contains("$travelers + \" travelers\""), "travel badge missing reactive travelers");
     assert!(!travel.contains("spark"), "travel spark removed in the 50/50 rebalance, no orphans");
 
     let rent = super::rent_vs_buy::PROGRAM;
-    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$years = 10", "$rateMode = \"6.5%\""] {
+    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$horizon = \"10 yr\"", "$rateMode = \"6.5%\""] {
         assert!(rent.contains(state), "rent missing {state}");
     }
-    for call in ["ProjectionChart(", "ChoiceBar(", "SparkBar(", "@PatchSurface(\"rent-stress\""] {
+    for call in ["ProjectionChart(", "ChoiceBar(", "@PatchSurface(\"rent-stress\""] {
         assert!(rent.contains(call), "rent missing {call}");
     }
+    // LOT 26: Horizon is a compact ChoiceBar deriving $years; duplicate spark gone.
+    assert!(rent.contains("$years = $horizon =="), "rent missing derived $years");
+    assert!(!rent.contains("SparkBar("), "rent spark removed LOT 26");
 
     let subs = super::subscriptions::PROGRAM;
     for state in ["$monthlyBurn = 420", "$cap = 300", "$sCloud = 35", "$sTools = 30"] {
         assert!(subs.contains(state), "subscriptions missing {state}");
     }
-    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "SparkBar(", "@PatchSurface(\"sub-trim\""] {
+    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "@PatchSurface(\"sub-trim\""] {
         assert!(subs.contains(call), "subscriptions missing {call}");
     }
+    // LOT 26: duplicate spark + mCap KPI removed; 2 KPIs + 3-item checklist remain.
+    assert!(!subs.contains("SparkBar("), "subscriptions spark removed LOT 26");
+    assert!(!subs.contains("Target cap"), "subscriptions mCap removed LOT 26");
 }
 
 #[test]

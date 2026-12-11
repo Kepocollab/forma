@@ -68,7 +68,7 @@ export const CheckItem = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -119,7 +119,7 @@ function CustomCheckRow({
   const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
   return (
-    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-3 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />

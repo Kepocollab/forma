@@ -11,10 +11,9 @@ $c4 = false
 header = SurfaceHeader("Weekly Deep-Work Sprint Planner", "Weekly sprint", "Copy sprint", @CopySummary("Sprint plan", $mode + " mode, " + $focus + " deep-work hours."))
 grid = SectionGrid("2", [controls, sprintList])
 controls = ControlPanel("Shape the week", [metrics, slFocus, mode, spark])
-metrics = MetricStrip([mFocus, mDaily, mMode])
+metrics = MetricStrip([mFocus, mDaily])
 mFocus = MetricTile("Deep-work hours", $focus + " h", "", "signal")
 mDaily = MetricTile("Per workday", @HoursPerDay($focus, 5), "", "neutral")
-mMode = MetricTile("Sprint mode", $mode, "", "positive")
 slFocus = SliderControl("focus", "Deep-work hours", $focus, 8, 40, 2, null, " h")
 mode = ChoiceBar("mode", "Mode", $mode, ["Maker", "Manager", "Hybrid"])
 spark = SparkBar("Focus hours vs 32 h target", $focus, 32, "")
@@ -23,9 +22,8 @@ m1 = TimelineItem("mornings", "Mon–Tue", "Block two 90-minute maker mornings",
 m2 = TimelineItem("batching", "Wed–Thu", "Batch meetings into two afternoons", "13:30–16:30", $c2, "Keep mornings clear")
 m3 = TimelineItem("shipping", "Friday", "Ship one shippable slice by Friday", "Demo ready", $c3, "Focus on one complete increment")
 m4 = TimelineItem("shutdown", "Friday", "Write a 10-minute shutdown note", "17:30", $c4, "Close the loop cleanly")
-actions = ActionStrip([aEnergy, aProtect, aReset])
+actions = ActionStrip([aEnergy, aProtect])
 aEnergy = ActionButton("Review weekly energy budget", "primary", @ToAssistant("Review weekly energy budget", { scenario: "savings" }))
 aProtect = ActionButton("Protect mornings only", "secondary", @PatchSurface("sprint-protect", "Protect mornings only"))
-aReset = ActionButton("Reset week", "ghost", Action([@Reset($c1), @Reset($c2), @Reset($c3), @Reset($c4)]))
 `,
 } as const;

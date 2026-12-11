@@ -88,3 +88,8 @@ const STATEMENT_ASSIGNMENT = /^\s*\$?[A-Za-z_][\w]*\s*=/m;
 export function hasUsableProgram(code: string): boolean {
   return STATEMENT_ASSIGNMENT.test(code);
 }
+
+/** True only with `root = Surface(...)` plus a header/metric child — a lone `$var = ...` line renders an empty 420px box. */
+export function hasRenderableSurface(code: string): boolean {
+  return /\broot\s*=\s*Surface\(/.test(code) && /(?:SurfaceHeader|MetricStrip)\(/.test(code);
+}

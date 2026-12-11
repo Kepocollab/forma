@@ -4,27 +4,62 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 export interface ParsedFormattedNumber { prefix: string; suffix: string; value: number; decimals: number; grouped: boolean }
 export interface AnimatedValueProps { text: string; className?: string; style?: CSSProperties }
 const DURATION_MS = 220;
-const FAST_UPDATE_MS = 40;
+/** Updates arriving closer than this are a continuous stream (drag): snap,
+ *  never re-arm a flight mid-stream (the old 40ms gate stuttered whenever a
+ *  frame landed just past it). A stream stays "hot" for QUIET_MS after the
+ *  last snapped update, so one slow frame cannot restart a glide either. */
+const FAST_UPDATE_MS = 120;
+const QUIET_MS = 180;
 interface Flight { from: ParsedFormattedNumber; to: ParsedFormattedNumber; finalText: string; current: number }
 
-/** Parse the first numeric token, preserving surrounding prefix/suffix verbatim. */
+/** Parse the first numeric token, preserving surrounding prefix/suffix verbatim.
+ *  A sign sitting before the currency symbol ("-$12,400", "Total: -$5") is
+ *  folded into `value` and stripped from `prefix`, so the flight formatter can
+ *  re-emit it in exactly one place — before the symbol — instead of producing
+ *  "$-12,400" or doubling it. An explicit "+" before the symbol stays in the
+ *  prefix ("+$12.7k" keeps its plus at rest and during positive flights). */
 export function parseFormattedNumber(text: string): ParsedFormattedNumber | null {
-  const match = /[+-]?\d[\d,]*(?:\.\d+)?/.exec(text);
+  const match = /[+\-−]?\d[\d,]*(?:\.\d+)?/.exec(text);
   if (!match) return null;
   const token = match[0];
-  const value = Number(token.replace(/,/g, ""));
+  const tokenSigned = token[0] === "+" || token[0] === "-" || token[0] === "−";
+  let prefix = text.slice(0, match.index);
+  let value = Number(token.replace(/[+\-−,]/g, ""));
   if (!Number.isFinite(value)) return null;
-  const dot = token.indexOf(".");
-  return { prefix: text.slice(0, match.index), suffix: text.slice(match.index + token.length), value, decimals: dot >= 0 ? token.length - dot - 1 : 0, grouped: token.includes(",") };
+  if (tokenSigned) {
+    if (token[0] === "-" || token[0] === "−") value = -value;
+  } else {
+    const trailing = /([+\-−])(\s*[$€£¥])?\s*$/.exec(prefix);
+    const before = trailing ? prefix[trailing.index - 1] : undefined;
+    if (trailing && (before === undefined || !/[0-9]/.test(before))) {
+      if (trailing[1] === "-" || trailing[1] === "−") value = -value;
+      if (trailing[1] === "-" || trailing[1] === "−") {
+        prefix = `${prefix.slice(0, trailing.index)}${trailing[2] ?? ""}`;
+      }
+    }
+  }
+  const body = tokenSigned ? token.slice(1) : token;
+  const dot = body.indexOf(".");
+  return { prefix, suffix: text.slice(match.index + token.length), value, decimals: dot >= 0 ? body.length - dot - 1 : 0, grouped: body.includes(",") };
 }
 
-/** Format `value` through a parsed shape: exact decimals, grouping preserved or applied >= 1000. */
+/** Format `value` through a parsed shape: exact decimals, grouping preserved or applied >= 1000.
+ *  The minus sign is emitted immediately before a trailing currency symbol in
+ *  the prefix ("-$12,400", never "$-12,400"), or at the end of the prefix when
+ *  there is no symbol; an explicit "+" before the symbol is dropped while the
+ *  value is negative so it can never render "+-$". */
 export function formatFormattedNumber(parsed: ParsedFormattedNumber, value: number): string {
   const places = Math.max(0, Math.min(6, Math.trunc(parsed.decimals)));
   const safe = Number.isFinite(value) ? value : 0;
   const [intPart = "0", fracPart] = Math.abs(safe).toFixed(places).split(".");
   const grouped = parsed.grouped || Math.abs(safe) >= 1000 ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : intPart;
-  return `${parsed.prefix}${safe < 0 ? "-" : ""}${grouped}${fracPart === undefined ? "" : `.${fracPart}`}${parsed.suffix}`;
+  let head = parsed.prefix;
+  if (safe < 0) {
+    head = head.replace(/\+(?=\s*[$€£¥]?\s*$)/, "");
+    const currency = /([$€£¥])(\s*)$/.exec(head);
+    head = currency ? `${head.slice(0, currency.index)}-${currency[1]}${currency[2]}` : `${head}-`;
+  }
+  return `${head}${grouped}${fracPart === undefined ? "" : `.${fracPart}`}${parsed.suffix}`;
 }
 
 export const parseAnimatedNumber = parseFormattedNumber;
@@ -41,8 +76,8 @@ function nowMs(): number {
 
 /**
  * Discrete numeric text gliding 220ms ease-out cubic on value change. At rest it renders the
- * `text` prop directly (zero extra state), so fast drags (<40ms apart) cost only the parent
- * render; only discrete changes open a short rAF flight that stops at rest (0% idle CPU).
+ * `text` prop directly (zero extra state), so continuous drag streams snap exact at only the
+ * parent-render cost; only discrete changes open a short rAF flight that stops at rest (0% idle CPU).
  */
 export function AnimatedValue({ text, className, style }: AnimatedValueProps) {
   const [flight, setFlight] = useState<Flight | null>(null);
@@ -50,6 +85,7 @@ export function AnimatedValue({ text, className, style }: AnimatedValueProps) {
   const displayRef = useRef(text);
   const mountedRef = useRef(false);
   const lastChangeRef = useRef<number | null>(null);
+  const streamingUntilRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const cancelFlight = (): void => {
     if (rafRef.current !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafRef.current);
@@ -64,8 +100,14 @@ export function AnimatedValue({ text, className, style }: AnimatedValueProps) {
     lastChangeRef.current = now;
     const target = parseFormattedNumber(text);
     const from = parseFormattedNumber(displayRef.current);
-    if (!target || !from || prefersReducedMotion() || gap < FAST_UPDATE_MS
+    // Continuous stream (drag): updates closer than FAST_UPDATE_MS, any update
+    // landing while a flight is still running, or any update inside the quiet
+    // window after a snapped update — all snap to the exact value. Only a
+    // genuinely discrete change (long quiet, nothing in flight) opens a glide.
+    const streaming = gap < FAST_UPDATE_MS || flightRef.current !== null || now < streamingUntilRef.current;
+    if (!target || !from || prefersReducedMotion() || streaming
       || Math.abs(target.value - from.value) < 0.01 || typeof requestAnimationFrame !== "function") {
+      if (streaming && target) streamingUntilRef.current = now + QUIET_MS;
       const wasFlying = flightRef.current !== null;
       cancelFlight();
       displayRef.current = text;

@@ -3,7 +3,7 @@ import { clamp } from "../../format";
 import { useWeightedMatrix } from "./weightedContext";
 
 const inputClass =
-  "min-w-0 rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]";
+  "min-w-0 rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
 
 /**
  * Compact `+ Add option` composer. The candidate is handed to WeightedMatrix,
@@ -20,9 +20,17 @@ export function WeightedAddForm() {
   const [highlight, setHighlight] = useState("");
   const [scores, setScores] = useState<Record<string, string>>({});
 
-  // Focus only once the liquid wrapper opens, so the closed form never steals focus.
+  // Focus one frame after the liquid wrapper starts opening (1fr), never into
+  // the collapsed form; cancelled on close/unmount (StrictMode-safe).
   useEffect(() => {
-    if (open) nameInputRef.current?.focus({ preventScroll: true });
+    if (!open) return;
+    let raf = 0;
+    if (typeof requestAnimationFrame === "function") {
+      raf = requestAnimationFrame(() => nameInputRef.current?.focus({ preventScroll: true }));
+    } else {
+      nameInputRef.current?.focus({ preventScroll: true });
+    }
+    return () => { if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); };
   }, [open]);
 
   if (!ctx) return null;
@@ -63,7 +71,7 @@ export function WeightedAddForm() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="forma-press h-8 cursor-pointer rounded-[10px] border border-dashed border-[color:var(--line-strong)] text-[14px] font-medium leading-5 text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press h-8 cursor-pointer rounded-[10px] border border-dashed border-[color:var(--line-strong)] text-[14px] font-medium leading-5 text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
         >
           + Add option
         </button>
@@ -78,7 +86,7 @@ export function WeightedAddForm() {
           <form
             onSubmit={submit}
             aria-label="Add a decision option"
-            className="flex flex-col gap-2 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-2.5"
+            className="flex flex-col gap-2 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-1.5 py-1.5"
           >
             <div className="grid grid-cols-2 gap-1.5">
               <input
@@ -125,7 +133,7 @@ export function WeightedAddForm() {
                     }}
                     placeholder="70"
                     aria-label={`${criterion.label} score`}
-                    className="w-10 bg-transparent text-right text-[12px] font-medium leading-4 tabular-nums text-[var(--fg)] outline-none"
+                    className="w-10 bg-transparent text-right text-[12px] font-medium leading-4 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
                   />
                 </label>
               ))}
@@ -134,14 +142,14 @@ export function WeightedAddForm() {
               <button
                 type="button"
                 onClick={close}
-                className="cursor-pointer rounded-[8px] px-2 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+                className="cursor-pointer rounded-[8px] px-2 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={name.trim().length === 0}
-                className="forma-press h-8 cursor-pointer rounded-[8px] bg-[var(--accent)] px-3 text-[14px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+                className="forma-press h-8 cursor-pointer rounded-[8px] bg-[var(--accent)] px-3 text-[14px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
               >
                 Add option
               </button>
