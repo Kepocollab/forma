@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Forma — Living OpenUI streaming workspace built for Burn The Chat (Slow Burn track)",
   "scripts": {
+    "start": "node scripts/start-forma.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",

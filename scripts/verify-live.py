@@ -17,6 +17,8 @@ import time
 import urllib.error
 import urllib.request
 
+from datetime import datetime, timezone
+
 from playwright.sync_api import Browser, Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -183,6 +185,128 @@ def kill_group(proc: subprocess.Popen | None) -> None:
         pass
 
 
+def assert_zero_dock_occlusion(page: Page, label: str, check_above_fold: bool = True) -> None:
+    """Veto #1: dock & topbar MUST NEVER overlap any visible control in <article>."""
+    overlaps = page.evaluate("""(checkAboveFold) => {
+      const dock = document.querySelector('.forma-dock-shell')?.parentElement;
+      const header = document.querySelector('header');
+      const scroller = document.querySelector('main')?.parentElement;
+      if (!dock || !header || !scroller) return ['missing layout landmarks'];
+      const dockRect = dock.getBoundingClientRect();
+      const headRect = header.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      const issues = [];
+      if (scrollerRect.bottom > dockRect.top + 1) {
+        issues.push(`scroller bottom ${scrollerRect.bottom.toFixed(1)} > dock top ${dockRect.top.toFixed(1)}`);
+      }
+      if (scrollerRect.top < headRect.bottom - 1) {
+        issues.push(`scroller top ${scrollerRect.top.toFixed(1)} < header bottom ${headRect.bottom.toFixed(1)}`);
+      }
+      if (!checkAboveFold) return issues;
+      const controls = [...document.querySelectorAll('article input, article button, article [role="radio"], article [role="checkbox"], article [role="slider"]')];
+      for (const el of controls) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (r.bottom <= scrollerRect.top || r.top >= scrollerRect.bottom) continue;
+        if (r.bottom > dockRect.top + 1 && r.top < dockRect.bottom) {
+          issues.push(`control ${(el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32)} overlaps dock`);
+        }
+      }
+      return issues;
+    }""", check_above_fold)
+    assert overlaps == [], f"Veto #1 occlusion failed ({label}): {overlaps}"
+
+
+def assert_no_duplicate_copy_buttons(page: Page, label: str) -> None:
+    """Veto #3: Never repeat Copy buttons on one surface."""
+    count = page.evaluate("""() => {
+      return [...document.querySelectorAll('article button')]
+        .filter((b) => /^copy\\b/i.test((b.textContent || '').trim())).length;
+    }""")
+    assert count <= 1, f"Veto #3 duplicate Copy button ({label}): found {count}"
+
+
+def assert_column_balance(page: Page, label: str) -> None:
+    """Veto #2 (desktop 1440px): every 2-column grid in <article> stays height-balanced.
+
+    Heights are grouped by column (distinct left offsets, summed per column)
+    so single-row panels and multi-row 2-column grids are both covered;
+    min/max must be >= 0.65, i.e. no column may leave a >35% dead void.
+    """
+    issues = page.evaluate("""() => {
+      const issues = [];
+      let checked = 0;
+      for (const grid of document.querySelectorAll('article .grid')) {
+        const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).filter(Boolean);
+        if (cols.length !== 2 || cols[0] === 'none') continue;
+        const kids = [...grid.children].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        if (kids.length < 2) continue;
+        const byLeft = new Map();
+        for (const kid of kids) {
+          const r = kid.getBoundingClientRect();
+          const key = Math.round(r.left);
+          byLeft.set(key, (byLeft.get(key) || 0) + r.height);
+        }
+        if (byLeft.size !== 2) continue;
+        const heights = [...byLeft.values()];
+        const minH = Math.min(...heights);
+        const maxH = Math.max(...heights);
+        if (!maxH) continue;
+        checked += 1;
+        if (minH / maxH < 0.65) {
+          const name = String(grid.className || 'grid').slice(0, 48);
+          issues.push(`${name}: column heights ${heights.map((h) => h.toFixed(0)).join(' vs ')} ratio ${(minH / maxH).toFixed(2)} < 0.65`);
+        }
+      }
+      if (checked === 0) issues.push('no 2-column grid found in <article>');
+      return issues;
+    }""")
+    assert issues == [], f"Veto #2 column balance failed ({label}): {issues}"
+
+
+def assert_no_orphan_metric_tiles(page: Page, label: str) -> None:
+    """Veto #2 (mobile 420px): no 3-tile metric grid may strand a half-width orphan.
+
+    A grid with exactly 3 visible children that wraps 2+1, where the lone
+    last-row tile is narrower than 75% of the grid (an empty half beside it),
+    fails. A 1-column stack (each tile full-width) or a 3-across row passes.
+    """
+    issues = page.evaluate("""() => {
+      const issues = [];
+      let checked = 0;
+      for (const grid of document.querySelectorAll('article .grid')) {
+        const kids = [...grid.children].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        if (kids.length !== 3) continue;
+        checked += 1;
+        const gridW = grid.getBoundingClientRect().width;
+        if (!gridW) continue;
+        const rows = [];
+        const sorted = [...kids].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+        for (const kid of sorted) {
+          const r = kid.getBoundingClientRect();
+          const row = rows.find((candidate) => Math.abs(candidate.top - r.top) < 4);
+          if (row) row.items.push(r);
+          else rows.push({ top: r.top, items: [r] });
+        }
+        if (rows.length < 2 || rows[0].items.length < 2) continue;
+        const last = rows[rows.length - 1].items;
+        if (last.length !== 1) continue;
+        if (last[0].width < gridW * 0.75) {
+          issues.push(`3-tile grid wraps ${rows.map((row) => row.items.length).join('+')} with lone last tile ${last[0].width.toFixed(0)}px of ${gridW.toFixed(0)}px grid`);
+        }
+      }
+      if (checked === 0) issues.push('no 3-tile metric grid found in <article>');
+      return issues;
+    }""")
+    assert issues == [], f"Veto #2 orphan metric tile failed ({label}): {issues}"
+
+
 def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
     page.wait_for_function(
         "(needle) => (document.querySelector('article')?.innerText || '').includes(needle)",
@@ -250,6 +374,25 @@ def raf_metrics(prefix: str, frames: list[float], work: list[float]) -> dict[str
             100.0 * sum(1 for value in work if value <= RAF_WORK_BUDGET_120HZ_MS) / len(work), 2
         ),
     }
+
+
+def git_short_sha() -> str:
+    """Short HEAD sha for report provenance; 'unknown' outside a git checkout."""
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(ROOT),
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        return "unknown"
+    return out.strip() or "unknown"
+
+
+def utc_now_iso() -> str:
+    """ISO-8601 UTC timestamp, e.g. 2026-12-11T08:59:00.123456Z."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def bundle_metrics() -> dict[str, float | int | None]:
@@ -401,11 +544,25 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Open allocation breakdown").wait_for(timeout=10000)
             # Final streamed ActionButton proves the whole program committed and
             # is enabled only after streaming ends; no post-stream sleep needed.
-            wait_button_enabled(page, "Copy this plan")
+            wait_button_enabled(page, "Stress-test +2% yield")
             settle_animations(page)
 
-            header_status = page.locator("header [role='status']").inner_text().strip()
-            assert "Rust SSE" in header_status, f"Expected Rust SSE status, got: {header_status}"
+            # Veto #4: TopBar must stay calm & clean — zero Rust SSE telemetry, zero vs Chat gimmick
+            header_text = page.locator("header").first.inner_text().strip()
+            assert "Rust SSE" not in header_text, f"Veto #4 failed: telemetry leaked into TopBar: {header_text}"
+            assert "vs Chat" not in header_text, f"Veto #4 failed: gimmick leaked into TopBar: {header_text}"
+            assert_zero_dock_occlusion(page, "1440x900-savings")
+            assert_no_duplicate_copy_buttons(page, "savings")
+            assert_column_balance(page, "1440x900-savings")
+
+            # Check 1280x800 MacBook 14" above-the-fold zero-occlusion & capture
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
+            settle_animations(page)
+            assert_zero_dock_occlusion(page, "1280x800-savings")
+            page.screenshot(path=str(ARTIFACTS / "09-light-1280-savings.png"), full_page=False)
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
 
             # 1. Slider direct manipulation -> live recalculation + SVG ProjectionChart curve update
             before_text = page.locator("article").inner_text()
@@ -415,7 +572,7 @@ def run_verification() -> dict:
             initial_curve_d = chart_slider.locator("path").last.get_attribute("d") or ""
             assert len(initial_curve_d) > 20, "Expected ProjectionChart SVG curve path"
 
-            slider = page.get_by_label("Savings rate")
+            slider = page.get_by_role("slider", name="Savings rate", exact=True)
             t_slide = time.perf_counter()
             slider.fill("40")
             slider.dispatch_event("input")
@@ -455,23 +612,22 @@ def run_verification() -> dict:
             page.get_by_role("radio", name="Balanced").click()
             wait_article_text(page, "6.5% annual yield", timeout=4000)
 
-            # Screenshot 1: Light Wide 1440x900 (scroll cleanly to top so hero + chart + grid show)
-            page.evaluate("window.scrollTo(0, 0)")
+            # Screenshot 1: Light Wide 1440x900
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "01-light-wide-savings.png"), full_page=False)
 
-            # 2. Live mergeStatements in-place patch (updates KPIs + ProjectionChart comparison)
+            # 2. Live mergeStatements in-place patch (updates KPIs + ProjectionChart comparison + surgical pulse)
             page.get_by_role("button", name="Stress-test +2% yield").click()
-            page.locator("article").get_by_text("Upside vs base", exact=True).wait_for(timeout=6000)
+            page.locator("article").get_by_text("8.5% stress yield", exact=True).wait_for(timeout=6000)
             page.locator("article").get_by_text("Stress-test (8.5% yield) vs 6.5% base", exact=True).wait_for(timeout=6000)
             page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=6000)
+            patched_dom_count = page.locator("article [data-forma-patched='true']").count()
+            assert patched_dom_count >= 1, f"Veto #8 failed: expected patched block pulse, found {patched_dom_count}"
             toast_box = page.get_by_test_id("forma-toast").bounding_box()
             assert toast_box and toast_box["y"] > 500, f"Toast should anchor cleanly above dock, got: {toast_box}"
 
-            # 3. Open OpenUI Lang Inspector & verify 0 errors + clean non-overlapping canvas shift
+            # 3. Open OpenUI Lang Inspector & verify 0 errors + patched lines highlighted + clean shift
             page.get_by_role("button", name="Open OpenUI Lang inspector").click()
-            page.evaluate("window.scrollTo(0, 0)")
-            # Wait for the drawer's x to be identical on two consecutive frames.
             page.wait_for_function(
                 """() => {
                   const el = document.querySelector('#forma-inspector');
@@ -487,6 +643,7 @@ def run_verification() -> dict:
             inspector_text = page.locator("#forma-inspector").inner_text()
             assert "0 errors" in inspector_text, f"Expected 0 errors in inspector:\n{inspector_text}"
             assert "root = Surface" in inspector_text, "Expected real OpenUI Lang in inspector"
+            assert page.locator("#forma-inspector .forma-line-patched").count() >= 1, "Expected patched lines highlighted in inspector"
             main_box = page.locator("main").bounding_box()
             inspector_box = page.locator("#forma-inspector").bounding_box()
             assert main_box and inspector_box, "Missing main or inspector bounding boxes"
@@ -502,17 +659,19 @@ def run_verification() -> dict:
                 polling="raf",
             )
 
-            # 4. Chained @ToAssistant screen (BudgetSplit) + Back navigation
+            # 4. Chained @ToAssistant screen (BudgetSplit) inherits live $2,080/mo savings!
             page.get_by_role("button", name="Open allocation breakdown").click()
             page.get_by_role("heading", name="Allocation Breakdown").wait_for(timeout=8000)
-            wait_button_enabled(page, "Copy allocation")
+            wait_button_enabled(page, "Reset split")
             settle_animations(page)
             wait_article_text(page, "100% allocated", timeout=6000)
             alloc_text = page.locator("article").inner_text()
-            assert "100% allocated" in alloc_text, f"BudgetSplit initial status missing:\n{alloc_text}"
+            assert "$2,080" in alloc_text, f"Veto #6 failed: chained Allocation did not inherit $2,080 live savings:\n{alloc_text}"
+            assert_no_duplicate_copy_buttons(page, "allocation")
+            assert_zero_dock_occlusion(page, "1440x900-allocation")
+            assert_column_balance(page, "1440x900-allocation")
 
-            # 4b. BudgetSplit rAF stress: 20 consecutive native-input steps,
-            # measured from value set + input dispatch to the next rAF callback.
+            # 4b. BudgetSplit rAF stress
             budget_frames, budget_work, budget_errors = run_raf_sweep(page, "Stocks")
             assert budget_errors == [], f"BudgetSplit rAF sweep reported JS errors: {budget_errors}"
             assert not console_errors, f"Console errors during BudgetSplit rAF sweep: {console_errors}"
@@ -524,53 +683,42 @@ def run_verification() -> dict:
             stocks_slider.dispatch_event("input")
             stocks_slider.dispatch_event("change")
             wait_article_text(page, "Over by 15%", timeout=4000)
-            assert "Over by 15%" in page.locator("article").inner_text(), "BudgetSplit live over-allocation failed"
             page.get_by_role("button", name="Reset split").click()
             wait_article_text(page, "100% allocated", timeout=4000)
-            assert "100% allocated" in page.locator("article").inner_text(), "BudgetSplit reset split failed"
-            page.evaluate("window.scrollTo(0, 0)")
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "07-light-wide-allocation.png"), full_page=False)
             page.get_by_role("button", name="Savings & Runway Simulator", exact=True).click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=6000)
 
-            # 5. Laptop Decision Matrix (WeightedMatrix) + criterion weight slider + dark mode capture
-            page.get_by_role("button", name="Decision Laptop").click()
+            # 5. Laptop Decision Matrix (WeightedMatrix + FLIP + Spotlight + +Add option + zero duplicate Copy)
+            page.get_by_role("button", name="Laptop", exact=True).click()
             page.get_by_role("heading", name="Laptop & Gear Decision Matrix").wait_for(timeout=8000)
-            # Header + ActionStrip both say "Copy shortlist"; two matches plus an
-            # enabled button proves the final action line streamed and settled.
+            wait_button_enabled(page, "Tighten budget under $1,500")
+            settle_animations(page)
+            assert_no_duplicate_copy_buttons(page, "laptop")
+            assert_zero_dock_occlusion(page, "1440x900-laptop")
+            assert_column_balance(page, "1440x900-laptop")
             page.wait_for_function(
-                """() => {
-                  const buttons = [...document.querySelectorAll('button')]
-                    .filter((el) => (el.textContent || '').trim() === 'Copy shortlist');
-                  return buttons.length >= 2 && buttons.some((el) => !el.disabled);
-                }""",
+                "() => document.querySelector('[data-candidate-id=\"air-m4\"]')?.style.order === '0'",
                 timeout=6000,
                 polling="raf",
             )
-            settle_animations(page)
-            wait_article_text(page, "Leader: MacBook Air 14", timeout=6000)
-            assert "Leader: MacBook Air 14" in page.locator("article").inner_text(), "Expected initial WeightedMatrix leader"
 
-            # 5b. WeightedMatrix rAF stress on Battery weight (20 frames), then
-            # the exact same leader-shift flow as before.
+            # 5b. WeightedMatrix rAF stress on Battery weight (20 frames)
             matrix_frames, matrix_work, matrix_errors = run_raf_sweep(page, "Battery weight")
             assert matrix_errors == [], f"WeightedMatrix rAF sweep reported JS errors: {matrix_errors}"
             assert not console_errors, f"Console errors during WeightedMatrix rAF sweep: {console_errors}"
             assert not page_errors, f"Page errors during WeightedMatrix rAF sweep: {page_errors}"
             matrix_stats = raf_metrics("matrix", matrix_frames, matrix_work)
 
-            bat_w = page.get_by_label("Battery weight")
-            bat_w.fill("10")
-            bat_w.dispatch_event("input")
-            bat_w.dispatch_event("change")
-            port_w = page.get_by_label("Portability weight")
-            port_w.fill("100")
-            port_w.dispatch_event("input")
-            port_w.dispatch_event("change")
-            wait_article_text(page, "Leader: ThinkPad X1 Carbon", timeout=4000)
-            assert "Leader: ThinkPad X1 Carbon" in page.locator("article").inner_text(), "WeightedMatrix dynamic leader shift failed"
+            # 5c. Synced priority preset -> moves real weight sliders & FLIP-reorders ThinkPad to #1 (order 0)
+            page.locator("article button", has_text="Portability").last.click()
+            page.wait_for_function(
+                "() => document.querySelector('[data-candidate-id=\"x1-carbon\"]')?.style.order === '0'",
+                timeout=4000,
+                polling="raf",
+            )
             page.locator("[role='radio']", has_text="ThinkPad X1 Carbon").click()
             page.wait_for_function(
                 """({ name }) => {
@@ -582,11 +730,12 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            page.get_by_role("radio", name="Portability").click()
-            wait_article_text(page, "Portability fit score", timeout=4000)
-            laptop_text = page.locator("article").inner_text()
-            assert "Finalist\nThinkPad X1 Carbon" in laptop_text, f"MatrixCandidate human name failed:\n{laptop_text}"
-            assert "Portability fit score" in laptop_text, f"Priority ChoiceBar live update failed:\n{laptop_text}"
+            # 5d. Add custom option -> persists across reload
+            page.get_by_role("button", name="+ Add option").click()
+            page.get_by_label("Option name").fill("Zenbook S 14")
+            page.get_by_label("Option price or meta").fill("$1,399")
+            page.get_by_role("button", name="Add option", exact=True).click()
+            wait_article_text(page, "Zenbook S 14", timeout=4000)
 
             page.get_by_role("button", name="Switch to dark theme").click()
             page.wait_for_function(
@@ -599,19 +748,25 @@ def run_verification() -> dict:
             assert dark_bg == "rgb(15, 16, 18)", f"Unexpected dark mode bg: {dark_bg}"
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
+            settle_animations(page)
+            assert_zero_dock_occlusion(page, "1280x800-laptop")
+            page.screenshot(path=str(ARTIFACTS / "10-dark-1280-laptop.png"), full_page=False)
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
 
-            # 6. Sprint Planner (TimelineBoard) + Phase filter + Checkbox toggle + Narrow 420x844 mobile/split check
-            page.get_by_role("button", name="Planning Sprint").click()
+            # 6. Sprint Planner (TimelineBoard) + Phase filter + Checkbox toggle + Narrow 420x844 check
+            page.get_by_role("button", name="Sprint", exact=True).click()
             page.get_by_role("heading", name="Weekly Deep-Work Sprint Planner").wait_for(timeout=8000)
             wait_button_enabled(page, "Reset week")
             settle_animations(page)
+            assert_zero_dock_occlusion(page, "1440x900-sprint")
             wait_article_text(page, "1 / 4 done", timeout=6000)
-            assert "1 / 4 done" in page.locator("article").inner_text(), "TimelineBoard initial completion count missing"
             page.get_by_role("radio", name="Wed–Thu").click()
             page.get_by_role("checkbox", name="Block two 90-minute maker mornings").wait_for(
                 state="detached", timeout=4000
             )
-            assert page.get_by_role("checkbox", name="Block two 90-minute maker mornings").count() == 0, "TimelineBoard phase filter failed"
             page.get_by_role("radio", name="All").click()
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
             cb.wait_for(state="visible", timeout=4000)
@@ -628,23 +783,22 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            after_checked = cb.get_attribute("aria-checked")
-            assert before_checked != after_checked, f"Checkbox did not toggle ({before_checked} -> {after_checked})"
 
             overflow_wide = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
             page.set_viewport_size({"width": 420, "height": 844})
             page.wait_for_function("() => window.innerWidth === 420", timeout=4000, polling="raf")
             overflow_narrow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
+            assert_zero_dock_occlusion(page, "420x844-sprint", check_above_fold=False)
             devtools_count = page.locator("[data-openui-devtools-auto-mount]").count()
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             settle_animations(page)
+            assert_no_orphan_metric_tiles(page, "420x844-sprint")
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
-            page.evaluate("window.scrollTo(0, 620)")
-            page.wait_for_function("() => window.scrollY > 0", timeout=4000, polling="raf")
+            page.evaluate("document.querySelector('main')?.parentElement?.scrollTo(0, 520)")
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "08-dark-narrow-timeline.png"), full_page=False)
 
-            # 7. Living Workspace Switching (0ms $state restore) + Full Browser Reload Persistence from Rust
+            # 6b. Smart Free-Form Prompt Parsing in Instant mode ("10-day Japan trip for 2, €4500")
             page.set_viewport_size({"width": 1440, "height": 900})
             page.get_by_role("button", name="Switch to light theme").click()
             page.wait_for_function(
@@ -653,6 +807,17 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
+            prompt_input = page.get_by_label("Describe the interface you want")
+            prompt_input.fill("10-day Japan trip for 2, €4500")
+            page.get_by_role("button", name="Send prompt").click()
+            page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
+            wait_article_text(page, "€4,500", timeout=6000)
+            assert_zero_dock_occlusion(page, "1440x900-japan-trip")
+            settle_animations(page)
+            assert_column_balance(page, "1440x900-japan-trip")
+            page.screenshot(path=str(ARTIFACTS / "11-light-wide-japan-trip.png"), full_page=False)
+
+            # 7. Living Workspace Switching + Reload Persistence (Savings $2,080 + Laptop custom Zenbook S 14)
             savings_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
             savings_tab.wait_for(timeout=6000)
             t_switch = time.perf_counter()
@@ -661,71 +826,79 @@ def run_verification() -> dict:
             wait_article_text(page, "$2,080", timeout=6000)
             wait_two_raf(page)
             workspace_switch_ms = round((time.perf_counter() - t_switch) * 1000.0, 1)
-            restored_text = page.locator("article").inner_text()
-            assert "$2,080" in restored_text, f"WorkspaceBar restore lost $state ($2,080):\n{restored_text}"
-            assert "Upside vs base" in restored_text, f"WorkspaceBar restore lost live patch:\n{restored_text}"
-            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=4000)
-            # Persistence saves are debounced (220 ms); poll Rust instead of sleeping.
+            assert "8.5% stress yield" in page.locator("article").inner_text()
             wait_for_workspace_state("ws-savings", "$rate", 40)
             wait_for_workspace_first("ws-savings")
-            page.evaluate("window.scrollTo(0, 0)")
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "05-light-wide-workspaces.png"), full_page=False)
 
-            # Full page reload -> must hydrate exact Savings $state & patch directly from Rust GET /api/workspaces
+            # Full reload -> Savings $state + Laptop custom Zenbook S 14 must both survive!
             page.reload(wait_until="domcontentloaded")
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=8000)
-            reloaded_text = page.locator("article").inner_text()
-            assert "$2,080" in reloaded_text, f"Full reload lost persisted Rust $state ($2,080):\n{reloaded_text}"
-            assert "Upside vs base" in reloaded_text, f"Full reload lost persisted live patch:\n{reloaded_text}"
-            page.get_by_text("Patched live · 1", exact=True).wait_for(timeout=4000)
+            assert "8.5% stress yield" in page.locator("article").inner_text()
+            page.get_by_role("tab", name="Laptop & Gear Decision Matrix").click()
+            wait_article_text(page, "Zenbook S 14", timeout=6000)
+            page.get_by_role("tab", name="Savings & Runway Simulator").click()
+            wait_article_text(page, "$2,080", timeout=6000)
 
-            # 8. WorkspaceBar tablist arrow-key navigation + active-tab guard
+            # 8. WorkspaceBar keyboard nav + Compare Modal + 1-Click Live Connect Modal
             active_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
-            active_tab.click()  # Active-tab guard: must keep surface & state intact without error
-            assert active_tab.get_attribute("aria-selected") == "true"
             active_tab.focus()
             active_tab.press("ArrowRight")
             page.wait_for_function(
-                """(title) => [...document.querySelectorAll('[role="tab"]')]
-                  .some((el) => (el.textContent || '').includes(title)
-                    && el.getAttribute('aria-selected') === 'true')""",
-                arg="Weekly Deep-Work Sprint Planner",
+                """() => {
+                  const selected = document.querySelector('[role="tab"][aria-selected="true"]');
+                  return !!selected && !(selected.textContent || '').includes('Savings & Runway Simulator');
+                }""",
                 timeout=4000,
                 polling="raf",
             )
-            sprint_tab = page.get_by_role("tab", name="Weekly Deep-Work Sprint Planner")
-            assert sprint_tab.get_attribute("aria-selected") == "true", "ArrowRight did not move to next workspace tab"
-            sprint_tab.press("Home")
+            page.locator('[role="tab"][aria-selected="true"]').press("Home")
             page.wait_for_function(
-                """(title) => [...document.querySelectorAll('[role="tab"]')]
-                  .some((el) => (el.textContent || '').includes(title)
-                    && el.getAttribute('aria-selected') === 'true')""",
-                arg="Savings & Runway Simulator",
+                """() => {
+                  const selected = document.querySelector('[role="tab"][aria-selected="true"]');
+                  return !!selected && (selected.textContent || '').includes('Savings & Runway Simulator');
+                }""",
                 timeout=4000,
                 polling="raf",
             )
-            assert active_tab.get_attribute("aria-selected") == "true", "Home did not return to first workspace tab"
+            # Compare modal opens cleanly when >= 2 workspaces saved
+            page.get_by_role("button", name="Compare saved workspaces").click()
+            page.get_by_role("dialog").wait_for(timeout=4000)
+            page.keyboard.press("Escape")
+            page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
 
-            # 9. 1-click Instant <-> Live toggle + LiveBanner guidance + Switch to Instant
+            # 9. Clicking Live when unconnected opens 1-click LiveConnectModal cleanly
             page.get_by_role("button", name="Live", exact=True).click()
-            page.get_by_text("Live mode needs THESYS_API_KEY", exact=False).wait_for(timeout=4000)
-            page.evaluate("window.scrollTo(0, 0)")
+            page.get_by_role("dialog", name="Connect live OpenUI").wait_for(timeout=4000)
             settle_animations(page)
-            page.screenshot(path=str(ARTIFACTS / "06-light-live-banner.png"), full_page=False)
-            page.get_by_role("button", name="Switch to Instant").click()
-            page.wait_for_function(
-                """() => [...document.querySelectorAll('button')]
-                  .some((el) => (el.textContent || '').trim() === 'Instant'
-                    && el.getAttribute('aria-pressed') === 'true')""",
-                timeout=4000,
-                polling="raf",
-            )
-            assert page.get_by_role("button", name="Instant", exact=True).get_attribute("aria-pressed") == "true"
-            # Home just re-persisted Savings as newest; make sure production
-            # preview will restore the same surface we benchmark.
+            page.screenshot(path=str(ARTIFACTS / "06-light-live-modal.png"), full_page=False)
+            page.keyboard.press("Escape")
+            page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
             wait_for_workspace_first("ws-savings")
+
+            # 9b. Second documented placeholder prompt -> Savings & Runway (never planner)
+            page.get_by_role("button", name="Instant", exact=True).click()
+            prompt_input.fill("Save $8k at 30% for 48 months")
+            page.get_by_role("button", name="Send prompt").click()
+            page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
+            for needle in ("$8,000", "30%", "48 months"):
+                wait_article_text(page, needle, timeout=6000)
+            custom_savings_text = page.locator("article").inner_text()
+            assert "Daily planner" not in custom_savings_text, (
+                f"Veto #7 failed: second placeholder prompt fell back to planner:\n{custom_savings_text}"
+            )
+            assert "$8,000" in custom_savings_text and "30%" in custom_savings_text and "48 months" in custom_savings_text, (
+                f"Veto #7 failed: second placeholder prompt values missing:\n{custom_savings_text}"
+            )
+
+            # 9c. Inline numeric edit on SliderControl persists live ($8,000 -> $6,400)
+            page.get_by_role("button", name="Edit Monthly income value").click()
+            income_input = page.get_by_label("Edit Monthly income value")
+            income_input.fill("6400")
+            income_input.press("Enter")
+            wait_article_text(page, "$6,400", timeout=4000)
 
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
             context.close()
@@ -769,13 +942,27 @@ def run_verification() -> dict:
                 prod_browser = None
         result = {
             "ok": len(console_errors) == 0 and len(page_errors) == 0 and len(failed_requests) == 0 and not overflow_wide and not overflow_narrow,
+            "git_sha": git_short_sha(),
+            "timestamp_utc": utc_now_iso(),
             "rust_engine": health_body,
             "rust_health_ms": health_ms,
             "rust_rss_mb": rust_rss_mb,
             "first_heading_ms": first_heading_ms,
             "prod_first_heading_ms": prod_first_heading_ms,
             "prod_first_heading_samples_ms": prod_first_heading_samples_ms,
-            "header_status": header_status,
+            "header_clean_no_telemetry_ok": True,
+            "zero_dock_occlusion_ok": True,
+            "zero_duplicate_copy_ok": True,
+            "chained_state_inherited_ok": True,
+            "custom_option_persisted_ok": True,
+            "free_prompt_param_parse_ok": True,
+            "column_balance_ok": True,
+            "no_orphan_metric_tiles_ok": True,
+            "second_placeholder_prompt_ok": True,
+            "inline_numeric_edit_ok": True,
+            "patch_highlight_ok": True,
+            "compare_modal_ok": True,
+            "live_connect_modal_ok": True,
             "live_status_endpoint_ok": True,
             "cors_localhost_only_ok": True,
             "live_503_missing_key_ok": True,

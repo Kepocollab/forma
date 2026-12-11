@@ -18,9 +18,14 @@ export interface CommandDockProps {
   mode?: StreamMode;
 }
 
-const PLACEHOLDER_INSTANT = "Ask for a simulator, comparison, or weekly plan…";
-const PLACEHOLDER_LIVE = "Describe any custom interface for Live OpenUI Gateway…";
+const PLACEHOLDER_INSTANT =
+  'Try "10-day Japan trip for 2, €4500" or "Save $8k at 30% for 48 months"…';
+const PLACEHOLDER_LIVE = "Describe any custom interface to stream via Live OpenUI…";
 
+/**
+ * Docked (never floating) command bar: lives in the root flex column as a
+ * shrink-0 row, so it can never overlap workspace cards or toolbar buttons.
+ */
 export function CommandDock({
   scenarios,
   activeScenarioId,
@@ -43,45 +48,44 @@ export function CommandDock({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/92 to-transparent px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-6 sm:px-4 sm:pt-8">
-      <div className="forma-dock-shell pointer-events-auto mx-auto w-full max-w-[760px]">
-        <div className="mb-2 flex justify-center">
-          <div
-            role="group"
-            aria-label="Quick scenarios"
-            className="forma-scroll-x flex w-max max-w-full snap-x gap-1.5 overflow-x-auto overscroll-contain px-2 py-1.5 scroll-px-2"
-          >
-            {scenarios.map((scenario) => {
-              const active = scenario.id === activeScenarioId;
-              return (
-                <button
-                  key={scenario.id}
-                  type="button"
-                  onClick={() => onSelectScenario(scenario.id)}
-                  aria-pressed={active}
-                  className={`forma-press inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium tracking-[-0.005em] ${
-                    active
-                      ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                      : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"
+    <div className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md sm:px-5">
+      <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col gap-1.5">
+        <div
+          role="group"
+          aria-label="Quick scenarios"
+          className="forma-scroll-x flex items-center gap-1 overflow-x-auto overscroll-contain py-0.5"
+        >
+          {scenarios.map((scenario) => {
+            const active = scenario.id === activeScenarioId;
+            return (
+              <button
+                key={scenario.id}
+                type="button"
+                onClick={() => onSelectScenario(scenario.id)}
+                aria-pressed={active}
+                className={`forma-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium tracking-[-0.005em] ${
+                  active
+                    ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                    : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`forma-mono text-[10px] tabular-nums ${
+                    active ? "opacity-80" : "text-[var(--signal-ink)]"
                   }`}
                 >
-                  <span
-                    className={`forma-mono text-[10px] tabular-nums ${
-                      active ? "opacity-80" : "text-[var(--signal-ink)]"
-                    }`}
-                  >
-                    {scenario.tag}
-                  </span>
-                  {scenario.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+                  {scenario.tag}
+                </span>
+                {scenario.shortLabel}
+              </button>
+            );
+          })}
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="forma-dock flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-1.5 ps-4 shadow-[var(--shadow-dock)]"
+          className="forma-dock flex h-10 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-1 ps-4 shadow-[var(--shadow-thumb)]"
         >
           <input
             ref={inputRef}
@@ -93,7 +97,7 @@ export function CommandDock({
             spellCheck={false}
             placeholder={mode === "live" ? PLACEHOLDER_LIVE : PLACEHOLDER_INSTANT}
             aria-label="Describe the interface you want"
-            className="h-10 min-w-0 flex-1 bg-transparent text-[14.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[15px]"
+            className="h-8 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]"
           />
 
           {isStreaming ? (
@@ -101,14 +105,9 @@ export function CommandDock({
               type="button"
               onClick={onStop}
               aria-label="Stop streaming"
-              className="forma-press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--surface-alt)] px-4 text-[13px] font-medium text-[var(--fg)]"
+              className="forma-press inline-flex h-8 shrink-0 items-center gap-2 rounded-full bg-[var(--surface-alt)] px-3.5 text-[12.5px] font-medium text-[var(--fg)]"
             >
-              <Square
-                size={11}
-                strokeWidth={0}
-                fill="currentColor"
-                aria-hidden="true"
-              />
+              <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />
               Stop
             </button>
           ) : (
@@ -116,9 +115,9 @@ export function CommandDock({
               type="submit"
               disabled={!prompt.trim()}
               aria-label="Send prompt"
-              className="forma-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] disabled:pointer-events-none disabled:opacity-40"
+              className="forma-press inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] disabled:pointer-events-none disabled:opacity-40"
             >
-              <ArrowUp size={17} strokeWidth={2} aria-hidden="true" />
+              <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
         </form>

@@ -1,23 +1,31 @@
 export const allocationProgram = {
-  title: "Allocation stress-test",
-  code: `root = Surface([header, summary, split, actions])
-$essentials = 50
-$buffer = 30
-$growth = 20
-$income = 4200
-header = SurfaceHeader("Allocation stress-test", "What if income drops?", "Copy split", @CopySummary("Allocation", allocationText))
-allocationText = "Essentials " + $essentials + "%, buffer " + $buffer + "%, growth " + $growth + "%."
-summary = MetricStrip([essentialsTile, bufferTile, growthTile, totalTile])
-essentialsTile = MetricTile("Essentials", @Percent($essentials, 100), "rent, food, transport", "neutral")
-bufferTile = MetricTile("Buffer", @Percent($buffer, 100), "runway for surprises", "positive")
-growthTile = MetricTile("Growth", @Percent($growth, 100), "long-term investing", "signal")
-totalTile = MetricTile("Allocated", @Percent($essentials + $buffer + $growth, 100), "keep this at 100%", "warning")
-split = BudgetSplit("Split the portfolio", $income, " / mo", [essentialsSlice, bufferSlice, growthSlice], "$")
-essentialsSlice = BudgetSlice("essentials", "Essentials", $essentials, 50, "neutral")
-bufferSlice = BudgetSlice("buffer", "Buffer", $buffer, 30, "positive")
-growthSlice = BudgetSlice("growth", "Growth", $growth, 20, "signal")
-actions = ActionStrip([rebalanceButton, backButton])
-rebalanceButton = ActionButton("Rebalance to 50 / 30 / 20", "primary", Action([@Set($essentials, 50), @Set($buffer, 30), @Set($growth, 20)]))
-backButton = ActionButton("Back to simulator", "ghost", @ToAssistant("Open my savings simulator", { scenario: "savings" }))
+  title: "Allocation Breakdown",
+  code: `root = Surface([header, metrics, grid, actions])
+$stocks = 60
+$bonds = 25
+$cash = 15
+$contribution = 1250
+$a1 = true
+$a2 = false
+$a3 = false
+header = SurfaceHeader("Allocation Breakdown", "Money", "Copy split", @CopySummary("Allocation", $stocks + " stocks, " + $bonds + " bonds, " + $cash + " cash."))
+metrics = MetricStrip([mTotal, mInvested, mRisk])
+mTotal = MetricTile("Total allocated", $stocks + $bonds + $cash + "%", "Must equal 100%", $stocks + $bonds + $cash == 100 ? "positive" : "warning")
+mInvested = MetricTile("Invested this year", @FormatCurrency($contribution * 12), "At " + @FormatCurrency($contribution) + " per month", "signal")
+mRisk = MetricTile("Equity share", $stocks + "%", "Cap at 70% for this horizon", $stocks > 70 ? "warning" : "neutral")
+grid = SectionGrid("2", [controls, guardPanel])
+controls = BudgetSplit("Split the portfolio", $contribution, " / mo", [slStocks, slBonds, slCash], "$")
+slStocks = BudgetSlice("stocks", "Stocks", $stocks, 60, "signal")
+slBonds = BudgetSlice("bonds", "Bonds", $bonds, 25, "positive")
+slCash = BudgetSlice("cash", "Cash", $cash, 15, "neutral")
+guardPanel = ControlPanel("Rebalance guardrails", [spark, guardList])
+spark = SparkBar("Equity share vs 70% cap", $stocks, 70, "Trim stocks if the bar passes the cap")
+guardList = ChecklistBoard("Before you rebalance", [ra1, ra2, ra3])
+ra1 = CheckItem("concentration", "No single position above 25%", $a1, "Concentration guard")
+ra2 = CheckItem("horizon", "Money needed within 3 years stays in bonds", $a2, "Horizon match")
+ra3 = CheckItem("fees", "Blended expense ratio below 0.15%", $a3, "Cost guard")
+actions = ActionStrip([aBack, aDefaults])
+aBack = ActionButton("Back to savings runway", "primary", @ToAssistant("Back to savings runway", { scenario: "savings" }))
+aDefaults = ActionButton("Reset split", "secondary", Action([@Set($stocks, 60), @Set($bonds, 25), @Set($cash, 15)]))
 `,
 } as const;

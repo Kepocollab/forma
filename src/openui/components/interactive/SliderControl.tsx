@@ -1,7 +1,16 @@
+import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
+
+/** Parse "1,250" / "$1,250" / "24%" / "36 months" into a finite number. */
+function parseNumeric(input: string): number | null {
+  const cleaned = input.replace(/[^0-9.+-]/g, "");
+  if (cleaned.length === 0) return null;
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? value : null;
+}
 
 export const SliderControl = defineComponent({
   name: "SliderControl",
@@ -29,22 +38,81 @@ export const SliderControl = defineComponent({
     const decimals = Number.isInteger(step) ? 0 : 2;
     const readout = `${props.prefix ?? ""}${formatNumber(current, decimals)}`;
     const fillStyle = { "--fill": `${fill}%` } as CSSProperties;
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(String(current));
+    const cancelRef = useRef(false);
+    const doneRef = useRef(false);
+
+    const beginEdit = () => {
+      cancelRef.current = false;
+      doneRef.current = false;
+      setDraft(String(current));
+      setEditing(true);
+    };
+    const commit = () => {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      if (cancelRef.current) {
+        cancelRef.current = false;
+        setEditing(false);
+        return;
+      }
+      const parsed = parseNumeric(draft);
+      if (parsed !== null) field.setValue(clamp(parsed, min, max));
+      setEditing(false);
+    };
+    const cancel = () => {
+      cancelRef.current = true;
+      setEditing(false);
+    };
 
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4"
+        className="forma-reveal flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+          <span className="min-w-0 truncate text-[11.5px] font-medium leading-4 text-[var(--fg-muted)]">
             {props.label}
           </span>
-          <span className="shrink-0 text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
-            {readout}
-            {props.unit ? (
-              <span className="ml-0.5 text-[11px] font-normal text-[var(--fg-muted)]">{props.unit}</span>
-            ) : null}
-          </span>
+          {editing ? (
+            <input
+              type="number"
+              inputMode="decimal"
+              min={min}
+              max={max}
+              step={step}
+              value={draft}
+              autoFocus
+              aria-label={`Edit ${props.label} value`}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commit();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancel();
+                }
+              }}
+              className="w-[6.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={beginEdit}
+              title="Click to type exact value"
+              aria-label={`Edit ${props.label} value`}
+              className="group/readout shrink-0 cursor-text rounded-[4px] text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            >
+              {readout}
+              {props.unit ? (
+                <span className="ml-0.5 text-[11px] font-normal text-[var(--fg-muted)]">{props.unit}</span>
+              ) : null}
+            </button>
+          )}
         </div>
         <input
           type="range"
@@ -58,7 +126,7 @@ export const SliderControl = defineComponent({
           onChange={(event) => field.setValue(Number(event.currentTarget.value))}
           className="forma-range w-full cursor-pointer"
         />
-        <div className="flex items-center justify-between text-[11px] leading-4 tabular-nums text-[var(--fg-muted)]">
+        <div className="-mt-1 flex items-center justify-between text-[10px] leading-3 tabular-nums text-[var(--fg-muted)]">
           <span>{`${props.prefix ?? ""}${formatNumber(min)}`}</span>
           <span>{`${props.prefix ?? ""}${formatNumber(max)}`}</span>
         </div>

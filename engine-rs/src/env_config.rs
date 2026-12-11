@@ -4,6 +4,7 @@ use std::env;
 use std::fs;
 
 use crate::json::Json;
+use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
 
 const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
 const OPENAI_BASE: &str = "https://api.openai.com/v1";
@@ -22,13 +23,60 @@ pub struct LiveConfig {
     pub base_url: String,
     pub default_model: String,
     pub models: Vec<String>,
+    /// `"session"` (one-click RAM key), `"env"` or `"none"`.
+    pub source: &'static str,
 }
 
 impl LiveConfig {
+    /// One-click session key first, then `.env` / process environment.
+    /// The session key is RAM-only and is never serialized back.
+    pub fn resolve() -> LiveConfig {
+        if let Some(runtime) = get_runtime_key() {
+            return Self::from_runtime(&runtime);
+        }
+        Self::from_env()
+    }
+
     /// Process environment wins over `.env`; a missing `.env` is not an error.
     pub fn from_env() -> LiveConfig {
         let dotenv = fs::read_to_string(DOTENV).map(|text| parse_dotenv(&text)).unwrap_or_default();
         Self::from_sources(&dotenv, &|key| env::var(key).ok())
+    }
+
+    /// Build a config from an explicit in-memory session key.
+    pub(crate) fn from_runtime(runtime: &RuntimeLiveKey) -> LiveConfig {
+        let gateway = runtime.provider != "openai-compatible";
+        let (provider, base, model) = if gateway {
+            ("openui-gateway", GATEWAY_BASE, GATEWAY_MODEL)
+        } else {
+            ("openai-compatible", OPENAI_BASE, DIRECT_MODEL)
+        };
+        let base_url = runtime
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| base.to_string());
+        let default_model = runtime
+            .model
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| model.to_string());
+        let mut models = default_models();
+        if !models.iter().any(|allowed| allowed == &default_model) {
+            models.push(default_model.clone());
+        }
+        LiveConfig {
+            api_key: Some(runtime.api_key.clone()),
+            provider,
+            base_url,
+            default_model,
+            models,
+            source: "session",
+        }
     }
 
     /// Deterministic variant used by unit tests.
@@ -61,11 +109,12 @@ impl LiveConfig {
         };
         let mut models: Vec<String> = get("OPENUI_ALLOWED_MODELS")
             .map(|list| list.split(',').map(str::trim).filter(|model| !model.is_empty()).map(str::to_string).collect())
-            .unwrap_or_else(|| DEFAULT_MODELS.iter().map(|model| model.to_string()).collect());
+            .unwrap_or_else(default_models);
         if !default_model.is_empty() && !models.iter().any(|model| model == &default_model) {
             models.push(default_model.clone());
         }
-        LiveConfig { api_key, provider, base_url, default_model, models }
+        let source = if api_key.is_some() { "env" } else { "none" };
+        LiveConfig { api_key, provider, base_url, default_model, models, source }
     }
 
     /// Absolute `/chat/completions` URL for the configured base.
@@ -82,8 +131,13 @@ impl LiveConfig {
             ("provider".to_string(), Json::Str(self.provider.to_string())),
             ("model".to_string(), Json::Str(self.default_model.clone())),
             ("models".to_string(), Json::Arr(models)),
+            ("source".to_string(), Json::Str(self.source.to_string())),
         ]).to_json_string()
     }
+}
+
+fn default_models() -> Vec<String> {
+    DEFAULT_MODELS.iter().map(|model| model.to_string()).collect()
 }
 
 /// Parse `.env` text: blank lines and `#` comments ignored, quotes trimmed.

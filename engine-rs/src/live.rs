@@ -14,6 +14,10 @@ use crate::env_config::LiveConfig;
 use crate::http;
 use crate::json::{quote, Json};
 
+pub(crate) mod config;
+pub(crate) mod runtime;
+pub use config::{handle_clear_config, handle_set_config};
+
 pub const CLOUD_PROMPT: &str = include_str!("../prompts/cloud-prompt.txt");
 pub const DIRECT_PROMPT: &str = include_str!("../prompts/direct-prompt.txt");
 const MAX_HISTORY: usize = 6;
@@ -26,11 +30,11 @@ const MAX_ERROR_CHARS: usize = 400;
 mod tests;
 
 pub fn handle_status(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
-    http::write_json(stream, 200, &LiveConfig::from_env().status_json(), cors_origin)
+    http::write_json(stream, 200, &LiveConfig::resolve().status_json(), cors_origin)
 }
 
 pub fn handle_stream(stream: &mut TcpStream, body: &str, cors_origin: Option<&str>) -> io::Result<()> {
-    stream_with_config(stream, body, &LiveConfig::from_env(), cors_origin)
+    stream_with_config(stream, body, &LiveConfig::resolve(), cors_origin)
 }
 
 type Rejection = (u16, &'static str, String);
@@ -123,7 +127,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     Ok((format!("Authorization: Bearer {api_key}"), upstream, title, scenario))
 }
 
-fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str, cors_origin: Option<&str>) -> io::Result<()> {
+pub(super) fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str, cors_origin: Option<&str>) -> io::Result<()> {
     let body = format!(r#"{{"ok":false,"error":{{"type":{},"message":{}}}}}"#, quote(kind), quote(message));
     http::write_json(stream, status, &body, cors_origin)
 }

@@ -1,42 +1,38 @@
 # Forma — Living OpenUI Workspace
 
 > **Burn The Chat · Track 02 Application (Slow Burn)**  
-> *Stop reading walls of chat text. Every prompt streams a live, directly manipulable OpenUI interface.*
+> *Stop reading walls of chat text. Every prompt streams a live, directly manipulable OpenUI workspace you can open again tomorrow.*
 
 ## Why Forma?
 
-Most AI tools dump 500-word walls of text when you just want to **simulate a budget, compare options, or plan your week**.
+Most AI tools answer everyday planning and decision questions with 400-word walls of text. **Forma** replaces chat bubbles with real streaming **OpenUI Lang 1.0** (`@openuidev/react-lang` + `@openuidev/lang-core`) backed by a zero-dependency **Rust SSE engine** (`engine-rs/`) and a standalone instant fallback:
 
-**Forma** replaces chat bubbles with real streaming **OpenUI Lang 1.0** (`@openuidev/react-lang` + `@openuidev/lang-core`) powered by a zero-dependency **Rust SSE streaming engine** (`engine-rs/`):
+- **Six Everyday Living Instruments (Zero API Key Needed):** Savings & Runway Simulator, Laptop & Gear Decision Matrix, Weekly Deep-Work Sprint Planner, Trip & Travel Budget Planner, Rent vs Buy Home Simulator, and Recurring Burn & Subscription Audit.
+- **Smart Free-Prompt Adaptation:** Type your own amounts, currency, horizon, or destination (e.g. `"10-day Japan trip for 2, €4500"` or `"Save $8,500 at 30% for 48 months"`) — Forma adapts the live sliders, curves, and targets immediately.
+- **True Slow Burn Continuity:** Edit any slider figure inline by clicking its value, add your own option (`+ Add option`) in the decision matrix, add or rename tasks and milestones, duplicate and rename workspace branches, compare two saved workspaces side-by-side, and export clean Markdown (`.md`) or `.openui` snapshots. Everything persists across tab switches and page reloads.
+- **Meaningful Tactile Motion:** Dragging criterion weights FLIP-reorders candidates in real time while a live finalist breakdown updates beside them; clicking in-place actions (`mergeStatements`) spotlights only the modified OpenUI blocks and lines inside the `</>` inspector.
+- **1-Click Live AI Mode (OpenUI Gateway or BYOK):** Click **Live** in the top bar to connect an OpenUI Gateway (`THESYS_API_KEY`) or OpenAI-compatible key strictly in session RAM (never written to disk or `localStorage`) and stream any custom OpenUI interface.
 
-- **Real Progressive OpenUI Streaming:** Every surface streams line-by-line via Server-Sent Events into `@openuidev/react-lang`'s `<Renderer />` with forward references so layout appears immediately.
-- **0 ms Direct Manipulation:** Drag sliders (`$income`, `$rate`, `$months`), switch modes (`ChoiceBar`), pick comparison finalists (`ComparisonBoard`), and check off milestones (`ChecklistBoard`) — custom `@Functions` (`@CompoundTotal`, `@FormatCurrency`, `@Percent`, `@MonthlyAmount`, `@HoursPerDay`) recalculate instantly in the browser.
-- **Click-Through Chaining & In-Place Patching:** Click an action to chain directly into the next OpenUI screen (`@ToAssistant`) or patch the living surface in place (`@PatchSurface` + `mergeStatements`) without retyping a word.
-- **Live OpenUI Inspector (`</>`):** Inspect the real streaming OpenUI Lang code, parser status (`0 errors`), time-to-first-component (`TTFC`), and token savings vs equivalent JSON (~65%).
-
-## 10-Second Quickstart (Zero API Key Needed)
+## 10-Second Quickstart (One Command)
 
 ```bash
-# 1. Install frontend dependencies
-npm install
-
-# 2. Start the zero-dependency Rust SSE engine (compiles in ~1s, ~3 MB RAM)
-cargo run --manifest-path engine-rs/Cargo.toml
-
-# 3. In a second terminal, launch the Vite + React + OpenUI frontend
-npm run dev
+npm install && npm start
 ```
 
-*(Need an even faster 1-command preview? `npm run dev` also runs standalone with instant local OpenUI Lang streaming fallback if the Rust binary is not started.)*
+`npm start` launches the zero-crate Rust SSE engine (`127.0.0.1:4319`, ~2 MB RAM) and the Vite + React + OpenUI frontend together in one terminal. If `cargo` is not installed, it starts seamlessly in standalone Instant OpenUI mode.
+
+## 1-Click Static Web Deployment
+
+Forma's production bundle (`npm run build` -> `dist/`) runs 100% standalone with zero backend required (`vercel.json` included) for instant judge previews.
 
 ## Architecture
 
 | Layer | Path | Role |
 | :--- | :--- | :--- |
-| **Rust SSE Engine** | `engine-rs/` | Zero-crate std Rust HTTP/1.1 + SSE server (`127.0.0.1:4319`, `< 1 ms` routing, `~3 MB` RAM) |
-| **OpenUI Component Library** | `src/openui/` | 15 `defineComponent` blocks, 5 pure `@Functions`, 2 custom `@Actions`, `formaLibrary` |
-| **Streaming & Patch Client** | `src/engine/` | Real SSE parser, `mergeStatements` in-place patcher, OpenUI parser test suite |
-| **Apple Editorial Shell** | `src/components/`, `src/styles/` | Light + Dark WCAG AA semantic tokens, calm GPU-only streaming motion, OpenUI Inspector |
+| **Rust SSE & Persistence Engine** | `engine-rs/` | Zero-crate `std` Rust HTTP/1.1 + SSE server, atomic workspace store, parameter parser, and RAM-only `/api/live` proxy |
+| **OpenUI Component Library** | `src/openui/` | 23 `defineComponent` blocks (including FLIP `WeightedMatrix`, dynamic `ProjectionChart`, `BudgetSplit`, `TimelineBoard`), 7 `@Functions`, 2 `@Actions` |
+| **Streaming, Diff & Export Engine** | `src/engine/` | SSE parser, `mergeStatements` diffing, EN/FR prompt parameter extraction, chained `$state` derivation, Markdown/`.openui` export |
+| **Apple Editorial Cockpit Shell** | `src/components/`, `src/styles/` | Light + Dark WCAG AA semantic tokens, zero-overlap docked command bar, `Compare` & `Connect Live` modals, `</>` OpenUI Inspector |
 
 ## Verification
 

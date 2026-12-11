@@ -34,7 +34,17 @@
   --warning: #b45309;
   --warning-soft: rgba(180, 83, 9, 0.1);
 
+  /* Modal scrim stays dark in both themes (never a white veil). */
+  --scrim: rgba(10, 11, 12, 0.42);
+
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-tactile: 150ms;
+  --dur-hover: 180ms;
+  --dur-popover: 220ms;
+  --dur-surface: 340ms;
+  --dur-reveal: 360ms;
+  --dur-chart: 520ms;
+  --dur-patch: 950ms;
 
   --shadow-thumb: 0 1px 2px rgba(20, 21, 23, 0.16);
   --shadow-card:
@@ -79,6 +89,7 @@
 
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.14);
+  --scrim: rgba(0, 0, 0, 0.62);
 
   --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-card:
@@ -170,6 +181,11 @@
 
   .forma-scroll-x::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Backdrop for modals — semantic token only, dark in both themes. */
+  .forma-scrim {
+    background-color: var(--scrim);
   }
 }
 

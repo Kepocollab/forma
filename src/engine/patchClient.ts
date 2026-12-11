@@ -2,7 +2,7 @@ import { mergeStatements } from "@openuidev/react-lang";
 import { streamCodeLines } from "./localStream";
 import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
-import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
+import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
 import type { EngineSource } from "./types";
 
 const DEFAULT_PATCH_DELAY_MS = 30;
@@ -23,6 +23,7 @@ export interface StreamedPatch {
 }
 
 async function tryRemotePatch(options: StreamPatchOptions): Promise<string | null> {
+  if (backendProbeKnownUnavailable()) return null;
   try {
     const response = await fetchWithTimeout(
       "/api/patch",
@@ -54,7 +55,9 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
     );
 
     if (options.signal.aborted) throw abortError();
-    return hasUsableProgram(patchCode) ? patchCode.trimEnd() : null;
+    if (!hasUsableProgram(patchCode)) return null;
+    markBackendProbe(true);
+    return patchCode.trimEnd();
   } catch {
     if (options.signal.aborted) throw abortError();
     return null;

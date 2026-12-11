@@ -1,25 +1,29 @@
-export const savingsStressPatch = `stressText = "If income drops 25%, essentials still clear and the buffer holds."
-stressTile = MetricTile("Stress floor", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income * 0.75, $rate), 4, $months)), "-25% income scenario", "warning")
-header = SurfaceHeader("Savings simulator", "Stress-tested", "Copy plan", @CopySummary("Stress-tested plan", stressText))
-metrics = MetricStrip([monthlyTile, totalTile, goalTile, stressTile])
-chart = ProjectionChart("Stress-tested balance (-25% income) vs base", @CompoundSeries(@MonthlyAmount($income * 0.75, $rate), 4, $months), $months + " months", $goal, @CompoundSeries(@MonthlyAmount($income, $rate), 4, $months), "$")
-projection = SparkBar("Emergency fund path", @CompoundTotal(@MonthlyAmount($income * 0.75, $rate), 4, $months), $goal, "Stress case: essentials still funded, growth paused.")
+export const savingsStressPatch = `mBalance = MetricTile("Balance in " + $months + " months", @FormatCurrency(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months)), "8.5% stress yield", "positive")
+mRunway = MetricTile("Runway covered", @Round(@CompoundTotal(@MonthlyAmount($income, $rate), 8.5, $months) / 3900, 1) + " months", "At $3,900 monthly spend", "neutral")
+chart = ProjectionChart("Stress-test (8.5% yield) vs 6.5% base", @CompoundSeries(@MonthlyAmount($income, $rate), 8.5, $months), $months + " months", null, @CompoundSeries(@MonthlyAmount($income, $rate), 6.5, $months), "$")
 `;
 
-export const laptopBudgetPatch = `budgetText = "Budget guard active: tax and accessories must fit inside " + @FormatCurrency($budget) + "."
-budgetTile = MetricTile("Budget ceiling", @FormatCurrency($budget), "tax and accessories included", "warning")
-guardTile = MetricTile("Over-budget picks", "1", "ProSlate 15 exceeds the ceiling", "warning")
-header = SurfaceHeader("Laptop decision", "Budget guard", "Copy verdict", @CopySummary("Laptop shortlist", budgetText))
-metrics = MetricStrip([budgetTile, bestTile, scoreTile, guardTile])
-proSlate = MatrixCandidate("proslate", "ProSlate 15", @FormatCurrency(1899), [62, 70, 66], "Fastest chip and best display", "Over budget by " + @FormatCurrency(399), "Fastest", @Set($pick, "proslate"))
+export const laptopBudgetPatch = `$selected = "air-m4"
+header = SurfaceHeader("Laptop & Gear Decision Matrix", "Cap: $1,500", "Copy shortlist", @CopySummary("Shortlist", "MacBook Air 14 leads on battery and silence."))
+board = WeightedMatrix("Finalists under $1,500", $selected, [wBattery, wValue, wPortability], [rowAir, rowX1, rowFramework])
+rowX1 = MatrixCandidate("x1-carbon", "ThinkPad X1 (Refurb)", @FormatCurrency(1389), [82, 88, 95], "Certified refurb under $1,500 cap", "1-year refurbished warranty", "Under cap", @Set($selected, "x1-carbon"))
 `;
 
-export const sprintProtectPatch = `$off = false
-capacityText = "Focus protected: 90-minute blocks before noon, buffer held at 20%."
-capacityTile = MetricTile("Weekly capacity", $hours + " h", "focus blocks protected", "positive")
-protectTile = MetricTile("Protected focus", @HoursPerDay($hours, $days), "per day before noon", "signal")
-header = SurfaceHeader("Sprint planner", "Focus protected", "Copy plan", @CopySummary("Sprint plan", capacityText))
-metrics = MetricStrip([capacityTile, focusTile, protectTile])
-plan = TimelineBoard("Sprint timeline", $phase, [deepItem, bufferItem, reviewItem, offItem])
-offItem = TimelineItem("off", "Every day", "Shut down notifications before the first block", "Until noon", $off, "Slack and mail off until noon")
+export const sprintProtectPatch = `header = SurfaceHeader("Weekly Deep-Work Sprint Planner", "Mornings only", "Copy sprint", @CopySummary("Sprint plan", $mode + " mode, " + $focus + " deep-work hours."))
+m2 = TimelineItem("batching", "Wed–Thu", "Keep afternoons meeting-free", "No batching window", $c2, "Protected calendar")
+m3 = TimelineItem("shipping", "Thursday", "Ship the slice by Thursday noon", "Mornings-only deadline", $c3, "Early release")
+`;
+
+export const travelCutPatch = `$budget = 3060
+$pFlights = 30
+$pStay = 30
+`;
+
+export const rentStressPatch = `mEquity = MetricTile("Buy equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.55, 0), 8.0, $years * 12)), "Stress-test at 8.0%", "warning")
+chart = ProjectionChart("Stress-test +1.5% rate vs base", @CompoundSeries(@Round($rent * 0.55, 0), 8.0, $years * 12), $years + " years", null, @CompoundSeries(@Round($rent * 0.35, 0), 6.5, $years * 12), "$")
+`;
+
+export const subTrimPatch = `$monthlyBurn = 336
+$k1 = true
+$k2 = true
 `;

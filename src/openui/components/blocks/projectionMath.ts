@@ -1,4 +1,4 @@
-import { clamp, formatNumber } from "../../format";
+import { clamp } from "../../format";
 
 export interface PlotPoint {
   x: number;
@@ -20,6 +20,7 @@ export interface ProjectionModel {
   max: number;
   primary: PlotPoint[];
   basePts: PlotPoint[];
+  yTicks: number[];
   primaryPath: string;
   basePath: string;
   bandPath: string;
@@ -30,61 +31,67 @@ export interface ProjectionModel {
 }
 
 export const VIEW_W = 600;
-export const VIEW_H = 160;
+export const VIEW_H = 196;
 export const PLOT_L = 52;
-export const PLOT_R = 586;
-export const PLOT_T = 12;
-export const PLOT_B = 146;
+export const PLOT_R = 588;
+export const PLOT_T = 18;
+export const PLOT_B = 176;
 
-/** Format compact Y-axis ticks ("48.2k", "50k") with trailing ".0" stripped. */
-export function compactAmount(value: number, decimals = 1): string {
-  const abs = Math.abs(value);
-  const text =
-    abs >= 1_000_000
-      ? `${formatNumber(abs / 1_000_000, decimals)}M`
-      : abs >= 1_000
-        ? `${formatNumber(abs / 1_000, decimals)}k`
-        : formatNumber(abs, decimals);
-  return text.replace(/\.0+(?=[kM]?$)/, "");
+export interface Domain {
+  min: number;
+  max: number;
+  yTicks: number[];
 }
 
-/** Exact integer grouping or trimmed 2-decimal precision for hero readouts. */
-export function preciseAmount(value: number): string {
-  const abs = Math.abs(value);
-  const text = Number.isInteger(abs)
-    ? formatNumber(abs)
-    : formatNumber(abs, 2).replace(/0+$/, "").replace(/\.$/, "");
-  return `${value < 0 ? "-" : ""}${text}`;
-}
+const NICE_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
 
-function niceStep(span: number): number {
-  if (!Number.isFinite(span) || span <= 0) return 1;
-  const rough = span / 2;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const normalized = rough / magnitude;
-  const factor =
-    normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10;
-  return factor * magnitude;
-}
-
-/** Snap domain to clean 2-interval ticks without inventing negative ticks for >= 0 data. */
-export function computeDomain(values: number[]): { min: number; max: number } {
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return { min: 0, max: 1 };
-  let lo = Math.min(...finite);
-  let hi = Math.max(...finite);
-  if (hi - lo < 1e-9) {
-    const pad = Math.max(Math.abs(hi) * 0.2, 1);
-    lo = lo >= 0 ? 0 : lo - pad;
-    hi += pad;
+function niceSteps(span: number): number[] {
+  if (!Number.isFinite(span) || span <= 0) return [1];
+  const exp = Math.floor(Math.log10(span)) - 1;
+  const steps: number[] = [];
+  for (let e = exp; e <= exp + 2; e += 1) {
+    for (const factor of NICE_FACTORS) steps.push(Number((factor * 10 ** e).toPrecision(12)));
   }
-  const margin = (hi - lo) * 0.06;
-  const rawMin = lo >= 0 && lo <= (hi - lo) * 0.25 ? 0 : lo - margin;
-  const step = niceStep(hi + margin - Math.max(0, rawMin));
+  return steps;
+}
+
+type DomainCandidate = { min: number; max: number; intervals: number };
+
+/**
+ * Snap the Y domain to clean ticks with tight headroom over the data peak:
+ * prefer 3-4 intervals whose max is the smallest clean step covering the peak.
+ */
+export function computeDomain(values: number[]): Domain {
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) return { min: 0, max: 1, yTicks: [0, 0.5, 1] };
+  const dataLo = Math.min(...finite);
+  const dataHi = Math.max(...finite);
+  const flat = dataHi - dataLo < 1e-9;
+  const pad = flat ? Math.max(Math.abs(dataHi) * 0.16, 1) : 0;
+  const lo = flat ? Math.max(0, dataLo - pad) : dataLo;
+  const hi = flat ? dataHi + pad : dataHi;
+  const span = hi - lo;
+  const keepZero = lo <= 0 || span / Math.max(Math.abs(hi), 1e-9) >= 0.7;
   const snap = (v: number) => Number(v.toPrecision(12));
-  const min = lo >= 0 ? Math.max(0, snap(Math.floor(rawMin / step) * step)) : snap(Math.floor((lo - margin) / step) * step);
-  const max = snap(Math.ceil((hi + margin) / step) * step);
-  return { min, max: max <= min ? min + step : max };
+  const topTarget = hi + span * 0.02;
+  let best: DomainCandidate | null = null;
+  for (const step of niceSteps(span)) {
+    const min = keepZero && lo >= 0 ? 0 : snap(Math.floor((keepZero ? lo - span * 0.08 : lo) / step) * step);
+    const intervals = Math.ceil((topTarget - min) / step - 1e-9);
+    if (intervals < 1 || intervals > 8) continue;
+    const candidate: DomainCandidate = { min, max: snap(min + intervals * step), intervals };
+    const group = intervals >= 3 && intervals <= 4 ? 0 : 1;
+    const bestGroup = best !== null && best.intervals >= 3 && best.intervals <= 4 ? 0 : 1;
+    const tie = best !== null && Math.abs(candidate.max - best.max) <= 1e-9 && intervals < best.intervals;
+    if (best === null || group < bestGroup || (group === bestGroup && (candidate.max < best.max - 1e-9 || tie))) {
+      best = candidate;
+    }
+  }
+  if (!best) return { min: snap(lo), max: snap(hi), yTicks: [snap(lo), snap(hi)] };
+  const yTicks = Array.from({ length: best.intervals + 1 }, (_, i) =>
+    snap(best.min + (best.max - best.min) * (i / best.intervals)),
+  );
+  return { min: best.min, max: best.max, yTicks };
 }
 
 function roundCoord(value: number): number {
@@ -167,6 +174,7 @@ export interface ProjectionGeometry {
   symbol: string;
   min: number;
   max: number;
+  yTicks: number[];
   primary: PlotPoint[];
   basePts: PlotPoint[];
   primaryPath: string;
@@ -190,11 +198,12 @@ export function buildProjectionGeometry(input: {
     typeof input.rawTarget === "number" && Number.isFinite(input.rawTarget) ? input.rawTarget : null;
   const symbol = input.rawSymbol?.trim() ?? "";
   const last = values.length - 1;
-  const { min, max } = computeDomain([
+  const domain = computeDomain([
     ...values,
     ...(baseline ?? []),
     ...(target === null ? [] : [target]),
   ]);
+  const { min, max } = domain;
 
   const xAt = (i: number) =>
     last === 0 ? (PLOT_L + PLOT_R) / 2 : PLOT_L + (i / last) * (PLOT_R - PLOT_L);
@@ -216,6 +225,7 @@ export function buildProjectionGeometry(input: {
     symbol,
     min,
     max,
+    yTicks: domain.yTicks,
     primary,
     basePts,
     primaryPath: primary.length > 1 ? smoothCurvePath(primary) : "",
@@ -252,6 +262,7 @@ export function resolveProjectionModel(
     symbol: geometry.symbol,
     min: geometry.min,
     max: geometry.max,
+    yTicks: geometry.yTicks,
     primary: geometry.primary,
     basePts: geometry.basePts,
     primaryPath: geometry.primaryPath,

@@ -33,7 +33,7 @@ export const ActionButton = defineComponent({
         type="button"
         onClick={handlePress}
         disabled={isStreaming || !press}
-        className={`forma-press inline-flex h-9 cursor-pointer items-center justify-center rounded-[8px] px-3.5 text-[12.5px] font-medium leading-none disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${variantClass[props.variant]}`}
+        className={`forma-press inline-flex h-[34px] cursor-pointer items-center justify-center rounded-[8px] px-3.5 text-[12.5px] font-medium leading-none disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${variantClass[props.variant]}`}
       >
         {props.label}
       </button>
@@ -49,7 +49,7 @@ export const ActionStrip = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <div
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-wrap items-center gap-2"
+      className="forma-reveal flex flex-wrap items-center gap-2 border-t border-[color:var(--line)] pt-1"
     >
       {renderNode(props.items ?? [])}
     </div>

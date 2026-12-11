@@ -1,6 +1,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
 export const SparkBar = defineComponent({
   name: "SparkBar",
@@ -18,11 +19,13 @@ export const SparkBar = defineComponent({
     const ratio = target > 0 ? clamp(current / target, 0, 1) : 0;
     const pct = Math.round(ratio * 100);
     const fillTone = ratio >= 1 ? "bg-[var(--positive)]" : "bg-[var(--signal)]";
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
 
     return (
       <div
-        {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-2"
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[12.5px] font-medium leading-5 text-[var(--fg)]">

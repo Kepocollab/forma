@@ -13,7 +13,7 @@
 | :--- | :--- | :--- |
 | **Generative UI Core** | `@openuidev/react-lang@1.3.0`, `@openuidev/lang-core@1.3.0`, `zod` | Real streaming OpenUI Lang 1.0 parser, custom `formaLibrary`, reactive `$state`, `@Functions`, `@Actions`, `mergeStatements`, `<Renderer />` |
 | **Frontend App** | React 19, TypeScript 5.8 (strict), Vite 6, Tailwind CSS v4, `motion`, `lucide-react` | Standalone zero-friction web workspace ("Forma") ready for 10-second judge demos & future commercial release |
-| **Worker Orchestration** | OpenCode CLI (`opencode-go/deepseek-v4.1-flash#max`) | Parallel DeepSeek V4.1 Flash 1017 max-reasoning workers orchestrated by Neon X-High |
+| **Worker Orchestration** | OpenCode CLI (`opencode-go/muse-ember-1.1-free#max`) | Parallel **Muse Ember 1.1 Free (`#max`)** workers & read-only auditors orchestrated by Neon X-High (sole multimodal visual judge) |
 | **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, Vite build, Python Playwright + Chrome headless | Automated parser tests, live click + light/dark visual audit, latency & RAM benchmarks, >= 99/100 blind judge gate |
 
 ---
@@ -36,7 +36,9 @@
   Added 3 interactive multi-part OpenUI signature surfaces (`WeightedMatrix` + `MatrixCriterion` + `MatrixCandidate`, `BudgetSplit` + `BudgetSlice`, `TimelineBoard` + `TimelineItem`) using `useStateField` `$state` bindings and React Context registries (`useLayoutEffect` with identity-preserving upserts) so sliders, phase filters, and leader rankings update synchronously and persist across Rust workspace reloads.
 - **2026-12-11 — Code-Splitting, Parallel Cold Boot & Isolated Slider Hot Path (Cycle 6):**
   Vite 8 / Rolldown `codeSplitting.groups` (`vendor-react`, `vendor-openui`, `vendor-zod`) + `React.lazy(OpenUiInspector)` (`requestIdleCallback` pre-warm) drops entry JS from `159.60 kB gz` to `30.18 kB gz` (`0` Vite 500 kB warnings, `108.7 ms` prod cold `first_heading_ms`). `useFormaSession` boots `loadInto({ merge: true })` and `startSurface` in parallel when the local mirror is empty, uses `workspacesRef` as single source of truth so slider ticks coalesce into React once per `220 ms` debounce, and memoizes `buildProjectionGeometry` (O(1) `resolveProjectionModel` on pointer scrub), `WeightedMatrix`, `BudgetSplit`, and `TimelineBoard`.
-- **2026-12-11 — Neon X-High + OpenCode DeepSeek V4.1 Flash 1017 (`#max`):**
+- **2026-12-11 — Cycle 7 / LOT A Cockpit Shell, 6 Scenarios, FLIP Matrix & RAM-Only Live Config:**
+  Moved `CommandDock` from fixed overlay to `shrink-0` in-flow bottom bar (`0 px` occlusion across `1440×900`, `1280×800`, `420×844`), stripped raw telemetry from `TopBar`, expanded to 6 byte-identical Rust↔TS cockpit scenarios (`savings`, `laptop`, `sprint`, `travel`, `rent-vs-buy`, `subscriptions`) with EN/FR prompt parameter parsing, added GPU FLIP reordering + `WeightedSpotlight` + `+ Add option` + inline checklist/timeline add/rename + inline numeric slider edits persisted via OpenUI form state, wired surgical `mergeStatements` patch halo (`PatchHighlightProvider`) + inspector diff highlights, real `@ToAssistant` `$state` inheritance (`deriveChainedState`), RAM-only `POST/DELETE /api/live/config`, `CompareModal`, and 1-command `npm start` (`scripts/start-forma.mjs`). Switched `scripts/opencode-worker.sh` to `opencode-go/muse-ember-1.1-free#max`.
+- **2026-12-11 — Neon X-High + OpenCode Workers:**
   Verified live binary `/Applications/OpenCode.app/Contents/Resources/opencode-cli run --auto -m opencode-go/deepseek-v4.1-flash#max` (`reasoningEffort: "max"`, fallback `opencode/deepseek-v4.1-flash-free#max`, `OPENCODE_DISABLE_SHARE=1`, visible live in OpenCode sidebar). Reconnected and verified live on OpenCode Go (`OK` smoke check) for Cycle 4+ parallel workers and blind judge.
 
 ---

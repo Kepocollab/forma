@@ -140,7 +140,9 @@ describe("streamOpenUiPatch", () => {
     expect(result.patchCode).toBe(LOCAL_PATCHES["savings-stress"]?.trimEnd());
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.at(-1)).toBe(result.patchCode);
-    expect(result.mergedCode).toContain("Stress floor");
+    expect(result.mergedCode).toContain("8.5% stress yield");
+    expect(result.mergedCode).toContain("At $3,900 monthly spend");
+    expect(result.mergedCode).toContain("Stress-test (8.5% yield) vs 6.5% base");
     expect(result.mergedCode).not.toContain("summaryText");
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
@@ -158,7 +160,7 @@ describe("streamOpenUiPatch", () => {
 
   it("consumes a Rust SSE patch and merges the streamed statements", async () => {
     const patch =
-      'stressTile = MetricTile("Stress floor", @FormatCurrency(1), "-25% scenario", "warning")\nmetrics = MetricStrip([stressTile])';
+      'stressTile = MetricTile("At $3,900 monthly spend", @FormatCurrency(1), "8.5% stress yield", "warning")\nmetrics = MetricStrip([stressTile])';
     vi.stubGlobal(
       "fetch",
       vi.fn(() => Promise.resolve(rustSse(patch, "savings-stress", "Stress-test"))),
@@ -178,7 +180,8 @@ describe("streamOpenUiPatch", () => {
 
     expect(result.engine).toBe("rust-sse");
     expect(result.patchCode).toBe(patch);
-    expect(result.mergedCode).toContain("Stress floor");
+    expect(result.mergedCode).toContain("At $3,900 monthly spend");
+    expect(result.mergedCode).toContain("8.5% stress yield");
     expect(lines.at(-1)).toBe(patch);
   });
 });

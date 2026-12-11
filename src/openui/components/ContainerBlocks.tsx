@@ -1,5 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
+import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
 import { ActionStrip } from "./blocks/ActionBlocks";
 import { MetricStrip } from "./blocks/MetricBlocks";
 import { ProjectionChart } from "./blocks/ProjectionChart";
@@ -35,16 +36,20 @@ export const ControlPanel = defineComponent({
   description:
     "A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.",
   props: z.object({ title: z.string(), items: z.array(contentUnion) }),
-  component: ({ props, renderNode, bindSource }) => (
-    <section
-      {...(bindSource ? bindSource() : {})}
-      aria-label={props.title}
-      className="forma-reveal flex flex-col gap-3"
-    >
-      <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
-      {renderNode(props.items ?? [])}
-    </section>
-  ),
+  component: ({ props, renderNode, bindSource }) => {
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    return (
+      <section
+        {...bind}
+        {...patchAttrs(isPatched, pulseKey)}
+        aria-label={props.title}
+        className={`forma-reveal flex flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}
+      >
+        <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{props.title}</h3>
+        {renderNode(props.items ?? [])}
+      </section>
+    );
+  },
 });
 
 const gridChildUnion = z.union([...contentBlocks, ControlPanel.ref]);
@@ -59,11 +64,13 @@ export const SectionGrid = defineComponent({
   }),
   component: ({ props, renderNode, bindSource }) => {
     const colClass =
-      props.columns === "3" ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2";
+      props.columns === "3"
+        ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+        : "grid-cols-1 lg:grid-cols-2 lg:items-start";
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-3 ${colClass}`}
+        className={`forma-reveal grid gap-3.5 ${colClass}`}
       >
         {renderNode(props.children ?? [])}
       </div>
@@ -86,7 +93,7 @@ export const Surface = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <article
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-col gap-4 rounded-[22px] bg-[var(--surface)] p-5"
+      className="forma-reveal flex flex-col gap-3 rounded-[20px] bg-[var(--surface)] p-4"
     >
       {renderNode(props.children ?? [])}
     </article>

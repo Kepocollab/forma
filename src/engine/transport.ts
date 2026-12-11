@@ -1,8 +1,35 @@
 const CONNECT_TIMEOUT_MS = 1200;
+const PROBE_TTL_MS = 45_000;
+
+type BackendProbe = "unknown" | "available" | "unavailable";
+
+let backendProbe: BackendProbe = "unknown";
+let backendProbedAt = 0;
 
 /** Monotonic clock used by all latency metrics. */
 export function now(): number {
   return performance.now();
+}
+
+/**
+ * Records the outcome of an explicit `/api/*` probe. The static web demo runs
+ * with no Rust server, so a single failed boot probe suppresses follow-up
+ * requests for a short window instead of retrying on every surface.
+ */
+export function markBackendProbe(available: boolean): void {
+  backendProbe = available ? "available" : "unavailable";
+  backendProbedAt = now();
+}
+
+/** True only after an explicit probe failed recently; streams still recover. */
+export function backendProbeKnownUnavailable(): boolean {
+  return backendProbe === "unavailable" && now() - backendProbedAt < PROBE_TTL_MS;
+}
+
+/** Clears cached availability, e.g. when the user starts the Rust server. */
+export function resetBackendProbe(): void {
+  backendProbe = "unknown";
+  backendProbedAt = 0;
 }
 
 /** Standard DOM cancellation error so callers can detect aborts. */
