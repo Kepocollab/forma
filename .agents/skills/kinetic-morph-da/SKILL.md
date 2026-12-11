@@ -100,10 +100,13 @@ NEVER ship any of the following in UI or video:
 ## 6. Launch Video & Demo Cinema Standard (60 fps)
 
 When scripting, recording, or rendering Forma's launch video:
-- **One Continuous Narrative Flow:** Connect scenes seamlessly via cursor intent, morphing surfaces, or iris/pill transitions — avoid jarring hard cuts.
-- **Real Pointer Choreography:** Calm, deliberate macOS cursor arcs with brief 0.3s hover anticipation before clicks so auto-zooms land cleanly on the visual payoff.
-- **Silent-First Clarity:** Bold minimal mask-line text beats (`3–5 words`) + unmistakable on-screen motion (crossing break-even glide, FLIP rank swap, surgical patch rim light, full reload persistence) readable with sound muted.
-- **Loopable Polish:** Target crisp `60fps`, zero single-frame jumps, tight pacing (`<= 75s`, no idle holds `> 1s`), strong opening frame at `0:00` and clean closing beat matching the brand mark.
+- **One Continuous Narrative Flow:** Connect scenes seamlessly via cursor intent, morphing surfaces, or restrained `0.35s` dissolves — avoid jarring hard cuts.
+- **Native `16:9` HiDPI Framing (Zero Cropping):** Capture strictly at `1280×720 @ 2x` (`2560×1440`) or `1440×810 @ 2x` (`2880×1620`) — NEVER cram `1440×900` (`16:10`) into `1920×1080`. Keep outer studio padding to `0–36px` (`>= 92%` active UI area) and verify `ActionStrip` bottom buttons sit 100% inside the viewport.
+- **Codex / Screen Studio Bold Cursor Spec (`36–40px` @ `1080p`):** Solid `#000000` interior core + `2.2–2.8px` `#FFFFFF` outer contour with **`paint-order="stroke fill"`** (never thinning the black body), `drop-shadow(0 2px 4px rgba(0,0,0,0.38))`, hotspot-anchored `scale(0.88–0.90)` press, subtle `±7°` max travel tilt, restrained monochrome optical click ring (or omit when Forma's Optical Wave fires).
+- **Minimum-Jerk Quintic + Curved Bézier Arc Physics (`1.0x` Playback Law):** Move along `s(tau) = 10*tau^3 - 15*tau^4 + 6*tau^5` with lateral Quadratic Bézier arc `±clamp(0.04 * D, 6px, 28px)`, demo-paced Fitts duration `360–900ms` (peak `<= 1900 px/s` at 60fps — NEVER `2.5x–3.2x` speed-ramp cursor moves!), `300–450ms` pre-click hover dwell, and `500–850ms` smooth slider drags.
+- **Landmark-Safe Camera Zoom Clamping:** Limit hero zoom to `1.25x–1.45x` (`1.6x` max) inside an `overflow: hidden` window frame, clamped to `[0.5 - 0.5*(1 - 1/Z), 0.5 + 0.5*(1 - 1/Z)]`, pulling back cleanly to `1.0x` (`480–620ms`) before top-bar logos or bottom dock beats.
+- **Zero-Freeze True 60fps Proof:** BAN Chrome CDP `Page.startScreencast` / Playwright `recordVideo` (collapses to 8–15 fps). Capture via macOS `ScreenCaptureKit` / Screen Studio, Chrome 153+ `Page.startScreenRecording`, or deterministic virtual-time PNG stepping, and pass `ffmpeg freezedetect` (`0` freezes `>=150ms` during motion) + two-pass `-14 LUFS` `ebur128` verification.
+- **Silent-First Clarity:** Bold minimal mask-line text beats (`3–5 words`) + unmistakable Live AI generation (`● AI · Live`), break-even rAF glide, FLIP rank swap, surgical patch rim light, and zero-flash `⌘R` reload persistence readable with sound muted on a `390px` phone screen.
 
 ---
 
