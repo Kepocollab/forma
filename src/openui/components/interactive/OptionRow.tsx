@@ -1,8 +1,10 @@
+import type { CSSProperties } from "react";
 import { action, defineComponent, useFormName, useTriggerAction } from "@openuidev/react-lang";
-import { Check } from "lucide-react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { z } from "zod";
 import { clamp } from "../../format";
 import { useComparisonSelection } from "./comparisonContext";
+import { CheckGlyph } from "./CheckGlyph";
 
 export const OptionRow = defineComponent({
   name: "OptionRow",
@@ -20,6 +22,7 @@ export const OptionRow = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const selection = useComparisonSelection();
+    const wave = useOpticalWave("signal");
     const triggerAction = useTriggerAction();
     const formName = useFormName();
     const selected = selection ? selection.selected === props.id : false;
@@ -36,8 +39,9 @@ export const OptionRow = defineComponent({
         type="button"
         role="radio"
         aria-checked={selected}
-        onClick={handlePress}
-        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        onPointerDown={wave.onPointerDown}
+        onClick={(event) => { if (!selected) wave.trigger(event); handlePress(); }}
+        className={`forma-wave-row forma-row-hover relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
@@ -62,8 +66,8 @@ export const OptionRow = defineComponent({
           <span className="mt-1 flex items-center gap-2">
             <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
-                className="block h-full w-full origin-left rounded-full bg-[var(--signal)]"
-                style={{ transform: `scaleX(${score / 100})` }}
+                className="forma-bar-grow block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${score / 100})`, "--bar-scale": String(score / 100) } as CSSProperties}
               />
             </span>
             <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
@@ -72,14 +76,7 @@ export const OptionRow = defineComponent({
           </span>
           <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{props.tradeoff}</span>
         </span>
-        <span
-          aria-hidden="true"
-          className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-200 ${
-            selected ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[color:var(--line-strong)] text-transparent"
-          }`}
-        >
-          <Check className="h-3 w-3" strokeWidth={2.5} />
-        </span>
+        <CheckGlyph checked={selected} shape="circle" className="mt-0.5" />
       </button>
     );
   },

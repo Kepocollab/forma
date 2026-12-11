@@ -1,11 +1,12 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
-import { buildRepairPrompt, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
+import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
 import { abortError, countLines, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
+import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
 import type { EngineSource, LiveErrorInfo, LiveKeyConfig } from "./types";
 
 export { DEFAULT_LIVE_STATUS, LiveStreamError };
@@ -33,15 +34,9 @@ export interface LiveStreamOptions {
 }
 
 export interface LivePatchOptions {
-  patchId: string;
-  label?: string;
-  instruction?: string;
-  prompt?: string;
-  currentCode: string;
-  liveState?: Record<string, unknown>;
-  model?: string;
-  signal: AbortSignal;
-  onChunk?: (patchCode: string) => void;
+  patchId: string; label?: string; instruction?: string; prompt?: string;
+  currentCode: string; liveState?: Record<string, unknown>; model?: string;
+  signal: AbortSignal; onChunk?: (patchCode: string) => void;
 }
 
 export interface StreamedLivePatch {
@@ -52,14 +47,13 @@ export interface StreamedLivePatch {
 type LiveChunkHandler = (fullCode: string, lines: number, engine: EngineSource, ttfcMs: number | null) => void;
 
 function configSignal(): AbortSignal { return new AbortController().signal; }
-function isStaticDeployStatus(status: number): boolean { return status === 404 || status === 405 || status === 501; }
-function isHtmlResponse(response: Response): boolean { return response.headers.get("content-type")?.toLowerCase().includes("text/html") === true; }
+function isStaticDeployStatus(status: number): boolean { return status === 404 || status === 405 || status === 501; } function isHtmlResponse(response: Response): boolean { return response.headers.get("content-type")?.toLowerCase().includes("text/html") === true; }
 function isAbortError(error: unknown): boolean { return error instanceof Error && error.name === "AbortError"; }
 function parseJson(raw: string): unknown { try { return JSON.parse(raw); } catch { return null; } }
-/** Repair gate: ANY invalid program (orphaned or non-Surface root included) earns one retry. */
-function shouldRepair(_code: string, validation: OpenUiValidation): boolean { return !validation.ok; }
 /** Render-breaking errors only; orphaned dead statements still render the root fine. */
 function hasBlockingErrors(validation: OpenUiValidation): boolean { return validation.errors.some((entry) => !entry.startsWith("orphaned:")); }
+/** The Rust workspaces backend is available only when the deploy is NOT the stateless Vercel proxy. */
+function markRustBackendAvailable(): void { if (!isServerWorkspacesDisabledForSession()) markBackendProbe(true); }
 function parseErrorAfterRepair(): LiveStreamError { return new LiveStreamError({ type: "parse_error", message: "Live model returned invalid OpenUI Lang after auto-repair. Retry or switch model.", retryable: true } as LiveErrorInfo & { retryable: boolean }); }
 /**
  * Stores the key in Rust RAM when the local server is reachable, otherwise in
@@ -74,9 +68,9 @@ export async function configureLiveKey(config: LiveKeyConfig): Promise<LiveStatu
     const response = await fetchWithTimeout("/api/live/config", init, configSignal(), CONFIG_TIMEOUT_MS);
     const raw = await response.text().catch(() => "");
     const parsed = toLiveStatus(parseJson(raw));
-    if (response.ok && parsed) { browserSessionKey = null; markBackendProbe(true); return { ...parsed, source: "session" }; }
+    if (response.ok && parsed) { browserSessionKey = null; if (parsed.statelessProxy === true) disableServerWorkspacesForSession(); else markRustBackendAvailable(); return { ...parsed, source: "session" }; }
     const error = parseErrorPayload(raw);
-    if (error && !isStaticDeployStatus(response.status)) { markBackendProbe(true); throw new LiveStreamError({ ...error, status: response.status }); }
+    if (error && !isStaticDeployStatus(response.status)) { if (parsed?.statelessProxy === true) disableServerWorkspacesForSession(); else markRustBackendAvailable(); throw new LiveStreamError({ ...error, status: response.status }); }
   } catch (error) {
     if (error instanceof LiveStreamError) throw error;
   }
@@ -98,9 +92,12 @@ async function probeLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
   if (signal?.aborted) return DEFAULT_LIVE_STATUS;
   try {
     const response = await fetchWithTimeout("/api/live/status", { method: "GET" }, signal ?? new AbortController().signal);
-    if (!response.ok) { markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
-    const parsed: LiveStatusInfo = toLiveStatus(await response.json()) ?? DEFAULT_LIVE_STATUS;
-    markBackendProbe(parsed.statelessProxy !== true);
+    if (!response.ok) { if (isStaticDeployStatus(response.status)) disableServerWorkspacesForSession(); else markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
+    const rawParsed = toLiveStatus(await response.json());
+    const parsed: LiveStatusInfo = rawParsed ?? DEFAULT_LIVE_STATUS;
+    if (parsed.statelessProxy === true) disableServerWorkspacesForSession();
+    else if (rawParsed !== null) markRustBackendAvailable();
+    else markBackendProbe(false);
     return parsed;
   } catch { markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
 }
@@ -127,7 +124,7 @@ async function postLiveRequest(prompt: string, currentCode: string | undefined, 
     const body = { prompt, currentCode: currentCode ?? null, model: model ?? null, ...(extra ?? {}), ...(byok ? { byok } : {}) };
     const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify(body) };
     const response = await fetchWithTimeout("/api/live", init, signal, LIVE_CONNECT_TIMEOUT_MS);
-    if (!isStaticDeployStatus(response.status)) markBackendProbe(true);
+    // A 200 here proves only the streaming proxy (Rust OR stateless Vercel): never mark the /api/workspaces backend available from it.
     return response;
   } catch (error) {
     if (signal.aborted) throw abortError();
@@ -194,7 +191,7 @@ async function tryProxyStream(options: LiveStreamOptions, byok: LiveKeyConfig, e
     throw error;
   }
   if (isStaticDeployStatus(response.status) || isHtmlResponse(response)) {
-    markBackendProbe(false);
+    disableServerWorkspacesForSession();
     void response.body?.cancel().catch(() => undefined);
     return null;
   }
@@ -215,25 +212,28 @@ async function streamLiveOnce(options: LiveStreamOptions): Promise<StreamedProgr
   return consumeLiveSse(response, options, startedAt);
 }
 /**
- * Streams a full live surface, validates it with the real parser and, when
- * invalid, silently runs exactly one repair turn carrying the parser verdict.
- * A still-blocking program after repair surfaces a retryable parse_error.
+ * Streams a full live surface and validates it with the real parser. Only a
+ * blocking (render-breaking) verdict earns exactly one repair turn, and that
+ * turn is buffered silently: onChunk never fires mid-repair, so the displayed
+ * surface is never erased then re-streamed — only the valid repaired program
+ * is delivered, once. Orphaned-only programs render fine and skip repair.
  */
 export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<StreamedProgram> {
   const first = await streamLiveOnce(options);
   const validation = validateOpenUiProgram(first.code);
-  if (!shouldRepair(first.code, validation) || options.signal.aborted) return first;
+  if (options.signal.aborted || !hasBlockingErrors(validation)) return first;
   let repaired: StreamedProgram;
   try {
-    repaired = await streamLiveOnce({ ...options, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code });
+    repaired = await streamLiveOnce({ ...options, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code, onChunk: () => undefined, onMeta: () => undefined });
   } catch {
     if (options.signal.aborted) throw abortError();
-    if (!hasBlockingErrors(validation)) return first;
     throw parseErrorAfterRepair();
   }
   const repairedValidation = validateOpenUiProgram(repaired.code);
-  if (repairedValidation.ok || !hasBlockingErrors(repairedValidation)) return repaired;
-  throw parseErrorAfterRepair();
+  if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
+  options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title: repaired.title, engine: "live-gateway" });
+  options.onChunk(repaired.code, countLines(repaired.code), "live-gateway", repaired.metrics.ttfcMs);
+  return repaired;
 }
 
 function serializeLiveState(liveState: Record<string, unknown> | undefined): string {
@@ -242,9 +242,7 @@ function serializeLiveState(liveState: Record<string, unknown> | undefined): str
   return json.length <= MAX_LIVE_STATE_CHARS ? json : `${json.slice(0, MAX_LIVE_STATE_CHARS)}…`;
 }
 
-function patchInstructionText(options: LivePatchOptions): string {
-  return options.instruction?.trim() || options.label?.trim() || options.prompt?.trim() || options.patchId;
-}
+function patchInstructionText(options: LivePatchOptions): string { return options.instruction?.trim() || options.label?.trim() || options.prompt?.trim() || options.patchId; }
 
 function composePatchPrompt(options: LivePatchOptions): string {
   const stateText = serializeLiveState(options.liveState);
@@ -254,9 +252,7 @@ function composePatchPrompt(options: LivePatchOptions): string {
   return parts.join("\n");
 }
 
-function patchBodyExtra(options: LivePatchOptions): Record<string, unknown> {
-  return { mode: "patch", patchId: options.patchId, label: options.label ?? null, instruction: options.instruction ?? null, liveState: options.liveState ?? null };
-}
+function patchBodyExtra(options: LivePatchOptions): Record<string, unknown> { return { mode: "patch", patchId: options.patchId, label: options.label ?? null, instruction: options.instruction ?? null, liveState: options.liveState ?? null }; }
 
 async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: string, contextCode: string): Promise<string> {
   const adapter: LiveStreamOptions = {
@@ -274,25 +270,30 @@ async function streamLivePatchOnce(options: LivePatchOptions, patchPrompt: strin
   if (!response.ok) throw await readHttpError(response);
   return (await consumeLiveSse(response, adapter, startedAt)).code;
 }
-/**
- * Surgical live patch (mode "patch"): mergeStatements into the current
- * program, validate, and silently repair once in patch mode when invalid.
- */
+/** Surgical live patch: mergeStatements, anti-effacement guard, validate, then one silent buffered repair when blocking/destructive. */
 export async function streamLivePatch(options: LivePatchOptions): Promise<StreamedLivePatch> {
+  const instruction = patchInstructionText(options);
   let patchCode = sanitizeOpenUiOutput(await streamLivePatchOnce(options, composePatchPrompt(options), options.currentCode));
   let mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
+  const guard = guardDestructivePatch({ currentCode: options.currentCode, patchCode, mergedCode, instruction });
+  ({ patchCode, mergedCode } = guard);
   const validation = validateOpenUiProgram(mergedCode);
-  if (shouldRepair(mergedCode, validation) && !options.signal.aborted) {
+  const needsRepair = !options.signal.aborted && !guard.repaired && (guard.shouldRepair || hasBlockingErrors(validation));
+  if (needsRepair) {
+    const repairErrors = guard.shouldRepair ? [...new Set([...guard.errors, ...validation.errors])] : validation.errors;
     try {
-      const repaired = await streamLivePatchOnce(options, buildRepairPrompt(patchInstructionText(options), patchCode, validation.errors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
+      const repaired = await streamLivePatchOnce({ ...options, onChunk: () => undefined }, buildRepairPrompt(instruction, patchCode, repairErrors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
       patchCode = sanitizeOpenUiOutput(repaired);
       mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
+      const repairedGuard = guardDestructivePatch({ currentCode: options.currentCode, patchCode, mergedCode, instruction });
+      ({ patchCode, mergedCode } = repairedGuard);
       const repairedValidation = validateOpenUiProgram(mergedCode);
-      if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
+      if (repairedGuard.shouldRepair || (!repairedValidation.ok && hasBlockingErrors(repairedValidation))) throw parseErrorAfterRepair();
+      options.onChunk?.(patchCode);
     } catch (error) {
       if (options.signal.aborted) throw abortError();
       if (error instanceof LiveStreamError && error.info.type === "parse_error") throw error;
-      if (hasBlockingErrors(validation)) throw parseErrorAfterRepair();
+      throw parseErrorAfterRepair();
     }
   }
   return { patchCode, mergedCode };

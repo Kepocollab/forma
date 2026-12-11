@@ -1,6 +1,6 @@
 /**
- * Few-shot OpenUI Lang programs for the Forma system prompt: one finance
- * surface and four non-finance surfaces proving the library speaks every
+ * Few-shot OpenUI Lang programs for the Forma system prompt: two finance
+ * surfaces and four non-finance surfaces proving the library speaks every
  * domain (kilometres, minutes, hours) without forcing currency formatting.
  * Every program here parses with zero errors against `formaLibrary`.
  */
@@ -8,12 +8,12 @@
 export const runwayExample = `$monthly = 9800
 $plan = "hold"
 root = Surface([head, metrics, coverage, burn, choices, next])
-head = SurfaceHeader("Runway", "Plan", "Refine", @ToAssistant("Refine my runway plan", { surface: "runway" }))
-metrics = MetricStrip([MetricTile("Cash on hand", @FormatCurrency(184200), "Across 2 accounts", "neutral"), MetricTile("Monthly burn", @FormatCurrency($monthly), "Drag to test", "neutral"), MetricTile("Runway", @Round(184200 / $monthly, 1) + " mo", "Target is 24 months", "positive")])
-coverage = SparkBar("Runway vs 24-month target", @Round(184200 / $monthly, 1), 24, "Grows as the burn falls")
+head = SurfaceHeader("Runway", "Plan", "Copy plan", @CopySummary("Runway plan", "Hold the team at $9,800 per month."))
+metrics = MetricStrip([MetricTile("Cash on hand", @FormatCurrency(184200)), MetricTile("Monthly burn", @FormatCurrency($monthly)), MetricTile("Runway", @Round(184200 / $monthly, 1) + " mo")])
+coverage = SparkBar("Runway vs 24-month target", @Round(184200 / $monthly, 1), 24)
 burn = SliderControl("burn", "Monthly burn", $monthly, 6000, 16000, 100, "$", "/ mo")
 choices = ComparisonBoard("Hold or hire", $plan, [OptionRow("hold", "Hold the team", @FormatCurrency(9800) + " / mo", 82, "Ships the current roadmap on time", "No senior hire before June", "Balanced", @ToAssistant("Hold the team", { surface: "runway" })), OptionRow("hire", "Hire one senior", @FormatCurrency(12800) + " / mo", 64, "Two tracks ship in parallel", "Runway drops to 14.4 months", "Faster", @ToAssistant("Hire one senior", { surface: "runway" }))])
-next = ActionStrip([ActionButton("Copy plan", "primary", @CopySummary("Runway plan", "Hold the team at $9,800 per month.")), ActionButton("Compare scenarios", "secondary", @PatchSurface("runway-compare", "Compare scenarios"))])`;
+next = ActionStrip([ActionButton("Compare scenarios", "secondary", @PatchSurface("runway-compare", "Compare scenarios"))])`;
 
 export const trainingExample = `$weeklyKm = 32
 $level = "Base"
@@ -25,20 +25,19 @@ $t4 = false
 root = Surface([head, metrics, controls, plan, next])
 head = SurfaceHeader("Half-marathon · 10 weeks", "10-week plan", "Copy plan", @CopySummary("Half-marathon plan", "Base phase at " + $weeklyKm + " km per week."))
 metrics = MetricStrip([mKm, mLong, mLevel])
-mKm = MetricTile("Weekly distance", $weeklyKm + " km", "Peak is 48 km", "signal")
-mLong = MetricTile("Long run", @Round($weeklyKm * 0.35, 0) + " km", "Sunday long run", "neutral")
-mLevel = MetricTile("Phase", $level, "Current training block", "positive")
+mKm = MetricTile("Weekly distance", $weeklyKm + " km")
+mLong = MetricTile("Long run", @Round($weeklyKm * 0.35, 0) + " km")
+mLevel = MetricTile("Phase", $level)
 controls = ControlPanel("Shape the block", [slKm, level, spark])
 slKm = SliderControl("weeklyKm", "Weekly kilometres", $weeklyKm, 18, 55, 2, null, " km")
 level = SelectControl("level", "Experience level", $level, ["Beginner", "Base", "Build", "Peak"])
-spark = SparkBar("Weekly load vs peak week", $weeklyKm, 48, "48 km peak week")
+spark = SparkBar("Weekly load vs peak week", $weeklyKm, 48)
 plan = TimelineBoard("10-week plan", $phase, [t1, t2, t3, t4])
 t1 = TimelineItem("easy", "Base", "Easy aerobic runs three times a week", "Mon · Wed · Fri", $t1, "30-45 min at a comfortable effort")
 t2 = TimelineItem("long", "Base", "Sunday long run plus strides", "Sunday", $t2, "Build to 90 minutes")
 t3 = TimelineItem("tempo", "Build", "Threshold session with warm-up", "Wednesday", $t3, "20 min at threshold effort")
 t4 = TimelineItem("taper", "Taper", "Short shakeout runs, fresh legs", "Race week", $t4, "Trust the work, rest well")
-next = ActionStrip([aCopy, aAdd])
-aCopy = ActionButton("Copy training plan", "primary", @CopySummary("Half-marathon plan", "Weekly distance " + $weeklyKm + " km, phase " + $level + "."))
+next = ActionStrip([aAdd])
 aAdd = ActionButton("Add threshold session", "secondary", @PatchSurface("add-train-option", "Add threshold session"))`;
 
 export const cityChoiceExample = `$pick = "lisbon"
@@ -54,8 +53,7 @@ wSun = MatrixCriterion("sun", "Sunshine", $wSun)
 lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Ocean light and walkable hills", "Summer rents move fast", "Calm", @Set($pick, "lisbon"))
 por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views, quieter evenings", "Fewer direct flights", "Quieter", @Set($pick, "porto"))
 val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Beach mornings, mild winters", "Midday heat in August", "Sunniest", @Set($pick, "valencia"))
-next = ActionStrip([aCopy, aAdd])
-aCopy = ActionButton("Copy city shortlist", "primary", @CopySummary("City shortlist", "Lisbon for balance, Valencia for sun."))
+next = ActionStrip([aAdd])
 aAdd = ActionButton("Add a city", "secondary", @PatchSurface("add-city-option", "Add a city"))`;
 
 export const incidentExample = `$cadence = "Weekly"
@@ -76,8 +74,7 @@ checks = ChecklistBoard("Tonight", [c1, c2, c3])
 c1 = CheckItem("logs", "Pin the failing deploy logs", $c1, "done")
 c2 = CheckItem("comms", "Post the customer update", $c2, "due soon")
 c3 = CheckItem("review", "Schedule the blameless review", $c3, "due Fri")
-next = ActionStrip([aCopy, aRebalance])
-aCopy = ActionButton("Copy triage plan", "primary", @CopySummary("Incident triage", "Live handling first, then fix and review."))
+next = ActionStrip([aRebalance])
 aRebalance = ActionButton("Rebalance hours", "secondary", @PatchSurface("rebalance-hours", "Rebalance hours"))`;
 
 export const databaseExample = `$db = "postgres"
@@ -92,9 +89,27 @@ rMongo = TableRow("mongodb", ["MongoDB", "9 ms", "10,600 ops/s", "Global"], null
 rRedis = TableRow("redis", ["Redis", "1 ms", "48,000 ops/s", "In-memory"], null, @Set($db, "redis"))
 rClick = TableRow("clickhouse", ["ClickHouse", "24 ms", "72,500 ops/s", "EU-Central"], "Analytics", @Set($db, "clickhouse"))
 compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows for small screens")
-next = ActionStrip([aCopy, aCompare])
-aCopy = ActionButton("Copy choice", "primary", @CopySummary("Database choice", "PostgreSQL by default, Redis for read speed."))
+next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
 
+export const projectionExample = `$monthlySave = 650
+$horizon = "5 years"
+$risk = "Balanced"
+root = Surface([head, metrics, grid, next])
+head = SurfaceHeader("Savings horizon", "5-year view", "Copy plan", @CopySummary("Savings plan", "Saving $650 a month reaches $53,100 in 5 years."))
+metrics = MetricStrip([mSave, mTarget, mProjected])
+mSave = MetricTile("Monthly saving", @FormatCurrency($monthlySave))
+mTarget = MetricTile("Target", @FormatCurrency(50000))
+mProjected = MetricTile("Projected in 5 years", @FormatCurrency(53100))
+grid = SectionGrid("2", [chartPanel, controls])
+chartPanel = ControlPanel("", [chart, riskPick])
+chart = ProjectionChart("Projected balance", [0, 8200, 17800, 28500, 40200, 53100], "5 years", 50000, [0, 7800, 15600, 23400, 31200, 39000], "$")
+riskPick = ChoiceBar("risk", "Risk profile", $risk, ["Conservative", "Balanced", "Aggressive"])
+controls = ControlPanel("Shape the plan", [horizonPick, slSave])
+horizonPick = ChoiceBar("horizon", "Horizon", $horizon, ["5 years", "10 years", "20 years"])
+slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")
+next = ActionStrip([aPatch])
+aPatch = ActionButton("Compare horizons", "secondary", @PatchSurface("compare-horizons", "Compare horizons"))`;
+
 /** All few-shot programs, finance first, in prompt order. */
-export const formaPromptExamples = [runwayExample, trainingExample, cityChoiceExample, incidentExample, databaseExample];
+export const formaPromptExamples = [runwayExample, projectionExample, trainingExample, cityChoiceExample, incidentExample, databaseExample];

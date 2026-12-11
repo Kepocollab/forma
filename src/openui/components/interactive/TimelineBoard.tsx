@@ -236,7 +236,9 @@ export const TimelineBoard = defineComponent({
           </div>
         </div>
         <div aria-hidden="true" className="mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
-          <span key={doneCount} className="forma-progress-sheen block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }} />
+          <span className="block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }}>
+            <span key={doneCount} className="forma-progress-sheen block h-full w-full" />
+          </span>
         </div>
         <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-reveal" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>

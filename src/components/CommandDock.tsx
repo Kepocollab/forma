@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerE
 import type { StreamMode } from "@/engine/types";
 import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
+import { useTravelLens } from "@/hooks/useTravelLens";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 
 /** Kept for caller compatibility; starter scenarios now live only on HomeCanvas (LOT 21). */
@@ -65,6 +66,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
   const hasText = prompt.trim().length > 0;
   const effectivePhase: CapsulePhase = done ? "done" : basePhase === "merging" ? "merging" : isStreaming || basePhase === "streaming" ? "streaming" : basePhase;
   const activePromptMode = promptMode ?? "new";
+  const modeLens = useTravelLens(activePromptMode, `${canRefine ? "on" : "off"}:${effectivePhase}`);
   const placeholder = activePromptMode === "refine" ? (isMobile ? PLACEHOLDER_REFINE_MOBILE : PLACEHOLDER_REFINE) : mode === "live" ? (isMobile ? PLACEHOLDER_LIVE_MOBILE : PLACEHOLDER_LIVE) : isMobile ? PLACEHOLDER_INSTANT_MOBILE : PLACEHOLDER_INSTANT;
   const statusText = streamPhase?.trim() ? streamPhase : "Patching…";
   const doneText = patchCount && patchCount > 0 ? `${patchCount} patched` : "Ready";
@@ -234,9 +236,10 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
               <>
                 <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{grip}
                   {canRefine && onChangePromptMode ? (
-                    <div role="group" aria-label="Prompt mode" className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5 text-[12px] font-medium">
-                      <button type="button" aria-pressed={activePromptMode === "new"} onClick={() => onChangePromptMode("new")} className={`forma-press inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "new" ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>New</button>
-                      <button type="button" aria-pressed={activePromptMode === "refine"} onClick={() => onChangePromptMode("refine")} className={`forma-press inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "refine" ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>Refine</button>
+                    <div ref={modeLens.containerRef} role="group" aria-label="Prompt mode" className="relative inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5 text-[12px] font-medium">
+                      {modeLens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={modeLens.lensStyle} /> : null}
+                      <button type="button" ref={modeLens.setItemRef("new")} aria-pressed={activePromptMode === "new"} onClick={() => onChangePromptMode("new")} className={`forma-press relative z-10 inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "new" ? (modeLens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>New</button>
+                      <button type="button" ref={modeLens.setItemRef("refine")} aria-pressed={activePromptMode === "refine"} onClick={() => onChangePromptMode("refine")} className={`forma-press relative z-10 inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "refine" ? (modeLens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>Refine</button>
                     </div>) : null}
                   <input ref={inputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     disabled={effectivePhase === "merging"} placeholder={placeholder} aria-label="Describe the interface you want"

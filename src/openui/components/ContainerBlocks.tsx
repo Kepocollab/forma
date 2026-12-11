@@ -10,9 +10,11 @@ import { BudgetSplit } from "./interactive/BudgetSplit";
 import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBlocks";
 import { ComparisonBoard } from "./interactive/ComparisonBoard";
+import { DataTable } from "./interactive/DataTable";
 import { SelectControl } from "./interactive/SelectControl";
 import { SliderControl } from "./interactive/SliderControl";
 import { TimelineBoard } from "./interactive/TimelineBoard";
+import { ToggleSwitch } from "./interactive/ToggleSwitch";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
@@ -29,6 +31,8 @@ const contentBlocks = [
   WeightedMatrix.ref,
   BudgetSplit.ref,
   TimelineBoard.ref,
+  ToggleSwitch.ref,
+  DataTable.ref,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);
@@ -46,7 +50,7 @@ export const ControlPanel = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
-        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
         {title ? <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
         {renderNode(props.items ?? [])}
@@ -73,7 +77,7 @@ export const SectionGrid = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-3.5 ${colClass}`}
+        className={`forma-reveal grid gap-5 sm:gap-6 ${colClass}`}
       >
         {renderNode(props.children ?? [])}
       </div>
@@ -96,7 +100,7 @@ export const Surface = defineComponent({
   component: ({ props, renderNode, bindSource }) => (
     <article
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-col gap-2.5 rounded-[20px] bg-[var(--surface)] p-3.5"
+      className="forma-reveal flex flex-col gap-4 rounded-[22px] bg-[var(--surface)] p-5 sm:gap-5 sm:p-6"
     >
       {renderNode(props.children ?? [])}
     </article>

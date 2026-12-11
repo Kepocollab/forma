@@ -190,7 +190,6 @@ export function CompareModal({ open, workspaces, activeId, onClose, onSelect }: 
         <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--fg)]">Compare workspaces</h2>
-            <p className="mt-0.5 text-[12px] text-[var(--fg-muted)]">Side-by-side hypotheses, live state and patch history.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close compare dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]"><X size={14} strokeWidth={1.8} aria-hidden="true" /></button>
         </header>

@@ -1,4 +1,5 @@
 import { defineComponent } from "@openuidev/react-lang";
+import type { CSSProperties } from "react";
 import { z } from "zod";
 import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -88,8 +89,8 @@ export const SparkBar = defineComponent({
           className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
         >
           <div
-            className={`h-full w-full origin-left rounded-full transition-[transform,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${fillTone}`}
-            style={{ transform: `scaleX(${ratio})` }}
+            className={`forma-bar-grow h-full w-full origin-left rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${fillTone}`}
+            style={{ transform: `scaleX(${ratio})`, "--bar-scale": String(ratio) } as CSSProperties}
           />
         </div>
         {captionText ? (

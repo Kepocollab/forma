@@ -3,7 +3,7 @@ import { mergeStatements } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { formaLibrary } from "@/openui/library";
 import { extractOpenUiProgram } from "./liveShared";
-import { normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
+import { DESTRUCTIVE_PATCH_MESSAGE, PATCH_MODE_ADDENDUM, countStatements, extractRootChildren, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
 import { hasUsableProgram } from "./transport";
 
 const BASE_SURFACE = `$pick = "lisbon"
@@ -83,5 +83,121 @@ describe("recorded Gateway New payload", () => {
     expect(cleaned).not.toContain("]]>");
     expect(cleaned).not.toContain("```");
     expect(validateOpenUiProgram(cleaned)).toEqual({ ok: true, errors: [] });
+  });
+});
+
+// Prod replay (LOT 24A): a Live Refine patch redefined root = Surface([head, actions]),
+// collapsing the surface to header + one button and GC-ing every section below.
+const RECURRING_SURFACE = `$monthly = 2450
+$subsAmt = 620
+$pSubs = 25
+$pFood = 35
+$pOther = 40
+$doneStream = false
+$doneGym = true
+root = Surface([head, grid, panel, board, actions])
+head = SurfaceHeader("Recurring Burn & Subscription Audit", "Subscriptions and fixed costs")
+grid = SectionGrid("2", [metrics, split])
+metrics = MetricStrip([mBurn, mSubs])
+mBurn = MetricTile("Monthly burn", @FormatCurrency($monthly), "Drag to test", "neutral")
+mSubs = MetricTile("Subscriptions", @FormatCurrency($subsAmt), "6 active", "signal")
+split = BudgetSplit("Where the money goes", 2450, " / mo", [sliceSubs, sliceFood, sliceOther], "$")
+sliceSubs = BudgetSlice("subs", "Subscriptions", $pSubs, 25, "signal")
+sliceFood = BudgetSlice("food", "Food and essentials", $pFood, 35, "warning")
+sliceOther = BudgetSlice("other", "Everything else", $pOther, 40, "positive")
+panel = ControlPanel("Tune the burn", [slBurn, slSubs])
+slBurn = SliderControl("monthly", "Monthly burn", $monthly, 1200, 3600, 10, "$", "/ mo")
+slSubs = SliderControl("subsAmt", "Subscription spend", $subsAmt, 200, 1200, 5, "$", "/ mo")
+board = ChecklistBoard("Cancel-anytime list", [cStream, cGym])
+cStream = CheckItem("stream", "Cancel the streaming trial", $doneStream, "due Fri")
+cGym = CheckItem("gym", "Pause the gym membership", $doneGym, "due Sat")
+actions = ActionStrip([aCopy])
+aCopy = ActionButton("Copy audit", "primary", @CopySummary("Recurring Burn audit", "Burn at $2,450 per month."))`;
+
+const DESTRUCTIVE_REFINE_PATCH = `root = Surface([head, actions])
+head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")
+actions = ActionStrip([aTrim])
+aTrim = ActionButton("Apply 30% trim", "primary", @PatchSurface("trim-30", "Trim the burn by 30%"))`;
+
+describe("guardDestructivePatch (anti-effacement Live Refine)", () => {
+  it("fixture surface is itself valid and exposes every root child", () => {
+    expect(validateOpenUiProgram(RECURRING_SURFACE)).toEqual({ ok: true, errors: [] });
+    expect(extractRootChildren(RECURRING_SURFACE)).toEqual(["head", "grid", "panel", "board", "actions"]);
+    expect(countStatements(`\n${RECURRING_SURFACE}\n\n`)).toBe(countStatements(RECURRING_SURFACE));
+  });
+
+  it("extracts root children despite brackets/commas inside quoted strings", () => {
+    const code = 'head = SurfaceHeader("Costs [rent, food], utilities", "Plan")\nroot = Surface([head, grid])\ngrid = SectionGrid("2", [metrics, split])';
+    expect(extractRootChildren(code)).toEqual(["head", "grid"]);
+  });
+
+  it("replays the prod collapse: unguarded merge drops sections, guard fuses and repairs", () => {
+    const unguarded = mergeStatements(RECURRING_SURFACE, DESTRUCTIVE_REFINE_PATCH, "root");
+    expect(extractRootChildren(unguarded)).toEqual(["head", "actions"]);
+    expect(unguarded).not.toContain("grid = SectionGrid");
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: DESTRUCTIVE_REFINE_PATCH, instruction: "Trim my recurring burn by 30%" });
+    expect(guard.destructive).toBe(true);
+    expect(guard.repaired).toBe(true);
+    expect(guard.shouldRepair).toBe(false);
+    expect(guard.droppedChildren).toEqual(["grid", "panel", "board"]);
+    expect(guard.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
+    expect(extractRootChildren(guard.mergedCode)).toEqual(["head", "grid", "panel", "board", "actions"]);
+    expect(guard.mergedCode).toContain("Trimmed 30%");
+    expect(guard.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"');
+    const preserved = RECURRING_SURFACE.split("\n").filter((line) => !line.startsWith("root =") && !line.startsWith("head =") && !line.startsWith("actions =") && !line.startsWith("aCopy ="));
+    for (const line of preserved) expect(guard.mergedCode).toContain(line);
+    expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("does not block an explicit removal instruction", () => {
+    const patch = "root = Surface([head, grid, panel, actions])";
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "remove the checklist" });
+    expect(guard.explicitRemoval).toBe(true);
+    expect(guard.destructive).toBe(false);
+    expect(guard.repaired).toBe(false);
+    expect(guard.shouldRepair).toBe(false);
+    expect(guard.patchCode).toBe(patch);
+    expect(guard.mergedCode).not.toContain("board = ChecklistBoard");
+    expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("passes a non-destructive normal patch through unchanged", () => {
+    const patch = 'head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")';
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "Trim my recurring burn by 30%" });
+    expect(guard.destructive).toBe(false);
+    expect(guard.repaired).toBe(false);
+    expect(guard.shouldRepair).toBe(false);
+    expect(guard.patchCode).toBe(patch);
+    expect(guard.mergedCode).toContain("Trimmed 30%");
+    expect(guard.mergedCode).toContain("grid = SectionGrid");
+    expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("flags shouldRepair with the CRITICAL message when fusion cannot validate", () => {
+    const broken = `${DESTRUCTIVE_REFINE_PATCH}\nslBurn = SliderControl("monthly", "Monthly burn")`;
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: broken, instruction: "Trim my recurring burn by 30%" });
+    expect(guard.destructive).toBe(true);
+    expect(guard.repaired).toBe(false);
+    expect(guard.shouldRepair).toBe(true);
+    expect(guard.message).toBe("CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.");
+    expect(guard.message).toBe(DESTRUCTIVE_PATCH_MESSAGE);
+    expect(guard.errors[0]).toBe(DESTRUCTIVE_PATCH_MESSAGE);
+    expect(guard.errors.length).toBeGreaterThan(1);
+    expect(guard.patchCode).toBe(broken);
+  });
+
+  it("flags >40% statement loss from the merged candidate even without a root patch line", () => {
+    const tinyMerged = 'root = Surface([head])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed")';
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: 'head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed")', mergedCode: tinyMerged, instruction: "Update the subtitle" });
+    expect(guard.lossRatio).toBeGreaterThan(0.4);
+    expect(guard.destructive).toBe(true);
+    expect(guard.repaired).toBe(false);
+    expect(guard.shouldRepair).toBe(true);
+    expect(guard.message).toBe(DESTRUCTIVE_PATCH_MESSAGE);
+  });
+
+  it("hardens PATCH_MODE_ADDENDUM against dropping root/SectionGrid children", () => {
+    expect(PATCH_MODE_ADDENDUM).toContain("NEVER drop existing children from `root` or `SectionGrid`");
+    expect(PATCH_MODE_ADDENDUM).toContain("patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact");
   });
 });

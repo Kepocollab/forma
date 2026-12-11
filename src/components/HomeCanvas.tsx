@@ -1,5 +1,5 @@
 import { ArrowUp } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { FormaMark } from "@/components/FormaMark";
 
 export interface HomeStarter { id: string; label: string; }
@@ -47,11 +47,21 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
 
   return (
     <section data-testid="forma-home-canvas" className="flex min-h-[480px] flex-col items-center justify-center px-2 py-10 text-center sm:min-h-[540px] sm:py-14">
-      <FormaMark size={36} />
-      <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">What are you deciding?</h1>
+      <span className="forma-home-mark">
+        <FormaMark size={36} />
+      </span>
+      <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">
+        <span className="forma-mask-clip">
+          <span className="forma-mask-roll forma-home-mask-roll">What are you deciding?</span>
+        </span>
+      </h1>
 
       <form onSubmit={handleSubmit} className="mt-8 w-full max-w-[600px]">
-        <div className="forma-home-prompt-wrap" data-has-text={hasText}>
+        <div
+          className="forma-home-prompt-wrap forma-home-in"
+          data-has-text={hasText}
+          style={{ "--home-delay": "120ms", "--home-dur": "380ms" } as CSSProperties}
+        >
           <div className="forma-glass-bar forma-home-bar">
             <input
               ref={inputRef}
@@ -82,14 +92,15 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
       </form>
 
       <div className="mt-6 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Starter workspaces">
-        {HOME_STARTERS.map((starter) => (
+        {HOME_STARTERS.map((starter, index) => (
           <button
             key={starter.id}
             type="button"
             data-testid={`forma-home-starter-${starter.id}`}
             onClick={() => onSelectStarter(starter.id)}
             disabled={isStreaming}
-            className="forma-press inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            style={{ "--home-delay": `${180 + index * 40}ms`, "--home-dur": "320ms" } as CSSProperties}
+            className="forma-press forma-home-in inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
           >
             {starter.label}
           </button>
@@ -98,8 +109,13 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
 
       {recentWorkspaces && recentWorkspaces.length > 0 && onSelectRecent ? (
         <div className="mt-5 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Recent workspaces">
-          <span className="text-[12px] font-medium text-[var(--fg-muted)]">Recent</span>
-          {recentWorkspaces.slice(0, 3).map((workspace) => (
+          <span
+            className="forma-home-in text-[12px] font-medium text-[var(--fg-muted)]"
+            style={{ "--home-delay": "340ms", "--home-dur": "320ms" } as CSSProperties}
+          >
+            Recent
+          </span>
+          {recentWorkspaces.slice(0, 3).map((workspace, index) => (
             <button
               key={workspace.id}
               type="button"
@@ -107,7 +123,8 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
               aria-label={`Open ${workspace.title}`}
               onClick={() => onSelectRecent(workspace.id)}
               disabled={isStreaming}
-              className="forma-press inline-flex h-8 max-w-[180px] items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+              style={{ "--home-delay": `${340 + index * 40}ms`, "--home-dur": "320ms" } as CSSProperties}
+              className="forma-press forma-home-in inline-flex h-8 max-w-[180px] items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
             >
               <span className="truncate">{workspace.title}</span>
             </button>

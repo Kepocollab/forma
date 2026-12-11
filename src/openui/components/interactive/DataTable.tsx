@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
+import { ArrowUp, Search } from "lucide-react";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -92,6 +92,8 @@ export const DataTable = defineComponent({
     const [localSelected, setLocalSelected] = useState("");
     const setFieldRef = useRef(field.setValue);
     useLayoutEffect(() => { setFieldRef.current = field.setValue; }, [field.setValue]);
+    const rowsRef = useRef<HTMLDivElement | null>(null);
+    const pendingTops = useRef<Map<string, number> | null>(null);
     const registerRow = useCallback((entry: TableRowEntry) => {
       setEntries((prev) => {
         const index = prev.findIndex((row) => row.id === entry.id);
@@ -134,8 +136,42 @@ export const DataTable = defineComponent({
     const ctxValue = useMemo<DataTableState>(() => ({ template, orderById, visibleIds, selectedId, select, registerRow, removeRow }),
       [template, orderById, visibleIds, selectedId, select, registerRow, removeRow]);
     const cycleSort = (col: number): void => {
+      // FLIP pass 1 — READ only: capture row tops before the reorder commits.
+      const reduceMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const list = rowsRef.current;
+      if (!reduceMotion && list) {
+        const tops = new Map<string, number>();
+        list.querySelectorAll<HTMLElement>("[data-row-id]").forEach((row) => {
+          const id = row.dataset.rowId;
+          if (id) tops.set(id, row.offsetTop);
+        });
+        pendingTops.current = tops;
+      }
       setSort((prev) => (!prev || prev.col !== col ? { col, dir: "asc" } : prev.dir === "asc" ? { col, dir: "desc" } : null));
     };
+    // FLIP pass 2 — READ new tops, compute deltas, then WRITE via WAAPI only.
+    useLayoutEffect(() => {
+      const pending = pendingTops.current;
+      if (!pending) return;
+      pendingTops.current = null;
+      const list = rowsRef.current;
+      if (!list || (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+      const moved: { row: HTMLElement; dy: number }[] = [];
+      list.querySelectorAll<HTMLElement>("[data-row-id]").forEach((row) => {
+        const id = row.dataset.rowId;
+        const previous = id ? pending.get(id) : undefined;
+        if (previous === undefined) return;
+        const dy = previous - row.offsetTop;
+        if (Math.abs(dy) >= 2) moved.push({ row, dy });
+      });
+      for (const { row, dy } of moved) {
+        if (typeof row.animate !== "function") continue;
+        row.animate(
+          [{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+          { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
+        );
+      }
+    }, [sort]);
     const showFilter = rowCount >= 5;
     const noMatches = entries.length > 0 && visible.length === 0 && query.trim().length > 0;
     return (
@@ -158,10 +194,11 @@ export const DataTable = defineComponent({
             <div role="row" style={{ gridTemplateColumns: template }} className="grid border-b border-[color:var(--line)] bg-[var(--surface-alt)]">
               {columns.map((column, index) => {
                 const active = sort?.col === index;
-                const chevron = active && sort?.dir === "asc"
-                  ? <ArrowUp size={12} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-[var(--fg)]" />
-                  : active ? <ArrowDown size={12} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-[var(--fg)]" />
-                  : <ArrowUpDown size={11} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--fg-muted)] opacity-40" />;
+                const chevron = (
+                  <ArrowUp size={12} strokeWidth={2.2} aria-hidden="true"
+                    className={`shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)] opacity-40"}`}
+                    style={{ transform: `rotate(${active && sort?.dir === "desc" ? 180 : 0}deg)` }} />
+                );
                 return (
                   <div key={`${column}-${index}`} role="columnheader" aria-sort={active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
                     <button type="button" onClick={() => cycleSort(index)} aria-label={`Sort by ${column}`}
@@ -174,7 +211,7 @@ export const DataTable = defineComponent({
               })}
             </div>
             <DataTableContext.Provider value={ctxValue}>
-              <div className="flex flex-col divide-y divide-[color:var(--line)]">{renderNode(props.rows ?? [])}</div>
+              <div ref={rowsRef} className="flex flex-col divide-y divide-[color:var(--line)]">{renderNode(props.rows ?? [])}</div>
             </DataTableContext.Provider>
             {noMatches ? <p className="px-3 py-4 text-[12px] leading-4 text-[var(--fg-muted)]">No rows match “{query.trim()}”.</p> : null}
           </div>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ActionValue } from "../../types";
 import { ComparisonContext } from "./comparisonContext";
 import { OptionRow } from "./OptionRow";
+import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
 export const ComparisonBoard = defineComponent({
   name: "ComparisonBoard",
@@ -14,6 +15,7 @@ export const ComparisonBoard = defineComponent({
     items: z.array(OptionRow.ref),
   }),
   component: ({ props, renderNode, bindSource }) => {
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const field = useStateField("selected", props.selected);
     const triggerAction = useTriggerAction();
     const formName = useFormName();
@@ -25,9 +27,9 @@ export const ComparisonBoard = defineComponent({
 
     return (
       <section
-        {...(bindSource ? bindSource() : {})}
+        {...bind} {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className="forma-reveal flex flex-col gap-2.5"
+        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <h3 className="px-0.5 text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
           {props.title}

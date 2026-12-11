@@ -29,10 +29,8 @@ const EMPTY_SYMBOLS: ReadonlySet<string> = new Set(); const EMPTY_LINES: Readonl
 const SURFACE_HEADER_TITLE = /SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/;
 function surfaceHeaderTitle(code: string): string | null { if (!SURFACE_HEADER_TITLE.test(code)) return null; const title = extractTitleFromOpenUi(code, "").trim(); return title.length > 0 ? title : null; } // literal header only, never prompt fallback
 
-/** Factual streaming phase from how many OpenUI lines have actually arrived. */
-function streamPhaseForLines(lines: number): string {
-  return lines <= 1 ? "Parsing inputs…" : lines <= 5 ? "Mapping trajectories…" : "Assembling live controls…";
-}
+const DESIGNING_PHASE = "Designing workspace…";
+const REFINING_PHASE = "Refining workspace…";
 
 export function useFormaSession() {
   const [scenarioId, setScenarioId] = useState("rent-vs-buy"); const [title, setTitle] = useState("Rent vs Buy Home Simulator");
@@ -88,12 +86,12 @@ export function useFormaSession() {
       }
     }
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
-    const initialId = !isLive && requestedId && (!opts.prompt || isChainedScreen) ? workspaceIdForScenario(requestedId) : createCustomWorkspaceId(); undoHistory.clear(initialId); markStreaming(true);
+    const initialId = !isLive && requestedId && (!opts.prompt || isChainedScreen) ? workspaceIdForScenario(requestedId) : createCustomWorkspaceId(); undoHistory.clear(initialId); markStreaming(true); setStreamPhase(DESIGNING_PHASE);
     const callbacks = {
       signal: controller.signal, initialId, currentCode: codeRef.current, inherited,
       onFirstLiveCommit: (id: string) => { activeIdRef.current = id; setActiveWorkspaceId(id); setPatchCount(0); patchCountRef.current = 0; undoHistory.clear(id); setParseErrors([]); setHydratedState(undefined); setRenderKey((k) => k + 1); },
       onMeta: (nextScenario: string, nextTitle: string, engine: EngineSource) => { setScenarioId(nextScenario); setTitle(nextTitle); setMetrics((prev) => ({ ...prev, engine })); },
-      onChunk: (fullCode: string, patch: Partial<StreamMetrics>) => { codeRef.current = fullCode; setCode(fullCode); setMetrics((prev) => ({ ...prev, ...patch })); setStreamPhase(streamPhaseForLines(patch.linesReceived ?? 0)); },
+      onChunk: (fullCode: string, patch: Partial<StreamMetrics>) => { codeRef.current = fullCode; setCode(fullCode); setMetrics((prev) => ({ ...prev, ...patch })); setStreamPhase(DESIGNING_PHASE); },
       onComplete: (workspace: SavedWorkspace, finalMetrics: StreamMetrics) => {
         codeRef.current = workspace.code; setCode(workspace.code); setScenarioId(workspace.scenarioId); setTitle(workspace.title); setMetrics(finalMetrics); activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); setStreamPhase(""); persistNow(workspace);
       },
@@ -126,11 +124,11 @@ export function useFormaSession() {
     if (!currentCode) return;
     settlePendingSave("flush"); abortRef.current?.abort();
     const isLocalInstant = modeRef.current !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined; // catalog Instant: commit without dock cycle; Live/refine keeps streaming.
-    const controller = new AbortController(); abortRef.current = controller; if (isLocalInstant) streamingRef.current = true; else { markStreaming(true); setStreamPhase("Parsing inputs…"); }
+    const controller = new AbortController(); abortRef.current = controller; if (isLocalInstant) streamingRef.current = true; else { markStreaming(true); setStreamPhase(REFINING_PHASE); }
     try {
       const patched = await streamOpenUiPatch({
         currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: liveStateRef.current, mode: modeRef.current, liveAvailable: liveStatus.available || hasSessionLiveKey(), signal: controller.signal,
-        ...(isLocalInstant ? {} : { onPatchLine: (patchSoFar) => setStreamPhase(streamPhaseForLines(patchSoFar.split("\n").length)) }),
+        ...(isLocalInstant ? {} : { onPatchLine: () => setStreamPhase(REFINING_PHASE) }),
       });
       if (controller.signal.aborted) return;
       commitPatch(patched, label);
@@ -250,35 +248,33 @@ export function useFormaSession() {
   function handleErrors(errors: OpenUIError[]): void { applyErrors(errors.filter((e) => e.severity !== "warning").map((e) => `${e.code}: ${e.message}`)); }
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchLiveStatus(controller.signal).then((status) => { if (controller.signal.aborted) return; setLiveStatus(status); if (resolveBootMode(status.available, explicitInstantRef.current) === "live") setModeState("live"); });
-    const shareHash = typeof window !== "undefined" ? window.location.hash : ""; const hasShare = shareHash.includes("forma=");
+    const controller = new AbortController(); const shareHash = typeof window !== "undefined" ? window.location.hash : ""; const hasShare = shareHash.includes("forma=");
+    const statusPromise = fetchLiveStatus(controller.signal).catch(() => DEFAULT_LIVE_STATUS); // probe FIRST: /api/workspaces must never fire before statelessProxy is known
+    const localFirst = readLocalWorkspaceMirror()[0]; const restoredLocal = !hasShare && localFirst !== undefined && localFirst.code.length > 0;
+    if (restoredLocal) restoreWorkspace(localFirst, "local-fallback"); else if (!hasShare) setShowHome(shouldBootHome({ hasSavedWorkspace: false, hasShareHash: hasShare }));
     if (hasShare) {
       userActedRef.current = true;
-      void decodeShareHash(shareHash).then((res) => {
-        if (controller.signal.aborted) return;
-        clearShareHashFromUrl();
-        if (!res.ok) { notify("This share link could not be opened."); setShowHome(true); return; }
-        const shared: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: {}, status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(res.note ? { note: res.note } : {}) };
+      void statusPromise.then(() => (controller.signal.aborted ? null : decodeShareHash(shareHash))).then((res) => {
+        if (!res || controller.signal.aborted) return;
+        clearShareHashFromUrl(); if (!res.ok) { notify("This share link could not be opened."); setShowHome(true); return; }
+        const shared: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: res.state ?? {}, status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(res.note ? { note: res.note } : {}) };
         restoreWorkspace(shared, "local-fallback"); persistNow(shared); notify(`Opened shared workspace · ${res.title}`);
       });
     }
-    const localFirst = readLocalWorkspaceMirror()[0]; const restoredLocal = !hasShare && localFirst !== undefined && localFirst.code.length > 0;
-    if (restoredLocal) restoreWorkspace(localFirst, "local-fallback");
-    else if (!hasShare) setShowHome(shouldBootHome({ hasSavedWorkspace: false, hasShareHash: hasShare }));
-    void loadInto(controller.signal, { merge: true }).then((loaded) => {
-      if (controller.signal.aborted) return;
+    void (async () => {
+      const status = await statusPromise; if (controller.signal.aborted) return;
+      setLiveStatus(status); if (resolveBootMode(status.available, explicitInstantRef.current) === "live") setModeState("live");
+      const loaded = await loadInto(controller.signal, { merge: true }); if (controller.signal.aborted) return;
       const rustHead = loaded.workspaces[0];
       if (restoredLocal && localFirst) {
         if (loaded.source !== "rust-sse") return;
         const rustNewer = rustHead !== undefined && rustHead.code.length > 0 && (rustHead.id !== localFirst.id || rustHead.updatedAt > localFirst.updatedAt);
         if (rustNewer && !userActedRef.current) { restoreWorkspace(rustHead, "rust-sse"); return; }
-        setMetrics((prev) => (prev.engine === "local-fallback" ? { ...prev, engine: "rust-sse" } : prev));
-        return;
+        setMetrics((prev) => (prev.engine === "local-fallback" ? { ...prev, engine: "rust-sse" } : prev)); return;
       }
       if (userActedRef.current) return;
       if (loaded.source === "rust-sse" && rustHead && rustHead.code.length > 0) { replaceList(loaded.workspaces); restoreWorkspace(rustHead, "rust-sse"); }
-    });
+    })();
     return () => { controller.abort(); abortRef.current?.abort(); if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

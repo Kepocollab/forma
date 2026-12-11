@@ -1,5 +1,6 @@
 import { useWeightedMatrix, weightedScore } from "./weightedContext";
 import { SpotlightRadar } from "./SpotlightRadar";
+import { AnimatedValue } from "../blocks/AnimatedValue";
 
 const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
 
@@ -53,7 +54,7 @@ export function WeightedSpotlight() {
 
   if (!current) {
     return (
-      <aside className="flex min-h-[180px] flex-col justify-center gap-1.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-4">
+      <aside className="flex min-h-[180px] flex-col justify-center gap-1.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] px-5 py-4">
         <span className="text-[13px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
         <span className="text-[12px] leading-4 text-[var(--fg-muted)]">
           Add an option or stream a MatrixCandidate to start the scorecard.
@@ -71,13 +72,25 @@ export function WeightedSpotlight() {
   const duplicateProse = highlightText.length > 0 && tradeoffText.length > 0 && isNearDuplicate(highlightText, tradeoffText);
   const showHighlight = highlightText.length > 0 && !duplicateProse;
   const showTradeoff = tradeoffText.length > 0;
+  const rawWeights = criteria.map((criterion) => (Number.isFinite(criterion.weight) ? criterion.weight : 0));
+  const firstWeight = rawWeights[0] ?? 0;
+  const balancedActive = rawWeights.length > 0 && rawWeights.every((weight) => Math.abs(weight - firstWeight) < 0.01);
+  const topIndex = rawWeights.indexOf(Math.max(...rawWeights));
+  const restWeights = rawWeights.filter((_, index) => index !== topIndex);
+  const criterionActiveIndex =
+    rawWeights.length > 1 && topIndex >= 0 && (rawWeights[topIndex] ?? 0) > (restWeights[0] ?? 0) &&
+    restWeights.every((weight) => Math.abs(weight - (restWeights[0] ?? 0)) < 0.01)
+      ? topIndex
+      : -1;
+  const pillClass = (active: boolean): string =>
+    `forma-press cursor-pointer rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
 
   return (
-    <aside className="flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-3.5">
+    <aside className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 className="min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+            <h4 key={current.id} className="forma-blur-swap min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
               {current.name}
             </h4>
             <span
@@ -97,7 +110,7 @@ export function WeightedSpotlight() {
         <div className="shrink-0 text-right">
           <div className="flex items-baseline justify-end gap-0.5">
             <span className="text-[26px] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">
-              {score}
+              <AnimatedValue text={String(score)} />
             </span>
             <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
           </div>
@@ -164,7 +177,7 @@ export function WeightedSpotlight() {
       </p>
 
       {showHighlight || showTradeoff ? (
-        <div className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] p-3">
+        <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-3">
           {showHighlight ? (
             <span title={highlightText} className="line-clamp-2 text-[12px] leading-4 text-[var(--fg)]">{highlightText}</span>
           ) : null}
@@ -178,8 +191,9 @@ export function WeightedSpotlight() {
         <span className="mr-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">Weigh</span>
         <button
           type="button"
+          aria-pressed={balancedActive}
           onClick={() => ctx.applyPreset(criteria.map(() => 100))}
-          className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className={pillClass(balancedActive)}
         >
           Balanced
         </button>
@@ -187,10 +201,11 @@ export function WeightedSpotlight() {
           <button
             key={criterion.id}
             type="button"
+            aria-pressed={criterionActiveIndex === index}
             onClick={() =>
               ctx.applyPreset(criteria.map((_, other) => (other === index ? 100 : 20)))
             }
-            className="forma-press cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className={pillClass(criterionActiveIndex === index)}
           >
             {shortLabel(criterion.label)}
           </button>
