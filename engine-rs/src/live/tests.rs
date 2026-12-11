@@ -15,8 +15,8 @@ fn gateway_config(port: u16) -> LiveConfig {
         api_key: Some("sk-test-key".to_string()),
         provider: "openui-gateway",
         base_url: format!("http://127.0.0.1:{port}"),
-        default_model: "openai/gpt-4.1-mini".to_string(),
-        models: vec!["openai/gpt-4.1-mini".to_string()],
+        default_model: "google/gemini-4-neon-free".to_string(),
+        models: vec!["google/gemini-4-neon-free".to_string()],
         source: "env",
     }
 }
@@ -63,10 +63,10 @@ fn thesys_key_defaults_to_the_gateway() {
     let config = LiveConfig::from_lookup(&lookup(&[("THESYS_API_KEY", "sk-thesys")]));
     assert_eq!(config.provider, "openui-gateway");
     assert_eq!(config.base_url, "https://api.thesys.dev/v1");
-    assert_eq!(config.default_model, "openai/gpt-4.1-mini");
+    assert_eq!(config.default_model, "google/gemini-4-neon-free");
     assert_eq!(config.api_key.as_deref(), Some("sk-thesys"));
     assert_eq!(config.endpoint(), "https://api.thesys.dev/v1/chat/completions");
-    assert!(config.models.iter().any(|model| model == "openai/gpt-4.1-mini"));
+    assert_eq!(config.models.first().map(String::as_str), Some("google/gemini-4-neon-free"));
 }
 
 #[test]

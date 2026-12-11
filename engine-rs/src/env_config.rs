@@ -8,12 +8,13 @@ use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
 
 const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
 const OPENAI_BASE: &str = "https://api.openai.com/v1";
-const GATEWAY_MODEL: &str = "openai/gpt-4.1-mini";
+const GATEWAY_MODEL: &str = "google/gemini-4-neon-free";
 const DIRECT_MODEL: &str = "gpt-4.1-mini";
 const DOTENV: &str = ".env";
-const DEFAULT_MODELS: [&str; 8] = [
-    "openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-5", "openai/gpt-5-mini",
-    "anthropic/claude-sonnet-4", "anthropic/claude-sonnet-5", "gpt-4.1-mini", "gpt-4.1",
+const DEFAULT_MODELS: [&str; 9] = [
+    "google/gemini-4-neon-free", "openai/gpt-4.1-mini", "openai/gpt-4.1",
+    "openai/gpt-5", "openai/gpt-5-mini", "anthropic/claude-sonnet-4",
+    "anthropic/claude-sonnet-5", "gpt-4.1-mini", "gpt-4.1",
 ];
 
 /// Credentials, provider and model allowlist for the `/api/live` bridge.
