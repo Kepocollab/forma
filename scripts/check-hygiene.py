@@ -5,7 +5,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC_DIR = ROOT / "src"
+SCAN_DIRS = [ROOT / "src", ROOT / "engine-rs" / "src"]
+SCAN_EXTS = {".ts", ".tsx", ".css", ".rs"}
 MAX_LINES = 300
 
 SECRET_PATTERNS = [
@@ -24,9 +25,11 @@ def main() -> int:
     errors: list[str] = []
     checked = 0
 
-    if SRC_DIR.exists():
-        for path in sorted(SRC_DIR.rglob("*")):
-            if not path.is_file() or path.suffix not in {".ts", ".tsx", ".css"}:
+    for scan_dir in SCAN_DIRS:
+        if not scan_dir.exists():
+            continue
+        for path in sorted(scan_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in SCAN_EXTS:
                 continue
             checked += 1
             text = path.read_text(encoding="utf-8")

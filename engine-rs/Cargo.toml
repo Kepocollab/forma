@@ -1,0 +1,12 @@
+[package]
+name = "forma-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency OpenUI Lang SSE streaming engine for Forma"
+license = "MIT"
+
+[dependencies]
+
+[profile.dev]
+debug = "line-tables-only"
+incremental = false

@@ -25,7 +25,6 @@ PROMPT_TEXT="$(cat "$PROMPT_FILE")"
 run_with_model() {
   local model="$1"
   OPENCODE_DISABLE_SHARE=1 "$CLI" run \
-    --archived \
     --auto \
     -m "$model" \
     --title "btc-${WORKER_NAME}" \

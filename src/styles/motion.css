@@ -1,0 +1,220 @@
+/* ============================================================
+   Forma — Calm Motion Primitives
+   GPU-only (transform / opacity), zero bounce, zero layout shift.
+   ============================================================ */
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.forma-reveal {
+  animation: forma-reveal 340ms var(--ease-out) both;
+}
+
+@keyframes forma-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.forma-press {
+  touch-action: manipulation;
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.forma-press:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.forma-ember {
+  animation: forma-ember-pulse 1.8s var(--ease-out) infinite;
+}
+
+@keyframes forma-ember-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.forma-caret {
+  animation: forma-caret-blink 1s steps(1, end) infinite;
+}
+
+@keyframes forma-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Slide-over drawer: transition-based so open AND close stay smooth. */
+.forma-drawer-enter {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(100%, 0, 0);
+  transition:
+    transform 340ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.forma-drawer-enter[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Keep the floating dock clear of the open inspector (GPU transform only). */
+.forma-dock-shell {
+  transition: transform 340ms var(--ease-out);
+}
+
+@media (min-width: 768px) {
+  html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
+    max-width: min(760px, calc(100vw - 452px));
+    transform: translate3d(-210px, 0, 0);
+  }
+}
+
+/* Refined range input — 4px track, 18px thumb, ember fill. */
+.forma-range {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  accent-color: var(--signal);
+  cursor: pointer;
+}
+
+.forma-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--signal) var(--fill, 50%),
+    var(--line-strong) var(--fill, 50%)
+  );
+}
+
+.forma-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-thumb);
+  transition: transform 150ms var(--ease-out);
+}
+
+.forma-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.forma-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--signal);
+}
+
+.forma-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-thumb);
+  transition: transform 150ms var(--ease-out);
+}
+
+.forma-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (hover: hover) {
+  .forma-ghost:not(:disabled):hover {
+    background-color: var(--surface-hover);
+    color: var(--fg);
+  }
+
+  .forma-range:hover::-webkit-slider-thumb,
+  .forma-range:active::-webkit-slider-thumb {
+    transform: scale(1.05);
+  }
+
+  .forma-range:hover::-moz-range-thumb,
+  .forma-range:active::-moz-range-thumb {
+    transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .forma-reveal,
+  .forma-ember,
+  .forma-caret {
+    animation: none;
+  }
+
+  .forma-press,
+  .forma-press:not(:disabled):active {
+    transform: none;
+    transition: none;
+  }
+
+  .forma-drawer-enter {
+    transition: none;
+  }
+
+  .forma-range::-webkit-slider-thumb,
+  .forma-range::-moz-range-thumb {
+    transition: none;
+    transform: none;
+  }
+
+  .forma-range:hover::-webkit-slider-thumb,
+  .forma-range:active::-webkit-slider-thumb,
+  .forma-range:hover::-moz-range-thumb,
+  .forma-range:active::-moz-range-thumb {
+    transform: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

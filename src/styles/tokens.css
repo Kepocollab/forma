@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Forma — Semantic Tokens
+   Light + dark parity, WCAG AA (see DESIGN.md §2).
+   Components must consume variables only — never raw colors.
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  --bg-canvas: #f7f7f5;
+  --surface: #ffffff;
+  --surface-alt: #f1f1ee;
+  --surface-hover: #eaeae6;
+
+  --fg: #141517;
+  --fg-muted: #5c6069;
+
+  --line: rgba(20, 21, 23, 0.09);
+  --line-strong: rgba(20, 21, 23, 0.16);
+
+  --accent: #141517;
+  --accent-fg: #ffffff;
+
+  --signal: #c85524;
+  --signal-soft: rgba(200, 85, 36, 0.1);
+  /* Darker ember reserved for small text, so code tokens clear AA. */
+  --signal-ink: #a94b22;
+
+  --positive: #16794b;
+  --positive-soft: rgba(22, 121, 75, 0.1);
+
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.1);
+
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --shadow-thumb: 0 1px 2px rgba(20, 21, 23, 0.16);
+  --shadow-card:
+    0 1px 2px rgba(20, 21, 23, 0.04),
+    0 10px 30px -18px rgba(20, 21, 23, 0.18);
+  --shadow-dock:
+    0 1px 2px rgba(20, 21, 23, 0.05),
+    0 12px 32px -12px rgba(20, 21, 23, 0.16),
+    0 32px 64px -32px rgba(20, 21, 23, 0.2);
+
+  --font-sans:
+    "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter",
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+:root.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0f1012;
+  --surface: #16181c;
+  --surface-alt: #1e2127;
+  --surface-hover: #262a32;
+
+  --fg: #f3f4f6;
+  --fg-muted: #9ca3af;
+
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+
+  --accent: #f3f4f6;
+  --accent-fg: #111214;
+
+  --signal: #eb7340;
+  --signal-soft: rgba(235, 115, 64, 0.16);
+  --signal-ink: #eb7340;
+
+  --positive: #34d399;
+  --positive-soft: rgba(52, 211, 153, 0.14);
+
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 12px 32px -20px rgba(0, 0, 0, 0.7);
+  --shadow-dock:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 16px 40px -12px rgba(0, 0, 0, 0.65),
+    0 32px 64px -32px rgba(0, 0, 0, 0.8);
+}
+
+@layer base {
+  html {
+    height: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    font-feature-settings: "ss01" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--signal) 26%, transparent);
+    color: var(--fg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-color: var(--line-strong);
+    background-clip: content-box;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .forma-mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+
+  .forma-scroll-x {
+    scrollbar-width: none;
+  }
+
+  .forma-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Command dock keyboard focus lives on the pill, not the inner input. */
+.forma-dock:focus-within {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.forma-dock input:focus-visible {
+  outline: none;
+}
