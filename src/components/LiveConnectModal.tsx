@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy, KeyRound, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
+import { useWidthMorph } from "@/hooks/useWidthMorph";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
 
@@ -59,22 +60,42 @@ export function LiveConnectModal({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [mounted, setMounted] = useState(open);
   const copyTimer = useRef<number | null>(null);
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const lens = useTravelLens(provider, String(open));
   const copyWave = useOpticalWave("positive");
-
+  const submittingRef = useRef(false);
+  const wasOpenRef = useRef(open);
+  const copyRef = useRef<HTMLButtonElement | null>(null);
+  useWidthMorph(copyRef, copied ? "Copied" : "Copy");
+  function nudgeDialog(): void {
+    const el = dialogRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof el.animate !== "function") return;
+    el.animate([{ transform: "scale(1)" }, { transform: "scale(1.012)" }, { transform: "scale(1)" }], { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+  }
+  function requestClose(): void { if (submittingRef.current) nudgeDialog(); else onClose(); }
+  // Sheet stays mounted for its 150ms ease-in exit after `open` flips false (0ms reduced motion).
+  useLayoutEffect(() => {
+    if (open) { wasOpenRef.current = true; setMounted(true); setClosing(false); return; }
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
+    setClosing(true);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     setProvider(defaultProvider ?? "openui-gateway"); setBaseUrl(defaultBaseUrl ?? GATEWAY_BASE_URL); setModel(defaultModel ?? GATEWAY_MODEL);
-    setApiKey(""); setError(null); setSubmitting(false);
+    setApiKey(""); setError(null); setSubmitting(false); submittingRef.current = false;
   }, [open, defaultProvider, defaultModel, defaultBaseUrl]);
-
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { onClose(); return; }
+      if (event.key === "Escape") { requestClose(); return; }
       if (event.key !== "Tab" || !dialogRef.current) return;
       const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((el) => el.getClientRects().length > 0);
       if (focusable.length === 0) return;
@@ -89,18 +110,12 @@ export function LiveConnectModal({
 
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   function chooseProvider(next: LiveProviderId): void {
-    setProvider(next);
-    setError(null);
-    if (next === "openui-gateway") {
-      setBaseUrl(GATEWAY_BASE_URL);
-      setModel(GATEWAY_MODEL);
-    } else {
-      setBaseUrl(defaultBaseUrl ?? "");
-      setModel(defaultModel ?? BYOK_MODEL);
-    }
+    setProvider(next); setError(null);
+    if (next === "openui-gateway") { setBaseUrl(GATEWAY_BASE_URL); setModel(GATEWAY_MODEL); }
+    else { setBaseUrl(defaultBaseUrl ?? ""); setModel(defaultModel ?? BYOK_MODEL); }
   }
 
   async function copyCommand(): Promise<void> {
@@ -134,7 +149,7 @@ export function LiveConnectModal({
       setError("Could not save key. Check your connection and retry.");
       return;
     }
-    setSubmitting(true);
+    setSubmitting(true); submittingRef.current = true;
     setError(null);
     try {
       await onConnect({
@@ -148,7 +163,7 @@ export function LiveConnectModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not connect. Check the key and retry.");
     } finally {
-      setSubmitting(false);
+      setSubmitting(false); submittingRef.current = false;
     }
   }
 
@@ -158,7 +173,7 @@ export function LiveConnectModal({
         type="button"
         aria-hidden="true"
         tabIndex={-1}
-        onClick={onClose}
+        onClick={requestClose}
         className="forma-scrim absolute inset-0 cursor-default"
       />
       <form
@@ -167,14 +182,12 @@ export function LiveConnectModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-connect-title"
-        className="forma-modal-enter forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line-strong)] p-5"
+        data-closing={closing ? "true" : "false"}
+        className={`forma-modal-sheet forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span
-              aria-hidden="true"
-              className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-alt)] text-[var(--fg)]"
-            >
+            <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-alt)] text-[var(--fg)]">
               <KeyRound size={15} strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
@@ -182,7 +195,7 @@ export function LiveConnectModal({
               <p className="mt-0.5 text-[12px] leading-snug text-[var(--fg-muted)]">One key, streamed straight into a live workspace.</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close connect key dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+          <button type="button" onClick={requestClose} aria-label="Close connect key dialog" className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
             <X size={14} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
@@ -193,7 +206,7 @@ export function LiveConnectModal({
             Connected · replace the key below or disconnect.
           </p>
         ) : null}
-        <div ref={lens.containerRef} role="group" aria-label="Live provider" className="relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
+        <div ref={lens.containerRef} role="group" aria-label="Live provider" className="forma-lens-group relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
           {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
           {PROVIDERS.map((option) => (
             <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press relative z-10 inline-flex h-7 items-center justify-center rounded-full text-[12px] font-medium ${provider === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
@@ -232,6 +245,7 @@ export function LiveConnectModal({
           <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[8px] bg-[var(--surface-alt)] px-2 py-1">
             <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
             <button
+              ref={copyRef}
               type="button"
               onPointerDown={copyWave.onPointerDown}
               onClick={(event) => { copyWave.trigger(event, "positive"); void copyCommand(); }}
@@ -240,11 +254,7 @@ export function LiveConnectModal({
                 copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
               }`}
             >
-              {copied ? (
-                <Check size={11} strokeWidth={2} aria-hidden="true" />
-              ) : (
-                <Copy size={11} strokeWidth={1.8} aria-hidden="true" />
-              )}
+              {copied ? <Check size={11} strokeWidth={2} aria-hidden="true" /> : <Copy size={11} strokeWidth={1.8} aria-hidden="true" />}
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
@@ -267,7 +277,7 @@ export function LiveConnectModal({
           ) : null}
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="forma-press forma-ghost inline-flex h-8 items-center rounded-full px-3 text-[12px] font-medium text-[var(--fg-muted)]"
           >
             Cancel

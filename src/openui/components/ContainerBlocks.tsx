@@ -10,6 +10,7 @@ import { BudgetSplit } from "./interactive/BudgetSplit";
 import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBlocks";
 import { ComparisonBoard } from "./interactive/ComparisonBoard";
+import { SelectControl } from "./interactive/SelectControl";
 import { SliderControl } from "./interactive/SliderControl";
 import { TimelineBoard } from "./interactive/TimelineBoard";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
@@ -21,6 +22,7 @@ const contentBlocks = [
   SparkBar.ref,
   SliderControl.ref,
   ChoiceBar.ref,
+  SelectControl.ref,
   ComparisonBoard.ref,
   ChecklistBoard.ref,
   ActionStrip.ref,

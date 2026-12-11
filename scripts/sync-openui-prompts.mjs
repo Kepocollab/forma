@@ -8,7 +8,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { createJiti } = require("jiti");
 const { generateSystemPrompt } = require("@openuidev/lang-core");
 
-const jiti = createJiti(path.join(root, "package.json"), { jsx: true });
+const jiti = createJiti(path.join(root, "package.json"), {
+  jsx: true,
+  alias: { "@": path.join(root, "src") },
+});
 const { formaLibrary, formaPromptOptions } = jiti("./src/openui/library.ts");
 const spec = formaLibrary.toSpec();
 

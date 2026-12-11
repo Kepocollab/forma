@@ -8,6 +8,9 @@ import type { formaLibrary } from "@/openui/library";
 
 export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
 
+/** Every one-click export the shell can ask the session for. */
+export type ExportKind = "copy" | "download-markdown" | "download-openui" | "copy-share-link";
+
 export interface RunSurfaceOptions {
   scenarioId?: string;
   prompt?: string;
@@ -125,7 +128,7 @@ export function slugifyFilename(title: string): string {
 
 export function exportWorkspaceBundle(
   workspace: SavedWorkspace,
-  kind: "copy" | "download-markdown" | "download-openui",
+  kind: Exclude<ExportKind, "copy-share-link">,
 ): string {
   const slug = slugifyFilename(workspace.title);
   if (kind === "download-openui") {

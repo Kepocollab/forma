@@ -85,7 +85,8 @@
   --surface-alt: #121214;
   --surface-hover: #1a1a1e;
 
-  --fg: #ffffff;
+  /* Anti-halation optical off-white primary ink on OLED black. */
+  --fg: #fafafa;
   --fg-muted: #a1a1aa;
 
   --line: rgba(255, 255, 255, 0.09);
@@ -218,8 +219,9 @@
   }
 }
 
-/* Command dock keyboard focus lives on the pill, not the inner input. */
-.forma-dock:focus-within {
+/* Command dock keyboard focus lives on the pill, not the inner input.
+   Ring shows only for keyboard navigation — never lingers after a click. */
+.forma-dock:has(input:focus-visible) {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }

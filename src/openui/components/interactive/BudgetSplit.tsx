@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
@@ -31,6 +31,50 @@ function upsertSlice(list: BudgetSliceEntry[], entry: BudgetSliceEntry): BudgetS
   return next;
 }
 
+const EMPTY_SLICES: BudgetSliceEntry[] = [];
+
+/**
+ * Tiny subscription store for slice entries. BudgetSlice pushes into it;
+ * only BudgetStatusBar subscribes (useSyncExternalStore), so a drag
+ * re-renders that slice + the stacked bar — never BudgetSplit or siblings.
+ */
+interface SliceStore {
+  getSnapshot: () => BudgetSliceEntry[];
+  getServerSnapshot: () => BudgetSliceEntry[];
+  subscribe: (listener: () => void) => () => void;
+  upsert: (entry: BudgetSliceEntry) => void;
+  remove: (id: string) => void;
+}
+
+function createSliceStore(): SliceStore {
+  let slices: BudgetSliceEntry[] = EMPTY_SLICES;
+  const listeners = new Set<() => void>();
+  const notify = (): void => {
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    getSnapshot: () => slices,
+    getServerSnapshot: () => EMPTY_SLICES,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    upsert: (entry) => {
+      const next = upsertSlice(slices, entry);
+      if (next === slices) return;
+      slices = next;
+      notify();
+    },
+    remove: (id) => {
+      if (!slices.some((entry) => entry.id === id)) return;
+      slices = slices.filter((entry) => entry.id !== id);
+      notify();
+    },
+  };
+}
+
 export const BudgetSlice = defineComponent({
   name: "BudgetSlice",
   description:
@@ -49,6 +93,15 @@ export const BudgetSlice = defineComponent({
     const tone: BudgetTone = props.tone ?? "neutral";
     const register = ctx?.registerSlice;
     const remove = ctx?.removeSlice;
+    const setValueRef = useRef(field.setValue);
+    setValueRef.current = field.setValue;
+    const entryMetaRef = useRef({ register, id: props.id, label: props.label, tone });
+    entryMetaRef.current = { register, id: props.id, label: props.label, tone };
+    const handleRangeChange = useCallback((next: number) => {
+      const m = entryMetaRef.current;
+      m.register?.({ id: m.id, label: m.label, pct: next, tone: m.tone });
+      setValueRef.current(next);
+    }, []);
     const id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
     useLayoutEffect(() => {
@@ -86,7 +139,7 @@ export const BudgetSlice = defineComponent({
           step={5}
           value={pct}
           ariaLabel={props.label}
-          onChange={(next) => field.setValue(next)}
+          onChange={handleRangeChange}
         />
       </div>
     );
@@ -103,6 +156,49 @@ function allocationStatus(sumPct: number): { label: string; settled: boolean } {
   };
 }
 
+/** The only subscriber to the slice store: status pill + stacked bar. */
+function BudgetStatusBar({ store }: { store: SliceStore }) {
+  const slices = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getServerSnapshot,
+  );
+  const sumPct = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
+  const barTotal = Math.max(sumPct, 100);
+  const status = allocationStatus(sumPct);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
+          Allocation
+        </span>
+        <span
+          className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${
+            status.settled
+              ? "bg-[var(--positive-soft)] text-[var(--positive)]"
+              : "bg-[var(--warning-soft)] text-[var(--warning)]"
+          }`}
+        >
+          {status.label}
+        </span>
+      </div>
+      <div
+        aria-hidden="true"
+        style={{ contain: "layout style" }}
+        className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--surface-alt)]"
+      >
+        {slices.map((slice) => (
+          <span
+            key={slice.id}
+            className={`h-full rounded-[2px] transition-none ${budgetToneDot[slice.tone]}`}
+            style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export const BudgetSplit = defineComponent({
   name: "BudgetSplit",
   description:
@@ -115,26 +211,21 @@ export const BudgetSplit = defineComponent({
     symbol: z.string().optional(),
   }),
   component: ({ props, renderNode, bindSource }) => {
-    const [slices, setSlices] = useState<BudgetSliceEntry[]>([]);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    const storeRef = useRef<SliceStore | null>(null);
+    if (!storeRef.current) storeRef.current = createSliceStore();
+    const store = storeRef.current;
     const registerSlice = useCallback((entry: BudgetSliceEntry) => {
-      setSlices((prev) => upsertSlice(prev, entry));
+      storeRef.current?.upsert(entry);
     }, []);
     const removeSlice = useCallback((id: string) => {
-      setSlices((prev) =>
-        prev.some((entry) => entry.id === id) ? prev.filter((entry) => entry.id !== id) : prev,
-      );
+      storeRef.current?.remove(id);
     }, []);
 
     const total = Number.isFinite(props.total) ? props.total : 0;
     const unit = props.unit ?? "";
     const symbol = props.symbol ?? "";
-    const sumPct = useMemo(
-      () => slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0),
-      [slices],
-    );
-    const barTotal = useMemo(() => Math.max(sumPct, 100), [sumPct]);
-    const status = useMemo(() => allocationStatus(sumPct), [sumPct]);
+    // Context depends only on scalars + stable store writers — never slices.
     const value: BudgetState = useMemo(
       () => ({ total, unit, symbol, registerSlice, removeSlice }),
       [total, unit, symbol, registerSlice, removeSlice],
@@ -157,35 +248,7 @@ export const BudgetSplit = defineComponent({
         </div>
         <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className="flex flex-col gap-3 px-4 py-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
-                Allocation
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${
-                  status.settled
-                    ? "bg-[var(--positive-soft)] text-[var(--positive)]"
-                    : "bg-[var(--warning-soft)] text-[var(--warning)]"
-                }`}
-              >
-                {status.label}
-              </span>
-            </div>
-            <div
-              aria-hidden="true"
-              style={{ contain: "layout style" }}
-              className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--surface-alt)]"
-            >
-              {slices.map((slice) => (
-                <span
-                  key={slice.id}
-                  className={`h-full rounded-[2px] transition-none ${
-                    budgetToneDot[slice.tone]
-                  }`}
-                  style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }}
-                />
-              ))}
-            </div>
+            <BudgetStatusBar store={store} />
           </div>
           <div className="divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}>

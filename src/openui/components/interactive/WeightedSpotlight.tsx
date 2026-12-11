@@ -1,4 +1,4 @@
-import { rankCandidates, useWeightedMatrix, weightedScore } from "./weightedContext";
+import { useWeightedMatrix, weightedScore } from "./weightedContext";
 import { SpotlightRadar } from "./SpotlightRadar";
 
 function shortLabel(label: string): string {
@@ -16,10 +16,14 @@ export function WeightedSpotlight() {
   if (!ctx) return null;
 
   const { criteria, candidates, normalizedWeights } = ctx;
-  const ranked = rankCandidates(candidates, normalizedWeights);
-  const leader = ranked[0] ?? null;
+  const leader = ctx.ranked[0] ?? null;
   const current = candidates.find((candidate) => candidate.id === ctx.selected) ?? leader;
-  const runnerUp = ranked.find((candidate) => candidate.id !== current?.id) ?? null;
+  const isLeader = leader?.id === current?.id;
+  // Viewing #1 compares against the runner-up; viewing anyone else compares
+  // against the true #1 (leader), never an arbitrary next-ranked row.
+  const rival = isLeader
+    ? (ctx.ranked.find((candidate) => candidate.id !== current?.id) ?? null)
+    : leader;
 
   if (!current) {
     return (
@@ -33,21 +37,16 @@ export function WeightedSpotlight() {
   }
 
   const score = weightedScore(current.scores, normalizedWeights);
-  const runnerScore = runnerUp ? weightedScore(runnerUp.scores, normalizedWeights) : null;
-  const delta = runnerScore === null ? null : score - runnerScore;
-  const isLeader = leader?.id === current.id;
+  const rivalScore = rival ? weightedScore(rival.scores, normalizedWeights) : null;
+  const delta = rivalScore === null ? null : score - rivalScore;
 
   return (
     <aside className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 className="min-w-0 text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-              <span className="forma-mask-clip max-w-full">
-                <span key={current.id} className="forma-mask-roll truncate">
-                  {current.name}
-                </span>
-              </span>
+            <h4 className="min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+              {current.name}
             </h4>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium leading-4 ${
@@ -77,14 +76,15 @@ export function WeightedSpotlight() {
       <SpotlightRadar
         labels={criteria.map((criterion) => criterion.label)}
         currentScores={current.scores}
-        runnerUpScores={runnerUp ? runnerUp.scores : null}
+        runnerUpScores={rival ? rival.scores : null}
         primaryLabel={isLeader ? "Leader" : "Selected"}
+        secondaryLabel={isLeader ? "Runner-up" : "Leader"}
       />
 
       <div className="flex flex-col gap-2">
         {criteria.map((criterion, index) => {
           const value = Math.round(Math.min(100, Math.max(0, current.scores[index] ?? 0)));
-          const rival = runnerUp ? Math.round(Math.min(100, Math.max(0, runnerUp.scores[index] ?? 0))) : null;
+          const rivalValue = rival ? Math.round(Math.min(100, Math.max(0, rival.scores[index] ?? 0))) : null;
           const share = Math.round((normalizedWeights[index] ?? 0) * 100);
           return (
             <div key={criterion.id} className="flex flex-col gap-1">
@@ -104,13 +104,10 @@ export function WeightedSpotlight() {
                   className="absolute inset-y-0 left-0 rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
                   style={{ width: "100%", transform: `scaleX(${value / 100})`, transformOrigin: "left" }}
                 />
-                {rival !== null ? (
-                  <span
-                    aria-hidden="true"
-                    title={`${runnerUp?.name ?? "Runner-up"}: ${rival}`}
-                    className="absolute inset-y-0 w-px bg-[var(--fg-muted)] opacity-70 transition-[left] duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
-                    style={{ left: `${rival}%` }}
-                  />
+                {rivalValue !== null ? (
+                  <span aria-hidden="true" title={`${rival?.name ?? "Rival"}: ${rivalValue}`} className="pointer-events-none absolute inset-0 transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `translate3d(${rivalValue}%, 0, 0)` }}>
+                    <span className="block h-full w-px bg-[var(--fg-muted)] opacity-70" />
+                  </span>
                 ) : null}
               </div>
             </div>
@@ -119,24 +116,24 @@ export function WeightedSpotlight() {
       </div>
 
       <p className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
-        {delta === null || !runnerUp ? (
+        {delta === null || !rival ? (
           "Add another option to compare live."
         ) : delta > 0 ? (
           <span className="text-[var(--positive)]">
-            {`+${delta} pts ahead of ${runnerUp.name}`}
+            {`+${delta} pts ahead of ${rival.name}`}
           </span>
         ) : delta < 0 ? (
           <span className="text-[var(--warning)]">
-            {`${Math.abs(delta)} pts behind ${runnerUp.name}`}
+            {`${Math.abs(delta)} pts behind ${rival.name}`}
           </span>
         ) : (
-          `Level with ${runnerUp.name}`
+          `Level with ${rival.name}`
         )}
       </p>
 
       <div className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] p-3">
         <span className="text-[12px] leading-4 text-[var(--fg)]">{current.highlight}</span>
-        <span className="text-[12px] leading-4 text-[var(--warning)]">{current.tradeoff}</span>
+        <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{current.tradeoff}</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-1">

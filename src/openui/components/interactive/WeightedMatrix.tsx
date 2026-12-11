@@ -30,7 +30,7 @@ export { MatrixCandidate, MatrixCriterion };
 
 const STORAGE_KEY = "weightedMatrix.customCandidates";
 
-function parseStoredCandidates(value: unknown): WeightedCandidate[] {
+export function parseStoredCandidates(value: unknown): WeightedCandidate[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
@@ -77,10 +77,15 @@ export const WeightedMatrix = defineComponent({
     const dirty = useRef(false);
 
     // Custom options live in OpenUI form state, so they survive workspace switches.
+    // Read during render: <Renderer> hydrates initialState in its own parent
+    // effect (child effects run first), and getField's identity never changes,
+    // so a [getField] effect would miss the populated store on single-mount.
+    const storedRaw = getField(undefined, STORAGE_KEY);
     useEffect(() => {
-      setCustomCandidates(parseStoredCandidates(getField(undefined, STORAGE_KEY)));
+      if (dirty.current) return;
+      setCustomCandidates(parseStoredCandidates(storedRaw));
       setReady(true);
-    }, [getField]);
+    }, [storedRaw]);
     useEffect(() => {
       if (!ready || !dirty.current) return;
       setFieldValue(undefined, "WeightedMatrix", STORAGE_KEY, customCandidates, true);
@@ -172,6 +177,7 @@ export const WeightedMatrix = defineComponent({
       () => ({
         criteria,
         candidates,
+        ranked,
         rankedIds,
         customCandidates,
         normalizedWeights,
@@ -187,13 +193,14 @@ export const WeightedMatrix = defineComponent({
         removeCandidate,
       }),
       [
-        criteria, candidates, rankedIds, customCandidates, normalizedWeights, leader, selected,
+        criteria, candidates, ranked, rankedIds, customCandidates, normalizedWeights, leader, selected,
         select, addCandidate, removeCustomCandidate, applyPreset,
         registerCriterion, removeCriterion, registerCandidate, removeCandidate,
       ],
     );
 
-    // Real FLIP: measure layout tops, replay the delta, settle to zero.
+    // Real FLIP, two passes: READ all tops first, then WRITE via WAAPI
+    // only — zero `offsetHeight` reads inside the loop, zero reflow.
     const listRef = useRef<HTMLDivElement | null>(null);
     const prevTops = useRef(new Map<string, number>());
     const orderKey = rankedIds.join("|");
@@ -204,27 +211,31 @@ export const WeightedMatrix = defineComponent({
         typeof window !== "undefined" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const rows = list.querySelectorAll<HTMLElement>("[data-candidate-id]");
+      // Pass 1 — READ ONLY: collect tops and deltas before any write.
+      const moved: { row: HTMLElement; dy: number }[] = [];
+      const nextTops = new Map<string, number>();
       for (const row of rows) {
         const id = row.dataset.candidateId;
         if (!id) continue;
         const top = row.offsetTop;
+        nextTops.set(id, top);
+        if (reduce) continue;
         const previous = prevTops.current.get(id);
-        prevTops.current.set(id, top);
-        if (previous === undefined || reduce) continue;
+        if (previous === undefined) continue;
         const dy = previous - top;
-        if (Math.abs(dy) < 2) continue;
-        row.style.transition = "none";
-        row.style.transform = `translate3d(0, ${dy}px, 0)`;
-        void row.offsetHeight;
-        row.style.transition = "transform 280ms cubic-bezier(0.45, 0, 0.15, 1)";
-        row.style.transform = "translate3d(0, 0, 0)";
-        row.addEventListener(
-          "transitionend",
-          () => {
-            row.style.transition = "";
-            row.style.transform = "";
-          },
-          { once: true },
+        if (Math.abs(dy) >= 2) moved.push({ row, dy });
+      }
+      prevTops.current = nextTops;
+      // Pass 2 — WRITE ONLY: WAAPI replay, no forced synchronous reflow.
+      if (reduce) return;
+      for (const { row, dy } of moved) {
+        if (typeof row.animate !== "function") continue;
+        row.animate(
+          [
+            { transform: `translate3d(0, ${dy}px, 0)` },
+            { transform: "translate3d(0, 0, 0)" },
+          ],
+          { duration: 280, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
         );
       }
     }, [orderKey]);

@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { OpenUIError, ParseResult } from "@openuidev/react-lang";
 import { deriveChainedState } from "@/engine/chainState";
 import {
-  DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, fetchLiveStatus, type LiveKeyConfig,
+  DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, fetchLiveStatus, hasSessionLiveKey, type LiveKeyConfig,
 } from "@/engine/liveClient";
+import { buildShareUrl, clearShareHashFromUrl, decodeShareHash } from "@/engine/shareLink";
 import { diffOpenUiStatements } from "@/engine/statementDiff";
-import { streamOpenUiPatch } from "@/engine/streamClient";
+import { streamOpenUiPatch, type StreamedPatch } from "@/engine/streamClient";
 import type { EngineSource, LiveErrorInfo, LiveStatus, StreamMetrics, StreamMode } from "@/engine/types";
 import {
   createCustomWorkspaceId, readLocalWorkspaceMirror, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace,
@@ -13,7 +14,7 @@ import {
 import { parseImportedOpenUiSnapshot } from "@/engine/openuiImport";
 import {
   INITIAL_METRICS, applyStateOverridesToCode, dispatchAction, exportWorkspaceBundle, formatEngineLabel,
-  isAbortError, metricsAfterPatch, metricsForRestoredWorkspace, nextForkTitle, upsertWorkspaceList, type FormaActionEvent, type RunSurfaceOptions,
+  isAbortError, metricsAfterPatch, metricsForRestoredWorkspace, nextForkTitle, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions,
 } from "@/hooks/sessionHelpers";
 import { executeInstantSurface, executeLiveSurface } from "@/hooks/sessionStream";
 import { useWorkspacePersistence } from "@/hooks/useWorkspacePersistence";
@@ -24,19 +25,22 @@ export interface HistoryEntry { workspaceId?: string; scenarioId: string; title:
 const EMPTY_SYMBOLS: ReadonlySet<string> = new Set();
 const EMPTY_LINES: ReadonlySet<number> = new Set();
 
+/** Factual streaming phase from how many OpenUI lines have actually arrived. */
+function streamPhaseForLines(lines: number): string {
+  return lines <= 1 ? "Parsing inputs…" : lines <= 5 ? "Mapping trajectories…" : "Assembling live controls…";
+}
+
 export function useFormaSession() {
   const [scenarioId, setScenarioId] = useState("rent-vs-buy"); const [title, setTitle] = useState("Rent vs Buy Home Simulator");
   const [code, setCode] = useState(""); const [isStreaming, setIsStreaming] = useState(false);
   const [metrics, setMetrics] = useState<StreamMetrics>(INITIAL_METRICS); const [parseErrors, setParseErrors] = useState<string[]>([]);
   const [patchCount, setPatchCount] = useState(0); const [patchPulseKey, setPatchPulseKey] = useState(0);
-  const [patchedSymbols, setPatchedSymbols] = useState<ReadonlySet<string>>(EMPTY_SYMBOLS);
-  const [highlightedLines, setHighlightedLines] = useState<ReadonlySet<number>>(EMPTY_LINES);
+  const [patchedSymbols, setPatchedSymbols] = useState<ReadonlySet<string>>(EMPTY_SYMBOLS); const [highlightedLines, setHighlightedLines] = useState<ReadonlySet<number>>(EMPTY_LINES);
   const [history, setHistory] = useState<HistoryEntry[]>([]); const [toast, setToast] = useState<ToastNotice | null>(null);
   const [renderKey, setRenderKey] = useState(0); const [activeWorkspaceId, setActiveWorkspaceId] = useState("");
   const [hydratedState, setHydratedState] = useState<Record<string, unknown> | undefined>();
-  const [mode, setModeState] = useState<StreamMode>("instant");
-  const [liveStatus, setLiveStatus] = useState<LiveStatus>(DEFAULT_LIVE_STATUS);
-  const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
+  const [mode, setModeState] = useState<StreamMode>("instant"); const [streamPhase, setStreamPhase] = useState(""); const [promptMode, setPromptModeState] = useState<"new" | "refine">("new");
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>(DEFAULT_LIVE_STATUS); const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
 
   const { workspaces, workspacesRef, persistNow, scheduleSave, settlePendingSave, replaceList, removePersisted, loadInto } =
     useWorkspacePersistence();
@@ -47,21 +51,17 @@ export function useFormaSession() {
   activeIdRef.current = activeWorkspaceId; scenarioIdRef.current = scenarioId; modeRef.current = mode;
 
   function notify(message: string): void {
-    setToast({ id: Date.now(), message }); if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+    setToast({ id: Date.now(), message }); if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
   }
   function setMode(next: StreamMode): void { setModeState(next); if (next === "instant") setLiveError(null); }
   function markStreaming(value: boolean): void { streamingRef.current = value; setIsStreaming(value); }
   function clearPatchHighlights(): void { setPatchedSymbols(EMPTY_SYMBOLS); setHighlightedLines(EMPTY_LINES); }
 
   function restoreWorkspace(workspace: SavedWorkspace, engine: EngineSource): void {
-    abortRef.current?.abort(); abortRef.current = null;
-    markStreaming(false); setLiveError(null); clearPatchHighlights();
-    const state = sanitizeStateSnapshot(workspace.state);
-    liveStateRef.current = state; codeRef.current = workspace.code;
+    abortRef.current?.abort(); abortRef.current = null; markStreaming(false); setLiveError(null); clearPatchHighlights();
+    const state = sanitizeStateSnapshot(workspace.state); liveStateRef.current = state; codeRef.current = workspace.code;
     setScenarioId(workspace.scenarioId); setTitle(workspace.title); setCode(workspace.code); setPatchCount(workspace.patchCount);
-    activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); setParseErrors([]);
-    setHydratedState(Object.keys(state).length > 0 ? state : undefined);
+    activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); setParseErrors([]); setHydratedState(Object.keys(state).length > 0 ? state : undefined);
     setMetrics(metricsForRestoredWorkspace(workspace.code, engine)); setRenderKey((k) => k + 1);
   }
 
@@ -69,179 +69,148 @@ export function useFormaSession() {
 
   async function startSurface(opts: RunSurfaceOptions): Promise<void> {
     settlePendingSave("flush"); clearPatchHighlights();
-    const requestedId = opts.scenarioId;
-    const inherited = opts.inheritedState && Object.keys(opts.inheritedState).length > 0 ? sanitizeStateSnapshot(opts.inheritedState) : undefined;
+    const requestedId = opts.scenarioId; const inherited = opts.inheritedState && Object.keys(opts.inheritedState).length > 0 ? sanitizeStateSnapshot(opts.inheritedState) : undefined;
     if (opts.pushHistory && codeRef.current.length > 0) {
       setHistory((prev) => [...prev.slice(-4), { workspaceId: activeWorkspaceId, scenarioId, title }]);
     } else if (!opts.pushHistory) setHistory([]);
 
-    // A chained @ToAssistant carries BOTH a known scenarioId and its label
-    // prompt; with pushHistory it must restore the saved target and merge
-    // inherited state on top instead of re-streaming over saved work.
+    // A chained @ToAssistant carries BOTH a known scenarioId and its label prompt; with pushHistory restore the saved target and merge inherited state on top instead of re-streaming.
     const isChainedScreen = Boolean(requestedId && opts.pushHistory);
     if (modeRef.current === "instant" && !opts.forceFresh && requestedId && (!opts.prompt || isChainedScreen)) {
       const saved = workspacesRef.current.find((item) => item.id === workspaceIdForScenario(requestedId) && item.code.length > 0);
       if (saved) {
-        const mergedState = inherited ? { ...saved.state, ...inherited } : saved.state;
-        const nextCode = inherited ? applyStateOverridesToCode(saved.code, inherited) : saved.code;
+        const mergedState = inherited ? { ...saved.state, ...inherited } : saved.state; const nextCode = inherited ? applyStateOverridesToCode(saved.code, inherited) : saved.code;
         const updated: SavedWorkspace = { ...saved, code: nextCode, state: mergedState, updatedAt: Date.now() }; restoreWorkspace(updated, metrics.engine); persistNow(updated); return;
       }
     }
-
-    abortRef.current?.abort();
-    const controller = new AbortController(); abortRef.current = controller;
+    abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
     const isLive = modeRef.current === "live";
     const initialId = !isLive && requestedId && (!opts.prompt || isChainedScreen) ? workspaceIdForScenario(requestedId) : createCustomWorkspaceId();
     markStreaming(true);
 
     const callbacks = {
       signal: controller.signal, initialId, currentCode: codeRef.current, inherited,
-      onFirstLiveCommit: (id: string) => {
-        activeIdRef.current = id; setActiveWorkspaceId(id); setPatchCount(0);
-        setParseErrors([]); setHydratedState(undefined); setRenderKey((k) => k + 1);
-      },
-      onMeta: (nextScenario: string, nextTitle: string, engine: EngineSource) => {
-        setScenarioId(nextScenario); setTitle(nextTitle); setMetrics((prev) => ({ ...prev, engine }));
-      },
-      onChunk: (fullCode: string, patch: Partial<StreamMetrics>) => {
-        codeRef.current = fullCode; setCode(fullCode); setMetrics((prev) => ({ ...prev, ...patch }));
-      },
+      onFirstLiveCommit: (id: string) => { activeIdRef.current = id; setActiveWorkspaceId(id); setPatchCount(0); setParseErrors([]); setHydratedState(undefined); setRenderKey((k) => k + 1); },
+      onMeta: (nextScenario: string, nextTitle: string, engine: EngineSource) => { setScenarioId(nextScenario); setTitle(nextTitle); setMetrics((prev) => ({ ...prev, engine })); },
+      onChunk: (fullCode: string, patch: Partial<StreamMetrics>) => { codeRef.current = fullCode; setCode(fullCode); setMetrics((prev) => ({ ...prev, ...patch })); setStreamPhase(streamPhaseForLines(patch.linesReceived ?? 0)); },
       onComplete: (workspace: SavedWorkspace, finalMetrics: StreamMetrics) => {
-        codeRef.current = workspace.code; setCode(workspace.code); setScenarioId(workspace.scenarioId); setTitle(workspace.title);
-        setMetrics(finalMetrics); activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); persistNow(workspace);
+        codeRef.current = workspace.code; setCode(workspace.code); setScenarioId(workspace.scenarioId); setTitle(workspace.title); setMetrics(finalMetrics); activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); setStreamPhase(""); persistNow(workspace);
       },
     };
 
     try {
       if (isLive) { setLiveError(null); await executeLiveSurface(opts, callbacks); }
       else {
-        codeRef.current = ""; liveStateRef.current = inherited ? { ...inherited } : {};
-        activeIdRef.current = initialId; setActiveWorkspaceId(initialId); setCode(""); setPatchCount(0);
+        codeRef.current = ""; liveStateRef.current = inherited ? { ...inherited } : {}; activeIdRef.current = initialId; setActiveWorkspaceId(initialId); setCode(""); setPatchCount(0);
         setParseErrors([]); setHydratedState(inherited); setRenderKey((k) => k + 1); await executeInstantSurface(opts, callbacks);
       }
     } catch (error) {
       if (isLive && error instanceof LiveStreamError) setLiveError(error.info);
       else if (!isAbortError(error)) notify("Stream interrupted — retry to rebuild surface.");
     } finally {
-      if (abortRef.current === controller) { abortRef.current = null; markStreaming(false); }
+      if (abortRef.current === controller) { abortRef.current = null; markStreaming(false); setStreamPhase(""); }
     }
   }
 
-  async function applyPatch(patchId: string, label: string): Promise<void> {
-    userActedRef.current = true;
-    const currentCode = codeRef.current;
+  function commitPatch(patched: StreamedPatch, label: string): void {
+    const diff = diffOpenUiStatements(codeRef.current, patched.mergedCode);
+    const nextPatchCount = patchCount + 1;
+    codeRef.current = patched.mergedCode; setCode(patched.mergedCode); setPatchCount(nextPatchCount);
+    setPatchedSymbols(new Set(diff.symbols)); setHighlightedLines(new Set(diff.changedLines)); setPatchPulseKey((k) => k + 1);
+    setMetrics((prev) => metricsAfterPatch(prev, patched.mergedCode, patched.engine, patched.durationMs)); setStreamPhase("");
+    notify(`Patched live · ${label}`);
+    const currentId = activeIdRef.current || workspaceIdForScenario(scenarioId); const base = workspacesRef.current.find((item) => item.id === currentId);
+    persistNow({ id: base?.id ?? currentId, scenarioId: base?.scenarioId ?? scenarioId, title: base?.title ?? title, code: patched.mergedCode, state: liveStateRef.current, status: base?.status ?? "exploring", patchCount: nextPatchCount, updatedAt: Date.now() });
+  }
+  async function runPatch(patchId: string, label: string, instruction?: string): Promise<void> {
+    userActedRef.current = true; const currentCode = codeRef.current;
     if (!currentCode) return;
     settlePendingSave("flush"); abortRef.current?.abort();
-    const controller = new AbortController(); abortRef.current = controller; markStreaming(true);
+    const controller = new AbortController(); abortRef.current = controller; markStreaming(true); setStreamPhase("Parsing inputs…");
     try {
-      const patched = await streamOpenUiPatch({ currentCode, patchId, signal: controller.signal });
-      if (controller.signal.aborted) return;
-      const diff = diffOpenUiStatements(currentCode, patched.mergedCode);
-      const nextPatchCount = patchCount + 1;
-      codeRef.current = patched.mergedCode; setCode(patched.mergedCode); setPatchCount(nextPatchCount);
-      setPatchedSymbols(new Set(diff.symbols)); setHighlightedLines(new Set(diff.changedLines)); setPatchPulseKey((k) => k + 1);
-      setMetrics((prev) => metricsAfterPatch(prev, patched.mergedCode, patched.engine, patched.durationMs));
-      notify(`Patched live · ${label}`);
-      const currentId = activeIdRef.current || workspaceIdForScenario(scenarioId);
-      const base = workspacesRef.current.find((item) => item.id === currentId);
-      persistNow({
-        id: base?.id ?? currentId, scenarioId: base?.scenarioId ?? scenarioId, title: base?.title ?? title,
-        code: patched.mergedCode, state: liveStateRef.current, status: base?.status ?? "exploring", patchCount: nextPatchCount, updatedAt: Date.now(),
+      const patched = await streamOpenUiPatch({
+        currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: liveStateRef.current, mode: modeRef.current, liveAvailable: liveStatus.available || hasSessionLiveKey(), signal: controller.signal,
+        onPatchLine: (patchSoFar) => setStreamPhase(streamPhaseForLines(patchSoFar.split("\n").length)),
       });
+      if (controller.signal.aborted) return;
+      commitPatch(patched, label);
     } catch (error) {
-      if (!isAbortError(error)) notify("Could not apply live patch.");
+      if (!isAbortError(error)) notify(error instanceof Error && error.message ? error.message : "Could not apply live patch.");
     } finally {
-      if (abortRef.current === controller) { abortRef.current = null; markStreaming(false); }
+      if (abortRef.current === controller) { abortRef.current = null; markStreaming(false); setStreamPhase(""); }
     }
+  }
+  async function applyPatch(patchId: string, label: string): Promise<void> { return runPatch(patchId, label); }
+  /** Refines the living surface in place from a natural-language instruction. */
+  async function refineSurface(instruction: string): Promise<void> {
+    const clean = instruction.trim(); if (clean.length === 0 || codeRef.current.length === 0) return;
+    return runPatch("refine-in-place", clean.length <= 48 ? clean : `${clean.slice(0, 47)}…`, clean);
   }
 
   function handleStateUpdate(snapshot: Record<string, unknown>): void {
     if (streamingRef.current || codeRef.current.length === 0) return;
-    userActedRef.current = true; const state = sanitizeStateSnapshot(snapshot); liveStateRef.current = state;
-    const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
+    userActedRef.current = true; const state = sanitizeStateSnapshot(snapshot); liveStateRef.current = state; const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
     if (!base) return;
     const next: SavedWorkspace = { ...base, code: codeRef.current, state, status: base.status ?? "exploring", updatedAt: Date.now() };
-    workspacesRef.current = upsertWorkspaceList(workspacesRef.current, next);
-    scheduleSave(next);
+    workspacesRef.current = upsertWorkspaceList(workspacesRef.current, next); scheduleSave(next);
     if (Object.keys(base.state).length === 0 && Object.keys(state).length > 0) replaceList(workspacesRef.current);
   }
 
   function selectWorkspace(id: string): void {
-    userActedRef.current = true;
-    if (id === activeIdRef.current && !streamingRef.current && codeRef.current.length > 0) return;
-    const saved = workspacesRef.current.find((item) => item.id === id);
-    if (!saved) return;
-    settlePendingSave("flush"); setHistory([]); restoreWorkspace(saved, metrics.engine);
-    persistNow({ ...saved, updatedAt: Date.now() });
+    userActedRef.current = true; if (id === activeIdRef.current && !streamingRef.current && codeRef.current.length > 0) return;
+    const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
+    settlePendingSave("flush"); setHistory([]); restoreWorkspace(saved, metrics.engine); persistNow({ ...saved, updatedAt: Date.now() });
   }
   function renameWorkspace(id: string, nextTitle: string): void {
-    const clean = nextTitle.trim();
-    const saved = clean ? workspacesRef.current.find((item) => item.id === id) : undefined;
+    const clean = nextTitle.trim(); const saved = clean ? workspacesRef.current.find((item) => item.id === id) : undefined;
     if (!saved || saved.title === clean) return;
-    userActedRef.current = true; if (id === activeIdRef.current) setTitle(clean);
-    persistNow({ ...saved, title: clean, updatedAt: Date.now() });
+    userActedRef.current = true; if (id === activeIdRef.current) setTitle(clean); persistNow({ ...saved, title: clean, updatedAt: Date.now() });
   }
   function duplicateWorkspace(id: string): void {
-    const saved = workspacesRef.current.find((item) => item.id === id);
-    if (!saved) return;
+    const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
     userActedRef.current = true; settlePendingSave("flush");
-    const copy: SavedWorkspace = {
-      ...saved, id: createCustomWorkspaceId(), status: "exploring",
-      title: nextForkTitle(saved.title, workspacesRef.current.map((item) => item.title)),
-      state: id === activeIdRef.current ? sanitizeStateSnapshot(liveStateRef.current) : saved.state, updatedAt: Date.now(),
-    };
+    const copy: SavedWorkspace = { ...saved, id: createCustomWorkspaceId(), status: "exploring", title: nextForkTitle(saved.title, workspacesRef.current.map((item) => item.title)), state: id === activeIdRef.current ? sanitizeStateSnapshot(liveStateRef.current) : saved.state, updatedAt: Date.now() };
     restoreWorkspace(copy, metrics.engine); persistNow(copy); notify(`Duplicated · ${copy.title}`);
   }
   function toggleWorkspaceStatus(id: string): void {
-    const saved = workspacesRef.current.find((item) => item.id === id);
-    if (!saved) return;
-    userActedRef.current = true; settlePendingSave("flush");
-    const locked = saved.status !== "locked";
-    persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() });
-    notify(locked ? "Decision locked" : "Marked exploring");
+    const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
+    userActedRef.current = true; settlePendingSave("flush"); const locked = saved.status !== "locked";
+    persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }); notify(locked ? "Decision locked" : "Marked exploring");
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
-    const result = parseImportedOpenUiSnapshot(rawText, filename);
-    if (!result.ok) { notify(`Invalid .openui — ${result.error}`); return; }
-    const workspace: SavedWorkspace = {
-      id: createCustomWorkspaceId(), scenarioId: result.scenarioId, title: result.title, code: result.code,
-      status: "exploring", state: {}, patchCount: 0, updatedAt: Date.now(),
-    };
-    userActedRef.current = true; settlePendingSave("flush"); setHistory([]);
-    restoreWorkspace(workspace, metrics.engine); persistNow(workspace); notify(`Imported · ${result.title}`);
+    const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(`Invalid .openui — ${result.error}`); return; }
+    const workspace: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: result.scenarioId, title: result.title, code: result.code, status: "exploring", state: {}, patchCount: 0, updatedAt: Date.now() };
+    userActedRef.current = true; settlePendingSave("flush"); setHistory([]); restoreWorkspace(workspace, metrics.engine); persistNow(workspace); notify(`Imported · ${result.title}`);
   }
   function removeWorkspace(id: string): void {
-    userActedRef.current = true; const removingActive = id === activeIdRef.current;
-    if (removingActive) settlePendingSave("cancel");
+    userActedRef.current = true; const removingActive = id === activeIdRef.current; if (removingActive) settlePendingSave("cancel");
     const remaining = removePersisted(id); if (!removingActive) return;
-    setHistory([]); const next = remaining[0];
-    if (next) restoreWorkspace(next, metrics.engine);
+    setHistory([]); const next = remaining[0]; if (next) restoreWorkspace(next, metrics.engine);
     else void runSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true });
   }
   function resetSurface(): void {
-    userActedRef.current = true; settlePendingSave("cancel"); removePersisted(activeIdRef.current);
-    void runSurface({ scenarioId, pushHistory: false, forceFresh: true });
+    userActedRef.current = true; settlePendingSave("cancel"); removePersisted(activeIdRef.current); void runSurface({ scenarioId, pushHistory: false, forceFresh: true });
   }
   function goBack(): void {
-    const previous = history[history.length - 1];
-    if (!previous) return;
-    userActedRef.current = true;
-    const saved = workspacesRef.current.find((item) => item.id === previous.workspaceId && item.code.length > 0);
+    const previous = history[history.length - 1]; if (!previous) return;
+    userActedRef.current = true; const saved = workspacesRef.current.find((item) => item.id === previous.workspaceId && item.code.length > 0);
     settlePendingSave("flush"); setHistory((prev) => prev.slice(0, -1));
     if (saved) restoreWorkspace(saved, metrics.engine);
     else void runSurface({ scenarioId: previous.scenarioId, pushHistory: false });
   }
   async function connectLiveKey(config: LiveKeyConfig): Promise<void> {
-    const status = await configureLiveKey(config);
-    setLiveStatus(status); setLiveError(null); setModeState("live"); notify("Live OpenUI connected (session RAM only)");
+    const status = await configureLiveKey(config); setLiveStatus(status); setLiveError(null); setModeState("live"); notify("Live OpenUI connected (session RAM only)");
   }
   async function disconnectLiveKey(): Promise<void> {
-    const status = await clearLiveKey();
-    setLiveStatus(status); setLiveError(null); if (!status.available) setModeState("instant"); notify("Live key disconnected");
+    const status = await clearLiveKey(); setLiveStatus(status); setLiveError(null); if (!status.available) setModeState("instant"); notify("Live key disconnected");
   }
-  function exportActiveWorkspace(kind: "copy" | "download-markdown" | "download-openui"): void {
-    const currentId = activeIdRef.current || workspaceIdForScenario(scenarioId);
-    const base = workspacesRef.current.find((item) => item.id === currentId);
+  function exportActiveWorkspace(kind: ExportKind): void {
+    if (kind === "copy-share-link") {
+      void buildShareUrl({ title, scenarioId, code: codeRef.current, state: liveStateRef.current })
+        .then((url) => navigator.clipboard?.writeText(url).catch(() => undefined)).then(() => notify("Copied share link")).catch(() => notify("This workspace is too large for a share link."));
+      return;
+    }
+    const currentId = activeIdRef.current || workspaceIdForScenario(scenarioId); const base = workspacesRef.current.find((item) => item.id === currentId);
     notify(exportWorkspaceBundle({ id: currentId, scenarioId, title, code: codeRef.current, state: liveStateRef.current, status: base?.status ?? "exploring", patchCount, updatedAt: Date.now() }, kind));
   }
   function handleAction(event: FormaActionEvent): void {
@@ -254,9 +223,20 @@ export function useFormaSession() {
   useEffect(() => {
     const controller = new AbortController();
     void fetchLiveStatus(controller.signal).then((status) => { if (!controller.signal.aborted) setLiveStatus(status); });
-    const localFirst = readLocalWorkspaceMirror()[0]; const restoredLocal = localFirst !== undefined && localFirst.code.length > 0;
+    const shareHash = typeof window !== "undefined" ? window.location.hash : ""; const hasShare = shareHash.includes("forma=");
+    if (hasShare) {
+      userActedRef.current = true;
+      void decodeShareHash(shareHash).then((res) => {
+        if (controller.signal.aborted) return;
+        clearShareHashFromUrl();
+        if (!res.ok) { notify("This share link could not be opened."); void startSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true }); return; }
+        const shared: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: {}, status: "exploring", patchCount: 0, updatedAt: Date.now() };
+        restoreWorkspace(shared, "local-fallback"); persistNow(shared); notify(`Opened shared workspace · ${res.title}`);
+      });
+    }
+    const localFirst = readLocalWorkspaceMirror()[0]; const restoredLocal = !hasShare && localFirst !== undefined && localFirst.code.length > 0;
     if (restoredLocal) restoreWorkspace(localFirst, "local-fallback");
-    else void startSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true });
+    else if (!hasShare) void startSurface({ scenarioId: "rent-vs-buy", pushHistory: false, forceFresh: true });
     void loadInto(controller.signal, { merge: true }).then((loaded) => {
       if (controller.signal.aborted) return;
       const rustHead = loaded.workspaces[0];
@@ -275,7 +255,9 @@ export function useFormaSession() {
   }, []);
 
   return {
-    scenarioId, title, code, isStreaming, metrics, parseErrors, patchCount, patchedSymbols, highlightedLines, patchPulseKey,
+    scenarioId, title, code, isStreaming, streamPhase, promptMode, setPromptMode: (next: "new" | "refine") => setPromptModeState(next), refineSurface,
+    clearToast: () => { if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); setToast(null); },
+    metrics, parseErrors, patchCount, patchedSymbols, highlightedLines, patchPulseKey,
     history, toast, renderKey, workspaces, activeWorkspaceId, hydratedState, mode, setMode, liveStatus, liveError,
     clearLiveError: () => setLiveError(null), engineLabel: formatEngineLabel(metrics.engine),
     runSurface, goBack, handleAction, handleParseResult, handleErrors, selectWorkspace, renameWorkspace, duplicateWorkspace,

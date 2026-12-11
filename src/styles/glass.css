@@ -4,21 +4,26 @@
    Imported at line 1 of motion.css. Zero bounce, zero glow.
    ============================================================ */
 
-/* Geste 1 — Travel Lens: gliding rim-lit pill behind the active item. */
+/* Geste 1 — Travel Lens: gliding rim-lit pill behind the active item.
+   Asymmetric liquid stretch: --lens-left/right-dur (set by useTravelLens)
+   make the leading edge land in 160ms, the trailing edge in 220ms. */
 .forma-travel-lens {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
   background: var(--glass-lens);
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   box-shadow: var(--shadow-lens);
-  transition: transform 280ms var(--ease-morph), width 280ms var(--ease-morph), height 280ms var(--ease-morph), opacity 180ms var(--ease-morph);
+  scale: 1;
+  transition: transform var(--lens-left-dur, 220ms) cubic-bezier(0.25, 0.9, 0.3, 1), width var(--lens-right-dur, 160ms) cubic-bezier(0.25, 0.9, 0.3, 1), height 220ms cubic-bezier(0.25, 0.9, 0.3, 1), opacity 180ms var(--ease-morph), scale 120ms var(--ease-tactile);
   will-change: transform;
 }
+/* Press dip: scoped strictly to Travel Lens containers (zero universal :has). */
+.forma-lens-group:active > .forma-travel-lens { scale: 0.97; }
 
 /* Geste 2 — Hold-to-Lens custom range. The input stays invisible and
-   native; the visual thumb tracks the pointer at 0 ms (ZERO transition
-   on `left`, so 120 Hz drags never lag). Holding morphs the thumb into
-   a liquid-glass capsule. */
+   native; the thumb rides the carrier via GPU `translate3d` (ZERO
+   `left` animation, 120 Hz drags never lag). Holding morphs the thumb
+   into a liquid-glass capsule that stays flush inside the track. */
 .forma-range-wrap {
   position: relative; display: flex; align-items: center;
   width: 100%; height: 24px;
@@ -40,10 +45,18 @@
 }
 .forma-range-fill {
   height: 100%; width: 100%; transform-origin: left;
-  border-radius: 999px; background: var(--signal); will-change: transform;
+  border-radius: 999px; background: var(--signal);
 }
+/* Rail insets half the thumb; the carrier translates ratio*100% of the
+   rail width on the compositor — zero layout invalidation per frame. */
+.forma-range-rail { position: absolute; inset: 0 9px; pointer-events: none; }
+.forma-range-carrier {
+  position: absolute; inset: 0;
+}
+.forma-range-wrap[data-dragging="true"] .forma-range-fill,
+.forma-range-wrap[data-dragging="true"] .forma-range-carrier { will-change: transform; }
 .forma-range-thumb {
-  position: absolute; top: 50%; width: 18px; height: 18px;
+  position: absolute; left: 0; top: 50%; width: 18px; height: 18px;
   border-radius: 999px; border: 1px solid var(--thumb-border);
   background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
   transform: translate3d(-50%, -50%, 0);
@@ -88,7 +101,7 @@
 
 /* Mask-Line Roll: text rolls up inside a clipped line box. */
 .forma-mask-clip {
-  display: inline-flex; overflow: hidden;
+  display: inline-block; overflow: hidden;
   padding-top: 0.04em; margin-top: -0.04em;
   padding-bottom: 0.08em; margin-bottom: -0.08em; vertical-align: bottom;
 }
@@ -151,6 +164,7 @@
 /* Reduced motion: snap cleanly, keep the resting visual state clear. */
 @media (prefers-reduced-motion: reduce) {
   .forma-travel-lens, .forma-range-thumb, .forma-liquid-expand { transition: none; }
+  .forma-travel-lens { scale: 1; }
   .forma-lock-confirm, .forma-merge-check, .forma-mask-roll { animation: none; }
   .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
   .forma-range-wrap:active .forma-range-thumb {

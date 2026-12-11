@@ -97,7 +97,14 @@ export function WorkspaceBar({
   const showTray = shouldShowTray(orderedItems);
   const showBack = Boolean(parentEntry && onGoBack);
   const showPatched = patchCount > 0;
-
+  const railRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = railRef.current; if (!el) return;
+    const sync = (): void => { el.style.setProperty("--fade-l", el.scrollLeft > 2 ? "24px" : "0px"); el.style.setProperty("--fade-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 2 ? "24px" : "0px"); };
+    sync(); el.addEventListener("scroll", sync, { passive: true });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null; observer?.observe(el);
+    return () => { el.removeEventListener("scroll", sync); observer?.disconnect(); };
+  }, [showTray, orderedItems.length]);
   if (!showTray && !showBack && !showPatched) return null;
 
   const canRemove = orderedItems.length > 1;
@@ -155,7 +162,7 @@ export function WorkspaceBar({
         ) : null}
 
         {showTray ? (
-          <div className="forma-scroll-x min-w-0 max-w-full shrink overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
+          <div ref={railRef} className="forma-scroll-x forma-fade-rail min-w-0 max-w-full shrink overflow-x-auto overscroll-contain rounded-[14px] bg-[var(--surface-alt)] p-1">
             <div className="flex w-max items-center">
               <span className="hidden h-7 shrink-0 items-center gap-1.5 px-2 text-[12px] font-medium tabular-nums text-[var(--fg-muted)] sm:inline-flex">
                 <Layers size={12} strokeWidth={1.75} aria-hidden="true" />
@@ -227,7 +234,7 @@ export function WorkspaceBar({
                               <span className="sr-only">Modified</span>
                             </>
                           ) : null}
-                          <span className="max-w-[116px] truncate sm:max-w-[138px]">
+                          <span className={orderedItems.length <= 2 ? "max-w-[200px] truncate sm:max-w-[260px]" : "max-w-[120px] truncate sm:max-w-[144px]"}>
                             {item.title}
                           </span>
                           {item.patchCount > 0 ? (

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
@@ -40,6 +40,9 @@ export const SliderControl = defineComponent({
     const [draft, setDraft] = useState(String(current));
     const cancelRef = useRef(false);
     const doneRef = useRef(false);
+    const setValueRef = useRef(field.setValue);
+    setValueRef.current = field.setValue;
+    const handleRangeChange = useCallback((next: number) => setValueRef.current(next), []);
 
     const beginEdit = () => {
       cancelRef.current = false;
@@ -119,7 +122,7 @@ export const SliderControl = defineComponent({
           value={current}
           ariaLabel={props.label}
           ariaValuetext={props.unit ? `${readout} ${props.unit}` : readout}
-          onChange={(next) => field.setValue(next)}
+          onChange={handleRangeChange}
         />
         <div className="-mt-1 flex items-center justify-between text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
           <span>{`${props.prefix ?? ""}${formatNumber(min)}`}</span>

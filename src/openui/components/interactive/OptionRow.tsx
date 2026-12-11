@@ -37,7 +37,7 @@ export const OptionRow = defineComponent({
         role="radio"
         aria-checked={selected}
         onClick={handlePress}
-        className={`relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`forma-row-hover relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
@@ -70,7 +70,7 @@ export const OptionRow = defineComponent({
               {Math.round(score)}/100
             </span>
           </span>
-          <span className="text-[12px] leading-4 text-[var(--warning)]">{props.tradeoff}</span>
+          <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{props.tradeoff}</span>
         </span>
         <span
           aria-hidden="true"

@@ -29,6 +29,7 @@ export interface WeightedLeader {
 export interface WeightedMatrixState {
   criteria: WeightedCriterion[];
   candidates: WeightedCandidate[];
+  ranked: WeightedCandidate[];
   rankedIds: string[];
   customCandidates: WeightedCandidate[];
   normalizedWeights: number[];
