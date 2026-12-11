@@ -3,6 +3,9 @@ import type { LiveErrorInfo, LiveStatus, StreamMode } from "@/engine/types";
 const LIVE_SETUP_HINT =
   "Live mode needs an API key. Connect one in seconds, or set THESYS_API_KEY in .env.";
 
+/** Quota refusals from the free Gateway — recovery is your own key or Instant. */
+const QUOTA_ERROR_TYPES: ReadonlySet<string> = new Set(["rate_limited", "promotion_blocked", "limit_exceeded"]);
+
 export interface LiveBannerProps {
   mode: StreamMode;
   liveStatus: LiveStatus;
@@ -24,7 +27,8 @@ export function LiveBanner({
   if (mode !== "live") return null;
   if (!liveError && liveStatus.available) return null;
 
-  const showConnect = !liveStatus.available && Boolean(onOpenConnectLive);
+  const isQuotaError = Boolean(liveError && QUOTA_ERROR_TYPES.has(liveError.type));
+  const showOwnKey = Boolean(onOpenConnectLive) && (isQuotaError || !liveStatus.available);
 
   return (
     <div
@@ -59,20 +63,20 @@ export function LiveBanner({
             Dismiss
           </button>
         ) : null}
-        {showConnect ? (
+        {showOwnKey ? (
           <button
             type="button"
             onClick={onOpenConnectLive}
             className="forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)]"
           >
-            Connect API key
+            {isQuotaError ? "Use own key" : "Connect API key"}
           </button>
         ) : null}
         <button
           type="button"
           onClick={onSwitchToInstant}
           className={
-            showConnect
+            showOwnKey
               ? "forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--fg-muted)]"
               : "forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)]"
           }

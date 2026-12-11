@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkServerRateLimit, extractClientIp } from "./rateLimit";
 
 /**
  * Stateless live proxy for static deployments (Vercel Node.js runtime).
@@ -8,9 +9,9 @@ import { join } from "node:path";
  */
 const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
-const GATEWAY_DEFAULT_MODEL = "openai/gpt-4.1-mini";
+export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
 const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
-const DEFAULT_MODELS = ["openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-5", "openai/gpt-5-mini", "anthropic/claude-sonnet-4", "anthropic/claude-sonnet-5", "gpt-4.1-mini", "gpt-4.1"];
+export const DEFAULT_MODELS = ["google/gemini-4-neon-free", "openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-5", "openai/gpt-5-mini", "anthropic/claude-sonnet-4", "anthropic/claude-sonnet-5", "gpt-4.1-mini", "gpt-4.1"];
 const MAX_HISTORY = 6;
 const MAX_CODE_CHARS = 8000;
 const MAX_PROMPT_CHARS = 16000;
@@ -20,7 +21,7 @@ type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true }
 interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
-interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[] }
+interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 interface ChatMessage { role: string; content: string }
 interface StreamMeta { scenarioId: string; title: string; engine: "live-gateway"; totalLines: number }
 
@@ -39,8 +40,8 @@ function trimBase(base: string): string { return base.replace(/\/+$/, ""); }
 function isThesysGatewayBase(value: string): boolean {
   try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "thesys.dev" || hostname.endsWith(".thesys.dev"); } catch { return false; }
 }
-function jsonResponse(status: number, payload: unknown): Response {
-  return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+function jsonResponse(status: number, payload: unknown, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers } });
 }
 function errorResponse(status: number, type: string, message: string): Response { return jsonResponse(status, { ok: false, error: { type, message } }); }
 function availableStatus(provider: ChatProvider, model: string, models: string[]): LiveStatusPayload { return { ok: true, available: true, provider, model, models, source: "env", statelessProxy: true }; }
@@ -237,7 +238,7 @@ function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig |
     const fallbackBase = provider === "openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
     const fallbackModel = provider === "openui-gateway" ? GATEWAY_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL;
     const model = cleanString(record.model) || cleanString(byok?.model) || fallbackModel;
-    return { apiKey: byokKey, provider, baseUrl: trimBase(baseRaw.length > 0 ? baseRaw : fallbackBase), defaultModel: model };
+    return { apiKey: byokKey, provider, baseUrl: trimBase(baseRaw.length > 0 ? baseRaw : fallbackBase), defaultModel: model, byok: true };
   }
   const envConfig = resolveFromEnv(process.env).config;
   if (envConfig === null) return errorResponse(503, "missing_api_key", "No live API key is configured. Set THESYS_API_KEY or OPENAI_API_KEY, or paste a key in Forma.");
@@ -260,8 +261,13 @@ export async function POST(request: Request): Promise<Response> {
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
   const resolved = resolveRequestConfig(record);
   if (resolved instanceof Response) return resolved;
+  if (!resolved.byok) {
+    const limit = checkServerRateLimit(extractClientIp(request.headers));
+    if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
+  }
   let systemPrompt: string;
-  try { systemPrompt = readSystemPrompt(resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
+  // Thesys Gateway bases always load cloud-prompt.txt (cloud:true) so Gateway Autofix runs while streaming.
+  try { systemPrompt = readSystemPrompt(isThesysGatewayBase(resolved.baseUrl) ? "openui-gateway" : resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
   let upstream: Response;
   const timeout = upstreamSignal(request.signal);
   try {

@@ -207,7 +207,7 @@ describe("api/live stateless proxy helpers", () => {
   it("builds env status payloads without leaking keys", () => {
     expect(buildLiveStatus({})).toMatchObject({ ok: true, available: false, provider: "none", model: "", source: "none", statelessProxy: true });
     const gateway = buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token" });
-    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "openai/gpt-4.1-mini", source: "env", statelessProxy: true });
+    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-neon-free", source: "env", statelessProxy: true });
     expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
     const openai = buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", OPENUI_MODEL: "custom-model" });
     expect(openai).toMatchObject({ available: true, provider: "openai-compatible", model: "custom-model", statelessProxy: true });

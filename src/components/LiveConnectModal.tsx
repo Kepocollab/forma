@@ -25,7 +25,7 @@ export interface LiveConnectModalProps {
 }
 
 const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
-const GATEWAY_MODEL = "openai/gpt-4.1-mini";
+const GATEWAY_MODEL = "google/gemini-4-neon-free";
 const BYOK_MODEL = "gpt-4.1-mini";
 const KEY_COMMAND = "npx @openuidev/cli@latest generate-api-key";
 
@@ -204,7 +204,7 @@ export function LiveConnectModal({
         {connected ? (
           <p className="inline-flex items-center gap-1.5 text-[12px] text-[var(--positive)]">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--positive)]" />
-            Connected · replace the key below or disconnect.
+            OpenUI Gateway ready (free model active) · Optional: use your own key
           </p>
         ) : null}
         <div ref={lens.containerRef} role="group" aria-label="Live provider" className="forma-lens-group relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">

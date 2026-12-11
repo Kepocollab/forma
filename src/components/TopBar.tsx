@@ -135,7 +135,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenConnectLive}
-            aria-label={liveAvailable ? "Manage Live API key" : "Connect API key"}
+            aria-label={liveAvailable ? "Live model settings (free Gateway active)" : "Connect API key"}
             className="forma-press inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-2 text-[12px] font-medium text-[var(--fg)]"
           >
             <KeyRound size={12} strokeWidth={1.9} aria-hidden="true" />
