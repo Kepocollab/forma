@@ -1,6 +1,7 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { StreamMode } from "@/engine/types";
+import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
 import { QuickJumpStrip } from "@/components/dock/QuickJumpStrip";
 import { ScenarioRibbon } from "@/components/dock/ScenarioRibbon";
@@ -31,7 +32,7 @@ type MergeTarget = "retracted" | "streaming";
 interface DragState { pointerId: number; startX: number; startY: number; originX: number; originY: number; x: number; y: number; w: number; h: number; vw: number; vh: number; moved: boolean; }
 interface DragBox extends DockSize { vw: number; vh: number; }
 
-const PLACEHOLDER_INSTANT = 'Try "Rent $2,400 vs buy $480k" or "10-day Japan trip for 2, €4500"…';
+const PLACEHOLDER_INSTANT = '"Lisbon vs Tokyo vs Berlin" or "Japan trip €4,500"';
 const PLACEHOLDER_INSTANT_MOBILE = "Rent vs buy, trip, sprint…";
 const PLACEHOLDER_LIVE = "Describe any live interface to stream via OpenUI…";
 const PLACEHOLDER_LIVE_MOBILE = "Describe any live workspace…";
@@ -205,7 +206,7 @@ export function CommandDock({ scenarios, activeScenarioId, onSelectScenario, onS
   );
   const prismMark = (
     <span className="forma-capsule-prism" aria-hidden="true">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3.5 L20.5 19.5 H3.5 Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M12 3.5 V19.5" stroke="currentColor" strokeWidth="1.7" strokeOpacity="0.55" /></svg>
+      <FormaMark size={14} />
     </span>
   );
 
