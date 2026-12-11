@@ -1,5 +1,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
+import type { StreamMode } from "@/engine/types";
 
 export interface CommandScenario {
   id: string;
@@ -14,7 +15,11 @@ export interface CommandDockProps {
   onSubmitPrompt: (prompt: string) => void;
   isStreaming: boolean;
   onStop: () => void;
+  mode?: StreamMode;
 }
+
+const PLACEHOLDER_INSTANT = "Ask for a simulator, comparison, or weekly plan…";
+const PLACEHOLDER_LIVE = "Describe any custom interface for Live OpenUI Gateway…";
 
 export function CommandDock({
   scenarios,
@@ -23,6 +28,7 @@ export function CommandDock({
   onSubmitPrompt,
   isStreaming,
   onStop,
+  mode,
 }: CommandDockProps) {
   const [prompt, setPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -85,7 +91,7 @@ export function CommandDock({
             enterKeyHint="send"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Ask for a simulator, comparison, or weekly plan…"
+            placeholder={mode === "live" ? PLACEHOLDER_LIVE : PLACEHOLDER_INSTANT}
             aria-label="Describe the interface you want"
             className="h-10 min-w-0 flex-1 bg-transparent text-[14.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[15px]"
           />

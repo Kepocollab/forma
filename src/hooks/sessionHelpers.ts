@@ -32,6 +32,13 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
+/** Calm inspector label for the engine that produced the current surface. */
+export function formatEngineLabel(engine: EngineSource): string {
+  if (engine === "live-gateway") return "Live Gateway";
+  if (engine === "rust-sse") return "Rust SSE";
+  return "Instant OpenUI";
+}
+
 export function readStringParam(params: Record<string, unknown> | undefined, key: string): string {
   const value = params?.[key];
   return typeof value === "string" ? value : "";
