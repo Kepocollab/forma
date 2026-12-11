@@ -5,10 +5,10 @@ import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
 describe("HomeCanvas (LOT 21/22A)", () => {
   const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
 
-  it("asks What are you deciding? with the factual subline", () => {
+  it("asks What are you deciding? with no subtitle noise", () => {
     expect(markup).toContain("What are you deciding?");
-    expect(markup).toContain("Type any trade-off, budget, plan, or comparison");
-    expect(markup).toContain("Or try a live workspace");
+    expect(markup).not.toContain("Type any trade-off, budget, plan, or comparison");
+    expect(markup).not.toContain("Or try a live workspace");
   });
 
   it("opens a focused Liquid Glass prompt with a detached send orb", () => {

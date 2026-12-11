@@ -8,6 +8,30 @@ function shortLabel(label: string): string {
   return first.length > 12 ? `${first.slice(0, 11)}…` : first;
 }
 
+function normalizeSentence(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
+}
+
+function sentenceTokens(value: string): Set<string> {
+  return new Set(normalizeSentence(value).split(/[^a-z0-9%]+/).filter((token) => token.length > 2));
+}
+
+/** True when two sentences say essentially the same thing (exact, contained, or high token overlap). */
+function isNearDuplicate(a: string, b: string): boolean {
+  const left = normalizeSentence(a);
+  const right = normalizeSentence(b);
+  if (!left || !right) return false;
+  if (left === right || left.includes(right) || right.includes(left)) return true;
+  const leftTokens = sentenceTokens(a);
+  const rightTokens = sentenceTokens(b);
+  if (leftTokens.size === 0 || rightTokens.size === 0) return false;
+  let shared = 0;
+  for (const token of leftTokens) if (rightTokens.has(token)) shared += 1;
+  if (shared === 0) return false;
+  const overlap = shared / Math.min(leftTokens.size, rightTokens.size);
+  return shared / (leftTokens.size + rightTokens.size - shared) >= 0.6 || overlap >= 0.85;
+}
+
 /**
  * Right-hand finalist scorecard: the selected candidate (or the live leader)
  * with per-criterion comparative bars against the runner-up. Bars and delta
@@ -41,9 +65,15 @@ export function WeightedSpotlight() {
   const score = weightedScore(current.scores, normalizedWeights);
   const rivalScore = rival ? weightedScore(rival.scores, normalizedWeights) : null;
   const delta = rivalScore === null ? null : score - rivalScore;
+  const metaText = isGenericMeta(current.meta) ? "" : current.meta.trim();
+  const highlightText = current.highlight.trim();
+  const tradeoffText = current.tradeoff.trim();
+  const duplicateProse = highlightText.length > 0 && tradeoffText.length > 0 && isNearDuplicate(highlightText, tradeoffText);
+  const showHighlight = highlightText.length > 0 && !duplicateProse;
+  const showTradeoff = tradeoffText.length > 0;
 
   return (
-    <aside className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-3.5">
+    <aside className="flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -60,9 +90,9 @@ export function WeightedSpotlight() {
               {isLeader ? "Leader" : "Selected"}
             </span>
           </div>
-          <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
-            {isGenericMeta(current.meta) ? null : current.meta}
-          </span>
+          {metaText ? (
+            <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{metaText}</span>
+          ) : null}
         </div>
         <div className="shrink-0 text-right">
           <div className="flex items-baseline justify-end gap-0.5">
@@ -133,10 +163,16 @@ export function WeightedSpotlight() {
         )}
       </p>
 
-      <div className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] p-3">
-        <span className="text-[12px] leading-4 text-[var(--fg)]">{current.highlight}</span>
-        <span className="text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{current.tradeoff}</span>
-      </div>
+      {showHighlight || showTradeoff ? (
+        <div className="flex flex-col gap-1 rounded-[12px] bg-[var(--surface-alt)] p-3">
+          {showHighlight ? (
+            <span title={highlightText} className="line-clamp-2 text-[12px] leading-4 text-[var(--fg)]">{highlightText}</span>
+          ) : null}
+          {showTradeoff ? (
+            <span title={tradeoffText} className="line-clamp-1 text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{tradeoffText}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-1">
         <span className="mr-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">Weigh</span>

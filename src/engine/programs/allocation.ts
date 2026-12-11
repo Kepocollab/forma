@@ -13,7 +13,7 @@ header = SurfaceHeader("Allocation Breakdown", "Money", "Copy split", @CopySumma
 metrics = MetricStrip([mTotal, mInvested, mRisk])
 mTotal = MetricTile("Total allocated", $stocks + $bonds + $cash + "%", "Must equal 100%", $stocks + $bonds + $cash == 100 ? "positive" : "warning")
 mInvested = MetricTile("Invested this year", @FormatCurrency($contribution * 12), "At " + @FormatCurrency($contribution) + " per month", "signal")
-mRisk = MetricTile("Equity share", $stocks + "%", "Cap at 70% for this horizon", $stocks > 70 ? "warning" : "neutral")
+mRisk = MetricTile("Equity share", $stocks + "%", "", $stocks > 70 ? "warning" : "neutral")
 grid = SectionGrid("2", [controls, guardPanel])
 controls = BudgetSplit("Split the portfolio", $contribution, " / mo", [slStocks, slBonds, slCash], "$")
 slStocks = BudgetSlice("stocks", "Stocks", $stocks, 60, "signal")

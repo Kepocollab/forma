@@ -159,6 +159,7 @@ export const formaPromptOptions: PromptOptions = {
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
+    "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
   ],
   examples: formaPromptExamples,
 };

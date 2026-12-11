@@ -1077,6 +1077,8 @@ def run_verification() -> dict:
     live_mock_server: http.server.ThreadingHTTPServer | None = None
     auto_live_pill_ok = False
     no_double_plus_ok = False
+    zero_subtitles_ok = False
+    no_double_leader_ok = False
     modal_opaque_ok = False
     live_gateway_ok = False
     live_mock_requests = 0
@@ -1249,6 +1251,12 @@ def run_verification() -> dict:
             assert page.get_by_role("button", name="Open OpenUI Lang inspector").count() == 0, (
                 "LOT22: inspector button must not render on Home"
             )
+            # LOT 23: zero filler subtitles — TopBar shows only "Forma", Home drops its subline/label.
+            assert "Decision Studio" not in header_text, f"LOT23: Decision Studio subtitle leaked into TopBar: {header_text!r}"
+            home_text = page.locator('[data-testid="forma-home-canvas"]').inner_text()
+            assert "Or try a live workspace" not in home_text, f"LOT23: starter subtitle leaked into Home: {home_text!r}"
+            assert "Type any trade-off" not in home_text, f"LOT23: Home subline leaked back: {home_text!r}"
+            zero_subtitles_ok = True
             topbar_single_pill_ok = True
             home_canvas_ok = True
 
@@ -1640,6 +1648,19 @@ def run_verification() -> dict:
             radar = page.get_by_test_id("forma-radar")
             radar.wait_for(timeout=6000)
             assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on Laptop matrix"
+            # LOT 23: never "Leader Leader" — leader tag suppressed when the Leader badge renders.
+            leader_row_text = page.evaluate(
+                """() => {
+                  const row = document.querySelector('[data-candidate-id="air-m4"]');
+                  return row ? (row.innerText || '').replace(/\\s+/g, ' ') : '';
+                }"""
+            )
+            assert (leader_row_text.count("Leader") <= 1), f"LOT23: double Leader in leader row: {leader_row_text!r}"
+            article_text_flat = page.evaluate(
+                """() => (document.querySelector('article')?.innerText || '').replace(/\\s+/g, ' ')"""
+            )
+            assert "Leader Leader" not in article_text_flat, f"LOT23: 'Leader Leader' leaked into matrix: {article_text_flat[:400]!r}"
+            no_double_leader_ok = True
             wait_article_text(page, "3 finalists", timeout=4000)
             page.wait_for_function(
                 "() => document.querySelector('[data-candidate-id=\"air-m4\"]')?.style.order === '0'",
@@ -2721,6 +2742,8 @@ def run_verification() -> dict:
             "topbar_single_pill_ok": topbar_single_pill_ok,
             "decision_note_compact_ok": decision_note_compact_ok,
             "no_double_plus_ok": no_double_plus_ok,
+            "zero_subtitles_ok": zero_subtitles_ok,
+            "no_double_leader_ok": no_double_leader_ok,
             "modal_opaque_ok": modal_opaque_ok,
             "auto_live_pill_ok": auto_live_pill_ok,
             "live_gateway_e2e_ok": live_gateway_ok,

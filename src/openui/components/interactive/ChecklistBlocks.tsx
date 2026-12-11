@@ -39,10 +39,11 @@ function RenameButton({ label, onClick }: { label: string; onClick: () => void }
     </button>
   );
 }
+function shortMeta(meta: string | undefined): string | null { const clean = meta?.trim() ?? ""; return clean && clean.length <= 40 ? clean : null; }
 export const CheckItem = defineComponent({
   name: "CheckItem",
   description:
-    'One checklist row bound to its own boolean $variable. Clicking anywhere on the row toggles it and writes back to $state. meta is quiet right-aligned text such as "due Fri". Use inside ChecklistBoard.',
+    'One checklist row bound to its own boolean $variable. Clicking anywhere on the row toggles it and writes back to $state. meta is quiet right-aligned short text such as "due Fri" (longer meta is omitted to keep rows compact). Use inside ChecklistBoard.',
   props: z.object({
     id: z.string(),
     label: z.string(),
@@ -97,8 +98,8 @@ export const CheckItem = defineComponent({
             </span>
           </button>
         )}
-        {props.meta ? (
-          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{props.meta}</span>
+        {shortMeta(props.meta) ? (
+          <span title={shortMeta(props.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(props.meta)}</span>
         ) : null}
         <RenameButton label={`Rename ${label}`} onClick={() => setEditing(true)} />
       </div>
@@ -147,7 +148,7 @@ function CustomCheckRow({
           </span>
         </button>
       )}
-      <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{item.meta}</span>
+      {shortMeta(item.meta) ? <span title={shortMeta(item.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(item.meta)}</span> : null}
       <RenameButton label={`Rename ${item.label}`} onClick={() => setEditing(true)} />
     </div>
   );
