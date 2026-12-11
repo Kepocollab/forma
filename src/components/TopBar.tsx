@@ -3,6 +3,8 @@ import {
   Braces, Columns2, Copy, Download, FileDown, KeyRound, Moon, RotateCcw, Sun, Upload,
 } from "lucide-react";
 import type { StreamMode } from "@/engine/types";
+import { emitOpticalWave } from "@/hooks/useOpticalWave";
+import { useTravelLens } from "@/hooks/useTravelLens";
 
 /** Export targets offered by the compact TopBar menu. */
 export type ExportKind = "copy" | "download-markdown" | "download-openui";
@@ -50,24 +52,28 @@ function ModeToggle({
   liveAvailable,
   isStreaming,
 }: ModeToggleProps) {
+  const lens = useTravelLens(mode, String(liveAvailable));
   return (
     <div
+      ref={lens.containerRef}
       role="group"
       aria-label="Engine mode"
-      className="inline-flex h-7 shrink-0 items-center rounded-full bg-[var(--surface-alt)] p-0.5"
+      className="relative inline-flex h-7 shrink-0 items-center rounded-full bg-[var(--surface-alt)] p-0.5"
     >
+      {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
       {MODE_OPTIONS.map((option) => {
         const active = mode === option.id;
         const needsKey = option.id === "live" && !liveAvailable && onOpenConnectLive;
         return (
           <button
             key={option.id}
+            ref={lens.setItemRef(option.id)}
             type="button"
             onClick={() => (needsKey ? onOpenConnectLive?.() : onChangeMode(option.id))}
             aria-pressed={active}
-            className={`forma-press inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium sm:px-2.5 ${
+            className={`forma-press relative z-10 inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium sm:px-2.5 ${
               active
-                ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
+                ? lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
                 : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
             }`}
           >
@@ -99,10 +105,10 @@ function FormaMark() {
       className="shrink-0"
     >
       <rect x="1.5" y="1.5" width="21" height="21" rx="6.5" stroke="var(--line-strong)" strokeWidth="1.25" fill="var(--surface)" />
-      <path d="M5 5.5C8 8.5 10 11 12 12C14 13 17 15.5 19 18.5" stroke="var(--fg-muted)" strokeWidth="1.6" strokeLinecap="round" strokeOpacity="0.65" />
-      <path d="M5 18.5C8 15.5 10 13 12 12C14 11 17 8.5 19 5.5" stroke="var(--signal)" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="4" fill="var(--prism-warm)" fillOpacity="0.22" />
-      <circle cx="12" cy="12" r="2.1" fill="var(--prism-warm)" stroke="var(--surface)" strokeWidth="1" />
+      <path d="M5 5.5C8 8.5 10 11 12 12C14 13 17 15.5 19 18.5" stroke="var(--fg-muted)" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6" />
+      <path d="M5 18.5C8 15.5 10 13 12 12C14 11 17 8.5 19 5.5" stroke="var(--fg)" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="4.2" fill="var(--fg)" fillOpacity="0.18" />
+      <circle cx="12" cy="12" r="2.1" fill="var(--fg)" stroke="var(--surface)" strokeWidth="1" />
     </svg>
   );
 }
@@ -135,6 +141,7 @@ export function TopBar({
 }: TopBarProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement | null>(null);
+  const exportBtnRef = useRef<HTMLButtonElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   async function handleImportFile(file: File): Promise<void> {
@@ -203,15 +210,15 @@ export function TopBar({
         ) : null}
         {onExport || onImportOpenUi ? (
           <div ref={exportRef} className="relative">
-            <button type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace" aria-haspopup="menu" aria-expanded={exportOpen} className={`${GHOST} gap-1.5 px-2.5 text-[12px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
+            <button ref={exportBtnRef} type="button" onClick={() => setExportOpen((open) => !open)} aria-label="Export workspace" aria-haspopup="menu" aria-expanded={exportOpen} className={`${GHOST} relative overflow-hidden gap-1.5 px-2.5 text-[12px] font-medium ${exportOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
               <Download size={14} strokeWidth={1.8} aria-hidden="true" />
               <span className="hidden md:inline">Export</span>
             </button>
 
             {exportOpen ? (
-              <div role="menu" aria-label="Export workspace" className="forma-reveal absolute right-0 top-[calc(100%+6px)] z-50 w-52 rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-dock)]">
+              <div role="menu" aria-label="Export workspace" className="forma-reveal forma-glass-popover absolute right-0 top-[calc(100%+6px)] z-50 w-52 rounded-[14px] border border-[var(--line)] p-1">
                 {EXPORT_ITEMS.map(({ kind, label, Icon }) => (
-                  <button key={kind} type="button" role="menuitem" onClick={() => { setExportOpen(false); onExport?.(kind); }} className="forma-press flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-alt)]">
+                  <button key={kind} type="button" role="menuitem" onClick={() => { if (kind === "copy") emitOpticalWave(exportBtnRef.current, { tone: "positive" }); setExportOpen(false); onExport?.(kind); }} className="forma-press flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-alt)]">
                     <Icon size={13} strokeWidth={1.8} aria-hidden="true" />
                     {label}
                   </button>

@@ -216,7 +216,7 @@ export const WeightedMatrix = defineComponent({
         row.style.transition = "none";
         row.style.transform = `translate3d(0, ${dy}px, 0)`;
         void row.offsetHeight;
-        row.style.transition = "transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)";
+        row.style.transition = "transform 280ms cubic-bezier(0.45, 0, 0.15, 1)";
         row.style.transform = "translate3d(0, 0, 0)";
         row.addEventListener(
           "transitionend",

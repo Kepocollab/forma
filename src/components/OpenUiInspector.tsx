@@ -1,5 +1,6 @@
 import { Check, Copy, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { CodeStream } from "./inspector/CodeStream";
 
 export interface InspectorMetrics {
@@ -81,6 +82,7 @@ export function OpenUiInspector({
 }: OpenUiInspectorProps) {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
+  const copyWave = useOpticalWave("positive");
 
   const errorCount = Math.max(metrics.errorCount, parseErrors.length);
 
@@ -195,9 +197,10 @@ export function OpenUiInspector({
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => void handleCopy()}
+              onPointerDown={copyWave.onPointerDown}
+              onClick={(event) => { copyWave.trigger(event, "positive"); void handleCopy(); }}
               disabled={!code}
-              className={`forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
+              className={`forma-press forma-ghost forma-wave-host inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-40 ${
                 copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)]"
               }`}
             >

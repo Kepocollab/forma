@@ -250,7 +250,7 @@ export function App() {
             role="status"
             aria-live="polite"
             data-testid="forma-toast"
-            className="forma-reveal pointer-events-auto max-w-full truncate rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)] shadow-[var(--shadow-card)]"
+            className="forma-reveal forma-glass-popover pointer-events-auto max-w-full truncate rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]"
           >
             {session.toast.message}
           </div>

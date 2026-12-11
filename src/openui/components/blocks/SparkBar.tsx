@@ -32,7 +32,7 @@ export const SparkBar = defineComponent({
           <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">
             {props.label}
           </span>
-          <span className="shrink-0 text-[13px] font-semibold forma-mono tabular-nums text-[var(--fg)]">
+          <span className="shrink-0 text-[13px] font-semibold tabular-nums text-[var(--fg)]">
             {pct}%
           </span>
         </div>
@@ -46,7 +46,7 @@ export const SparkBar = defineComponent({
           className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
         >
           <div
-            className={`h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none ${fillTone}`}
+            className={`h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${fillTone}`}
             style={{ transform: `scaleX(${ratio})` }}
           />
         </div>

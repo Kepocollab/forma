@@ -42,8 +42,12 @@ export function WeightedSpotlight() {
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 className="min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-              {current.name}
+            <h4 className="min-w-0 text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+              <span className="forma-mask-clip max-w-full">
+                <span key={current.id} className="forma-mask-roll truncate">
+                  {current.name}
+                </span>
+              </span>
             </h4>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium leading-4 ${
@@ -61,10 +65,10 @@ export function WeightedSpotlight() {
         </div>
         <div className="shrink-0 text-right">
           <div className="flex items-baseline justify-end gap-0.5">
-            <span className="text-[26px] font-semibold leading-7 tracking-[-0.025em] forma-mono tabular-nums text-[var(--fg)]">
+            <span className="text-[26px] font-semibold leading-7 tracking-[-0.025em] tabular-nums text-[var(--fg)]">
               {score}
             </span>
-            <span className="text-[12px] leading-4 forma-mono tabular-nums text-[var(--fg-muted)]">/100</span>
+            <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
           </div>
           <span className="text-[12px] leading-4 text-[var(--fg-muted)]">weighted</span>
         </div>
@@ -74,6 +78,7 @@ export function WeightedSpotlight() {
         labels={criteria.map((criterion) => criterion.label)}
         currentScores={current.scores}
         runnerUpScores={runnerUp ? runnerUp.scores : null}
+        primaryLabel={isLeader ? "Leader" : "Selected"}
       />
 
       <div className="flex flex-col gap-2">
@@ -96,14 +101,14 @@ export function WeightedSpotlight() {
               >
                 <span
                   aria-hidden="true"
-                  className="absolute inset-y-0 left-0 rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+                  className="absolute inset-y-0 left-0 rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
                   style={{ width: "100%", transform: `scaleX(${value / 100})`, transformOrigin: "left" }}
                 />
                 {rival !== null ? (
                   <span
                     aria-hidden="true"
                     title={`${runnerUp?.name ?? "Runner-up"}: ${rival}`}
-                    className="absolute inset-y-0 w-px bg-[var(--fg-muted)] opacity-70 transition-[left] duration-[220ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+                    className="absolute inset-y-0 w-px bg-[var(--fg-muted)] opacity-70 transition-[left] duration-[220ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
                     style={{ left: `${rival}%` }}
                   />
                 ) : null}

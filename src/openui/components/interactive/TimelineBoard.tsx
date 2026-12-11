@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
+import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CustomTimelineRow, TimelineAddForm } from "./TimelineEditor";
@@ -109,6 +110,7 @@ export const TimelineBoard = defineComponent({
     const options = useMemo(() => ["All", ...phases], [phases]);
     const rawFilter = typeof field.value === "string" ? field.value : "";
     const activeFilter = options.includes(rawFilter) ? rawFilter : "All";
+    const lens = useTravelLens(activeFilter, options.join("|"));
     const doneCount = useMemo(
       () =>
         entries.reduce((count, entry) => count + (entry.done ? 1 : 0), 0) +
@@ -132,64 +134,74 @@ export const TimelineBoard = defineComponent({
         aria-label={props.title}
         className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-              {props.title}
-            </h3>
-            <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums forma-mono ${
-                settled
-                  ? "bg-[var(--positive-soft)] text-[var(--positive)]"
-                  : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"
-              }`}
+        <div className="flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-0.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+                {props.title}
+              </h3>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${
+                  settled
+                    ? "bg-[var(--positive-soft)] text-[var(--positive)]"
+                    : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"
+                }`}
+              >
+                {doneCount} / {totalCount} done
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdding((prev) => !prev)}
+                className="forma-press h-7 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              >
+                + Add
+              </button>
+            </div>
+            <div
+              ref={lens.containerRef}
+              role="radiogroup"
+              aria-label="Filter by phase"
+              className="relative flex flex-wrap gap-1 rounded-full bg-[var(--surface-alt)] p-1"
             >
-              {doneCount} / {totalCount} done
-            </span>
-            <button
-              type="button"
-              onClick={() => setAdding((prev) => !prev)}
-              className="forma-press h-7 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
-            >
-              + Add
-            </button>
+              {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
+              {options.map((option) => {
+                const active = option === activeFilter;
+                return (
+                  <button
+                    key={option}
+                    ref={lens.setItemRef(option)}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => field.setValue(option)}
+                    className={`forma-press relative z-10 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+                      active
+                        ? lens.lensStyle
+                          ? "text-[var(--fg)]"
+                          : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
+                        : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div
-            role="radiogroup"
-            aria-label="Filter by phase"
-            className="flex flex-wrap gap-1 rounded-full bg-[var(--surface-alt)] p-1"
-          >
-            {options.map((option) => {
-              const active = option === activeFilter;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => field.setValue(option)}
-                  className={`forma-press cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
-                    active
-                      ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
-                      : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                  }`}
-                >
-                  {option}
-                </button>
-              );
-            })}
+          <div className="forma-liquid-expand" data-open={adding ? "true" : "false"} aria-hidden={!adding} inert={!adding}>
+            <div className={adding ? "forma-liquid-inner mt-2" : "forma-liquid-inner"}>
+              <TimelineAddForm
+                open={adding}
+                phases={phases}
+                onAdd={(item) => {
+                  addCustom(item);
+                  setAdding(false);
+                }}
+                onClose={() => setAdding(false)}
+              />
+            </div>
           </div>
         </div>
-        {adding ? (
-          <TimelineAddForm
-            phases={phases}
-            onAdd={(item) => {
-              addCustom(item);
-              setAdding(false);
-            }}
-            onClose={() => setAdding(false)}
-          />
-        ) : null}
         <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className="divide-y divide-[color:var(--line)]">
             <TimelineContext.Provider value={value}>

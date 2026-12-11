@@ -54,7 +54,7 @@ export const OptionRow = defineComponent({
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] forma-mono">
+            <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">
               {props.price}
             </span>
           </span>
@@ -66,7 +66,7 @@ export const OptionRow = defineComponent({
                 style={{ transform: `scaleX(${score / 100})` }}
               />
             </span>
-            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+            <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
               {Math.round(score)}/100
             </span>
           </span>

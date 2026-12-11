@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy, KeyRound, X } from "lucide-react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useTravelLens } from "@/hooks/useTravelLens";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
 
@@ -59,6 +61,8 @@ export function LiveConnectModal({
   const [submitting, setSubmitting] = useState(false);
   const copyTimer = useRef<number | null>(null);
   const dialogRef = useRef<HTMLFormElement | null>(null);
+  const lens = useTravelLens(provider, String(open));
+  const copyWave = useOpticalWave("positive");
 
   useEffect(() => {
     if (!open) return;
@@ -163,7 +167,7 @@ export function LiveConnectModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-connect-title"
-        className="forma-modal-enter relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-dock)]"
+        className="forma-modal-enter forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[20px] border border-[var(--line-strong)] p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -189,9 +193,10 @@ export function LiveConnectModal({
             Connected · replace the key below or disconnect.
           </p>
         ) : null}
-        <div role="group" aria-label="Live provider" className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
+        <div ref={lens.containerRef} role="group" aria-label="Live provider" className="relative grid grid-cols-2 gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5">
+          {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
           {PROVIDERS.map((option) => (
-            <button key={option.id} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press inline-flex h-7 items-center justify-center rounded-full text-[12px] font-medium ${provider === option.id ? "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
+            <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => chooseProvider(option.id)} aria-pressed={provider === option.id} className={`forma-press relative z-10 inline-flex h-7 items-center justify-center rounded-full text-[12px] font-medium ${provider === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
               {option.label}
             </button>
           ))}
@@ -202,20 +207,20 @@ export function LiveConnectModal({
             <div>
               <label className={LABEL} htmlFor="live-base-url">Base URL</label>
               <input id="live-base-url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.openai.com/v1"
-                autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[13px]`} />
+                autoComplete="off" spellCheck={false} className={`${FIELD} text-[13px]`} />
             </div>
             <div>
               <label className={LABEL} htmlFor="live-model">Model</label>
               <input id="live-model" value={model} onChange={(event) => setModel(event.target.value)} placeholder={BYOK_MODEL}
-                autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[13px]`} />
+                autoComplete="off" spellCheck={false} className={`${FIELD} text-[13px]`} />
             </div>
           </div>
         ) : (
           <div>
             <label className={LABEL} htmlFor="live-gateway-model">Model</label>
             <input id="live-gateway-model" value={model} onChange={(event) => setModel(event.target.value)} placeholder={GATEWAY_MODEL}
-              autoComplete="off" spellCheck={false} className={`${FIELD} forma-mono text-[13px]`} />
-            <p className="forma-mono mt-1.5 truncate text-[12px] text-[var(--fg-muted)]">{GATEWAY_BASE_URL}</p>
+              autoComplete="off" spellCheck={false} className={`${FIELD} text-[13px]`} />
+            <p className="mt-1.5 truncate text-[12px] text-[var(--fg-muted)]">{GATEWAY_BASE_URL}</p>
           </div>
         )}
 
@@ -223,14 +228,15 @@ export function LiveConnectModal({
           <label className={LABEL} htmlFor="live-api-key">API key</label>
           <input id="live-api-key" autoFocus type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)}
             placeholder="Paste your key" autoComplete="off" spellCheck={false} aria-describedby="live-key-note"
-            className={`${FIELD} forma-mono text-[13px]`} />
+            className={`${FIELD} text-[13px]`} />
           <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[8px] bg-[var(--surface-alt)] px-2 py-1">
             <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
             <button
               type="button"
-              onClick={() => void copyCommand()}
+              onPointerDown={copyWave.onPointerDown}
+              onClick={(event) => { copyWave.trigger(event, "positive"); void copyCommand(); }}
               aria-label="Copy API key command"
-              className={`forma-press inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium ${
+              className={`forma-press forma-wave-host inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium ${
                 copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
               }`}
             >

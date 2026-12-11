@@ -110,11 +110,11 @@ export const ProjectionChart = defineComponent({
 
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] forma-mono tabular-nums text-[var(--fg)]">{money(m.value)}</span>
-            <span className="shrink-0 text-[12px] forma-mono tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : `${m.index + 1} / ${m.count}`}</span>
+            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]">{money(m.value)}</span>
+            <span className="shrink-0 text-[12px] tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : `${m.index + 1} / ${m.count}`}</span>
           </div>
           {m.last > 0 ? (
-            <span className={`shrink-0 text-[12px] font-medium leading-5 forma-mono tabular-nums ${tone}`}>
+            <span className={`shrink-0 text-[12px] font-medium leading-5 tabular-nums ${tone}`}>
               {`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${compactAmount(Math.abs(m.delta), 1)}`}
               {m.percent === null ? "" : ` · ${m.percent > 0 ? "+" : m.percent < 0 ? "-" : ""}${formatNumber(Math.abs(m.percent), 1)}%`}
               <span className="ml-1 font-normal text-[var(--fg-muted)]">
@@ -129,16 +129,16 @@ export const ProjectionChart = defineComponent({
             <div
               aria-hidden="true"
               data-chart-readout="true"
-              className="pointer-events-none absolute z-10 flex -translate-x-1/2 flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface)]/85 px-3 py-2 backdrop-blur-md shadow-[var(--shadow-card)] transition-[left,top] duration-150 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
+              className="forma-glass-tooltip pointer-events-none absolute z-10 flex -translate-x-1/2 flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] px-3 py-2 transition-[left,top] duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none"
               style={{ left: `${pillLeft}%`, top: pillTop }}
             >
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[var(--surface-alt)] px-1.5 py-0.5 text-[12px] font-medium leading-4 forma-mono tabular-nums text-[var(--fg-muted)]">{`${(m.index ?? 0) + 1}/${m.count}`}</span>
-                <span className="text-[14px] font-semibold leading-4 forma-mono tabular-nums text-[var(--fg)]">{money(m.value)}</span>
+                <span className="rounded-full bg-[var(--surface-alt)] px-1.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{`${(m.index ?? 0) + 1}/${m.count}`}</span>
+                <span className="text-[14px] font-semibold leading-4 tabular-nums text-[var(--fg)]">{money(m.value)}</span>
               </div>
               <div className="flex items-center gap-2">
-                {m.baseValue !== null ? <span className="text-[12px] forma-mono tabular-nums text-[var(--fg-muted)]">{`Base ${money(m.baseValue)}`}</span> : null}
-                <span className={`text-[12px] font-semibold leading-4 forma-mono tabular-nums ${tone}`}>{`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(m.delta))}`}<span className="ml-1 font-normal text-[var(--fg-muted)]">{deltaLabel}</span></span>
+                {m.baseValue !== null ? <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{`Base ${money(m.baseValue)}`}</span> : null}
+                <span className={`text-[12px] font-semibold leading-4 tabular-nums ${tone}`}>{`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(m.delta))}`}<span className="ml-1 font-normal text-[var(--fg-muted)]">{deltaLabel}</span></span>
               </div>
             </div>
           ) : null}
@@ -156,12 +156,12 @@ export const ProjectionChart = defineComponent({
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: 0.26 }} />
+                <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: "var(--chart-area-op)" }} />
                 <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
               </linearGradient>
               <linearGradient id={`${gradientId}-win`} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: 0.34 }} />
-                <stop offset="100%" style={{ stopColor: "var(--positive)", stopOpacity: 0.28 }} />
+                <stop offset="0%" style={{ stopColor: "var(--chart-win-from)", stopOpacity: "var(--chart-win-from-op)" }} />
+                <stop offset="100%" style={{ stopColor: "var(--chart-win-to)", stopOpacity: "var(--chart-win-to-op)" }} />
               </linearGradient>
             </defs>
 
@@ -170,14 +170,14 @@ export const ProjectionChart = defineComponent({
               return (
                 <g key={value}>
                   <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
-                  <text x={PLOT_L - 8} y={gy + 4} textAnchor="end" fontSize={12} className="forma-mono tabular-nums" style={{ fill: "var(--fg-muted)" }}>{tick(value)}</text>
+                  <text x={PLOT_L - 8} y={gy + 4} textAnchor="end" fontSize={12} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>{tick(value)}</text>
                 </g>
               );
             })}
 
             {be && (m.preBandPath || m.postBandPath) ? (
               <>
-                {m.preBandPath ? <path d={m.preBandPath} fillOpacity={0.22} style={{ fill: "var(--prism-warm)" }} /> : null}
+                {m.preBandPath ? <path d={m.preBandPath} style={{ fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
                 {m.postBandPath ? <path d={m.postBandPath} fill={`url(#${gradientId}-win)`} /> : null}
               </>
             ) : m.bandPath ? (
@@ -191,7 +191,7 @@ export const ProjectionChart = defineComponent({
             {m.target !== null && m.targetY !== null ? (
               <g>
                 <line x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--positive)" }} />
-                <text x={PLOT_R} y={Math.max(PLOT_T + 12, m.targetY - 6)} textAnchor="end" fontSize={12} className="forma-mono tabular-nums" style={{ fill: "var(--positive)" }}>{`Target ${money(m.target)}`}</text>
+                <text x={PLOT_R} y={Math.max(PLOT_T + 12, m.targetY - 6)} textAnchor="end" fontSize={12} className="tabular-nums" style={{ fill: "var(--positive)" }}>{`Target ${money(m.target)}`}</text>
               </g>
             ) : null}
 
@@ -208,7 +208,7 @@ export const ProjectionChart = defineComponent({
                 <circle cx={0} cy={0} r={7} fillOpacity={0.16} style={{ fill: "var(--positive)" }} />
                 <circle cx={0} cy={0} r={4} strokeWidth={2} style={{ fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
                 <rect x={beOffX} y={beOffY} width={bePillW} height={22} rx={11} strokeWidth={1} style={{ fill: "var(--surface)", stroke: "var(--line-strong)" }} />
-                <text x={beOffX + bePillW / 2} y={beOffY + 15} textAnchor="middle" fontSize={12} fontWeight={600} className="forma-mono tabular-nums" style={{ fill: "var(--positive)" }}>{beLabel}</text>
+                <text x={beOffX + bePillW / 2} y={beOffY + 15} textAnchor="middle" fontSize={12} fontWeight={600} className="tabular-nums" style={{ fill: "var(--positive)" }}>{beLabel}</text>
               </g>
             ) : null}
 

@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
+import { FormaRange } from "./FormaRange";
 
 /** Parse "1,250" / "$1,250" / "24%" / "36 months" into a finite number. */
 function parseNumeric(input: string): number | null {
@@ -34,10 +34,8 @@ export const SliderControl = defineComponent({
     const step = Number.isFinite(props.step) && props.step > 0 ? props.step : 1;
     const raw = Number.isFinite(field.value) ? field.value : min;
     const current = clamp(raw, min, max);
-    const fill = ((current - min) / (max - min)) * 100;
     const decimals = Number.isInteger(step) ? 0 : 2;
     const readout = `${props.prefix ?? ""}${formatNumber(current, decimals)}`;
-    const fillStyle = { "--fill": `${fill}%` } as CSSProperties;
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(String(current));
     const cancelRef = useRef(false);
@@ -97,7 +95,7 @@ export const SliderControl = defineComponent({
                   cancel();
                 }
               }}
-              className="w-[6.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none forma-mono focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="w-[6.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             />
           ) : (
             <button
@@ -105,7 +103,7 @@ export const SliderControl = defineComponent({
               onClick={beginEdit}
               title="Click to type exact value"
               aria-label={`Edit ${props.label} value`}
-              className="group/readout shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] forma-mono focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="group/readout shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tracking-[-0.015em] tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
               {readout}
               {props.unit ? (
@@ -114,19 +112,16 @@ export const SliderControl = defineComponent({
             </button>
           )}
         </div>
-        <input
-          type="range"
+        <FormaRange
           min={min}
           max={max}
           step={step}
           value={current}
-          style={fillStyle}
-          aria-label={props.label}
-          aria-valuetext={props.unit ? `${readout} ${props.unit}` : readout}
-          onChange={(event) => field.setValue(Number(event.currentTarget.value))}
-          className="forma-range w-full cursor-pointer"
+          ariaLabel={props.label}
+          ariaValuetext={props.unit ? `${readout} ${props.unit}` : readout}
+          onChange={(next) => field.setValue(next)}
         />
-        <div className="-mt-1 flex items-center justify-between text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
+        <div className="-mt-1 flex items-center justify-between text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
           <span>{`${props.prefix ?? ""}${formatNumber(min)}`}</span>
           <span>{`${props.prefix ?? ""}${formatNumber(max)}`}</span>
         </div>

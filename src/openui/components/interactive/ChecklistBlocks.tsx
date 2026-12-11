@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Check, Pencil } from "lucide-react";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -10,20 +11,21 @@ import {
   type ChecklistState,
   type CustomCheckItem,
 } from "./checklistContext";
+import { ChecklistAddForm } from "./ChecklistAddForm";
 import { InlineRename } from "./InlineRename";
 
 function CheckGlyph({ checked }: { checked: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition-[background-color,border-color,color] duration-200 ${
+      className={`forma-check-glyph flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition-[background-color,border-color,color] duration-200 ${
         checked
-          ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]"
+          ? "border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
           : "border-[color:var(--line-strong)] text-transparent"
       }`}
     >
       <Check
-        className={`h-3 w-3 transition-transform duration-200 ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none ${
+        className={`h-3 w-3 transition-transform duration-200 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${
           checked ? "scale-100" : "scale-0"
         }`}
         strokeWidth={3}
@@ -56,6 +58,7 @@ export const CheckItem = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.id, props.checked);
     const ctx = useChecklist();
+    const wave = useOpticalWave("positive");
     const checked = field.value === true;
     const label = ctx?.renamed[props.id] ?? props.label;
     const [editing, setEditing] = useState(false);
@@ -63,7 +66,7 @@ export const CheckItem = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+        className="forma-wave-row group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
       >
         {editing ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -83,25 +86,18 @@ export const CheckItem = defineComponent({
             type="button"
             role="checkbox"
             aria-checked={checked}
-            onClick={() => field.setValue(!checked)}
+            onPointerDown={wave.onPointerDown}
+            onClick={(event) => { wave.trigger(event, !checked ? "positive" : "signal"); field.setValue(!checked); }}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             <CheckGlyph checked={checked} />
-            <span
-              className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${
-                checked
-                  ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]"
-                  : "text-[var(--fg)]"
-              }`}
-            >
+            <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]" : "text-[var(--fg)]"}`}>
               {label}
             </span>
           </button>
         )}
         {props.meta ? (
-          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
-            {props.meta}
-          </span>
+          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{props.meta}</span>
         ) : null}
         <RenameButton label={`Rename ${label}`} onClick={() => setEditing(true)} />
       </div>
@@ -118,9 +114,10 @@ function CustomCheckRow({
   onToggle: () => void;
   onRename: (label: string) => void;
 }) {
+  const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
   return (
-    <div className="group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div className="forma-wave-row group flex w-full items-center gap-2 px-3 py-1.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />
@@ -139,24 +136,17 @@ function CustomCheckRow({
           type="button"
           role="checkbox"
           aria-checked={item.checked}
-          onClick={onToggle}
+          onPointerDown={wave.onPointerDown}
+          onClick={(event) => { wave.trigger(event, !item.checked ? "positive" : "signal"); onToggle(); }}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           <CheckGlyph checked={item.checked} />
-          <span
-            className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${
-              item.checked
-                ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]"
-                : "text-[var(--fg)]"
-            }`}
-          >
+          <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${item.checked ? "text-[var(--fg-muted)] line-through decoration-[color:var(--line-strong)]" : "text-[var(--fg)]"}`}>
             {item.label}
           </span>
         </button>
       )}
-      <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)] forma-mono">
-        {item.meta}
-      </span>
+      <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{item.meta}</span>
       <RenameButton label={`Rename ${item.label}`} onClick={() => setEditing(true)} />
     </div>
   );
@@ -225,10 +215,7 @@ export const ChecklistBoard = defineComponent({
       () => ({ customItems, renamed, addItem, toggleCustom, rename }),
       [customItems, renamed, addItem, toggleCustom, rename],
     );
-    const submit = () => {
-      addItem(draft);
-      setDraft("");
-    };
+    const submit = () => { addItem(draft); setDraft(""); };
 
     return (
       <section
@@ -237,48 +224,29 @@ export const ChecklistBoard = defineComponent({
         aria-label={props.title}
         className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-            {props.title}
-          </h3>
-          <button
-            type="button"
-            onClick={() => setAdding((prev) => !prev)}
-            className="forma-press h-6 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
-          >
-            + Add
-          </button>
-        </div>
-        {adding ? (
-          <div className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1.5">
-            <input
-              value={draft}
-              autoFocus
-              placeholder="New task"
-              aria-label="New task label"
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  submit();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  setAdding(false);
-                  setDraft("");
-                }
-              }}
-              className="min-w-0 flex-1 bg-transparent px-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none"
-            />
+        <div className="flex flex-col">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+              {props.title}
+            </h3>
             <button
               type="button"
-              onClick={submit}
-              disabled={draft.trim().length === 0}
-              className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              onClick={() => setAdding((prev) => !prev)}
+              className="forma-press h-6 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
-              Add task
+              + Add
             </button>
           </div>
-        ) : null}
+          <div className={adding ? "mt-1.5" : ""}>
+            <ChecklistAddForm
+              open={adding}
+              draft={draft}
+              onDraftChange={setDraft}
+              onSubmit={submit}
+              onClose={() => { setAdding(false); setDraft(""); }}
+            />
+          </div>
+        </div>
         <ChecklistContext.Provider value={value}>
           <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
             <div className="divide-y divide-[color:var(--line)]">

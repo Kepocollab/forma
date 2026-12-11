@@ -1,7 +1,9 @@
+@import "./glass.css";
 /* ============================================================
-   Forma — Calm Motion Primitives
+   Forma — Calm Motion Primitives (LOT 12)
    GPU-only (transform / opacity / clip-path), zero bounce,
    zero layout shift, full reduced-motion parity.
+   Primary curve: --ease-morph cubic-bezier(0.45, 0, 0.15, 1).
    ============================================================ */
 
 :focus-visible {
@@ -14,15 +16,13 @@
   animation: forma-reveal var(--dur-reveal) var(--ease-out) both;
   animation-delay: var(--reveal-delay, 0ms);
 }
-
 @keyframes forma-reveal {
   from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 /* Calm dialog reveal: Setup -> Action -> Resolution, never opacity-only. */
-.forma-modal-enter { animation: formaModalIn 220ms var(--ease-out) both; }
-
+.forma-modal-enter { animation: formaModalIn 260ms var(--ease-morph) both; }
 @keyframes formaModalIn {
   from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.988); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -30,7 +30,6 @@
 
 /* ProjectionChart curves glide across on stream emergence. */
 .forma-chart-draw { animation: forma-chart-draw 640ms var(--ease-out) 60ms both; }
-
 @keyframes forma-chart-draw {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0 0 0 0); }
@@ -38,15 +37,14 @@
 
 /* Break-even marker glides GPU-only with live recomputation. */
 .forma-breakeven-glide {
-  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 280ms var(--ease-morph);
   will-change: transform;
 }
 
 /* mergeStatements in-place patch: warm prism halo + 3px settle. */
 .forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
-  outline: 1px solid transparent;
-  outline-offset: 3px;
+  outline: 1px solid transparent; outline-offset: 3px;
   animation: forma-patch-in-a var(--dur-patch) var(--ease-out) both;
 }
 .forma-patch-pulse-b { animation-name: forma-patch-in-b; }
@@ -65,7 +63,11 @@
   from { outline-color: color-mix(in srgb, var(--prism-warm) 46%, transparent); transform: translate3d(0, 3px, 0); }
   to { outline-color: transparent; transform: translate3d(0, 0, 0); }
 }
-@keyframes forma-patch-wash { from { opacity: 1; } 60% { opacity: 0.35; } to { opacity: 0; } }
+@keyframes forma-patch-wash {
+  from { opacity: 1; }
+  60% { opacity: 0.35; }
+  to { opacity: 0; }
+}
 
 /* Patched line inside the OpenUI Lang code stream. */
 .forma-line-patched {
@@ -74,39 +76,32 @@
   box-shadow: inset 2px 0 0 var(--prism-warm);
 }
 
-/* Active curves gain subtle optical depth only on deep obsidian. */
-:root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.38)); }
+/* Active curves gain subtle optical depth only in pure monochrome dark. */
+:root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.24)); }
 
 /* Verdict chip: subtle tone shift only, no motion of its own. */
-.forma-verdict-chip { transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out); }
+.forma-verdict-chip {
+  transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+}
 
 .forma-press {
   touch-action: manipulation;
   transition:
-    transform var(--dur-tactile) var(--ease-out),
-    background-color var(--dur-hover) var(--ease-out),
-    color var(--dur-hover) var(--ease-out),
-    border-color var(--dur-hover) var(--ease-out),
-    opacity var(--dur-hover) var(--ease-out);
+    transform var(--dur-tactile) var(--ease-tactile),
+    background-color var(--dur-hover) var(--ease-tactile),
+    color var(--dur-hover) var(--ease-tactile),
+    border-color var(--dur-hover) var(--ease-tactile),
+    opacity var(--dur-hover) var(--ease-tactile);
 }
+.forma-press:not(:disabled):active { transform: scale(0.97); }
 
-.forma-press:not(:disabled):active {
-  transform: scale(0.97);
-}
-
-.forma-ember {
-  animation: forma-ember-pulse 1.8s var(--ease-out) infinite;
-}
-
+.forma-ember { animation: forma-ember-pulse 1.8s var(--ease-out) infinite; }
 @keyframes forma-ember-pulse {
   0%, 100% { opacity: 0.45; transform: scale(0.85); }
   50% { opacity: 1; transform: scale(1); }
 }
 
-.forma-caret {
-  animation: forma-caret-blink 1s steps(1, end) infinite;
-}
-
+.forma-caret { animation: forma-caret-blink 1s steps(1, end) infinite; }
 @keyframes forma-caret-blink {
   0%, 49% { opacity: 1; }
   50%, 100% { opacity: 0; }
@@ -114,23 +109,20 @@
 
 /* Slide-over drawer: transition-based so open AND close stay smooth. */
 .forma-drawer-enter {
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0; pointer-events: none;
   transform: translate3d(100%, 0, 0);
   transition:
-    transform var(--dur-surface) var(--ease-out),
-    opacity 200ms var(--ease-out);
+    transform var(--dur-surface) var(--ease-morph),
+    opacity 200ms var(--ease-morph);
 }
-
 .forma-drawer-enter[data-open="true"] {
-  opacity: 1;
-  pointer-events: auto;
+  opacity: 1; pointer-events: auto;
   transform: translate3d(0, 0, 0);
 }
 
 /* Cockpit stage, dock and toast glide clear of the open inspector. */
 .forma-dock-shell, .forma-main-stage, .forma-toast-anchor {
-  transition: transform var(--dur-surface) var(--ease-out);
+  transition: transform var(--dur-surface) var(--ease-morph);
 }
 
 @media (min-width: 768px) {
@@ -139,148 +131,38 @@
   html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {
     transform: translate3d(-210px, 0, 0);
   }
-
   html:has(#forma-inspector[data-open="true"]) .forma-main-stage {
     max-width: min(1220px, calc(100vw - 452px));
   }
-
   html:has(#forma-inspector[data-open="true"]) .forma-dock-shell {
     max-width: min(1220px, calc(100vw - 452px));
   }
 }
 
-/* Refined range input — 4px track, 18px thumb, ember fill. */
-.forma-range {
-  width: 100%;
-  height: 24px;
-  margin: 0;
-  padding: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  accent-color: var(--signal);
-  cursor: pointer;
-}
-
-.forma-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--signal) var(--fill, 50%),
-    var(--line-strong) var(--fill, 50%)
-  );
-}
-
-.forma-range::-webkit-slider-thumb {
-  width: 18px;
-  height: 18px;
-  margin-top: -7px;
-  appearance: none;
-  -webkit-appearance: none;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--shadow-thumb);
-  transition: transform var(--dur-tactile) var(--ease-out);
-}
-
-.forma-range::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--line-strong);
-}
-
-.forma-range::-moz-range-progress {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--signal);
-}
-
-.forma-range::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: var(--shadow-thumb);
-  transition: transform var(--dur-tactile) var(--ease-out);
-}
-
-.forma-range:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
+/* Hold-to-Lens custom range lives in glass.css (.forma-range-*). */
 
 @media (hover: hover) {
   .forma-ghost:not(:disabled):hover {
-    background-color: var(--surface-hover);
-    color: var(--fg);
-  }
-
-  .forma-range:hover::-webkit-slider-thumb,
-  .forma-range:active::-webkit-slider-thumb {
-    transform: scale(1.05);
-  }
-
-  .forma-range:hover::-moz-range-thumb,
-  .forma-range:active::-moz-range-thumb {
-    transform: scale(1.05);
+    background-color: var(--surface-hover); color: var(--fg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  .forma-reveal,
-  .forma-modal-enter,
-  .forma-chart-draw,
-  .forma-patch-pulse,
-  .forma-patch-pulse-b,
-  .forma-patch-pulse::after,
-  .forma-patch-pulse-b::after,
-  .forma-ember,
-  .forma-caret {
-    animation: none;
-  }
-
+  html { scroll-behavior: auto; }
+  .forma-reveal, .forma-modal-enter, .forma-chart-draw,
+  .forma-patch-pulse, .forma-patch-pulse-b,
+  .forma-patch-pulse::after, .forma-patch-pulse-b::after,
+  .forma-ember, .forma-caret { animation: none; }
   .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
   .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
   :root.dark .forma-curve-glow, [data-theme="dark"] .forma-curve-glow { filter: none; }
-
-  .forma-press,
-  .forma-press:not(:disabled):active {
-    transform: none;
-    transition: none;
+  .forma-press, .forma-press:not(:disabled):active {
+    transform: none; transition: none;
   }
-
-  .forma-drawer-enter,
-  .forma-verdict-chip,
-  .forma-main-stage,
-  .forma-dock-shell,
-  .forma-toast-anchor,
-  .forma-breakeven-glide {
-    transition: none;
-  }
-
-  .forma-range::-webkit-slider-thumb,
-  .forma-range::-moz-range-thumb {
-    transition: none;
-    transform: none;
-  }
-
-  .forma-range:hover::-webkit-slider-thumb,
-  .forma-range:active::-webkit-slider-thumb,
-  .forma-range:hover::-moz-range-thumb,
-  .forma-range:active::-moz-range-thumb {
-    transform: none;
-  }
-
-  *,
-  *::before,
-  *::after {
+  .forma-drawer-enter, .forma-verdict-chip,
+  .forma-main-stage, .forma-dock-shell, .forma-toast-anchor,
+  .forma-breakeven-glide { transition: none; }
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
