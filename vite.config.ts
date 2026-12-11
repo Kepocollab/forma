@@ -12,8 +12,54 @@ export default defineConfig({
       "@": path.resolve(import.meta.dirname, "src"),
     },
   },
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "@openuidev/react-lang",
+      "@openuidev/lang-core",
+      "zod",
+      "lucide-react",
+    ],
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react-dom|react|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: "vendor-openui",
+              test: /node_modules[\\/]@openuidev[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "vendor-zod",
+              test: /node_modules[\\/]zod[\\/]/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5178,
+    strictPort: false,
+    proxy: {
+      "/api": {
+        target: rustEngineTarget,
+        changeOrigin: false,
+      },
+    },
+  },
+  preview: {
+    port: 4178,
     strictPort: false,
     proxy: {
       "/api": {

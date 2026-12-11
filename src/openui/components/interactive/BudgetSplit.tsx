@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -132,17 +132,16 @@ export const BudgetSplit = defineComponent({
     const total = Number.isFinite(props.total) ? props.total : 0;
     const unit = props.unit ?? "";
     const symbol = props.symbol ?? "";
-    const sumPct = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
-    const barTotal = Math.max(sumPct, 100);
-    const status = allocationStatus(sumPct);
-    const value: BudgetState = {
-      total,
-      unit,
-      symbol,
-      slices,
-      registerSlice,
-      removeSlice,
-    };
+    const sumPct = useMemo(
+      () => slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0),
+      [slices],
+    );
+    const barTotal = useMemo(() => Math.max(sumPct, 100), [sumPct]);
+    const status = useMemo(() => allocationStatus(sumPct), [sumPct]);
+    const value: BudgetState = useMemo(
+      () => ({ total, unit, symbol, slices, registerSlice, removeSlice }),
+      [total, unit, symbol, slices, registerSlice, removeSlice],
+    );
 
     return (
       <section
@@ -181,7 +180,7 @@ export const BudgetSplit = defineComponent({
               {slices.map((slice) => (
                 <span
                   key={slice.id}
-                  className={`h-full rounded-[2px] ${
+                  className={`h-full rounded-[2px] transition-none ${
                     budgetToneDot[slice.tone]
                   }`}
                   style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }}

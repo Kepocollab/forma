@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { LiveBanner } from "@/components/LiveBanner";
-import { OpenUiInspector } from "@/components/OpenUiInspector";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { SCENARIO_CATALOG } from "@/engine/scenarios";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
+
+const OpenUiInspector = lazy(() =>
+  import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
+);
 
 type Theme = "light" | "dark";
 
@@ -20,8 +23,24 @@ function readInitialTheme(): Theme {
 export function App() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorMounted, setInspectorMounted] = useState(false);
 
   const session = useFormaSession();
+
+  useEffect(() => {
+    if (inspectorOpen) setInspectorMounted(true);
+  }, [inspectorOpen]);
+
+  useEffect(() => {
+    if (inspectorMounted) return;
+    const prewarm = () => setInspectorMounted(true);
+    if (typeof window.requestIdleCallback === "function") {
+      const idleHandle = window.requestIdleCallback(prewarm, { timeout: 1500 });
+      return () => window.cancelIdleCallback(idleHandle);
+    }
+    const timeoutHandle = window.setTimeout(prewarm, 1500);
+    return () => window.clearTimeout(timeoutHandle);
+  }, [inspectorMounted]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -144,14 +163,18 @@ export function App() {
         </SurfaceErrorBoundary>
       </main>
 
-      <OpenUiInspector
-        open={inspectorOpen}
-        onClose={() => setInspectorOpen(false)}
-        code={session.code}
-        isStreaming={session.isStreaming}
-        metrics={session.metrics}
-        parseErrors={session.parseErrors}
-      />
+      {inspectorMounted ? (
+        <Suspense fallback={null}>
+          <OpenUiInspector
+            open={inspectorOpen}
+            onClose={() => setInspectorOpen(false)}
+            code={session.code}
+            isStreaming={session.isStreaming}
+            metrics={session.metrics}
+            parseErrors={session.parseErrors}
+          />
+        </Suspense>
+      ) : null}
 
       <CommandDock
         scenarios={SCENARIO_CATALOG.map((s) => ({

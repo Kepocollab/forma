@@ -4,7 +4,7 @@ import { DEFAULT_LIVE_STATUS, LiveStreamError, fetchLiveStatus, streamLiveOpenUi
 import { LOCAL_PROGRAMS, SCENARIO_CATALOG } from "@/engine/scenarios";
 import { streamOpenUiPatch, streamOpenUiProgram } from "@/engine/streamClient";
 import type { EngineSource, LiveErrorInfo, LiveStatus, StreamMetrics, StreamMode } from "@/engine/types";
-import { createCustomWorkspaceId, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
+import { createCustomWorkspaceId, readLocalWorkspaceMirror, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { INITIAL_METRICS, dispatchAction, formatEngineLabel, isAbortError, metricsAfterPatch, metricsForRestoredWorkspace, streamMetrics, upsertWorkspaceList, type FormaActionEvent, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 import { useWorkspacePersistence } from "@/hooks/useWorkspacePersistence";
 
@@ -24,6 +24,7 @@ export function useFormaSession() {
     useWorkspacePersistence();
   const abortRef = useRef<AbortController | null>(null); const codeRef = useRef(""); const toastTimerRef = useRef<number | null>(null);
   const liveStateRef = useRef<Record<string, unknown>>({}); const streamingRef = useRef(false); const modeRef = useRef<StreamMode>("instant");
+  const userActedRef = useRef(false);
   const activeIdRef = useRef<string>(activeWorkspaceId); activeIdRef.current = activeWorkspaceId; modeRef.current = mode;
 
   function notify(message: string): void {
@@ -47,7 +48,13 @@ export function useFormaSession() {
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   }
 
+  /** Public entry point: any user-triggered run overrides boot reconciliation. */
   async function runSurface(opts: RunSurfaceOptions): Promise<void> {
+    userActedRef.current = true;
+    return startSurface(opts);
+  }
+
+  async function startSurface(opts: RunSurfaceOptions): Promise<void> {
     settlePendingSave("flush");
     const requestedId = opts.scenarioId;
     if (opts.pushHistory && codeRef.current.length > 0) {
@@ -117,6 +124,7 @@ export function useFormaSession() {
   }
 
   async function applyPatch(patchId: string, label: string): Promise<void> {
+    userActedRef.current = true;
     const currentCode = codeRef.current;
     if (!currentCode) return;
     settlePendingSave("flush"); abortRef.current?.abort();
@@ -142,15 +150,23 @@ export function useFormaSession() {
 
   function handleStateUpdate(snapshot: Record<string, unknown>): void {
     if (streamingRef.current || codeRef.current.length === 0) return;
+    userActedRef.current = true;
     const state = sanitizeStateSnapshot(snapshot);
     liveStateRef.current = state;
     const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
     if (!base) return;
     const next: SavedWorkspace = { ...base, code: codeRef.current, state, updatedAt: Date.now() };
-    replaceList(upsertWorkspaceList(workspacesRef.current, next)); scheduleSave(next);
+    workspacesRef.current = upsertWorkspaceList(workspacesRef.current, next);
+    scheduleSave(next);
+    // Only the first non-empty state needs an immediate commit (lights the dot);
+    // the debounced save mirrors every later slider tick into React once.
+    if (Object.keys(base.state).length === 0 && Object.keys(state).length > 0) {
+      replaceList(workspacesRef.current);
+    }
   }
 
   function selectWorkspace(id: string): void {
+    userActedRef.current = true;
     if (id === activeIdRef.current && !streamingRef.current && codeRef.current.length > 0) return;
     const saved = workspacesRef.current.find((item) => item.id === id);
     if (!saved) return;
@@ -158,6 +174,7 @@ export function useFormaSession() {
     persistNow({ ...saved, updatedAt: Date.now() });
   }
   function removeWorkspace(id: string): void {
+    userActedRef.current = true;
     const removingActive = id === activeIdRef.current;
     if (removingActive) settlePendingSave("cancel");
     const remaining = removePersisted(id);
@@ -168,12 +185,14 @@ export function useFormaSession() {
     else void runSurface({ scenarioId: "savings", pushHistory: false, forceFresh: true });
   }
   function resetSurface(): void {
+    userActedRef.current = true;
     settlePendingSave("cancel"); removePersisted(activeIdRef.current);
     void runSurface({ scenarioId, pushHistory: false, forceFresh: true });
   }
   function goBack(): void {
     const previous = history[history.length - 1];
     if (!previous) return;
+    userActedRef.current = true;
     const saved = workspacesRef.current.find((item) => item.id === previous.workspaceId && item.code.length > 0);
     settlePendingSave("flush"); setHistory((prev) => prev.slice(0, -1));
     if (saved) restoreWorkspace(saved, metrics.engine);
@@ -194,11 +213,29 @@ export function useFormaSession() {
   useEffect(() => {
     const controller = new AbortController();
     void fetchLiveStatus(controller.signal).then((status) => { if (!controller.signal.aborted) setLiveStatus(status); });
-    void loadInto(controller.signal).then((loaded) => {
+    const localFirst = readLocalWorkspaceMirror()[0];
+    const restoredLocal = localFirst !== undefined && localFirst.code.length > 0;
+    if (restoredLocal) restoreWorkspace(localFirst, "local-fallback");
+    else void startSurface({ scenarioId: "savings", pushHistory: false, forceFresh: true });
+    void loadInto(controller.signal, { merge: true }).then((loaded) => {
       if (controller.signal.aborted) return;
-      const first = loaded.workspaces[0];
-      if (first && first.code.length > 0) restoreWorkspace(first, loaded.source);
-      else void runSurface({ scenarioId: "savings", pushHistory: false, forceFresh: true });
+      const rustHead = loaded.workspaces[0];
+      if (restoredLocal && localFirst) {
+        if (loaded.source !== "rust-sse") return;
+        const rustNewer = rustHead !== undefined && rustHead.code.length > 0
+          && (rustHead.id !== localFirst.id || rustHead.updatedAt > localFirst.updatedAt);
+        if (rustNewer && !userActedRef.current) {
+          restoreWorkspace(rustHead, "rust-sse");
+          return;
+        }
+        setMetrics((prev) => (prev.engine === "local-fallback" ? { ...prev, engine: "rust-sse" } : prev));
+        return;
+      }
+      if (userActedRef.current) return;
+      if (loaded.source === "rust-sse" && rustHead && rustHead.code.length > 0) {
+        replaceList(loaded.workspaces);
+        restoreWorkspace(rustHead, "rust-sse");
+      }
     });
     return () => {
       controller.abort(); abortRef.current?.abort();

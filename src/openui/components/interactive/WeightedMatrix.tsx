@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   action,
@@ -209,25 +209,41 @@ export const WeightedMatrix = defineComponent({
       );
     }, []);
 
-    const normalizedWeights = normalizeWeights(criteria);
-    const leader = pickLeader(candidates, normalizedWeights);
+    const normalizedWeights = useMemo(() => normalizeWeights(criteria), [criteria]);
+    const leader = useMemo(
+      () => pickLeader(candidates, normalizedWeights),
+      [candidates, normalizedWeights],
+    );
     const selected = typeof field.value === "string" ? field.value : "";
-    const select = (id: string, actionValue?: ActionValue) => {
-      field.setValue(id);
-      if (actionValue) void triggerAction(`Selected ${id}`, formName, actionValue);
-    };
-    const value: WeightedMatrixState = {
-      criteria,
-      candidates,
-      normalizedWeights,
-      leader,
-      selected,
-      select,
-      registerCriterion,
-      removeCriterion,
-      registerCandidate,
-      removeCandidate,
-    };
+    // Keep `select` stable across 120 Hz slider frames even though useStateField
+    // returns a fresh setter each render; the ref always calls the newest one.
+    const setField = useRef(field.setValue);
+    setField.current = field.setValue;
+    const select = useCallback(
+      (id: string, actionValue?: ActionValue) => {
+        setField.current(id);
+        if (actionValue) void triggerAction(`Selected ${id}`, formName, actionValue);
+      },
+      [triggerAction, formName],
+    );
+    const value: WeightedMatrixState = useMemo(
+      () => ({
+        criteria,
+        candidates,
+        normalizedWeights,
+        leader,
+        selected,
+        select,
+        registerCriterion,
+        removeCriterion,
+        registerCandidate,
+        removeCandidate,
+      }),
+      [
+        criteria, candidates, normalizedWeights, leader, selected, select,
+        registerCriterion, removeCriterion, registerCandidate, removeCandidate,
+      ],
+    );
 
     return (
       <section

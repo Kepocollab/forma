@@ -100,6 +100,14 @@ function readMirror(): SavedWorkspace[] {
   }
 }
 
+/**
+ * Synchronous local mirror read for zero-latency cold boots: the session can
+ * paint a saved surface at 0 ms while the Rust workspace list loads in parallel.
+ */
+export function readLocalWorkspaceMirror(): SavedWorkspace[] {
+  return readMirror();
+}
+
 function writeMirror(list: SavedWorkspace[]): void {
   if (typeof localStorage === "undefined") return;
   try {
