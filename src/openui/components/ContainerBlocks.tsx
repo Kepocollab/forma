@@ -5,10 +5,13 @@ import { MetricStrip } from "./blocks/MetricBlocks";
 import { ProjectionChart } from "./blocks/ProjectionChart";
 import { SparkBar } from "./blocks/SparkBar";
 import { SurfaceHeader } from "./blocks/SurfaceHeader";
+import { BudgetSplit } from "./interactive/BudgetSplit";
 import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBlocks";
 import { ComparisonBoard } from "./interactive/ComparisonBoard";
 import { SliderControl } from "./interactive/SliderControl";
+import { TimelineBoard } from "./interactive/TimelineBoard";
+import { WeightedMatrix } from "./interactive/WeightedMatrix";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -20,6 +23,9 @@ const contentBlocks = [
   ComparisonBoard.ref,
   ChecklistBoard.ref,
   ActionStrip.ref,
+  WeightedMatrix.ref,
+  BudgetSplit.ref,
+  TimelineBoard.ref,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);

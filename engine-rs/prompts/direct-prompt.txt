@@ -27,7 +27,7 @@ Props typed `ActionExpression` accept one @step, or Action([@steps...]) for seve
 Props marked `$binding<type>` accept a `$variable` reference for two-way binding.
 
 ### Surface
-Surface(children: (SurfaceHeader | MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip | SectionGrid | ControlPanel)[]) — Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.
+Surface(children: (SurfaceHeader | MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | SectionGrid | ControlPanel)[]) — Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.
 SurfaceHeader(title: string, badge?: string, actionLabel?: string, onPress?: ActionExpression) — Top of one surface: a display title, an optional quiet badge such as "Draft" or "3 options", and an optional compact primary button that fires onPress. Use once, as the first child of Surface.
 Start every program at root = Surface([...]) with one SurfaceHeader first.
 
@@ -36,22 +36,31 @@ MetricStrip(items: MetricTile[]) — A responsive 2–4 column row of MetricTile
 MetricTile(label: string, value: string, delta?: string, tone?: "neutral" | "positive" | "signal" | "warning") — One KPI well: a label, an already-formatted value (use @FormatCurrency), and an optional delta string such as "+$240 / mo". tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.
 ProjectionChart(title: string, points: number[], horizonLabel?: string, target?: number, baseline?: number[], symbol?: string) — Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, and currency symbol.
 SparkBar(label: string, current: number, target: number, caption?: string) — A labelled ratio bar: current vs target as a horizontal bar plus a whole-percent readout. Use for savings goals, budget use, or completion. current and target are numbers in the same unit.
+BudgetSplit(title: string, total: number, unit: string, slices: BudgetSlice[], symbol?: string) — A live allocation surface: a proportional stacked bar plus BudgetSlice rows whose 0–100 sliders recompute every amount from total instantly. The header reports 100% allocated, Under by X% or Over by X%.
+BudgetSlice(id: string, label: string, pct: $binding<number>, targetPct?: number, tone?: "neutral" | "positive" | "signal" | "warning") — One allocation inside BudgetSplit: a label, a 0–100 percentage $variable slider, an optional targetPct and a tone for its dot and bar segment. Its amount recalculates from the split total as the slider moves. Do not use outside BudgetSplit.
 MetricTile only inside MetricStrip; pass tiles most important first.
 Use ProjectionChart with @CompoundSeries and @LinearSeries for live horizon curves.
+Use BudgetSplit with BudgetSlice rows for live proportional money or time allocations.
 
 ### Controls
 SliderControl(name: string, label: string, value: $binding<number>, min: number, max: number, step: number, prefix?: string, unit?: string) — A live numeric slider. Bind value to a $variable: dragging writes the number back to $state immediately, so other blocks update while the user drags. min, max and step are numbers; prefix and unit are display-only.
 ChoiceBar(name: string, label: string, value: $binding<string>, options: string[]) — A segmented control. Bind value to a $variable and keep options to a short list of 2–5 labels: clicking writes the chosen label back to $state immediately.
-ControlPanel(title: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip)[]) — A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.
-SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip | ControlPanel)[]) — A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.
+ControlPanel(title: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard)[]) — A titled group of related content blocks with calm vertical spacing and no extra card border. Use to organise two or more controls or metrics.
+SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ControlPanel)[]) — A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.
 Bind SliderControl and ChoiceBar values to $variables so reads stay live.
 
 ### Decisions
+WeightedMatrix(title: string, selected: $binding<string>, criteria: MatrixCriterion[], items: MatrixCandidate[]) — A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current leader instantly. Bind selected to a $variable; clicking a MatrixCandidate writes it and fires that row's onSelect.
+MatrixCriterion(id: string, label: string, weight: $binding<number>) — One decision criterion inside WeightedMatrix: a label and a 0–100 weight slider. Its normalized share recalculates live as the slider moves. Do not use outside WeightedMatrix.
+MatrixCandidate(id: string, name: string, meta: string, scores: number[], highlight: string, tradeoff: string, tag?: string, onSelect?: ActionExpression) — One candidate inside WeightedMatrix: name, right-aligned meta, one highlight, scores 0–100 in criterion order, one tradeoff, optional tag and onSelect. Its weighted score recalculates live. Do not use outside WeightedMatrix.
 ComparisonBoard(title: string, selected: $binding<string>, items: OptionRow[]) — A single-contour list of OptionRow blocks with one selected option. Bind selected to a $variable: clicking a row updates it immediately and fires that row's onSelect when present.
 OptionRow(id: string, name: string, price: string, score: number, highlight: string, tradeoff: string, tag?: string, onSelect?: ActionExpression) — One option inside ComparisonBoard: name, already-formatted price (use @FormatCurrency), score 0–100, one highlight, one tradeoff, and an optional tag. Do not use outside ComparisonBoard.
+TimelineBoard(title: string, filter: $binding<string>, items: TimelineItem[]) — A calm phased timeline of TimelineItem milestones with a live "X / Y done" counter and segmented phase filter pills. Bind filter to a $variable; "All" shows every phase.
+TimelineItem(id: string, phase: string, title: string, window: string, done: $binding<boolean>, note?: string) — One milestone inside TimelineBoard: phase, time window, title, optional note and its own boolean $variable. Clicking toggles done and writes back to $state. Hidden when the board filter names another phase. Do not use outside TimelineBoard.
 ChecklistBoard(title: string, items: CheckItem[]) — A single-contour checklist panel of CheckItem rows separated by hairlines. Use for action plans and onboarding; each item toggles independently and stays live through $state.
 CheckItem(id: string, label: string, checked: $binding<boolean>, meta?: string) — One checklist row bound to its own boolean $variable. Clicking anywhere on the row toggles it and writes back to $state. meta is quiet right-aligned text such as "due Fri". Use inside ChecklistBoard.
-OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard.
+MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.
+TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard.
 
 ### Actions
 ActionStrip(items: ActionButton[]) — A wrapping row of ActionButton blocks for the next steps of a surface. Use at most one primary button per strip.
@@ -161,6 +170,6 @@ Before finishing, walk your output and verify:
 - One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.
 - Declare state above root ($monthly = 9800, $focus = "Deep work") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.
 - Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries. String props take formatted strings; number props take raw numbers.
-- MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard. Lists always use [ ... ], even for one item.
+- MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.
 - Group related controls with ControlPanel; use SectionGrid("2", [...]) or SectionGrid("3", [...]) for columns. Never put a bordered board inside another bordered block.
 - Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.

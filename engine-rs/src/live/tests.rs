@@ -161,7 +161,7 @@ fn client_pair() -> (TcpStream, TcpStream) {
 
 fn call(body: &str, config: &LiveConfig) -> (u16, String) {
     let (mut server, mut client) = client_pair();
-    stream_with_config(&mut server, body, config).expect("stream");
+    stream_with_config(&mut server, body, config, None).expect("stream");
     drop(server);
     client.set_read_timeout(Some(Duration::from_secs(15))).ok();
     let mut raw = String::new();
@@ -255,4 +255,31 @@ fn mock_in_stream_error_emits_error_event() {
     ));
     assert!(!body.contains("event: done"));
     captured.join().expect("upstream thread");
+}
+
+#[test]
+fn curl_config_header_line_escapes_quotes_backslashes_and_crlf() {
+    assert_eq!(
+        curl_config_header_line("Authorization: Bearer sk-test"),
+        "header = \"Authorization: Bearer sk-test\"\n"
+    );
+    assert_eq!(
+        curl_config_header_line("Authorization: Bearer a\"b\\c\r\nd"),
+        "header = \"Authorization: Bearer a\\\"b\\\\cd\"\n"
+    );
+    assert_eq!(curl_config_header_line("x\n\ry"), "header = \"xy\"\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn curl_config_file_is_owner_only_and_deleted_on_drop() {
+    use std::os::unix::fs::PermissionsExt;
+    let config = CurlConfigFile::create("Authorization: Bearer sk-test").expect("config");
+    let path = config.path.clone();
+    let contents = std::fs::read_to_string(&path).expect("read config");
+    assert_eq!(contents, "header = \"Authorization: Bearer sk-test\"\n");
+    let mode = std::fs::metadata(&path).expect("metadata").permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "config file must be owner-only");
+    drop(config);
+    assert!(!path.exists(), "config file must be removed on drop");
 }

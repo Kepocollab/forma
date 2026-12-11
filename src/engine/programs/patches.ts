@@ -11,14 +11,15 @@ budgetTile = MetricTile("Budget ceiling", @FormatCurrency($budget), "tax and acc
 guardTile = MetricTile("Over-budget picks", "1", "ProSlate 15 exceeds the ceiling", "warning")
 header = SurfaceHeader("Laptop decision", "Budget guard", "Copy verdict", @CopySummary("Laptop shortlist", budgetText))
 metrics = MetricStrip([budgetTile, bestTile, scoreTile, guardTile])
-proSlate = OptionRow("proslate", "ProSlate 15", @FormatCurrency(1899), 88, "Fastest chip and best display", "Over budget by " + @FormatCurrency(399), "Fastest", @Set($pick, "proslate"))
+proSlate = MatrixCandidate("proslate", "ProSlate 15", @FormatCurrency(1899), [62, 70, 66], "Fastest chip and best display", "Over budget by " + @FormatCurrency(399), "Fastest", @Set($pick, "proslate"))
 `;
 
-export const sprintProtectPatch = `capacityText = "Focus protected: 90-minute blocks before noon, buffer held at 20%."
+export const sprintProtectPatch = `$off = false
+capacityText = "Focus protected: 90-minute blocks before noon, buffer held at 20%."
 capacityTile = MetricTile("Weekly capacity", $hours + " h", "focus blocks protected", "positive")
 protectTile = MetricTile("Protected focus", @HoursPerDay($hours, $days), "per day before noon", "signal")
 header = SurfaceHeader("Sprint planner", "Focus protected", "Copy plan", @CopySummary("Sprint plan", capacityText))
 metrics = MetricStrip([capacityTile, focusTile, protectTile])
-plan = ChecklistBoard("Protect the sprint", [deepItem, bufferItem, reviewItem, offItem])
-offItem = CheckItem("off", "Shut down notifications before the first block", true, "Slack and mail off until noon")
+plan = TimelineBoard("Sprint timeline", $phase, [deepItem, bufferItem, reviewItem, offItem])
+offItem = TimelineItem("off", "Every day", "Shut down notifications before the first block", "Until noon", $off, "Slack and mail off until noon")
 `;

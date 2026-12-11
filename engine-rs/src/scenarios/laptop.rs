@@ -5,6 +5,9 @@ use super::Scenario;
 pub const PROGRAM: &str = r#"root = Surface([header, metrics, grid, actions])
 $priority = "Battery"
 $selected = "air-m4"
+$wBattery = 45
+$wValue = 30
+$wPortability = 25
 header = SurfaceHeader("Laptop & Gear Decision Matrix", "3 finalists", "Copy shortlist", @CopySummary("Shortlist", "MacBook Air 14 leads on battery and silence."))
 metrics = MetricStrip([mFinalist, mBudget, mBattery])
 mFinalist = MetricTile("Finalist", $selected == "air-m4" ? "MacBook Air 14" : ($selected == "x1-carbon" ? "ThinkPad X1 Carbon" : "Framework 13"), "Tap any row to switch", "signal")
@@ -14,10 +17,13 @@ grid = SectionGrid("2", [board, controls])
 controls = ControlPanel("Weight the decision", [priority, spark])
 priority = ChoiceBar("priority", "What matters most", $priority, ["Battery", "Price", "Portability", "Performance"])
 spark = SparkBar($priority + " fit score", $priority == "Battery" ? 94 : ($priority == "Price" ? 89 : ($priority == "Portability" ? 91 : 86)), 100, "Updates live as you change priority")
-board = ComparisonBoard("Three finalists, one pick", $selected, [rowAir, rowX1, rowFramework])
-rowAir = OptionRow("air-m4", "MacBook Air 14", @FormatCurrency(1299), 93, "18 h battery, fanless silent", "Base ships with 8 GB memory", "Best battery", @Set($selected, "air-m4"))
-rowX1 = OptionRow("x1-carbon", "ThinkPad X1 Carbon", @FormatCurrency(1649), 88, "Best keyboard, 1.1 kg carbon", "Louder under sustained load", "Keyboard", @Set($selected, "x1-carbon"))
-rowFramework = OptionRow("framework-13", "Framework 13", @FormatCurrency(1419), 84, "Modular ports and easy upgrades", "Battery trails by about 3 h", "Repairable", @Set($selected, "framework-13"))
+board = WeightedMatrix("Three finalists, one pick", $selected, [wBattery, wValue, wPortability], [rowAir, rowX1, rowFramework])
+wBattery = MatrixCriterion("w-battery", "Battery", $wBattery)
+wValue = MatrixCriterion("w-value", "Value", $wValue)
+wPortability = MatrixCriterion("w-portability", "Portability", $wPortability)
+rowAir = MatrixCandidate("air-m4", "MacBook Air 14", @FormatCurrency(1299), [96, 92, 86], "18 h battery, fanless silent", "Base ships with 8 GB memory", "Best battery", @Set($selected, "air-m4"))
+rowX1 = MatrixCandidate("x1-carbon", "ThinkPad X1 Carbon", @FormatCurrency(1649), [84, 78, 95], "Best keyboard, 1.1 kg carbon", "Louder under sustained load", "Keyboard", @Set($selected, "x1-carbon"))
+rowFramework = MatrixCandidate("framework-13", "Framework 13", @FormatCurrency(1419), [80, 88, 82], "Modular ports and easy upgrades", "Battery trails by about 3 h", "Repairable", @Set($selected, "framework-13"))
 actions = ActionStrip([aLock, aBudget, aCopy])
 aLock = ActionButton("Lock finalist checklist", "primary", @ToAssistant("Lock finalist checklist", { scenario: "laptop-checklist" }))
 aBudget = ActionButton("Tighten budget under $1,500", "secondary", @PatchSurface("laptop-budget", "Tighten budget under $1,500"))

@@ -23,12 +23,19 @@ import {
   SurfaceHeader,
 } from "./components/LayoutComponents";
 import {
+  BudgetSlice,
+  BudgetSplit,
   CheckItem,
   ChecklistBoard,
   ChoiceBar,
   ComparisonBoard,
+  MatrixCandidate,
+  MatrixCriterion,
   OptionRow,
   SliderControl,
+  TimelineBoard,
+  TimelineItem,
+  WeightedMatrix,
 } from "./components/InteractiveComponents";
 
 /**
@@ -50,6 +57,13 @@ export const formaLibrary = createLibrary({
     ChoiceBar,
     ComparisonBoard,
     OptionRow,
+    WeightedMatrix,
+    MatrixCriterion,
+    MatrixCandidate,
+    BudgetSplit,
+    BudgetSlice,
+    TimelineBoard,
+    TimelineItem,
     ChecklistBoard,
     CheckItem,
     ActionStrip,
@@ -65,10 +79,11 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Numbers",
-      components: ["MetricStrip", "MetricTile", "ProjectionChart", "SparkBar"],
+      components: ["MetricStrip", "MetricTile", "ProjectionChart", "SparkBar", "BudgetSplit", "BudgetSlice"],
       notes: [
         "MetricTile only inside MetricStrip; pass tiles most important first.",
         "Use ProjectionChart with @CompoundSeries and @LinearSeries for live horizon curves.",
+        "Use BudgetSplit with BudgetSlice rows for live proportional money or time allocations.",
       ],
     },
     {
@@ -78,8 +93,21 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Decisions",
-      components: ["ComparisonBoard", "OptionRow", "ChecklistBoard", "CheckItem"],
-      notes: ["OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard."],
+      components: [
+        "WeightedMatrix",
+        "MatrixCriterion",
+        "MatrixCandidate",
+        "ComparisonBoard",
+        "OptionRow",
+        "TimelineBoard",
+        "TimelineItem",
+        "ChecklistBoard",
+        "CheckItem",
+      ],
+      notes: [
+        "MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.",
+        "TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard.",
+      ],
     },
     {
       name: "Actions",
@@ -129,7 +157,7 @@ export const formaPromptOptions: PromptOptions = {
     "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), ComparisonBoard(..., $plan, ...), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries. String props take formatted strings; number props take raw numbers.",
-    "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard. Lists always use [ ... ], even for one item.",
+    "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard. Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
   ],

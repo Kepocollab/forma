@@ -97,6 +97,22 @@ def run_verification() -> dict:
             live_status_body = json.loads(r.read().decode("utf-8"))
         assert live_status_body.get("ok") is True and live_status_body.get("available") is False
         assert live_status_body.get("provider") == "none" and "api_key" not in json.dumps(live_status_body)
+
+        # Verify localhost-only CORS policy (accepts loopback, denies foreign origin)
+        req_local_cors = urllib.request.Request(
+            f"http://127.0.0.1:{RUST_PORT}/api/health",
+            headers={"Origin": "http://localhost:5173"},
+        )
+        with urllib.request.urlopen(req_local_cors, timeout=2.0) as r:
+            assert r.headers.get("Access-Control-Allow-Origin") == "http://localhost:5173"
+            assert "Origin" in (r.headers.get("Vary") or "")
+        req_foreign_cors = urllib.request.Request(
+            f"http://127.0.0.1:{RUST_PORT}/api/health",
+            headers={"Origin": "https://evil.com"},
+        )
+        with urllib.request.urlopen(req_foreign_cors, timeout=2.0) as r:
+            assert r.headers.get("Access-Control-Allow-Origin") is None
+            assert "Origin" in (r.headers.get("Vary") or "")
         req_live = urllib.request.Request(
             f"http://127.0.0.1:{RUST_PORT}/api/live",
             data=json.dumps({"prompt": "Build a calm planner"}).encode("utf-8"),
@@ -223,23 +239,48 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Close inspector").click()
             page.wait_for_timeout(380)
 
-            # 4. Chained @ToAssistant screen + Back navigation
+            # 4. Chained @ToAssistant screen (BudgetSplit) + Back navigation
             page.get_by_role("button", name="Open allocation breakdown").click()
             page.get_by_role("heading", name="Allocation Breakdown").wait_for(timeout=8000)
             page.wait_for_timeout(300)
-            page.get_by_role("button", name="Savings & Runway Simulator").click()
+            alloc_text = page.locator("article").inner_text()
+            assert "100% allocated" in alloc_text, f"BudgetSplit initial status missing:\n{alloc_text}"
+            stocks_slider = page.get_by_label("Stocks")
+            stocks_slider.fill("75")
+            stocks_slider.dispatch_event("input")
+            stocks_slider.dispatch_event("change")
+            page.wait_for_timeout(120)
+            assert "Over by 15%" in page.locator("article").inner_text(), "BudgetSplit live over-allocation failed"
+            page.get_by_role("button", name="Reset split").click()
+            page.wait_for_timeout(100)
+            assert "100% allocated" in page.locator("article").inner_text(), "BudgetSplit reset split failed"
+            page.evaluate("window.scrollTo(0, 0)")
+            page.wait_for_timeout(120)
+            page.screenshot(path=str(ARTIFACTS / "07-light-wide-allocation.png"), full_page=False)
+            page.get_by_role("button", name="Savings & Runway Simulator", exact=True).click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
 
-            # 5. Laptop Decision Matrix + clickable OptionRow + dark mode capture
+            # 5. Laptop Decision Matrix (WeightedMatrix) + criterion weight slider + dark mode capture
             page.get_by_role("button", name="Decision Laptop").click()
             page.get_by_role("heading", name="Laptop & Gear Decision Matrix").wait_for(timeout=8000)
             page.wait_for_timeout(450)
-            page.get_by_text("ThinkPad X1 Carbon").first.click()
+            assert "Leader: MacBook Air 14" in page.locator("article").inner_text(), "Expected initial WeightedMatrix leader"
+            bat_w = page.get_by_label("Battery weight")
+            bat_w.fill("10")
+            bat_w.dispatch_event("input")
+            bat_w.dispatch_event("change")
+            port_w = page.get_by_label("Portability weight")
+            port_w.fill("100")
+            port_w.dispatch_event("input")
+            port_w.dispatch_event("change")
+            page.wait_for_timeout(140)
+            assert "Leader: ThinkPad X1 Carbon" in page.locator("article").inner_text(), "WeightedMatrix dynamic leader shift failed"
+            page.locator("[role='radio']", has_text="ThinkPad X1 Carbon").click()
             page.wait_for_timeout(150)
             page.get_by_role("radio", name="Portability").click()
             page.wait_for_timeout(150)
             laptop_text = page.locator("article").inner_text()
-            assert "Finalist\nThinkPad X1 Carbon" in laptop_text, f"OptionRow human name failed:\n{laptop_text}"
+            assert "Finalist\nThinkPad X1 Carbon" in laptop_text, f"MatrixCandidate human name failed:\n{laptop_text}"
             assert "Portability fit score" in laptop_text, f"Priority ChoiceBar live update failed:\n{laptop_text}"
 
             page.get_by_role("button", name="Switch to dark theme").click()
@@ -248,10 +289,16 @@ def run_verification() -> dict:
             assert dark_bg == "rgb(15, 16, 18)", f"Unexpected dark mode bg: {dark_bg}"
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
 
-            # 6. Sprint Planner + Checkbox toggle + Narrow 420x844 mobile/split check
+            # 6. Sprint Planner (TimelineBoard) + Phase filter + Checkbox toggle + Narrow 420x844 mobile/split check
             page.get_by_role("button", name="Planning Sprint").click()
             page.get_by_role("heading", name="Weekly Deep-Work Sprint Planner").wait_for(timeout=8000)
             page.wait_for_timeout(450)
+            assert "1 / 4 done" in page.locator("article").inner_text(), "TimelineBoard initial completion count missing"
+            page.get_by_role("radio", name="Wed–Thu").click()
+            page.wait_for_timeout(120)
+            assert page.get_by_role("checkbox", name="Block two 90-minute maker mornings").count() == 0, "TimelineBoard phase filter failed"
+            page.get_by_role("radio", name="All").click()
+            page.wait_for_timeout(120)
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
             before_checked = cb.get_attribute("aria-checked")
             cb.click()
@@ -266,6 +313,9 @@ def run_verification() -> dict:
             devtools_count = page.locator("[data-openui-devtools-auto-mount]").count()
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             page.screenshot(path=str(ARTIFACTS / "04-dark-narrow-sprint.png"), full_page=False)
+            page.evaluate("window.scrollTo(0, 620)")
+            page.wait_for_timeout(150)
+            page.screenshot(path=str(ARTIFACTS / "08-dark-narrow-timeline.png"), full_page=False)
 
             # 7. Living Workspace Switching (0ms $state restore) + Full Browser Reload Persistence from Rust
             page.set_viewport_size({"width": 1440, "height": 900})
@@ -330,6 +380,7 @@ def run_verification() -> dict:
             "first_heading_ms": first_heading_ms,
             "header_status": header_status,
             "live_status_endpoint_ok": True,
+            "cors_localhost_only_ok": True,
             "live_503_missing_key_ok": True,
             "live_toggle_banner_ok": True,
             "tablist_keyboard_nav_ok": True,
@@ -340,6 +391,9 @@ def run_verification() -> dict:
             "live_patch_ok": True,
             "chained_screen_ok": True,
             "option_row_click_ok": True,
+            "weighted_matrix_ok": True,
+            "budget_split_ok": True,
+            "timeline_board_ok": True,
             "checkbox_toggle_ok": True,
             "inspector_zero_errors_ok": True,
             "toast_above_dock_ok": True,
