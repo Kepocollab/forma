@@ -15,16 +15,17 @@ function failureLabel(fr: boolean, failure?: string | null) {
 }
 
 /** Honest post-reload notice: offers a relaunch or keeping the partial result, never claims progress. */
-export function RunNotice({ prompt, onRelaunch, onKeep, canKeep, failed, failure, stopped }: {
-  prompt: string; onRelaunch: () => void; onKeep: () => void; canKeep: boolean; failed?: boolean; failure?: string | null; stopped?: boolean;
+export function RunNotice({ prompt, lang, onRelaunch, onKeep, canKeep, failed, failure, stopped, onEdit }: {
+  prompt: string; lang?: "fr" | "en"; onEdit?: () => void; onRelaunch: () => void; onKeep: () => void; canKeep: boolean; failed?: boolean; failure?: string | null; stopped?: boolean;
 }) {
-  const copy = COPY[detectLang(tokenize(prompt))];
+  const copy = COPY[lang ?? detectLang(tokenize(prompt))];
   return (
     <div role="status" className="forma-reveal mb-2 flex flex-wrap items-center gap-2 rounded-[14px] bg-[var(--surface-alt)] px-3 py-2 text-[12px] text-[var(--fg-muted)]">
       <span className="min-w-0 flex-1">{failed ? failureLabel(copy === COPY.fr, failure) : stopped ? copy === COPY.fr ? "Génération arrêtée." : "Generation stopped." : copy.text}</span>
       <button type="button" data-testid="retry-generation" onClick={onRelaunch} className="forma-press inline-flex h-8 items-center gap-1 rounded-full bg-[var(--fg)] px-2.5 font-medium text-[var(--bg-canvas)]">
         <RotateCcw size={12} strokeWidth={1.75} aria-hidden="true" />{copy.relaunch}
       </button>
+      {onEdit && <button type="button" className="forma-press fs-inline-retry" onClick={onEdit}>{copy === COPY.fr ? "Modifier la demande" : "Edit request"}</button>}
       {canKeep ? (
         <button type="button" onClick={onKeep} className="forma-press h-7 rounded-full px-2.5 font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)]">{copy.keep}</button>
       ) : null}

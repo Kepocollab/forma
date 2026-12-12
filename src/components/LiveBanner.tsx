@@ -1,8 +1,6 @@
 import { AlertCircle } from "lucide-react";
 import type { LiveErrorInfo, LiveStatus, StreamMode } from "@/engine/types";
 
-const LIVE_SETUP_HINT = "Connect a key for AI or continue on this device.";
-
 /** Quota refusals from the free Gateway — recovery is your own key or Instant. */
 const QUOTA_ERROR_TYPES: ReadonlySet<string> = new Set(["rate_limited", "promotion_blocked", "limit_exceeded"]);
 
@@ -26,12 +24,16 @@ export function LiveBanner({
   onSwitchToInstant,
   onOpenConnectLive,
 }: LiveBannerProps) {
-  if (mode !== "live") return null;
-  if (!liveError && liveStatus.available) return null;
+  if (mode !== "live" || !liveError) return null;
 
   const isQuotaError = Boolean(liveError && QUOTA_ERROR_TYPES.has(liveError.type));
   const fr = lang === "fr";
-  const hint = fr ? "Ajoute une clé pour l’IA ou continue sur cet appareil." : LIVE_SETUP_HINT;
+  const unavailable = !liveStatus.available;
+  const noMaterial = /no (?:usable|openui)|without.*openui/i.test(liveError.message);
+  const reason = isQuotaError ? (fr ? "Limite de requêtes atteinte." : "Request limit reached.")
+    : unavailable ? (fr ? "La connexion IA n’est pas disponible." : "The AI connection is unavailable.")
+    : noMaterial ? (fr ? "L’IA n’a envoyé aucun outil utilisable." : "The AI returned no usable tool.")
+    : (fr ? "La génération IA s’est interrompue." : "AI generation was interrupted.");
   const showOwnKey = Boolean(onOpenConnectLive) && (isQuotaError || !liveStatus.available);
 
   return (
@@ -45,11 +47,7 @@ export function LiveBanner({
           <AlertCircle size={15} strokeWidth={1.75} aria-hidden="true" className="mt-[3px] shrink-0 text-[var(--warning)]" />
         ) : null}
         <p className="min-w-0 text-[13px] leading-[1.45] text-[var(--fg)] [overflow-wrap:anywhere]">
-          {liveError ? fr ? isQuotaError ? "Limite de requêtes atteinte. Réessaie plus tard ou utilise ta clé." :
-            "La demande à l’IA a échoué. Vérifie la connexion et réessaie." : liveError.message : hint}
-          {liveError && <span className="ms-1 text-[12px] text-[var(--fg-muted)]" title={liveError.message}>
-            ({liveError.type})
-          </span>}
+          {reason}
         </p>
       </div>
 
@@ -81,7 +79,7 @@ export function LiveBanner({
               : "forma-press inline-flex h-7 items-center rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)]"
           }
         >
-          {fr ? "Sur cet appareil" : "On this device"}
+          {fr ? "Continuer hors ligne" : "Continue offline"}
         </button>
       </div>
     </div>

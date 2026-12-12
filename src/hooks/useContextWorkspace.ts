@@ -1,3 +1,4 @@
+import { deleteInstrumentImage } from "@/openui/components/instruments/imageVault";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeSourcesForWorkspace, checkExportSafety } from "@/context/impact";
 import {
@@ -101,7 +102,7 @@ export function useContextWorkspace(session: Session) {
         revSnapshotsRef.current.delete(wsId);
         setRecords((prev) => { const next = { ...prev }; delete next[wsId]; return next; });
         impact.clearForWorkspace(wsId);
-        void deleteWorkspaceContext(wsId).catch(() => undefined);
+        void deleteWorkspaceContext(wsId).catch(() => undefined); void deleteInstrumentImage(wsId).catch(() => undefined);
       },
     });
   }, [impact, session]);
@@ -216,14 +217,14 @@ export function useContextWorkspace(session: Session) {
   const draftLang = !content && typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr")
     ? "fr" : detectContextLang(content);
   const known = useMemo(() => {
-    const places = session.code.match(/^places = PlaceBoard\(\[.*\], "(fr|en)", \$locations\)$/m);
-    if (places?.[1]) return places[1];
+    const places = session.code.match(/(?:PlaceBoard\(\[.*\], "(fr|en)", \$[\w]+\)|DayMeasure\(.*?, "(fr|en)"\))/);
+    if (places?.[1] || places?.[2]) return places[1] ?? places[2];
     const tag = session.code.match(/MonthlyLedger\("(fr|en)"|EvidenceGrid\(.*?, "(fr|en)", \$evidence\)|\$dayLang = "(fr|en)"/);
     return tag?.[1] ?? tag?.[2] ?? tag?.[3] ?? session.code.match(/ProjectPlan\([^\n]+?, "(fr|en)", \d+, \$order/)?.[1] ?? readQuotes(session.code)?.book.lang;
   }, [session.code]);
   const inferred: ContextLang = session.showHome ? draftLang : known === "fr" || known === "en" ? known
     : !activeRecord?.briefQuote && (!session.title || session.title === "Forma") ? draftLang
-    : detectContextLang(`${activeRecord?.briefQuote ?? ""} ${session.title}`);
+    : detectContextLang(`${activeRecord?.briefQuote ?? session.activePrompt ?? ""} ${session.title}`);
   const lang = language ?? inferred;
   const toggleLanguage = () => {
     const next = lang === "fr" ? "en" : "fr";

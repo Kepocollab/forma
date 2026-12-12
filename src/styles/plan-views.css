@@ -4,15 +4,8 @@
 .fp .fp-view-trigger[aria-expanded="true"] { color: var(--fp-fg); }
 .fp-view-chevron { transition: transform 160ms var(--fp-tactile); }
 .fp-view-trigger[aria-expanded="true"] .fp-view-chevron { transform: rotate(180deg); }
-.fp-view-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 196px; padding: 4px; display: grid; gap: 2px;
-  background: var(--fp-pop); border-radius: 14px; box-shadow: 0 11px 28px var(--fp-shade), inset 0 0 0 1px var(--fp-edge);
-  transform-origin: top right; animation: fp-menu-in 160ms var(--fp-tactile) backwards;
-}
-@keyframes fp-menu-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-.fp .fp-view-menu button { justify-content: flex-start; padding: 9px 10px; border-radius: 10px; font-size: 13px; color: var(--fp-grey); }
-.fp .fp-view-menu button[aria-checked="true"] { background: var(--fp-fg); color: var(--fp-bg); }
-.fp .fp-view-menu button:not([aria-checked="true"]):hover { background: var(--fp-faint); color: var(--fp-fg); }
+.fs-popup.fp-view-menu { width: min(226px, calc(100vw - 20px)); }
+@media (prefers-reduced-motion: reduce) { .fp-view-chevron { transition: none; } }
 
 /* Blocks in relief */
 .fp-blocks { display: grid; gap: 4px; }

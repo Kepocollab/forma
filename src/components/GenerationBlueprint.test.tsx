@@ -11,7 +11,7 @@ describe("The request, not a fictional dashboard", () => {
     const waiting = markup(0);
     expect(waiting).toContain('role="status"');
     expect(waiting).toContain('data-stage="waiting"');
-    expect(waiting).toContain("Organise &lt;mon atelier&gt;");
+    expect(waiting).toContain("Organise   &lt;mon atelier&gt;");
     expect(waiting).not.toMatch(/<svg|role="slider"|progressbar|Structuring controls|Designing workspace/);
     const first = markup(1);
     expect(first).toContain('data-stage="received"');
@@ -44,7 +44,7 @@ describe("Contextual command", () => {
   it("prioritises assignments over a generic AI instruction", () => {
     expect(dockIntent("a = AssignmentBoard([])", "fr", "live")).toEqual({
       label: "Modifier la répartition",
-      hint: "Ajoute le choix du menu pour chaque personne.",
+      hint: "Quel champ veux-tu ajouter ?",
     });
     expect(dockIntent("a = AssignmentBoard([])", "en", "instant").label).toBe("Edit assignments");
   });

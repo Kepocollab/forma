@@ -1,28 +1,23 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
 import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
-import { buildMetrics } from "./metrics";
+import { buildMetrics } from "./metrics"; import { asksForVerticalDays, hasVerticalDayControl, MISSING_DAY_MEASURE } from "./verticalIntent";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
 import { abortError, countLines, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now } from "./transport";
 import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
 import type { EngineSource, LiveErrorInfo, LiveKeyConfig } from "./types";
-
 export { DEFAULT_LIVE_STATUS, LiveStreamError };
 export type { LiveKeyConfig, LiveStatusInfo };
-
 const LIVE_SCENARIO_ID = "live";
 const LIVE_CONNECT_TIMEOUT_MS = 15000;
 const CONFIG_TIMEOUT_MS = 2500;
 const HEADER_TITLE = /SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/;
 const MAX_LIVE_STATE_CHARS = 2000;
-
 /** One-click BYOK key for the static web demo. Kept strictly in page RAM. */
 let browserSessionKey: LiveKeyConfig | null = null;
-
 export function hasSessionLiveKey(): boolean { return browserSessionKey !== null; }
-
 export interface LiveStreamOptions {
   prompt: string;
   currentCode?: string;
@@ -218,7 +213,12 @@ async function streamLiveOnce(options: LiveStreamOptions): Promise<StreamedProgr
  */
 export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<StreamedProgram> {
   const first = await streamLiveOnce(options);
-  const validation = validateOpenUiProgram(first.code);
+  const vertical = asksForVerticalDays(options.prompt);
+  const check = (code: string) => {
+    const result = validateOpenUiProgram(code);
+    return vertical && !hasVerticalDayControl(code) ? { ok: false, errors: [...result.errors, MISSING_DAY_MEASURE] } : result;
+  };
+  const validation = check(first.code);
   if (options.signal.aborted || !hasBlockingErrors(validation)) return first;
   options.onRepair?.();
   let repaired: StreamedProgram;
@@ -228,7 +228,7 @@ export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<Stre
     if (options.signal.aborted) throw abortError();
     throw parseErrorAfterRepair();
   }
-  const repairedValidation = validateOpenUiProgram(repaired.code);
+  const repairedValidation = check(repaired.code);
   if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
   options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title: repaired.title, engine: "live-gateway" });
   options.onChunk(repaired.code, countLines(repaired.code), "live-gateway", repaired.metrics.ttfcMs);

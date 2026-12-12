@@ -102,7 +102,7 @@ export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<stri
 }
 
 export function isPrivateWorkspace(item: Pick<SavedWorkspace, "code" | "localOnly">) {
-  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard)\s*\(/.test(item.code);
+  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard|MarkupBoard)\s*\(/.test(item.code);
 }
 
 /** Limit recent history without evicting source data, locked decisions, or in-flight work. */

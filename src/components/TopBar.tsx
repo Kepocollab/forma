@@ -57,6 +57,8 @@ export function TopBar(props: TopBarProps) {
   const label = showHome ? fr ? "Réglages" : "Settings" : copy.workspaceActions;
   const titleLabel = fr ? "Changer ou renommer l’espace" : "Switch or rename space";
   const more = open !== null && open !== "spaces";
+  const previousMenu = useRef<MenuPage>("main");
+  if (more) previousMenu.current = open;
   const close = () => setOpen(null);
   return (
     <header className="fs-header" data-testid="space-header">
@@ -72,30 +74,31 @@ export function TopBar(props: TopBarProps) {
           {current.status === "locked" && <Lock size={14}/>}
           <span>{current.title}</span><ChevronDown size={15}/>
         </button>
-        {open === "spaces" && <Popup anchor={titleRef} align="start" label={titleLabel} close={close} wide>
+        <Popup anchor={titleRef} align="start" label={titleLabel} close={close} open={open === "spaces"} wide>
           <WorkspaceBar {...spaces} lang={lang}
             onSelect={(id) => { close(); spaces.onSelect(id); }}
             onRename={(id, text) => { spaces.onRename?.(id, text); close(); }}
             onNew={() => { close(); onLogoClick?.(); }} onRetry={(id) => { close(); spaces.onRetry?.(id); }}/>
-        </Popup>}
+        </Popup>
       </>}
       <div className="fs-actions">
         {!showHome && current && (!props.session || props.session.code) && (status === "failed"
           ? <button className="fs-unsaved" role="alert" type="button" onClick={() => setOpen("export")}>
               <TriangleAlert size={14}/>{fr ? "Non enregistré" : "Not saved"}
             </button>
-          : <span className="fs-saved" data-testid="space-save-status" data-status={status}>
+          : <span className="fs-saved" data-testid="space-save-status" data-status={status}
+                title={status === "saved" && !draft ? fr ? "Enregistré dans ce navigateur" : "Saved in this browser" : undefined}>
               {status === "saved" && !draft && <Check size={13}/>}
               {status === "pending" ? fr ? "Enregistrement…" : "Saving…"
-                : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}
+                : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré" : "Saved"}
             </span>)}
         <button ref={moreRef} type="button" className="fs-icon forma-press" data-testid="space-more"
           aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
           {showHome ? <Settings2 size={18}/> : <Ellipsis size={21}/>}
         </button>
-        {more && <Popup anchor={moreRef} close={close} label={label}>
-          <WorkspaceMenu header={props} page={open} go={setOpen} close={close} status={status}/>
-        </Popup>}
+        <Popup anchor={moreRef} close={close} label={label} open={more} page={previousMenu.current}>
+          <WorkspaceMenu header={props} page={previousMenu.current} go={setOpen} close={close} status={status}/>
+        </Popup>
       </div>
     </header>
   );

@@ -1,0 +1,43 @@
+.fm-measure {
+  min-width: 0;
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0,1.02fr) auto minmax(0,.92fr);
+  align-items: stretch;
+  gap: clamp(6px,2.4vw,27px);
+  min-height: clamp(244px,38vh,376px);
+  padding: clamp(16px,3vw,34px);
+  background: var(--surface-alt);
+  border-radius: 22px;
+  overflow: clip;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.fm-measure-info { display: flex; flex-direction: column; min-width: 0; justify-content: center; gap: clamp(12px,2vw,24px); }
+.fm-measure h2 { font-size: clamp(17px,2.6vw,27px); letter-spacing: -.042em; line-height: 1.14; overflow-wrap: anywhere; max-width: 18ch; font-weight: 565; }
+.fm-measure-value { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .3em; }
+.fm-measure-value strong { font-size: clamp(40px,10vw,112px); letter-spacing: -.078em; line-height: .96; font-weight: 555; }
+.fm-measure-value span { color: var(--fg-muted); font-weight: 530; }
+.fm-measure-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.fm-measure-actions button { min-width: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--surface); transition: background-color 180ms ease, transform 150ms var(--ease-press); }
+.fm-measure-actions button:hover:not(:disabled) { background: var(--surface-hover); }
+.fm-measure-actions button:disabled { opacity: .43; }
+.fm-measure-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; color: var(--fg-muted); font-size: 13px; padding-block: 14px; }
+.fm-measure-plot { position: relative; min-width: 0; border-radius: 17px; background: var(--surface); }
+.fm-measure-guides { position: absolute; inset: 20px 10%; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.fm-measure-guides i { border-top: 1px solid var(--control-edge); }
+.fm-measure-bar { position: absolute; inset: 19px 21% 20px; overflow: clip; pointer-events: none; border-radius: 6px; transform-origin: bottom; transform: scaleY(var(--fill)); background: var(--ink-data, var(--fg)); opacity: .9; }
+.fm-measure-bar span { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--fg) 270%, transparent); opacity: .24; }
+.fm-measure-lens { position: absolute; inset-inline: max(4%, 4px); pointer-events: none; min-height: 44px; display: grid; align-content: center; justify-items: center; }
+.fm-measure-lens span { width: min(45%,50px); height: 2px; margin-block: 2px; background: var(--fg); border-radius: 99px; opacity: .84; }
+.fm-measure-lens::before { content: ""; position: absolute; inset: 6px; border-radius: 12px; background: var(--surface-hover); box-shadow: var(--shadow-z2); opacity: .72; z-index: -1; }
+.fm-measure-lens { isolation: isolate; }
+.fm-measure-plot input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; writing-mode: vertical-lr; direction: rtl; opacity: 0; cursor: ns-resize; }
+.fm-measure-plot:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: 3px; }
+.fm-measure:where([data-grab=true]) .fm-measure-lens::before { opacity: 1; background: var(--glass-lens); }
+.fm-measure button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fm-measure:not([data-grab=true]) .fm-measure-bar { transition: transform 230ms var(--ease-morph); }
+  .fm-measure-lens::before { transition: opacity 140ms var(--ease-press); }
+}
+@media (prefers-reduced-motion: reduce) { .fm-measure button { animation: none; transition: none; } }

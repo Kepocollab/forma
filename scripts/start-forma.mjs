@@ -5,7 +5,7 @@
  *   node scripts/start-forma.mjs
  *
  * Starts the zero-crate Rust SSE engine (when cargo exists) and Vite together,
- * or falls straight back to Instant OpenUI mode with zero setup. SIGINT/SIGTERM
+ * or opens the page with explicit offline mode in Settings. SIGINT/SIGTERM
  * always reap both children so no orphan processes are left behind.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -112,7 +112,7 @@ function track(child, name) {
     children.delete(child);
     if (shuttingDown) return;
     if (optional) {
-      console.log("[forma] Rust engine stopped — continuing in Instant OpenUI mode.");
+      console.log("[forma] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
       return;
     }
     const detail = signal ?? `code ${code ?? 0}`;
@@ -123,7 +123,7 @@ function track(child, name) {
     children.delete(child);
     if (shuttingDown) return;
     if (optional) {
-      console.log("[forma] Rust engine stopped — continuing in Instant OpenUI mode.");
+      console.log("[forma] Rust engine stopped — reconnect the engine or choose Work offline in Settings.");
       return;
     }
     console.error(`[forma] could not start ${name}: ${error.message}`);
@@ -151,11 +151,11 @@ async function main() {
     const healthy = await waitForHealth(8000);
     if (!healthy) {
       console.warn(
-        "[forma] Rust engine did not report healthy in 8s — continuing in Instant OpenUI mode.",
+        "[forma] Rust engine did not report healthy in 8s — the AI connection may still be starting.",
       );
     }
   } else {
-    console.log("[forma] cargo not installed — Instant OpenUI mode, zero setup required.");
+    console.log("[forma] cargo not installed — connect an AI key or choose Work offline in Settings.");
   }
 
   console.log(`[forma] starting web app on http://127.0.0.1:${WEB_PORT}`);

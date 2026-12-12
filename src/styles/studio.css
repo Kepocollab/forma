@@ -103,3 +103,36 @@
   .fs-popup { animation: none; }
   .fs-header *, .fs-popup * { transition: none; }
 }
+
+/* Lens rides behind the stable row; no moving labels or native white menus. */
+.fs-popup {
+  isolation: isolate;
+  --fs-rise: -7px;
+  transform-origin: top center;
+  background: var(--surface-alt);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--line-strong);
+}
+.fs-popup[data-side=above] { --fs-rise: 7px; transform-origin: bottom center; }
+.fs-popup .fs-item { position: relative; z-index: 1; background: none; }
+.fs-popup .fs-item:enabled:hover { background: none; }
+.fs-popup .fs-item:is(:focus-visible,[aria-selected=true],[aria-checked=true]) { background: var(--surface-hover); }
+.fs-popup-lens {
+  position: absolute;
+  pointer-events: none;
+  inset-inline: 6px;
+  inset-block-start: 0;
+  border-radius: 12px;
+  opacity: 0;
+  background: var(--surface-hover);
+  transform: translate3d(0,0,0);
+}
+.fs-popup-lens[data-visible] { opacity: 1; }
+.fs-popup[data-closing=true] { pointer-events: none; }
+.fs-header [aria-expanded=true].fs-icon { box-shadow: inset 0 0 0 1px var(--line-strong); }
+@media (prefers-reduced-motion: no-preference) {
+  .fs-popup { animation: fs-studio-open 230ms var(--ease-morph) both; }
+  .fs-popup[data-closing=true] { animation: fs-studio-close 145ms var(--ease-morph) both; }
+  .fs-popup-lens { transition: transform 190ms var(--ease-morph), height 190ms var(--ease-morph), opacity 120ms ease-out; }
+  @keyframes fs-studio-open { from { opacity: 0; transform: translate3d(0,var(--fs-rise),0) scale(.978); } }
+  @keyframes fs-studio-close { to { opacity: 0; transform: translate3d(0,var(--fs-rise),0) scale(.985); } }
+}

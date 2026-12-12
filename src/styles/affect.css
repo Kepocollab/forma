@@ -55,6 +55,8 @@
   animation: forma-select-menu 220ms var(--ease-morph) both;
 }
 .forma-select-menu[data-up="true"] { transform-origin: bottom center; }
+.forma-select-menu[data-closing=true] { pointer-events: none; animation: forma-select-out 145ms var(--ease-morph) both; }
+@keyframes forma-select-out { to { opacity: 0; transform: scale(.985); } }
 @keyframes forma-select-menu {
   from { opacity: 0; transform: scale(0.985) translate3d(0, -2px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
@@ -175,7 +177,7 @@
 
 /* Reduced motion: every AffectUI primitive snaps to its resting state. */
 @media (prefers-reduced-motion: reduce) {
-  .forma-select-menu, .forma-menu-highlight, .forma-tick-pop,
+  .forma-select-menu, .forma-select-menu[data-closing=true], .forma-menu-highlight, .forma-tick-pop,
   .forma-tick-draw, .forma-strike-text, .forma-row-hover, .forma-blur-swap,
   .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet, .forma-switch-thumb {
     animation: none;
@@ -185,4 +187,38 @@
   .forma-switch[data-checked="true"] .forma-switch-thumb,
   .forma-switch[data-checked="true"]:active .forma-switch-thumb { transform: translate3d(16px, 0, 0); }
   .forma-tick-draw { stroke-dashoffset: 0; }
+}
+
+/* A request handoff, not a hypothetical dashboard or progress indicator. */
+.forma-handoff.fs-make { place-content: stretch; justify-items: stretch; text-align: left; min-height: clamp(210px,42vh,392px); padding: clamp(17px,5vw,62px); align-items: center; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); gap: clamp(14px,3vw,48px); }
+.fs-make-material { position: relative; display: grid; align-content: center; min-height: 144px; aspect-ratio: 1.65;
+  border-radius: 22px; background: var(--surface-alt); box-shadow: var(--shadow-card); border: 1px solid var(--line-strong); padding: 14%; }
+.fs-make-material > i { display: block; height: 6px; border-radius: 5px; background: var(--fg-muted); opacity: .48; margin-block: 5px; transform-origin: left center; }
+.fs-make-material > i:nth-child(2) { width: 70%; }
+.fs-make-material > i:nth-child(3) { width: 45%; }
+.fs-make[data-stage=received] .fs-make-material > i { opacity: .78; }
+.fs-make-receipt { min-width: 0; }
+.fs-make .forma-handoff-request { margin-top: 10px; text-wrap: pretty; line-height: 1.1; max-width: 26ch; }
+.fs-make-status { display: inline-block; font-weight: 475; color: var(--fg-muted); }
+.forma-still-building { display: block; padding: 0 24px 14px; color: var(--fg-muted); font-size: 13px; }
+.fs-inline-retry { min-height: 36px; border-radius: 12px; padding-inline: 8px; }
+.fs-inline-retry:hover { background: var(--surface-hover); }
+.forma-tool-block { min-inline-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes forma-assembled-block {
+    from { opacity: 0; transform: translate3d(0,10px,0) scale(.992); }
+    to { opacity: 1; transform: none; }
+  }
+  [data-building=true] .forma-tool-block { animation: forma-assembled-block 360ms var(--ease-morph) backwards; }
+  [data-building=true] article.forma-reveal { animation: none; }
+  .fs-make-material > i { animation: fm-material-assemble 430ms var(--ease-morph) backwards; transition: opacity 180ms ease; }
+  .fs-make-material > i:nth-child(2) { animation-delay: 50ms; }
+  .fs-make-material > i:nth-child(3) { animation-delay: 100ms; }
+  .fs-make-status { animation: forma-assembled-block 280ms var(--ease-morph) backwards; }
+  @keyframes fm-material-assemble { from { opacity: 0; transform: scaleX(.24); } }
+}
+@media (max-width: 565px) {
+  .forma-handoff.fs-make { grid-template-columns: minmax(0,1fr); place-content: center; }
+  .fs-make .forma-handoff-request { font-size: clamp(21px,5.1vw,28px); }
+  .fs-make-material { min-height: 96px; max-height: 125px; aspect-ratio: auto; }
 }

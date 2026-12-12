@@ -5,6 +5,9 @@
 @import "./plan-responsive.css";
 @import "./story.css";
 @import "./context.css";
+@import "./instruments.css";
+@import "./native-pickers.css";
+@import "./instrument-canvases.css";
 /* ============================================================
    Forma — Calm Motion Primitives (LOT 12)
    GPU-only (transform / opacity / clip-path), zero bounce,

@@ -13,6 +13,7 @@ import { readPlanFromCode } from "@/plan/planCode";
 import { addDays, formatDay, parseIsoDay } from "@/plan/planDates";
 import { schedulePlan } from "@/plan/planSchedule";
 import type { ContextLang } from "@/context/types";
+import { readRefineProgram } from "./refineLists";
 import type { TabRun } from "@/components/TabRunIndicator";
 
 export type EverydayTool = "day" | "ledger" | "project" | "quotes";
@@ -23,16 +24,55 @@ export interface HomePreview {
   secondary?: string;
   kind?: EverydayTool | "other" | "evidence";
   chart?: { type: "day"; used: number } | { type: "slots"; slots: [number, number, boolean][] } | { type: "line"; data: number[] }
+    | { type: "column"; ratio: number } | { type: "structure"; count: number; style: "cards" | "points" | "lanes" }
     | { type: "quotes"; points: [number, boolean][] };
   run?: TabRun;
   locked?: boolean;
   failed?: boolean;
 }
 
+function composedPreview(ws: SavedWorkspace, lang: ContextLang): Pick<HomePreview, "primary" | "kind" | "chart"> | null {
+  const match = /^\w+\s*=\s*(DayMeasure|EnvelopeBoard|ReviewDeck|MarkupBoard|PlaceBoard)\(/m.exec(ws.code);
+  if (!match) return null;
+  try {
+    const found = readRefineProgram(ws.code).get(match[0].split("=")[0]!.trim())?.node;
+    if (!found || found.k !== "Comp") return null;
+    const fr = lang === "fr", args = found.args;
+    if (found.name === "DayMeasure") {
+      const varName = args[1]?.k === "StateRef" ? args[1].n : "$days";
+      const field = varName.startsWith("$") ? varName : "$" + varName;
+      const defaultValue = readRefineProgram(ws.code).get(field)?.node;
+      const value = Number(ws.state[field] ?? (defaultValue?.k === "Num" ? defaultValue.v : 0));
+      const max = args[2]?.k === "Num" ? Math.min(365,Math.max(1,args[2].v)) : 30;
+      const days = Number.isFinite(value) ? Math.round(Math.max(0,Math.min(max,value))) : 0;
+      return { kind: "day", primary: days + (fr ? " j" : " d"), chart: { type:"column",ratio:days/max } };
+    }
+    const items = found.name === "PlaceBoard" ? args[0] : args[1];
+    let count = items?.k === "Arr" ? items.els.length : 0;
+    if (found.name === "MarkupBoard" && args[1]?.k==="StateRef") {
+      const target = args[1].n.startsWith("$") ? args[1].n : "$" + args[1].n;
+      const marks = JSON.parse(String(ws.state[target] ?? "[]"));
+      count = Array.isArray(marks) ? Math.min(24,marks.length) : 0;
+    }
+    if (found.name === "PlaceBoard" && typeof ws.state.$locations === "string" && ws.state.$locations.length) {
+      const saved = JSON.parse(ws.state.$locations);
+      if (Array.isArray(saved?.rows)) count = saved.rows.length;
+    }
+    const [label,style] = found.name === "ReviewDeck" ? [fr ? "cartes" : "cards","cards"] as const
+      : found.name === "EnvelopeBoard" ? [fr ? "enveloppes" : "envelopes","lanes"] as const
+      : [found.name === "MarkupBoard" ? fr ? "repères" : "marks" : fr ? "lieux" : "places","points"] as const;
+    return { kind: found.name === "EnvelopeBoard" ? "ledger" : found.name === "PlaceBoard" ? "evidence" : "other",
+      primary: count + " " + label, chart: { type:"structure",count,style } };
+  } catch { return null; }
+}
+
 export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date()): HomePreview {
   const { code, state, title, id } = ws;
-  const base = { id, title, locked: ws.status === "locked" };
+  const displayTitle = title === "Daily planner" && !ws.localOnly && ws.prompt?.trim()
+    ? ws.prompt.trim().replace(/\s+/gu," ").slice(0,72) : title;
+  const base = { id, title:displayTitle, locked: ws.status === "locked" };
   const fr = lang === "fr";
+  const instrument = composedPreview(ws, lang); if (instrument) return { ...base, ...instrument };
   if (code.includes("DayPlanner(")) {
     const day = readDay(state);
     const plan = scheduleDay(day);
@@ -91,7 +131,9 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
   }
   const value = deriveWorkspaceVerdict(ws);
   const wantsData = code.includes("EvidenceGrid(");
-  const primary = value.pill || ws.note || (fr ? "Reprendre" : "Continue");
+  const primary = value.pill || ws.note || "";
   const secondary = ws.note && primary !== ws.note ? ws.note : value.headline === title || value.headline === primary ? "" : value.headline;
-  return { ...base, kind: wantsData ? "evidence" : "other", primary, secondary };
+  const controls = (code.match(/^\w+\s*=\s*(?:SliderControl|ChoiceBar|SelectControl|ToggleSwitch|CheckItem)\(/gm) ?? []).length;
+  return { ...base, kind: wantsData ? "evidence" : "other", primary, secondary,
+    ...(controls > 0 ? { chart:{ type:"structure",count:controls,style:"lanes" } as const } : {}) };
 }

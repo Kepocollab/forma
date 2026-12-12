@@ -1,3 +1,4 @@
+import { isElementNode } from "@openuidev/lang-core";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
@@ -24,6 +25,10 @@ import { AssignmentBoard } from "./composition/AssignmentBoard";
 import { PlaceBoard } from "./geography/PlaceBoard";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
+import { DayMeasure } from "./instruments/DayMeasure";
+import { EnvelopeBoard } from "./instruments/EnvelopeBoard";
+import { ReviewDeck } from "./instruments/ReviewDeck";
+import { MarkupBoard } from "./instruments/MarkupBoard";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -41,6 +46,10 @@ const contentBlocks = [
   TimelineBoard.ref,
   ToggleSwitch.ref,
   DataTable.ref,
+  DayMeasure.ref,
+  EnvelopeBoard.ref,
+  ReviewDeck.ref,
+  MarkupBoard.ref,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);
@@ -121,6 +130,8 @@ const surfaceUnion = z.union([
   Disclosure.ref,
 ]);
 
+const blockKey = (node: unknown, fallback: number) => isElementNode(node) ? node.statementId ?? node.componentId ?? fallback : fallback;
+
 export const Surface = defineComponent({
   name: "Surface",
   description:
@@ -131,7 +142,7 @@ export const Surface = defineComponent({
       {...(bindSource ? bindSource() : {})}
       className="forma-reveal flex flex-col gap-3.5 rounded-[26px] bg-[var(--surface)] p-4 sm:gap-4 sm:p-5"
     >
-      {renderNode(props.children ?? [])}
+      {(props.children ?? []).map((node, i) => <div className="forma-tool-block" key={blockKey(node,i)}>{renderNode(node)}</div>)}
     </article>
   ),
 });

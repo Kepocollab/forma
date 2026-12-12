@@ -152,3 +152,6 @@ select.geo-order { background: var(--surface); padding-left: 5px; font-size: 16p
   .geo-row, .geo-pin > span { transition: none; }
   .geo-pin[aria-pressed="true"] > span, .geo-pin:hover > span { transform: none; }
 }
+
+.geo-atlas-land { fill: var(--surface-hover); stroke: var(--fg-muted); stroke-opacity: .68; stroke-width: 1.15; }
+.geo-atlas-credit { font-size: 12px; color: var(--fg-muted); }

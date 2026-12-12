@@ -1,0 +1,5 @@
+Natural Earth 1:110m vector data, v5.1.2 (public domain).
+https://www.naturalearthdata.com/about/terms-of-use/
+https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson
+Land polygons and a reduced set of named city points.
+These are approximate city centres, not addresses or routing data.

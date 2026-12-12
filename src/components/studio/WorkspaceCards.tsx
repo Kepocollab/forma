@@ -24,6 +24,16 @@ export function ToolShortcuts({ fr, onCreate }: { fr: boolean; onCreate: (id: Ev
 }
 
 function Snapshot({ chart }: { chart: NonNullable<HomePreview["chart"]> }) {
+  if (chart.type === "column") return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+    <path d="M8 9h84M8 24h84M8 43h84" fill="none" stroke="currentColor" opacity=".23"/>
+    <rect x="36" y={43 - chart.ratio*36} width="29" height={Math.max(2,chart.ratio*36)} rx="3" fill="currentColor"/>
+  </svg>;
+  if (chart.type === "structure") return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+    {Array.from({ length: Math.min(6,chart.count) }, (_,i) => chart.style === "points"
+      ? <g key={i}><line x1={12+i*14} x2={12+i*14} y1={17} y2={37} stroke="currentColor" opacity=".25"/><circle cx={12+i*14} cy={23} r="3" fill="currentColor"/></g>
+      : chart.style === "cards" ? <rect key={i} x={12 + i*6} y={5+i*4} width="46" height="22" rx="4" fill="var(--surface-alt)" stroke="currentColor"/>
+      : <rect key={i} x={10+i%3*29} y={9+Math.floor(i/3)*17} width="22" height="11" rx="3" fill="currentColor" opacity={i === 0 ? "1" : ".42"}/>)}
+  </svg>;
   if (chart.type === "day") return <svg className="fs-mini" viewBox="0 0 100 48" stroke="currentColor"
     fill="none" strokeLinecap="round" strokeWidth="5" aria-hidden="true">
     <g transform="translate(71 25) rotate(-90)">
@@ -65,11 +75,11 @@ export function WorkspaceCards({ cards, fr, onOpen }: {
           <span className="fs-card-name"><Icon size={16}/><span>{title}</span>
             {locked && <Lock size={13}/>}<ArrowUpRight size={16}/></span>
           <span className="fs-card-body" data-kind={kind} id={`card-${id}`}>
-            <span>
-              <strong>{pending ? run.phase === "streaming" ? <TabRunIndicator run={run}/> : fr ? "À reprendre" : "Interrupted" : primary}</strong>
-              {(failed || secondary) && <small>{failed ? fr ? "Non enregistré" : "Not saved" : secondary}</small>}
-            </span>
-            {chart && !pending && <Snapshot chart={chart}/>}
+            {chart && !pending && <span className="fs-card-art"><Snapshot chart={chart}/></span>}
+            {(primary || secondary || pending || failed) && <span className="fs-card-fact">
+              {pending && run.phase === "streaming" ? <TabRunIndicator run={run}/> : <strong>{pending ? fr ? "Demande interrompue" : "Request interrupted" : primary || secondary}</strong>}
+              {failed && <small>{fr ? "Non enregistré" : "Not saved"}</small>}
+            </span>}
           </span>
         </button>;
       })}

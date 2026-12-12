@@ -1,6 +1,6 @@
 export const plannerProgram = {
   title: "Daily planner",
-  code: `root = Surface([header, metrics, controls, actions])
+  code: `root = Surface([header, metrics, controls])
 $priority = "balance"
 $hours = 6
 $bufferPct = 30
@@ -14,7 +14,5 @@ controls = ControlPanel("Shape the day", [hoursSlider, bufferSlider, priorityBar
 hoursSlider = SliderControl("hours", "Focused hours", $hours, 2, 10, 1, null, " h")
 bufferSlider = SliderControl("buffer", "Buffer", $bufferPct, 10, 50, 5, null, "%")
 priorityBar = ChoiceBar("priority", "Priority", $priority, ["ship", "balance", "recover"])
-actions = ActionStrip([checklistButton])
-checklistButton = ActionButton("Turn this into a checklist", "primary", @ToAssistant("Plan a shorter version of today with a checklist", { scenario: "planner" }))
 `,
 } as const;

@@ -115,6 +115,17 @@ export function useSourceCommands(args: Args) {
       return "stream";
     }
     if (!clean && !draftSources.length) return "preserve";
+    if (session.mode === "live") {
+      if (draftSources.length) {
+        if (draftExcerpts.some(e => e.selected)) consent(clean, false);
+        else setSourceIssue(navigator.language.startsWith("fr")
+          ? "Sélectionne les passages à envoyer, ou détache le fichier."
+          : "Select the passages to send, or detach the file.");
+        return "preserve";
+      }
+      void session.runSurface({ prompt: clean, pushHistory: false });
+      return "stream";
+    }
     if (!draftSources.length) {
       const seating = assignmentRequest(clean);
       if (seating && "issue" in seating) {
@@ -131,11 +142,10 @@ export function useSourceCommands(args: Args) {
     if (executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
     if (draftSources.length > 0) {
       if (!draftExcerpts.some((e) => e.selected)) setSourceIssue("Sélectionnez un passage ou les colonnes utiles dans la source.");
-      else if (session.mode === "live") consent(clean, false);
       else setSourceIssue("Source conservée. Précisez les offres et leurs prix, ou les tâches et leurs durées.");
       return "preserve";
     }
-    if (session.mode === "instant" && !supportsLocalPrompt(clean)) {
+    if (!supportsLocalPrompt(clean)) {
       const fr = /[àâçéèêëîïôùûüœ]/i.test(clean) || navigator.language.startsWith("fr");
       setSourceIssue(fr ? "Je ne sais pas traiter cette demande sur cet appareil. Précise une tâche, des montants ou des délais, ou choisis « Avec l’IA »."
         : "This request needs more detail on this device. Include tasks, amounts or dates, or choose “With AI”.");
@@ -161,7 +171,6 @@ export function useSourceCommands(args: Args) {
 
   function refuseRemoteConsent() {
     setConsentReq(null);
-    session.setMode("instant");
     if (consentReq?.refine || consentReq?.retry) session.notify("Votre espace reste en local.");
     else setSourceIssue("Source conservée. Sélectionnez les informations utiles dans le document.");
   }

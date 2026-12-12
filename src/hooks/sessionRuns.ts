@@ -1,3 +1,5 @@
+import { progressiveSurface } from "./progressiveTools"; import { asksForVerticalDays, hasVerticalDayControl } from "@/engine/verticalIntent";
+import { setTabDraft, tabDrafts } from "@/engine/tabDraft";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { LiveStreamError } from "@/engine/liveClient";
 import { LOCAL_PATCHES } from "@/engine/scenarios";
@@ -80,6 +82,7 @@ export function createRunActions(ctx: RunContext) {
     const chained = Boolean(requested && opts.pushHistory);
     const wsId = opts.workspaceId ?? (!isLive && requested && (!opts.prompt || chained) ? workspaceIdForScenario(requested) : createCustomWorkspaceId());
     const prompt = opts.prompt ?? "";
+    const needsVertical = isLive && asksForVerticalDays(prompt);
     const previous = record(ctx, wsId);
     const owner = record(ctx, ctx.activeId.current);
     const currentCode = opts.localOnly || owner && isPrivateWorkspace(owner) ? "" : ctx.code.current;
@@ -115,7 +118,9 @@ export function createRunActions(ctx: RunContext) {
         const base = record(ctx, wsId);
         if (!base || !ctx.registry.isLive(run)) return;
         const settled = trimIncompleteTail(fullCode);
-        const ready = settled !== run.lastRenderable && renderableProgram(settled) ? settled : run.lastRenderable;
+        const candidate = renderableProgram(settled) ? settled : isLive && !preserve ? progressiveSurface(settled) : "";
+        const edits = isActive(ctx, wsId) ? ctx.liveState.current : base.state;
+        const ready = candidate && (!needsVertical || hasVerticalDayControl(candidate)) && preservesBindings(candidate, edits) ? candidate : run.lastRenderable;
         if (!ctx.registry.update(run, { code: fullCode, lastRenderable: ready, progress: storyboardProgress(fullCode) })) return;
         if (!preserve && ready && ready !== base.code) ctx.stage({ ...base, code: ready, updatedAt: Date.now() });
         if (!isActive(ctx, wsId)) return;
@@ -126,8 +131,8 @@ export function createRunActions(ctx: RunContext) {
         const base = record(ctx, wsId);
         if (!base || !ctx.registry.isLive(run)) return;
         if (!renderableProgram(workspace.code)) throw new Error("The generated tool is incomplete. Your last valid version was kept.");
-        const state = preserve && isActive(ctx, wsId) ? ctx.liveState.current : base.state;
-        if (preserve && (base.code !== previous?.code || base.status !== previous.status || !preservesBindings(workspace.code, state))) {
+        const state = isActive(ctx, wsId) ? ctx.liveState.current : base.state;
+        if (!preservesBindings(workspace.code, state) || (preserve && (base.code !== previous?.code || base.status !== previous.status))) {
           throw new Error("This regeneration would replace existing work. The previous tool was kept.");
         }
         const title = ctx.renamed.current.has(wsId) ? base.title : workspace.title;
@@ -137,6 +142,8 @@ export function createRunActions(ctx: RunContext) {
         if (!ctx.persistNow(done, true)) { saveFailed = true; throw new Error("Could not save this tool. No saved version was replaced."); }
         if (preserve) ctx.recordUndo(wsId, { code: base.code, state, patchCount: base.patchCount });
         ctx.registry.finish(run, "done");
+        const draft = tabDrafts("home").prompt;
+        if (!opts.pushHistory && typeof draft === "string" && draft.trim() === prompt) setTabDraft("home", "prompt", null);
         if (!isActive(ctx, wsId)) return;
         if (preserve) { ctx.setHydrated(state); ctx.bumpRender(); }
         ctx.code.current = done.code; ctx.setCode(done.code); ctx.setScenarioId(done.scenarioId); ctx.setTitle(title); ctx.setMetrics(finalMetrics);
@@ -150,7 +157,10 @@ export function createRunActions(ctx: RunContext) {
       const message = error instanceof Error ? error.message : "Stream interrupted";
       ctx.registry.finish(run, "error", message);
       const base = record(ctx, wsId);
-      if (base && !preserve && !saveFailed) ctx.persistNow(withoutRun({ ...base, code: run.lastRenderable || base.code }));
+      if (base && !preserve && !saveFailed) {
+        const kept = { ...base, code: run.lastRenderable || base.code };
+        ctx.persistNow(isLive && !isPrivateWorkspace(kept) ? kept : withoutRun(kept));
+      }
       if (!isActive(ctx, wsId)) return;
       if (isLive && error instanceof LiveStreamError) ctx.setLiveError(error.info);
       else ctx.notify(message);

@@ -7,11 +7,13 @@ import { GenerationBlueprint } from "@/components/GenerationBlueprint";
 import { RunNotice } from "@/components/RunNotice";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import type { ContextLang } from "@/context/types";
+import { tabDrafts } from "@/engine/tabDraft";
 import { hasRenderableSurface } from "@/engine/transport";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import { FormaHostContext, type FormaHost, type HostImpactBridge } from "@/openui/hostContext";
 import { formaLibrary } from "@/openui/library";
+import { withoutRetiredPromotion } from "@/openui/legacyPrompts";
 import { workspaceInk } from "@/openui/workspaceInk";
 import { PatchHighlightProvider } from "@/openui/patchHighlight";
 import { storyboardProgress } from "@/plan/storyboard";
@@ -70,7 +72,7 @@ export function SurfaceStage({
   const run = session.registry.get(activeId);
   const surfaceReady = hasRenderableSurface(session.code);
   const version = session.runVersion;
-  const pendingFirstTool = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
+  const creating = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
   const progress = useMemo(() => storyboardProgress(session.code), [session.code]);
   const host = useMemo<FormaHost>(() => ({
     workspaceId: activeId,
@@ -111,7 +113,7 @@ export function SurfaceStage({
     () => simulatingInPlace && proposal ? { ...session.liveState, ...proposal.stateChanges }
       : Object.keys(session.liveState).length ? session.liveState : session.hydratedState,
     // Snapshot when replacing a renderer. Passing each live change back resets in-progress edits.
-    [session.renderKey, session.hydratedState, simulatingInPlace, proposal, host.readOnly],
+    [session.renderKey, session.hydratedState, creating ? session.code : null, simulatingInPlace, proposal, host.readOnly],
   );
   const effectiveCode = useMemo(() => {
     if (!simulatingInPlace || !proposal) return session.code;
@@ -138,7 +140,9 @@ export function SurfaceStage({
   return (
     <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={onReset}>
       {interrupted ? (
-        <RunNotice prompt={interrupted.prompt} failure={run?.error} failed={run?.phase === "error"} stopped={stopped} onRelaunch={() => session.relaunchWorkspace(activeId)} onKeep={() => session.keepWorkspace(activeId)} canKeep={surfaceReady} />
+        <RunNotice prompt={interrupted.prompt} lang={lang} failure={run?.error} failed={run?.phase === "error"} stopped={stopped}
+          onRelaunch={() => session.relaunchWorkspace(activeId)} onKeep={() => session.keepWorkspace(activeId)} canKeep={surfaceReady}
+          onEdit={!surfaceReady && tabDrafts("home").prompt ? session.openNewHome : undefined}/>
       ) : null}
       <div
         onClickCapture={onClickCapture}
@@ -146,6 +150,7 @@ export function SurfaceStage({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         data-holding-before={showBefore ? "true" : "false"}
+        data-building={run?.kind === "create" && !run.preserved && surfaceReady ? "true" : undefined}
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
         className={`relative min-h-[420px] rounded-[20px] border bg-[var(--surface)] shadow-[var(--shadow-card)] transition-colors ${dragOver ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/30" : "border-[var(--line)]"}`}
       >
@@ -202,7 +207,7 @@ export function SurfaceStage({
                 <FormaHostContext.Provider value={readOnlyHost}>
                   <Renderer
                     key={`${session.renderKey}:hold-before`}
-                    response={beforeCode}
+                    response={withoutRetiredPromotion(beforeCode)}
                     library={formaLibrary}
                     isStreaming={false}
                     initialState={prevSnap.state}
@@ -213,18 +218,18 @@ export function SurfaceStage({
                 </FormaHostContext.Provider>
               </fieldset>
             ) : null}
-            <fieldset inert={pendingFirstTool} disabled={pendingFirstTool || ((simulatingInPlace || host.readOnly) && staticSurface(effectiveCode))}
+            <fieldset disabled={(simulatingInPlace || host.readOnly) && staticSurface(effectiveCode)}
               className={hideDuplicatePlan || showBefore ? "hidden" : "relative min-w-0"}>
               <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
                 <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
                   <Renderer
                     key={effectiveRenderKey}
-                    response={effectiveCode}
+                    response={withoutRetiredPromotion(effectiveCode)}
                     library={formaLibrary}
-                    isStreaming={pendingFirstTool}
+                    isStreaming={false}
                     initialState={previewState}
                     publishObservability={false}
-                    onAction={simulatingInPlace || host.readOnly ? () => undefined : session.handleAction}
+                    onAction={simulatingInPlace || host.readOnly || creating ? () => undefined : session.handleAction}
                     onStateUpdate={simulatingInPlace || host.readOnly ? () => undefined : onStateUpdate}
                     onParseResult={session.handleParseResult}
                     onError={session.handleErrors}
@@ -234,8 +239,9 @@ export function SurfaceStage({
             </fieldset>
           </>
         ) : interrupted ? null : (
-          <GenerationBlueprint lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={session.activePrompt || saved?.prompt || ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
+          <GenerationBlueprint lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={saved?.localOnly ? "" : session.activePrompt || saved?.prompt || ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
         )}
+        {creating && surfaceReady && <span className="forma-still-building" role="status">{lang === "fr" ? "L’outil prend forme…" : "The tool is taking shape…"}</span>}
       </div>
     </SurfaceErrorBoundary>
   );

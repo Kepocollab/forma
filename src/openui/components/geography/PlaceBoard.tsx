@@ -1,6 +1,6 @@
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { Check, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import {
@@ -10,6 +10,7 @@ import {
 import { useFormaHost } from "@/openui/hostContext";
 import { LocalSource } from "./LocalSource";
 import { PlaceMap, type Pin } from "./PlaceMap";
+import { getCityAtlas, resolveCity, type Atlas } from "@/geography/cityAtlas";
 
 interface BoardProps {
   fr: boolean;
@@ -20,8 +21,8 @@ interface BoardProps {
 }
 
 const statuses = {
-  fr: { unknown: "À localiser", exact: "Point du fichier", approximate: "Zone imprécise", ambiguous: "À confirmer" },
-  en: { unknown: "Not located", exact: "File point", approximate: "Imprecise area", ambiguous: "To confirm" },
+  fr: { unknown: "À localiser", exact: "Point du fichier", approximate: "Centre indicatif", ambiguous: "À confirmer" },
+  en: { unknown: "Not located", exact: "File point", approximate: "Approximate centre", ambiguous: "To confirm" },
 };
 
 function LocationInfo({ row, result, fr, choose, disabled }: {
@@ -31,16 +32,16 @@ function LocationInfo({ row, result, fr, choose, disabled }: {
   const point = result.point;
   if (point) return <details>
     <summary>{fr ? "Vérifier la source" : "Check source"}</summary>
-    <p>{point.origin && point.origin + " · "}{fr ? "Objet " : "Feature "}{point.index} · {fullName(point)}</p>
+    <p>{point.origin && point.origin + " · "}{fullName(point)}</p>
     <p className="tabular-nums">Longitude {point.xy[0]}° · Latitude {point.xy[1]}°</p>
   </details>;
   if (result.choices.length && !disabled) return <select value="" className="geo-choice"
-    aria-label={fr ? "Choisir le point du fichier" : "Choose the file point"}
+    aria-label={fr ? "Choisir le lieu" : "Choose the place"}
     onChange={event => {
       const match = result.choices.find(p => p.id === event.target.value);
       if (match) choose(row, match);
     }}>
-    <option value="">{fr ? "Quel point correspond ?" : "Which point matches?"}</option>
+    <option value="">{fr ? "Quel lieu correspond ?" : "Which place matches?"}</option>
     {result.choices.map(p => <option key={p.id} value={p.id}>
       {fullName(p)} · {p.xy[0]}°, {p.xy[1]}° · #{p.index}
     </option>)}
@@ -54,6 +55,15 @@ function LocationInfo({ row, result, fr, choose, disabled }: {
 function Board({ fr, names, value, save, disabled }: BoardProps) {
   const state = useMemo(() => readPlaces(names, value), [names, value]);
   const [source, setSource] = useState<GeoSource | null>(null);
+  const [atlas, setAtlas] = useState<Atlas | null>(null);
+  const wantAtlas = state.rows.length > 0;
+  useEffect(() => {
+    if (!wantAtlas) return;
+    let active = true;
+    void getCityAtlas().then(data => { if (active) setAtlas(data); });
+    return () => { active = false; };
+  }, [wantAtlas]);
+  const mapSource = source ?? atlas;
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [undo, setUndo] = useState<PlaceState | null>(null);
   const [draft, setDraft] = useState("");
@@ -82,14 +92,14 @@ function Board({ fr, names, value, save, disabled }: BoardProps) {
     former.current = now;
   }, [rows.map(row => row.id).join(",")]);
   const [results, pins] = useMemo(() => {
-    const matched = rows.map(row => resolvePlace(row, source, choices[row.id]));
+    const matched = rows.map(row => source ? resolvePlace(row, source, choices[row.id]) : resolveCity(row, atlas, choices[row.id]));
     const pinned: Pin[] = [];
     rows.forEach((row, i) => {
       const point = matched[i]?.point;
       if (point) pinned.push({ ...row, index: i + 1, point });
     });
     return [matched, pinned] as const;
-  }, [rows, source, choices]);
+  }, [rows, source, atlas, choices]);
   const hasRoom = !disabled && rows.length < MAX_PLACES;
   const active = state.selected;
   function change(next: PlaceState, record = true) {
@@ -102,9 +112,9 @@ function Board({ fr, names, value, save, disabled }: BoardProps) {
     if (active !== id) change({ ...state, selected: id }, false);
   }
   function choose(row: Place, point: PointFeature) {
-    if (!source || disabled) return;
+    if (!mapSource || disabled) return;
     setChoices(current => ({
-      ...current, [row.id]: { source, revision: row.revision, label: row.label, pointId: point.id },
+      ...current, [row.id]: { source: mapSource, revision: row.revision, label: row.label, pointId: point.id },
     }));
   }
   function attach(next: GeoSource | null) {
@@ -168,7 +178,7 @@ function Board({ fr, names, value, save, disabled }: BoardProps) {
                   aria-label={fr ? "Retirer ce lieu" : "Remove this place"}><Trash2 size={15} aria-hidden /></button>
               </>}
             </div>}
-            {selected && source && editing !== row.id &&
+            {selected && (source || result.choices.length > 0) && editing !== row.id &&
               <LocationInfo row={row} fr={fr} result={result} choose={choose} disabled={disabled} />}
           </div>;
         })}
@@ -196,9 +206,9 @@ function Board({ fr, names, value, save, disabled }: BoardProps) {
         </button>}
       </div>
       <div className="geo-side">
-        {source && pins.length > 0 && <PlaceMap source={source} pins={pins} selected={active} fr={fr} select={select} />}
+        {mapSource && pins.length > 0 && <PlaceMap source={mapSource} pins={pins} selected={active} fr={fr} select={select} />}
         {!disabled && <LocalSource fr={fr} onSource={attach} source={source} />}
-        <p className="geo-text">{!source && (fr ? "Sans source, pas de repère. " : "No pins without a source. ")}
+        <p className="geo-text">{!source && !pins.length && (fr ? "Aucun lieu reconnu dans la carte locale. " : "No matching place in the local map. ")}
           {fr ? "Temps de trajet inconnu." : "Travel time unknown."}</p>
       </div>
     </div>

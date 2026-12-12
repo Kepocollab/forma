@@ -145,7 +145,6 @@ export function App() {
           onChangeViews={ctx.activeProposal?.kind === "plan" && !(ctx.activeProposal.status === "applied" && isManualProject(session.code))
             ? () => setReview(review === "plan" ? null : "plan") : undefined}
           showFullPlan={review === "plan"}
-          onSampleFollowUp={ctx.activeRecord?.briefQuote && !ctx.activeProposal && ctx.activeRecord.sources.some(s => s.title.includes("(exemple)")) ? ctx.onAttachSampleFollowUp : undefined}
           theme={theme}
           onToggleTheme={toggleTheme}
           inspectorOpen={inspectorOpen}
@@ -179,24 +178,15 @@ export function App() {
             liveStatus={session.liveStatus}
             liveError={session.liveError}
             onDismissError={session.clearLiveError}
-            onSwitchToInstant={() => session.setMode("instant")}
+            onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }}
             onOpenConnectLive={() => setConnectOpen(true)}
           />
 
           {session.showHome ? (
             <HomeCanvas
               onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
-              onSelectStarter={session.runScenarioStarter}
-              onOpenTrial={({ code, title, initialState }) => session.openLocalSurface({
-                scenarioId: "manual-project", code, title, state: initialState, localOnly: true,
-              })}
-              isStreaming={false}
-              lang={ctx.lang}
-              recentWorkspaces={home.previews} onCreate={home.create} onCompareManual={ctx.compareManual}
-              mode={session.mode} chooseMode={(m) => {
-                if (m === "live" && !session.liveStatus.available) setConnectOpen(true);
-                else session.setMode(m);
-              }}
+              isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
+              offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
               onSelectRecent={session.selectWorkspace}
               sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedPlainText, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
@@ -236,7 +226,7 @@ export function App() {
           isStreaming={session.isStreaming}
           onStop={session.stop}
           mode={session.mode}
-          canRefine={session.code.length > 0}
+          canRefine={surfaceReady}
           patchCount={session.patchCount}
           failed={session.registry.get(session.activeWorkspaceId)?.phase === "error"}
           streamPhase={session.streamPhase}

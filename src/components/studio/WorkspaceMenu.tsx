@@ -1,6 +1,6 @@
 import {
   ArrowLeft, ArrowRight, Check, ChevronRight, Code2, Columns2, Download, FileText, GitFork, History, Languages,
-  LayoutGrid, Lock, MessageSquarePlus, Moon, RotateCcw, Settings2, SlidersHorizontal, StickyNote, Sun, Trash2, Unlock,
+  LayoutGrid, Lock, MessageSquarePlus, MonitorOff, Moon, RotateCcw, Settings2, SlidersHorizontal, StickyNote, Sun, Trash2, Unlock,
   Upload, type LucideIcon,
 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
@@ -128,6 +128,9 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         live={h.mode === "live" && h.liveAvailable ? "live" : "offline"} onClick={act(h.onOpenConnectLive)}>
         {fr ? "Connexion IA" : "AI connection"}
       </Item>
+      {s && <Item icon={MonitorOff} test="forma-offline-setting" onClick={act(() => s.setMode(h.mode === "live" ? "instant" : "live"))}>
+        {h.mode === "live" ? fr ? "Travailler hors ligne" : "Work offline" : fr ? "Reprendre avec l’IA" : "Resume with AI"}
+      </Item>}
       <hr/>
       <Item icon={Upload} test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Ouvrir un fichier .forma ou .openui" : "Open .forma or .openui file"}</Item>
       <input type="file" accept=".forma,.openui" hidden ref={input} onChange={(e) => { void choose(e.target.files?.[0]); }}/>

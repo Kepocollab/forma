@@ -2,6 +2,7 @@ import { Minus, Plus, Scan } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import { project } from "@/geography/projection";
+import type { Atlas } from "@/geography/cityAtlas";
 
 export interface Pin { id: string; label: string; index: number; point: PointFeature }
 interface MapProps {
@@ -23,7 +24,8 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const positions = useMemo(() => pins.map(pin => pin.point.xy), [pins]);
-  const projection = useMemo(() => project(positions, source.lines, size.width, size.height), [positions, source, size]);
+  const atlas = "atlas" in source ? source as Atlas : null;
+  const projection = useMemo(() => project(positions, source.lines, size.width, size.height, atlas?.land), [positions, source, size, atlas]);
   const active = projection.points[pins.findIndex(pin => pin.id === selected)];
 
   useLayoutEffect(() => {
@@ -57,7 +59,7 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
 
   return <section className="geo-map" data-testid="place-map">
     <div className="geo-top">
-      <span>{fr ? "Couche du fichier" : "File layer"}</span>
+      <span>{atlas ? fr ? "Carte des villes" : "City map" : fr ? "Couche du fichier" : "File layer"}</span>
       <div className="geo-buttons">
         <button type="button" className="geo-icon forma-press" disabled={zoom === 1} aria-label={fr ? "Dézoomer" : "Zoom out"}
           onClick={() => setZoom(value => Math.max(1, value / 2))}><Minus size={16} aria-hidden /></button>
@@ -81,6 +83,7 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
       }}>
       <div className="geo-layer" style={{ width: zoom * size.width, height: zoom * size.height, transform: `translate3d(${-offset.x}px, ${-offset.y}px, 0)` }}>
         <svg width="100%" height="100%" aria-hidden>
+          {projection.backdrop && <path d={projection.backdrop} transform={"scale(" + zoom + ")"} className="geo-atlas-land" vectorEffect="non-scaling-stroke" />}
           {projection.longitude.map(({ at, text }) => <g key={text}>
             <line x1={at * zoom} x2={at * zoom} y1={0} y2="100%" />
             <text x={at * zoom} y={17} textAnchor="middle">{text}</text>
@@ -102,5 +105,6 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
         })}
       </div>
     </div>
+    {atlas && <small className="geo-atlas-credit">Natural Earth · {fr ? "Centre indicatif" : "Approximate centre"}</small>}
   </section>;
 }

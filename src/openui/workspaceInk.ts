@@ -10,9 +10,9 @@ interface InkSource {
 }
 
 const families: Record<Ink, readonly string[]> = {
-  amber: ["day", "planner", "sprint", "DayPlanner"],
-  steel: ["ledger", "subscriptions", "savings", "income", "travel", "allocation", "MonthlyLedger", "BudgetSplit"],
-  iris: ["project", "manual-project", "plan", "running", "storyboard", "film", "ProjectPlan", "StoryBoard", "TimelineBoard"],
+  amber: ["day", "planner", "sprint", "DayPlanner", "DayMeasure", "ReviewDeck"],
+  steel: ["ledger", "subscriptions", "savings", "income", "travel", "allocation", "MonthlyLedger", "BudgetSplit", "EnvelopeBoard"],
+  iris: ["project", "manual-project", "plan", "running", "storyboard", "film", "ProjectPlan", "StoryBoard", "TimelineBoard", "MarkupBoard"],
   teal: ["quotes", "evidence", "laptop", "laptop-checklist", "cities", "place-board", "rent-vs-buy",
     "QuoteDecision", "EvidenceGrid", "WeightedMatrix", "ComparisonBoard", "PlaceBoard"],
 };

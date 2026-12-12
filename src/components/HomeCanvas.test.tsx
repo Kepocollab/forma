@@ -1,109 +1,31 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
+import { HomeCanvas } from "./HomeCanvas";
 
-describe("HomeCanvas · free intent first, optional tools and examples", () => {
-  const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
-
-  it("opens on a direct invitation to work", () => {
-    expect(markup).toContain("What tool would you like to create?");
-    expect(markup).toContain("Create without typing");
-    expect(markup.match(/<details\b/g)).toHaveLength(1);
-    expect(markup.indexOf("forma-home-input")).toBeLessThan(markup.indexOf("show-examples"));
-    const shortcuts = markup.match(/<details[^>]*>.*?<\/details>/s)?.[0] ?? "";
-    expect(shortcuts).not.toContain("<details open");
-    expect(shortcuts).not.toContain(" open=");
-    for (const id of ["day", "ledger", "project", "quotes"]) {
-      expect(shortcuts).toContain(`data-testid="start-${id}"`);
-    }
-    expect(markup.indexOf("start-quotes")).toBeLessThan(markup.indexOf("forma-home-starter-running"));
-    expect(markup).toContain("On this device");
-    expect(markup).toContain("<details");
-    expect(markup).not.toContain("Type any trade-off, budget, plan, or comparison");
-    expect(markup).not.toContain("Or try a live workspace");
-  });
-
-  it("opens a focused Liquid Glass prompt with a detached send orb", () => {
+describe("The home is for free creation and the person's real work", () => {
+  const work = (fr = false, offline = false) => renderToStaticMarkup(<HomeCanvas lang={fr ? "fr" : "en"} offline={offline} onSubmitPrompt={() => {}} />);
+  it("offers a useful blank canvas without mode labels, examples, or template recommendations", () => {
+    const markup = work();
+    expect(markup).toContain("Build your own tool.");
+    expect(markup).toContain("fs-workshop-mark");
     expect(markup).toContain('data-testid="forma-home-input"');
-    expect(markup).toContain("forma-home-prompt-wrap");
     expect(markup).toContain('data-testid="forma-home-send-orb"');
-    expect(markup).toContain('aria-label="Send prompt"');
+    expect(markup).not.toMatch(/show-examples|Create without typing|On this device|forma-home-starter|create-tools|forma-home-recent-/);
   });
-
-  it("offers exactly the four quiet starters in order and no preset ribbon", () => {
-    expect(HOME_STARTERS.map((starter) => starter.id)).toEqual([
-      "running", "cities", "sprint", "income",
-    ]);
-    expect(HOME_STARTERS.map((starter) => starter.label)).toEqual([
-      "Plan a half marathon", "Compare cities", "Plan my week", "Simulate income",
-    ]);
-    let lastIndex = -1;
-    for (const starter of HOME_STARTERS) {
-      expect(markup).toContain(`data-testid="forma-home-starter-${starter.id}"`);
-      const index = markup.indexOf(starter.label);
-      expect(index).toBeGreaterThan(lastIndex);
-      lastIndex = index;
-    }
-    expect(markup).not.toContain("forma-home-starter-laptop");
-    expect(markup).not.toContain("forma-home-starter-savings");
-    expect(markup).not.toContain("Quick scenarios");
-    expect(markup).not.toContain("forma-dock-ribbon");
+  it("reveals offline only after deliberate selection", () => {
+    expect(work(true)).toContain("Crée ton outil.");
+    expect(work(true)).not.toMatch(/Sur cet appareil|Créer sans écrire|Hors ligne/);
+    expect(work(true,true)).toContain("Reprendre avec l’IA");
   });
-
-  it("offers a direct French invitation with the local mode and no template list at rest", () => {
-    const fr = renderToStaticMarkup(<HomeCanvas lang="fr" onSelectStarter={() => {}} onSubmitPrompt={() => {}} />);
-    expect(fr).toContain("Quel outil veux-tu créer ?");
-    expect(fr).toContain("Créer sans écrire");
-    expect(fr).toContain("Sur cet appareil");
-    expect(fr).not.toContain("Par où commencer");
-    expect(fr.replace(/<details\b.*?<\/details>/gs, "")).not.toContain("start-day");
-  });
-
-  it("renders no Recent row by default", () => {
-    expect(markup).not.toContain(">Recent<");
-    expect(markup).not.toContain("forma-home-recent-");
-  });
-
-  it("keeps all saved spaces directly accessible outside the shortcuts", () => {
-    const recentMarkup = renderToStaticMarkup(
-      <HomeCanvas
-        onSubmitPrompt={() => {}}
-        onSelectStarter={() => {}}
-        recentWorkspaces={[
-          { id: "ws-1", title: "Lisbon Move" },
-          { id: "ws-2", title: "Tokyo Trip" },
-          { id: "ws-3", title: "Car Lease" },
-          { id: "ws-4", title: "Extra Workspace", primary: "Orbe · 231 €" },
-        ]}
-        onSelectRecent={() => {}}
-      />,
-    );
-    expect(recentMarkup).toContain("My spaces");
-    expect(recentMarkup).toContain("Orbe · 231 €");
-    expect(recentMarkup.replace(/<details\b.*?<\/details>/gs, "")).toContain("Extra Workspace");
-    expect(recentMarkup).not.toContain("Reprendre la saisie");
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-1"');
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-2"');
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-3"');
-    expect(recentMarkup).toContain("forma-home-recent-ws-4");
-    expect(recentMarkup).toContain("Lisbon Move");
-    expect(recentMarkup).toContain("Tokyo Trip");
-    expect(recentMarkup).toContain("Car Lease");
-    expect(recentMarkup).toContain('aria-label="Open Lisbon Move"');
-    expect(recentMarkup).toContain('aria-label="Open Tokyo Trip"');
-    expect(recentMarkup).toContain('aria-label="Open Car Lease"');
-  });
-
-  it("renders no Recent row when the workspace list is empty", () => {
-    const emptyMarkup = renderToStaticMarkup(
-      <HomeCanvas
-        onSubmitPrompt={() => {}}
-        onSelectStarter={() => {}}
-        recentWorkspaces={[]}
-        onSelectRecent={() => {}}
-      />,
-    );
-    expect(emptyMarkup).not.toContain(">Recent<");
-    expect(emptyMarkup).not.toContain("forma-home-recent-");
+  it("renders a saved workspace and its visual for the actual data", () => {
+    const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} recentWorkspaces={[
+      { id:"fixture",title:"Déjà à moi",primary:"7 j",chart:{type:"column",ratio:7/30} },
+      { id:"old",title:"Ancien espace" },
+    ]}/>);
+    expect(markup).toContain("My spaces");
+    expect(markup).toContain("fs-card-art");
+    expect(markup).toContain("7 j");
+    expect(markup).toContain('aria-label="Open Ancien espace"');
+    expect(markup).not.toMatch(/Reprendre|Continue|fs-workshop-mark/);
   });
 });

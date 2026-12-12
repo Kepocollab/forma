@@ -62,6 +62,10 @@ import { PlaceBoard } from "./components/geography/PlaceBoard";
 import { Disclosure } from "./components/ContainerBlocks";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
+import { DayMeasure } from "./components/instruments/DayMeasure";
+import { EnvelopeBoard } from "./components/instruments/EnvelopeBoard";
+import { ReviewDeck } from "./components/instruments/ReviewDeck";
+import { MarkupBoard } from "./components/instruments/MarkupBoard";
 
 /**
  * Forma's real OpenUI library: calm layout blocks, reactive controls, pure
@@ -86,6 +90,10 @@ export const formaLibrary = createLibrary({
     ProjectionChart,
     SparkBar,
     SliderControl,
+    DayMeasure,
+    EnvelopeBoard,
+    ReviewDeck,
+    MarkupBoard,
     ChoiceBar,
     SelectControl,
     ComparisonBoard,
@@ -115,7 +123,7 @@ export const formaLibrary = createLibrary({
   componentGroups: [
     {
       name: "Surface",
-      components: ["Surface", "SurfaceHeader"],
+      components: ["Surface", "SurfaceHeader", "PlaceBoard"],
       notes: ["Start at root = Surface([...]). Use one heading at most; stand-alone boards supply their own."],
     },
     {
@@ -129,7 +137,7 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Controls",
-      components: ["SliderControl", "ChoiceBar", "SelectControl", "ToggleSwitch", "ControlPanel", "SectionGrid"],
+      components: ["DayMeasure", "EnvelopeBoard", "ReviewDeck", "MarkupBoard", "SliderControl", "ChoiceBar", "SelectControl", "ToggleSwitch", "ControlPanel", "SectionGrid"],
       notes: [
         "Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.",
         "Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.",
@@ -206,12 +214,16 @@ export const formaPromptOptions: PromptOptions = {
   bindings: true,
   builtinFunctions: true,
   additionalRules: [
-    "One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger, QuoteDecision, AssignmentBoard and PlaceBoard are host-composed from local inputs. Do not generate or redefine their private spec, source records or geographic data. No greeting or closing summary.",
+    "One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger, QuoteDecision, AssignmentBoard is host-composed from local inputs. Do not invent a private spec or source record. Use PlaceBoard for named places on a real map. Pass only names supplied by the user, a language and a blank $locations binding. Host data resolves pins, never generate coordinates or travel times. No greeting or closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
     "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",
     "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.",
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
+    'For a vertical graph adding or removing days use $days = 0 (unless given), root = Surface([measure]), measure = DayMeasure("Duration", $days, 30, "en"); translate title and language to the requested language. Do not send a horizontal slider or timeline for this gesture.',
+    'Use EnvelopeBoard("Budget", [{id: "rent", label: "Rent", amount: 800, group: "Fixed"}], ["Fixed", "Flexible"], "€", $moves, "en") for moving given amounts across groups. Use ReviewDeck("Revision", [{question: "Front", answer: "Back"}], $deck, "en") for flipping study cards, and MarkupBoard("Notes on image", $marks, "en") for private image markup. Declare $moves, $deck, or $marks as "" before use. The person chooses the image; never send a URL or guess its contents.',
+    "Compose one direct tool for the stated intent. No automatic follow-ups or generic conversion buttons. Use a checklist or trend chart only if the task needs one. Ask for missing data rather than fabricating a metric.",
+    "For a new tool, declare root first, then write the complete first useful block and its state/dependencies before secondary blocks. Do not return an introduction.",
     "Match the gesture to the task. Move or place the object directly for spatial or scheduling tasks. Use a click for a discrete choice, exact input for an exact value, and a slider only for useful continuous exploration. Keep several views linked to one $state. Use columns only if they aid comparison.",
     "Do not invent addresses, coordinates, travel times, availability or scores. Keep unknown data unknown, label estimates and explain assumptions only where they change the next action. When a capability or key detail is missing, show the next real input or one short question, not a fake result.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",

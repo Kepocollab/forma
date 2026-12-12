@@ -74,7 +74,7 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
   const listed = errors.slice(0, 12).map((entry) => `- ${entry}`).join("\n");
   if (options?.mode === "patch") {
     return [
-      "The OpenUI Lang patch you just returned failed validation. Return ONLY the 2-6 corrected delta statements to merge into the current surface: fix ONLY the syntax/prop problems listed below, keep the same layout and $state names, use straight quotes, no Markdown fences, no prose. Do NOT return the full program or a full surface.",
+      "The OpenUI Lang patch you just returned failed validation. Return ONLY the 2-6 corrected delta statements to merge into the current surface: fix ONLY the listed validation or interaction errors. Keep the same layout and $state names unless an error explicitly requires an interaction to be replaced. Use straight quotes, no Markdown fences, no prose. Do NOT return the full program or a full surface.",
       `Original request: ${originalPrompt.slice(0, 400)}`,
       `Parser errors:\n${listed}`,
       `Broken patch:\n${brokenCode.slice(0, 6000)}`,
@@ -82,7 +82,7 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
     ].join("\n\n");
   }
   return [
-    "The OpenUI Lang you just returned failed validation. Return the complete corrected program only: fix ONLY the syntax/prop problems listed below, keep the same layout and $state names, use straight quotes, no Markdown fences, no prose.",
+    "The OpenUI Lang you just returned failed validation. Return the complete corrected program only: fix ONLY the listed validation or interaction errors. Keep the same layout and $state names unless an error explicitly requires an interaction to be replaced. Use straight quotes, no Markdown fences, no prose.",
     `Original request: ${originalPrompt.slice(0, 400)}`,
     `Parser errors:\n${listed}`,
     `Broken program:\n${brokenCode.slice(0, 6000)}`,

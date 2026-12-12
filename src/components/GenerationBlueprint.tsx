@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ContextLang } from "@/context/types";
+import { unfoldCreationShell } from "./studio/creationMotion";
 
 export interface GenerationBlueprintProps {
   phase: string;
@@ -10,31 +12,35 @@ export interface GenerationBlueprintProps {
   linesReceived?: number;
 }
 
-/** A change of stage needs a real stream event, not elapsed time. The first
- * valid interactive block replaces this handoff in SurfaceStage. */
-export function GenerationBlueprint({
-  phase, isStreaming, lang = "en", compact, prompt, hasFirstChunk, linesReceived,
-}: GenerationBlueprintProps) {
+/** Motion is tied to actual events, not a fictional progress estimate. */
+export function GenerationBlueprint({ phase, isStreaming, lang = "en", compact, prompt, hasFirstChunk, linesReceived }: GenerationBlueprintProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!isStreaming) return;
+    let animation: Animation | undefined;
+    const frame = requestAnimationFrame(() => { animation = unfoldCreationShell(panel.current); });
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const clear = () => { if (media.matches) animation?.cancel(); };
+    media.addEventListener("change", clear);
+    return () => { cancelAnimationFrame(frame); animation?.cancel(); media.removeEventListener("change", clear); };
+  }, [isStreaming]);
   if (!isStreaming) return null;
   const fr = lang === "fr";
   const received = hasFirstChunk ?? (linesReceived ?? 0) > 0;
   const repairing = /repair|répar/i.test(phase);
   const stage = repairing ? "repairing" : received ? "received" : "waiting";
-  const status = repairing ? (fr ? "Vérification et correction de l’outil…" : "Checking and repairing the tool…")
-    : received ? (fr ? "Premiers éléments reçus" : "First elements received")
-      : fr ? "En attente des premiers éléments…" : "Waiting for the first elements…";
-  // A file-backed request can include multiple excerpts. Never replay a
-  // serialized payload or a long private passage as a workspace heading.
+  const status = repairing ? fr ? "Vérification et correction de l’outil…" : "Checking and repairing the tool…"
+    : received ? fr ? "Les premiers éléments arrivent." : "First elements arriving."
+      : fr ? "Demande envoyée" : "Request sent";
   const text = prompt?.trim() ?? "";
-  const echo = text.length <= 140 && !/[\r\n]/.test(text) ? text.replace(/\s+/g, " ") : "";
-  return (
-    <div data-testid="forma-generation-blueprint" data-stage={stage} className="forma-handoff"
-      data-compact={compact || undefined}>
-      <div aria-hidden="true" className="forma-blueprint-grid" />
-      {echo && <p dir="auto" className="forma-handoff-request">{echo}</p>}
+  const echo = text.length <= 135 && !/[\r\n]/.test(text) ? text : "";
+  return <div data-testid="forma-generation-blueprint" data-stage={stage} className="forma-handoff fs-make" data-compact={compact || undefined}>
+    <div ref={panel} aria-hidden="true" className="fs-make-material"><i/><i/><i/></div>
+    <div className="fs-make-receipt">
       <span role="status" aria-live="polite" aria-atomic="true" className="forma-handoff-state">
-        <span key={stage} className="forma-text-sheen-once">{status}</span>
+        <span key={stage} className="fs-make-status">{status}</span>
       </span>
+      {echo && <p dir="auto" className="forma-handoff-request">{echo}</p>}
     </div>
-  );
+  </div>;
 }

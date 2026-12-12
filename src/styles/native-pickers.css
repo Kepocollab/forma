@@ -1,0 +1,62 @@
+/* Keep native semantics, option counts and mobile keyboard behaviour.
+   Browsers with customizable selects also render the list in Forma's material. */
+select:not([multiple]) {
+  max-inline-size: 100%;
+  color-scheme: inherit;
+  color: var(--fg);
+  min-block-size: 36px;
+  border-radius: 11px;
+}
+select:not([multiple]):focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
+  select:not([multiple])::picker-icon {
+    content: "";
+    box-sizing: border-box;
+    inline-size: 7px; block-size: 7px;
+    align-self: center;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    color: var(--fg-muted);
+  }
+  select:not([multiple]):open::picker-icon { transform: translateY(2px) rotate(225deg); }
+  select:not([multiple])::picker(select) {
+    max-block-size: min(320px,44dvh);
+    min-inline-size: min(160px,92vw);
+    max-inline-size: calc(100vw - 20px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    margin-block: 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: 15px;
+    background: var(--surface-alt);
+    color: var(--fg);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--line-strong);
+  }
+  select:not([multiple]) option {
+    min-block-size: 38px; min-inline-size: 0; padding: 8px 11px;
+    border-radius: 10px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+  }
+  select:not([multiple]) option:is(:hover,:focus-visible,:checked) { background: var(--surface-hover); }
+  select:not([multiple]) option:checked { font-weight: 580; }
+  @media (prefers-reduced-motion: no-preference) {
+    select:not([multiple])::picker-icon { transition: transform 210ms var(--ease-morph); }
+    select:not([multiple])::picker(select) {
+      opacity: 0; transform: translateY(-5px) scale(.983); transform-origin: top center;
+      transition: opacity 170ms ease, transform 200ms var(--ease-morph), overlay 200ms, display 200ms;
+      transition-behavior: allow-discrete;
+    }
+    select:not([multiple]):open::picker(select) { opacity: 1; transform: none; }
+    @starting-style { select:not([multiple]):open::picker(select) { opacity: 0; transform: translateY(-5px) scale(.983); } }
+  }
+}
+:where(details > summary) { cursor: pointer; }
+:where(details > summary):focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 8px; }
+@supports selector(details::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content { opacity: 0; transition: opacity 165ms var(--ease-morph), content-visibility 165ms; transition-behavior: allow-discrete; }
+    details[open]::details-content { opacity: 1; }
+    @starting-style { details[open]::details-content { opacity: 0; } }
+  }
+}

@@ -33,7 +33,7 @@ export function useFormaSession() {
   const [history, setHistory] = useState<HistoryEntry[]>([]); const [toast, setToast] = useState<ToastNotice | null>(null);
   const [renderKey, setRenderKey] = useState(0); const [activeWorkspaceId, setActiveWorkspaceId] = useState("");
   const [hydratedState, setHydratedState] = useState<Record<string, unknown> | undefined>();
-  const [mode, setModeState] = useState<StreamMode>("instant");
+  const [mode, setModeState] = useState<StreamMode>(() => savedMode() ?? "live");
   const reapprove = useRef<((id: string, text: string) => void) | undefined>(undefined);
   const [showHome, setShowHome] = useState<boolean>(() => shouldBootHome({ restoring: Boolean(reloadingWorkspace(readLocalWorkspaceMirror())), hasShareHash: typeof window !== "undefined" && window.location.hash.includes("forma=") }));
   const [liveStatus, setLiveStatus] = useState<LiveStatus>(DEFAULT_LIVE_STATUS); const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
@@ -49,7 +49,7 @@ export function useFormaSession() {
   const removeListenerRef = useRef<((wsId: string) => void) | null>(null);
 
   const codeRef = useRef(""); const toastTimerRef = useRef<number | null>(null);
-  const liveStateRef = useRef<Record<string, unknown>>({}); const modeRef = useRef<StreamMode>("instant");
+  const liveStateRef = useRef<Record<string, unknown>>({}); const modeRef = useRef<StreamMode>(mode);
   const userActedRef = useRef(false); const selectedMode = useRef<StreamMode | null>(savedMode()); const activeIdRef = useRef<string>(activeWorkspaceId); const scenarioIdRef = useRef<string>(scenarioId); const manuallyRenamedRef = useRef(new Set<string>());
   activeIdRef.current = activeWorkspaceId; scenarioIdRef.current = scenarioId; modeRef.current = mode;
   function notify(message: string, undoable = false): void {
@@ -127,9 +127,7 @@ export function useFormaSession() {
     return runPatch("refine-in-place", clean.length <= 48 ? clean : `${clean.slice(0, 47)}…`, clean);
   }
   function handleStateUpdate(snapshot: Record<string, unknown>): void {
-    const run = registry.get(activeIdRef.current);
-    const creating = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
-    if (activeWorkspaceId !== activeIdRef.current || creating || codeRef.current.length === 0 || workspacesRef.current.some(w => w.id === activeWorkspaceId && w.status === "locked")) return;
+    if (activeWorkspaceId !== activeIdRef.current || codeRef.current.length === 0 || workspacesRef.current.some(w => w.id === activeWorkspaceId && w.status === "locked")) return;
     userActedRef.current = true; const state = sanitizeStateSnapshot(snapshot); undoHistory.scheduleDragSnapshot(activeIdRef.current, currentSnapshot());
     liveStateRef.current = state; const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
     if (!base) return;
@@ -250,7 +248,6 @@ export function useFormaSession() {
     notify(lang === "fr" ? "Clé prête pour cette session" : "Key ready for this session");
   }
   async function disconnectLiveKey(lang = "en"): Promise<void> {
-    setMode("instant");
     const status = await clearLiveKey(); setLiveStatus(status); setLiveError(null);
     notify(lang === "fr" ? "Clé retirée" : "Personal key removed");
   }
