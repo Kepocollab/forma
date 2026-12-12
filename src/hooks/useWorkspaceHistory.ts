@@ -103,10 +103,14 @@ export function useWorkspaceHistory() {
     if (!workspaceId || snapshot.code.length === 0) return;
     if (pendingRef.current && pendingRef.current.workspaceId !== workspaceId) flushPending();
     const pending = pendingRef.current;
+    const stack = stackFor(workspaceId);
+    const invalidatedRedo = stack.future.length > 0;
+    if (invalidatedRedo) stack.future = [];
     const firstSnapshot = pending ? pending.snapshot : cloneSnapshot(snapshot);
     if (pending) window.clearTimeout(pending.timer);
     const timer = window.setTimeout(() => flushPending(), DRAG_SETTLE_MS);
     pendingRef.current = { workspaceId, snapshot: firstSnapshot, timer };
+    if (invalidatedRedo) bump();
   }
 
   function undo(workspaceId: string, current: HistorySnapshot): HistorySnapshot | null {
@@ -121,8 +125,7 @@ export function useWorkspaceHistory() {
   }
 
   function redo(workspaceId: string, current: HistorySnapshot): HistorySnapshot | null {
-    if (!workspaceId) return null;
-    cancelPending();
+    if (!workspaceId || pendingRef.current?.workspaceId === workspaceId) return null;
     const stack = stackFor(workspaceId);
     const target = stack.future.pop();
     if (!target) return null;

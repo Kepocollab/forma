@@ -187,9 +187,10 @@ export function useFormaSession() {
     restoreWorkspace(copy, metrics.engine); persistNow(copy); notify(`Plan B · ${copy.title}`);
   }
   function toggleWorkspaceStatus(id: string): void {
+    userActedRef.current = true; settlePendingSave("flush");
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
-    userActedRef.current = true; settlePendingSave("flush"); const locked = saved.status !== "locked";
-    persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }); notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
+    const locked = saved.status !== "locked";
+    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
     const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(`Invalid .openui — ${result.error}`); return; }
@@ -201,16 +202,18 @@ export function useFormaSession() {
     const ws: SavedWorkspace = { id: opts.id ?? createCustomWorkspaceId(), scenarioId: opts.scenarioId, title: opts.title, code: opts.code, state: sanitizeStateSnapshot(opts.state ?? {}), status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(opts.localOnly ? { localOnly: true } : {}) };
     restoreWorkspace(ws, "local-fallback"); persistNow(ws); return ws.id;
   }
-  function commitLocalPatch(opts: { code?: string; stateChanges: Record<string, unknown>; prevContextRevision?: number; label?: string; suppressToast?: boolean }): boolean {
-    const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
-    if (!base || base.status === "locked") return false;
-    userActedRef.current = true; settlePendingSave("flush");
-    undoHistory.recordBeforeChange(base.id, { ...currentSnapshot(), ...(opts.prevContextRevision !== undefined ? { contextRevision: opts.prevContextRevision } : {}) });
+  function commitLocalPatch(opts: { code?: string; title?: string; stateChanges: Record<string, unknown>; prevContextRevision?: number; label?: string; suppressToast?: boolean }): boolean {
+    const id = activeIdRef.current; userActedRef.current = true; settlePendingSave("flush");
+    const base = workspacesRef.current.find((item) => item.id === id);
+    if (!base || base.status === "locked" || activeIdRef.current !== id) return false;
     const nextState = sanitizeStateSnapshot({ ...liveStateRef.current, ...opts.stateChanges });
     const nextCode = applyStateOverridesToCode(opts.code ?? codeRef.current, nextState);
-    const nextPatch = patchCountRef.current + 1; codeRef.current = nextCode; liveStateRef.current = nextState; patchCountRef.current = nextPatch;
+    const nextPatch = patchCountRef.current + 1; const nextTitle = opts.title?.trim() || base.title;
+    if (!persistNow({ ...base, title: nextTitle, code: nextCode, state: nextState, patchCount: nextPatch, localOnly: true, updatedAt: Date.now() }, true)) return false;
+    undoHistory.recordBeforeChange(base.id, { ...currentSnapshot(), ...(opts.prevContextRevision !== undefined ? { contextRevision: opts.prevContextRevision } : {}) });
+    if (nextTitle !== base.title) { manuallyRenamedRef.current.add(base.id); setTitle(nextTitle); }
+    codeRef.current = nextCode; liveStateRef.current = nextState; patchCountRef.current = nextPatch;
     setCode(nextCode); setPatchCount(nextPatch); setHydratedState(Object.keys(nextState).length > 0 ? nextState : undefined); setRenderKey((k) => k + 1);
-    persistNow({ ...base, code: nextCode, state: nextState, patchCount: nextPatch, localOnly: true, updatedAt: Date.now() });
     if (opts.label && !opts.suppressToast) notify(opts.label, true); return true;
   }
   function forkWithChanges(opts: { code?: string; stateChanges?: Record<string, unknown>; localOnly?: boolean }): string | null {

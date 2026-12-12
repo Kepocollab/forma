@@ -96,19 +96,19 @@ export function useContextImpact({
   }, [activeWsId, recordsRef, saveRecord, session]);
 
   const previewImpact = useCallback(() => {
-    if (!activeWsId || !activeProposal) return;
+    if (!activeWsId || activeProposal?.status !== "ready") return;
     if (!bases.current.has(activeWsId)) bases.current.set(activeWsId, session.liveState);
     setProposals((prev) => ({ ...prev, [activeWsId]: { ...activeProposal, status: "preview" } }));
   }, [activeProposal, activeWsId, session]);
 
   const toggleParallel = useCallback((enabled: boolean) => {
-    if (!activeWsId || !activeProposal || activeProposal.kind !== "plan") return;
+    if (!activeWsId || activeProposal?.kind !== "plan" || activeProposal.status !== "preview") return;
     const updated = recomputePlanProposalWithParallel(activeProposal, session.code, session.liveState, enabled);
     setProposals((prev) => ({ ...prev, [activeWsId]: { ...updated, status: "preview" } }));
   }, [activeProposal, activeWsId, session.code, session.liveState]);
 
   const setParallelOverlap = useCallback((overlapDays: number) => {
-    if (!activeWsId || !activeProposal || activeProposal.kind !== "plan") return;
+    if (!activeWsId || activeProposal?.kind !== "plan" || activeProposal.status !== "preview") return;
     const days = Math.max(0, Math.round(overlapDays));
     const updated = recomputePlanProposalWithParallel(activeProposal, session.code, session.liveState, days > 0, days);
     setProposals((prev) => ({ ...prev, [activeWsId]: { ...updated, status: "preview" } }));
@@ -116,7 +116,7 @@ export function useContextImpact({
 
   const applyImpact = useCallback(() => {
     if (!activeWsId || !activeProposal || applyingRef.current) return;
-    if (activeProposal.status !== "preview" || changed(activeWsId)) {
+    if (activeProposal.status !== "preview" || changed(activeWsId) || isProposalStale(activeProposal, recordsRef.current[activeWsId])) {
       session.notify(activeProposal.lang === "fr" ? "L’espace a changé. Recalculez l’aperçu." : "Workspace changed. Refresh the preview.");
       return;
     }
@@ -167,7 +167,7 @@ export function useContextImpact({
   }, [activeProposal, activeWsId, activeRecord, saveRecord]);
 
   const keepAsPlanB = useCallback(() => {
-    if (!activeWsId || !activeProposal || activeProposal.status !== "preview" || changed(activeWsId)) return;
+    if (!activeWsId || activeProposal?.status !== "preview" || changed(activeWsId) || isProposalStale(activeProposal, recordsRef.current[activeWsId])) return;
     const forkId = session.forkWithChanges({
       code: activeProposal.nextCode,
       stateChanges: activeProposal.stateChanges,
@@ -190,7 +190,10 @@ export function useContextImpact({
     if (!activeWsId || !activeProposal || !activeRecord) return;
     const src = activeRecord.sources.find((s) => s.id === activeProposal.sourceId);
     const exc = activeRecord.excerpts.find((e) => e.id === activeProposal.excerptId);
-    if (src && exc) evaluateIncomingForActive(src, [exc]);
+    if (src && exc?.selected) evaluateIncomingForActive(src, [exc]);
+    else if (src && exc) {
+      session.notify(activeProposal.lang === "fr" ? "Resélectionnez le passage pour recalculer l’aperçu." : "Select the passage again to refresh the preview.");
+    }
     else {
       setProposals(prev => ({ ...prev, [activeWsId]: null }));
       saveRecord({ ...activeRecord, pending: undefined });
@@ -199,7 +202,7 @@ export function useContextImpact({
   }, [activeProposal, activeRecord, activeWsId, evaluateIncomingForActive, saveRecord, session]);
 
   const resolveAmbiguity = useCallback((patch: { taskId?: string; daysDelta?: number; endDateIso?: string }) => {
-    if (!activeWsId || !activeProposal || !activeRecord) return;
+    if (!activeWsId || !activeProposal || !activeRecord || isProposalStale(activeProposal, recordsRef.current[activeWsId])) return;
     const dispatch = analyzeSourcesForWorkspace({
       workspaceId: activeWsId,
       requestId: `req-${Date.now().toString(36)}`,
@@ -214,7 +217,7 @@ export function useContextImpact({
     if (dispatch.mode === "impact") {
       setProposals((prev) => ({ ...prev, [activeWsId]: { ...dispatch.proposal, status: "preview" } }));
     }
-  }, [activeProposal, activeRecord, activeWsId, session.code, session.liveState]);
+  }, [activeProposal, activeRecord, activeWsId, recordsRef, session.code, session.liveState]);
 
   const restoreOnUndo = useCallback((wsId: string, revision?: number) => {
     const last = appliedProposals[wsId];

@@ -28,6 +28,24 @@ function setup(delays: number[] = []) {
 }
 
 describe("per-workspace saves (F07, F09)", () => {
+  it("reports a refused immediate mirror and keeps the pending edit available", async () => {
+    const written: number[] = [];
+    const queue = createSaveQueue({
+      debounceMs: 220,
+      onCommit: () => undefined,
+      mirror: (item) => item.updatedAt !== 2,
+      save: async (item) => { written.push(item.updatedAt); },
+      setTimer: callback => setTimeout(callback, 220) as unknown as number,
+      clearTimer: id => clearTimeout(id),
+    });
+    queue.schedule(ws("project", 1));
+    expect(queue.now(ws("project", 2))).toBe(false);
+    expect(queue.pendingIds()).toEqual(["project"]);
+    expect(written).toEqual([]);
+    await vi.advanceTimersByTimeAsync(220);
+    expect(written).toEqual([1]);
+  });
+
   it("flushes the last edit synchronously on hide, without a duplicate pagehide write", () => {
     const page = new EventTarget();
     const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });

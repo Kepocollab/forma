@@ -233,6 +233,12 @@ export function isProposalStale(
   if (!proposal || proposal.status === "applied") return false;
   if (!record) return false;
   if (proposal.baseRevision !== record.revision) return true;
+  if (proposal.planBefore) {
+    // All plan proposals (including ambiguity) carry the exact text that was parsed.
+    const excerpt = record.excerpts.find((item) => item.id === proposal.excerptId && item.sourceId === proposal.sourceId);
+    if (!excerpt?.selected || excerpt.text !== proposal.messageText) return true;
+    if (!record.sources.some((source) => source.id === proposal.sourceId && source.availability === "ready")) return true;
+  }
   for (const [sid, ver] of Object.entries(proposal.sourceVersions)) {
     const src = record.sources.find((s) => s.id === sid);
     if (src && src.version !== ver) return true;
