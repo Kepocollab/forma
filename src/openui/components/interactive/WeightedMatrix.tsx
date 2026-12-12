@@ -16,6 +16,7 @@ import { WeightedAddForm } from "./WeightedAddForm";
 import { WeightedSpotlight } from "./WeightedSpotlight";
 import {
   normalizeWeights,
+  parseStoredCandidates,
   rankCandidates,
   sameScores,
   upsertEntry,
@@ -25,33 +26,11 @@ import {
   type WeightedCriterion,
   type WeightedMatrixState,
 } from "./weightedContext";
+import { computeCriterionTippingPoints, solveWinningWeights } from "./weightedSensitivity";
 
-export { MatrixCandidate, MatrixCriterion };
+export { MatrixCandidate, MatrixCriterion, parseStoredCandidates };
 
 const STORAGE_KEY = "weightedMatrix.customCandidates";
-
-export function parseStoredCandidates(value: unknown): WeightedCandidate[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== "object") return [];
-    const record = entry as Partial<WeightedCandidate>;
-    if (typeof record.id !== "string" || typeof record.name !== "string") return [];
-    return [
-      {
-        id: record.id,
-        name: record.name,
-        meta: typeof record.meta === "string" ? record.meta : "",
-        scores: Array.isArray(record.scores)
-          ? record.scores.map((score) => (Number.isFinite(score) ? score : 0))
-          : [],
-        highlight: typeof record.highlight === "string" ? record.highlight : "",
-        tradeoff: typeof record.tradeoff === "string" ? record.tradeoff : "",
-        tag: typeof record.tag === "string" ? record.tag : undefined,
-        isCustom: true,
-      },
-    ];
-  });
-}
 
 export const WeightedMatrix = defineComponent({
   name: "WeightedMatrix",
@@ -73,6 +52,8 @@ export const WeightedMatrix = defineComponent({
     const [criteria, setCriteria] = useState<WeightedCriterion[]>([]);
     const [registered, setRegistered] = useState<WeightedCandidate[]>([]);
     const [customCandidates, setCustomCandidates] = useState<WeightedCandidate[]>([]);
+    const [hoveredCriterionIndex, setHoveredCriterionIndex] = useState<number | null>(null);
+    const [previewRawWeights, setPreviewRawWeights] = useState<readonly number[] | null>(null);
     const [ready, setReady] = useState(false);
     const dirty = useRef(false);
 
@@ -148,6 +129,10 @@ export const WeightedMatrix = defineComponent({
         ? { id: top.id, name: top.name, score: weightedScore(top.scores, normalizedWeights) }
         : null;
     }, [ranked, normalizedWeights]);
+    const tippingByCriterion = useMemo(
+      () => criteria.map((_, index) => computeCriterionTippingPoints(index, criteria, candidates, leader?.id ?? null)),
+      [criteria, candidates, leader?.id],
+    );
     const applyPreset = useCallback(
       (weights: number[]) => {
         criteria.forEach((criterion, index) => {
@@ -159,6 +144,16 @@ export const WeightedMatrix = defineComponent({
     );
 
     const selected = typeof field.value === "string" ? field.value : "";
+    const activeTargetId = candidates.some((c) => c.id === selected) ? selected : (leader?.id ?? "");
+    const selectedDominated = useMemo(
+      () => (activeTargetId ? solveWinningWeights(activeTargetId, criteria, candidates).status === "dominated" : false),
+      [activeTargetId, criteria, candidates],
+    );
+    const previewWeights = useMemo(() => {
+      if (!previewRawWeights || previewRawWeights.length === 0) return null;
+      const sum = previewRawWeights.reduce((acc, w) => acc + Math.max(0, w), 0);
+      return sum <= 0 ? previewRawWeights.map(() => 1 / previewRawWeights.length) : previewRawWeights.map((w) => Math.max(0, w) / sum);
+    }, [previewRawWeights]);
     const setField = useRef(field.setValue);
     useLayoutEffect(() => { setField.current = field.setValue; }, [field.setValue]);
     const removeCustomCandidate = useCallback((id: string) => {
@@ -184,6 +179,13 @@ export const WeightedMatrix = defineComponent({
         normalizedWeights,
         leader,
         selected,
+        tippingByCriterion,
+        selectedDominated,
+        hoveredCriterionIndex,
+        setHoveredCriterionIndex,
+        previewWeights,
+        previewRawWeights,
+        setPreviewRawWeights,
         select,
         addCandidate,
         removeCustomCandidate,
@@ -195,6 +197,7 @@ export const WeightedMatrix = defineComponent({
       }),
       [
         criteria, candidates, ranked, rankedIds, customCandidates, normalizedWeights, leader, selected,
+        tippingByCriterion, selectedDominated, hoveredCriterionIndex, previewWeights, previewRawWeights,
         select, addCandidate, removeCustomCandidate, applyPreset,
         registerCriterion, removeCriterion, registerCandidate, removeCandidate,
       ],
@@ -263,7 +266,7 @@ export const WeightedMatrix = defineComponent({
           </h3>
         </div>
         <WeightedMatrixContext.Provider value={value}>
-          <div className="grid grid-cols-1 gap-3.5 @min-[560px]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] @min-[560px]:items-start">
+          <div className="grid grid-cols-1 gap-3.5 @min-[560px]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] @min-[560px]:items-stretch">
             <div className="flex min-w-0 flex-col gap-2.5">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {renderNode(props.criteria ?? [])}

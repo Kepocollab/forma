@@ -18,10 +18,10 @@ export const PlanTask = defineComponent({
     name: z.string(),
     days: reactive(z.number()),
     after: z.array(z.string()).optional(),
-    status: reactive(z.string()).optional(),
+    status: reactive(z.string().optional()),
     icon: z.string().optional(),
     fixed: z.boolean().optional(),
-    overlaps: reactive(z.string()).optional(),
+    overlaps: reactive(z.string().optional()),
   }),
   component: ({ props }) => {
     const days = useStateField(`days:${props.id}`, props.days);

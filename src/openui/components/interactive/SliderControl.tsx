@@ -34,6 +34,8 @@ export const SliderControl = defineComponent({
     const step = Number.isFinite(props.step) && props.step > 0 ? props.step : 1;
     const raw = Number.isFinite(field.value) ? field.value : min;
     const current = clamp(raw, min, max);
+    const originRef = useRef<number | null>(null);
+    if (originRef.current === null && Number.isFinite(field.value)) originRef.current = current;
     const decimals = Number.isInteger(step) ? 0 : 2;
     const readout = `${props.prefix ?? ""}${formatNumber(current, decimals)}`;
     const [editing, setEditing] = useState(false);
@@ -120,6 +122,7 @@ export const SliderControl = defineComponent({
           max={max}
           step={step}
           value={current}
+          defaultValue={originRef.current ?? undefined}
           ariaLabel={props.label}
           ariaValuetext={props.unit ? `${readout} ${props.unit}` : readout}
           onChange={handleRangeChange}

@@ -92,6 +92,8 @@ export const BudgetSlice = defineComponent({
     const ctx = useBudget();
     const control = useContext(BudgetControlContext);
     const pct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
+    const originRef = useRef<number | null>(null);
+    if (originRef.current === null && Number.isFinite(field.value)) originRef.current = pct;
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
     const cancelRef = useRef(false); const doneRef = useRef(false);
@@ -124,13 +126,14 @@ export const BudgetSlice = defineComponent({
     const amount = ((ctx?.total ?? 0) * pct) / 100;
     const share = formatShare(amount, ctx?.symbol ?? "", ctx?.unit ?? "");
     const target = typeof props.targetPct === "number" && Number.isFinite(props.targetPct) ? props.targetPct : null;
+    const targetMarks = useMemo(() => (target !== null ? [{ value: target, kind: "target" as const }] : undefined), [target]);
 
     return (
       <div {...(bindSource ? bindSource() : {})} className="flex flex-col gap-1.5 px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className={`h-3 w-1 shrink-0 rounded-full ${budgetToneDot[tone]}`} />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.label}</span>
-          {target !== null ? (
+          {target !== null && Math.round(pct) !== Math.round(target) ? (
             <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">target {Math.round(target)}%</span>
           ) : null}
           {editing ? (
@@ -153,7 +156,7 @@ export const BudgetSlice = defineComponent({
           )}
           <span className="min-w-[4.5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{share}</span>
         </div>
-        <FormaRange min={0} max={100} step={5} value={pct} ariaLabel={props.label} onChange={handleRangeChange} />
+        <FormaRange min={0} max={100} step={5} value={pct} defaultValue={originRef.current ?? undefined} marks={targetMarks} ariaLabel={props.label} onChange={handleRangeChange} />
       </div>
     );
   },

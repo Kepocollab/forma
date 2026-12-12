@@ -51,6 +51,38 @@
 /* Rail insets half the thumb; the carrier translates ratio*100% of the
    rail width on the compositor — zero layout invalidation per frame. */
 .forma-range-rail { position: absolute; inset: 0 9px; pointer-events: none; }
+/* Delicate underside hairlines sitting below the 4px track: never slice through
+   the white/cobalt active fill and stay readable even when the thumb parks on top. */
+.forma-range-mark {
+  position: absolute; top: calc(50% + 4px); width: 1.5px; height: 5px;
+  border-radius: 999px; pointer-events: none; transform-origin: top center;
+  transform: translate3d(-50%, 0, 0);
+  transition: transform 180ms var(--ease-morph), opacity 180ms var(--ease-morph);
+}
+.forma-range-mark[data-range-mark="origin"] { background: var(--fg-muted); opacity: 0.45; }
+.forma-range-mark[data-range-mark="target"] { background: var(--fg-muted); opacity: 0.68; }
+.forma-range-mark[data-range-mark="tipping"] { background: var(--prism-warm); opacity: 0.72; }
+.forma-range-mark[data-dim="true"] { opacity: 0.24; }
+.forma-range-wrap[data-dragging="true"] .forma-range-mark:not([data-dim="true"]),
+.forma-range-wrap:hover .forma-range-mark:not([data-dim="true"]) {
+  opacity: 0.96; transform: translate3d(-50%, 0, 0) scaleY(1.2);
+}
+.forma-range-wrap[data-detent="true"] .forma-range-mark:not([data-dim="true"]) {
+  opacity: 1; transform: translate3d(-50%, 0, 0) scaleY(1.45);
+}
+.forma-range-ghost {
+  position: absolute; inset: 0; pointer-events: none;
+  transition: transform 220ms var(--ease-morph), opacity 180ms var(--ease-morph);
+}
+.forma-range-ghost-ring {
+  position: absolute; left: 0; top: 50%; width: 14px; height: 14px;
+  border-radius: 999px; border: 1.5px dashed var(--signal);
+  background: color-mix(in srgb, var(--signal) 12%, transparent);
+  opacity: 0.85; transform: translate3d(-50%, -50%, 0);
+}
+.forma-range-wrap[data-fine="true"] .forma-range-thumb {
+  width: 28px; height: 22px; border-color: var(--signal);
+}
 .forma-range-carrier {
   position: absolute; inset: 0;
 }

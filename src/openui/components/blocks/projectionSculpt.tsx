@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { computeDomain, type Domain } from "./projectionDomain";
 import { PLOT_B, PLOT_R, PLOT_T } from "./projectionMath";
+import { preciseAmount } from "./projectionFormat";
 
 export interface SculptField { value: unknown; setValue: (value: number) => void }
 export interface SculptSpec { field: SculptField | null; min?: number; max?: number; label?: string }
@@ -12,8 +13,8 @@ const roundTo = (value: number, step: number): number => Math.round(value / step
 
 /**
  * Sculpting a proportional series: the primary curve is k × parameter, so dragging its end to V
- * sets parameter = start × V / end. The scale freezes for the session so the handle stays under
- * the pointer. Hovering never writes; Cancel restores the start value and Reapply sets the last one.
+ * sets parameter = start × V / end. Supports 240Hz coalesced pointers and Shift-drag 5x fine-tuning.
+ * The scale freezes for the session so the handle stays under the pointer.
  */
 export function useSculpt(spec: SculptSpec, values: readonly number[], baseline: readonly number[] | null, target: number | null) {
   const current = typeof spec.field?.value === "number" && Number.isFinite(spec.field.value) ? spec.field.value : null;
@@ -23,6 +24,7 @@ export function useSculpt(spec: SculptSpec, values: readonly number[], baseline:
   const [session, setSession] = useState<Session | null>(null);
   const [undone, setUndone] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
+  const shiftAnchor = useRef<{ clientY: number; value: number } | null>(null);
   const step = stepFor(min, max);
 
   const write = (next: number) => {
@@ -46,15 +48,29 @@ export function useSculpt(spec: SculptSpec, values: readonly number[], baseline:
     const svg = event.currentTarget.ownerSVGElement ?? (event.currentTarget as SVGSVGElement);
     const matrix = svg.getScreenCTM();
     if (!session || !matrix?.d) return;
-    const y = Math.min(PLOT_B, Math.max(PLOT_T, (event.clientY - matrix.f) / matrix.d));
-    const value = session.domain.min + ((PLOT_B - y) / (PLOT_B - PLOT_T)) * (session.domain.max - session.domain.min);
+    const native = event.nativeEvent;
+    const coalesced = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : null;
+    const latest = coalesced && coalesced.length > 0 ? coalesced[coalesced.length - 1]! : native;
+    const span = session.domain.max - session.domain.min;
+    if (latest.shiftKey) {
+      if (!shiftAnchor.current) shiftAnchor.current = { clientY: latest.clientY, value: end };
+      const dySvg = (latest.clientY - shiftAnchor.current.clientY) / matrix.d;
+      const dValue = (-dySvg / (PLOT_B - PLOT_T)) * span * 0.2;
+      write((session.start * (shiftAnchor.current.value + dValue)) / session.end);
+      return;
+    }
+    shiftAnchor.current = null;
+    const y = Math.min(PLOT_B, Math.max(PLOT_T, (latest.clientY - matrix.f) / matrix.d));
+    const value = session.domain.min + ((PLOT_B - y) / (PLOT_B - PLOT_T)) * span;
     write((session.start * value) / session.end);
   };
+
+  const endDrag = () => { drag.current = null; shiftAnchor.current = null; };
   const handle = {
-    onPointerDown: (event: PointerEvent<SVGElement>) => { event.stopPropagation(); drag.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); },
+    onPointerDown: (event: PointerEvent<SVGElement>) => { event.stopPropagation(); drag.current = event.pointerId; shiftAnchor.current = null; event.currentTarget.setPointerCapture(event.pointerId); },
     onPointerMove: (event: PointerEvent<SVGElement>) => { event.stopPropagation(); if (drag.current === event.pointerId) fromPointer(event); },
-    onPointerUp: (event: PointerEvent<SVGElement>) => { event.stopPropagation(); drag.current = null; },
-    onPointerCancel: () => { drag.current = null; },
+    onPointerUp: (event: PointerEvent<SVGElement>) => { event.stopPropagation(); endDrag(); },
+    onPointerCancel: () => endDrag(),
     onKeyDown: (event: KeyboardEvent<SVGElement>) => {
       if (current === null) return;
       const moves: Record<string, number> = { ArrowUp: current + step, ArrowRight: current + step, ArrowDown: current - step, ArrowLeft: current - step, PageUp: current + step * 10, PageDown: current - step * 10, Home: min, End: max };
@@ -65,7 +81,8 @@ export function useSculpt(spec: SculptSpec, values: readonly number[], baseline:
       event.preventDefault(); event.stopPropagation(); write(next);
     },
   };
-  return { available, session, current, min, max, undone, begin, cancel, reapply, finish, handle, dragging: () => drag.current !== null };
+  const endDelta = session ? Math.round(end - session.end) : 0;
+  return { available, session, current, min, max, undone, endDelta, begin, cancel, reapply, finish, handle, dragging: () => drag.current !== null };
 }
 
 export type SculptState = ReturnType<typeof useSculpt>;
@@ -91,19 +108,40 @@ export function SculptLayer({ sculpt, refPath, end, label }: { sculpt: SculptSta
 
 const QUIET = "forma-press inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium transition-colors duration-[160ms] focus-visible:outline-2 focus-visible:outline-[var(--signal)] disabled:opacity-40";
 
-/** One contextual action while idle; Cancel / Reapply / Done while sculpting. */
-export function SculptBar({ sculpt, label }: { sculpt: SculptState; label: string }) {
+function splitUnitLabel(label: string): { text: string; suffix: string } {
+  const trimmed = label.trim();
+  if (trimmed.endsWith(" %") || trimmed.endsWith("%")) {
+    return { text: trimmed.replace(/\s*%$/, "").trim(), suffix: "%" };
+  }
+  return { text: trimmed, suffix: "" };
+}
+
+/** One contextual action while idle; clean full-width row with formatted value, delta, Cancel / Reapply / Done while sculpting. */
+export function SculptBar({ sculpt, label, symbol = "" }: { sculpt: SculptState; label: string; symbol?: string }) {
   if (!sculpt.available && !sculpt.session) return null;
   if (!sculpt.session) {
     return <button type="button" className={`${QUIET} border border-[var(--line)] text-[var(--fg-muted)] hover:text-[var(--fg)]`} onClick={sculpt.begin}>Sculpt</button>;
   }
+  const { text, suffix } = splitUnitLabel(label);
+  const deltaText = sculpt.endDelta !== 0 ? `${sculpt.endDelta > 0 ? "+" : "-"}${symbol}${preciseAmount(Math.abs(sculpt.endDelta))}` : null;
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--fg-muted)]" aria-live="polite">
-      <span className="tabular-nums">{label} <b className="font-semibold text-[var(--fg)]">{sculpt.current}</b></span>
-      {sculpt.undone !== null
-        ? <button type="button" className={`${QUIET} text-[var(--fg)] hover:bg-[var(--surface-hover)]`} onClick={sculpt.reapply}>Reapply</button>
-        : <button type="button" className={`${QUIET} text-[var(--fg)] hover:bg-[var(--surface-hover)]`} disabled={sculpt.session.last === null || sculpt.session.last === sculpt.session.start} onClick={sculpt.cancel}>Cancel</button>}
-      <button type="button" className={`${QUIET} bg-[var(--fg)] text-[var(--surface)]`} onClick={sculpt.finish}>Done</button>
-    </span>
+    <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px] text-[var(--fg-muted)]" aria-live="polite">
+      <span className="inline-flex items-baseline gap-1.5 tabular-nums">
+        <span>{text}</span>
+        <b className="font-semibold text-[var(--fg)]">{`${sculpt.current}${suffix}`}</b>
+        {deltaText ? (
+          <>
+            <span className="opacity-45">·</span>
+            <span className={`font-medium ${sculpt.endDelta > 0 ? "text-[var(--positive)]" : "text-[var(--warning)]"}`}>{deltaText}</span>
+          </>
+        ) : null}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        {sculpt.undone !== null
+          ? <button type="button" className={`${QUIET} text-[var(--fg)] hover:bg-[var(--surface-hover)]`} onClick={sculpt.reapply}>Reapply</button>
+          : <button type="button" className={`${QUIET} text-[var(--fg)] hover:bg-[var(--surface-hover)]`} disabled={sculpt.session.last === null || sculpt.session.last === sculpt.session.start} onClick={sculpt.cancel}>Cancel</button>}
+        <button type="button" className={`${QUIET} bg-[var(--fg)] text-[var(--surface)]`} onClick={sculpt.finish}>Done</button>
+      </span>
+    </div>
   );
 }
