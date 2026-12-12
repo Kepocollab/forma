@@ -7,6 +7,12 @@
 
 ---
 
+## Launch and date reversal (2026-12-12)
+- The empty local home uses a real manual `ProjectPlan` via `Renderer`. No space until Open project; typing hides it without resetting its bindings. Returning users keep their spaces. Fixed example dates are not user data.
+- `taskFloat` and `releaseSeek` account for edge overlaps at both ends. Inverse search changes one unstarted duration and keeps dates of begun work. Precompute piecewise end bounds on open; confirm the selected candidate with `schedulePlan`. Keep previews out of history and storage until Apply. Date feasibility is arithmetic, not a productivity prediction.
+- A locked renderer is remounted from the current snapshot; view navigation stays outside the disabled editor. A pending edit invalidates redo. A changed/deselected plan passage invalidates its proposal; confirm the local mirror before clearing a manual draft or attaching impact provenance.
+- Browser gate `scripts/verify-launch.py` uses synthetic inputs with a local build. Evidence and release decisions stay private. No automatic social post, no raw personal file in a prompt, no public branch merge from the private history.
+
 ## Stack Snapshot (2026-12-12)
 
 | Layer | Technology | Role |
