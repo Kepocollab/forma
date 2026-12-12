@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { addDays } from "@/plan/planDates";
 import { asMinutes, clock, localToday } from "./clock";
 import { useLocalDate } from "./useLocalDate";
@@ -10,11 +10,12 @@ interface Props {
   readOnly: boolean;
   onBusy: (spans: BusyTime[]) => void;
   onDate: (date: string) => void;
+  startRef?: Ref<HTMLInputElement>;
   onStart: (time: string) => void;
   onDeadline: (time: string) => void;
 }
 
-export function DayConstraints({ day, readOnly, onBusy, onDate, onStart, onDeadline }: Props) {
+export function DayConstraints({ day, readOnly, onBusy, onDate, startRef, onStart, onDeadline }: Props) {
   const fr = day.lang === "fr";
   const today = useLocalDate();
   const reuseToday = day.date !== today;
@@ -43,11 +44,11 @@ export function DayConstraints({ day, readOnly, onBusy, onDate, onStart, onDeadl
       </div>
       <div className="dy-window">
         <label>{fr ? "Début" : "Start"}
-          <input type="time" value={clock(day.start)} aria-invalid={day.start === null}
+          <input ref={startRef} type="time" value={clock(day.start)} aria-invalid={day.start === null}
             onChange={(e) => onStart(e.target.value)} />
         </label>
         <label>{fr ? "Limite" : "Deadline"}
-          <input type="time" aria-invalid={day.deadline === null || day.deadline <= (day.start ?? -1)}
+          <input type="time" aria-invalid={day.deadline === null || (day.deadline !== 0 && day.deadline <= (day.start ?? -1))}
             value={clock(day.deadline)} onChange={(e) => onDeadline(e.target.value)} />
         </label>
       </div>
@@ -63,7 +64,7 @@ export function DayConstraints({ day, readOnly, onBusy, onDate, onStart, onDeadl
                   onChange={(e) => update(i, { start: asMinutes(e.target.value) })} />
                 <span aria-hidden="true">–</span>
                 <input type="time" aria-label={fr ? `Fin de ${label}` : `${label} ends`}
-                  value={clock(span.end)} aria-invalid={span.end === null || span.end <= (span.start ?? -1)}
+                  value={clock(span.end)} aria-invalid={span.end === null || (span.end !== 0 && span.end <= (span.start ?? -1))}
                   onChange={(e) => update(i, { end: asMinutes(e.target.value) })} />
                 {!readOnly && <button className="dy-remove forma-press" type="button" aria-label={fr ? `Retirer ${label}` : `Remove ${label}`}
                   onClick={() => { setRemoved(span); onBusy(day.busy.filter((_, n) => n !== i)); }}>

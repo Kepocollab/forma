@@ -202,17 +202,22 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
       return fallback();
     }
     const payload: unknown = await response.json();
-    if (!isLoadPayload(payload)) return fallback();
+    if (signal?.aborted || !isLoadPayload(payload)) return fallback();
     markBackendProbe(true);
+    // Never turn a failed read into an empty snapshot and authorize a write with a later read.
+    const snapshot = readCheckedMirror();
+    if (!snapshot) return fallback();
     const server = payload.workspaces.map(toSavedWorkspace).filter(isSaved);
+    const remoteById = new Map<string, SavedWorkspace>();
+    for (const item of server) if (!remoteById.has(item.id)) remoteById.set(item.id, item);
     // Work saved only locally (offline, or newer than the server copy) survives the hydration.
-    const newerLocal = readMirror().filter((local) => {
-      const remote = server.find((item) => item.id === local.id);
+    const newerLocal = snapshot.filter((local) => {
+      const remote = remoteById.get(local.id);
       return isPrivateWorkspace(local) || !remote || local.updatedAt > remote.updatedAt;
     });
     const localIds = new Set(newerLocal.map((item) => item.id));
     const workspaces = capWorkspaces([...newerLocal, ...server.filter((item) => !localIds.has(item.id))]);
-    if (readCheckedMirror()) writeMirror(workspaces);
+    writeMirror(workspaces);
     return { workspaces, source: "rust-sse" };
   } catch {
     markBackendProbe(false);

@@ -1,16 +1,17 @@
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { CalendarArrowDown, RotateCcw, Scissors } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { downloadTextFile } from "@/engine/exportSurface";
 import { useFormaHost } from "@/openui/hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
 import { dayCalendar } from "./calendar";
-import { timeLabel } from "./clock";
+import { clock, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
 import { DayConstraints } from "./DayConstraints";
 import { DayTasks } from "./DayTasks";
 import { DayWindow } from "./DayWindow";
+import { latestStart } from "./latestStart";
 import { busyText, dayProgress, readDay, tasksText, verdict } from "./program";
 import { scheduleDay, trimOption, type DayTask } from "./schedule";
 
@@ -35,19 +36,25 @@ export const DayPlanner = defineComponent({
     const busy = useStateField("dayBusy", props.busy);
     const split = useStateField("daySplit", props.allowSplits);
     const [drag, setDrag] = useState<number | null>(null);
-    const day = readDay({
+    const startInput = useRef<HTMLInputElement>(null);
+    const day = useMemo(() => readDay({
       $dayLang: lang.value, $dayDate: date.value, $dayStart: start.value, $dayDeadline: deadline.value,
       $dayTasks: tasks.value, $dayBusy: busy.value, $daySplit: split.value,
-    });
+    }), [lang.value, date.value, start.value, deadline.value, tasks.value, busy.value, split.value]);
     const fr = day.lang === "fr";
-    const result = scheduleDay(day);
+    const result = useMemo(() => scheduleDay(day), [day]);
     const empty = !day.tasks.length;
     const progress = dayProgress(day);
-    const title = result.ready && progress.count ? progress.summary : verdict(result, fr);
     const previous = day.tasks.findIndex((task) => Boolean(task.previous) && !task.completedOn?.includes(day.date));
     const undo = previous >= 0 ? day.tasks[previous] : undefined;
     const trim = !readOnly && !undo ? trimOption(day, result) : null;
     const selected = trim ? day.tasks[trim.task] : undefined;
+    const missingStart = start.value === "";
+    const canSuggest = !readOnly && !undo && (missingStart || (result.ready && result.finish < result.deadline));
+    const option = useMemo(() => canSuggest ? latestStart(day) : null, [canSuggest, day]);
+    const latest = option && option !== "impossible" && option.start !== day.start ? option : null;
+    const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
+      : result.ready && progress.count ? progress.summary : verdict(result, fr);
     function setTasks(next: DayTask[]) {
       if (!readOnly) tasks.setValue(tasksText(next, day.draft));
     }
@@ -55,7 +62,9 @@ export const DayPlanner = defineComponent({
       const file = dayCalendar(day, host?.workspaceId ?? "day");
       if (file) downloadTextFile(`forma-${day.date}.ics`, file, "text/calendar;charset=utf-8");
     }
-    const details = result.ready && !empty && !progress.complete
+    const details = option === "impossible"
+      ? fr ? "Même en commençant à minuit, la fin dépasse la limite." : "Even a midnight start would miss the deadline."
+      : result.ready && !empty && !progress.complete
       ? progress.count ? verdict(result, fr)
         : fr ? `${result.required} min prévues · ${result.available} min disponibles`
           : `${result.required} min planned · ${result.available} min available`
@@ -69,8 +78,21 @@ export const DayPlanner = defineComponent({
               <span className="dy-title" key={drag === null ? title : "editing"}>{title}</span>
               {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish)}</span>}
             </h2>
-            {details && <p>{details}</p>}
+            {(details || latest) && <p>
+              {details}{details && latest ? " · " : ""}
+              {latest && <span data-testid="day-latest-start">
+                {fr ? "Début au plus tard : " : "Latest start: "}{clock(latest.start)}
+                {missingStart && ` · ${fr ? "Fin" : "Finish"} ${timeLabel(latest.finish)}`}
+              </span>}
+            </p>}
           </div>
+          {missingStart && latest && <button type="button" className="dy-trim forma-press" data-testid="day-use-latest"
+            onClick={() => {
+              startInput.current?.focus();
+              start.setValue(clock(latest.start));
+            }}>
+            {fr ? `Fixer le début à ${clock(latest.start)}` : `Set start to ${clock(latest.start)}`}
+          </button>}
           {!readOnly && undo && <button type="button" className="dy-undo forma-press" data-testid="day-restore" onClick={() => {
             setTasks(day.tasks.map((t, i) => i === previous ? { ...t, minutes: t.previous ?? null, previous: undefined } : t));
           }}>
@@ -89,7 +111,7 @@ export const DayPlanner = defineComponent({
             onDraft={(draft) => tasks.setValue(tasksText(day.tasks, draft))}
             onAdd={(task) => tasks.setValue(tasksText([...day.tasks, task]))} />}
           <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
-            onStart={start.setValue} onDeadline={deadline.setValue} />
+            startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
           {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
           <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
             onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />

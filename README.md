@@ -6,9 +6,20 @@ Can I finish by six? Which quote still fits my deadline? How much is left this m
 
 Forma turns questions, files and manual entries into editable workspaces. Change a duration, tick a task or add an offer. The result updates as you work. Come back in the same browser to see the latest numbers on your home screen.
 
-## Try it in a minute
+## Can we still ship on May 25?
 
-Paste this into the home field in **On this device** mode. The example is in French. The app also has an English interface.
+Try this in **On this device** mode with an empty home field and no attachments. The built-in example uses a fictional French brief with fixed dates in May 2027. No typing, file or API key needed.
+
+1. Choose **+ → Try with a sample brief** (*Essayer avec un brief*), then **Créer le planning**. The first plan has eight days of testing and a **May 25** release.
+2. Open **⋯ → Simulate a message** (*Simuler un message*). QA needs two more days. Select **Voir l’impact**: the preview moves to **May 27**, two days late. The original plan hasn’t changed.
+3. Choose **Viser le 25 mai**. The two days of launch preparation now overlap testing. Only accept that assumption if the team can work in parallel.
+4. Choose **Appliquer**, then **Annuler la mise à jour**. Watch testing go from ten days back to eight.
+
+**Try to break the plan:** before step 4, drag the release flag to **May 24**. That is still a test day, so Forma explains the constraint and disables Apply. Move it back to May 25. With the flag focused, the left and right arrow keys work too.
+
+### Can I finish by six?
+
+For a different tool, return home with **Forma**. Paste this question into the empty field and press Enter:
 
 > Je dois poster ma démo à 18 h. Il est 15 h. Montage 90 min, sous-titres 30 min, export 25 min, publication 10 min. Je suis en réunion de 16 h à 16 h 30. Est-ce que ça passe ?
 
@@ -27,18 +38,13 @@ Select the space title to switch or rename. Under **⋯** you can add a note, cr
 
 ### Compare three offers
 
-Save these sample rows as a CSV and drop it on the home screen.
+Drop [print-quotes.csv](examples/print-quotes.csv) onto the home input, or choose **+ → Add a file**. This synthetic file contains three quotes for printing posters. On GitHub, use **Download raw file** to save the CSV.
 
-```csv
-Prestataire;Impression EUR;Livraison EUR;Délai jours
-Nova;210;20;6
-Atlas;245;0;3
-Orbe;216;15;4
-```
+1. Leave the input empty and choose **Comparer les devis**. With no deadline, **Nova** costs the least: €230 delivered in six days.
+2. Change **Réception** from **Sans limite** to **Sous** and set it to **4** days. **Orbe** wins at €231. Select its total to see the €216 print cost and €15 delivery charge.
+3. Select **Gagner un jour**. **Atlas** can deliver in three days for €245, an extra €14. Choose **Annuler** to return to Orbe, or **Garder ce délai** to keep three days.
 
-Ask *Je dois recevoir 300 affiches en 4 jours maximum. Qui est le moins cher, livraison comprise ?*
-
-Orbe costs €231 in four days. Nova costs €230 and takes six days. Move the deadline to three days to see the €14 difference for Atlas. Try *Orbe vient de confirmer cinq jours de délai au lieu de quatre.* Preview the change, then apply or cancel it. A name alone is insufficient to rank an option.
+To try a supplier update, return to the four-day limit. Use **Ajouter un message** and paste *Orbe vient de confirmer cinq jours de délai au lieu de quatre.* Preview the change: Atlas now wins even at four days.
 
 ## Where the data goes
 
@@ -50,14 +56,23 @@ Orbe costs €231 in four days. Nova costs €230 and takes six days. Move the d
 
 ## Run locally
 
-Use a Node.js release supported by the installed Vite version and npm. Cargo is optional for browser use.
+Use Node.js 24.x with npm. Cargo is optional for the browser tools. From a fresh checkout:
 
 ```sh
 npm ci
 npm start
 ```
 
-Open [the local app](http://127.0.0.1:5178/). With Cargo installed, the launcher also starts the Rust streaming service on loopback port 4319. The local service can store non-private example workspaces on disk. Without it, the in-browser tools remain available.
+Open the URL Vite prints, normally [the local app](http://127.0.0.1:5178/). With Cargo installed, the launcher also starts the Rust streaming service on loopback port 4319. The local service can store non-private example workspaces on disk. Without it, the in-browser tools remain available.
+
+For a local rehearsal without starting Cargo, build once and preview the compiled app:
+
+```sh
+npm run build
+npm run preview -- --strictPort
+```
+
+Open [the preview](http://127.0.0.1:4178/) in a fresh browser profile so personal workspaces stay out of the demo. If port 4178 is busy, add `--port 4179` to the preview command and use the new URL. Stop with Ctrl+C. Preview is for local checks, not hosting.
 
 For a Vercel deployment, import the repository with the Vite build preset. `vercel.json` routes navigation and the live proxy. Optional server-side credentials include `THESYS_API_KEY` for OpenUI Gateway or `OPENAI_API_KEY` for an OpenAI-compatible provider. Keep credentials out of client builds and version control.
 
@@ -88,4 +103,4 @@ python3 scripts/verify-context-impact.py
 python3 scripts/verify-live.py
 ```
 
-The utility suite exercises real controls, persistence, failed saves, multi-tab updates, backups and local-mode network isolation. It accepts case names, for example `python3 scripts/verify-utility.py studio offres manual-views`. Browser tests establish whether these tasks work. A separate study with returning users is necessary to measure retention.
+For a short rehearsal of the day and quote paths, run `python3 scripts/verify-utility.py studio calendar offres deadline follow`. The full suite also checks failed saves, multi-tab updates, backups and local-mode network isolation. Browser tests establish whether these tasks work, not whether people return.

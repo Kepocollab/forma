@@ -36,12 +36,11 @@ function previousMonth(month: string) {
   return new Date(Date.UTC(year, index - 2, 1)).toISOString().slice(0, 7);
 }
 
-function totals(rows: LedgerEntry[], month: string, rules: Map<string, GroupKey>, direction: unknown) {
+function totals(rows: LedgerEntry[], rules: Map<string, GroupKey>, direction: unknown, detail = true) {
   let gross = 0, refunds = 0, credits = 0, excluded = 0, undecided = 0;
   const daily: number[] = [0];
   const byCategory = new Map<GroupKey, { net: number; entries: LedgerRow[] }>();
   for (const entry of rows) {
-    if (entry.date.slice(0, 7) !== month) continue;
     const uncertain = entry.kind === "unknown";
     if (uncertain && direction !== "in" && direction !== "out") undecided++;
     const amount = uncertain && direction === "out" ? -entry.amount : entry.amount;
@@ -59,17 +58,63 @@ function totals(rows: LedgerEntry[], month: string, rules: Map<string, GroupKey>
     }
     const bucket = byCategory.get(group) ?? { net: 0, entries: [] };
     bucket.net -= amount;
-    bucket.entries.push({ ...entry, amount, group, corrected: !!rule });
+    if (detail) bucket.entries.push({ ...entry, amount, group, corrected: !!rule });
     byCategory.set(group, bucket);
   }
   for (let day = 1; day < daily.length; day++) daily[day] = daily[day]! + daily[day - 1]!;
   return { byCategory, gross, refunds, credits, excluded, net: undecided ? null : gross - refunds, undecided, daily };
 }
 
-export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData | null) {
-  const data = decoded === undefined ? decodeLedger(state.$ledger) : decoded;
+// The tab verdict and Home preview read the same serialized batches. Keep only private,
+// validated input here: budget, direction, corrections and reconciliation are always live.
+function indexLedger(data: LedgerData) {
+  const periods = new Map<string, LedgerEntry[]>();
+  let hasUnknown = false;
+  for (const row of data.rows) {
+    const month = row.date.slice(0, 7);
+    const bucket = periods.get(month);
+    if (bucket) bucket.push(row);
+    else periods.set(month, [row]);
+    if (row.kind === "unknown") hasUnknown = true;
+  }
+  return { data, periods, hasUnknown, months: [...periods.keys()].sort().reverse() };
+}
+
+type Snapshot = { batches: readonly unknown[]; index: ReturnType<typeof indexLedger> };
+// Weak keys release expired workspaces. Cap even live keys: Undo may retain old statements.
+const MAX_INDEXED_ROWS = 30_000;
+let indexedRows = 0;
+let snapshots = new WeakMap<readonly unknown[], Snapshot>();
+
+function indexFor(raw: unknown) {
+  if (!Array.isArray(raw)) return null;
+  const hit = snapshots.get(raw);
+  if (hit && hit.batches.length === raw.length && hit.batches.every((value, i) => value === raw[i])) {
+    return hit.index;
+  }
+  snapshots.delete(raw);
+  // Only strings that passed decodeLedger can ever enter the cache. Validate the same
+  // snapshot that we compare on later requests, including in-place replacements.
+  const batches: unknown[] = raw.length <= MAX_INDEXED_ROWS ? [...raw] : raw;
+  const data = decodeLedger(batches);
   if (!data) return null;
-  const months = [...new Set(data.rows.map(row => row.date.slice(0, 7)))].sort().reverse();
+  const index = indexLedger(data);
+  if (batches !== raw && data.rows.length >= 64) {
+    if (indexedRows + data.rows.length > MAX_INDEXED_ROWS) {
+      snapshots = new WeakMap();
+      indexedRows = 0;
+    }
+    snapshots.set(raw, { batches, index });
+    indexedRows += data.rows.length;
+  }
+  return index;
+}
+
+export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData | null) {
+  const index = decoded === undefined ? indexFor(state.$ledger) : decoded && indexLedger(decoded);
+  if (!index) return null;
+  const { data, periods, hasUnknown } = index;
+  const months = index.months.slice();
   const selected = state.$ledgerMonth;
   if (data.personal && typeof selected === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(selected) && !months.includes(selected)) {
     months.push(selected);
@@ -79,10 +124,13 @@ export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData 
   const month = months.find(period => period === state.$ledgerMonth) ?? months[0]!;
   const prior = previousMonth(month);
   const rules = readRules(state.$ledgerRules);
-  const pending = possibleDuplicate(data, Array.isArray(state.$ledgerRules) ? state.$ledgerRules : [], state.$ledgerDirection);
-  const now = totals(data.rows, month, rules, state.$ledgerDirection);
+  const duplicate = possibleDuplicate(data, Array.isArray(state.$ledgerRules) ? state.$ledgerRules : [], state.$ledgerDirection);
+  // Totals copy entries; the duplicate pair is the only other path out of the index.
+  const pending = duplicate && decoded === undefined
+    ? { manual: { ...duplicate.manual }, imported: { ...duplicate.imported } } : duplicate;
+  const now = totals(periods.get(month) ?? [], rules, state.$ledgerDirection);
   const empty = now.byCategory.size === 0;
-  const prev = !empty && months.includes(prior) ? totals(data.rows, prior, rules, state.$ledgerDirection) : null;
+  const prev = !empty && months.includes(prior) ? totals(periods.get(prior) ?? [], rules, state.$ledgerDirection, false) : null;
   const budget = typeof state.$ledgerBudget === "number" && Number.isSafeInteger(state.$ledgerBudget) && state.$ledgerBudget >= 0
     ? state.$ledgerBudget : -1;
   const currency = data.currency || (typeof state.$ledgerCurrency === "string" && /^[A-Z]{3}$/.test(state.$ledgerCurrency)
@@ -99,7 +147,7 @@ export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData 
   return {
     months, month, lang: data.lang, currency, budget, empty, personal: data.personal,
     gross: now.gross, refunds: now.refunds, credits: now.credits, excluded: now.excluded, net: pending ? null : now.net, pending,
-    needsDirection: now.undecided > 0, hasUnknown: data.rows.some(row => row.kind === "unknown"),
+    needsDirection: now.undecided > 0, hasUnknown,
     left: !pending && budget >= 0 && now.net !== null ? budget - now.net : null,
     previousMonth: prev && prev.net !== null ? prior : null, previousNet: prev?.net ?? null,
     daily: now.daily, previousDaily: prev && prev.net !== null ? prev.daily : null,
