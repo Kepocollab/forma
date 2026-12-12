@@ -1,0 +1,49 @@
+/* Compact columns when there is room; supplier first, then price and time on a phone. */
+.qe-editor .fs-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) 40px;
+  align-items: start;
+}
+.qe-editor .qe-field { min-width: 0; scroll-margin-block: 14px; }
+.qe-editor .qe-field label > span { display: none; }
+.qe-editor .qe-field p {
+  margin: 5px 0 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.qe-editor .qe-field input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--warning); }
+.qe-editor .qe-field input:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.qe-editor .fs-row .fs-icon { width: 40px; height: 40px; }
+.qe-editor .fs-entry-end { align-items: start; }
+.qe-editor .fs-entry-end .qe-field { max-width: 30ch; }
+.qe-editor .fs-entry-end label { flex-wrap: wrap; }
+.qe-editor .fs-entry-end input { width: 68px; }
+@media (max-width: 580px) {
+  .qe-editor .fs-entry-head { margin: 0; }
+  .qe-editor .fs-entry-head select { font-size: 16px; }
+  .qe-editor .qe-head { display: none; }
+  .qe-editor .fs-row.qe-offer {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .6fr) 44px;
+    gap: 9px;
+    margin: 0;
+    padding: 14px 0;
+  }
+  .qe-editor .qe-offer + .qe-offer { border-top: 1px solid var(--line); }
+  .qe-editor .qe-field label > span {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--fg-muted);
+  }
+  .qe-editor .qe-name { grid-column: 1 / -1; }
+  .qe-editor .qe-name:has(~ button) { grid-column: 1 / 3; }
+  .qe-editor .qe-amount { grid-column: 1; }
+  .qe-editor .qe-days { grid-column: 2 / -1; }
+  .qe-editor .qe-offer .fs-icon { grid-area: 1 / 3; margin-top: 22px; }
+  .qe-editor .fs-icon, .qe-editor .fs-entry-head select { min-width: 44px; }
+  .qe-editor input, .qe-editor select, .qe-editor button { min-height: 44px; }
+  .qe-editor .fs-entry-end { gap: 10px; }
+  .qe-editor .fs-entry-end .qe-field { max-width: none; width: 100%; }
+  .qe-editor .fs-entry-end label { justify-content: space-between; font-size: 14px; }
+  .qe-editor .fs-primary { width: 100%; }
+}

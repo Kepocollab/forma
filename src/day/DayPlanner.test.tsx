@@ -60,6 +60,38 @@ describe("OpenUI DayPlanner", () => {
     expect(html).not.toContain(".ics");
   });
 
+  it("offers a verified latest start without filling the form or creating an export", () => {
+    const html = render({ $dayStart: "" });
+    expect(html).toContain("Début au plus tard : 14:55");
+    expect(html).toContain('data-testid="day-use-latest"');
+    expect(html).toContain("Fixer le début à 14:55");
+    expect(html).not.toContain('value="14:55"');
+    expect(html).not.toContain("day-calendar");
+    const english = render({ $dayStart: "", $dayLang: "en", $daySplit: false });
+    expect(english).toContain("Latest start: 14:30");
+    expect(english).toContain("Finish 17:35");
+    expect(english).toContain("Set start to 14:30");
+  });
+
+  it("keeps a feasible start and offers no misleading action for unavailable days", () => {
+    const early = render({ $dayStart: "13:00" });
+    expect(early).toContain("Début au plus tard : 14:55");
+    expect(early).not.toContain("day-use-latest");
+    expect(render()).not.toContain("day-latest-start");
+    expect(render({ $dayStart: "" }, true)).not.toContain("day-use-latest");
+    expect(render({ $dayStart: "", $dayTasks: "? Export" })).not.toContain("day-latest-start");
+    const impossible = render({ $dayStart: "", $dayDeadline: "02:30" });
+    expect(impossible).toContain("Aucun début possible");
+    expect(impossible).not.toContain("day-use-latest");
+  });
+
+  it("marks midnight end bounds as valid without accepting reversed times", () => {
+    const html = render({ $dayStart: "18:00", $dayDeadline: "00:00", $dayBusy: "23:00-00:00 Réunion" });
+    expect(html).not.toContain('aria-invalid="true"');
+    const invalid = render({ $dayStart: "18:00", $dayDeadline: "17:59", $dayBusy: "23:00-22:59 Réunion" });
+    expect(invalid.match(/aria-invalid="true"/g)).toHaveLength(2);
+  });
+
   it("disables changes while locked", () => {
     const html = render({}, true);
     expect(html).toMatch(/<fieldset[^>]*disabled/);

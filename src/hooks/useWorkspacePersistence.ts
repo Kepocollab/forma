@@ -17,6 +17,17 @@ import { createSaveQueue } from "@/hooks/saveQueue";
 
 const SAVE_DEBOUNCE_MS = 220;
 
+/** Mobile browsers may freeze or discard a hidden tab without ever firing pagehide. */
+export function watchSaveLifecycle(flush: () => void): () => void {
+  const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pagehide", flush);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("pagehide", flush);
+  };
+}
+
 export interface LoadIntoOptions {
   /** Keep in-session workspaces that the freshly loaded list does not know yet. */
   merge?: boolean;
@@ -151,15 +162,19 @@ export function useWorkspacePersistence(
   }
 
   useEffect(() => {
-    const onPageHide = (): void => settlePendingSave("flush", true);
+    const stopWatching = watchSaveLifecycle(() => {
+      if (!queue.pendingIds().length) return;
+      settlePendingSave("flush", true);
+      // A hidden tab can resume; publish edits whose keepalive flush skipped onCommit.
+      setWorkspaces(workspacesRef.current);
+    });
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) refreshFromDisk();
     };
     window.addEventListener("storage", onStorage);
-    window.addEventListener("pagehide", onPageHide);
     return () => {
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener("pagehide", onPageHide);
+      stopWatching();
       settlePendingSave("cancel");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

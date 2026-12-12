@@ -116,6 +116,32 @@ describe("loadWorkspaces", () => {
     expect(mirrored().map((item) => item.id)).toEqual(["ws-offline", "ws-shared", "ws-stale"]);
   });
 
+  it("preserves private work when only the first hydration read is denied", async () => {
+    const local = saved({ id: "local", localOnly: true, state: { $task: "offline" } });
+    storage.setItem(STORAGE_KEY, JSON.stringify([local]));
+    const read = storage.getItem;
+    let blocked = true;
+    storage.getItem = key => {
+      if (blocked) { blocked = false; throw new Error("temporarily denied"); }
+      return read(key);
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, workspaces: [saved({ id: "remote" })] }));
+    const result = await loadWorkspaces();
+    expect(mirrored()).toEqual([local]);
+    expect(result.workspaces.map(ws => ws.id)).toEqual(["local"]);
+  });
+
+  it("ignores a hydration cancelled while the server response is arriving", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementationOnce(async () => {
+      controller.abort();
+      return jsonResponse({ ok: true, workspaces: [saved({ id: "late" })] });
+    });
+    const result = await loadWorkspaces(controller.signal);
+    expect(result.source).toBe("local-fallback");
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
   it("falls back to the local mirror when Rust rejects", async () => {
     storage.setItem(STORAGE_KEY, JSON.stringify([saved({ id: "ws-local", updatedAt: 7 })]));
     fetchMock.mockImplementationOnce(() => Promise.reject(new Error("offline")));

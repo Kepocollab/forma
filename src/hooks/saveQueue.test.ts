@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { capWorkspaces, type SavedWorkspace } from "@/engine/workspaceStore";
 import { createSaveQueue } from "./saveQueue";
-import { mergeWorkspaceLists } from "./useWorkspacePersistence";
+import { mergeWorkspaceLists, watchSaveLifecycle } from "./useWorkspacePersistence";
 
 const ws = (id: string, updatedAt: number, extra: Partial<SavedWorkspace> = {}): SavedWorkspace => ({
   id, scenarioId: "custom", title: id, code: "root = Surface([])", state: {}, patchCount: 0, updatedAt, ...extra,
@@ -28,6 +28,44 @@ function setup(delays: number[] = []) {
 }
 
 describe("per-workspace saves (F07, F09)", () => {
+  it("flushes the last edit synchronously on hide, without a duplicate pagehide write", () => {
+    const page = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("window", page);
+    vi.stubGlobal("document", doc);
+    const persisted: string[] = [];
+    const queue = createSaveQueue({
+      debounceMs: 220, onCommit: () => undefined,
+      mirror: item => { persisted.push(item.id); return true; },
+      save: async () => undefined,
+      setTimer: callback => setTimeout(callback, 220) as unknown as number,
+      clearTimer: id => clearTimeout(id),
+    });
+    const stop = watchSaveLifecycle(() => queue.settle("flush", true));
+    try {
+      queue.schedule(ws("last-edit", 1));
+      doc.dispatchEvent(new Event("visibilitychange"));
+      expect(persisted).toEqual([]);
+      doc.visibilityState = "hidden";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      expect(persisted).toEqual(["last-edit"]);
+      page.dispatchEvent(new Event("pagehide"));
+      expect(persisted).toEqual(["last-edit"]);
+      queue.schedule(ws("fallback", 2));
+      page.dispatchEvent(new Event("pagehide"));
+      expect(persisted).toEqual(["last-edit", "fallback"]);
+      stop();
+      queue.schedule(ws("detached", 3));
+      doc.dispatchEvent(new Event("visibilitychange"));
+      page.dispatchEvent(new Event("pagehide"));
+      expect(queue.pendingIds()).toEqual(["detached"]);
+    } finally {
+      stop();
+      queue.settle("cancel");
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("writes pagehide to the local mirror even with an older server request in flight", () => {
     const mirrored: number[] = [];
     const queue = createSaveQueue({
