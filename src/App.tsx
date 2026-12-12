@@ -1,22 +1,22 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Renderer } from "@openuidev/react-lang";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
+import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
+import { SourceAttachButton, SourceComposerBar } from "@/components/context";
 import { DecisionNoteBar } from "@/components/DecisionNoteBar";
-import { GenerationBlueprint } from "@/components/GenerationBlueprint";
 import { HomeCanvas } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
-import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
+import { SurfaceStage } from "@/components/SurfaceStage";
 import { TopBar } from "@/components/TopBar";
 import { WorkspaceBar } from "@/components/WorkspaceBar";
 import { hasRenderableSurface } from "@/engine/transport";
 import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
+import { useContextWorkspace } from "@/hooks/useContextWorkspace";
 import { createWorkspaceItemsSelector, type WorkspaceItemsSelector } from "@/hooks/workspaceItems";
 import { useFormaSession } from "@/hooks/useFormaSession";
-import { formaLibrary } from "@/openui/library";
-import { PatchHighlightProvider } from "@/openui/patchHighlight";
+import { withRunState } from "@/hooks/workspaceRunItems";
 
 const OpenUiInspector = lazy(() =>
   import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
@@ -37,6 +37,7 @@ export function App() {
   const [compareOpen, setCompareOpen] = useState(false);
 
   const session = useFormaSession();
+  const ctx = useContextWorkspace(session);
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
@@ -98,20 +99,20 @@ export function App() {
 
   const handleSubmitPrompt = useCallback(
     (prompt: string) => {
-      if (session.promptMode === "refine" && session.code.length > 0) {
-        void session.refineSurface(prompt);
-      } else {
-        void session.runSurface({ prompt, pushHistory: false });
-      }
+      ctx.submitPromptWithSources(prompt, session.promptMode === "refine" && session.code.length > 0);
     },
-    [session],
+    [ctx, session.code.length, session.promptMode],
   );
+
+  const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
 
   const handleReset = useCallback(() => session.resetSurface(), [session]);
   const [selectWorkspaceItems] = useState<WorkspaceItemsSelector>(() => createWorkspaceItemsSelector((ws) => deriveWorkspaceVerdict(ws).pill));
   const workspaceItems = useMemo(
-    () => selectWorkspaceItems(session.workspaces),
-    [session.workspaces, selectWorkspaceItems],
+    () => withRunState(selectWorkspaceItems(session.workspaces), session.workspaces, session.registry),
+    // runVersion re-derives tab run states when any workspace's run changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session.workspaces, selectWorkspaceItems, session.runVersion],
   );
   const parentEntry = session.history[session.history.length - 1];
   const canCompare = session.workspaces.length >= 2;
@@ -170,6 +171,7 @@ export function App() {
                 patchCount={session.patchCount}
                 onNew={session.showHome ? undefined : session.openNewHome}
                 forceTray={session.showHome}
+                onRetry={session.relaunchWorkspace}
               />
             </div>
             {!session.showHome ? <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} /> : null}
@@ -177,42 +179,25 @@ export function App() {
 
           {session.showHome ? (
             <HomeCanvas
-              onSubmitPrompt={(prompt) => void session.runSurface({ prompt, pushHistory: false })}
+              onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
               onSelectStarter={session.runScenarioStarter}
-              isStreaming={session.isStreaming}
+              isStreaming={false}
               recentWorkspaces={workspaceItems.slice(0, 3).map((w) => ({ id: w.id, title: w.title }))}
               onSelectRecent={session.selectWorkspace}
+              sourceSlot={{ composer: sharedComposer, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedPlainText, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
           ) : null}
 
           {!session.showHome ? (
-          <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={handleReset}>
-            <div className="relative min-h-[420px] rounded-[20px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-              {surfaceReady ? (
-                <div className="relative">
-                  <PatchHighlightProvider
-                    patchedSymbols={session.patchedSymbols}
-                    pulseKey={session.patchPulseKey}
-                  >
-                    <Renderer
-                      key={session.renderKey}
-                      response={session.code}
-                      library={formaLibrary}
-                      isStreaming={session.isStreaming}
-                      initialState={session.hydratedState}
-                      publishObservability={false}
-                      onAction={session.handleAction}
-                      onStateUpdate={handleStateUpdate}
-                      onParseResult={session.handleParseResult}
-                      onError={session.handleErrors}
-                    />
-                  </PatchHighlightProvider>
-                </div>
-              ) : (
-                <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} prompt={session.activePrompt} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
-              )}
-            </div>
-          </SurfaceErrorBoundary>
+            <SurfaceStage
+              session={session}
+              onStateUpdate={handleStateUpdate}
+              onReset={handleReset}
+              hostContext={ctx.hostContext}
+              onDropFiles={ctx.onAddFiles}
+              onDropText={(text) => ctx.onPasteTextAsSource(text)}
+              onTrySampleFollowUp={ctx.onAttachSampleFollowUp}
+            />
           ) : null}
         </main>
       </div>
@@ -234,6 +219,7 @@ export function App() {
       {!session.showHome ? (
       <div className="forma-arrive-dock shrink-0">
         <CommandDock
+          workspaceId={session.activeWorkspaceId}
           onSubmitPrompt={handleSubmitPrompt}
           isStreaming={session.isStreaming}
           onStop={session.stop}
@@ -245,6 +231,12 @@ export function App() {
           streamPhase={session.streamPhase}
           savedWorkspaces={workspaceItems.map((w) => ({ id: w.id, title: w.title, verdict: w.verdict }))}
           onSelectWorkspace={session.selectWorkspace}
+          hasDraftSources={ctx.draftSources.length > 0}
+          onDropFiles={ctx.onAddFiles}
+          onAtTrigger={() => ctx.setMentionOpen(true)}
+          onPasteInput={(e) => handleContextPaste(ctx, e)}
+          sourceAttachButton={<SourceAttachButton lang={ctx.lang} isHome={false} onAddFiles={ctx.onAddFiles} onOpenPasteModal={() => ctx.setPasteModalOpen(true)} onOpenWorkspaceMention={() => ctx.setMentionOpen(true)} />}
+          sourceTray={<SourceComposerBar {...sharedComposer} isHome={false} />}
         />
       </div>
       ) : null}
@@ -278,6 +270,8 @@ export function App() {
         }}
       />
 
+      <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
+
       {session.toast && !compareOpen && !connectOpen ? (
         <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
           <div
@@ -289,7 +283,7 @@ export function App() {
           >
             <span className="truncate">{session.toast.message}</span>
             {session.toast.undoable ? (
-              <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">Undo</button>
+              <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button>
             ) : null}
           </div>
         </div>

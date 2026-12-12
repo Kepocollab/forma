@@ -1,0 +1,5 @@
+root = Surface([board])
+board = StoryBoard("Film de lancement", "Forma en 15 s", 15, [shot1, shot2, shot3], "fr")
+shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
+shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
+shot3 = StoryShot("Le planning", 9, 15, "schedule", "")

@@ -1,0 +1,87 @@
+import { useMemo } from "react";
+import { CircleCheck, CircleDashed } from "lucide-react";
+import { addDays, dayDiff, parseIsoDay, weekdayIndex } from "@/plan/planDates";
+import type { PlanSchedule, ScheduledTask } from "@/plan/planTypes";
+import type { ViewProps } from "./PlanStage";
+
+const FR_DAYS = ["L", "M", "M", "J", "V", "S", "D"];
+const EN_DAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const FR_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const EN_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+interface Segment {
+  task: ScheduledTask;
+  from: number;
+  to: number;
+  lane: number;
+  head: boolean;
+}
+
+/** Real calendar weeks (Monday first) with every task laid across the days it occupies. */
+export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
+  const schedule = model.schedule as PlanSchedule;
+  const weeks = useMemo(() => {
+    const first = addDays(schedule.start, -weekdayIndex(schedule.start));
+    const last = addDays(schedule.release, 6 - weekdayIndex(schedule.release));
+    const count = Math.round((dayDiff(first, last) + 1) / 7);
+    return Array.from({ length: count }, (_unused, w) => {
+      const weekStart = addDays(first, w * 7);
+      const segments: Segment[] = [];
+      const laneEnds: number[] = [];
+      for (const task of schedule.tasks) {
+        const a = Math.max(0, dayDiff(weekStart, task.start));
+        const b = Math.min(6, dayDiff(weekStart, task.end));
+        if (b < 0 || a > 6 || a > b) continue;
+        let lane = laneEnds.findIndex((end) => end < a);
+        if (lane < 0) lane = laneEnds.push(-1) - 1;
+        laneEnds[lane] = b;
+        segments.push({ task, from: a, to: b, lane, head: dayDiff(weekStart, task.start) >= 0 });
+      }
+      return { weekStart, segments, lanes: laneEnds.length };
+    });
+  }, [schedule]);
+  const dayNames = lang === "fr" ? FR_DAYS : EN_DAYS;
+  const months = lang === "fr" ? FR_SHORT : EN_SHORT;
+
+  return (
+    <div className="fp-scene fp-calendar fp-swap-in" role="grid" aria-label={labels.views.calendar}>
+      <div className="fp-cal-row fp-cal-names" role="row">
+        {dayNames.map((name, index) => <span key={index} role="columnheader">{name}</span>)}
+      </div>
+      {weeks.map(({ weekStart, segments, lanes }) => (
+        <div key={weekStart} className="fp-cal-week" role="row" style={{ ["--lanes" as string]: Math.max(1, lanes) }}>
+          {Array.from({ length: 7 }, (_unused, d) => {
+            const iso = addDays(weekStart, d);
+            const date = parseIsoDay(iso);
+            const outside = dayDiff(schedule.start, iso) < 0 || dayDiff(iso, schedule.release) < 0;
+            const label = date && (date.day === 1 || iso === schedule.start) && !mobile ? `${date.day} ${months[date.month - 1]}` : String(date?.day ?? "");
+            return <span key={iso} role="gridcell" className={`fp-cal-day${outside ? " fp-out" : ""}`} style={{ gridColumn: d + 1 }}>{label}</span>;
+          })}
+          {segments.map(({ task, from, to, lane, head }) => {
+            const StatusIcon = task.status === "done" ? CircleCheck : task.status === "doing" ? CircleDashed : null;
+            return (
+              <button
+                key={task.id}
+                type="button"
+                className="fp-cal-task"
+                aria-pressed={task.id === model.selected}
+                aria-label={`${task.name}, ${labels.days(task.days)}, ${labels.lanes[task.status]}`}
+                style={{ gridColumn: `${from + 1} / ${to + 2}`, gridRow: lane + 2 }}
+                onClick={() => !task.fixed && model.select(task.id)}
+                onKeyDown={(event) => {
+                  const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
+                  if (!dir || task.fixed) return;
+                  event.preventDefault();
+                  model.setDays(task.id, task.days + dir);
+                }}
+              >
+                {StatusIcon ? <StatusIcon aria-hidden="true" width={13} height={13} strokeWidth={1.75} /> : null}
+                <span>{head ? task.name : `… ${task.name}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

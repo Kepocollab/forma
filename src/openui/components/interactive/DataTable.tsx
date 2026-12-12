@@ -2,13 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { ArrowUp, Search } from "lucide-react";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
 
-/** Parse "$1,200" / "8.4%" / "42 ms" into a finite number, else null. */
+/** Parse "$1,200", "1 135,50 €", "8.4%", or "42 ms" into a finite number, else null. */
 export function parseTableNumber(cell: string): number | null {
   if (!/[0-9]/.test(cell)) return null;
-  const cleaned = cell.replace(/[^0-9.+-]/g, "");
+  const trimmed = cell.replace(/[\s\u00a0\u202f]/g, "");
+  const frenchDecimal = /^-?[0-9]+,[0-9]{1,2}(?:[^0-9.,]*)$/.test(trimmed);
+  const normalized = frenchDecimal ? trimmed.replace(",", ".") : trimmed;
+  const cleaned = normalized.replace(/[^0-9.+-]/g, "");
   const value = cleaned.length === 0 ? Number.NaN : Number(cleaned);
   return Number.isFinite(value) ? value : null;
 }
@@ -40,9 +44,10 @@ const DataTableContext = createContext<DataTableState | null>(null);
 export const TableRow = defineComponent({
   name: "TableRow",
   description: "One row inside DataTable: a stable id, one display string per column in header order, an optional quiet badge pill after the first cell, and an optional onSelect action fired on click. Do not use outside DataTable.",
-  props: z.object({ id: z.string(), cells: z.array(z.string()), badge: z.string().optional(), onSelect: action().optional() }),
+  props: z.object({ id: z.string(), cells: z.array(z.string()), badge: z.string().optional(), onSelect: action().optional(), sourceRef: z.string().optional() }),
   component: ({ props, bindSource }) => {
     const ctx = useContext(DataTableContext);
+    const host = useFormaHost();
     const cells = (Array.isArray(props.cells) ? props.cells : []).filter((cell) => typeof cell === "string");
     const cellsKey = cells.join("\u0001");
     const onSelectKey = JSON.stringify(props.onSelect ?? null);
@@ -58,8 +63,13 @@ export const TableRow = defineComponent({
     const template = ctx?.template ?? columnTemplate(Math.max(cells.length, 1));
     const order = ctx?.orderById.get(id) ?? 0;
     return (
-      <button {...(bindSource ? bindSource() : {})} type="button" data-row-id={id} data-selected={selected ? "true" : "false"}
-        style={{ order, gridTemplateColumns: template }} onClick={() => ctx?.select(id, props.onSelect)}
+      <button {...(bindSource ? bindSource() : {})} type="button" data-row-id={id} data-selected={selected ? "true" : "false"} data-source-ref={props.sourceRef || undefined}
+        style={{ order, gridTemplateColumns: template }} onClick={(e) => {
+          ctx?.select(id, props.onSelect);
+          if (props.sourceRef && host?.context?.provenanceByRef[props.sourceRef]) {
+            host.context.inspectProvenance(props.sourceRef, e.currentTarget);
+          }
+        }}
         className={`forma-row-hover relative grid w-full cursor-pointer items-stretch text-left transition-colors duration-[180ms] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
         {selected ? <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 w-[2px] bg-[var(--signal)]" /> : null}
         {cells.map((cell, index) => index === 0 ? (

@@ -27,6 +27,25 @@ export interface SavedWorkspace {
   status?: WorkspaceStatus;
   /** Slow Burn decision note ("why this call?"), clipped to 240 chars. */
   note?: string;
+  /** The request that created this workspace, kept so it can be regenerated in place. */
+  prompt?: string;
+  /** Set while a generation is running; still present after a reload means it was interrupted. */
+  run?: SavedRun;
+  /** True when the workspace derives from local sources: never synced to /api/workspaces. */
+  localOnly?: boolean;
+}
+
+export interface SavedRun {
+  prompt: string;
+  kind: "create" | "refine";
+  startedAt: number;
+}
+
+function toSavedRun(value: unknown): SavedRun | null {
+  if (!isPlainObject(value)) return null;
+  const { prompt, kind, startedAt } = value;
+  if (typeof prompt !== "string" || (kind !== "create" && kind !== "refine") || typeof startedAt !== "number") return null;
+  return { prompt: prompt.slice(0, 2000), kind, startedAt };
 }
 
 /** Single-line, whitespace-collapsed decision note; empty when absent. */
@@ -80,13 +99,20 @@ export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<stri
 }
 
 /** Newest-first, capped workspace list shared by the store and session hook. */
-export function capWorkspaces(list: SavedWorkspace[]): SavedWorkspace[] {
-  return [...list].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_WORKSPACES);
+/** Newest first, at most MAX_WORKSPACES; ids in `keep` (active or generating) are never dropped. */
+export function capWorkspaces(list: SavedWorkspace[], keep: ReadonlySet<string> = new Set()): SavedWorkspace[] {
+  const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+  const kept = new Set(sorted.filter((item) => keep.has(item.id)).map((item) => item.id));
+  const room = Math.max(0, MAX_WORKSPACES - kept.size);
+  const others = sorted.filter((item) => !kept.has(item.id)).slice(0, room).map((item) => item.id);
+  const allowed = new Set([...kept, ...others]);
+  return sorted.filter((item) => allowed.has(item.id));
 }
 
 function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(value)) return null;
-  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note } = value;
+  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note, run, prompt, localOnly } = value;
+  const savedRun = toSavedRun(run);
   if (typeof id !== "string" || id.length === 0) return null;
   if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
   if (typeof title !== "string" || typeof code !== "string") return null;
@@ -103,6 +129,9 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     updatedAt,
     status: status === "locked" ? "locked" : "exploring",
     ...(sanitizeDecisionNote(note) ? { note: sanitizeDecisionNote(note) } : {}),
+    ...(savedRun ? { run: savedRun } : {}),
+    ...(typeof prompt === "string" && prompt.length > 0 ? { prompt: prompt.slice(0, 2000) } : {}),
+    ...(localOnly === true ? { localOnly: true } : {}),
   });
 }
 
@@ -167,7 +196,14 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
     const payload: unknown = await response.json();
     if (!isLoadPayload(payload)) return fallback();
     markBackendProbe(true);
-    const workspaces = capWorkspaces(payload.workspaces.map(toSavedWorkspace).filter(isSaved));
+    const server = payload.workspaces.map(toSavedWorkspace).filter(isSaved);
+    // Work saved only locally (offline, or newer than the server copy) survives the hydration.
+    const newerLocal = readMirror().filter((local) => {
+      const remote = server.find((item) => item.id === local.id);
+      return !remote || local.updatedAt > remote.updatedAt;
+    });
+    const localIds = new Set(newerLocal.map((item) => item.id));
+    const workspaces = capWorkspaces([...newerLocal, ...server.filter((item) => !localIds.has(item.id))]);
     writeMirror(workspaces);
     return { workspaces, source: "rust-sse" };
   } catch {
@@ -186,6 +222,8 @@ export async function saveWorkspace(
   if (cleanNote) safe.note = cleanNote;
   else delete safe.note;
   writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
+  if (safe.localOnly === true) return;
+  if (safe.code.length === 0 && !safe.run) return;
   if (typeof fetch !== "function") return;
   // Stateless (Vercel) or probe-proven absent backend: stay local-only, never hit /api/workspaces.
   if (workspacesNetworkBlocked()) return;

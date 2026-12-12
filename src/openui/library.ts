@@ -2,6 +2,16 @@ import type { PromptOptions } from "@openuidev/lang-core";
 import { createLibrary } from "@openuidev/react-lang";
 import { CopySummary, PatchSurface } from "./actions";
 import {
+  FormatCents,
+  FormatMinutes,
+  QuoteBestTotal,
+  QuoteGap,
+  QuoteWinner,
+  RemainingMinutes,
+  SumCents,
+  SumMinutes,
+} from "./contextFunctions";
+import {
   CompoundSeries,
   CompoundTotal,
   FormatCurrency,
@@ -42,6 +52,7 @@ import {
   TimelineItem,
   WeightedMatrix,
 } from "./components/InteractiveComponents";
+import { PlanIdea, PlanTask, ProjectPlan, StoryBoard, StoryShot } from "./components/PlanComponents";
 import { formaPromptExamples } from "./promptExamples";
 
 /**
@@ -80,6 +91,11 @@ export const formaLibrary = createLibrary({
     ToggleSwitch,
     DataTable,
     TableRow,
+    ProjectPlan,
+    PlanTask,
+    PlanIdea,
+    StoryBoard,
+    StoryShot,
   ],
   componentGroups: [
     {
@@ -126,6 +142,16 @@ export const formaLibrary = createLibrary({
       ],
     },
     {
+      name: "Projects",
+      components: ["ProjectPlan", "PlanTask", "PlanIdea", "StoryBoard", "StoryShot"],
+      notes: [
+        "For a project, launch or schedule with durations use root = Surface([plan]) with one ProjectPlan and no SurfaceHeader: diagram, planning, blocks, Kanban, calendar and mind map are views of the same plan.",
+        "Declare $d<Id> (days) and $s<Id> (\"todo\" | \"doing\" | \"done\") before each PlanTask; dependencies are task ids. A launch or release is a fixed one-day PlanTask (fixed true, literal 1 day) after the tasks it waits for.",
+        "Start is the real ISO date of day 1; baseline is the release date computed from the initial durations; $view starts at \"diagram\" and $order at \"\".",
+        "For a storyboard use root = Surface([board]) with one StoryBoard; StoryShot time ranges are contiguous from 0 to the total in seconds.",
+      ],
+    },
+    {
       name: "Actions",
       components: ["ActionStrip", "ActionButton"],
       notes: ["ActionButton only inside ActionStrip; use at most one primary per strip."],
@@ -140,6 +166,14 @@ export const formaLibrary = createLibrary({
     MonthlyAmount,
     HoursPerDay,
     OffsetSeries,
+    FormatCents,
+    SumCents,
+    QuoteWinner,
+    QuoteBestTotal,
+    QuoteGap,
+    SumMinutes,
+    RemainingMinutes,
+    FormatMinutes,
   ],
   actions: [CopySummary, PatchSurface],
 });
@@ -151,7 +185,7 @@ export const formaPromptOptions: PromptOptions = {
   bindings: true,
   builtinFunctions: true,
   additionalRules: [
-    "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.",
+    "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. A ProjectPlan or StoryBoard surface has that block as its only child and no SurfaceHeader. No greeting, no closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
     "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",

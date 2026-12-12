@@ -10,6 +10,7 @@ import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
 import type { EngineSource, StreamMode } from "./types";
+import { planRefine } from "@/plan/planRefine";
 
 const DEFAULT_PATCH_DELAY_MS = 30;
 const LIVE_CONNECT_HINT = "Connect a Live API key to refine any screen in natural language.";
@@ -184,6 +185,15 @@ function prepareInstantRefine(
   instruction: string,
   liveState?: Record<string, unknown>,
 ): Pick<StreamedPatch, "mergedCode" | "patchCode" | "stateChanges"> | string | null {
+  const planned = /\bProjectPlan\(/.test(currentCode) ? planRefine(currentCode, instruction, liveState) : null;
+  if (planned?.kind === "error") return planned.message;
+  if (planned) {
+    // Same shared model: a view, duration or status change is a state change; a new task is a code change.
+    const base = planned.kind === "code" ? planned.code : currentCode;
+    const displayed = applyStateOverridesToCode(currentCode, liveState);
+    const mergedCode = applyStateOverridesToCode(applyStateOverridesToCode(base, liveState), planned.changes);
+    return { mergedCode, patchCode: changedPatchLines(displayed, mergedCode), stateChanges: planned.changes };
+  }
   const move = /^(?:move|shift|reschedule|switch|set) (?:my |the )?long runs? (?:to|on) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?[.!]?$/i.exec(instruction.trim());
   if (move?.[1] && /^\$longDay = "/m.test(currentCode)) {
     const day = move[1][0]!.toUpperCase() + move[1].slice(1).toLowerCase();

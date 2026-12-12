@@ -1,0 +1,7 @@
+fr-launch|2026-12-12|Planifie mon lancement à partir du 1er mai 2027. Cadrage 2 jours, prototype 5 jours puis tests 3 jours. Après le cadrage, prépare aussi un film de 6 jours en parallèle. Lance seulement après les tests et le film.
+en-launch|2026-12-12|Plan my launch starting June 3, 2027. Research 3 days, design 4 days then QA 2 days. After research, also prepare a 5-day video in parallel. Launch only after QA and the video.
+seven-tasks|2026-12-12|Projet atelier dès le 30 avril : recherche 3 jours, puis maquette 1 semaine puis développement 10 jours, puis recette 4 jours. Après la recherche, rédaction du contenu 6 jours puis traduction 2 jours en parallèle. Livraison après la recette et la traduction. La recherche est terminée.
+statuses|2026-12-12|Planifie la sortie du 3 mars : brief 2 jours puis maquette 4 jours. Le brief est terminé, la maquette est en cours.
+default-launch|2026-12-12|Prépare un plan de lancement
+story-fr|2026-12-12|Prépare un storyboard de 15 secondes pour présenter Forma
+story-en|2026-12-12|Make a 30 second storyboard in 4 shots to introduce Pocket Chef

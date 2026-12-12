@@ -1,8 +1,20 @@
 import { ArrowUp, CalendarDays, Footprints, MapPin, ChartSpline, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { FormaMark } from "@/components/FormaMark";
+import {
+  SourceAttachButton,
+  SourceComposerBar,
+  type SourceComposerBarProps,
+} from "@/components/context";
 
 export interface HomeStarter { id: string; label: string; icon?: LucideIcon; }
+
+export interface HomeSourceProps {
+  composer: Omit<SourceComposerBarProps, "isHome">;
+  onPasteImageBytes: (bytes: Uint8Array, mimeType?: string, title?: string) => void;
+  onOfferPlainText: (text: string) => void;
+  onOpenMention: () => void;
+}
 
 export interface HomeCanvasProps {
   onSubmitPrompt: (prompt: string) => void;
@@ -10,6 +22,7 @@ export interface HomeCanvasProps {
   isStreaming?: boolean;
   recentWorkspaces?: ReadonlyArray<{ id: string; title: string }>;
   onSelectRecent?: (id: string) => void;
+  sourceSlot?: HomeSourceProps;
 }
 
 export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
@@ -26,19 +39,17 @@ const MORE_STARTERS: readonly HomeStarter[] = [
   { id: "travel", label: "Trip Budget" },
 ];
 
-/**
- * AI-first home (LOT 21/22A): a calm centered canvas with the Liquid Glass
- * prompt already open and focused, a detached +8px Send orb, four quiet
- * starter chips on one line, and a discreet Recent row when saved
- * workspaces exist. Free text streams in the armed engine (Live when
- * the server key is ready); starters open the catalog in one click.
- */
-export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, recentWorkspaces, onSelectRecent }: HomeCanvasProps) {
+export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, recentWorkspaces, onSelectRecent, sourceSlot }: HomeCanvasProps) {
   const [prompt, setPrompt] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const query = prompt.trim().toLowerCase();
   const hasText = query.length > 0;
-  const match = query.length >= 3 && MORE_STARTERS.find(item => item.label.toLowerCase().startsWith(query));
+  const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
+  const hasSuggested = Boolean(sourceSlot?.composer.suggestedAction && hasSources);
+  const canSend = hasText || hasSources;
+  const orbActive = hasText || (hasSources && !hasSuggested);
+  const match = query.length >= 3 && MORE_STARTERS.find((item) => item.label.toLowerCase().startsWith(query));
   const starters = match ? [match, ...HOME_STARTERS.slice(1)] : HOME_STARTERS;
 
   useEffect(() => {
@@ -49,9 +60,43 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const value = prompt.trim();
-    if (!value || isStreaming) return;
+    if ((!value && !hasSources) || isStreaming) return;
     setPrompt("");
     onSubmitPrompt(value);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>): void {
+    if (!sourceSlot) return;
+    const files = event.clipboardData?.files;
+    if (files && files.length > 0) {
+      const imageFile = Array.from(files).find((f) => f.type.startsWith("image/"));
+      if (imageFile) {
+        event.preventDefault();
+        void imageFile.arrayBuffer().then((buf) => {
+          sourceSlot.onPasteImageBytes(new Uint8Array(buf), imageFile.type, imageFile.name || "Capture collée");
+        });
+        return;
+      }
+      event.preventDefault();
+      sourceSlot.composer.onAddFiles(files);
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (text.trim().length >= 24 || text.includes("\n")) {
+      sourceSlot.onOfferPlainText(text);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLFormElement>): void {
+    if (!sourceSlot) return;
+    event.preventDefault();
+    setDragOver(false);
+    if (event.dataTransfer.files.length > 0) {
+      sourceSlot.composer.onAddFiles(event.dataTransfer.files);
+      return;
+    }
+    const text = event.dataTransfer.getData("text/plain").trim();
+    if (text) sourceSlot.composer.onPasteTextAsSource(text);
   }
 
   return (
@@ -65,18 +110,40 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
         </span>
       </h1>
 
-      <form onSubmit={handleSubmit} className="mt-8 w-full max-w-[600px]">
+      <form
+        onSubmit={handleSubmit}
+        onDragOver={(e) => { if (sourceSlot) { e.preventDefault(); setDragOver(true); } }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
+        className={`mt-8 w-full max-w-[600px] text-left ${dragOver ? "rounded-[26px] ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-canvas)]" : ""}`}
+      >
+        {sourceSlot ? <SourceComposerBar {...sourceSlot.composer} isHome /> : null}
         <div
           className="forma-home-prompt-wrap forma-home-in"
-          data-has-text={hasText}
+          data-has-text={canSend}
           style={{ "--home-delay": "120ms", "--home-dur": "380ms" } as CSSProperties}
         >
           <div className="forma-glass-bar forma-home-bar">
+            {sourceSlot ? (
+              <SourceAttachButton
+                lang={sourceSlot.composer.lang}
+                isHome
+                onAddFiles={sourceSlot.composer.onAddFiles}
+                onOpenPasteModal={sourceSlot.composer.onOpenPasteModal}
+                onOpenWorkspaceMention={sourceSlot.composer.onOpenWorkspaceMention}
+                onTrySampleBrief={sourceSlot.composer.onTrySampleBrief}
+              />
+            ) : null}
             <input
               ref={inputRef}
               data-testid="forma-home-input"
               value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setPrompt(next);
+                if (sourceSlot && /(?:^|\s)@$/.test(next)) sourceSlot.onOpenMention();
+              }}
+              onPaste={handlePaste}
               type="text"
               enterKeyHint="send"
               autoComplete="off"
@@ -90,10 +157,10 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
           <button
             type="submit"
             data-testid="forma-home-send-orb"
-            data-has-text={hasText}
+            data-has-text={orbActive}
             aria-label="Send prompt"
-            disabled={isStreaming || !hasText}
-            className="forma-send-orb forma-press"
+            disabled={isStreaming || !canSend}
+            className={`forma-send-orb forma-press ${!orbActive && canSend ? "opacity-45" : ""}`}
           >
             <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
           </button>
@@ -119,10 +186,7 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
 
       {recentWorkspaces && recentWorkspaces.length > 0 && onSelectRecent ? (
         <div className="mt-5 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Recent workspaces">
-          <span
-            className="forma-home-in text-[12px] font-medium text-[var(--fg-muted)]"
-            style={{ "--home-delay": "340ms", "--home-dur": "320ms" } as CSSProperties}
-          >
+          <span className="forma-home-in text-[12px] font-medium text-[var(--fg-muted)]" style={{ "--home-delay": "340ms", "--home-dur": "320ms" } as CSSProperties}>
             Recent
           </span>
           {recentWorkspaces.slice(0, 3).map((workspace, index) => (

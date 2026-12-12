@@ -16,6 +16,7 @@ const MAX_SCENARIO_ID_LEN: usize = 64;
 const MAX_TITLE_CHARS: usize = 160;
 const MAX_NOTE_CHARS: usize = 240;
 const MAX_CODE_BYTES: usize = 200_000;
+const MAX_PROMPT_CHARS: usize = 4_000;
 const STORE_FILE: &str = "workspaces.json";
 const STORE_TEMP: &str = "workspaces.json.tmp";
 const INVALID: &str = "invalid_workspace";
@@ -32,6 +33,10 @@ pub struct SavedWorkspace {
     pub updated_at: u64,
     pub status: String,
     pub note: String,
+    /// The request that produced the workspace, kept for an honest "relaunch".
+    pub prompt: Option<String>,
+    /// Marker of a generation that had not finished when this was saved.
+    pub run: Option<Json>,
 }
 
 impl SavedWorkspace {
@@ -52,10 +57,13 @@ impl SavedWorkspace {
         if title_len == 0 || title_len > MAX_TITLE_CHARS {
             return Err(INVALID);
         }
+        let run = run_field(value)?;
         let code = text_field(value, "code")?;
-        if code.is_empty() || code.len() > MAX_CODE_BYTES {
+        // An unfinished generation may not have a single renderable line yet.
+        if (code.is_empty() && run.is_none()) || code.len() > MAX_CODE_BYTES {
             return Err(INVALID);
         }
+        let prompt = optional_prompt(value.get("prompt"))?;
         let state = match value.get("state") {
             None | Some(Json::Null) => Json::Obj(Vec::new()),
             Some(Json::Obj(entries)) => Json::Obj(entries.clone()),
@@ -79,30 +87,17 @@ impl SavedWorkspace {
         };
         let note = match value.get("note") {
             None | Some(Json::Null) => String::new(),
-            Some(Json::Str(s)) => s
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .chars()
-                .take(MAX_NOTE_CHARS)
-                .collect(),
+            Some(Json::Str(s)) => s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NOTE_CHARS).collect(),
             Some(_) => return Err(INVALID),
         };
         Ok(SavedWorkspace {
-            id: id.to_string(),
-            scenario_id: scenario_id.to_string(),
-            title: title.to_string(),
-            code: code.to_string(),
-            state,
-            patch_count,
-            updated_at,
-            status,
-            note,
+            id: id.to_string(), scenario_id: scenario_id.to_string(), title: title.to_string(),
+            code: code.to_string(), state, patch_count, updated_at, status, note, prompt, run,
         })
     }
 
     fn to_json(&self) -> Json {
-        Json::Obj(vec![
+        let mut fields = vec![
             ("id".to_string(), Json::Str(self.id.clone())),
             ("scenarioId".to_string(), Json::Str(self.scenario_id.clone())),
             ("title".to_string(), Json::Str(self.title.clone())),
@@ -112,7 +107,14 @@ impl SavedWorkspace {
             ("updatedAt".to_string(), Json::Num(self.updated_at as f64)),
             ("status".to_string(), Json::Str(self.status.clone())),
             ("note".to_string(), Json::Str(self.note.clone())),
-        ])
+        ];
+        if let Some(prompt) = &self.prompt {
+            fields.push(("prompt".to_string(), Json::Str(prompt.clone())));
+        }
+        if let Some(run) = &self.run {
+            fields.push(("run".to_string(), run.clone()));
+        }
+        Json::Obj(fields)
     }
 }
 
@@ -256,3 +258,33 @@ fn now_millis() -> u64 {
 
 #[cfg(test)]
 mod tests;
+
+fn optional_prompt(value: Option<&Json>) -> Result<Option<String>, &'static str> {
+    match value {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Str(s)) if s.chars().count() <= MAX_PROMPT_CHARS => {
+            Ok((!s.trim().is_empty()).then(|| s.clone()))
+        }
+        Some(_) => Err(INVALID),
+    }
+}
+
+/// `run` is `{prompt, kind: "create" | "refine", startedAt}`; anything else is refused.
+fn run_field(value: &Json) -> Result<Option<Json>, &'static str> {
+    let run = match value.get("run") {
+        None | Some(Json::Null) => return Ok(None),
+        Some(run @ Json::Obj(_)) => run,
+        Some(_) => return Err(INVALID),
+    };
+    let prompt = optional_prompt(run.get("prompt"))?.ok_or(INVALID)?;
+    let kind = match run.get("kind") {
+        Some(Json::Str(kind)) if kind == "create" || kind == "refine" => kind.clone(),
+        _ => return Err(INVALID),
+    };
+    let started_at = run.get("startedAt").and_then(whole_number).ok_or(INVALID)?;
+    Ok(Some(Json::Obj(vec![
+        ("prompt".to_string(), Json::Str(prompt)),
+        ("kind".to_string(), Json::Str(kind)),
+        ("startedAt".to_string(), Json::Num(started_at as f64)),
+    ])))
+}

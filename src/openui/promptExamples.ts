@@ -112,5 +112,31 @@ slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500,
 next = ActionStrip([aPatch])
 aPatch = ActionButton("Compare horizons", "secondary", @PatchSurface("compare-horizons", "Compare horizons"))`;
 
+export const launchPlanExample = `root = Surface([plan])
+plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
+$view = "diagram"
+$selected = "design"
+$order = ""
+$dResearch = 3
+$sResearch = "todo"
+tResearch = PlanTask("research", "Research", $dResearch, [], $sResearch, "scan")
+$dDesign = 4
+$sDesign = "todo"
+tDesign = PlanTask("design", "Design", $dDesign, ["research"], $sDesign, "box")
+$dQa = 2
+$sQa = "todo"
+tQa = PlanTask("qa", "QA", $dQa, ["design"], $sQa, "flask-conical")
+$dVideo = 5
+$sVideo = "todo"
+tVideo = PlanTask("video", "Video", $dVideo, ["research"], $sVideo, "clapperboard")
+$sLaunch = "todo"
+tLaunch = PlanTask("launch", "Launch", 1, ["qa", "video"], $sLaunch, "flag", true)`;
+
+export const storyboardExample = `root = Surface([board])
+board = StoryBoard("Film de lancement", "Forma en 15 s", 15, [shot1, shot2, shot3], "fr")
+shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
+shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
+shot3 = StoryShot("Le planning", 9, 15, "schedule", "")`;
+
 /** All few-shot programs, finance first, in prompt order. */
-export const formaPromptExamples = [runwayExample, projectionExample, trainingExample, cityChoiceExample, incidentExample, databaseExample];
+export const formaPromptExamples = [runwayExample, projectionExample, trainingExample, cityChoiceExample, incidentExample, databaseExample, launchPlanExample, storyboardExample];

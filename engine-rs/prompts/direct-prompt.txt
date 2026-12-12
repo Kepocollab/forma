@@ -27,14 +27,14 @@ Props typed `ActionExpression` accept one @step, or Action([@steps...]) for seve
 Props marked `$binding<type>` accept a `$variable` reference for two-way binding.
 
 ### Surface
-Surface(children: (SurfaceHeader | MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | SectionGrid | ControlPanel)[]) — Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.
+Surface(children: (SurfaceHeader | MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | SectionGrid | ControlPanel | ProjectPlan | StoryBoard)[]) — Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. A ProjectPlan or a StoryBoard is the only child of its Surface (it carries its own head). Never nest a Surface inside another Surface.
 SurfaceHeader(title: string, badge?: string, actionLabel?: string, onPress?: ActionExpression) — Top of one surface: a display title, an optional quiet badge such as "Draft" or "3 options", and an optional compact primary button that fires onPress. Use once, as the first child of Surface.
 Start every program at root = Surface([...]) with one SurfaceHeader first.
 
 ### Numbers
 MetricStrip(items: MetricTile[]) — A responsive 2–4 column row of MetricTile blocks. Use for the top-line numbers of a surface; pass tiles most important first.
-MetricTile(label: string, value: string, delta?: string, tone?: "neutral" | "positive" | "signal" | "warning") — One KPI well: a label, an already-formatted value (use @FormatCurrency), and an optional delta string such as "+$240 / mo". tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.
-ProjectionChart(title: string, points: number[], horizonLabel?: string, target?: number, baseline?: number[], symbol?: string) — Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, and currency symbol.
+MetricTile(label: string, value: string, delta?: string, tone?: "neutral" | "positive" | "signal" | "warning", sourceRef?: string) — One KPI well: a label, an already-formatted value (use @FormatCurrency), and an optional delta string such as "+$240 / mo". tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.
+ProjectionChart(title: string, points: number[], horizonLabel?: string, target?: number, baseline?: number[], symbol?: string, seriesLabel?: string, baselineLabel?: string, sculpt?: number, sculptMin?: number, sculptMax?: number, sculptLabel?: string) — Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison. Bind sculpt to the $parameter the primary series is directly proportional to (a savings rate, a monthly amount) with sculptMin, sculptMax and sculptLabel to offer a Sculpt action that drags the curve end and writes the parameter back; leave it out when the series has an offset or no such parameter (the curve stays read-only).
 SparkBar(label: string, current: number, target: number, caption?: string) — A labelled ratio bar: current vs target as a horizontal bar plus a whole-percent readout. Use for savings goals, budget use, or completion. current and target are numbers in the same unit.
 BudgetSplit(title: string, total: number, unit: string, slices: BudgetSlice[], symbol?: string) — A live allocation surface: a proportional stacked bar plus BudgetSlice rows whose 0–100 sliders recompute every amount from total instantly. The header reports 100% allocated, Under by X% or Over by X%.
 BudgetSlice(id: string, label: string, pct: $binding<number>, targetPct?: number, tone?: "neutral" | "positive" | "signal" | "warning") — One allocation inside BudgetSplit: a label, a 0–100 percentage $variable slider, an optional targetPct and a tone for its dot and bar segment. Its amount recalculates from the split total as the slider moves. Do not use outside BudgetSplit.
@@ -63,10 +63,21 @@ TimelineItem(id: string, phase: string, title: string, window: string, done: $bi
 ChecklistBoard(title: string, items: CheckItem[]) — A single-contour checklist panel of CheckItem rows separated by hairlines. Use for action plans and onboarding; each item toggles independently and stays live through $state.
 CheckItem(id: string, label: string, checked: $binding<boolean>, meta?: string) — One checklist row bound to its own boolean $variable. Clicking anywhere on the row toggles it and writes back to $state. meta is quiet right-aligned short text such as "due Fri" (longer meta is omitted to keep rows compact). Use inside ChecklistBoard.
 DataTable(title: string, columns: string[], rows: TableRow[], selected?: string) — A sortable, quick-filterable data table of TableRow children. Clicking a column header cycles ascending then descending with smart numeric sorting ("$1,200", "8.4%", "42 ms" sort as numbers); a filter box appears automatically at 5+ rows. Bind selected to a $variable: clicking a row writes its id and fires that row's onSelect.
-TableRow(id: string, cells: string[], badge?: string, onSelect?: ActionExpression) — One row inside DataTable: a stable id, one display string per column in header order, an optional quiet badge pill after the first cell, and an optional onSelect action fired on click. Do not use outside DataTable.
+TableRow(id: string, cells: string[], badge?: string, onSelect?: ActionExpression, sourceRef?: string) — One row inside DataTable: a stable id, one display string per column in header order, an optional quiet badge pill after the first cell, and an optional onSelect action fired on click. Do not use outside DataTable.
 MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.
 TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard; TableRow only inside DataTable.
 DataTable sorts numerically on header click and shows a filter box at 5+ rows; bind selected to a $variable and give rows @Set onSelect actions.
+
+### Projects
+ProjectPlan(title: string, start: string, tasks: PlanTask[], view?: string, selected?: string, baseline?: string, lang?: string, scale?: number, order?: string, ideas?: PlanIdea[]) — A living project plan. title, start (ISO date of day 1), tasks (PlanTask refs in display order), view bound to $view ("diagram" | "planning" | "blocks" | "kanban" | "calendar" | "mindmap"), selected task id bound to $selected, baseline ISO release date for the delta, lang ("fr" | "en") and scale (max days a block tower shows, default 8) and order bound to $order (comma-separated task ids, the Kanban order; "" keeps task order), and ideas (PlanIdea refs for the mind map). It is the whole surface: never add a SurfaceHeader next to it.
+PlanTask(id: string, name: string, days: $binding<number>, after?: string[], status?: string, icon?: string, fixed?: boolean, overlaps?: string) — A project task inside ProjectPlan: stable ASCII id, display name, duration in days bound to $d<Id>, dependency ids (tasks it waits for), status bound to $s<Id> ("todo" | "doing" | "done"), a Lucide icon name and fixed=true for a one-day milestone.
+PlanIdea(id: string, parent: string, label: $binding<string>) — An unscheduled idea shown under its parent task in the ProjectPlan mind map. id, parent task id, label bound to a $variable so the user can rename it. Ideas never change dates.
+StoryBoard(label: string, title: string, total: number, shots: StoryShot[], lang?: string) — A short-film storyboard as the whole surface: label (e.g. "Film de lancement"), title (e.g. "Forma en 15 s"), total seconds, shots (StoryShot refs in order, contiguous time ranges from 0 to total) and lang ("fr" | "en"). Never add a SurfaceHeader next to it.
+StoryShot(title: string, start: number, end: number, kind: "prompt" | "diagram" | "schedule" | "board" | "blocks", caption?: string) — One shot of a StoryBoard: title, start and end in seconds, kind of mini illustration ("prompt" | "diagram" | "schedule" | "board" | "blocks") and an optional caption (the typed request for a "prompt" shot).
+For a project, launch or schedule with durations use root = Surface([plan]) with one ProjectPlan and no SurfaceHeader: diagram, planning, blocks, Kanban, calendar and mind map are views of the same plan.
+Declare $d<Id> (days) and $s<Id> ("todo" | "doing" | "done") before each PlanTask; dependencies are task ids. A launch or release is a fixed one-day PlanTask (fixed true, literal 1 day) after the tasks it waits for.
+Start is the real ISO date of day 1; baseline is the release date computed from the initial durations; $view starts at "diagram" and $order at "".
+For a storyboard use root = Surface([board]) with one StoryBoard; StoryShot time ranges are contiguous from 0 to the total in seconds.
 
 ### Actions
 ActionStrip(items: ActionButton[]) — A wrapping row of ActionButton blocks for the next steps of a surface. Use at most one primary button per strip.
@@ -100,6 +111,14 @@ Use @-prefixed built-in functions (@Count, @Sum, @Avg, @Min, @Max, @Round) on da
 @MonthlyAmount(income: number, pct: number) → number — Round a percentage of an income to a whole currency amount, e.g. @MonthlyAmount(8200, 16) -> 1312.
 @HoursPerDay(weeklyHours: number, days: number) → string — Spread weekly hours over days and format one decimal, e.g. "4.4 h/day". Returns "0 h/day" when days is 0.
 @OffsetSeries(points: number[], offset: number) → number[] — Add a numeric starting offset (such as closing costs or initial capital) to every point in a numeric series.
+@FormatCents(cents: number, symbol?: string) → string — Format an integer amount in cents as currency (e.g. 113550, "€" -> "1 135,50 €").
+@SumCents(parts: number[]) → number — Sum integer cent values accurately. Negative sentinel values (< 0) indicate missing data and yield -1.
+@QuoteWinner(names: string[], totalsCents: number[], delays: number[], maxDays: number, filterEnabled?: boolean, noneLabel?: string) → string — Return the cheapest eligible offer name given integer-cent totals, delivery delays in days, maxDays limit and filterEnabled boolean. Returns "Aucun" (or noneLabel) when none fits.
+@QuoteBestTotal(totalsCents: number[], delays: number[], maxDays: number, filterEnabled?: boolean, symbol?: string) → string — Format the cheapest eligible offer total in cents, or an em dash when no offer fits the delivery filter.
+@QuoteGap(totalsCents: number[], delays: number[], maxDays: number, filterEnabled?: boolean, symbol?: string) → string — Format the savings gap between the cheapest and second-cheapest eligible offers, or an em dash when fewer than two qualify.
+@SumMinutes(durations: number[], doneFlags: boolean[]) → number — Sum minutes for items whose boolean doneFlags are true.
+@RemainingMinutes(durations: number[], doneFlags: boolean[]) → number — Sum remaining minutes for items whose boolean doneFlags are false.
+@FormatMinutes(minutes: number) → string — Format an integer number of minutes cleanly (e.g. 50 -> "50 min", 0 -> "0 min").
 
 Builtins compose — output of one is input to the next:
 `@Count(@Filter(data.rows, "field", "==", "val"))` for KPIs/chart values, `@Round(@Avg(data.rows.score), 1)`, `@Each(data.rows, "item", Comp(item.field))` for per-item rendering.
@@ -252,6 +271,32 @@ compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows fo
 next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))
 
+root = Surface([plan])
+plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
+$view = "diagram"
+$selected = "design"
+$order = ""
+$dResearch = 3
+$sResearch = "todo"
+tResearch = PlanTask("research", "Research", $dResearch, [], $sResearch, "scan")
+$dDesign = 4
+$sDesign = "todo"
+tDesign = PlanTask("design", "Design", $dDesign, ["research"], $sDesign, "box")
+$dQa = 2
+$sQa = "todo"
+tQa = PlanTask("qa", "QA", $dQa, ["design"], $sQa, "flask-conical")
+$dVideo = 5
+$sVideo = "todo"
+tVideo = PlanTask("video", "Video", $dVideo, ["research"], $sVideo, "clapperboard")
+$sLaunch = "todo"
+tLaunch = PlanTask("launch", "Launch", 1, ["qa", "video"], $sLaunch, "flag", true)
+
+root = Surface([board])
+board = StoryBoard("Film de lancement", "Forma en 15 s", 15, [shot1, shot2, shot3], "fr")
+shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
+shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
+shot3 = StoryShot("Le planning", 9, 15, "schedule", "")
+
 ## Important Rules
 - Choose components that best represent the content (tables for comparisons, charts for trends, forms for input, etc.)
 
@@ -261,7 +306,7 @@ Before finishing, walk your output and verify:
 2. Every referenced name is defined. Every defined name (other than root) is reachable from root.
 3. Every $binding appears in at least one component or expression.
 
-- One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. No greeting, no closing summary.
+- One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. A ProjectPlan or StoryBoard surface has that block as its only child and no SurfaceHeader. No greeting, no closing summary.
 - Declare state above root ($monthly = 9800, $focus = "Deep work") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.
 - Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.
 - Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).

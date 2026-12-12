@@ -1,6 +1,6 @@
 import { limitedSlope, markerAt, sampleAt } from "./projectionSample";
 import { clamp } from "../../format";
-import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, computeDomain } from "./projectionDomain";
+import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, computeDomain, type Domain } from "./projectionDomain";
 export { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, computeDomain } from "./projectionDomain";
 export type { Domain } from "./projectionDomain";
 
@@ -159,6 +159,8 @@ export function buildProjectionGeometry(input: {
   rawBaseline?: number[];
   rawTarget?: number;
   rawSymbol?: string;
+  /** Fixed value domain (sculpting keeps the scale still under the pointer). */
+  rawDomain?: Domain | null;
 }): ProjectionGeometry {
   const values = input.rawPoints.map((v) => (Number.isFinite(v) ? v : 0));
   const cleanBase = input.rawBaseline?.map((v) => (Number.isFinite(v) ? v : 0)) ?? null;
@@ -167,7 +169,7 @@ export function buildProjectionGeometry(input: {
     typeof input.rawTarget === "number" && Number.isFinite(input.rawTarget) ? input.rawTarget : null;
   const symbol = input.rawSymbol?.trim() ?? "";
   const last = values.length - 1;
-  const domain = computeDomain([
+  const domain = input.rawDomain ?? computeDomain([
     ...values,
     ...(baseline ?? []),
     ...(target === null ? [] : [target]),

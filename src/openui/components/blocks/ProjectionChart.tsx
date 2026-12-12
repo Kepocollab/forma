@@ -1,18 +1,20 @@
 import { readHorizon } from "./projectionSample";
-import { defineComponent } from "@openuidev/react-lang";
+import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { z } from "zod";
-import { clamp, formatNumber } from "../../format";
+import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry, projectionPaths, resolveProjectionModel, type ProjectionGeometry } from "./projectionMath";
 import { cloneFrame, frameFromGeometry, niceTickValue, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
 import { breakEvenLabel, compactAmount, preciseAmount } from "./projectionFormat";
 import { AnimatedValue } from "./AnimatedValue";
+import { ProjectionAxis, ProjectionHead, ProjectionTip } from "./ProjectionReadout";
+import { SculptBar, SculptLayer, useSculpt } from "./projectionSculpt";
 
 export const ProjectionChart = defineComponent({
   name: "ProjectionChart",
   description:
-    "Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, and currency symbol.",
+    "Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison. Bind sculpt to the $parameter the primary series is directly proportional to (a savings rate, a monthly amount) with sculptMin, sculptMax and sculptLabel to offer a Sculpt action that drags the curve end and writes the parameter back; leave it out when the series has an offset or no such parameter (the curve stays read-only).",
   props: z.object({
     title: z.string(),
     points: z.array(z.number()),
@@ -20,6 +22,12 @@ export const ProjectionChart = defineComponent({
     target: z.number().optional(),
     baseline: z.array(z.number()).optional(),
     symbol: z.string().optional(),
+    seriesLabel: z.string().optional(),
+    baselineLabel: z.string().optional(),
+    sculpt: reactive(z.number()).optional(),
+    sculptMin: z.number().optional(),
+    sculptMax: z.number().optional(),
+    sculptLabel: z.string().optional(),
   }),
   component: ({ props, bindSource }) => {
     const gradientId = `forma-proj-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -36,12 +44,17 @@ export const ProjectionChart = defineComponent({
     }, []);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const rawPoints = props.points ?? [];
+    const sculptField = useStateField("sculpt", props.sculpt);
+    const sculptLabel = props.sculptLabel ?? "Parameter";
+    const sculpt = useSculpt({ field: props.sculpt === undefined ? null : sculptField, min: props.sculptMin, max: props.sculptMax }, rawPoints, props.baseline ?? null, props.target ?? null);
+    const frozen = sculpt.session?.domain ?? null;
 
     // Static spline geometry, recomputed only on series changes — never on scrubs.
     const geometry = useMemo(
-      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: props.baseline, rawTarget: props.target, rawSymbol: props.symbol }),
-      [props.points, props.baseline, props.target, props.symbol],
+      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: props.baseline, rawTarget: props.target, rawSymbol: props.symbol, rawDomain: frozen }),
+      [props.points, props.baseline, props.target, props.symbol, frozen],
     );
+    const refPath = useMemo(() => (sculpt.session ? buildProjectionGeometry({ rawPoints: sculpt.session.values, rawDomain: sculpt.session.domain }).primaryPath : null), [sculpt.session]);
     const m = useMemo(() => resolveProjectionModel(geometry, active), [geometry, active]);
 
     // Liquid rAF morph: SVG paints from renderedRef, gliding via 1 - exp(-dt * 18), stopping at rest (< 0.05px); reduced motion snaps.
@@ -56,7 +69,8 @@ export const ProjectionChart = defineComponent({
       prevGeometryRef.current = geometry; geometryCountRef.current += 1;
       const exact = frameFromGeometry(geometry);
       exactRef.current = exact;
-      if (!renderedRef.current || geometry.count === 0 || prefersReducedMotion()) {
+      // Direct manipulation never glides: a sculpted curve follows the pointer frame for frame.
+      if (!renderedRef.current || geometry.count === 0 || prefersReducedMotion() || frozen) {
         renderedRef.current = cloneFrame(exact);
         animRef.current = null;
       } else {
@@ -104,6 +118,7 @@ export const ProjectionChart = defineComponent({
 
     const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(v))}`;
     const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
+    const versus = m.hasBaseline ? `vs ${(props.baselineLabel ?? "base").toLowerCase()}` : "vs start";
     const tone =
       m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
     const rf = renderedRef.current as LiquidFrame;
@@ -115,7 +130,9 @@ export const ProjectionChart = defineComponent({
     const endR = rf.primary.length > 0 ? rf.primary[rf.primary.length - 1]! : null;
     const rbe = rf.breakEven ?? m.breakEven;
     const scale = Math.min(chartBox.w / VIEW_W, chartBox.h / VIEW_H);
-    const pillX = clamp(chartBox.w / 2 + ((cursor?.x ?? 0) - VIEW_W / 2) * scale, 48, Math.max(48, chartBox.w - 48));
+    // Axis labels stay 12 CSS px whatever the chart width (the SVG itself scales with its box).
+    const textSize = chartBox.w > 0 ? 12 / (chartBox.w / VIEW_W) : 12;
+    const pillX = clamp(chartBox.w / 2 + ((cursor?.x ?? 0) - VIEW_W / 2) * scale, 0, chartBox.w);
     const when = readHorizon(props.horizonLabel ?? "", scrubFrac);
     const be = m.breakEven;
     const beLabel = be ? breakEvenLabel(props.horizonLabel ?? "", be.fraction, m.crossingCount) : null;
@@ -144,11 +161,6 @@ export const ProjectionChart = defineComponent({
       setActive(steps[event.key] ?? null);
     };
 
-    const legend = [
-      { label: "Projected", marker: "h-[2.5px] w-3 rounded-full bg-[var(--signal)]" },
-      ...(m.hasBaseline ? [{ label: "Base", marker: "h-0 w-3 border-t border-dashed border-[var(--fg-muted)]" }] : []),
-      ...(m.target !== null ? [{ label: "Target", marker: "h-px w-3 bg-[var(--fg-muted)]" }] : []),
-    ];
 
     return (
       <div
@@ -157,45 +169,24 @@ export const ProjectionChart = defineComponent({
         className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className="min-w-0 basis-full truncate text-[13px] font-medium leading-5 text-[var(--fg)] sm:flex-1">{props.title}</span>
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-[var(--fg-muted)]">
-            {legend.map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className={item.marker} />
-                {item.label}
-              </span>
-            ))}
-            {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full border border-[color:var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
-          </span>
+          <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? props.baselineLabel ?? "Base" : null} target={m.target !== null} /></div>
+          <SculptBar sculpt={sculpt} label={sculptLabel} />
+          {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full border border-[color:var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
         </div>
 
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]">{cursor ? money(Math.round(m.value * 100) / 100) : <AnimatedValue text={money(m.value)} />}</span>
-            <span className="shrink-0 text-[12px] tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : "projected"}</span>
+            <span className="truncate text-[28px] sm:text-[32px] font-semibold leading-[43px] tracking-[-0.03em] tabular-nums text-[var(--fg)]">{cursor ? money(Math.round(m.value)) : <AnimatedValue text={money(m.value)} />}</span>
           </div>
           {m.last > 0 ? (
-            <span className={`shrink-0 text-[12px] font-medium leading-5 tabular-nums ${tone}`}>
-              {`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${compactAmount(Math.abs(m.delta), 1)}`}
-              {m.percent === null ? "" : ` · ${m.percent > 0 ? "+" : m.percent < 0 ? "-" : ""}${formatNumber(Math.abs(m.percent), 1)}%`}
-              <span className="ml-1 font-normal text-[var(--fg-muted)]">
-                {m.hasBaseline ? "vs base" : "vs start"}
-              </span>
+            <span className={`shrink-0 text-[13px] font-medium leading-5 tabular-nums ${tone}`}>
+              {`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.round(Math.abs(m.delta)))} ${versus}`}
             </span>
           ) : null}
         </div>
 
-        <div ref={chartBoxRef} className="relative">
-          {cursor ? (
-            <div
-              aria-hidden="true"
-              data-chart-readout="true"
-              className="forma-glass-tooltip pointer-events-none absolute left-0 top-full z-10 mt-1 w-24 rounded-full border border-[var(--line-strong)] text-center text-[13px] font-medium leading-[22px] tabular-nums"
-              style={{ transform: `translate3d(${pillX - 48}px,0,0)` }}
-            >
-              {when}
-              </div>
-          ) : null}
+        <div ref={chartBoxRef} className="relative pt-[38px]">
+          {cursor ? <ProjectionTip x={pillX} boxWidth={chartBox.w} when={when} value={money(Math.round(m.value))} /> : null}
 
           <svg
             viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="slider" aria-label={`${props.title} projection curve`}
@@ -211,8 +202,9 @@ export const ProjectionChart = defineComponent({
             <defs>
               <linearGradient id={gradientId + "-reading"} gradientUnits="userSpaceOnUse" x1={PLOT_L} x2={PLOT_R} y1={0} y2={0}>
                 <stop offset={scrubFrac} stopColor="var(--signal)" />
-                <stop offset={scrubFrac} stopColor="var(--signal)" stopOpacity={0.44} />
+                <stop offset={scrubFrac} stopColor="var(--signal)" stopOpacity={0.29} />
               </linearGradient>
+              <clipPath id={gradientId + "-walked"}><rect x={0} y={0} width={cursor ? cursor.x : VIEW_W} height={VIEW_H} /></clipPath>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: "var(--chart-area-op)" }} />
                 <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
@@ -228,17 +220,19 @@ export const ProjectionChart = defineComponent({
               const value = niceTickValue(rf.min + frac * (rf.max - rf.min), rf.max - rf.min, Math.max(1, rf.tickFracs.length - 1));
               return (
                 <g key={tickIndex}>
-                  <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeDasharray="3 5" strokeWidth={1} style={{ stroke: "var(--line)" }} />
-                  <text x={PLOT_L - 8} y={gy + 4} textAnchor="end" fontSize={12} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>{tick(value)}</text>
+                  <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeWidth={1} style={{ stroke: "var(--line)" }} />
+                  <text x={PLOT_L - 8} y={gy + textSize / 3} textAnchor="end" fontSize={textSize} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>{tick(value)}</text>
                 </g>
               );
             })}
 
-            {rp.negativeBandPath ? <path d={rp.negativeBandPath} style={{ fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
-            {rp.positiveBandPath ? <path d={rp.positiveBandPath} fill={be ? `url(#${gradientId}-win)` : "var(--signal)"} fillOpacity={be ? 1 : 0.12} /> : null}
-            {rp.areaPath ? <path d={rp.areaPath} fill={`url(#${gradientId})`} /> : null}
+            {rp.negativeBandPath && !cursor ? <path d={rp.negativeBandPath} style={{ fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
+            {rp.positiveBandPath && !cursor ? <path d={rp.positiveBandPath} fill={be ? `url(#${gradientId}-win)` : "var(--signal)"} fillOpacity={be ? 1 : 0.12} /> : null}
+            {rp.areaPath ? (cursor
+              ? <path d={rp.areaPath} clipPath={`url(#${gradientId}-walked)`} style={{ fill: "var(--signal)", fillOpacity: 0.05 }} />
+              : <path d={rp.areaPath} fill={`url(#${gradientId})`} />) : null}
             {rp.basePath ? (
-              <path d={rp.basePath} fill="none" strokeDasharray="4 4" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
+              <path d={rp.basePath} fill="none" strokeDasharray="4 5" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
             ) : null}
 
             {m.target !== null && rf.targetY !== null ? (
@@ -267,21 +261,22 @@ export const ProjectionChart = defineComponent({
 
             {cursor ? (
               <g>
-                <line x1={cursor.x} x2={cursor.x} y1={cursor.y} y2={VIEW_H-3} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: .73 }} />
-                {m.hasBaseline && baseCursorR ? <circle cx={baseCursorR.x} cy={baseCursorR.y} r={3} style={{ fill: "var(--fg-muted)" }} /> : null}
-                <circle cx={cursor.x} cy={cursor.y} r={9} fillOpacity={0.2} style={{ fill: "var(--signal)" }} />
-                <circle cx={cursor.x} cy={cursor.y} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--signal)" }} />
+                <line x1={cursor.x} x2={cursor.x} y1={0} y2={PLOT_B} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: .5 }} />
+                {m.hasBaseline && baseCursorR ? <circle data-chart-secondary="true" cx={baseCursorR.x} cy={baseCursorR.y} r={3.2} style={{ fill: "var(--fg-muted)" }} /> : null}
+                <circle cx={cursor.x} cy={cursor.y} r={10} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
+                <circle data-chart-marker="true" cx={cursor.x} cy={cursor.y} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--signal)" }} />
               </g>
-            ) : endR ? (
+            ) : endR && !sculpt.session ? (
               <g className={showDrawIn ? "forma-chart-endpoint" : undefined}>
                 <circle cx={endR.x} cy={endR.y} r={8} fillOpacity={0.14} style={{ fill: "var(--signal)" }} />
                 <circle cx={endR.x} cy={endR.y} r={4} strokeWidth={2} style={{ fill: "var(--signal)", stroke: "var(--surface-alt)" }} />
               </g>
             ) : null}
+            <SculptLayer sculpt={sculpt} refPath={refPath} end={endR} label={sculptLabel} />
           </svg>
         </div>
 
-        <div style={{visibility:cursor ? "hidden" : "visible"}} className="flex items-baseline justify-between gap-2 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]"><span>Start</span><span>50%</span><span className="truncate text-right">{props.horizonLabel ?? "Horizon"}</span></div>
+        <ProjectionAxis horizon={props.horizonLabel ?? "Horizon"} from={PLOT_L / VIEW_W} to={PLOT_R / VIEW_W} />
       </div>
     );
   },

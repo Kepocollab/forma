@@ -2135,12 +2135,14 @@ def run_verification() -> dict:
             page.locator('[role="tab"][aria-selected="true"]').press("Home")
             page.wait_for_function(
                 """() => {
-                  const selected = document.querySelector('[role="tab"][aria-selected="true"]');
-                  return !!selected && (selected.textContent || '').includes('Savings & Runway Simulator');
+                  const tabs = document.querySelectorAll('[role="tab"]');
+                  return tabs.length > 0 && tabs[0].getAttribute('aria-selected') === 'true';
                 }""",
                 timeout=4000,
                 polling="raf",
             )
+            page.get_by_role("tab", name="Savings & Runway Simulator").click()
+            wait_article_text(page, "$2,080", timeout=6000)
             # Compare modal opens cleanly when >= 2 workspaces saved
             page.get_by_role("button", name="Compare saved workspaces").click()
             page.get_by_role("dialog").wait_for(timeout=4000)
