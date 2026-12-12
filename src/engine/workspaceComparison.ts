@@ -1,3 +1,4 @@
+import { utilityDetails } from "./utilitySummary";
 import { evaluateRoot, isElementNode, isReactiveAssign, type EvaluationContext, type ParseResult } from "@openuidev/lang-core";
 import { formaLibrary } from "@/openui/library";
 import { parseFormaProgram } from "./openuiParser";
@@ -62,6 +63,12 @@ function withUnit(raw: string, leaf: string, { code, symbol }: ComparisonPlan): 
 function humanizeParamLabel(label: string): string {
   if (label.includes(".")) return label.split(".").map(humanizeParamLabel).join(" · ");
   const mapped = PARAM_LABELS[label]; if (mapped) return mapped;
+  const planDur = /^d([A-Z][a-zA-Z0-9]*)$/.exec(label);
+  if (planDur?.[1]) return `${planDur[1]} (days)`;
+  const planStatus = /^s([A-Z][a-zA-Z0-9]*)$/.exec(label);
+  if (planStatus?.[1]) return `${planStatus[1]} · status`;
+  const planOverlap = /^o([A-Z][a-zA-Z0-9]*)$/.exec(label);
+  if (planOverlap?.[1]) return `${planOverlap[1]} · overlap`;
   const spaced = label.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
   return spaced ? `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}` : label;
 }
@@ -109,10 +116,15 @@ function buildRows(left: ComparisonPlan, right: ComparisonPlan): CompareRow[] {
   const leftNote = left.note?.trim() ?? ""; const rightNote = right.note?.trim() ?? "";
   if (leftNote || rightNote) push("Decision note", leftNote || "—", rightNote || "—");
   const flagLabels = new Map([...right.flags, ...left.flags]);
-  const leftParams = flattenState(left.state);
-  const rightParams = flattenState(right.state);
+  const leftFacts = utilityDetails(left), rightFacts = utilityDetails(right);
+  const leftParams = leftFacts ?? flattenState(left.state);
+  const rightParams = rightFacts ?? flattenState(right.state);
   const labels = [...new Set([...leftParams.keys(), ...rightParams.keys()])].sort((a, b) => a.localeCompare(b));
   for (const label of labels) {
+    if (leftFacts?.has(label) || rightFacts?.has(label)) {
+      push(label, leftParams.get(label) ?? "—", rightParams.get(label) ?? "—");
+      continue;
+    }
     const before = left.flags.get(label), after = right.flags.get(label);
     if (before && after && before !== after) {
       push("Milestone", before, after);

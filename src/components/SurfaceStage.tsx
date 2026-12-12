@@ -1,11 +1,14 @@
-import { FileText, MessageSquarePlus } from "lucide-react";
-import { useMemo, useState, type DragEvent } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Renderer } from "@openuidev/react-lang";
+import { isManualProject } from "@/plan/manualProject";
 import { ImpactGenericCard, ImpactPlanBar } from "@/components/context";
 import { GenerationBlueprint } from "@/components/GenerationBlueprint";
 import { RunNotice } from "@/components/RunNotice";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
+import type { ContextLang } from "@/context/types";
 import { hasRenderableSurface } from "@/engine/transport";
+import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import { FormaHostContext, type FormaHost, type HostImpactBridge } from "@/openui/hostContext";
 import { formaLibrary } from "@/openui/library";
@@ -19,9 +22,13 @@ export interface SurfaceStageProps {
   onStateUpdate: (state: Record<string, unknown>) => void;
   onReset: () => void;
   hostContext?: HostImpactBridge;
+  lang?: ContextLang;
   onDropFiles?: (files: FileList) => void;
   onDropText?: (text: string) => void;
-  onTrySampleFollowUp?: () => void;
+  showFullPlanViews?: boolean;
+  reviewing?: boolean;
+  onEndReview?: () => void;
+  onClickCapture?: (event: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /** The living surface of the visible workspace, with its own run state, provenance, and in-place impact simulation. */
@@ -30,11 +37,33 @@ export function SurfaceStage({
   onStateUpdate,
   onReset,
   hostContext,
+  lang = "en",
   onDropFiles,
   onDropText,
-  onTrySampleFollowUp,
+  showFullPlanViews, reviewing, onEndReview,
+  onClickCapture,
 }: SurfaceStageProps) {
   const [dragOver, setDragOver] = useState(false);
+  const [holdingBefore, setHoldingBefore] = useState(false);
+  const prevSnap = session.previousSnapshot ?? null;
+  const canHoldBefore = Boolean(prevSnap && !session.isStreaming && (!hostContext?.proposal || hostContext.proposal.status === "applied"));
+
+  useEffect(() => {
+    if (!canHoldBefore) { setHoldingBefore(false); return; }
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key !== "\\" || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      e.preventDefault();
+      setHoldingBefore(true);
+    };
+    const onUp = (e: KeyboardEvent) => { if (e.key === "\\") setHoldingBefore(false); };
+    const onBlur = () => setHoldingBefore(false);
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => { window.removeEventListener("keydown", onDown); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
+  }, [canHoldBefore]);
   const activeId = session.activeWorkspaceId;
   const saved = session.workspaces.find((item) => item.id === activeId);
   const run = session.registry.get(activeId);
@@ -51,15 +80,46 @@ export function SurfaceStage({
     regenerate: () => session.relaunchWorkspace(activeId),
     readOnly: saved?.status === "locked",
     context: hostContext,
+    ...(saved && isManualProject(saved.code) ? {
+      manualProject: { title: saved.title, commit: (next) => {
+        if (!session.commitLocalPatch({ code: next.code, stateChanges: next.initialState, suppressToast: true })) return false;
+        session.renameWorkspace(activeId, next.title);
+        return true;
+      } },
+    } : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [activeId, version, saved?.status, saved?.run, progress, hostContext]);
-  const interrupted = saved?.run && run?.phase !== "streaming" ? saved.run : null;
+  }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext]);
+  const interrupted = run?.phase === "error" ? run : saved?.run && run?.phase !== "streaming" ? saved.run : null;
 
   const proposal = hostContext?.proposal ?? null;
-  const hasSources = (hostContext?.sourcesCount ?? 0) > 0;
-  const isBriefPlan = Boolean(hostContext?.briefQuote && session.code.includes("ProjectPlan("));
-  const [showFullPlanViews, setShowFullPlanViews] = useState(false);
-  const hideDuplicatePlan = Boolean(proposal?.kind === "plan" && !showFullPlanViews);
+  const appliedManual = proposal?.status === "applied" && isManualProject(session.code);
+  const hideDuplicatePlan = Boolean(proposal?.kind === "plan" && !showFullPlanViews && !appliedManual && !reviewing && !holdingBefore);
+  const showImpactCard = Boolean(proposal && hostContext && !(proposal.kind === "plan" && showFullPlanViews));
+  const simulatingInPlace = Boolean(
+    proposal &&
+    proposal.status === "preview" &&
+    (["quotes", "ledger", "utility", "activity"].includes(proposal.kind) || (proposal.kind === "plan" && showFullPlanViews)) &&
+    (proposal.nextCode || Object.keys(proposal.stateChanges).length > 0),
+  );
+  const showBefore = (holdingBefore || reviewing) && canHoldBefore && prevSnap !== null;
+  const readOnlyHost = useMemo(() => ({ ...host, readOnly: true }), [host]);
+  const beforeCode = useMemo(
+    () => (showBefore && prevSnap ? applyStateOverridesToCode(prevSnap.code, prevSnap.state) : ""),
+    [prevSnap, showBefore],
+  );
+  const previewState = useMemo(
+    () => simulatingInPlace && proposal ? { ...session.liveState, ...proposal.stateChanges }
+      : Object.keys(session.liveState).length ? session.liveState : session.hydratedState,
+    // Snapshot when replacing a renderer. Passing each live change back resets in-progress edits.
+    [session.renderKey, session.hydratedState, simulatingInPlace, proposal],
+  );
+  const effectiveCode = useMemo(() => {
+    if (!simulatingInPlace || !proposal) return session.code;
+    return applyStateOverridesToCode(proposal.nextCode ?? session.code, previewState ?? {});
+  }, [previewState, proposal, session.code, simulatingInPlace]);
+  const effectiveRenderKey = simulatingInPlace && proposal
+    ? `${session.renderKey}:sim:${proposal.id}:${proposal.kind === "plan" ? JSON.stringify(proposal.stateChanges) : ""}`
+    : String(session.renderKey);
 
   function handleDrop(event: DragEvent<HTMLDivElement>): void {
     if (!onDropFiles && !onDropText) return;
@@ -76,51 +136,25 @@ export function SurfaceStage({
   return (
     <SurfaceErrorBoundary resetKey={session.renderKey} onRetry={onReset}>
       {interrupted ? (
-        <RunNotice prompt={interrupted.prompt} onRelaunch={() => session.relaunchWorkspace(activeId)} onKeep={() => session.keepWorkspace(activeId)} canKeep={session.code.length > 0} />
+        <RunNotice prompt={interrupted.prompt} failed={run?.phase === "error"} onRelaunch={() => session.relaunchWorkspace(activeId)} onKeep={() => session.keepWorkspace(activeId)} canKeep={surfaceReady} />
       ) : null}
       <div
+        onClickCapture={onClickCapture}
         onDragOver={(e) => { if (onDropFiles || onDropText) { e.preventDefault(); setDragOver(true); } }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
+        data-holding-before={showBefore ? "true" : "false"}
         className={`relative min-h-[420px] rounded-[20px] border bg-[var(--surface)] shadow-[var(--shadow-card)] transition-colors ${dragOver ? "border-[var(--signal)] ring-2 ring-[var(--signal)]/30" : "border-[var(--line)]"}`}
       >
-        {hasSources && hostContext ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2 text-[12px]">
-            <button
-              type="button"
-              data-testid="surface-sources-trigger"
-              onClick={() => hostContext.openSource(hostContext.briefSourceId)}
-              className="forma-press inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)]"
-            >
-              <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
-              <span>{hostContext.sourcesCount === 1 ? "Source (1)" : `Sources (${hostContext.sourcesCount})`}</span>
-            </button>
-            {proposal?.kind === "plan" ? (
-              <button
-                type="button"
-                data-testid="surface-toggle-plan-views"
-                onClick={() => setShowFullPlanViews((prev) => !prev)}
-                className="forma-press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
-              >
-                <span>{showFullPlanViews ? "Vue impact" : "Diagramme & vues"}</span>
-              </button>
-            ) : isBriefPlan && !proposal && onTrySampleFollowUp ? (
-              <button
-                type="button"
-                data-testid="surface-sample-followup"
-                onClick={onTrySampleFollowUp}
-                className="forma-press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
-              >
-                <MessageSquarePlus size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span>Simuler un message</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {proposal && hostContext ? (
+        {showBefore && <div className="fs-before">
+          <span>{lang === "fr" ? "Version précédente" : "Previous version"}</span>
+          {reviewing && <button type="button" className="fq-btn" data-testid="space-return-current" onClick={onEndReview}>
+            <ArrowLeft size={14}/>{lang === "fr" ? "Revenir à maintenant" : "Back to current"}
+          </button>}
+        </div>}
+        {showImpactCard && proposal && hostContext && !showBefore ? (
           <div className={hideDuplicatePlan ? "p-3 sm:p-5" : "border-b border-[var(--line)] p-3 sm:p-4"}>
-            {proposal.kind === "plan" ? (
+            {proposal.kind === "plan" && !appliedManual ? (
               <ImpactPlanBar
                 proposal={proposal}
                 briefQuote={hostContext.briefQuote}
@@ -132,6 +166,7 @@ export function SurfaceStage({
                 onSavePlanB={hostContext.keepAsPlanB}
                 onRecalculate={hostContext.recalculateImpact}
                 onToggleParallel={hostContext.toggleParallel}
+                onSetParallelOverlap={hostContext.setParallelOverlap}
                 onInspectProvenance={hostContext.inspectProvenance}
                 onInspectBrief={() => hostContext.openSource(hostContext.briefSourceId)}
               />
@@ -158,25 +193,43 @@ export function SurfaceStage({
         ) : null}
 
         {surfaceReady ? (
-          <div className={hideDuplicatePlan ? "hidden" : "relative"}>
-            <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
-              <FormaHostContext.Provider value={host}>
-                <Renderer
-                  key={session.renderKey}
-                  response={session.code}
-                  library={formaLibrary}
-                  isStreaming={session.isStreaming}
-                  initialState={session.hydratedState}
-                  publishObservability={false}
-                  onAction={session.handleAction}
-                  onStateUpdate={onStateUpdate}
-                  onParseResult={session.handleParseResult}
-                  onError={session.handleErrors}
-                />
-              </FormaHostContext.Provider>
-            </PatchHighlightProvider>
-          </div>
-        ) : (
+          <>
+            {showBefore && prevSnap ? (
+              <div className="relative" data-testid="hold-before-surface">
+                <FormaHostContext.Provider value={readOnlyHost}>
+                  <Renderer
+                    key={`${session.renderKey}:hold-before`}
+                    response={beforeCode}
+                    library={formaLibrary}
+                    isStreaming={false}
+                    initialState={prevSnap.state}
+                    publishObservability={false}
+                    onAction={() => undefined}
+                    onStateUpdate={() => undefined}
+                  />
+                </FormaHostContext.Provider>
+              </div>
+            ) : null}
+            <div className={hideDuplicatePlan || showBefore ? "hidden" : "relative"}>
+              <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
+                <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
+                  <Renderer
+                    key={effectiveRenderKey}
+                    response={effectiveCode}
+                    library={formaLibrary}
+                    isStreaming={session.isStreaming}
+                    initialState={previewState}
+                    publishObservability={false}
+                    onAction={simulatingInPlace || host.readOnly ? () => undefined : session.handleAction}
+                    onStateUpdate={simulatingInPlace || host.readOnly ? () => undefined : onStateUpdate}
+                    onParseResult={session.handleParseResult}
+                    onError={session.handleErrors}
+                  />
+                </FormaHostContext.Provider>
+              </PatchHighlightProvider>
+            </div>
+          </>
+        ) : interrupted ? null : (
           <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} prompt={session.activePrompt || saved?.prompt || ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
         )}
       </div>

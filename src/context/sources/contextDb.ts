@@ -66,6 +66,13 @@ export function sanitizeRecordForStorage(record: WorkspaceContextRecord): Worksp
   );
   const sources = cloned.sources.map(stripMemorySource);
   const excerpts = cloned.excerpts.filter((exc) => deviceSourceIds.has(exc.sourceId));
+  if (cloned.briefSourceId && !deviceSourceIds.has(cloned.briefSourceId)) delete cloned.briefQuote;
+  for (const entry of Object.values(cloned.provenance)) {
+    if (!entry.sourceId || deviceSourceIds.has(entry.sourceId)) continue;
+    delete entry.quote;
+    delete entry.authorLine;
+    if (entry.anchor?.kind === "text" || entry.anchor?.kind === "pdf") delete entry.anchor;
+  }
 
   return {
     ...cloned,
@@ -209,6 +216,7 @@ export function forgetSourceInRecord(
   const dropBrief = record.briefSourceId === sourceId;
   return {
     ...record,
+    pending: undefined,
     sources,
     excerpts,
     provenance,

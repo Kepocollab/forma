@@ -123,35 +123,33 @@ export function WeightedSpotlight() {
   const isDominated = !isLeader && winAnalysis?.status === "dominated";
 
   return (
-    <aside className="flex h-full min-w-0 flex-col gap-2 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
+    <aside className="flex h-full min-w-0 flex-col gap-2.5 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <h4 key={current.id} className="forma-blur-swap min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
               {current.name}
             </h4>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium leading-4 ${
-                isLeader
-                  ? "bg-[var(--signal-soft)] text-[var(--signal-ink)]"
-                  : "bg-[var(--surface-hover)] text-[var(--fg-muted)]"
-              }`}
-            >
-              {isLeader ? "Leader" : "Selected"}
-            </span>
+            {!isLeader ? (
+              <span className="shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+                Selected
+              </span>
+            ) : null}
           </div>
           {metaText ? (
             <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{metaText}</span>
           ) : null}
         </div>
-        <div className="shrink-0 text-right">
-          <div className="flex items-baseline justify-end gap-0.5">
-            <span className={`text-[26px] font-semibold leading-7 tracking-[-0.025em] tabular-nums ${ctx.previewWeights ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>
-              <AnimatedValue text={String(score)} />
-            </span>
-            <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
+        {!isLeader || ctx.previewWeights ? (
+          <div className="shrink-0 text-right">
+            <div className="flex items-baseline justify-end gap-0.5">
+              <span className={`text-[24px] font-semibold leading-7 tracking-[-0.025em] tabular-nums ${ctx.previewWeights ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>
+                <AnimatedValue text={String(score)} />
+              </span>
+              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       <SpotlightRadar
@@ -179,8 +177,8 @@ export function WeightedSpotlight() {
         )}
       </p>
 
-      {showHighlight || showTradeoff ? (
-        <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-3">
+      {!isLeader && (showHighlight || showTradeoff) ? (
+        <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5">
           {showHighlight ? (
             <span title={highlightText} className="line-clamp-2 text-[12px] leading-4 text-[var(--fg)]">{highlightText}</span>
           ) : null}

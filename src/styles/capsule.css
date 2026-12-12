@@ -14,7 +14,7 @@
 /* Stage: width morphs per phase; a floating capsule rides
    translate3d only (position/left/top never animate). */
 .forma-capsule-stage {
-  --capsule-w: 176px;
+  --capsule-w: 210px;
   --capsule-hairline: color-mix(in srgb, var(--fg) 22%, transparent);
   position: relative; height: 40px; width: var(--capsule-w);
   transition: width 460ms var(--ease-morph), transform 280ms var(--ease-morph);
@@ -80,7 +80,7 @@
 }
 /* Keyboard focus deepens the single hairline instead of a second outline ring. */
 .forma-dock:has(input:focus-visible) { outline: none; }
-.forma-dock:has(input:focus-visible) .forma-glass-bar {
+.forma-dock.forma-glass-bar:has(input:focus-visible) {
   border-color: color-mix(in srgb, var(--fg) 45%, transparent);
 }
 .forma-send-orb {
@@ -148,21 +148,16 @@
   background: currentColor;
 }
 
-/* Retracted pill face + quiet ⌘K badge + tucked prism. */
+/* One contextual action at rest. The grip is a secondary pointer control. */
+.forma-capsule-stage[data-phase="retracted"] .forma-glass-bar { padding: 0; }
+.forma-capsule-stage[data-phase="retracted"] .forma-dock-grip { position: absolute; left: 2px; opacity: 0; transition: opacity 150ms ease; }
+.forma-capsule-stage[data-phase="retracted"] .forma-glass-bar:is(:hover, :focus-within) .forma-dock-grip { opacity: 1; }
+.forma-capsule-stage[data-phase="retracted"] .forma-capsule-pill:focus-visible { outline-offset: -3px; border-radius: 999px; }
 .forma-capsule-pill {
   display: flex; align-items: center; gap: 8px;
   flex: 1 1 auto; min-width: 0; height: 100%;
-  padding: 0 4px; background: transparent; border: 0;
+  padding: 0 10px; justify-content: center; background: transparent; border: 0;
   color: var(--fg); font-size: 13.5px; font-weight: 500; text-align: left;
-}
-.forma-kbd-badge {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
-  border-radius: 999px; border: 1px solid var(--line-strong);
-  background: var(--surface-alt); color: var(--fg-muted);
-  font-size: 12px; line-height: 1; letter-spacing: 0.02em;
-}
-@media (max-width: 640px), (hover: none) {
-  .forma-kbd-badge { display: none; }
 }
 .forma-capsule-prism {
   display: inline-flex; flex: 0 0 auto;
@@ -231,7 +226,7 @@
 }
 
 @media (max-width: 519px) {
-  .forma-dock-grip { cursor: default; touch-action: manipulation; }
+  .forma-dock-grip { display: none; }
 }
 
 /* Reduced motion: snap cleanly — no goo, no sheen, no swell. */

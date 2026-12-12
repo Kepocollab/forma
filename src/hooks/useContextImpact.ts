@@ -1,3 +1,4 @@
+import { pendingQuote, resumePending } from "@/context/impact/pendingQuote";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   analyzeSourcesForWorkspace,
@@ -11,7 +12,7 @@ import type {
 } from "@/context/types";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import {
-  cloneRecord,
+  forkRecord,
   emptyContextRecord,
   isProposalStale,
   mergeSourcesIntoRecord,
@@ -38,44 +39,67 @@ export function useContextImpact({
   const [appliedProposals, setAppliedProposals] = useState<Record<string, ImpactProposal | null>>({});
   const initialProposalsRef = useRef<Record<string, ImpactProposal>>({});
   const applyingRef = useRef(false);
+  const bases = useRef(new Map<string, Record<string, unknown>>());
+  const changed = (id: string) => {
+    const snapshot = bases.current.get(id);
+    return snapshot && snapshot !== session.liveState && JSON.stringify(snapshot) !== JSON.stringify(session.liveState);
+  };
 
-  const rawProposal = activeWsId ? (proposals[activeWsId] ?? null) : null;
+  const resumed = useMemo(() => resumePending(activeRecord, session.code, session.liveState), [activeRecord, session.code, session.liveState]);
+  const rawProposal = activeWsId ? (activeWsId in proposals ? proposals[activeWsId] : resumed) : null;
   const activeProposal = useMemo<ImpactProposal | null>(() => {
-    if (!rawProposal) return null;
-    if (isProposalStale(rawProposal, activeRecord)) return { ...rawProposal, status: "stale" };
+    if (!rawProposal || rawProposal.status === "applied" && changed(activeWsId)) return null;
+    if (isProposalStale(rawProposal, activeRecord) || rawProposal.status !== "applied" && changed(activeWsId)) return { ...rawProposal, status: "stale" };
     return rawProposal;
-  }, [activeRecord, rawProposal]);
+  }, [activeRecord, activeWsId, rawProposal, session.liveState]);
 
-  const evaluateIncomingForActive = useCallback((source: LocalSource, excerpts: SourceExcerpt[]) => {
-    if (!activeWsId || !session.code) return;
+  const evaluateIncomingForActive = useCallback((source: LocalSource, excerpts: SourceExcerpt[], quiet = false) => {
+    if (!activeWsId || !session.code) return false;
+    // Reading a file may outlive the visible space. Resolve code and state together from its owner.
+    const owner = session.currentWorkspace(activeWsId);
+    if (!owner || owner.status === "locked" || owner.code !== session.code || owner.run) return false;
+    if (source.availability === "error") { session.notify(source.errorMessage || "Fichier illisible"); return false; }
     const baseRec = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
     const merged = mergeSourcesIntoRecord(baseRec, [source], excerpts);
-    saveRecord(merged);
     const dispatch = analyzeSourcesForWorkspace({
       workspaceId: activeWsId,
       requestId: `req-${Date.now().toString(36)}`,
       sources: merged.sources,
       excerpts: merged.excerpts,
       currentCode: session.code,
-      currentState: session.liveState,
+      currentState: owner.state,
       contextRecord: merged,
       incomingSourceId: source.id,
     });
+    if (dispatch.mode === "attention") { session.notify(dispatch.actionLabel); return false; }
     if (dispatch.mode === "impact") {
-      const initial: ImpactProposal =
-        dispatch.proposal.status === "applied" || dispatch.proposal.kind === "ambiguous" || dispatch.proposal.kind === "contradiction"
-          ? dispatch.proposal
-          : { ...dispatch.proposal, status: "ready" };
+      if (dispatch.proposal.status === "applied") {
+        session.notify(dispatch.lang === "fr" ? "Déjà pris en compte." : "Already included.");
+        return true;
+      }
+      merged.pending = pendingQuote(dispatch.proposal, owner.code, owner.state);
+      saveRecord(merged);
+      bases.current.set(activeWsId, owner.state);
+      const initial: ImpactProposal = ["ambiguous", "contradiction", "ledger", "utility"].includes(dispatch.proposal.kind)
+        ? dispatch.proposal : { ...dispatch.proposal, status: "ready" };
       initialProposalsRef.current[activeWsId] = initial;
       setProposals((prev) => ({ ...prev, [activeWsId]: initial }));
       setAppliedProposals((prev) => ({ ...prev, [activeWsId]: null }));
+      return true;
     }
-  }, [activeWsId, recordsRef, saveRecord, session.code, session.liveState]);
+    if (!quiet) {
+      const fr = /(?:fr"|Offre|Meilleure offre|dépenses|Dépenses|Séances|Planning)/.test(session.code);
+      if (session.code.includes("QuoteDecision(")) session.notify(fr ? "Précisez une offre et son nouveau prix ou délai." : "Name one offer and its new price or arrival time.");
+      else session.notify(fr ? "Modification incertaine. Précisez la valeur à changer." : "Which value should change? Include the new value and unit.");
+    }
+    return false;
+  }, [activeWsId, recordsRef, saveRecord, session]);
 
   const previewImpact = useCallback(() => {
     if (!activeWsId || !activeProposal) return;
+    if (!bases.current.has(activeWsId)) bases.current.set(activeWsId, session.liveState);
     setProposals((prev) => ({ ...prev, [activeWsId]: { ...activeProposal, status: "preview" } }));
-  }, [activeProposal, activeWsId]);
+  }, [activeProposal, activeWsId, session]);
 
   const toggleParallel = useCallback((enabled: boolean) => {
     if (!activeWsId || !activeProposal || activeProposal.kind !== "plan") return;
@@ -83,16 +107,26 @@ export function useContextImpact({
     setProposals((prev) => ({ ...prev, [activeWsId]: { ...updated, status: "preview" } }));
   }, [activeProposal, activeWsId, session.code, session.liveState]);
 
+  const setParallelOverlap = useCallback((overlapDays: number) => {
+    if (!activeWsId || !activeProposal || activeProposal.kind !== "plan") return;
+    const days = Math.max(0, Math.round(overlapDays));
+    const updated = recomputePlanProposalWithParallel(activeProposal, session.code, session.liveState, days > 0, days);
+    setProposals((prev) => ({ ...prev, [activeWsId]: { ...updated, status: "preview" } }));
+  }, [activeProposal, activeWsId, session.code, session.liveState]);
+
   const applyImpact = useCallback(() => {
     if (!activeWsId || !activeProposal || applyingRef.current) return;
-    if (activeProposal.status === "stale") { session.notify("Le plan a changé — cliquez sur Recalculer."); return; }
+    if (activeProposal.status !== "preview" || changed(activeWsId)) {
+      session.notify(activeProposal.lang === "fr" ? "L’espace a changé. Recalculez l’aperçu." : "Workspace changed. Refresh the preview.");
+      return;
+    }
     const ws = session.workspaces.find((w) => w.id === activeWsId);
     if (ws?.status === "locked") {
       session.notify("Espace verrouillé — déverrouillez-le ou choisissez Garder en Plan B.");
       return;
     }
     const baseRec = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
-    if (baseRec.appliedFingerprints.includes(activeProposal.sourceFingerprint)) {
+    if (activeProposal.kind !== "utility" && baseRec.appliedFingerprints.includes(activeProposal.sourceFingerprint)) {
       session.notify("Cette mise à jour est déjà appliquée.");
       return;
     }
@@ -103,15 +137,20 @@ export function useContextImpact({
         stateChanges: activeProposal.stateChanges,
         prevContextRevision: baseRec.revision,
         label: activeProposal.lang === "fr" ? "Mise à jour appliquée" : "Update applied",
+        suppressToast: true,
       });
       if (!committed) return;
       const addedProv = Object.fromEntries(activeProposal.addedProvenance.map((p) => [p.refId, p]));
       const nextRec = mergeSourcesIntoRecord(baseRec, [], [], {
         provenance: addedProv,
         bumpRevision: true,
-        appliedFingerprint: activeProposal.sourceFingerprint,
+        appliedFingerprint: activeProposal.kind === "utility" ? undefined : activeProposal.sourceFingerprint,
       });
+      if (activeProposal.quoteSignature && !nextRec.appliedFingerprints.includes(activeProposal.quoteSignature)) {
+        nextRec.appliedFingerprints.push(activeProposal.quoteSignature);
+      }
       saveRecord(nextRec);
+      bases.current.set(activeWsId, session.liveState);
       const appliedProp: ImpactProposal = { ...activeProposal, status: "applied" };
       setProposals((prev) => ({ ...prev, [activeWsId]: appliedProp }));
       setAppliedProposals((prev) => ({ ...prev, [activeWsId]: appliedProp }));
@@ -122,11 +161,13 @@ export function useContextImpact({
 
   const revertImpact = useCallback(() => {
     if (!activeWsId || !activeProposal) return;
-    setProposals((prev) => ({ ...prev, [activeWsId]: { ...activeProposal, status: "ready" } }));
-  }, [activeProposal, activeWsId]);
+    const dismiss = activeProposal.kind === "ledger" || activeProposal.kind === "utility" || activeProposal.status === "ready" || activeProposal.status === "applied";
+    if (dismiss && activeRecord?.pending) saveRecord({ ...activeRecord, pending: undefined });
+    setProposals((prev) => ({ ...prev, [activeWsId]: dismiss ? null : { ...activeProposal, status: "ready" } }));
+  }, [activeProposal, activeWsId, activeRecord, saveRecord]);
 
   const keepAsPlanB = useCallback(() => {
-    if (!activeWsId || !activeProposal) return;
+    if (!activeWsId || !activeProposal || activeProposal.status !== "preview" || changed(activeWsId)) return;
     const forkId = session.forkWithChanges({
       code: activeProposal.nextCode,
       stateChanges: activeProposal.stateChanges,
@@ -136,8 +177,7 @@ export function useContextImpact({
     const baseRec = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
     const addedProv = Object.fromEntries(activeProposal.addedProvenance.map((p) => [p.refId, p]));
     saveRecord({
-      ...cloneRecord(baseRec),
-      workspaceId: forkId,
+      ...forkRecord(baseRec, forkId),
       provenance: { ...baseRec.provenance, ...addedProv },
       appliedFingerprints: [...baseRec.appliedFingerprints, activeProposal.sourceFingerprint],
     });
@@ -151,7 +191,12 @@ export function useContextImpact({
     const src = activeRecord.sources.find((s) => s.id === activeProposal.sourceId);
     const exc = activeRecord.excerpts.find((e) => e.id === activeProposal.excerptId);
     if (src && exc) evaluateIncomingForActive(src, [exc]);
-  }, [activeProposal, activeRecord, activeWsId, evaluateIncomingForActive]);
+    else {
+      setProposals(prev => ({ ...prev, [activeWsId]: null }));
+      saveRecord({ ...activeRecord, pending: undefined });
+      session.notify(activeProposal.lang === "fr" ? "Recollez le message pour actualiser ces chiffres." : "Paste the message again to refresh these figures.");
+    }
+  }, [activeProposal, activeRecord, activeWsId, evaluateIncomingForActive, saveRecord, session]);
 
   const resolveAmbiguity = useCallback((patch: { taskId?: string; daysDelta?: number; endDateIso?: string }) => {
     if (!activeWsId || !activeProposal || !activeRecord) return;
@@ -171,17 +216,19 @@ export function useContextImpact({
     }
   }, [activeProposal, activeRecord, activeWsId, session.code, session.liveState]);
 
-  const restoreOnUndo = useCallback((wsId: string) => {
-    setAppliedProposals((prev) => {
-      const last = prev[wsId];
-      if (!last) return prev;
-      const original = initialProposalsRef.current[wsId];
-      setProposals((p) => ({ ...p, [wsId]: original ? { ...original, status: "ready" } : { ...last, status: "ready" } }));
-      return { ...prev, [wsId]: null };
-    });
-  }, []);
+  const restoreOnUndo = useCallback((wsId: string, revision?: number) => {
+    const last = appliedProposals[wsId];
+    if (!last || revision !== last.baseRevision) return;
+    bases.current.set(wsId, session.liveState);
+    const original = initialProposalsRef.current[wsId] ?? last;
+    const ready = last.kind === "utility" || last.kind === "ledger" ? null : { ...original, status: "ready" as const };
+    setProposals((prev) => ({ ...prev, [wsId]: ready }));
+    setAppliedProposals((prev) => ({ ...prev, [wsId]: null }));
+  }, [appliedProposals, session]);
 
   const clearForWorkspace = useCallback((wsId: string) => {
+    bases.current.delete(wsId);
+    delete initialProposalsRef.current[wsId];
     setProposals((prev) => { const next = { ...prev }; delete next[wsId]; return next; });
     setAppliedProposals((prev) => { const next = { ...prev }; delete next[wsId]; return next; });
   }, []);
@@ -192,6 +239,7 @@ export function useContextImpact({
     evaluateIncomingForActive,
     previewImpact,
     toggleParallel,
+    setParallelOverlap,
     applyImpact,
     revertImpact,
     keepAsPlanB,

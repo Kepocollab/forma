@@ -1,3 +1,4 @@
+import { utilityVerdict } from "./utilitySummary";
 import { groupDigits } from "@/openui/format";
 import { isRentScenario, readRentBuyHorizonYears } from "./rentHorizon";
 import { rentCurrency } from "./rentProgram";
@@ -55,8 +56,7 @@ export function formatSignedDelta(delta: number, unit: string): string {
   const rounded = Number.isFinite(delta) ? Math.round(delta) : 0;
   const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
   const magnitude = groupDigits(rounded);
-  const trimmed = unit.trim();
-  const first = trimmed.charAt(0);
+  const trimmed = unit.trim(), first = trimmed.charAt(0);
   if (first === "$" || first === "€" || first === "£") return `${sign}${first}${magnitude}${trimmed.slice(1)}`;
   if (trimmed.length === 0) return `${sign}${magnitude}`;
   return rounded === 0 ? `0 ${trimmed}` : `${sign}${magnitude} ${trimmed}`;
@@ -240,8 +240,8 @@ function liveSurfaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null 
   return liveBudgetVerdict(workspace) ?? liveTimelineVerdict(workspace);
 }
 export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict {
-  const scenarioId = workspace.scenarioId.trim().toLowerCase();
-  const code = workspace.code;
+  const utility = utilityVerdict(workspace); if (utility) return utility;
+  const scenarioId = workspace.scenarioId.trim().toLowerCase(), code = workspace.code;
   const symbol = /(?:SliderControl|BudgetSplit)\([^\n]*?,\s*"([$€£])"/.exec(code)?.[1] ?? /[€£]/.exec(code)?.[0] ?? "$";
   if (scenarioId === "savings") {
     const monthly = Math.round(readNumber(workspace, ["income"], 5200) * readNumber(workspace, ["rate"], 24) / 100);

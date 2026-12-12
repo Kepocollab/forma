@@ -18,6 +18,9 @@ export interface WorkspaceRun {
   requestId: number;
   kind: RunKind;
   prompt: string;
+  /** Volatile only. Retrying an edit must not regenerate a workspace. */
+  viaAi?: boolean;
+  retryPatch?: { patchId: string; label: string; instruction?: string };
   phase: RunPhase;
   /** Last streamed program (may be partial while streaming). */
   code: string;

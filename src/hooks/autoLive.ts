@@ -1,16 +1,38 @@
 import type { StreamMode } from "@/engine/types";
 
-/**
- * Boot decisions for the AI-first home (LOT 21), kept pure so the
- * auto-Live rule is unit-testable without rendering the session hook.
- */
+const LAST_OPEN = "forma-open-workspace";
+const CHOSEN_MODE = "forma-session-mode";
 
-/** Live auto-engages when the server reports a key, unless the user explicitly chose offline Instant in this session. */
-export function resolveBootMode(available: boolean, userChoseInstant: boolean): StreamMode {
-  return available && !userChoseInstant ? "live" : "instant";
+export function resolveBootMode(available: boolean, selected: StreamMode | null): StreamMode {
+  return available && selected === "live" ? "live" : "instant";
 }
 
-/** A virgin visit (no saved workspace, no share hash) boots on the clean home canvas. */
-export function shouldBootHome(opts: { hasSavedWorkspace: boolean; hasShareHash: boolean }): boolean {
-  return !opts.hasSavedWorkspace && !opts.hasShareHash;
+export function shouldBootHome(opts: { restoring: boolean; hasShareHash: boolean }): boolean {
+  return !opts.restoring && !opts.hasShareHash;
+}
+
+export function tabWorkspace<T extends { id: string; code: string }>(items: T[], selected: string, reload: boolean): T | undefined {
+  return reload && selected ? items.find(w => w.id === selected && w.code.length > 0) : undefined;
+}
+
+export function reloadingWorkspace<T extends { id: string; code: string }>(items: T[]) {
+  try {
+    const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return tabWorkspace(items, sessionStorage.getItem(LAST_OPEN) ?? "", entry?.type === "reload");
+  } catch { return undefined; }
+}
+
+export function rememberWorkspace(id: string) {
+  try {
+    if (id) sessionStorage.setItem(LAST_OPEN, id);
+    else sessionStorage.removeItem(LAST_OPEN);
+  } catch { /* Storage may be disabled. */ }
+}
+
+export function savedMode(): StreamMode | null {
+  try { return sessionStorage.getItem(CHOSEN_MODE) === "live" ? "live" : null; } catch { return null; }
+}
+
+export function rememberMode(mode: StreamMode) {
+  try { sessionStorage.setItem(CHOSEN_MODE, mode); } catch { /* Current tab only. */ }
 }

@@ -9,6 +9,10 @@ export interface HostRun {
 }
 
 export interface HostImpactBridge {
+  onAddLedger?: () => void;
+  ledgerLabel?: (sourceId: string, row: number) => string | undefined;
+  correctQuote?: (values: Record<string, number>, name?: string) => boolean;
+  onAddUpdate?: () => void;
   proposal: ImpactProposal | null;
   briefQuote?: string;
   briefSourceId?: string;
@@ -16,6 +20,7 @@ export interface HostImpactBridge {
   sourcesCount: number;
   previewImpact: () => void;
   toggleParallel: (enabled: boolean) => void;
+  setParallelOverlap?: (overlapDays: number) => void;
   applyImpact: () => void;
   revertImpact: () => void;
   keepAsPlanB: () => void;
@@ -30,6 +35,10 @@ export interface HostImpactBridge {
 }
 
 export interface FormaHost {
+  manualProject?: {
+    title: string;
+    commit: (next: { code: string; title: string; initialState: Record<string, unknown> }) => boolean;
+  };
   workspaceId: string;
   run: HostRun | null;
   /** Shots (or steps) declared vs. actually present in the program, known even after a reload. */

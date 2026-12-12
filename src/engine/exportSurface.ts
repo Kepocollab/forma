@@ -1,3 +1,4 @@
+import { utilityDetails } from "./utilitySummary";
 import { sanitizeDecisionNote, type SavedWorkspace } from "./workspaceStore";
 import { deriveWorkspaceVerdict } from "./workspaceVerdict";
 
@@ -70,6 +71,18 @@ function extractActions(code: string): string[] {
 export function buildMarkdownExport(workspace: SavedWorkspace): string {
   const lines: string[] = [];
   lines.push(`# ${workspace.title}`, "");
+  const facts = utilityDetails(workspace);
+  if (facts) {
+    const verdict = deriveWorkspaceVerdict(workspace);
+    const fr = /\b(?:fr)\b/.test(workspace.code);
+    const cell = (s: string) => formatValue(s.replace(/[\r\n]/g, " "));
+    if (verdict.headline) lines.push(`> ${cell(verdict.headline)}`, "");
+    if (facts.size) {
+      lines.push(fr ? "| Détail | Valeur |" : "| Detail | Value |", "| :--- | :--- |");
+      for (const [label, value] of facts) lines.push(`| ${cell(label)} | ${cell(value)} |`);
+    }
+    return lines.join("\n") + "\n";
+  }
   const patches = workspace.patchCount === 1 ? "1 live patch" : `${workspace.patchCount} live patches`;
   const status = workspace.status === "locked" ? "Locked" : "Exploring";
   lines.push(`_Status: ${status} · Exported ${new Date(workspace.updatedAt).toISOString()} · ${patches}_`, "");

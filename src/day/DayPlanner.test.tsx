@@ -1,0 +1,103 @@
+import { createParser, createStore, evaluateRoot, isReactiveAssign } from "@openuidev/lang-core";
+import { Renderer } from "@openuidev/react-lang";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { FormaHostContext } from "@/openui/hostContext";
+import { formaLibrary as library } from "@/openui/library";
+import { buildDayProgram, buildEmptyDay } from "./index";
+
+const program = buildDayProgram("Il est 15h. Livraison à 18h. Montage 90 min, sous-titres 30 min, export 25 min, publication 10 min. Réunion de 16h à 16h30.")!;
+
+// React's store hydrates in an effect. Use literals for SSR and actual reactive fields in evaluateRoot.
+function render(overrides: Record<string, unknown> = {}, readOnly = false) {
+  const values = Object.values({ ...program.initialState, ...overrides }).map((value) => JSON.stringify(value));
+  const code = `root = Surface([day])\nday = DayPlanner(${values.join(", ")})`;
+  const host = { readOnly, run: null, progress: null, stop: () => {}, regenerate: () => {}, workspaceId: "test" };
+  return renderToStaticMarkup(
+    <FormaHostContext.Provider value={host}>
+      <Renderer response={code} library={library} publishObservability={false} />
+    </FormaHostContext.Provider>,
+  );
+}
+
+describe("OpenUI DayPlanner", () => {
+  it("parses the generated surface and binds every editable property", () => {
+    const result = createParser(library.toJSONSchema(), library.root).parse(program.code);
+    expect(result.meta.errors).toEqual([]);
+    expect(result.meta.orphaned).toEqual([]);
+    expect(result.meta.unresolved).toEqual([]);
+    expect(result.meta.incomplete).toBeFalsy();
+    const store = createStore();
+    store.initialize(result.stateDeclarations, program.initialState);
+    const root = evaluateRoot(result, { library, store, ctx: { getState: (name) => store.get(name), resolveRef: () => undefined } });
+    const children = root?.props.children;
+    if (!Array.isArray(children) || !children[0]) throw new Error("Missing planner");
+    const fields = Object.values(children[0].props).filter(isReactiveAssign).map((field) => field.target);
+    expect(fields).toEqual(Object.keys(program.initialState));
+  });
+
+  it("renders the real finish, split slots and a voluntary correction", () => {
+    const html = render();
+    expect(html).toContain("18:05");
+    expect(html).toContain("5 min de retard");
+    expect(html).toContain("15:00–16:00");
+    expect(html).toContain("16:30–17:00");
+    expect(html).toContain("85 min");
+    expect(html).toContain(".ics");
+  });
+
+  it("shows a restored edit with an undo and the recomputed finish", () => {
+    const html = render({ $dayTasks: "85~90 Montage|30 Sous-titres|25 Export|10 Publication" });
+    expect(html).toContain("Juste à temps");
+    expect(html).toContain("90 min");
+    expect(html).not.toContain("18:05");
+  });
+
+  it("asks for the missing start without exporting a guessed calendar", () => {
+    const html = render({ $dayStart: "" });
+    expect(html).toContain("À quelle heure commencer");
+    expect(html).not.toContain("18:05");
+    expect(html).not.toContain(".ics");
+  });
+
+  it("disables changes while locked", () => {
+    const html = render({}, true);
+    expect(html).toMatch(/<fieldset[^>]*disabled/);
+    expect(html).not.toContain("85 min");
+    expect(html).not.toContain('role="slider"');
+  });
+
+  it("opens an empty day directly on an editable first task with no example or fictitious ETA", () => {
+    const state = buildEmptyDay("fr", new Date(2026, 11, 12, 8, 41)).initialState;
+    const html = render(state);
+    expect(html).toContain("9 h disponibles");
+    expect(html).toContain('aria-label="Nouvelle tâche"');
+    expect(html).toContain('aria-label="Durée en minutes"');
+    expect(html).toContain('aria-label="Ajuster le début"');
+    expect(html).toContain('aria-label="Ajuster la limite"');
+    expect(html).toContain("Bloquer un créneau");
+    expect(html).not.toContain("Montage");
+    expect(html).not.toContain("min prévues");
+    expect(html).not.toContain(".ics");
+    expect(render(state, true)).not.toContain("Nouvelle tâche");
+  });
+
+  it("restores dated checks, remaining time and a pending new task", () => {
+    const state = { $dayDate: "2026-12-12", $dayTasks: "90!2026-12-12 Montage|25 Export|+15 Brouillon" };
+    const html = render(state);
+    expect(html).toContain("25 min restantes");
+    expect(html).toContain('aria-label="Terminer Montage"');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('value="Brouillon"');
+    expect(html).not.toContain("Ajuster Montage");
+    expect(html).toContain("Ajuster Export");
+    expect(render({ ...state, $dayDate: "2026-12-13" })).not.toContain('aria-checked="true"');
+  });
+
+  it("has a real end state with no phantom calendar events or unnecessary edits", () => {
+    const html = render({ $dayDate: "2026-12-12", $dayTasks: "15!2026-12-12 Envoi" });
+    expect(html).toContain("Journée terminée");
+    expect(html).not.toContain(".ics");
+    expect(html).not.toContain("Ajuster Envoi");
+  });
+});

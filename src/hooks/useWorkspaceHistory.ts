@@ -145,7 +145,14 @@ export function useWorkspaceHistory() {
     if (stacksRef.current.delete(workspaceId)) bump();
   }
 
+  function peekPrevious(workspaceId: string): HistorySnapshot | null {
+    if (!workspaceId) return null;
+    if (pendingRef.current?.workspaceId === workspaceId) return pendingRef.current.snapshot;
+    const past = stacksRef.current.get(workspaceId)?.past;
+    return past && past.length > 0 ? past[past.length - 1] ?? null : null;
+  }
+
   useEffect(() => cancelPending, []);
 
-  return { recordBeforeChange, scheduleDragSnapshot, flushPending, undo, redo, canUndo, canRedo, clear };
+  return { recordBeforeChange, scheduleDragSnapshot, flushPending, undo, redo, canUndo, canRedo, peekPrevious, clear };
 }

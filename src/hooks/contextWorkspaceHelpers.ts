@@ -42,6 +42,15 @@ export function cloneRecord(record: WorkspaceContextRecord): WorkspaceContextRec
   };
 }
 
+export function forkRecord(base: WorkspaceContextRecord, workspaceId: string): WorkspaceContextRecord {
+  const copy = cloneRecord(base);
+  copy.workspaceId = workspaceId;
+  delete copy.pending;
+  copy.sources = copy.sources.map(source => ({ ...source, ownerWorkspaceId: workspaceId }));
+  copy.updatedAt = Date.now();
+  return copy;
+}
+
 export function mergeSourcesIntoRecord(
   base: WorkspaceContextRecord,
   addedSources: readonly LocalSource[],
@@ -65,6 +74,7 @@ export function mergeSourcesIntoRecord(
 
   return {
     ...base,
+    pending: extra?.bumpRevision ? undefined : base.pending,
     revision: extra?.bumpRevision ? base.revision + 1 : base.revision,
     sources: [...bySource.values()],
     excerpts: [...byExcerpt.values()],
@@ -168,7 +178,7 @@ export function toMentionItems(
 }
 
 export function detectContextLang(text: string): ContextLang {
-  if (/[àâçéèêëîïôùûüœ]|mai|lancement|devis|séance|jour|jours|préparer/i.test(text)) return "fr";
+  if (/[àâçéèêëîïôùûüœ]|\b(mai|lancement|devis|s[ée]ances?|jours?|pr[ée]parer|comparatif|planning\s+projet|suivi|sortie|t[âa]ches?|offre|livraison|installation|fournisseur)\b/i.test(text)) return "fr";
   return "en";
 }
 
@@ -202,6 +212,11 @@ export function applyCsvColsChange(
 
 export function extractMentionFields(target: SavedWorkspace): Record<string, string> {
   const fields: Record<string, string> = { Titre: target.title };
+  if (target.localOnly || /(?:MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision)\(/.test(target.code)) {
+    const { headline } = deriveWorkspaceVerdict(target);
+    if (headline && headline !== target.title) fields.Résultat = headline;
+    return fields;
+  }
   if (target.note) fields.Note = target.note;
   for (const [k, v] of Object.entries(target.state)) {
     if (k.startsWith("$") && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) {

@@ -72,6 +72,7 @@
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .fc-attach-menu { bottom: calc(100% + 8px); left: 0; }
+.fc-attach-portal { min-width: 224px; background: var(--glass-modal); border-color: var(--line-strong); box-shadow: var(--shadow-z3); }
 .fc-mention-menu { bottom: calc(100% + 6px); left: 0; width: min(300px, calc(100vw - 24px)); }
 .fc-more-menu { bottom: calc(100% + 6px); right: 0; min-width: 176px; }
 .fc-menu-item {
@@ -216,11 +217,21 @@
   background: var(--accent); color: var(--accent-fg);
   transition: left 420ms var(--ease-morph); will-change: left;
 }
+.fc-milestone-draggable { cursor: grab; touch-action: none; border: 0; }
+.fc-milestone-draggable[data-dragging="true"] { cursor: grabbing; transition: none; transform: translate3d(-50%, -50%, 0) scale(1.06); }
+.fc-milestone-draggable[data-infeasible="true"] { background: var(--surface); color: var(--warning); border: 1.5px dashed var(--warning); }
+.fc-gantt-tick-btn { padding: 1px 5px; border-radius: 999px; cursor: pointer; transition: background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
+.fc-gantt-tick-btn[data-selected="true"] { background: var(--surface-alt); color: var(--fg); font-weight: 600; }
+.fc-aim-pill {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font-size: 12px; font-weight: 500;
+}
+[data-forma-selected="true"] { outline: 1.5px solid var(--fg) !important; outline-offset: 2px; border-radius: 12px; }
 .fc-overlap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
 .fc-overlap-label { position: relative; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; min-height: 34px; }
 .fc-overlap-label[data-locked="true"] { cursor: default; opacity: 0.78; }
 .fc-message-card { padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface-alt); }
-.fc-highlight-mark { border-radius: 5px; background: color-mix(in srgb, var(--fg) 15%, transparent); padding: 0 4px; font-weight: 600; color: var(--fg); }
+.fc-highlight-mark { border-radius: 5px; background: color-mix(in srgb, var(--fg) 15%, transparent); padding: 0 4px; font-weight: 600; color: var(--fg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .fc-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .fc-choice-chip {
   min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong);

@@ -21,7 +21,6 @@ export function createSessionHarness() {
   };
   const ctx: RunContext = {
     registry, activeId, code, liveState, patchCount, mode, renamed, workspaces,
-    liveAvailable: () => false,
     persistNow: (workspace) => { upsert(workspace); persisted.push(workspace); },
     stage: upsert,
     flushSaves: () => undefined,

@@ -5,7 +5,9 @@ import { VIEW_ICONS } from "./planIcons";
 import type { PlanLabels } from "./planLabels";
 
 /** Compact « Vue » selector: every render of the same project in two gestures, keyboard included. */
-export function ViewMenu({ view, setView, labels }: { view: PlanView; setView: (view: PlanView) => void; labels: PlanLabels }) {
+export function ViewMenu({ view, setView, labels, currentLabel }: {
+  view: PlanView; setView: (view: PlanView) => void; labels: PlanLabels; currentLabel?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -47,13 +49,14 @@ export function ViewMenu({ view, setView, labels }: { view: PlanView; setView: (
       <button
         type="button"
         className="fp-view-trigger"
+        aria-label={currentLabel ? `${labels.view} · ${labels.views[view]}` : labels.view}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
         <Current aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
-        <span>{labels.view}</span>
+        <span>{currentLabel ? labels.views[view] : labels.view}</span>
         <ChevronDown aria-hidden="true" width={14} height={14} strokeWidth={1.75} className="fp-view-chevron" />
       </button>
       {open ? (

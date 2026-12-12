@@ -158,7 +158,7 @@ export interface AmbiguityChoice {
   endDateIso?: string;
 }
 
-export type ImpactKind = "plan" | "quotes" | "activity" | "ambiguous" | "contradiction";
+export type ImpactKind = "ledger" | "utility" | "plan" | "quotes" | "activity" | "ambiguous" | "contradiction";
 
 export interface ImpactProposal {
   id: string;
@@ -187,6 +187,8 @@ export interface ImpactProposal {
   quotesBefore?: { winner: string | null; offers: QuoteImpactOffer[]; maxDays: number | null };
   quotesAfter?: { winner: string | null; offers: QuoteImpactOffer[]; maxDays: number | null; gapCents: number | null };
   quoteTargetVendor?: string;
+  quoteCurrency?: string;
+  quoteSignature?: string;
   quoteDeltaCents?: number;
   quoteField?: string;
   /** Ambiguity / contradiction choices requiring explicit user decision. */
@@ -202,6 +204,7 @@ export interface ImpactProposal {
 }
 
 export interface WorkspaceContextRecord {
+  pending?: { version: string; proposal: ImpactProposal };
   workspaceId: string;
   revision: number;
   sources: LocalSource[];

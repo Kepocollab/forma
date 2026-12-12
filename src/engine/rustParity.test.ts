@@ -146,21 +146,10 @@ describe("Rust↔TS Living Decision Studio catalog parity", () => {
   });
 });
 
-const EXPECTED_UNIVERSAL_COMPARE = `root = Surface([header, board, actions])
-$selected = "lisbon"
-$wQuality = 40
-$wCost = 30
-$wFit = 30
-header = SurfaceHeader("Lisbon vs Tokyo vs Berlin", "3 options", "Copy shortlist", @CopySummary("Shortlist", "Lisbon leads the shortlist."))
-board = WeightedMatrix("Weighted finalists", $selected, [wQuality, wCost, wFit], [row0, row1, row2])
-wQuality = MatrixCriterion("w-quality", "Quality", $wQuality)
-wCost = MatrixCriterion("w-cost", "Cost", $wCost)
-wFit = MatrixCriterion("w-fit", "Fit", $wFit)
-row0 = MatrixCandidate("lisbon", "Lisbon", "Option 1", [82, 74, 88], "Strong overall fit", "Worth a closer look", "Front-runner", @Set($selected, "lisbon"))
-row1 = MatrixCandidate("tokyo", "Tokyo", "Option 2", [76, 85, 79], "Best value balance", "Trade-offs to weigh", "Best value", @Set($selected, "tokyo"))
-row2 = MatrixCandidate("berlin", "Berlin", "Option 3", [88, 68, 72], "Highest quality score", "Premium choice", "Top quality", @Set($selected, "berlin"))
-actions = ActionStrip([aLock])
-aLock = ActionButton("Lock decision", "primary", @CopySummary("Decision", "Lisbon leads the shortlist."))
+const EXPECTED_UNIVERSAL_COMPARE = `root = Surface([header, board])
+$evidence = ""
+header = SurfaceHeader("Lisbon vs Tokyo vs Berlin", "", "Copy summary", @CopySummary("Lisbon vs Tokyo vs Berlin", @EvidenceSummary(["Lisbon", "Tokyo", "Berlin"], "", "en", $evidence)))
+board = EvidenceGrid(["Lisbon", "Tokyo", "Berlin"], "", "en", $evidence)
 `;
 
 describe("Rust↔TS universal instant parity", () => {
@@ -172,15 +161,11 @@ describe("Rust↔TS universal instant parity", () => {
     expect(result.code).toBe(EXPECTED_UNIVERSAL_COMPARE);
     assertCleanOpenUi(result.code, "universal-compare-parity");
     for (const fragment of [
-      "[82, 74, 88]",
-      "[76, 85, 79]",
-      "Strong overall fit",
-      "Worth a closer look",
-      "Front-runner",
-      "Weighted finalists",
-      'MatrixCriterion("w-quality", "Quality", $wQuality)',
-      'MatrixCriterion("w-cost", "Cost", $wCost)',
-      'MatrixCriterion("w-fit", "Fit", $wFit)',
+      'root = Surface([header, board])',
+      '$evidence = ""',
+      'board = EvidenceGrid({args})',
+      'SurfaceHeader("{heading}", "", "{copy}", @CopySummary("{heading}", @EvidenceSummary({args})))',
+      '["Lisbon", "Tokyo", "Berlin"], "", "en", $evidence',
     ]) {
       expect(rustSource, fragment).toContain(fragment);
     }

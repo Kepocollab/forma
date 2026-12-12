@@ -1,7 +1,17 @@
 import { Flag } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addDays, dayDiff, parseIsoDay } from "@/plan/planDates";
 import type { ContextLang, PlanImpactSnapshot } from "@/context/types";
+import { axisMonthHeading, computeTimelineBounds, computeVisibleTickIndices } from "./planTimelineMath";
+
+export interface GoalSeekConfig {
+  earliestIso: string;
+  latestIso: string;
+  infeasibleMinIso: string;
+  selectedIso: string;
+  infeasible: boolean;
+  onSelectIso: (iso: string) => void;
+}
 
 export interface ImpactPlanTimelineProps {
   activePlan: PlanImpactSnapshot;
@@ -11,25 +21,7 @@ export interface ImpactPlanTimelineProps {
   referenceRelease: string;
   highlightTaskId?: string;
   lang: ContextLang;
-}
-
-const FR_MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
-const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** 44px center-to-center spacing ensures >= 26px clear gap between 2-digit 12px day labels even at 320px. */
-const MIN_TICK_CENTER_PX = 44;
-
-function shortMonth(month: number, lang: ContextLang): string {
-  const list = lang === "fr" ? FR_MONTHS : EN_MONTHS;
-  return list[month - 1] ?? "";
-}
-
-function axisMonthHeading(firstIso: string, lastIso: string, lang: ContextLang): string {
-  const a = parseIsoDay(firstIso);
-  const b = parseIsoDay(lastIso);
-  if (!a) return "";
-  const first = shortMonth(a.month, lang);
-  if (!b || (a.month === b.month && a.year === b.year)) return first;
-  return `${first}–${shortMonth(b.month, lang)}`;
+  goalSeek?: GoalSeekConfig;
 }
 
 export function ImpactPlanTimeline({
@@ -40,8 +32,12 @@ export function ImpactPlanTimeline({
   referenceRelease,
   highlightTaskId,
   lang,
+  goalSeek,
 }: ImpactPlanTimelineProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const milestoneTrackRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [trackWidth, setTrackWidth] = useState<number>(0);
 
   useEffect(() => {
@@ -58,46 +54,11 @@ export function ImpactPlanTimeline({
     return () => ro.disconnect();
   }, []);
 
-  const bounds = useMemo(() => {
-    const allDates: string[] = [activePlan.start, activePlan.release, referenceRelease];
-    if (activePlan.targetDate) allDates.push(activePlan.targetDate);
-    if (referencePlan) {
-      allDates.push(referencePlan.start, referencePlan.release);
-      if (referencePlan.targetDate) allDates.push(referencePlan.targetDate);
-      for (const t of referencePlan.tasks) allDates.push(t.start, t.end);
-    }
-    if (previewPlan) {
-      allDates.push(previewPlan.start, previewPlan.release);
-      if (previewPlan.targetDate) allDates.push(previewPlan.targetDate);
-      for (const t of previewPlan.tasks) allDates.push(t.start, t.end);
-    }
-    if (stationaryMaxIso) allDates.push(stationaryMaxIso);
-    for (const t of activePlan.tasks) allDates.push(t.start, t.end);
-
-    const valid = allDates.filter((iso) => parseIsoDay(iso) !== null);
-    let minIso = valid[0] ?? activePlan.start;
-    let maxIso = valid[0] ?? activePlan.release;
-    for (const iso of valid) {
-      if (dayDiff(minIso, iso) < 0) minIso = iso;
-      if (dayDiff(maxIso, iso) > 0) maxIso = iso;
-    }
-    // Add 1 trailing column so the final release flag has breathing room.
-    const paddedMax = addDays(maxIso, 1);
-    const totalDays = Math.max(3, dayDiff(minIso, paddedMax) + 1);
-    const days = Array.from({ length: totalDays }, (_, i) => addDays(minIso, i));
-    return { minIso, maxIso: paddedMax, totalDays, days };
-  }, [activePlan, previewPlan, referencePlan, referenceRelease, stationaryMaxIso]);
-
-  const visibleTickIndices = useMemo(() => {
-    const width = trackWidth > 0 ? trackWidth : 220;
-    const pxPerDay = width / bounds.totalDays;
-    const stride = Math.max(1, Math.ceil(MIN_TICK_CENTER_PX / Math.max(1, pxPerDay)));
-    const indices: number[] = [];
-    for (let i = 0; i < bounds.totalDays; i += stride) {
-      indices.push(i);
-    }
-    return indices;
-  }, [bounds.totalDays, trackWidth]);
+  const bounds = useMemo(
+    () => computeTimelineBounds(activePlan, referenceRelease, referencePlan, previewPlan, stationaryMaxIso),
+    [activePlan, previewPlan, referencePlan, referenceRelease, stationaryMaxIso],
+  );
+  const visibleTickIndices = useMemo(() => computeVisibleTickIndices(bounds.totalDays, trackWidth), [bounds.totalDays, trackWidth]);
 
   const monthHeading = axisMonthHeading(bounds.minIso, bounds.maxIso, lang);
   const nonFixed = activePlan.tasks.filter((t) => !t.fixed);
@@ -119,7 +80,8 @@ export function ImpactPlanTimeline({
         },
       ];
 
-  const releaseShifted = dayDiff(referenceRelease, activePlan.release) !== 0;
+  const displayedRelease = goalSeek ? goalSeek.selectedIso : activePlan.release;
+  const releaseShifted = dayDiff(referenceRelease, displayedRelease) !== 0;
 
   function dayCenterStyle(iso: string): React.CSSProperties {
     const offset = Math.max(0, Math.min(bounds.totalDays - 1, dayDiff(bounds.minIso, iso)));
@@ -127,17 +89,74 @@ export function ImpactPlanTimeline({
     return { left: `${pct}%`, transform: "translate3d(-50%, -50%, 0)" };
   }
 
+  function isoFromClientX(clientX: number): string | null {
+    if (!goalSeek || !milestoneTrackRef.current) return null;
+    const rect = milestoneTrackRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const rawOffset = Math.round(((clientX - rect.left) / rect.width) * bounds.totalDays - 0.5);
+    const minOff = dayDiff(bounds.minIso, goalSeek.infeasibleMinIso);
+    const maxOff = dayDiff(bounds.minIso, goalSeek.latestIso);
+    const clamped = Math.max(minOff, Math.min(maxOff, rawOffset));
+    return addDays(bounds.minIso, clamped);
+  }
+
+  function onFlagPointerDown(e: ReactPointerEvent<HTMLButtonElement>): void {
+    if (!goalSeek || (e.pointerType === "mouse" && e.button !== 0)) return;
+    draggingRef.current = e.pointerId;
+    setDragging(true);
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* progressive */ }
+  }
+  function onFlagPointerMove(e: ReactPointerEvent<HTMLButtonElement>): void {
+    if (draggingRef.current !== e.pointerId || !goalSeek) return;
+    const nextIso = isoFromClientX(e.clientX);
+    if (nextIso && nextIso !== goalSeek.selectedIso) goalSeek.onSelectIso(nextIso);
+  }
+  function onFlagPointerUp(e: ReactPointerEvent<HTMLButtonElement>): void {
+    if (draggingRef.current !== e.pointerId) return;
+    draggingRef.current = null;
+    setDragging(false);
+  }
+  function onFlagKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void {
+    if (!goalSeek) return;
+    const minOff = dayDiff(bounds.minIso, goalSeek.infeasibleMinIso);
+    const maxOff = dayDiff(bounds.minIso, goalSeek.latestIso);
+    const curOff = dayDiff(bounds.minIso, goalSeek.selectedIso);
+    let nextOff: number | null = null;
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") nextOff = Math.max(minOff, curOff - 1);
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") nextOff = Math.min(maxOff, curOff + 1);
+    else if (e.key === "Home") nextOff = minOff;
+    else if (e.key === "End") nextOff = maxOff;
+    if (nextOff === null) return;
+    e.preventDefault();
+    goalSeek.onSelectIso(addDays(bounds.minIso, nextOff));
+  }
+
   return (
     <div data-testid="impact-plan-timeline" className="fc-gantt">
       <div className="fc-gantt-head">
         <span className="fc-gantt-month">{monthHeading}</span>
-        <div ref={trackRef} className="fc-gantt-axis" aria-hidden="true">
+        <div ref={trackRef} className="fc-gantt-axis">
           {visibleTickIndices.map((idx) => {
             const iso = bounds.days[idx];
             if (!iso) return null;
             const parsed = parseIsoDay(iso);
             const leftPct = ((idx + 0.5) / bounds.totalDays) * 100;
-            return (
+            const seekable = Boolean(goalSeek && dayDiff(goalSeek.infeasibleMinIso, iso) >= 0 && dayDiff(iso, goalSeek.latestIso) >= 0);
+            const isSelected = Boolean(goalSeek && goalSeek.selectedIso === iso);
+            return seekable && goalSeek ? (
+              <button
+                key={iso}
+                type="button"
+                data-testid={`impact-axis-tick-${parsed?.day ?? idx}`}
+                data-selected={isSelected ? "true" : "false"}
+                onClick={() => goalSeek.onSelectIso(iso)}
+                className="fc-gantt-tick fc-gantt-tick-btn tabular-nums"
+                style={{ left: `${leftPct}%` }}
+              >
+                {parsed?.day ?? ""}
+              </button>
+            ) : (
               <span
                 key={iso}
                 data-testid={`impact-axis-tick-${parsed?.day ?? idx}`}
@@ -155,13 +174,16 @@ export function ImpactPlanTimeline({
         {milestoneRows.map((task, idx) => {
           const isMilestone = task.fixed;
           const isHighlighted = highlightTaskId === task.id;
-          const delayMs = Math.min(45, idx * 20);
+          const delayMs = dragging ? 0 : Math.min(45, idx * 20);
 
           if (isMilestone) {
+            const minVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.infeasibleMinIso) : 0;
+            const maxVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.latestIso) : 0;
+            const curVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.selectedIso) : 0;
             return (
               <div key={task.id} className="fc-gantt-row">
                 <span className="fc-gantt-label">{task.name}</span>
-                <div className="fc-gantt-track">
+                <div ref={milestoneTrackRef} className="fc-gantt-track">
                   {bounds.days.map((d, ti) => (
                     <span
                       key={d}
@@ -184,16 +206,38 @@ export function ImpactPlanTimeline({
                     />
                   ) : null}
 
-                  <span
-                    data-testid="impact-release-flag"
-                    className="fc-milestone-flag"
-                    style={{
-                      ...dayCenterStyle(activePlan.release),
-                      transitionDelay: `${delayMs}ms`,
-                    }}
-                  >
-                    <Flag size={11} strokeWidth={2.2} aria-hidden="true" />
-                  </span>
+                  {goalSeek ? (
+                    <button
+                      type="button"
+                      role="slider"
+                      data-testid="impact-release-flag"
+                      data-draggable="true"
+                      data-dragging={dragging ? "true" : "false"}
+                      data-infeasible={goalSeek.infeasible ? "true" : "false"}
+                      aria-label={lang === "fr" ? "Déplacer la date de sortie visée" : "Drag target release date"}
+                      aria-valuemin={minVal}
+                      aria-valuemax={maxVal}
+                      aria-valuenow={curVal}
+                      aria-valuetext={displayedRelease}
+                      onPointerDown={onFlagPointerDown}
+                      onPointerMove={onFlagPointerMove}
+                      onPointerUp={onFlagPointerUp}
+                      onPointerCancel={onFlagPointerUp}
+                      onKeyDown={onFlagKeyDown}
+                      className="fc-milestone-flag fc-milestone-draggable"
+                      style={{ ...dayCenterStyle(displayedRelease), transitionDelay: `${delayMs}ms` }}
+                    >
+                      <Flag size={11} strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span
+                      data-testid="impact-release-flag"
+                      className="fc-milestone-flag"
+                      style={{ ...dayCenterStyle(displayedRelease), transitionDelay: `${delayMs}ms` }}
+                    >
+                      <Flag size={11} strokeWidth={2.2} aria-hidden="true" />
+                    </span>
+                  )}
                 </div>
               </div>
             );

@@ -31,7 +31,7 @@ export function formatCents(cents: number, lang: ContextLang): string {
     maximumFractionDigits: 2,
   });
   const sign = cents < 0 ? "−" : "";
-  return lang === "fr" ? `${sign}${formatted} €` : `${sign}€${formatted}`;
+  return lang === "fr" ? `${sign}${formatted}\u00a0€` : `${sign}€${formatted}`;
 }
 
 export function formatSignedCents(cents: number, lang: ContextLang): string {

@@ -206,3 +206,17 @@ describe("checkRustHealth", () => {
     await expect(checkRustHealth(controller.signal)).resolves.toBe(false);
   });
 });
+
+describe("A published site keeps Instant input on device", () => {
+  it("does not post the question to the origin before or after a positive server probe", async () => {
+    vi.stubGlobal("location", { hostname: "app.example.org", protocol: "https:" });
+    const fetchMock = vi.fn(async () => new Response("OK", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await checkRustHealth();
+    fetchMock.mockClear();
+    const res = await streamOpenUiProgram({ prompt: "Compare Nova vs Atlas", signal: new AbortController().signal,
+      delayMs: 0, onChunk: () => undefined });
+    expect(res.code).toContain("EvidenceGrid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

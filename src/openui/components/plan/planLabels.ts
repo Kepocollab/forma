@@ -17,6 +17,7 @@ export interface PlanLabels {
   laneHint: string;
   milestoneHint: (other: string) => string;
   sceneLabel: string;
+  invalidPlan: string;
 }
 
 const FR: PlanLabels = {
@@ -36,6 +37,7 @@ const FR: PlanLabels = {
   laneHint: "flèches gauche et droite pour déplacer",
   milestoneHint: (other) => `passer en ${other.toLowerCase()}`,
   sceneLabel: "Dépendances du projet",
+  invalidPlan: "Planning invalide",
 };
 
 const EN: PlanLabels = {
@@ -55,6 +57,7 @@ const EN: PlanLabels = {
   laneHint: "left and right arrows to move",
   milestoneHint: (other) => `switch to ${other.toLowerCase()}`,
   sceneLabel: "Project dependencies",
+  invalidPlan: "Invalid plan",
 };
 
 export function planLabels(lang: PlanLang): PlanLabels {

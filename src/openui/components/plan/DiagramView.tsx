@@ -31,9 +31,10 @@ export function DiagramView(props: ViewProps) {
   const structureKey = schedule.tasks.map((task) => `${task.id}<${task.after.join(",")}`).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const layout = useMemo(() => graphLayout(schedule), [structureKey]);
-  const H = stageHeight(planning ? "planning" : "diagram", layout, schedule.tasks.length, mobile);
+  const fullHeight = stageHeight(planning ? "planning" : "diagram", layout, schedule.tasks.length, mobile);
+  const H = planning && props.manual ? Math.min(fullHeight, Math.max(152, 40 + schedule.tasks.length * 82)) : fullHeight;
   const { sceneRef, box } = useSceneBox();
-  const grid = planningGrid(schedule.releaseDay, box.w, H, schedule.tasks.length);
+  const grid = planningGrid(schedule.releaseDay, box.w, H, schedule.tasks.length, props.manual);
   const boxes = useMemo(() => {
     if (box.w <= 0) return new Map<string, Box>();
     if (planning) return planningBoxes(schedule, grid, mobile);

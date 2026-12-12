@@ -1,6 +1,7 @@
-import { ArrowRight } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
+import { formatCentsValue } from "@/openui/contextFunctions";
 import type { AmbiguityChoice, ImpactProposal } from "@/context/types";
-import { formatCents, formatSignedCents, getImpactCopy } from "./contextLabels";
+import { getImpactCopy } from "./contextLabels";
 import { ImpactMessageCard } from "./ImpactMessageCard";
 import { ImpactResolutionCard } from "./ImpactResolutionCard";
 
@@ -27,7 +28,6 @@ export function ImpactGenericCard({
   onSavePlanB,
   onRecalculate,
   onResolveChoice,
-  onInspectProvenance,
 }: ImpactGenericCardProps) {
   if (proposal.kind === "ambiguous" || proposal.kind === "contradiction") {
     return (
@@ -40,14 +40,33 @@ export function ImpactGenericCard({
   }
 
   const copy = getImpactCopy(proposal.lang);
-  const beforeWinner =
-    proposal.quotesBefore?.offers.find((o) => o.name === proposal.quotesBefore?.winner) ??
-    proposal.quotesBefore?.offers[0];
-  const afterWinner =
-    proposal.quotesAfter?.offers.find((o) => o.name === proposal.quotesAfter?.winner) ??
-    proposal.quotesAfter?.offers[0];
-  const gapCents = proposal.quotesAfter?.gapCents ?? null;
-
+  const before = proposal.quotesBefore?.offers.find((o) => o.name === proposal.quotesBefore?.winner);
+  const after = proposal.quotesAfter?.offers.find((o) => o.name === proposal.quotesAfter?.winner);
+  const gap = proposal.quotesAfter?.gapCents;
+  const fr = proposal.lang === "fr";
+  const delta = before && after ? after.totalCents - before.totalCents : null;
+  const money = (n: number) => formatCentsValue(n, proposal.quoteCurrency ?? (fr ? "€" : "$"));
+  if (proposal.kind === "ledger" || proposal.kind === "utility" || proposal.status === "applied" && (proposal.kind === "quotes" || proposal.kind === "plan")) {
+    const applied = proposal.status === "applied";
+    return <section data-testid="impact-generic-card" data-kind={proposal.kind} data-status={proposal.status}
+      className="flex flex-wrap items-center justify-between gap-3 text-[13px]" role="status">
+      <div className="min-w-0 flex-1 basis-[175px]">
+        <p className="text-[12px] text-[var(--fg-muted)]">{applied ? copy.statusApplied : proposal.status === "stale" ? copy.statusStale : copy.statusPreview}</p>
+        <p className="mt-1 font-medium">{applied ? proposal.title : proposal.summary}</p>
+        {!applied && proposal.title !== proposal.summary && <p className="text-[12px] text-[var(--fg-muted)]">{proposal.title}</p>}
+      </div>
+      {applied ? (
+        <button type="button" className="fc-btn-secondary forma-press" data-testid="impact-undo-btn" onClick={onUndo}>
+          <RotateCcw size={14}/>{copy.undoUpdate}
+        </button>
+      ) : <div className="ms-auto flex items-center gap-2">
+        <button type="button" className="fc-btn-revert forma-press" data-testid="impact-revert-btn" onClick={onRevert}>{fr ? "Annuler" : "Cancel"}</button>
+        {proposal.status === "stale" ?
+          <button type="button" className="fc-btn-primary forma-press" data-testid="impact-recalculate-btn" onClick={onRecalculate}>{copy.recalculate}</button> :
+          <button type="button" className="fc-btn-primary forma-press" data-testid="impact-apply-btn" onClick={onApply} disabled={applying}>{copy.apply}</button>}
+      </div>}
+    </section>;
+  }
   return (
     <section
       data-testid="impact-generic-card"
@@ -56,51 +75,22 @@ export function ImpactGenericCard({
       aria-label={proposal.title}
       className="fc-impact-shell"
     >
-      {proposal.kind === "quotes" && beforeWinner && afterWinner ? (
-        <div className="fc-quotes-head">
-          <span className="block text-[12.5px] font-medium text-[var(--fg-muted)]">
-            {proposal.status === "preview" ? copy.eyebrowPreview : copy.winnerLabel}
+      {proposal.kind === "quotes" && proposal.status === "ready" && (
+        <button type="button" onClick={onRevert} aria-label={fr ? "Ignorer le message" : "Dismiss message"}
+          className="forma-press ml-auto flex h-7 w-7 items-center justify-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)]"><X size={14}/></button>
+      )}
+      {proposal.kind === "quotes" && proposal.status === "preview" && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[13px] tabular-nums">
+          <span className="font-semibold" data-testid="impact-quote-winner">
+            {before ? `${before.name} → ` : ""}{after ? `${after.name} · ${money(after.totalCents)}` : proposal.summary}
           </span>
-          <div className="mt-1 flex flex-wrap items-baseline gap-2 tabular-nums">
-            <span className="text-[16px] font-medium text-[var(--fg-muted)] line-through decoration-[var(--line-strong)]">
-              {beforeWinner.name} {formatCents(beforeWinner.totalCents, proposal.lang)}
-            </span>
-            <ArrowRight size={15} strokeWidth={2} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
-            {onInspectProvenance ? (
-              <button
-                type="button"
-                data-testid="impact-quote-winner"
-                onClick={(e) => onInspectProvenance("quotes.winner", e.currentTarget)}
-                className="fc-quote-winner-btn tabular-nums"
-              >
-                {afterWinner.name} {formatCents(afterWinner.totalCents, proposal.lang)}
-              </button>
-            ) : (
-              <strong data-testid="impact-quote-winner" className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--fg)]">
-                {afterWinner.name} {formatCents(afterWinner.totalCents, proposal.lang)}
-              </strong>
-            )}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12.5px] tabular-nums text-[var(--fg-muted)]">
-            {proposal.quoteTargetVendor && proposal.quoteDeltaCents !== undefined ? (
-              <span>
-                {proposal.quoteTargetVendor} {formatSignedCents(proposal.quoteDeltaCents, proposal.lang)}
-              </span>
-            ) : null}
-            {gapCents !== null ? (
-              <span data-testid="impact-quote-gap">
-                {copy.gapLabel} : {formatCents(gapCents, proposal.lang)}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      ) : (
-        <div className="fc-quotes-head">
-          <span className="block text-[12.5px] font-medium text-[var(--fg-muted)]">{proposal.title}</span>
-          <p className="mt-1 text-[16px] font-semibold tracking-[-0.015em] text-[var(--fg)]">{proposal.summary}</p>
+          {delta != null && delta !== 0 && <span>{delta > 0 ? "+" : ""}{money(delta)}</span>}
+          {gap != null && <span className="text-[var(--fg-muted)]" data-testid="impact-quote-gap">{copy.gapLabel} · {money(gap)}</span>}
         </div>
       )}
-
+      {proposal.kind !== "quotes" && <div className="fc-quotes-head">
+        <p className="text-[13px] font-medium">{proposal.title}</p>
+      </div>}
       <ImpactMessageCard
         proposal={proposal}
         revertLabel={proposal.kind === "quotes" ? copy.backToQuotes : copy.backToPlan}

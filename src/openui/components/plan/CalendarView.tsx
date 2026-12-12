@@ -14,7 +14,6 @@ interface Segment {
   from: number;
   to: number;
   lane: number;
-  head: boolean;
 }
 
 /** Real calendar weeks (Monday first) with every task laid across the days it occupies. */
@@ -35,7 +34,7 @@ export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
         let lane = laneEnds.findIndex((end) => end < a);
         if (lane < 0) lane = laneEnds.push(-1) - 1;
         laneEnds[lane] = b;
-        segments.push({ task, from: a, to: b, lane, head: dayDiff(weekStart, task.start) >= 0 });
+        segments.push({ task, from: a, to: b, lane });
       }
       return { weekStart, segments, lanes: laneEnds.length };
     });
@@ -57,13 +56,16 @@ export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
             const label = date && (date.day === 1 || iso === schedule.start) && !mobile ? `${date.day} ${months[date.month - 1]}` : String(date?.day ?? "");
             return <span key={iso} role="gridcell" className={`fp-cal-day${outside ? " fp-out" : ""}`} style={{ gridColumn: d + 1 }}>{label}</span>;
           })}
-          {segments.map(({ task, from, to, lane, head }) => {
+          {segments.map(({ task, from, to, lane }) => {
+            const short = mobile && from === to;
             const StatusIcon = task.status === "done" ? CircleCheck : task.status === "doing" ? CircleDashed : null;
             return (
               <button
                 key={task.id}
                 type="button"
                 className="fp-cal-task"
+                data-short={short}
+                title={task.name}
                 aria-pressed={task.id === model.selected}
                 aria-label={`${task.name}, ${labels.days(task.days)}, ${labels.lanes[task.status]}`}
                 style={{ gridColumn: `${from + 1} / ${to + 2}`, gridRow: lane + 2 }}
@@ -75,8 +77,8 @@ export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
                   model.setDays(task.id, task.days + dir);
                 }}
               >
-                {StatusIcon ? <StatusIcon aria-hidden="true" width={13} height={13} strokeWidth={1.75} /> : null}
-                <span>{head ? task.name : `… ${task.name}`}</span>
+                {StatusIcon && !short ? <StatusIcon aria-hidden="true" width={13} height={13} strokeWidth={1.75} /> : null}
+                <span>{short ? Array.from(task.name).slice(0, 2).join("") : task.name}</span>
               </button>
             );
           })}

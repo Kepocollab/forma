@@ -1,5 +1,6 @@
 import { ArrowRight, FileText, X } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 import {
@@ -177,13 +178,13 @@ export function SourceComposerBar({
         </div>
       ) : null}
 
-      {onClosePasteModal ? (
+      {onClosePasteModal && pasteModalOpen ? createPortal(
         <PasteExcerptModal
           open={pasteModalOpen}
           lang={lang}
           onClose={onClosePasteModal}
           onSubmit={onPasteTextAsSource}
-        />
+        />, document.body
       ) : null}
     </div>
   );

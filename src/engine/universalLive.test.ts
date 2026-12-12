@@ -27,11 +27,21 @@ describe("universal live patching", () => {
   it("routes an unknown PatchSurface id to Live mode patch, merges and validates clean", async () => {
     const patchLines = ["$t5 = false", 'plan = TimelineBoard("10-week plan", $phase, [t1, t2, t3, t4, t5])', 't5 = TimelineItem("tempo2", "Build", "Threshold session with warm-up", "Wednesday", $t5, "Added live")'];
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${patchLines[0]}\n`), deltaFrame(`${patchLines.slice(1).join("\n")}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
-    const patched = await streamOpenUiPatch({ currentCode: trainingExample, patchId: "add-train-option", label: "Add threshold session", mode: "live", liveAvailable: true, signal: new AbortController().signal });
+    const patched = await streamOpenUiPatch({ currentCode: trainingExample, patchId: "add-train-option", label: "Add threshold session", mode: "live", signal: new AbortController().signal });
     expect(patched.engine).toBe("live-gateway"); expect(patched.mergedCode).toContain("tempo2"); expectClean(patched.mergedCode);
     expect(fetchMock).toHaveBeenCalledTimes(1); expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/live");
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
     expect(body.mode).toBe("patch"); expect(body.patchId).toBe("add-train-option"); expect(body.label).toBe("Add threshold session");
+  });
+
+  it("does not contact even a configured gateway without explicit live mode", async () => {
+    const fetchMock = stubFetch(() => Promise.reject(new Error("No traffic allowed")));
+    const options = { currentCode: runwayExample, patchId: "refine-in-place", mode: "instant" as const,
+      liveAvailable: true, signal: new AbortController().signal };
+    const updated = await streamOpenUiPatch({ ...options, instruction: "Switch all amounts to euros" });
+    expect(updated.mergedCode).toContain("€");
+    await expect(streamOpenUiPatch({ ...options, instruction: "Unrecognized request" })).rejects.toThrow("Connect a Live API key");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("refines currency locally in Instant mode without any live key", async () => {

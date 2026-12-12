@@ -1,8 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import { isPlanView, type PlanLang, type PlanView } from "@/plan/planTypes";
 import { IdeaListContext, IdeaRegistryContext, type IdeaRegistry, type PlanIdeaEntry } from "./ideaContext";
+import { ManualProject } from "./ManualProject";
 import { PlanContext } from "./planContext";
 import { PlanIdea } from "./PlanIdea";
 import { planLabels } from "./planLabels";
@@ -41,6 +43,12 @@ export const ProjectPlan = defineComponent({
     ideas: z.array(PlanIdea.ref).optional(),
   }),
   component: ({ props, renderNode, bindSource }) => {
+    const host = useFormaHost();
+    const source = bindSource?.();
+    const manual = source?.["data-openui-source"] === "manualProject";
+    const title = manual && host?.manualProject ? host.manualProject.title : props.title;
+    const orderIds = taskIdsOf(props.tasks);
+    const start = typeof props.start === "string" ? props.start : "";
     const viewField = useStateField("view", props.view);
     const selectedField = useStateField("selected", props.selected);
     const lang: PlanLang = props.lang === "fr" ? "fr" : "en";
@@ -55,7 +63,7 @@ export const ProjectPlan = defineComponent({
     writeOrderRef.current = orderField.setValue;
     const writeLaneOrder = useCallback((ids: string[]) => writeOrderRef.current(ids.join(",")), []);
     const model = usePlanModel({
-      start: typeof props.start === "string" ? props.start : "", orderIds: taskIdsOf(props.tasks), selectedValue, writeSelected,
+      start, orderIds, selectedValue, writeSelected,
       laneOrder, writeLaneOrder, maxDays: scale,
     });
     const view: PlanView = isPlanView(viewField.value) ? viewField.value : "diagram";
@@ -90,13 +98,29 @@ export const ProjectPlan = defineComponent({
       return () => observer.disconnect();
     }, []);
 
+    const stage = model.schedule && width > 0 ? (
+      <PlanStage
+        title={title}
+        manual={manual}
+        model={model}
+        view={view}
+        setView={setView}
+        labels={planLabels(lang)}
+        lang={lang}
+        baseline={typeof props.baseline === "string" ? props.baseline : ""}
+        scale={scale}
+        width={width}
+      />
+    ) : <div className="fp-pending" aria-busy="true" />;
+    const ready = orderIds.length === model.entries.length && (!orderIds.length || model.schedule);
+
     return (
       <section
-        {...(bindSource ? bindSource() : {})}
+        {...source}
         ref={rootRef}
         className="fp forma-reveal tabular-nums"
         data-view={view}
-        aria-label={typeof props.title === "string" ? props.title : undefined}
+        aria-label={typeof title === "string" ? title : undefined}
       >
         <PlanContext.Provider value={model.registry}>
           <IdeaRegistryContext.Provider value={ideaRegistry}>
@@ -104,20 +128,14 @@ export const ProjectPlan = defineComponent({
           </IdeaRegistryContext.Provider>
         </PlanContext.Provider>
         <IdeaListContext.Provider value={ideas}>
-        {model.schedule && width > 0 ? (
-          <PlanStage
-            model={model}
-            view={view}
-            setView={setView}
-            labels={planLabels(lang)}
-            lang={lang}
-            baseline={typeof props.baseline === "string" ? props.baseline : ""}
-            scale={scale}
-            width={width}
-          />
-        ) : (
-          <div className="fp-pending" aria-busy="true" />
-        )}
+          {manual && ready ? (
+            <ManualProject
+              plan={{ title, start, lang, view, tasks: model.entries, selected: model.selected, order: model.order, ideas }}
+              commit={host?.readOnly || host?.run?.status === "running" ? undefined : host?.manualProject?.commit}
+            >
+              {orderIds.length > 0 ? stage : null}
+            </ManualProject>
+          ) : stage}
         </IdeaListContext.Provider>
       </section>
     );

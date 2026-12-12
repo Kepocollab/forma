@@ -3,13 +3,10 @@
 const EDGE_PUNCT: &[char] = &['.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '{', '}', '"', '\'', '`'];
 const TRAVEL_WORDS: &[&str] = &["trip", "trips", "travel", "travels", "traveling", "travelling", "vacation", "vacations", "holiday", "holidays", "flight", "flights", "itinerary", "itineraries", "hotel", "hotels", "destination", "destinations", "voyage", "voyages", "getaway", "getaways", "tour", "tours"];
 const HOUSING_PHRASES: &[&str] = &["mortgage", "housing", "home equity", "down payment", "buy a home", "buying a home", "rent vs buy"];
-const LEAD_VERBS: &[&str] = &["compare", "comparing", "weigh", "weighing", "evaluate", "assess", "consider", "choose", "pick", "decide"];
+const LEAD_VERBS: &[&str] = &["compare", "comparing", "weigh", "weighing", "evaluate", "assess", "consider", "choose", "pick", "decide", "comparer", "comparez", "compare-moi", "choisir", "choisis", "j’hésite", "j'hésite"];
+const FR_MARKERS: &[&str] = &["entre", "contre", "et", "ou", "pour", "avec", "comparer", "comparez", "compare-moi", "choisir", "choisis", "j’hésite", "j'hésite"];
 const LEAD_FILLER: &[&str] = &["please", "plan", "make", "create", "build", "design", "draft", "prepare", "give", "show", "help", "i", "want", "need", "a", "an", "the", "my", "for", "me"];
-const SCORES: [[i64; 3]; 4] = [[82, 74, 88], [76, 85, 79], [88, 68, 72], [71, 90, 84]];
-const HIGHLIGHTS: &[&str] = &["Strong overall fit", "Best value balance", "Highest quality score", "Most flexible option"];
-const TRADEOFFS: &[&str] = &["Worth a closer look", "Trade-offs to weigh", "Premium choice", "Check the details"];
-const TAGS: &[&str] = &["Front-runner", "Best value", "Top quality", "Flexible"];
-fn clean_token(token: &str) -> &str { token.trim().trim_matches(EDGE_PUNCT) }
+fn clean_token(token: &str) -> &str { token.trim_matches(|c: char| c.is_whitespace() || EDGE_PUNCT.contains(&c)) }
 fn lower_clean(token: &str) -> String { clean_token(token).to_lowercase() }
 fn escape_quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 4);
@@ -17,14 +14,6 @@ fn escape_quoted(text: &str) -> String {
 }
 fn capitalize_first(text: &str) -> String {
     let mut chars = text.chars(); match chars.next() { None => String::new(), Some(f) => f.to_uppercase().collect::<String>() + chars.as_str() }
-}
-fn slugify(name: &str, used: &mut Vec<String>) -> String {
-    let mut slug = String::new(); for ch in name.to_lowercase().chars() { if ch.is_alphanumeric() { slug.push(ch); } else if !slug.is_empty() && !slug.ends_with('-') { slug.push('-'); } }
-    while slug.ends_with('-') { slug.pop(); } if slug.is_empty() { slug = "option".to_string(); }
-    if slug.chars().next().map_or(false, |c| c.is_ascii_digit()) { slug = format!("option-{slug}"); }
-    let mut unique = slug.clone(); let mut suffix = 2;
-    while used.contains(&unique) { unique = format!("{slug}-{suffix}"); suffix += 1; }
-    used.push(unique.clone()); unique
 }
 fn title_part(part: &str) -> String {
     let acronym = part.chars().count() > 1 && part.chars().any(|c| c.is_alphabetic()) && part.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase());
@@ -40,50 +29,105 @@ fn is_rent_buy(joined: &str, tokens: &[String]) -> bool {
     if has(&["louer"]) && has(&["acheter"]) { return true; }
     has(&["rent", "renting", "rental", "rentals"]) && has(&["buy", "buying", "buys"])
 }
-fn compare_candidates(prompt: &str) -> Option<Vec<String>> {
-    let mut segments: Vec<Vec<&str>> = vec![Vec::new()]; let mut saw = false;
-    for token in prompt.split_whitespace() {
-        let lowered = lower_clean(token);
-        if lowered == "vs" || lowered == "versus" { saw = true; segments.push(Vec::new()); } else { segments.last_mut()?.push(token); }
+struct Comparison {
+    candidates: Vec<String>,
+    purpose: String,
+    lang: &'static str,
+}
+
+fn compare_candidates(prompt: &str) -> Option<Comparison> {
+    let reordered = prompt.split_once(',').and_then(|(first, rest)| {
+        let lead = first.split_whitespace().next()?.to_lowercase();
+        matches!(lead.as_str(), "for" | "pour").then(|| format!("{rest} {first}"))
+    });
+    let prompt = reordered.as_deref().unwrap_or(prompt);
+    let tokens: Vec<_> = prompt.split_whitespace().collect();
+    let words: Vec<_> = tokens.iter().map(|t| lower_clean(t)).collect();
+    let word = |i: usize| words.get(i).map(String::as_str).unwrap_or_default();
+    let prefixes = ["which is better", "who is better", "should i", "can you", "could you", "peux-tu", "pouvez-vous", "please", "qui", "que", "lequel", "laquelle"];
+    let prefix = prefixes.iter().find(|p| p.split_whitespace().enumerate().all(|(i, part)| part == word(i)));
+    let mut start = prefix.map_or(0, |p| p.split_whitespace().count());
+    let explicit = LEAD_VERBS.contains(&word(start)) || prefix.is_some_and(|p| p.ends_with("better"));
+    if explicit {
+        if LEAD_VERBS.contains(&word(start)) { start += 1; }
+        if matches!(word(start), "between" | "entre") {
+            start += 1;
+        }
+    } else {
+        start = 0;
     }
-    if !saw { return None; }
-    let first = segments.first()?.clone(); let mut lead = 0;
-    while lead < first.len() && LEAD_VERBS.contains(&lower_clean(first[lead]).as_str()) { lead += 1; }
-    if lead > 0 && lead < first.len() && lower_clean(first[lead]) == "between" { lead += 1; } segments[0] = first[lead..].to_vec();
-    let last_index = segments.len() - 1; let last = segments[last_index].clone();
-    if let Some(for_index) = last.iter().position(|t| lower_clean(t) == "for") { if for_index > 0 { segments[last_index] = last[..for_index].to_vec(); } }
-    let mut candidates: Vec<String> = Vec::new(); let mut seen: Vec<String> = Vec::new();
-    for segment in &segments {
-        let joined = segment.join(" ");
-        for part in joined.split(',') {
-            let words: Vec<&str> = part.split_whitespace().map(clean_token).filter(|w| !w.is_empty()).collect();
-            if words.is_empty() || words.len() > 6 { return None; }
-            let name = capitalize_first(&words.join(" ")); let first_char = name.chars().next()?;
-            if first_char.is_ascii_digit() || matches!(first_char, '$' | '€' | '£' | '¥') { return None; }
-            let key = name.to_lowercase(); if !seen.contains(&key) { seen.push(key); candidates.push(name); }
+    let end = (start + 1..words.len())
+        .find(|&i| matches!(word(i), "for" | "pour"))
+        .unwrap_or(words.len());
+    let vs = (start..end).any(|i| matches!(word(i), "vs" | "versus" | "contre"));
+    let bare_choice = !vs && !explicit;
+    if bare_choice && (!(start..end).any(|i| matches!(word(i), "or" | "ou")) || LEAD_FILLER.contains(&word(start))) {
+        return None;
+    }
+    let separators: &[&str] = if vs { &["vs", "versus", "contre"] } else if bare_choice { &["or", "ou"] } else { &["and", "or", "et", "ou", "avec", "with", "to", "&"] };
+    let mut segments: Vec<Vec<&str>> = vec![vec![]];
+    for i in start..end {
+        if separators.contains(&word(i)) {
+            segments.push(vec![]);
+        } else {
+            segments.last_mut()?.push(tokens[i]);
         }
     }
-    if candidates.len() < 2 { return None; } candidates.truncate(4); Some(candidates)
-}
-fn compare_title(candidates: &[String]) -> String {
-    let joined = candidates.join(" vs "); if candidates.len() == 2 || joined.chars().count() <= 64 { return joined; }
-    format!("{} vs {} +{} more", candidates[0], candidates[1], candidates.len() - 2) }
-fn comparison_program(candidates: &[String]) -> (String, String, String) {
-    let title = compare_title(candidates); let mut used: Vec<String> = Vec::new();
-    let slugs: Vec<String> = candidates.iter().map(|n| slugify(n, &mut used)).collect();
-    let mut lines: Vec<String> = vec![
-        "root = Surface([header, board, actions])".to_string(), format!("$selected = \"{}\"", slugs[0]),
-        "$wQuality = 40".to_string(), "$wCost = 30".to_string(), "$wFit = 30".to_string(),
-        format!("header = SurfaceHeader(\"{}\", \"{} options\", \"Copy shortlist\", @CopySummary(\"Shortlist\", \"{} leads the shortlist.\"))", escape_quoted(&title), candidates.len(), escape_quoted(&candidates[0])),
-        format!("board = WeightedMatrix(\"Weighted finalists\", $selected, [wQuality, wCost, wFit], [{}])", candidates.iter().enumerate().map(|(i, _)| format!("row{i}")).collect::<Vec<_>>().join(", ")),
-        "wQuality = MatrixCriterion(\"w-quality\", \"Quality\", $wQuality)".to_string(), "wCost = MatrixCriterion(\"w-cost\", \"Cost\", $wCost)".to_string(), "wFit = MatrixCriterion(\"w-fit\", \"Fit\", $wFit)".to_string(),
-    ];
-    for (index, name) in candidates.iter().enumerate() {
-        let s = SCORES[index % SCORES.len()];
-        lines.push(format!("row{index} = MatrixCandidate(\"{}\", \"{}\", \"Option {}\", [{}, {}, {}], \"{}\", \"{}\", \"{}\", @Set($selected, \"{}\"))", slugs[index], escape_quoted(name), index + 1, s[0], s[1], s[2], HIGHLIGHTS[index % HIGHLIGHTS.len()], TRADEOFFS[index % TRADEOFFS.len()], TAGS[index % TAGS.len()], slugs[index]));
+    if segments.len() == 1 && !segments[0].iter().any(|t| t.contains(',')) {
+        return None;
     }
-    lines.push("actions = ActionStrip([aLock])".to_string());
-    lines.push(format!("aLock = ActionButton(\"Lock decision\", \"primary\", @CopySummary(\"Decision\", \"{} leads the shortlist.\"))", escape_quoted(&candidates[0])));
+    let mut candidates = Vec::new();
+    let mut seen = Vec::new();
+    for segment in segments {
+        if segment.is_empty() {
+            return None;
+        }
+        let joined = segment.join(" ");
+        for part in joined.split(',').filter(|p| !p.trim().is_empty()) {
+            let parts: Vec<_> = part.split_whitespace().map(clean_token).filter(|w| !w.is_empty()).collect();
+            let first = parts.first()?;
+            let first_char = first.chars().next()?;
+            let max_words = if bare_choice { 3 } else { 6 };
+            if parts.len() > max_words || first_char.is_ascii_digit() || matches!(first_char, '$' | '€' | '£' | '¥') {
+                return None;
+            }
+            if !vs && LEAD_VERBS.contains(&first.to_lowercase().as_str()) {
+                return None;
+            }
+            let name = if first.chars().any(char::is_uppercase) { parts.join(" ") } else { capitalize_first(&parts.join(" ")) };
+            let key = name.to_lowercase();
+            if !seen.contains(&key) {
+                seen.push(key);
+                candidates.push(name);
+            }
+        }
+    }
+    if candidates.len() < 2 {
+        return None;
+    }
+    let purpose = clean_token(&tokens.get(end + 1..).unwrap_or_default().join(" ")).to_string();
+    let lang = if words.iter().any(|w| FR_MARKERS.contains(&w.as_str())) { "fr" } else { "en" };
+    Some(Comparison { candidates, purpose, lang })
+}
+
+fn comparison_program(c: &Comparison) -> (String, String, String) {
+    let candidates = &c.candidates;
+    let joined = candidates.join(" vs ");
+    let title = if candidates.len() == 2 || joined.chars().count() <= 64 {
+        joined
+    } else {
+        format!("{} vs {} +{}", candidates[0], candidates[1], candidates.len() - 2)
+    };
+    let names = candidates.iter().map(|value| format!(r#""{}""#, escape_quoted(value))).collect::<Vec<_>>().join(", ");
+    let args = format!(r#"[{names}], "{}", "{}", $evidence"#, escape_quoted(&c.purpose), c.lang);
+    let copy = if c.lang == "fr" { "Copier le résumé" } else { "Copy summary" };
+    let heading = escape_quoted(&title);
+    let lines = [
+        "root = Surface([header, board])".to_string(),
+        r#"$evidence = """#.to_string(),
+        format!(r#"header = SurfaceHeader("{heading}", "", "{copy}", @CopySummary("{heading}", @EvidenceSummary({args})))"#),
+        format!("board = EvidenceGrid({args})"),
+    ];
     ("universal-compare".to_string(), title, format!("{}\n", lines.join("\n")))
 }
 struct Horizon { count: usize, weeks: bool, start: usize, end: usize }
@@ -156,9 +200,28 @@ mod tests {
     #[test]
     fn compare_lisbon_tokyo_berlin() {
         let (id, title, code) = universal_program("Compare Lisbon vs Tokyo vs Berlin").expect("compare"); assert_eq!((id.as_str(), title.as_str()), ("universal-compare", "Lisbon vs Tokyo vs Berlin"));
-        assert!(code.contains("WeightedMatrix(\"Weighted finalists\"") && code.contains("\"Lisbon\"") && code.contains("\"Tokyo\"") && code.contains("\"Berlin\""));
-        assert!(code.contains("row0 = MatrixCandidate(\"lisbon\", \"Lisbon\", \"Option 1\", [82, 74, 88], \"Strong overall fit\", \"Worth a closer look\", \"Front-runner\", @Set($selected, \"lisbon\"))"));
-        assert!(code.contains("MatrixCriterion(\"w-quality\", \"Quality\"") && code.contains("MatrixCriterion(\"w-cost\", \"Cost\"") && code.contains("MatrixCriterion(\"w-fit\", \"Fit\""));
+        let args = r#"["Lisbon", "Tokyo", "Berlin"], "", "en", $evidence"#;
+        assert!(code.contains(&format!("board = EvidenceGrid({args})")));
+        assert!(code.contains(&format!("@EvidenceSummary({args})")));
+        assert!(!code.contains("leads") && !code.contains("MatrixCandidate"));
+    }
+    #[test]
+    fn compare_without_positional_bias() {
+        for (request, names, use_case, lang) in [
+            ("Compare Nova vs Atlas for video editing", "Nova vs Atlas", "video editing", "en"),
+            ("Compare Atlas vs Nova for video editing", "Atlas vs Nova", "video editing", "en"),
+            ("Comparer A et B pour le montage vidéo ?", "A vs B", "le montage vidéo", "fr"),
+            ("Pour le montage vidéo, Nova ou Atlas ?", "Nova vs Atlas", "le montage vidéo", "fr"),
+            ("Which is better, Nova or Atlas for video editing?", "Nova vs Atlas", "video editing", "en"),
+            ("J’hésite entre Pro et Lite pour ma vidéo", "Pro vs Lite", "ma vidéo", "fr"),
+            ("Compare A, B and C for home use", "A vs B vs C", "home use", "en"),
+            ("Compare iPhone vs iPhone vs Pixel", "iPhone vs Pixel", "", "en"),
+        ] {
+            let (_, title, code) = universal_program(request).expect("free comparison");
+            assert_eq!(title, names);
+            assert!(code.contains(&format!(r#"], "{use_case}", "{lang}", $evidence)"#)), "{request}: {code}");
+            assert!(!code.contains("leads") && !code.contains("MatrixCandidate"));
+        }
     }
     #[test]
     fn plan_marathon_training() {

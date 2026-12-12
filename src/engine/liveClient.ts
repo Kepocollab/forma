@@ -5,7 +5,7 @@ import { buildMetrics } from "./metrics";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
-import { abortError, countLines, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
+import { abortError, countLines, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now } from "./transport";
 import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
 import type { EngineSource, LiveErrorInfo, LiveKeyConfig } from "./types";
 
@@ -55,14 +55,15 @@ function hasBlockingErrors(validation: OpenUiValidation): boolean { return valid
 /** The Rust workspaces backend is available only when the deploy is NOT the stateless Vercel proxy. */
 function markRustBackendAvailable(): void { if (!isServerWorkspacesDisabledForSession()) markBackendProbe(true); }
 function parseErrorAfterRepair(): LiveStreamError { return new LiveStreamError({ type: "parse_error", message: "Live model returned invalid OpenUI Lang after auto-repair. Retry or switch model.", retryable: true } as LiveErrorInfo & { retryable: boolean }); }
-/**
- * Stores the key in Rust RAM when the local server is reachable, otherwise in
- * this tab memory so a static demo still streams. The key never persists.
- */
+/** Only loopback Rust installations have a configuration API. Hosted keys stay in the tab until a live request. */
 export async function configureLiveKey(config: LiveKeyConfig): Promise<LiveStatusInfo> {
   const apiKey = config.apiKey.trim();
   if (apiKey.length === 0) throw new Error("An API key is required.");
   const safeConfig: LiveKeyConfig = { apiKey, provider: config.provider, ...(config.baseUrl?.trim() ? { baseUrl: config.baseUrl.trim() } : {}), ...(config.model?.trim() ? { model: config.model.trim() } : {}) };
+  if (!localInstallation()) {
+    browserSessionKey = safeConfig;
+    return browserLiveStatus(safeConfig, "browser");
+  }
   try {
     const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(safeConfig) };
     const response = await fetchWithTimeout("/api/live/config", init, configSignal(), CONFIG_TIMEOUT_MS);
@@ -78,9 +79,9 @@ export async function configureLiveKey(config: LiveKeyConfig): Promise<LiveStatu
   markBackendProbe(false);
   return browserLiveStatus(safeConfig, "browser");
 }
-/** Forgets the session key in both places and reports fresh public status. */
 export async function clearLiveKey(): Promise<LiveStatusInfo> {
   browserSessionKey = null;
+  if (!localInstallation()) return fetchLiveStatus();
   try {
     const response = await fetchWithTimeout("/api/live/config", { method: "DELETE", headers: { Accept: "application/json" } }, configSignal(), CONFIG_TIMEOUT_MS);
     if (response.ok) { const parsed = toLiveStatus(await response.json().catch(() => null)); if (parsed) return parsed; }
@@ -101,10 +102,9 @@ async function probeLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
     return parsed;
   } catch { markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
 }
-/** Safe health probe; falls back to the RAM browser key when Rust is absent. */
 export async function fetchLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
   const status = await probeLiveStatus(signal);
-  if (browserSessionKey !== null && !status.available) {
+  if (browserSessionKey !== null) {
     const browser = browserLiveStatus(browserSessionKey, "browser");
     return status.statelessProxy === true ? { ...browser, statelessProxy: true } : browser;
   }

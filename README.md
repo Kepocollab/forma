@@ -1,117 +1,91 @@
-# Forma — The Living Decision Studio
+# Forma
 
-> **Live Demo:** [Try Forma live](https://forma-tau-ten.vercel.app/) *(instant 0-key start + 1-click free Live OpenUI Gateway)*
+[Open Forma](https://forma-tau-ten.vercel.app/)
 
-## Decisions are not paragraphs
+Can I finish by six? Which quote still fits my deadline? How much is left this month?
 
-A rent-versus-buy call, a laptop shortlist, a sabbatical budget: each is a
-small system of trade-offs you revisit over several days. You change one
-number, sleep on it, compare two versions, then decide. A chatbot answers
-with a paragraph you must re-read, re-calculate, and re-type. Forma answers
-with the tool itself.
+Forma turns questions, files and manual entries into editable workspaces. Change a duration, tick a task or add an offer. The result updates as you work. Come back in the same browser to see the latest numbers on your home screen.
 
-Every prompt streams real OpenUI Lang through
-`@openuidev/react-lang` + `@openuidev/lang-core` into a validated
-`<Renderer />` surface. Sliders recalculate curves in place, matrices
-re-rank as you drag, and chained screens inherit your live numbers — no
-retyping, no dead text. A decision made on Monday still makes sense on
-Friday, because the workspace you left is the workspace you reopen.
+## Try it in a minute
 
-## Two ways to run Forma
+Paste this into the home field in **On this device** mode. The example is in French. The app also has an English interface.
 
-- **Instant** — six flagship studios stream token-by-token in the browser
-  with zero key required, plus a universal `A vs B vs C` / `N-week` parser
-  that turns any free-form comparison or multi-week plan into a live
-  workspace on the spot.
-- **Live** — one click connects the free OpenUI Gateway
-  (`google/gemini-4-neon-free`) with streaming Autofix, or your own
-  bring-your-own-key (BYOK) provider. Live prompts return validated OpenUI
-  Lang that renders through the exact same library as Instant mode.
+> Je dois poster ma démo à 18 h. Il est 15 h. Montage 90 min, sous-titres 30 min, export 25 min, publication 10 min. Je suis en réunion de 16 h à 16 h 30. Est-ce que ça passe ?
 
-## Try locally in 1 command
+You have 150 minutes available and 155 minutes of work. The projected finish is **18:05**. Change editing from 90 to 85 minutes and the finish moves to **18:00**. Export the schedule to a calendar file, or go back to **Forma** to see it on your home screen.
 
-```bash
-npm install && npm start
+## Start with your own work
+
+| Open | First action | What you can revisit |
+| --- | --- | --- |
+| My day | Add a task, an appointment and a deadline. | Time left, conflicts, checked tasks for that date and an editable schedule. |
+| My spending | Enter an expense or import a statement with dates and amounts. | Monthly totals, budget, category corrections and potential duplicate entries. |
+| My project | Set a start date and add tasks with durations and dependencies. | A finish date and six views of the same tasks, from a timeline to a calendar. |
+| My quotes | Enter two offers or paste their messages. | Delivered cost, deadline, alternatives and a reply you can edit and copy. |
+
+Select the space title to switch or rename. Under **⋯** you can add a note, create a second version, compare, export or inspect the OpenUI program. The bottom control accepts changes to the current space. Switching spaces keeps an in-progress request running while the tab stays open. Use **New space** to start something else. Sample scenarios live under **Explore examples**.
+
+### Compare three offers
+
+Save these sample rows as a CSV and drop it on the home screen.
+
+```csv
+Prestataire;Impression EUR;Livraison EUR;Délai jours
+Nova;210;20;6
+Atlas;245;0;3
+Orbe;216;15;4
 ```
 
-This starts the zero-crate Rust SSE engine and the Vite frontend together.
-If `cargo` is absent, the launcher falls back transparently to browser
-Instant mode — full streaming, zero setup, zero keys.
+Ask *Je dois recevoir 300 affiches en 4 jours maximum. Qui est le moins cher, livraison comprise ?*
 
-## Key capabilities
+Orbe costs €231 in four days. Nova costs €230 and takes six days. Move the deadline to three days to see the €14 difference for Atlas. Try *Orbe vient de confirmer cinq jours de délai au lieu de quatre.* Preview the change, then apply or cancel it. A name alone is insufficient to rank an option.
 
-- **Liquid Glass v4 Command Capsule** — `⌘K` to ask, draggable anywhere,
-  with a detachable send orb that floats free of the dock.
-- **Live Break-even curves** — rent-vs-buy cost curves cross in view, and
-  the GPU `Break-even` marker glides as you drag rent, price, or rate.
-- **GPU FLIP `WeightedMatrix`** — criterion weights re-rank candidates with
-  fluid layout animation, a leader spotlight, and a 3-axis radar comparing
-  the front-runners.
-- **Reactive controls** — `DataTable` + `ToggleSwitch` + `SelectControl`
-  bind to shared `$variables`, so every read of the same value updates live.
-- **Undo / Redo** — instant `⌘Z` / `⌘⇧Z` across slider drags, edits, and
-  patches, with persisted Decision Notes attached to each workspace.
-- **Surgical A/B `Compare`** — duplicate a plan, tweak one assumption, and
-  see only what changed, side by side.
-- **Portable by design** — export a Markdown *Decision Brief*, a lossless
-  `.openui` snapshot, or a serverless `#forma=...` share link. Imports are
-  re-validated against the library schema before anything renders.
-- **Two calm themes** — pure OLED `#000000` dark and Architectural White
-  light, with WCAG AA contrast in both. Motion is GPU-only and respects
-  reduced-motion preferences.
+## Where the data goes
 
-## Six flagship studios
+- The hosted app starts **On this device**. The four tools work without a key. The local parser supports specific inputs and asks for clarification on unsupported requests.
+- **With AI** is optional. Free-form prompts go to the selected provider. You can review excerpts before a source-assisted request. The live proxy can process the prompt, selected text and any personal provider key used for that request. Availability depends on provider configuration.
+- Personal spaces are saved in this browser profile. Clearing site data, private browsing and storage limits can make them unavailable. Unsubmitted form drafts are scoped to the current tab. Attached documents have separate retention controls. Check the save indicator before closing.
+- Use **⋯ → Export or back up → Back up this space** for a private `.forma` file. It holds values, working notes and supported drafts in plain text. Original attachments are excluded. Protect the file as you would the original data. **Settings → Open .forma or .openui file** restores a separate copy.
+- Check a summary before sharing it. A summary can contain your figures and text. Public share links and raw program exports are disabled for personal spaces.
 
-- **Savings & Runway Simulator** — income, rate, and horizon sliders drive
-  the projection curve, metric tiles, and stress-test patches.
-- **Rent vs Buy Home Simulator** — crossing cost curves with a sliding
-  `Break-even` marker and an explicit no-break-even state.
-- **Laptop & Gear Decision Matrix** — a weighted matrix you can extend
-  with your own options while the leader spotlight updates live.
-- **Weekly Deep-Work Sprint Planner** — a timeline board for phases and
-  milestones you can rename inline.
-- **Trip & Travel Budget Planner** — destination, days, and budget become
-  a live allocation you can rescale by dragging one number.
-- **Recurring Burn & Subscription Audit** — monthly burn, waste flags, and
-  projected savings in one scannable surface.
+## Run locally
 
-Chained follow-up screens inherit live state instead of starting over, and
-surgical `mergeStatements` patches rewrite only the affected blocks —
-highlighted in the built-in `</>` Inspector, never a full re-render.
+Use a Node.js release supported by the installed Vite version and npm. Cargo is optional for browser use.
 
-## Deploy on Vercel in 3 steps
+```sh
+npm ci
+npm start
+```
 
-1. **Import** this repository in Vercel (framework auto-detected).
-2. **Optionally add `THESYS_API_KEY`** — get a free key with
-   `npx @openuidev/cli@latest generate-api-key` — for 0-friction public
-   Live mode. The server key is protected by `api/live.ts` per-IP rate
-   limiting (20 live runs per 10 minutes per IP); visitors can always
-   bring their own key instead. BYOK keys live only in session memory:
-   never logged, never written to disk.
-3. **Deploy.** No build settings to tune; `vercel.json` routes the SPA and
-   the stateless proxy, and Instant mode needs no keys at all.
+Open [the local app](http://127.0.0.1:5178/). With Cargo installed, the launcher also starts the Rust streaming service on loopback port 4319. The local service can store non-private example workspaces on disk. Without it, the in-browser tools remain available.
 
-## Architecture
+For a Vercel deployment, import the repository with the Vite build preset. `vercel.json` routes navigation and the live proxy. Optional server-side credentials include `THESYS_API_KEY` for OpenUI Gateway or `OPENAI_API_KEY` for an OpenAI-compatible provider. Keep credentials out of client builds and version control.
 
-| Layer | Path | Role |
-| :--- | :--- | :--- |
-| OpenUI library | `src/openui/library.ts` | **27 components** — `Surface`, `MetricStrip`, `ProjectionChart`, `WeightedMatrix`, `ComparisonBoard`, `BudgetSplit`, `TimelineBoard`, `ChecklistBoard`, `DataTable`, `ToggleSwitch`, `SelectControl`, and more |
-| OpenUI data layer | `src/openui/` | **8 `@Functions`** (`@FormatCurrency`, `@Percent`, `@CompoundSeries`, `@LinearSeries`, `@OffsetSeries`, …) and **2 `@Actions`** (`@CopySummary`, `@PatchSurface`) |
-| Local engine | `engine-rs/` | Zero-crate Rust SSE server with atomic on-disk workspace persistence |
-| Web proxy | `api/live.ts` | Stateless Vercel serverless proxy using Web Standard `Request`/`Response`, per-IP rate limiting on the server key, Gateway Autofix upstream |
-| Streaming engine | `src/engine/` | SSE transport, `mergeStatements` patching, Instant parsers, Markdown / `.openui` export and validated import |
-| Shell & design | `src/components/`, `src/styles/` | Command Capsule, Inspector, Compare, themes, and GPU-only motion |
+## How it works
 
-## Verification
+The same `@openuidev/react-lang` renderer runs local and streamed OpenUI programs. `src/openui/library.ts` declares the components. `@openuidev/lang-core` validates programs. The streaming engine applies edits with `mergeStatements`. You can inspect the program under **⋯ → Inspect OpenUI**.
 
-```bash
+- `src/day`, `src/ledger` and `src/plan` handle scheduling, money and dependencies.
+- `src/context` handles source previews, quote calculations, consent and proposed changes.
+- `src/engine` and `src/hooks` handle streams, per-space state, storage and recovery.
+- `engine-rs` serves local streams. `api/live.ts` handles stateless hosted requests.
+
+## Verify
+
+```sh
 npm run typecheck
 npm test
 npm run build
 npm run hygiene
+cargo test --manifest-path engine-rs/Cargo.toml -j 1
 ```
 
----
+Browser checks use the production build, Python 3, Playwright and Chrome. The full streaming check also needs Cargo. Use synthetic data for verification.
 
-*Decisions aren't paragraphs. Open Forma tomorrow — your numbers are
-still waiting.*
+```sh
+python3 scripts/verify-utility.py
+python3 scripts/verify-context-impact.py
+python3 scripts/verify-live.py
+```
+
+The utility suite exercises real controls, persistence, failed saves, multi-tab updates, backups and local-mode network isolation. It accepts case names, for example `python3 scripts/verify-utility.py studio offres manual-views`. Browser tests establish whether these tasks work. A separate study with returning users is necessary to measure retention.

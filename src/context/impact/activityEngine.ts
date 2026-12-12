@@ -121,8 +121,8 @@ export function buildActivitySurface(params: {
   const doneMinutes = activities.reduce((sum, a) => sum + (a.done ? a.minutes : 0), 0);
   const remainingMinutes = Math.max(0, totalMinutes - doneMinutes);
 
-  const lines: string[] = [];
-  const initialState: Record<string, unknown> = {};
+  const lines: string[] = [`$goalMin = ${Math.max(10, totalMinutes)}`];
+  const initialState: Record<string, unknown> = { $goalMin: Math.max(10, totalMinutes) };
   activities.forEach((a, i) => {
     lines.push(`$a${i} = ${a.done ? "true" : "false"}`);
     initialState[`$a${i}`] = a.done;
@@ -132,13 +132,16 @@ export function buildActivitySurface(params: {
   const flagsExpr = `[${activities.map((_, i) => `$a${i}`).join(", ")}]`;
   const title = lang === "fr" ? "Suivi des séances" : "Activity tracker";
   const badge = lang === "fr" ? `${activities.length} activités` : `${activities.length} activities`;
+  const maxGoal = Math.max(60, Math.ceil((totalMinutes * 1.5) / 10) * 10);
+  const doneSumExpr = `@SumMinutes(${durationsExpr}, ${flagsExpr})`;
+  const remExpr = `@RemainingMinutes(${durationsExpr}, ${flagsExpr})`;
 
-  lines.push("root = Surface([head, metrics, board, actions])");
+  lines.push("root = Surface([head, metrics, progress, goal, board, actions])");
   lines.push(`head = SurfaceHeader(${q(title)}, ${q(badge)})`);
-  lines.push("metrics = MetricStrip([mDone, mRemaining, mTotal])");
-  lines.push(`mDone = MetricTile(${q(lang === "fr" ? "Fait" : "Done")}, @FormatMinutes(@SumMinutes(${durationsExpr}, ${flagsExpr})), null, "positive", "activity:done")`);
-  lines.push(`mRemaining = MetricTile(${q(lang === "fr" ? "Restant" : "Remaining")}, @FormatMinutes(@RemainingMinutes(${durationsExpr}, ${flagsExpr})), null, "signal", "activity:remaining")`);
-  lines.push(`mTotal = MetricTile(${q(lang === "fr" ? "Total" : "Total")}, @FormatMinutes(${totalMinutes}), null, "neutral", "activity:total")`);
+  lines.push("metrics = MetricStrip([mSummary])");
+  lines.push(`mSummary = MetricTile(${q(lang === "fr" ? "Progression" : "Progress")}, ${doneSumExpr} + " / " + $goalMin + " min", @FormatMinutes(${remExpr}) + ${q(lang === "fr" ? " restant" : " left")}, "positive", "activity:done")`);
+  lines.push(`progress = SparkBar(${q(lang === "fr" ? "Objectif" : "Goal")}, ${doneSumExpr}, $goalMin)`);
+  lines.push(`goal = SliderControl("goal-min", ${q(lang === "fr" ? "Objectif" : "Target")}, $goalMin, 10, ${maxGoal}, 5, null, "min")`);
 
   const itemRefs = activities.map((_, i) => `c${i}`);
   lines.push(`board = ChecklistBoard(${q(lang === "fr" ? "Séances" : "Sessions")}, [${itemRefs.join(", ")}])`);
@@ -146,7 +149,7 @@ export function buildActivitySurface(params: {
     lines.push(`c${i} = CheckItem(${q(a.id)}, ${q(a.name)}, $a${i}, ${q(`${a.minutes} min`)})`);
   });
   lines.push("actions = ActionStrip([aCopy])");
-  lines.push(`aCopy = ActionButton(${q(lang === "fr" ? "Copier le suivi" : "Copy progress")}, "secondary", @CopySummary(${q(title)}, @FormatMinutes(@SumMinutes(${durationsExpr}, ${flagsExpr})) + " / " + @FormatMinutes(${totalMinutes})))`);
+  lines.push(`aCopy = ActionButton(${q(lang === "fr" ? "Copier le suivi" : "Copy progress")}, "secondary", @CopySummary(${q(title)}, ${doneSumExpr} + " / " + $goalMin + " min"))`);
 
   const code = lines.join("\n");
   const check = validateOpenUiProgram(code);

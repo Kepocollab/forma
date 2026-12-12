@@ -1,7 +1,8 @@
+import { recordWrite } from "./storageStatus";
 import { backendProbeKnownUnavailable, fetchWithTimeout, markBackendProbe } from "./transport";
 import { migrateLegacyRentWorkspace } from "./rentHorizonMigration";
 
-const STORAGE_KEY = "forma-workspaces-v1";
+export const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
 const MAX_WORKSPACES = 12;
 
@@ -36,6 +37,7 @@ export interface SavedWorkspace {
 }
 
 export interface SavedRun {
+  viaAi?: boolean;
   prompt: string;
   kind: "create" | "refine";
   startedAt: number;
@@ -45,7 +47,7 @@ function toSavedRun(value: unknown): SavedRun | null {
   if (!isPlainObject(value)) return null;
   const { prompt, kind, startedAt } = value;
   if (typeof prompt !== "string" || (kind !== "create" && kind !== "refine") || typeof startedAt !== "number") return null;
-  return { prompt: prompt.slice(0, 2000), kind, startedAt };
+  return { prompt: prompt.slice(0, 2000), kind, startedAt, ...(value.viaAi ? { viaAi: true } : {}) };
 }
 
 /** Single-line, whitespace-collapsed decision note; empty when absent. */
@@ -91,19 +93,22 @@ function sanitizeValue(value: unknown): unknown {
 export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (key.startsWith("__openui_")) continue;
+    if (key.startsWith("__openui_") || key === "__proto__" || key === "constructor" || key === "prototype") continue;
     const sanitized = sanitizeValue(value);
     if (sanitized !== undefined) clean[key] = sanitized;
   }
   return clean;
 }
 
-/** Newest-first, capped workspace list shared by the store and session hook. */
-/** Newest first, at most MAX_WORKSPACES; ids in `keep` (active or generating) are never dropped. */
+export function isPrivateWorkspace(item: Pick<SavedWorkspace, "code" | "localOnly">) {
+  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision)\s*\(/.test(item.code);
+}
+
+/** Limit recent history without evicting source data, locked decisions, or in-flight work. */
 export function capWorkspaces(list: SavedWorkspace[], keep: ReadonlySet<string> = new Set()): SavedWorkspace[] {
   const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
-  const kept = new Set(sorted.filter((item) => keep.has(item.id)).map((item) => item.id));
-  const room = Math.max(0, MAX_WORKSPACES - kept.size);
+  const kept = new Set(sorted.filter((item) => keep.has(item.id) || item.run || isPrivateWorkspace(item) || item.status === "locked").map((item) => item.id));
+  const room = Math.max(1, MAX_WORKSPACES - kept.size);
   const others = sorted.filter((item) => !kept.has(item.id)).slice(0, room).map((item) => item.id);
   const allowed = new Set([...kept, ...others]);
   return sorted.filter((item) => allowed.has(item.id));
@@ -139,18 +144,19 @@ function isSaved(workspace: SavedWorkspace | null): workspace is SavedWorkspace 
   return workspace !== null;
 }
 
-function readMirror(): SavedWorkspace[] {
-  if (typeof localStorage === "undefined") return [];
+/** A missing key is a first visit. A blocked or damaged key must never be treated as empty on write. */
+export function readCheckedMirror(): SavedWorkspace[] | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (raw === null) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return capWorkspaces(parsed.map(toSavedWorkspace).filter(isSaved));
-  } catch {
-    return [];
-  }
+    if (!Array.isArray(parsed)) return null;
+    const items = parsed.map(toSavedWorkspace);
+    return items.every(isSaved) ? capWorkspaces(items) : null;
+  } catch { return null; }
 }
+
+function readMirror(): SavedWorkspace[] { return readCheckedMirror() ?? []; }
 
 /**
  * Synchronous local mirror read for zero-latency cold boots: the session can
@@ -160,12 +166,14 @@ export function readLocalWorkspaceMirror(): SavedWorkspace[] {
   return readMirror();
 }
 
-function writeMirror(list: SavedWorkspace[]): void {
-  if (typeof localStorage === "undefined") return;
+export function writeMirror(list: SavedWorkspace[], id?: string): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(capWorkspaces(list)));
+    if (id) recordWrite(id, "saved");
+    return true;
   } catch {
-    // Quota or private-mode failures must never break the workspace.
+    if (id) recordWrite(id, "failed");
+    return false;
   }
 }
 
@@ -200,11 +208,11 @@ export async function loadWorkspaces(signal?: AbortSignal): Promise<WorkspaceLoa
     // Work saved only locally (offline, or newer than the server copy) survives the hydration.
     const newerLocal = readMirror().filter((local) => {
       const remote = server.find((item) => item.id === local.id);
-      return !remote || local.updatedAt > remote.updatedAt;
+      return isPrivateWorkspace(local) || !remote || local.updatedAt > remote.updatedAt;
     });
     const localIds = new Set(newerLocal.map((item) => item.id));
     const workspaces = capWorkspaces([...newerLocal, ...server.filter((item) => !localIds.has(item.id))]);
-    writeMirror(workspaces);
+    if (readCheckedMirror()) writeMirror(workspaces);
     return { workspaces, source: "rust-sse" };
   } catch {
     markBackendProbe(false);
@@ -221,8 +229,14 @@ export async function saveWorkspace(
   const cleanNote = sanitizeDecisionNote(workspace.note);
   if (cleanNote) safe.note = cleanNote;
   else delete safe.note;
-  writeMirror([safe, ...readMirror().filter((item) => item.id !== safe.id)]);
-  if (safe.localOnly === true) return;
+  const list = readCheckedMirror();
+  if (!list) { recordWrite(safe.id, "failed"); return; }
+  if (!writeMirror([safe, ...list.filter(item => item.id !== safe.id)], safe.id)) return;
+  return syncWorkspace(safe, opts);
+}
+
+export async function syncWorkspace(safe: SavedWorkspace, opts?: { keepalive?: boolean }) {
+  if (isPrivateWorkspace(safe)) return;
   if (safe.code.length === 0 && !safe.run) return;
   if (typeof fetch !== "function") return;
   // Stateless (Vercel) or probe-proven absent backend: stay local-only, never hit /api/workspaces.
@@ -243,9 +257,16 @@ export async function saveWorkspace(
 }
 
 /** Removes locally first, then deletes on Rust without ever breaking the UX. */
-export async function deleteWorkspace(id: string): Promise<void> {
+export async function deleteWorkspace(id: string, localOnly = false): Promise<void> {
   if (id.length === 0) return;
-  writeMirror(readMirror().filter((item) => item.id !== id));
+  const mirror = readCheckedMirror();
+  if (!mirror || !writeMirror(mirror.filter(item => item.id !== id), id)) return;
+  recordWrite(id, "removed");
+  if (localOnly || mirror.some((item) => item.id === id && isPrivateWorkspace(item))) return;
+  return syncDeletion(id);
+}
+
+export async function syncDeletion(id: string) {
   if (typeof fetch !== "function") return;
   if (workspacesNetworkBlocked()) return;
   try {

@@ -52,9 +52,9 @@ def fit_surface(page: Page, target: int, height: int) -> None:
 
 
 def refine(page: Page, text: str) -> None:
-    field = page.locator('input[placeholder^="Refine this screen"]')
+    field = page.locator('[data-testid="forma-liquid-capsule"] input[type="text"]')
     if not field.is_visible():
-        page.get_by_role("button", name="Refine").first.click()
+        page.locator('[data-testid="forma-liquid-capsule"] button.forma-capsule-pill').first.click()
     field.fill(text)
     field.press("Enter")
     wait_idle(page)
@@ -151,17 +151,9 @@ def capture(page: Page, out: pathlib.Path, combo: str, name: str, mesures: dict,
                                           "geometry": compare(mine, ref) if ref else None}
 
 
-def clear_server_workspaces(page: Page, base: str) -> None:
-    """Each combination starts from an empty test store (local mirror is per context already)."""
-    response = page.request.get(f"{base}/api/workspaces")
-    if response.ok:
-        for item in response.json().get("workspaces", []):
-            page.request.delete(f"{base}/api/workspaces/{item['id']}")
-
-
 def run_combo(page: Page, out: pathlib.Path, combo: str, target: int, height: int, mesures: dict, report: dict) -> None:
-    page.get_by_role("textbox", name="Ask Forma").fill(PROMPT)
-    page.get_by_role("textbox", name="Ask Forma").press("Enter")
+    page.get_by_test_id("forma-home-input").fill(PROMPT)
+    page.get_by_test_id("forma-home-input").press("Enter")
     page.wait_for_selector(".fp-node", timeout=30000)
     wait_idle(page)
     fit_surface(page, target, height)
@@ -203,7 +195,7 @@ def main() -> int:
                                               device_scale_factor=1, reduced_motion="reduce", locale="fr-FR")
                 context.add_init_script(f"localStorage.setItem('forma-theme', '{theme}')")
                 page = context.new_page()
-                clear_server_workspaces(page, args.url)
+                page.route("**/api/live/status", lambda r: r.fulfill(json={"available":False, "statelessProxy":True}))
                 page.goto(args.url)
                 try:
                     run_combo(page, args.out, combo, target, height, mesures, report)

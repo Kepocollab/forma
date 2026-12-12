@@ -87,6 +87,12 @@ describe("schedulePlan · invalid input keeps callers safe", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.issues[0]?.kind).toBe("cycle");
   });
+  it("rejects durations above the 365-day cap", () => {
+    const tasks = fixture([366, 5, 3, 6]);
+    const result = schedulePlan(START, tasks);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues.some((issue) => issue.kind === "invalid-duration")).toBe(true);
+  });
   it("detects unknown ids, duplicates and invalid dates", () => {
     const tasks = fixture([2, 5, 3, 6]);
     const [first, second] = tasks as [PlanTaskSpec, PlanTaskSpec];

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Continuous curve reading (brief state 10) in the real product.
 
-Imports the brief's control set as a .openui file through the Export menu, then sweeps the curve
+Imports the brief's control set as a .openui file through Settings, then sweeps the curve
 with real pointer moves (fractional CSS coordinates), keyboard (Home, arrows, End, Escape) and a
 resize. For every position it checks that the marker centre stays within 1 CSS px of the drawn
 path, counts the distinct marker positions between two monthly samples and reads the tooltip.
@@ -62,8 +62,9 @@ def sweep(page: Page, svg_selector: str, x0: float, x1: float, y: float, steps: 
 def main() -> int:
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("--url", default="http://127.0.0.1:5179")
+    cli.add_argument("--out", type=pathlib.Path, default=OUT)
     args = cli.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
+    args.out.mkdir(parents=True, exist_ok=True)
     report: dict = {}
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         program = pathlib.Path(tmp) / "suivi-continu.openui"
@@ -74,14 +75,17 @@ def main() -> int:
                 context = browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=1)
                 context.add_init_script(f"localStorage.setItem('forma-theme', '{theme}')")
                 page = context.new_page()
-                listing = page.request.get(f"{args.url}/api/workspaces")
-                for item in (listing.json().get("workspaces", []) if listing.ok else []):
-                    page.request.delete(f"{args.url}/api/workspaces/{item['id']}")
+                page.route("**/api/live/status", lambda r: r.fulfill(json={"available":False, "statelessProxy":True}))
                 page.goto(args.url)
+                page.get_by_test_id("show-examples").click()
                 page.get_by_role("button", name="Simulate income").click()
                 page.wait_for_selector("article", timeout=20000)
                 page.wait_for_timeout(1500)
-                page.locator('input[type="file"][accept=".openui,.txt"]').set_input_files(str(program))
+                page.get_by_test_id("space-more").click()
+                page.get_by_test_id("space-settings").click()
+                with page.expect_file_chooser() as picker:
+                    page.get_by_test_id("restore-backup").click()
+                picker.value.set_files(str(program))
                 selector = "svg[role='slider'][aria-label='3-year wealth projection curve']"
                 page.wait_for_selector(selector, timeout=10000)
                 page.wait_for_timeout(900)
@@ -101,7 +105,7 @@ def main() -> int:
                     page.keyboard.press("ArrowRight")
                 page.wait_for_timeout(200)
                 at18 = page.locator(selector).evaluate(MEASURE)
-                page.locator("article").first.screenshot(path=str(OUT / f"10-suivi-continu-{theme}.png"))
+                page.locator("article").first.screenshot(path=str(args.out / f"10-suivi-continu-{theme}.png"))
                 page.keyboard.press("End")
                 end = page.locator(selector).evaluate(MEASURE)
                 page.keyboard.press("Escape")
@@ -126,7 +130,7 @@ def main() -> int:
                 context.close()
         finally:
             browser.close()
-    (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(json.dumps(report, ensure_ascii=False, indent=2))
     ok = all(r["positions_between_month_18_and_19"] >= 75 and r["max_marker_gap_px"] <= 1 and r["marker_after_leave"] == 0 for r in report.values())
     return 0 if ok else 1
