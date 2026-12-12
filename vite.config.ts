@@ -49,6 +49,11 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: "forma-calendar",
+              test: /src[\\/]plan[\\/](planDates|planTypes|planSchedule|taskFloat|releaseSeek)\.ts$/,
+              priority: 17,
+            },
+            {
               name: "forma-context",
               test: /src[\\/]context[\\/]/,
               priority: 15,

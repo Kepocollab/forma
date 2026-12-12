@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TrialContext } from "./TrialContext";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
@@ -45,6 +46,7 @@ export const ProjectPlan = defineComponent({
   component: ({ props, renderNode, bindSource }) => {
     const host = useFormaHost();
     const source = bindSource?.();
+    const openTrial = useContext(TrialContext)?.open;
     const manual = source?.["data-openui-source"] === "manualProject";
     const title = manual && host?.manualProject ? host.manualProject.title : props.title;
     const orderIds = taskIdsOf(props.tasks);
@@ -64,7 +66,7 @@ export const ProjectPlan = defineComponent({
     const writeLaneOrder = useCallback((ids: string[]) => writeOrderRef.current(ids.join(",")), []);
     const model = usePlanModel({
       start, orderIds, selectedValue, writeSelected,
-      laneOrder, writeLaneOrder, maxDays: scale,
+      laneOrder, writeLaneOrder, maxDays: scale, readOnly: !!host?.readOnly,
     });
     const view: PlanView = isPlanView(viewField.value) ? viewField.value : "diagram";
     const writeViewRef = useRef(viewField.setValue);
@@ -102,6 +104,7 @@ export const ProjectPlan = defineComponent({
       <PlanStage
         title={title}
         manual={manual}
+        openTrial={openTrial ?? undefined}
         model={model}
         view={view}
         setView={setView}
@@ -128,7 +131,7 @@ export const ProjectPlan = defineComponent({
           </IdeaRegistryContext.Provider>
         </PlanContext.Provider>
         <IdeaListContext.Provider value={ideas}>
-          {manual && ready ? (
+          {manual && ready && !openTrial ? (
             <ManualProject
               plan={{ title, start, lang, view, tasks: model.entries, selected: model.selected, order: model.order, ideas }}
               commit={host?.readOnly || host?.run?.status === "running" ? undefined : host?.manualProject?.commit}

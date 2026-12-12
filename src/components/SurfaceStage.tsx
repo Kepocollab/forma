@@ -81,11 +81,8 @@ export function SurfaceStage({
     readOnly: saved?.status === "locked",
     context: hostContext,
     ...(saved && isManualProject(saved.code) ? {
-      manualProject: { title: saved.title, commit: (next) => {
-        if (!session.commitLocalPatch({ code: next.code, stateChanges: next.initialState, suppressToast: true })) return false;
-        session.renameWorkspace(activeId, next.title);
-        return true;
-      } },
+      manualProject: { title: saved.title, commit: (next) =>
+        session.commitLocalPatch({ title: next.title, code: next.code, stateChanges: next.initialState, suppressToast: true }) },
     } : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext]);
@@ -111,7 +108,7 @@ export function SurfaceStage({
     () => simulatingInPlace && proposal ? { ...session.liveState, ...proposal.stateChanges }
       : Object.keys(session.liveState).length ? session.liveState : session.hydratedState,
     // Snapshot when replacing a renderer. Passing each live change back resets in-progress edits.
-    [session.renderKey, session.hydratedState, simulatingInPlace, proposal],
+    [session.renderKey, session.hydratedState, simulatingInPlace, proposal, host.readOnly],
   );
   const effectiveCode = useMemo(() => {
     if (!simulatingInPlace || !proposal) return session.code;
@@ -119,7 +116,9 @@ export function SurfaceStage({
   }, [previewState, proposal, session.code, simulatingInPlace]);
   const effectiveRenderKey = simulatingInPlace && proposal
     ? `${session.renderKey}:sim:${proposal.id}:${proposal.kind === "plan" ? JSON.stringify(proposal.stateChanges) : ""}`
-    : String(session.renderKey);
+    : `${session.renderKey}:${host.readOnly ? "locked" : "active"}`;
+  // A read-only ProjectPlan has its own fieldset, allowing navigation across views.
+  const staticSurface = (code: string) => !/^\s*\w+\s*=\s*ProjectPlan\(/m.test(code);
 
   function handleDrop(event: DragEvent<HTMLDivElement>): void {
     if (!onDropFiles && !onDropText) return;
@@ -195,7 +194,7 @@ export function SurfaceStage({
         {surfaceReady ? (
           <>
             {showBefore && prevSnap ? (
-              <div className="relative" data-testid="hold-before-surface">
+              <fieldset disabled={staticSurface(beforeCode)} className="relative min-w-0" data-testid="hold-before-surface">
                 <FormaHostContext.Provider value={readOnlyHost}>
                   <Renderer
                     key={`${session.renderKey}:hold-before`}
@@ -208,9 +207,10 @@ export function SurfaceStage({
                     onStateUpdate={() => undefined}
                   />
                 </FormaHostContext.Provider>
-              </div>
+              </fieldset>
             ) : null}
-            <div className={hideDuplicatePlan || showBefore ? "hidden" : "relative"}>
+            <fieldset disabled={(simulatingInPlace || host.readOnly) && staticSurface(effectiveCode)}
+              className={hideDuplicatePlan || showBefore ? "hidden" : "relative min-w-0"}>
               <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
                 <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
                   <Renderer
@@ -227,7 +227,7 @@ export function SurfaceStage({
                   />
                 </FormaHostContext.Provider>
               </PatchHighlightProvider>
-            </div>
+            </fieldset>
           </>
         ) : interrupted ? null : (
           <GenerationBlueprint phase={session.streamPhase} isStreaming={session.isStreaming} prompt={session.activePrompt || saved?.prompt || ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />

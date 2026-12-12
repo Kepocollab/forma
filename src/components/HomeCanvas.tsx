@@ -4,6 +4,8 @@ import { getChromeCopy } from "@/components/chromeCopy";
 import { quickStart } from "@/engine/quickStart";
 import type { HomePreview, EverydayTool } from "@/engine/homePreview";
 import type { StreamMode } from "@/engine/types";
+import type { ManualProject } from "@/plan/manualProject";
+import { LaunchTrial } from "./studio/LaunchTrial";
 import { WorkspaceCards } from "./studio/WorkspaceCards";
 import { PromptMode } from "./studio/PromptMode";
 import { EnterQuotes } from "./studio/EnterQuotes";
@@ -32,6 +34,7 @@ export interface HomeCanvasProps {
   lang?: ContextLang;
   recentWorkspaces?: readonly HomePreview[];
   onCreate?: (id: EverydayTool) => void;
+  onOpenTrial?: (project: ManualProject) => void;
   onCompareManual?: (csv: string, goal: string) => void;
   mode?: StreamMode;
   chooseMode?: (mode: StreamMode) => void;
@@ -53,7 +56,7 @@ const MORE_STARTERS: readonly HomeStarter[] = [
   { id: "travel", label: "Trip Budget" },
 ];
 
-export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, lang = "en", recentWorkspaces = [], onSelectRecent, sourceSlot, onCreate, onCompareManual, mode = "instant", chooseMode }: HomeCanvasProps) {
+export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, lang = "en", recentWorkspaces = [], onSelectRecent, sourceSlot, onCreate, onOpenTrial, onCompareManual, mode = "instant", chooseMode }: HomeCanvasProps) {
   const [quotes, setQuotes] = useState(false);
   const fr = lang === "fr";
   const returning = recentWorkspaces.length > 0;
@@ -132,7 +135,8 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
     if (id === "quotes") setQuotes(true);
     else onCreate?.(id);
   };
-  return <section data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
+  const fresh = !returning && !!onOpenTrial;
+  return <section data-trial={fresh} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
     <h1>{quotes ? fr ? "Comparer des devis" : "Compare quotes" : returning ? fr ? "Mes espaces" : "My spaces" : copy.homeHeading}</h1>
     <form className="fs-compose" data-over={dragOver} onSubmit={handleSubmit}
       onDragOver={event => { if (sourceSlot) { event.preventDefault(); setDragOver(true); } }}
@@ -175,6 +179,8 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
     {!hasSources && (quotes && onCompareManual
       ? <EnterQuotes fr={fr} compare={onCompareManual} cancel={() => setQuotes(false)}/>
       : <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} onCreate={open}/>)}
+    {fresh && <LaunchTrial key={lang} lang={lang} onOpen={onOpenTrial}
+      visible={!canSend && !quotes && !sourceSlot?.issue && mode === "instant" && !isStreaming}/>}
     {!hasSources && !quotes && <details className="fs-examples" open={match ? true : undefined}>
       <summary data-testid="show-examples">{fr ? "Explorer des exemples" : "Explore examples"}</summary>
       <div role="group" aria-label="Starter workspaces">

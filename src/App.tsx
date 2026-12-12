@@ -185,6 +185,9 @@ export function App() {
             <HomeCanvas
               onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
               onSelectStarter={session.runScenarioStarter}
+              onOpenTrial={({ code, title, initialState }) => session.openLocalSurface({
+                scenarioId: "manual-project", code, title, state: initialState, localOnly: true,
+              })}
               isStreaming={false}
               lang={ctx.lang}
               recentWorkspaces={home.previews} onCreate={home.create} onCompareManual={ctx.compareManual}

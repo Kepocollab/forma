@@ -1,17 +1,22 @@
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
+import { taskFloat } from "@/plan/taskFloat";
 import { formatRange } from "@/plan/planDates";
 import { TASK_STATUSES, type TaskStatus } from "@/plan/planTypes";
 import { TaskIcon } from "./planIcons";
 import type { ViewProps } from "./PlanStage";
 
 /** Selected task: glyph, name and dates, with a duration stepper (or a lane stepper on the Kanban). */
-export function PlanFooter({ model, view, labels, lang, scale, ticket }: ViewProps) {
+export function PlanFooter({ model, view, labels, lang, scale, ticket, openTrial, mobile }: ViewProps) {
   const schedule = model.schedule;
   if (!schedule) return null;
   const id = view === "kanban" ? ticket : model.selected;
   const task = schedule.byId.get(id) ?? schedule.tasks.find((item) => !item.fixed) ?? schedule.tasks[0];
   if (!task) return null;
   const range = formatRange(task.start, task.end, lang);
+  const slack = taskFloat(schedule, task.id);
+  const margin = slack === null ? "" : lang === "fr"
+    ? slack ? `${slack} j de marge` : "Aucune marge"
+    : slack ? `${labels.days(slack)} spare` : "No slack";
   const lane = TASK_STATUSES.indexOf(task.status);
   const moveLane = (offset: number) => {
     const next = TASK_STATUSES[Math.max(0, Math.min(2, lane + offset))] as TaskStatus;
@@ -27,9 +32,10 @@ export function PlanFooter({ model, view, labels, lang, scale, ticket }: ViewPro
         </span>
         <div className="fp-task-text">
           <span className="fp-title">{task.name}</span>
-          <span className="fp-range">{range}</span>
+          <span className="fp-range" title={openTrial ? range : margin}>{openTrial ? margin : range}</span>
         </div>
       </div>
+      {margin && !openTrial && !mobile && view !== "kanban" && <span className="fp-float">{margin}</span>}
       <div className="fp-edit">
         {kanban ? (
           <>

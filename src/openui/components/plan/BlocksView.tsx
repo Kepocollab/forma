@@ -35,7 +35,7 @@ export function BlocksView(props: ViewProps) {
   const { model, mobile, labels, scale } = props;
   const schedule = model.schedule as PlanSchedule;
   const towers = schedule.tasks.filter((task) => !task.fixed);
-  const H = stageHeight("blocks", { slots: new Map(), depth: 1, lanes: 1 }, towers.length, mobile);
+  const H = props.openTrial ? (mobile ? 176 : 235) : stageHeight("blocks", { slots: new Map(), depth: 1, lanes: 1 }, towers.length, mobile);
   const { sceneRef, box } = useSceneBox();
   const gap = mobile ? 0 : 4;
   const colW = towers.length > 0 ? (box.w - gap * (towers.length - 1)) / towers.length : 0;
@@ -90,7 +90,7 @@ export function BlocksView(props: ViewProps) {
     const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
     if (!dir) return;
     event.preventDefault();
-    model.setDays(task.id, task.days + dir);
+    if (dir > 0 ? task.days < scale : task.days > 1) model.setDays(task.id, task.days + dir);
   };
 
   return (
