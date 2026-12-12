@@ -6,6 +6,7 @@ pub(crate) const PATCH_ADDENDUM: &str = "\
 PATCH MODE — surgical refinement of the current surface (the previous assistant message).\n\
 Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.\n\
 NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.\n\
+When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.\n\
 Match the user domain and units verbatim, and keep every statement on a single line.";
 
 const MAX_STATE_CHARS: usize = 2_000;

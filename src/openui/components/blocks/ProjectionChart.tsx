@@ -1,11 +1,12 @@
+import { readHorizon } from "./projectionSample";
 import { defineComponent } from "@openuidev/react-lang";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { z } from "zod";
 import { clamp, formatNumber } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
-import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry, resolveProjectionModel, type ProjectionGeometry } from "./projectionMath";
-import { cloneFrame, frameFromGeometry, niceTickValue, pathsFromFrame, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
-import { compactAmount, preciseAmount } from "./projectionFormat";
+import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry, projectionPaths, resolveProjectionModel, type ProjectionGeometry } from "./projectionMath";
+import { cloneFrame, frameFromGeometry, niceTickValue, pointAtFraction, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
+import { breakEvenLabel, compactAmount, preciseAmount } from "./projectionFormat";
 import { AnimatedValue } from "./AnimatedValue";
 
 export const ProjectionChart = defineComponent({
@@ -91,7 +92,7 @@ export const ProjectionChart = defineComponent({
         <div
           {...bind}
           {...patchAttrs(isPatched, pulseKey)}
-          className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
+          className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
         >
           <span className="truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
           <div className="flex h-[112px] items-center justify-center">
@@ -101,25 +102,23 @@ export const ProjectionChart = defineComponent({
       );
     }
 
-    const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(v)}`;
+    const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(v))}`;
     const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
     const tone =
       m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
     const rf = renderedRef.current as LiquidFrame;
     const showDrawIn = chartDrawIn && animRef.current === null && geometryCountRef.current <= 1;
-    const rp = pathsFromFrame(rf, geometry.hasBaseline, geometry.breakEven !== null);
+    const rp = animRef.current ? projectionPaths(rf.primary, rf.basePts) : geometry;
     const scrubFrac = m.index === null ? 0 : m.last === 0 ? 0 : m.index / m.last;
-    const cursor = m.index === null ? null : pointAtFraction(rf.primary, scrubFrac);
-    const baseCursorR = m.index === null ? null : pointAtFraction(rf.basePts, scrubFrac);
+    const cursor = animRef.current && m.index !== null ? pointAtFraction(rf.primary, scrubFrac) : m.cursor;
+    const baseCursorR = animRef.current && m.index !== null ? pointAtFraction(rf.basePts, scrubFrac) : m.baseCursor;
     const endR = rf.primary.length > 0 ? rf.primary[rf.primary.length - 1]! : null;
     const rbe = rf.breakEven ?? m.breakEven;
-    const pillX = cursor ? clamp((cursor.x / VIEW_W) * chartBox.w, chartBox.w * 0.16, chartBox.w * 0.84) : chartBox.w / 2;
-    const pillY = cursor && cursor.y > VIEW_H * 0.52 ? chartBox.h * 0.04 : chartBox.h * 0.52;
-    const deltaLabel = m.hasBaseline ? "vs base" : "vs start";
+    const scale = Math.min(chartBox.w / VIEW_W, chartBox.h / VIEW_H);
+    const pillX = clamp(chartBox.w / 2 + ((cursor?.x ?? 0) - VIEW_W / 2) * scale, 48, Math.max(48, chartBox.w - 48));
+    const when = readHorizon(props.horizonLabel ?? "", scrubFrac);
     const be = m.breakEven;
-    const beYears = be ? /(\d+)\s*years?/i.exec(props.horizonLabel ?? "")?.[1] : undefined;
-    const beMonths = be && beYears === undefined ? /(\d+)\s*months?/i.exec(props.horizonLabel ?? "")?.[1] : undefined;
-    const beLabel = be ? (beYears ? `Break-even · Yr ${(Number(beYears) * be.fraction).toFixed(1)}` : beMonths ? `Break-even · Mo ${Math.round(Number(beMonths) * be.fraction)}` : `Break-even · ${Math.round(be.fraction * 100)}%`) : null;
+    const beLabel = be ? breakEvenLabel(props.horizonLabel ?? "", be.fraction, m.crossingCount) : null;
     const bePillW = beLabel ? beLabel.length * 7.2 + 22 : 0;
     const bePillLeft = rbe ? clamp(rbe.x - bePillW / 2, PLOT_L + 4, PLOT_R - bePillW - 4) : 0;
     const bePillTop = rbe ? clamp(rbe.y - 27, PLOT_T + 2, PLOT_B - 24) : 0;
@@ -128,15 +127,15 @@ export const ProjectionChart = defineComponent({
     const showNoBreakEven = m.hasBaseline && be === null && base0 !== undefined && primary0 < base0;
 
     const scrubFromEvent = (event: PointerEvent<SVGSVGElement>) => {
-      const rect = event.currentTarget.getBoundingClientRect(); setChartBox({ w: rect.width, h: rect.height });
-      if (rect.width <= 0 || m.last <= 0) return;
-      const localX = ((event.clientX - rect.left) / rect.width) * VIEW_W;
-      setActive(Math.round(clamp((localX - PLOT_L) / (PLOT_R - PLOT_L), 0, 1) * m.last));
+      const matrix = event.currentTarget.getScreenCTM();
+      if (!matrix?.a || m.last <= 0) return;
+      const localX = (event.clientX - matrix.e) / matrix.a;
+      setActive(clamp((localX - PLOT_L) / (PLOT_R - PLOT_L), 0, 1) * m.last);
     };
 
     const handleKey = (event: KeyboardEvent<SVGSVGElement>) => {
       const steps: Record<string, number | null> = {
-        ArrowLeft: Math.max(0, (m.index ?? m.last) - 1), ArrowRight: Math.min(m.last, (m.index ?? m.last) + 1),
+        ArrowLeft: Math.max(0, Math.ceil(m.index ?? m.last) - 1), ArrowRight: Math.min(m.last, Math.floor(m.index ?? m.last) + 1),
         Home: 0, End: m.last, Escape: null,
       };
       if (!(event.key in steps)) return;
@@ -146,20 +145,20 @@ export const ProjectionChart = defineComponent({
     };
 
     const legend = [
-      { label: "Projected", marker: "h-1.5 w-1.5 rounded-full bg-[var(--signal)]" },
+      { label: "Projected", marker: "h-[2.5px] w-3 rounded-full bg-[var(--signal)]" },
       ...(m.hasBaseline ? [{ label: "Base", marker: "h-0 w-3 border-t border-dashed border-[var(--fg-muted)]" }] : []),
-      ...(m.target !== null ? [{ label: "Target", marker: "h-px w-3 bg-[var(--positive)]" }] : []),
+      ...(m.target !== null ? [{ label: "Target", marker: "h-px w-3 bg-[var(--fg-muted)]" }] : []),
     ];
 
     return (
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[14px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
-          <span className="flex shrink-0 items-center gap-3 text-[12px] leading-4 text-[var(--fg-muted)]">
+          <span className="min-w-0 basis-full truncate text-[13px] font-medium leading-5 text-[var(--fg)] sm:flex-1">{props.title}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-[var(--fg-muted)]">
             {legend.map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className={item.marker} />
@@ -172,8 +171,8 @@ export const ProjectionChart = defineComponent({
 
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]"><AnimatedValue text={money(m.value)} /></span>
-            <span className="shrink-0 text-[12px] tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : `${m.index + 1} / ${m.count}`}</span>
+            <span className="truncate text-[26px] sm:text-[28px] font-semibold leading-8 tracking-[-0.025em] tabular-nums text-[var(--fg)]">{cursor ? money(Math.round(m.value * 100) / 100) : <AnimatedValue text={money(m.value)} />}</span>
+            <span className="shrink-0 text-[12px] tabular-nums text-[var(--fg-muted)]">{m.index === null ? (m.last === 0 ? "start" : "final") : "projected"}</span>
           </div>
           {m.last > 0 ? (
             <span className={`shrink-0 text-[12px] font-medium leading-5 tabular-nums ${tone}`}>
@@ -191,32 +190,29 @@ export const ProjectionChart = defineComponent({
             <div
               aria-hidden="true"
               data-chart-readout="true"
-              className="forma-glass-tooltip pointer-events-none absolute left-0 top-0 z-10 flex flex-col gap-0.5 whitespace-nowrap rounded-[12px] border border-[color:var(--line-strong)] px-3 py-2 transition-transform duration-150 ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none will-change-transform"
-              style={{ transform: `translate3d(calc(${pillX}px - 50%), ${pillY}px, 0)` }}
+              className="forma-glass-tooltip pointer-events-none absolute left-0 top-full z-10 mt-1 w-24 rounded-full border border-[var(--line-strong)] text-center text-[13px] font-medium leading-[22px] tabular-nums"
+              style={{ transform: `translate3d(${pillX - 48}px,0,0)` }}
             >
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[var(--surface-alt)] px-1.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{`${(m.index ?? 0) + 1}/${m.count}`}</span>
-                <span className="text-[14px] font-semibold leading-4 tabular-nums text-[var(--fg)]">{money(m.value)}</span>
+              {when}
               </div>
-              <div className="flex items-center gap-2">
-                {m.baseValue !== null ? <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{`Base ${money(m.baseValue)}`}</span> : null}
-                <span className={`text-[12px] font-semibold leading-4 tabular-nums ${tone}`}>{`${m.delta > 0 ? "+" : m.delta < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(m.delta))}`}<span className="ml-1 font-normal text-[var(--fg-muted)]">{deltaLabel}</span></span>
-              </div>
-            </div>
           ) : null}
 
           <svg
             viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="slider" aria-label={`${props.title} projection curve`}
             aria-valuemin={0} aria-valuemax={m.last} aria-valuenow={m.index ?? m.last} aria-orientation="horizontal" tabIndex={0}
-            aria-valuetext={`${m.index === null ? "Final" : `Point ${m.index + 1} of ${m.count}`}: ${money(m.value)}`}
+            aria-valuetext={`${m.index === null ? "Final" : Number.isInteger(m.index) ? `Point ${m.index + 1} of ${m.count}` : when}: ${money(m.value)}`}
             className="w-full cursor-crosshair touch-pan-y select-none rounded-[6px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             onKeyDown={handleKey} onBlur={() => { if (!dragging.current) setActive(null); }}
             onPointerDown={(event) => { dragging.current = true; event.currentTarget.focus({ preventScroll: true }); event.currentTarget.setPointerCapture(event.pointerId); scrubFromEvent(event); }}
             onPointerMove={(event) => { if (event.pointerType === "touch" && !dragging.current) return; scrubFromEvent(event); }}
-            onPointerUp={(event) => { dragging.current = false; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-            onPointerCancel={() => { dragging.current = false; }} onPointerLeave={() => { if (!dragging.current) setActive(null); }}
+            onPointerUp={(event) => { dragging.current = false; if (event.pointerType === "touch") setActive(null); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+            onPointerCancel={() => { dragging.current = false; setActive(null); }} onPointerLeave={() => { if (!dragging.current) setActive(null); }}
           >
             <defs>
+              <linearGradient id={gradientId + "-reading"} gradientUnits="userSpaceOnUse" x1={PLOT_L} x2={PLOT_R} y1={0} y2={0}>
+                <stop offset={scrubFrac} stopColor="var(--signal)" />
+                <stop offset={scrubFrac} stopColor="var(--signal)" stopOpacity={0.44} />
+              </linearGradient>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" style={{ stopColor: "var(--signal)", stopOpacity: "var(--chart-area-op)" }} />
                 <stop offset="100%" style={{ stopColor: "var(--signal)", stopOpacity: 0 }} />
@@ -238,14 +234,8 @@ export const ProjectionChart = defineComponent({
               );
             })}
 
-            {be && (rp.preBandPath || rp.postBandPath) ? (
-              <>
-                {rp.preBandPath ? <path d={rp.preBandPath} style={{ fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
-                {rp.postBandPath ? <path d={rp.postBandPath} fill={`url(#${gradientId}-win)`} /> : null}
-              </>
-            ) : rp.bandPath ? (
-              <path d={rp.bandPath} fillOpacity={0.12} style={{ fill: base0 !== undefined && primary0 < base0 ? "var(--prism-warm)" : "var(--signal)" }} />
-            ) : null}
+            {rp.negativeBandPath ? <path d={rp.negativeBandPath} style={{ fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
+            {rp.positiveBandPath ? <path d={rp.positiveBandPath} fill={be ? `url(#${gradientId}-win)` : "var(--signal)"} fillOpacity={be ? 1 : 0.12} /> : null}
             {rp.areaPath ? <path d={rp.areaPath} fill={`url(#${gradientId})`} /> : null}
             {rp.basePath ? (
               <path d={rp.basePath} fill="none" strokeDasharray="4 4" strokeWidth={1.35} strokeLinecap="round" style={{ stroke: "var(--fg-muted)", opacity: 0.72 }} />
@@ -253,8 +243,8 @@ export const ProjectionChart = defineComponent({
 
             {m.target !== null && rf.targetY !== null ? (
               <g>
-                <line x1={PLOT_L} x2={PLOT_R} y1={rf.targetY} y2={rf.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--positive)" }} />
-                <text x={PLOT_R} y={Math.max(PLOT_T + 12, rf.targetY - 6)} textAnchor="end" fontSize={12} className="tabular-nums" style={{ fill: "var(--positive)" }}>{`Target ${money(m.target)}`}</text>
+                <line x1={PLOT_L} x2={PLOT_R} y1={rf.targetY} y2={rf.targetY} strokeDasharray="3 4" strokeWidth={1.25} style={{ stroke: "var(--fg-muted)" }} />
+                <text x={PLOT_R} y={Math.max(PLOT_T + 12, rf.targetY - 6)} textAnchor="end" fontSize={12} className="tabular-nums" style={{ fill: "var(--fg-muted)" }}>{`Target ${money(m.target)}`}</text>
               </g>
             ) : null}
 
@@ -262,12 +252,12 @@ export const ProjectionChart = defineComponent({
               <line x1={PLOT_L} x2={PLOT_R} y1={rf.zeroY} y2={rf.zeroY} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {rp.primaryPath ? (
-              <path className={`${showDrawIn ? "forma-chart-stroke " : ""}forma-curve-glow`} d={rp.primaryPath} fill="none" {...(showDrawIn ? { pathLength: 1, strokeDasharray: 1, strokeDashoffset: 0 } : {})} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "var(--signal)" }} />
+              <path className={`${showDrawIn ? "forma-chart-stroke " : ""}forma-curve-glow`} d={rp.primaryPath} fill="none" {...(showDrawIn ? { pathLength: 1, strokeDasharray: 1, strokeDashoffset: 0 } : {})} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: cursor ? `url(#${gradientId}-reading)` : "var(--signal)" }} />
             ) : null}
 
             {be && beLabel && rbe ? (
               <g data-testid="forma-breakeven" className={showDrawIn ? "forma-chart-fade" : undefined} style={{ transform: `translate(${rbe.x}px, ${rbe.y}px)` }}>
-                <line x1={0} x2={0} y1={0} y2={PLOT_B - rbe.y} strokeDasharray="2 3" strokeWidth={1} style={{ stroke: "var(--positive)", opacity: 0.65 }} />
+                <line x1={0} x2={0} y1={0} y2={PLOT_B - rbe.y} strokeDasharray="2 3" strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: 0.65 }} />
                 <circle cx={0} cy={0} r={7} fillOpacity={0.16} style={{ fill: "var(--positive)" }} />
                 <circle cx={0} cy={0} r={4} strokeWidth={2} style={{ fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
                 <rect x={beOffX} y={beOffY} width={bePillW} height={22} rx={11} strokeWidth={1} style={{ fill: "var(--surface)", stroke: "var(--line-strong)" }} />
@@ -277,7 +267,7 @@ export const ProjectionChart = defineComponent({
 
             {cursor ? (
               <g>
-                <line x1={cursor.x} x2={cursor.x} y1={PLOT_T} y2={PLOT_B} strokeDasharray="3 3" strokeWidth={1} style={{ stroke: "var(--line-strong)" }} />
+                <line x1={cursor.x} x2={cursor.x} y1={cursor.y} y2={VIEW_H-3} strokeWidth={1} style={{ stroke: "var(--fg-muted)", opacity: .73 }} />
                 {m.hasBaseline && baseCursorR ? <circle cx={baseCursorR.x} cy={baseCursorR.y} r={3} style={{ fill: "var(--fg-muted)" }} /> : null}
                 <circle cx={cursor.x} cy={cursor.y} r={9} fillOpacity={0.2} style={{ fill: "var(--signal)" }} />
                 <circle cx={cursor.x} cy={cursor.y} r={5} strokeWidth={2.5} style={{ fill: "var(--surface)", stroke: "var(--signal)" }} />
@@ -291,7 +281,7 @@ export const ProjectionChart = defineComponent({
           </svg>
         </div>
 
-        <div className="flex items-baseline justify-between gap-2 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]"><span>Start</span><span>50%</span><span className="truncate text-right">{props.horizonLabel ?? "Horizon"}</span></div>
+        <div style={{visibility:cursor ? "hidden" : "visible"}} className="flex items-baseline justify-between gap-2 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]"><span>Start</span><span>50%</span><span className="truncate text-right">{props.horizonLabel ?? "Horizon"}</span></div>
       </div>
     );
   },

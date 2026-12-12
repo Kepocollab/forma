@@ -37,7 +37,7 @@ export function ChecklistAddForm({
       inert={!open}
     >
       <div className="forma-liquid-inner">
-        <div className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-1.5 py-1.5">
+        <div className="flex items-center gap-1.5 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface)] px-1.5 py-1.5">
           <input
             ref={inputRef}
             value={draft}
@@ -59,7 +59,7 @@ export function ChecklistAddForm({
             type="button"
             onClick={onSubmit}
             disabled={draft.trim().length === 0}
-            className="forma-press h-7 cursor-pointer rounded-[7px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+            className="forma-press h-7 cursor-pointer rounded-full bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
           >
             Add task
           </button>

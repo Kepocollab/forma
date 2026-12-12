@@ -282,8 +282,8 @@ export async function streamLivePatch(options: LivePatchOptions): Promise<Stream
   if (needsRepair) {
     const repairErrors = guard.shouldRepair ? [...new Set([...guard.errors, ...validation.errors])] : validation.errors;
     try {
-      const repaired = await streamLivePatchOnce({ ...options, onChunk: () => undefined }, buildRepairPrompt(instruction, patchCode, repairErrors, { mode: "patch", currentSurface: options.currentCode }), patchCode);
-      patchCode = sanitizeOpenUiOutput(repaired);
+      const retry = buildRepairPrompt(instruction, patchCode, repairErrors, { mode: "patch" });
+      patchCode = sanitizeOpenUiOutput(await streamLivePatchOnce({ ...options, instruction: retry, onChunk: undefined }, retry, options.currentCode));
       mergedCode = mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root");
       const repairedGuard = guardDestructivePatch({ currentCode: options.currentCode, patchCode, mergedCode, instruction });
       ({ patchCode, mergedCode } = repairedGuard);

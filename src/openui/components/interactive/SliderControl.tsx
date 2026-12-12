@@ -70,7 +70,7 @@ export const SliderControl = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-1 rounded-[12px] border border-transparent bg-[var(--surface-alt)] px-3.5 py-2.5 transition-colors duration-[180ms] hover:border-[color:var(--line)] focus-within:border-[color:var(--line-strong)]"
+        className="forma-reveal flex flex-col gap-1 rounded-[16px] border border-transparent bg-[var(--surface-alt)] px-3.5 py-2.5 transition-colors duration-[180ms] hover:border-[color:var(--line)] focus-within:border-[color:var(--line-strong)]"
       >
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">

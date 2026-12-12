@@ -9,6 +9,7 @@ import {
   type NumberUpdate,
 } from "./codeRewrite";
 import { parseLooseNumber, parsePromptNumbers, type PromptCurrency, type PromptNumbers } from "./promptNumbers";
+import { applyRentHorizon } from "./rentProgram";
 
 export { parsePromptNumbers };
 export type { PromptNumbers };
@@ -78,21 +79,23 @@ function sprintUpdates(parsed: PromptNumbers): NumberUpdate[] {
 
 function rentUpdates(parsed: PromptNumbers): NumberUpdate[] {
   const updates: NumberUpdate[] = [];
-  const sorted = [...parsed.amounts].sort((a, b) => a - b);
-  const smallest = sorted[0];
-  const largest = sorted[sorted.length - 1];
-  if (smallest !== undefined && largest !== undefined && sorted.length >= 2) {
-    updates.push({ name: "rent", value: clamp(Math.round(smallest), 800, 6000) });
-    updates.push({ name: "price", value: clamp(Math.round(largest), 150000, 1200000) });
-  } else if (smallest !== undefined) {
-    const rounded = Math.round(smallest);
-    if (rounded >= 50000) updates.push({ name: "price", value: clamp(rounded, 150000, 1200000) });
-    else updates.push({ name: "rent", value: clamp(rounded, 800, 6000) });
-  }
-  if (parsed.percent !== null) updates.push({ name: "downPct", value: clamp(Math.round(parsed.percent), 5, 40) });
-  const years = parsed.years ?? (parsed.months !== null ? Math.round((parsed.months / 12) * 10) / 10 : null);
-  if (years !== null) updates.push({ name: "years", value: clamp(Math.round(years), 3, 40) });
+  const rent = parsed.amounts.find((amount) => amount >= 200 && amount < 50000);
+  const price = parsed.amounts.reduce((max, amount) => Math.max(max, amount), 0);
+  const down = parsed.percentValues.find((percent) => percent >= 1 && percent <= 80);
+  if (rent !== undefined) updates.push({ name: "rent", value: clamp(Math.round(rent), 300, 20000) });
+  if (price >= 50000) updates.push({ name: "price", value: clamp(Math.round(price), 150000, 5000000) });
+  if (down !== undefined) updates.push({ name: "downPct", value: clamp(Math.round(down), 5, 40) });
   return updates;
+}
+
+/**
+ * Requested rent horizon in whole years (explicit years win, else months/12),
+ * clamped to the supported 3..40 range shared with the Rust parser.
+ */
+function rentHorizonYears(parsed: PromptNumbers): number | null {
+  const years = parsed.years ?? (parsed.months !== null ? parsed.months / 12 : null);
+  if (years === null) return null;
+  return clamp(Math.round(years), 3, 40);
 }
 
 function subscriptionUpdates(parsed: PromptNumbers, prompt: string): NumberUpdate[] {
@@ -138,6 +141,7 @@ export function customizeProgramWithPrompt(
   let code = baseCode;
   let updates: NumberUpdate[] = [];
   let stringUpdates: StringUpdate[] = [];
+  let rentHorizon: number | null = null;
 
   switch (scenarioId) {
     case "savings":
@@ -164,6 +168,10 @@ export function customizeProgramWithPrompt(
       break;
     case "rent-vs-buy":
       updates = rentUpdates(parsed);
+      if (updates.some(({ name, value }) => name === "rent" && value < 800)) {
+        code = code.replace("$rent, 800,", "$rent, 300,");
+      }
+      rentHorizon = rentHorizonYears(parsed);
       if (parsed.destination !== null) {
         title = `Rent vs Buy in ${parsed.destination}`;
         code = setHeaderTitle(code, title);
@@ -177,6 +185,7 @@ export function customizeProgramWithPrompt(
   }
 
   code = applyNumbers(code, updates);
+  if (rentHorizon !== null) code = applyRentHorizon(code, rentHorizon);
   for (const update of stringUpdates) code = setStringState(code, update.name, update.value);
   if (parsed.currency !== null) code = adaptCurrency(code, parsed.currency);
   return { title, code };

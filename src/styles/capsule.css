@@ -14,10 +14,10 @@
 /* Stage: width morphs per phase; a floating capsule rides
    translate3d only (position/left/top never animate). */
 .forma-capsule-stage {
-  --capsule-w: 214px;
+  --capsule-w: 176px;
   --capsule-hairline: color-mix(in srgb, var(--fg) 22%, transparent);
   position: relative; height: 40px; width: var(--capsule-w);
-  transition: width 420ms var(--ease-morph), transform 240ms var(--ease-morph);
+  transition: width 460ms var(--ease-morph), transform 280ms var(--ease-morph);
 }
 .forma-capsule-stage[data-phase="expanded"],
 .forma-capsule-stage[data-phase="merging"] {
@@ -32,7 +32,7 @@
    1:1 and land without a glide — width morph keeps its own transition. */
 .forma-capsule-stage[data-dragging="true"],
 .forma-capsule-stage[data-redocking="true"] {
-  transition: width 420ms var(--ease-morph);
+  transition: width 460ms var(--ease-morph);
 }
 
 /* Layer 1 (back): goo bridge. Opacity 0 except during merging. */
@@ -55,7 +55,7 @@
 .forma-goo-orb {
   flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 42%, transparent);
-  transition: transform 240ms var(--ease-morph);
+  transition: transform 280ms var(--ease-morph);
 }
 .forma-capsule-stage[data-phase="merging"] .forma-goo-orb {
   transform: translate3d(-8px, 0, 0);
@@ -76,7 +76,7 @@
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 10%, transparent),
     0 8px 24px -8px color-mix(in srgb, var(--fg) 18%, transparent);
-  transition: border-color 180ms var(--ease-morph);
+  transition: border-color 220ms var(--ease-morph);
 }
 /* Keyboard focus deepens the single hairline instead of a second outline ring. */
 .forma-dock:has(input:focus-visible) { outline: none; }
@@ -95,8 +95,8 @@
     0 8px 24px -8px color-mix(in srgb, var(--fg) 18%, transparent);
 }
 .forma-capsule-stage .forma-send-orb {
-  transition: transform 240ms var(--ease-morph), background-color 180ms var(--ease-morph),
-    color 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
+  transition: transform 280ms var(--ease-morph), background-color 220ms var(--ease-morph),
+    color 220ms var(--ease-morph), border-color 220ms var(--ease-morph);
 }
 /* Capsule-open emerge: orb settles in from the bar side (220ms morph).
    Backwards fill only, so the merging translate keeps owning the orb next. */
@@ -127,7 +127,7 @@
 .forma-home-prompt-wrap[data-has-text="true"] .forma-send-orb {
   background: var(--accent); color: var(--accent-fg); border-color: transparent;
 }
-.forma-home-prompt-wrap .forma-send-orb { transition: transform 180ms var(--ease-morph), background-color 180ms var(--ease-morph), color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
+.forma-home-prompt-wrap .forma-send-orb { transition: transform 280ms var(--ease-morph), background-color 220ms var(--ease-morph), color 220ms var(--ease-morph), border-color 220ms var(--ease-morph); }
 
 /* Drag grip (6 dots) — desktop drag handle, inert below 520px. */
 .forma-dock-grip {
@@ -221,7 +221,7 @@
   position: fixed; z-index: 59; border-radius: 999px;
   border: 1.5px dashed color-mix(in srgb, var(--fg-muted) 60%, transparent);
   pointer-events: none;
-  transition: border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph);
+  transition: border-color 220ms var(--ease-morph), background-color 220ms var(--ease-morph);
 }
 .forma-dock-snap-guide[data-active="true"] {
   border-color: var(--signal); background: var(--signal-soft);

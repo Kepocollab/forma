@@ -128,7 +128,7 @@ export const BudgetSlice = defineComponent({
     return (
       <div {...(bindSource ? bindSource() : {})} className="flex flex-col gap-1.5 px-4 py-2.5">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${budgetToneDot[tone]}`} />
+          <span aria-hidden="true" className={`h-3 w-1 shrink-0 rounded-full ${budgetToneDot[tone]}`} />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.label}</span>
           {target !== null ? (
             <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">target {Math.round(target)}%</span>

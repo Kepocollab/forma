@@ -63,7 +63,7 @@ export const MatrixCriterion = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2.5"
+        className="flex flex-col gap-1.5 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2.5"
       >
         <div className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
@@ -156,7 +156,7 @@ export const MatrixCandidate = defineComponent({
         }`}
       >
         {selected ? (
-          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
+          <span aria-hidden="true" className="absolute inset-y-2.5 left-1 w-[2.5px] rounded-full bg-[var(--signal)]" />
         ) : null}
         <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}
@@ -232,7 +232,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         className="forma-wave-row relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 py-3 pl-3.5 pr-10 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
         {selected ? (
-          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
+          <span aria-hidden="true" className="absolute inset-y-2.5 left-1 w-[2.5px] rounded-full bg-[var(--signal)]" />
         ) : null}
         <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
           {rankLabel(rank)}

@@ -58,29 +58,72 @@ pub(super) fn savings(program: &str, raw: &str, lower: &str, nums: &[Num]) -> St
     apply_currency(&out, currency(lower))
 }
 
-pub(super) fn rent(program: &str, raw: &str, _lower: &str, nums: &[Num]) -> String {
+const RENT_PRESETS: [i64; 4] = [5, 10, 15, 20];
+
+// Only an adjacent unit describes a duration. "1800/month" and
+// "1800 per month" describe rent even when a horizon follows.
+fn unit_after(raw: &str, number: &Num) -> String {
+    raw[number.end..]
+        .trim_start_matches(|c: char| c.is_whitespace() || c == '-')
+        .chars()
+        .take_while(|c| c.is_alphabetic())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn rent_years_expression(choices: &[i64]) -> String {
+    let mut branches: Vec<i64> = choices.iter().copied().filter(|years| *years != 10).collect();
+    branches.sort_unstable();
+    let mut expression = "10".to_string();
+    for (index, years) in branches.iter().enumerate().rev() {
+        let branch = format!("$horizon == \"{years} yr\" ? {years} : {expression}");
+        expression = if index == 0 { branch } else { format!("({branch})") };
+    }
+    expression
+}
+
+fn apply_rent_horizon(program: &str, years: i64) -> String {
+    let mut out = set_statement(program, "$horizon", &format!("$horizon = \"{years} yr\""));
+    if RENT_PRESETS.contains(&years) {
+        return out;
+    }
+    let mut choices: Vec<i64> = RENT_PRESETS.to_vec();
+    choices.push(years);
+    choices.sort_unstable();
+    choices.dedup();
+    let options: Vec<String> = choices.iter().map(|choice| format!("\"{choice} yr\"")).collect();
+    out = set_statement(
+        &out,
+        "horizonPick",
+        &format!("horizonPick = ChoiceBar(\"horizon\", \"Horizon\", $horizon, [{}])", options.join(", ")),
+    );
+    out = set_statement(&out, "years", &format!("years = {}", rent_years_expression(&choices)));
+    out
+}
+
+pub(super) fn rent(program: &str, raw: &str, lower: &str, nums: &[Num]) -> String {
     let mut out = program.to_string();
     let down = nums.iter().find(|number| number.percent && number.value >= 1.0 && number.value <= 80.0).map(|number| number.value);
-    let years = nums.iter().find(|number| !number.percent && followed(raw, number, &YEARS)).map(|number| number.value);
-    let mut price_index = None;
-    let mut price_value = 0.0;
-    for (index, number) in nums.iter().enumerate() {
-        if !number.percent && number.value >= 50_000.0 && number.value > price_value && !followed(raw, number, &YEARS) {
-            price_value = number.value;
-            price_index = Some(index);
+    let mut years = None;
+    let mut months = None;
+    let mut rent_value = None;
+    let mut price_value = 0.0_f64;
+    for number in nums.iter().filter(|n| !n.percent) {
+        let value = number.value;
+        match unit_after(raw, number).as_str() {
+            "year" | "years" | "yr" | "yrs" | "an" | "ans" | "année" | "années" | "annee" | "annees" => {
+                years.get_or_insert(value);
+            }
+            "month" | "months" | "mois" => {
+                months.get_or_insert(value);
+            }
+            _ if value >= 50_000.0 => price_value = price_value.max(value),
+            _ if value >= 200.0 => {
+                rent_value.get_or_insert(value);
+            }
+            _ => {}
         }
     }
-    let rent_value = nums
-        .iter()
-        .enumerate()
-        .find(|(index, number)| {
-            Some(*index) != price_index
-                && !number.percent
-                && number.value >= 200.0
-                && number.value < 50_000.0
-                && !followed(raw, number, &YEARS)
-        })
-        .map(|(_, number)| number.value);
 
     if let Some(rent_value) = rent_value {
         let rent_value = clamp(whole(rent_value), 300, 20_000);
@@ -92,7 +135,7 @@ pub(super) fn rent(program: &str, raw: &str, _lower: &str, nums: &[Num]) -> Stri
             &format!("slRent = SliderControl(\"rent\", \"Monthly rent\", $rent, 300, {max}, 100, \"$\", \"/ mo\")"),
         );
     }
-    if price_index.is_some() {
+    if price_value > 0.0 {
         let price = clamp(whole(price_value), 150_000, 5_000_000);
         let max = clamp(ceil_to(price as f64 * 1.2, 50_000.0), 1_200_000, 6_000_000);
         out = set_statement(&out, "$price", &format!("$price = {price}"));
@@ -106,11 +149,12 @@ pub(super) fn rent(program: &str, raw: &str, _lower: &str, nums: &[Num]) -> Stri
         let down = clamp(whole(down), 5, 40);
         out = set_statement(&out, "$downPct", &format!("$downPct = {down}"));
     }
-    if let Some(years) = years {
-        let years = clamp(whole(years), 3, 20);
-        out = set_statement(&out, "$years", &format!("$years = {years}"));
+    if let Some(years) = years.or_else(|| months.map(|value| value / 12.0)) {
+        // Shared 3..=40 bound with TS (Rust previously clamped at 20).
+        let years = clamp(whole(years), 3, 40);
+        out = apply_rent_horizon(&out, years);
     }
-    out
+    apply_currency(&out, currency(lower))
 }
 
 pub(super) fn subscriptions(program: &str, raw: &str, lower: &str, nums: &[Num]) -> String {

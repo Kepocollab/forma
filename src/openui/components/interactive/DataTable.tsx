@@ -195,10 +195,10 @@ export const DataTable = defineComponent({
             <Search size={14} strokeWidth={2} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
             <input type="text" value={query} aria-label="Filter rows" placeholder="Filter rows…" data-testid="forma-data-table-filter"
               onChange={(event) => setQuery(event.currentTarget.value)}
-              className="h-8 w-full rounded-[10px] bg-[var(--surface-alt)] pl-8 pr-3 text-[13px] leading-5 text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]" />
+              className="h-8 w-full rounded-full bg-[var(--surface-alt)] pl-8 pr-3 text-[13px] leading-5 text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]" />
           </div>
         ) : null}
-        <div className="overflow-x-auto overscroll-contain rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+        <div className="overflow-x-auto overscroll-contain rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div style={{ minWidth: `${columnCount * 132}px` }}>
             <div role="row" style={{ gridTemplateColumns: template }} className="grid border-b border-[color:var(--line)] bg-[var(--surface-alt)]">
               {columns.map((column, index) => {

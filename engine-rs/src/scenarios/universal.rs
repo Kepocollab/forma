@@ -37,6 +37,7 @@ fn is_rent_buy(joined: &str, tokens: &[String]) -> bool {
     let padded = format!(" {joined} ");
     if HOUSING_PHRASES.iter().any(|p| padded.contains(&format!(" {p} "))) { return true; }
     let has = |words: &[&str]| words.iter().any(|w| tokens.iter().any(|t| t == w));
+    if has(&["louer"]) && has(&["acheter"]) { return true; }
     has(&["rent", "renting", "rental", "rentals"]) && has(&["buy", "buying", "buys"])
 }
 fn compare_candidates(prompt: &str) -> Option<Vec<String>> {

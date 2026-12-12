@@ -171,3 +171,14 @@ export function adaptCurrency(code: string, symbol: PromptCurrency): string {
   next = next.replace(/\$(\d)/g, (_match: string, digit: string) => `${symbol}${digit}`);
   return addCurrencySymbol(next, symbol);
 }
+
+export function currencyRefine(code: string, instruction: string): string | null {
+  const lower = instruction.toLowerCase();
+  const wantsEuro = lower.includes("€") || /\beuros?\b/.test(lower);
+  const wantsDollar = lower.includes("dollar") || /\busd\b/.test(lower) || /(^|\s)\$(?![A-Za-z_])/.test(instruction);
+  if (wantsEuro === wantsDollar) return null;
+  if (wantsEuro) {
+    return code.replace(/\$(?![A-Za-z_])/g, "€").replace(/\bdollars?\b/gi, "euros");
+  }
+  return code.replace(/€/g, "$").replace(/\beuros?\b/gi, "dollars");
+}

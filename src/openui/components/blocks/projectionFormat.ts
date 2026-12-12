@@ -1,5 +1,14 @@
 import { formatNumber } from "../../format";
 
+export function breakEvenLabel(horizon: string, fraction: number, crossings: number): string {
+  const marker = crossings > 1 ? "First break-even" : "Break-even";
+  const years = /(\d+)\s*years?/i.exec(horizon)?.[1];
+  if (years) return `${marker} · Yr ${(Number(years) * fraction).toFixed(1)}`;
+  const months = /(\d+)\s*months?/i.exec(horizon)?.[1];
+  if (months) return `${marker} · Mo ${Math.round(Number(months) * fraction)}`;
+  return `${marker} · ${Math.round(fraction * 100)}%`;
+}
+
 /** Format compact Y-axis ticks ("48.2k", "50k") with trailing ".0" stripped. */
 export function compactAmount(value: number, decimals = 1): string {
   const abs = Math.abs(value);

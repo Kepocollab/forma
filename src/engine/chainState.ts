@@ -1,3 +1,6 @@
+import { resolveProgramState } from "./openuiParser";
+import { readRentBuyHorizonYears } from "./rentHorizon";
+
 function numberState(state: Record<string, unknown>, name: string): number | null {
   const value = state[name];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -10,7 +13,6 @@ function clamp(value: number, min: number, max: number): number {
 const DEFAULT_INCOME = 5200;
 const DEFAULT_RATE = 24;
 const DEFAULT_ALLOCATION_CONTRIBUTION = 1250;
-const DEFAULT_HORIZON_YEARS = 10;
 
 /**
  * Carries meaning between chained screens: allocation receives the monthly
@@ -23,9 +25,11 @@ const DEFAULT_HORIZON_YEARS = 10;
 export function deriveChainedState(
   fromScenarioId: string,
   toScenarioId: string,
-  state: Record<string, unknown>,
+  edits: Record<string, unknown>,
+  code?: string,
 ): Record<string, unknown> {
   const derived: Record<string, unknown> = {};
+  const state = code ? resolveProgramState(code, edits) : edits;
   const income = numberState(state, "$income");
   const rate = numberState(state, "$rate");
   const effectiveIncome = income !== null && income > 0 ? income : DEFAULT_INCOME;
@@ -74,8 +78,7 @@ export function deriveChainedState(
     const price = numberState(state, "$price");
     const downPct = numberState(state, "$downPct");
     if (price !== null && price > 0 && downPct !== null && downPct > 0) {
-      const yearsValue = numberState(state, "$years");
-      const years = yearsValue !== null && yearsValue > 0 ? yearsValue : DEFAULT_HORIZON_YEARS;
+      const years = readRentBuyHorizonYears({ state });
       const months = clamp(Math.round(years * 12), 6, 60);
       const downPayment = price * (downPct / 100);
       const neededRate = (downPayment / months / effectiveIncome) * 100;

@@ -1,8 +1,8 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, CalendarDays, Footprints, MapPin, ChartSpline, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { FormaMark } from "@/components/FormaMark";
 
-export interface HomeStarter { id: string; label: string; }
+export interface HomeStarter { id: string; label: string; icon?: LucideIcon; }
 
 export interface HomeCanvasProps {
   onSubmitPrompt: (prompt: string) => void;
@@ -12,8 +12,14 @@ export interface HomeCanvasProps {
   onSelectRecent?: (id: string) => void;
 }
 
-/** Quiet one-click starters (LOT 21/22A): four catalog screens only, never a permanent bottom ribbon. */
 export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
+  { id: "running", label: "Plan a half marathon", icon: Footprints },
+  { id: "cities", label: "Compare cities", icon: MapPin },
+  { id: "sprint", label: "Plan my week", icon: CalendarDays },
+  { id: "income", label: "Simulate income", icon: ChartSpline },
+];
+
+const MORE_STARTERS: readonly HomeStarter[] = [
   { id: "rent-vs-buy", label: "Rent vs Buy" },
   { id: "laptop", label: "Laptop Matrix" },
   { id: "subscriptions", label: "Spend Audit" },
@@ -30,7 +36,10 @@ export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
 export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, recentWorkspaces, onSelectRecent }: HomeCanvasProps) {
   const [prompt, setPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const hasText = prompt.trim().length > 0;
+  const query = prompt.trim().toLowerCase();
+  const hasText = query.length > 0;
+  const match = query.length >= 3 && MORE_STARTERS.find(item => item.label.toLowerCase().startsWith(query));
+  const starters = match ? [match, ...HOME_STARTERS.slice(1)] : HOME_STARTERS;
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -50,9 +59,9 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
       <span className="forma-home-mark">
         <FormaMark size={36} />
       </span>
-      <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">
+      <h1 className="mt-5 text-balance text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[var(--fg)] sm:text-[36px]">
         <span className="forma-mask-clip">
-          <span className="forma-mask-roll forma-home-mask-roll">What are you deciding?</span>
+          <span className="forma-mask-roll forma-home-mask-roll">Turn any question into a tool.</span>
         </span>
       </h1>
 
@@ -73,8 +82,8 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
               autoComplete="off"
               spellCheck={false}
               disabled={isStreaming}
-              placeholder={'Try "Compare Lisbon vs Tokyo vs Berlin"…'}
-              aria-label="What are you deciding?"
+              placeholder={'Try "Plan a half marathon"'}
+              aria-label="Ask Forma"
               className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
             />
           </div>
@@ -91,8 +100,8 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
         </div>
       </form>
 
-      <div className="mt-6 flex max-w-[640px] flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Starter workspaces">
-        {HOME_STARTERS.map((starter, index) => (
+      <div className="mt-6 grid max-w-full grid-cols-2 items-center justify-center gap-1.5 sm:flex sm:flex-wrap" role="group" aria-label="Starter workspaces">
+        {starters.map((starter, index) => (
           <button
             key={starter.id}
             type="button"
@@ -100,8 +109,9 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
             onClick={() => onSelectStarter(starter.id)}
             disabled={isStreaming}
             style={{ "--home-delay": `${180 + index * 40}ms`, "--home-dur": "320ms" } as CSSProperties}
-            className="forma-press forma-home-in inline-flex h-8 items-center rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            className="forma-press forma-home-in inline-flex h-9 items-center justify-center gap-1.5 rounded-full sm:h-8 border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[13px] max-[360px]:px-1.5 max-[360px]:text-[12px] font-medium text-[var(--fg)] transition-colors duration-[180ms] hover:bg-[var(--surface-hover)] disabled:opacity-50"
           >
+            {starter.icon && <starter.icon className="shrink-0 text-[var(--fg-muted)] max-[385px]:hidden" size={14} strokeWidth={1.7} aria-hidden="true" />}
             {starter.label}
           </button>
         ))}

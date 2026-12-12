@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
+import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CustomTimelineRow, TimelineAddForm } from "./TimelineEditor";
 import { TimelineItem } from "./TimelineRow";
@@ -23,14 +24,6 @@ function upsertItem(list: TimelineEntry[], entry: TimelineEntry): TimelineEntry[
   const next = list.slice();
   next[index] = entry;
   return next;
-}
-
-/** Rolls only when the count changes after first mount — never on plain re-renders. */
-function RollingCount({ value }: { value: number }) {
-  const prevRef = useRef<number | null>(null);
-  const roll = prevRef.current !== null && prevRef.current !== value;
-  prevRef.current = value;
-  return <span className="forma-mask-clip"><span key={value} className={roll ? "forma-mask-roll" : undefined}>{value}</span></span>;
 }
 
 export const TimelineBoard = defineComponent({
@@ -134,8 +127,6 @@ export const TimelineBoard = defineComponent({
       [entries, customItems],
     );
     const totalCount = entries.length + customItems.length;
-    const settled = totalCount > 0 && doneCount === totalCount;
-    const progressRatio = totalCount > 0 ? doneCount / totalCount : 0;
     const visibleCustom = customItems.filter(
       (item) => activeFilter === "All" || item.phase === activeFilter,
     );
@@ -165,7 +156,7 @@ export const TimelineBoard = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-0.5">
@@ -173,15 +164,7 @@ export const TimelineBoard = defineComponent({
               <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
                 {props.title}
               </h3>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${
-                  settled
-                    ? "bg-[var(--positive-soft)] text-[var(--positive)]"
-                    : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"
-                }`}
-              >
-                <RollingCount value={doneCount} /> / {totalCount} done
-              </span>
+              <CompletionCount done={doneCount} total={totalCount} />
               <button
                 type="button"
                 onClick={() => setAdding((prev) => !prev)}
@@ -235,12 +218,7 @@ export const TimelineBoard = defineComponent({
             </div>
           </div>
         </div>
-        <div aria-hidden="true" className="mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
-          <span className="block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }}>
-            <span key={doneCount} className="forma-progress-sheen block h-full w-full" />
-          </span>
-        </div>
-        <div className="overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)]">
+        <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-home-in" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>
             <TimelineContext.Provider value={value}>
               {renderNode(props.items ?? [])}

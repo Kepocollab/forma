@@ -36,8 +36,8 @@ interface DragBox extends DockSize { vw: number; vh: number; }
 
 const PLACEHOLDER_INSTANT = '"Lisbon vs Tokyo vs Berlin" or "Japan trip €4,500"';
 const PLACEHOLDER_INSTANT_MOBILE = "Rent vs buy, trip, sprint…";
-const PLACEHOLDER_LIVE = "Describe any live interface to stream via OpenUI…";
-const PLACEHOLDER_LIVE_MOBILE = "Describe any live workspace…";
+const PLACEHOLDER_LIVE = "Describe any decision or workspace…";
+const PLACEHOLDER_LIVE_MOBILE = "Describe a workspace…";
 const PLACEHOLDER_REFINE = 'Refine this screen (e.g. "switch to euros")…';
 const PLACEHOLDER_REFINE_MOBILE = "Refine this screen…";
 const MERGE_MS = 240;
@@ -229,7 +229,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
           <div className="forma-crisp-layer">
             {effectivePhase === "retracted" ? (
               <div className="forma-glass-bar">{grip}
-                <button type="button" className="forma-capsule-pill forma-press whitespace-nowrap" onClick={expand} aria-label={canRefine ? "Refine with AI" : "Ask AI"} aria-keyshortcuts="Meta+K Control+K"><span>{canRefine ? "Refine with AI" : "Ask AI"}</span><span className="forma-kbd-badge" aria-hidden="true">⌘K</span></button>
+                <button type="button" className="forma-capsule-pill forma-press whitespace-nowrap" onClick={expand} aria-label={canRefine ? "Refine" : "Ask Forma"} aria-keyshortcuts="Meta+K Control+K"><span>{canRefine ? "Refine" : "Ask Forma"}</span><span className="forma-kbd-badge" aria-hidden="true">⌘K</span></button>
                 {prismMark}
               </div>
             ) : null}

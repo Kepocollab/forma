@@ -1,4 +1,5 @@
 import { backendProbeKnownUnavailable, fetchWithTimeout, markBackendProbe } from "./transport";
+import { migrateLegacyRentWorkspace } from "./rentHorizonMigration";
 
 const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
@@ -92,7 +93,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(state)) return null;
   if (typeof patchCount !== "number" || !Number.isFinite(patchCount)) return null;
   if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) return null;
-  return {
+  return migrateLegacyRentWorkspace({
     id,
     scenarioId,
     title,
@@ -102,7 +103,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     updatedAt,
     status: status === "locked" ? "locked" : "exploring",
     ...(sanitizeDecisionNote(note) ? { note: sanitizeDecisionNote(note) } : {}),
-  };
+  });
 }
 
 function isSaved(workspace: SavedWorkspace | null): workspace is SavedWorkspace {

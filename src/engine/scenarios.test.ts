@@ -81,21 +81,23 @@ describe("scenario catalog", () => {
     expect(code.match(/Copy verdict/g)).toHaveLength(1);
     expect(code).not.toContain("Copy comparison");
     expect(code).toContain(
-      "@CompoundTotal(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), $years * 12) - @Round($price * 0.05, 0)",
+      "@CompoundTotal(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), years * 12) - @Round($price * 0.05, 0)",
     );
     expect(code).toContain(
-      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), $years * 12), -@Round($price * 0.05, 0))",
+      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), years * 12), -@Round($price * 0.05, 0))",
     );
-    expect(code).toContain("@CompoundTotal(@Round($rent * 0.42, 0), 6.5, $years * 12)");
-    expect(code).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12)");
+    expect(code).toContain("@CompoundTotal(@Round($rent * 0.42, 0), 6.5, years * 12)");
+    expect(code).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12)");
     expect(code).toContain('MetricTile("Buy net equity"');
     expect(code).toContain('MetricTile("Renter portfolio"');
     // LOT 26 anti-overload: the duplicate Down-payment KPI + spark are gone;
-    // Horizon is a compact ChoiceBar driving the derived $years.
+    // Horizon is a compact ChoiceBar driving the derived `years` (no dollar:
+    // a `$years` state declaration would freeze the initial horizon forever).
     expect(code).not.toContain('MetricTile("Down payment"');
     expect(code).not.toContain("SparkBar");
+    expect(code).not.toContain("$years");
     expect(code).toContain('ChoiceBar("horizon", "Horizon", $horizon, ["5 yr", "10 yr", "15 yr", "20 yr"])');
-    expect(code).toContain('$years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))');
+    expect(code).toContain('years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))');
   });
 });
 
@@ -159,11 +161,11 @@ describe("local mergeStatements patches", () => {
   it("rent stress redraws net equity at 3.0% growth after closing drag", () => {
     const merged = mergeStatements(programFor("rent-vs-buy").code, LOCAL_PATCHES["rent-stress"] ?? "", "root");
     expect(merged).toContain("Stress-test at 8.0% mortgage");
-    expect(merged).toContain("@CompoundTotal(@Round($rent * 0.56, 0), 3.0, $years * 12) - @Round($price * 0.05, 0)");
+    expect(merged).toContain("@CompoundTotal(@Round($rent * 0.56, 0), 3.0, years * 12) - @Round($price * 0.05, 0)");
     expect(merged).toContain(
-      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, $years * 12), -@Round($price * 0.05, 0))",
+      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, years * 12), -@Round($price * 0.05, 0))",
     );
-    expect(merged).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, $years * 12)");
+    expect(merged).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12)");
     expect(merged).toContain('MetricTile("Buy net equity"');
     expect(merged).toContain('MetricTile("Renter portfolio"');
   });

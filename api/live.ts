@@ -105,6 +105,7 @@ const PATCH_ADDENDUM = [
   "PATCH MODE — surgical refinement of the current surface (the previous assistant message).",
   "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
   "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
+  "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
   "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");

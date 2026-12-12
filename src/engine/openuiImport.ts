@@ -1,13 +1,11 @@
-import { createParser } from "@openuidev/react-lang";
-import { formaLibrary } from "@/openui/library";
 import { extractOpenUiProgram } from "./liveShared";
+import { parseFormaProgram } from "./openuiParser";
 
 export type OpenUiImportResult =
   | { ok: true; title: string; code: string; scenarioId: string }
   | { ok: false; error: string };
 
 const MAX_IMPORT_CHARS = 180_000;
-const parser = createParser(formaLibrary.toJSONSchema(), "Surface");
 const HEADER_TITLE = /SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/;
 
 function cleanText(value: string): string {
@@ -44,7 +42,7 @@ export function parseImportedOpenUiSnapshot(rawText: string, filename?: string):
   if (rawText.length > MAX_IMPORT_CHARS) return { ok: false, error: "File exceeds 180 KB limit." };
   const code = extractOpenUiProgram(rawText);
   if (code.length === 0) return { ok: false, error: "Not a valid Forma Surface program." };
-  const parsed = parser.parse(code);
+  const parsed = parseFormaProgram(code);
   if (parsed.meta.errors.length > 0 || parsed.meta.unresolved.length > 0 || parsed.meta.orphaned.length > 0 || parsed.meta.incomplete || !parsed.root) {
     return { ok: false, error: parsed.meta.errors[0]?.message || "Not a valid Forma Surface program." };
   }

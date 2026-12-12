@@ -32,14 +32,15 @@ Never hardcode `#ffffff`, `#000000`, `bg-white`, or raw hexes inside components.
 | `--signal` | `#2563eb` | `#ffffff` | Trajectory (sliders, active indicators, streaming caret); pure white in dark — zero blue |
 | `--signal-ink` | `#1d4ed8` | `#e4e4e7` | Signal reserved for small text so tokens clear AA |
 | `--signal-soft` | `rgba(37, 99, 235, 0.12)` | `rgba(255, 255, 255, 0.10)` | Signal wash backgrounds |
-| `--positive` | `#047857` | `#22c55e` | Positive deltas / completed progress |
-| `--positive-soft` | `rgba(4, 120, 87, 0.12)` | `rgba(34, 197, 94, 0.13)` | Positive wash |
+| `--positive` | `#047857` | `#22c55e` | Signed gains and compact confirmations |
+| `--positive-soft` | `rgba(4, 120, 87, 0.12)` | `rgba(34, 197, 94, 0.13)` | Small confirmation backgrounds |
 | `--prism-warm` | `#c2410c` | `#f97316` | Surgical mergeStatements patch halo, patched lines/badges, and discreet pre-crossing whisper (`<= 3%`) |
 | `--prism-warm-soft` | `rgba(194, 65, 12, 0.12)` | `rgba(249, 115, 22, 0.14)` | Warm prism wash |
 | `--warning` | `#b45309` | `#fbbf24` | Cautions / trade-offs |
 | `--warning-soft` | `rgba(180, 83, 9, 0.12)` | `rgba(251, 191, 36, 0.14)` | Warning wash |
 | `--scrim` | `rgba(5, 6, 9, 0.48)` | `rgba(0, 0, 0, 0.78)` | Modal scrim (dark in both themes) |
-| `--chart-*` | blue→green win (`#2563eb`→`#047857`), area `0.22` | **Zero blue-to-green mix:** pure white curve, sober soft green (`#22c55e`) post break-even, very discreet coral pre break-even; area `0.12` | `ProjectionChart` semantic fills only |
+| `--chart-*` | Cobalt area at 0.22 | White curve and neutral shading after break-even | Projection area and crossover shading |
+| `--allocation-secondary` | `#94a3b8` | `#65656e` | Secondary allocation segments |
 | `--glass-surface` / `--glass-lens` / `--glass-capsule` | `rgba(255,255,255,0.86)` / `0.94` / `0.56` | `rgba(12,12,14,0.84)` / `rgba(255,255,255,0.12)` / `0.16` | Rim-lit liquid glass (see §5) |
 | `--shadow-card` | soft layered neutral drops | specular top hairline + deep OLED drops (no colour tint) | Elevation-coupled shadows |
 | `--shadow-z2` / `--shadow-z3` / `--shadow-lens` | inset rim + `0 0 0 1px` hairline ring | inset rim `0.14–0.24` white + hairline ring `0.08–0.10` | Popover `z2`; modal/tooltip `z3`; travel lens |
@@ -71,6 +72,8 @@ An original 24×24 geometric monogram (`viewBox="0 0 24 24"`) rendered faithfull
 ---
 
 ## 5. Calm Motion & Liquid Glass System
+
+**Progress.** Timelines and checklists show one monochrome ring next to the rolling count. Leave at least 12 px before the list. Numeric ratios use a 3 px muted rail that keeps its colour at 100%. Reserve the warm overrun cue for exceeded limits. Checks, toggles, guide lines and selection cues stay neutral.
 
 - **Primary Morph Curve (`--ease-morph` / `--ease-out`):** `cubic-bezier(0.45, 0, 0.15, 1)` — silky continuous morph, **zero bounce, zero elastic overshoot**. **Secondary Tactile Curve (`--ease-tactile`):** `cubic-bezier(0.22, 0.61, 0.36, 1)` for press feedback (`forma-press`) only.
 - **Calibrated Durations:**

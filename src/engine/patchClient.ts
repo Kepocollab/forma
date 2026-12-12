@@ -1,8 +1,11 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
+import { adaptCurrency, currencyRefine } from "./codeRewrite";
 import { streamLivePatch } from "./liveClient";
 import { sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
 import { streamCodeLines } from "./localStream";
+import { numericRefine } from "./numericRefine";
+import { rentCurrency } from "./rentProgram";
 import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
@@ -25,6 +28,7 @@ export interface StreamPatchOptions {
 }
 
 export interface StreamedPatch {
+  stateChanges?: Record<string, unknown>;
   mergedCode: string;
   patchCode: string;
   engine: EngineSource;
@@ -76,7 +80,8 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
 async function streamBundledPatch(options: StreamPatchOptions, localPatch: string, startedAt: number): Promise<StreamedPatch> {
   const remotePatch = await tryRemotePatch(options);
   const engine: EngineSource = remotePatch ? "rust-sse" : "local-fallback";
-  const patchCode = sanitizeOpenUiOutput(remotePatch ?? localPatch).trimEnd();
+  const raw = sanitizeOpenUiOutput(remotePatch ?? localPatch).trimEnd();
+  const patchCode = options.patchId === "rent-stress" ? adaptCurrency(raw, rentCurrency(options.currentCode)) : raw;
   if (!remotePatch) {
     await streamCodeLines({
       code: patchCode,
@@ -127,44 +132,6 @@ function uniqueSymbol(code: string, base: string): string {
   return candidate;
 }
 
-function currencyRefine(code: string, instruction: string): string | null {
-  const lower = instruction.toLowerCase();
-  const wantsEuro = lower.includes("€") || /\beuros?\b/.test(lower);
-  const wantsDollar = lower.includes("dollar") || /\busd\b/.test(lower) || /(^|\s)\$(?![A-Za-z_])/.test(instruction);
-  if (wantsEuro === wantsDollar) return null;
-  if (wantsEuro) {
-    return code.replace(/\$(?![A-Za-z_])/g, "€").replace(/\bdollars?\b/gi, "euros");
-  }
-  return code.replace(/€/g, "$").replace(/\beuros?\b/gi, "dollars");
-}
-
-function camelWords(name: string): string[] {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((word) => word.length >= 3);
-}
-
-function numericRefine(code: string, instruction: string): string | null {
-  const vars = [...code.matchAll(/^\$([A-Za-z_][\w]*)\s*=\s*(-?[\d.]+)/gm)].map((match) => ({
-    name: match[1] ?? "",
-    value: Number(match[2]),
-  }));
-  if (vars.length === 0) return null;
-  const numberMatch = instruction.match(/-?\d[\d,]*(?:\.\d+)?/);
-  if (!numberMatch) return null;
-  const value = Number(numberMatch[0].replace(/,/g, ""));
-  if (!Number.isFinite(value)) return null;
-  const lower = instruction.toLowerCase();
-  const explicit = vars.find((item) => lower.includes(`$${item.name.toLowerCase()}`));
-  const wordMatches = vars.filter((item) => camelWords(item.name).some((word) => lower.includes(word)));
-  const target = explicit ?? (wordMatches.length === 1 ? wordMatches[0] : vars.length === 1 ? vars[0] : undefined);
-  if (!target) return null;
-  return applyStateOverridesToCode(code, { [`$${target.name}`]: value });
-}
-
 function extractAddedLabel(instruction: string): string | null {
   const quoted = instruction.match(/["“]([^"”]{2,60})["”]/);
   if (quoted?.[1]?.trim()) return quoted[1].trim();
@@ -207,17 +174,34 @@ function addCandidateRefine(code: string, instruction: string): string | null {
  * engine is connected: currency switches, numeric parameters and simple
  * checklist/candidate additions. Returns null when nothing clearly matches.
  */
-export function applyInstantRefine(
+export function applyInstantRefine(currentCode: string, instruction: string, liveState?: Record<string, unknown>) {
+  const result = prepareInstantRefine(currentCode, instruction, liveState);
+  return typeof result === "string" ? null : result;
+}
+
+function prepareInstantRefine(
   currentCode: string,
   instruction: string,
   liveState?: Record<string, unknown>,
-): { mergedCode: string; patchCode: string } | null {
-  const transformed =
-    currencyRefine(currentCode, instruction) ??
-    addCheckItemRefine(currentCode, instruction) ??
+): Pick<StreamedPatch, "mergedCode" | "patchCode" | "stateChanges"> | string | null {
+  const move = /^(?:move|shift|reschedule|switch|set) (?:my |the )?long runs? (?:to|on) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?[.!]?$/i.exec(instruction.trim());
+  if (move?.[1] && /^\$longDay = "/m.test(currentCode)) {
+    const day = move[1][0]!.toUpperCase() + move[1].slice(1).toLowerCase();
+    const mergedCode = applyStateOverridesToCode(currentCode, { ...liveState, $longDay: day });
+    return { mergedCode, patchCode: changedPatchLines(currentCode, mergedCode), stateChanges: { $longDay: day } };
+  }
+  const transformed = addCheckItemRefine(currentCode, instruction) ??
     addCandidateRefine(currentCode, instruction) ??
-    numericRefine(currentCode, instruction);
-  if (transformed === null) return null;
+    (/\d/.test(instruction) ? null : currencyRefine(currentCode, instruction));
+  if (transformed === null) {
+    const stateChanges = numericRefine(currentCode, instruction);
+    if (!stateChanges || typeof stateChanges === "string") return stateChanges;
+    // Diff against what the user sees, including when restoring a default after a drag.
+    const displayed = applyStateOverridesToCode(currentCode, liveState);
+    const mergedCode = applyStateOverridesToCode(displayed, stateChanges);
+    if (mergedCode === displayed) return null;
+    return { mergedCode, patchCode: changedPatchLines(displayed, mergedCode), stateChanges };
+  }
   const mergedCode = liveState ? applyStateOverridesToCode(transformed, liveState) : transformed;
   if (mergedCode === currentCode) return null;
   return { mergedCode, patchCode: changedPatchLines(currentCode, mergedCode) };
@@ -251,13 +235,13 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
   }
 
   if (instruction.length > 0 && !wantLive) {
-    const refined = applyInstantRefine(options.currentCode, instruction, options.liveState);
+    const refined = prepareInstantRefine(options.currentCode, instruction, options.liveState);
+    if (typeof refined === "string") throw new Error(refined);
     if (refined !== null && validateOpenUiProgram(refined.mergedCode).ok) {
       await streamInstantRefineLines(options, refined.patchCode, startedAt);
       if (options.signal.aborted) throw abortError();
       return {
-        mergedCode: refined.mergedCode,
-        patchCode: refined.patchCode,
+        ...refined,
         engine: "local-fallback",
         durationMs: Math.max(0, Math.round(now() - startedAt)),
       };

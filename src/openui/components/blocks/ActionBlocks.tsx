@@ -79,7 +79,7 @@ export const ActionButton = defineComponent({
         onPointerDown={wave.onPointerDown}
         onClick={handlePress}
         disabled={isStreaming || !press}
-        className={`forma-press inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-[8px] px-3.5 text-[12.5px] font-medium leading-none disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${variantClass[props.variant]}${waveTone ? " forma-wave-host" : ""}${waveTone && props.variant === "primary" ? " forma-wave-on-accent" : ""}`}
+        className={`forma-press inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium leading-none disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${variantClass[props.variant]}${waveTone ? " forma-wave-host" : ""}${waveTone && props.variant === "primary" ? " forma-wave-on-accent" : ""}`}
       >
         {confirmed && props.variant === "primary" ? (
           <Check aria-hidden="true" className="forma-merge-check h-3.5 w-3.5 shrink-0 text-[var(--accent-fg)]" strokeWidth={2.4} />

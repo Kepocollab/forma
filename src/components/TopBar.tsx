@@ -1,4 +1,4 @@
-import { Columns2, Moon, RotateCcw, Sun } from "lucide-react";
+import { GitFork, Columns2, Moon, RotateCcw, SlidersHorizontal, Sun } from "lucide-react";
 import { ExportMenu, type ExportKind } from "@/components/ExportMenu";
 import { FormaMark } from "@/components/FormaMark";
 import type { StreamMode } from "@/engine/types";
@@ -19,33 +19,15 @@ export interface TopBarProps {
   onChangeMode?: (mode: StreamMode) => void;
   liveAvailable: boolean;
   canCompare?: boolean;
+  onFork?: () => void;
   onOpenCompare?: () => void;
   onOpenConnectLive?: () => void;
   onExport?: (kind: ExportKind) => void;
   onImportOpenUi?: (rawText: string, filename: string) => void;
-  /** Home purity (LOT 22A): when true, only logo, AI pill and theme toggle render. */
+  /** Home purity (LOT 27): when true, only logo, connection settings and theme toggle render. */
   showHome?: boolean;
   /** When provided, the Forma logo/name becomes a button back to home. */
   onLogoClick?: () => void;
-}
-
-/** One quiet status pill (LOT 21): live dot + `AI · Live` when connected, else `Demo · Connect AI`. */
-function AiStatusPill({ mode, liveAvailable, isStreaming, onOpenConnectLive }: { mode: StreamMode; liveAvailable: boolean; isStreaming: boolean; onOpenConnectLive?: () => void }) {
-  const isLive = mode === "live" && liveAvailable;
-  return (
-    <button
-      type="button"
-      onClick={onOpenConnectLive}
-      disabled={!onOpenConnectLive}
-      aria-label={isLive ? "AI Live — open live settings" : "Demo — connect AI"}
-      className="forma-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium text-[var(--fg)]"
-    >
-      {isLive ? (
-        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${isStreaming ? "bg-[var(--signal)] forma-ember" : "bg-[var(--positive)]"}`} />
-      ) : null}
-      {isLive ? "AI · Live" : "Demo · Connect AI"}
-    </button>
-  );
 }
 
 const GHOST =
@@ -62,6 +44,7 @@ export function TopBar({
   mode,
   liveAvailable,
   canCompare = false,
+  onFork,
   onOpenCompare,
   onOpenConnectLive,
   onExport,
@@ -69,6 +52,7 @@ export function TopBar({
   showHome = false,
   onLogoClick,
 }: TopBarProps) {
+  const isLive = mode === "live" && liveAvailable;
   return (
     <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-canvas)]/92 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -94,12 +78,12 @@ export function TopBar({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <AiStatusPill mode={mode} liveAvailable={liveAvailable} isStreaming={isStreaming && mode === "live"} onOpenConnectLive={onOpenConnectLive} />
-
-        {showHome ? null : (
-          <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
-        )}
-
+        {!showHome && !canCompare && onFork && !isStreaming ? (
+          <button type="button" onClick={onFork} aria-label="Create Plan B" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
+            <GitFork size={14} strokeWidth={1.8} aria-hidden="true" />
+            <span><span className="max-[354px]:hidden">Create </span>Plan B</span>
+          </button>
+        ) : null}
         {!showHome && canCompare && onOpenCompare ? (
           <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
             <Columns2 size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -124,6 +108,23 @@ export function TopBar({
             </span>
           </button>
         ) : null}
+
+        {!showHome ? (
+          <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
+        ) : null}
+
+        <button
+          type="button"
+          onClick={onOpenConnectLive}
+          disabled={!onOpenConnectLive}
+          aria-label="Connection settings"
+          title={isLive ? "Live engine active — connection settings" : "Connection settings"}
+          data-testid="forma-connection-settings"
+          data-live-status={isLive ? "live" : "offline"}
+          className={`${GHOST} w-8`}
+        >
+          <SlidersHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
 
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--line)]" />
 

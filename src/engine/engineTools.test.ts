@@ -4,7 +4,7 @@ import { buildMarkdownExport, downloadTextFile } from "./exportSurface";
 import { extractOpenUiProgram } from "./liveShared";
 import { parseImportedOpenUiSnapshot } from "./openuiImport";
 import { deriveWorkspaceVerdict, formatSignedDelta } from "./workspaceVerdict";
-import { LOCAL_PATCHES, LOCAL_PROGRAMS } from "./scenarios";
+import { LOCAL_PATCHES, LOCAL_PROGRAMS, resolveLocalScenario } from "./scenarios";
 import { diffOpenUiStatements } from "./statementDiff";
 import type { SavedWorkspace } from "./workspaceStore";
 
@@ -77,6 +77,11 @@ describe("buildMarkdownExport (Decision Brief)", () => {
     expect(markdown).toContain("## Next steps");
   });
 
+  it("exports the rent-vs-buy verdict at the selected horizon, not stale $years", () => {
+    const rent = workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), { $horizon: "5 yr", $years: 10 }, "Rent vs Buy Home Simulator");
+    expect(buildMarkdownExport(rent)).toContain("> **Verdict:** Rent leads by +$4,304 over 5 yr");
+  });
+
   it("never throws when no document exists", () => {
     expect(() => downloadTextFile("plan.md", "# plan")).not.toThrow();
   });
@@ -126,6 +131,11 @@ describe("deriveChainedState", () => {
       $months: 48,
       $rate: 60,
     });
+    // The selected $horizon label drives the handoff and overrides stale $years.
+    expect(deriveChainedState("rent-vs-buy", "savings", { $price: 480000, $downPct: 20, $horizon: "4 yr", $years: 10 })).toEqual({ $months: 48, $rate: 60 });
+    expect(deriveChainedState("rent-vs-buy", "savings", { $price: 480000, $downPct: 20, $horizon: "4 yr" })).toEqual({ $months: 48, $rate: 60 });
+    // A malformed horizon keeps the 10-year default (120 months clamped to 60).
+    expect(deriveChainedState("rent-vs-buy", "savings", { $price: 480000, $downPct: 20, $horizon: "soon" })).toEqual({ $months: 60, $rate: 55 });
   });
 
   it("flows a changed allocation contribution back to the savings rate", () => {
@@ -168,6 +178,24 @@ describe("deriveWorkspaceVerdict", () => {
     expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), { $rateMode: "7.5%" }))).toEqual({ pill: "Rent +$4.0k", headline: "Rent leads by +$3,973 over 10 yr", numericValue: -3973, unit: "$" });
     const stressed = `${programFor("rent-vs-buy")}\n${LOCAL_PATCHES["rent-stress"] ?? ""}`;
     expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", stressed, {})).numericValue).toBe(-5938);
+  });
+
+  it("rent-vs-buy verdict follows the selected horizon, custom defaults and legacy $years", () => {
+    // Changed $horizon with stale $years: Buy $66,935 vs Renter $71,239 at 5 yr.
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), { $horizon: "5 yr", $years: 10 }))).toEqual({ pill: "Rent +$4.3k", headline: "Rent leads by +$4,304 over 5 yr", numericValue: -4304, unit: "$" });
+    // Custom 12-year program with empty saved state: Buy $237,027 vs Renter $219,009.
+    const custom12 = resolveLocalScenario({ prompt: "Rent vs Buy for 12 years" }).code;
+    expect(custom12).toContain('$horizon = "12 yr"');
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", custom12, {}))).toEqual({ pill: "Buy +$18.0k", headline: "Buy leads by +$18,018 over 12 yr", numericValue: 18018, unit: "$" });
+    // Legacy numeric-only workspace: no $horizon anywhere, $years carries the horizon.
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", `$rent = 2400\n$price = 480000\n$years = 15`, {}))).toEqual({ pill: "Buy +$23.3k", headline: "Buy leads by +$23,326 over 15 yr", numericValue: 23326, unit: "$" });
+    // Malformed saved horizon falls back to the 10-year default verdict.
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", programFor("rent-vs-buy"), { $horizon: "soon" }))).toEqual({ pill: "Buy +$12.7k", headline: "Buy leads by +$12,731 over 10 yr", numericValue: 12731, unit: "$" });
+  });
+
+  it("keeps the saved horizon selection after the stress patch", () => {
+    const stressed = `${programFor("rent-vs-buy")}\n${LOCAL_PATCHES["rent-stress"] ?? ""}`;
+    expect(deriveWorkspaceVerdict(workspaceFor("rent-vs-buy", stressed, { $horizon: "5 yr", $years: 10 }))).toEqual({ pill: "Rent +$8.4k", headline: "Rent leads by +$8,354 over 5 yr", numericValue: -8354, unit: "$" });
   });
 
   it("ranks laptops by normalized weights, $w1-$w3 aliases and custom candidates", () => {

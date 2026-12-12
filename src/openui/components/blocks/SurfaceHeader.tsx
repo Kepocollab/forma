@@ -92,7 +92,7 @@ export const SurfaceHeader = defineComponent({
             onPointerDown={headerWave.onPointerDown}
             onClick={handlePress}
             disabled={isStreaming}
-            className="forma-press forma-wave-host inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-transparent bg-[var(--surface-alt)] px-3.5 text-[13px] font-medium leading-none text-[var(--fg)] transition-colors duration-[180ms] hover:border-[color:var(--line)] hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-press forma-wave-host inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent bg-[var(--surface-alt)] px-4 text-[13px] font-medium leading-none text-[var(--fg)] transition-colors duration-[180ms] hover:border-[color:var(--line)] hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
           >
             <span key={copied ? "copied" : "rest"} className="forma-blur-swap">
               {copied && isCopyLabel ? "✓ Copied" : props.actionLabel}

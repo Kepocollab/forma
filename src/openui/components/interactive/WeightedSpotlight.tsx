@@ -54,7 +54,7 @@ export function WeightedSpotlight() {
 
   if (!current) {
     return (
-      <aside className="flex min-h-[180px] flex-col justify-center gap-1.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] px-5 py-4">
+      <aside className="flex min-h-[180px] flex-col justify-center gap-2 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-5 py-4">
         <span className="text-[13px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
         <span className="text-[12px] leading-4 text-[var(--fg-muted)]">
           Add an option or stream a MatrixCandidate to start the scorecard.
@@ -86,7 +86,7 @@ export function WeightedSpotlight() {
     `forma-press cursor-pointer rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--surface-hover)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
 
   return (
-    <aside className="flex min-w-0 flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
+    <aside className="flex min-w-0 flex-col gap-2 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -147,7 +147,7 @@ export function WeightedSpotlight() {
             <span title={highlightText} className="line-clamp-2 text-[12px] leading-4 text-[var(--fg)]">{highlightText}</span>
           ) : null}
           {showTradeoff ? (
-            <span title={tradeoffText} className="line-clamp-1 text-[12px] leading-4 text-[var(--fg-muted)]"><span aria-hidden="true" className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--warning)] align-middle" />{tradeoffText}</span>
+            <span title={tradeoffText} className="line-clamp-1 text-[12px] leading-4 text-[var(--fg-muted)]">{tradeoffText}</span>
           ) : null}
         </div>
       ) : null}

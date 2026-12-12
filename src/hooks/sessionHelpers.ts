@@ -1,9 +1,12 @@
 import type { LibraryActionEvent } from "@openuidev/react-lang";
 import { buildMarkdownExport, downloadTextFile } from "@/engine/exportSurface";
-import { estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
+import { LOCAL_PROGRAMS, estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
+import { extractTitleFromOpenUi } from "@/engine/liveClient";
+import { parseCandidates } from "@/engine/workspaceVerdict";
+import type { HistorySnapshot } from "./useWorkspaceHistory";
 import { countLines } from "@/engine/transport";
 import type { EngineSource, StreamMetrics } from "@/engine/types";
-import { capWorkspaces, type SavedWorkspace } from "@/engine/workspaceStore";
+import { capWorkspaces, createCustomWorkspaceId, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import type { formaLibrary } from "@/openui/library";
 
 export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
@@ -15,16 +18,28 @@ export interface RunSurfaceOptions {
   scenarioId?: string;
   prompt?: string;
   pushHistory?: boolean;
-  forceFresh?: boolean;
   /** Home starter chips open the bundled catalog instantly, even when Live is armed. */
   instantStarter?: boolean;
   inheritedState?: Record<string, unknown>;
 }
 
 export interface ActionHandlers {
+  workspace?: SavedWorkspace;
   applyPatch: (patchId: string, label: string) => void;
   runSurface: (opts: RunSurfaceOptions) => Promise<void>;
   notify: (message: string) => void;
+}
+
+/** Reset in place. Imported or generated programs retain their own source. */
+export function resetSnapshot(workspace: SavedWorkspace): HistorySnapshot {
+  const template = workspace.id === workspaceIdForScenario(workspace.scenarioId)
+    ? LOCAL_PROGRAMS[workspace.scenarioId] : undefined;
+  return { code: template?.code.trimEnd() ?? workspace.code, state: {}, patchCount: template ? 0 : workspace.patchCount };
+}
+
+export function surfaceHeaderTitle(code: string): string | null {
+  if (!/SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/.test(code)) return null;
+  return extractTitleFromOpenUi(code, "").trim() || null;
 }
 
 type MetricsPatch = Omit<StreamMetrics, "totalMs" | "errorCount">;
@@ -81,7 +96,7 @@ export function streamMetrics(code: string, engine: EngineSource, ttfcMs: number
 export function metricsForRestoredWorkspace(code: string, engine: EngineSource): StreamMetrics {
   return {
     ...INITIAL_METRICS,
-    ...streamMetrics(code, engine, 0, countLines(code)),
+    ...streamMetrics(code, engine, null, countLines(code)),
   };
 }
 
@@ -166,16 +181,46 @@ export function nextForkTitle(baseTitle: string, existingTitles: string[]): stri
   return `${base} (Plan ${existingTitles.length + 1})`;
 }
 
+/** Preserve a locked decision when a chained action brings new inputs. */
+export function resumeWorkspace(
+  saved: SavedWorkspace,
+  inherited: Record<string, unknown> | undefined,
+  workspaces: readonly SavedWorkspace[],
+): SavedWorkspace {
+  const updatedAt = Date.now();
+  if (!inherited) return { ...saved, updatedAt };
+  const updated = {
+    ...saved, updatedAt,
+    state: { ...saved.state, ...inherited },
+    code: applyStateOverridesToCode(saved.code, inherited),
+  };
+  if (saved.status !== "locked") return updated;
+  return {
+    ...updated,
+    id: createCustomWorkspaceId(),
+    status: "exploring",
+    title: nextForkTitle(saved.title, workspaces.map(({ title }) => title)),
+  };
+}
+
 /** Routes one OpenUI `@Action` event to the session handlers. */
 export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers): void {
   const params = event.params as Record<string, unknown> | undefined;
   if (event.type === "CopySummary") {
     const heading = readStringParam(params, "title");
-    const body = readStringParam(params, "body");
+    const workspace = handlers.workspace;
+    const selected = workspace?.state.$selected;
+    const choice = workspace?.scenarioId === "cities" && typeof selected === "string"
+      ? parseCandidates(workspace).find((candidate) => candidate.id === selected)
+      : undefined;
+    const body = choice ? `My pick is ${choice.name}.` : readStringParam(params, "body");
     const text = heading ? `${heading}: ${body}` : body;
     if (text) {
-      void navigator.clipboard?.writeText(text).catch(() => undefined);
-      handlers.notify(`Copied · ${heading || "Summary"}`);
+      if (!navigator.clipboard?.writeText) return handlers.notify("Clipboard unavailable");
+      void navigator.clipboard.writeText(text).then(
+        () => handlers.notify(`Copied · ${heading || "Summary"}`),
+        () => handlers.notify("Could not copy to clipboard"),
+      );
     }
     return;
   }
