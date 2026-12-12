@@ -9,6 +9,7 @@ import {
   type WorkspaceLoadResult,
 } from "@/engine/workspaceStore";
 import { upsertWorkspaceList } from "@/hooks/sessionHelpers";
+import { createSaveQueue } from "@/hooks/saveQueue";
 
 const SAVE_DEBOUNCE_MS = 220;
 
@@ -18,14 +19,14 @@ export interface LoadIntoOptions {
 }
 
 /** Newest copy per id so a background load never drops unsaved local work. */
-function mergeWorkspaceLists(current: SavedWorkspace[], loaded: SavedWorkspace[]): SavedWorkspace[] {
+export function mergeWorkspaceLists(current: SavedWorkspace[], loaded: SavedWorkspace[], keep: ReadonlySet<string>): SavedWorkspace[] {
   const byId = new Map<string, SavedWorkspace>();
   for (const item of current) byId.set(item.id, item);
   for (const item of loaded) {
     const existing = byId.get(item.id);
     if (!existing || item.updatedAt > existing.updatedAt) byId.set(item.id, item);
   }
-  return capWorkspaces([...byId.values()]);
+  return capWorkspaces([...byId.values()], keep);
 }
 
 /**
@@ -36,33 +37,16 @@ function mergeWorkspaceLists(current: SavedWorkspace[], loaded: SavedWorkspace[]
  * update the model without committing React state at 120 Hz; the debounced
  * save mirrors the ref back into state once per interaction burst.
  */
-export function useWorkspacePersistence() {
+export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<string> = () => new Set()) {
   const [workspaces, setWorkspaces] = useState<SavedWorkspace[]>(() => readLocalWorkspaceMirror());
   const workspacesRef = useRef<SavedWorkspace[]>(workspaces);
-  const pendingSaveRef = useRef<{ workspace: SavedWorkspace; timer: number } | null>(null);
-
-  function settlePendingSave(mode: "flush" | "cancel", keepalive = false): void {
-    const pending = pendingSaveRef.current;
-    pendingSaveRef.current = null;
-    if (!pending) return;
-    window.clearTimeout(pending.timer);
-    if (mode === "flush") {
-      if (!keepalive) replaceList(upsertWorkspaceList(workspacesRef.current, pending.workspace));
-      void saveWorkspace(pending.workspace, { keepalive });
-    }
-  }
-
-  function scheduleSave(workspace: SavedWorkspace): void {
-    if (pendingSaveRef.current) window.clearTimeout(pendingSaveRef.current.timer);
-    const timer = window.setTimeout(() => {
-      const pending = pendingSaveRef.current;
-      pendingSaveRef.current = null;
-      if (!pending) return;
-      replaceList(upsertWorkspaceList(workspacesRef.current, pending.workspace));
-      void saveWorkspace(pending.workspace);
-    }, SAVE_DEBOUNCE_MS);
-    pendingSaveRef.current = { workspace, timer };
-  }
+  const [queue] = useState(() => createSaveQueue({
+    save: (workspace, keepalive) => saveWorkspace(workspace, { keepalive }),
+    onCommit: (workspace) => replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds())),
+    debounceMs: SAVE_DEBOUNCE_MS,
+  }));
+  const settlePendingSave = (mode: "flush" | "cancel", keepalive = false, id?: string): void => queue.settle(mode, keepalive, id);
+  const scheduleSave = (workspace: SavedWorkspace): void => queue.schedule(workspace);
 
   function replaceList(list: SavedWorkspace[]): void {
     workspacesRef.current = list;
@@ -70,11 +54,18 @@ export function useWorkspacePersistence() {
   }
 
   function persistNow(workspace: SavedWorkspace): void {
-    replaceList(upsertWorkspaceList(workspacesRef.current, workspace));
-    void saveWorkspace(workspace);
+    replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
+    queue.now(workspace);
+  }
+
+  /** Updates the in-memory list only (streamed chunks); the debounced save persists it. */
+  function stageWorkspace(workspace: SavedWorkspace): void {
+    replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
+    scheduleSave(workspace);
   }
 
   function removePersisted(id: string): SavedWorkspace[] {
+    queue.drop(id);
     const remaining = workspacesRef.current.filter((item) => item.id !== id);
     replaceList(remaining);
     void deleteWorkspace(id);
@@ -84,7 +75,7 @@ export function useWorkspacePersistence() {
   async function loadInto(signal: AbortSignal, opts?: LoadIntoOptions): Promise<WorkspaceLoadResult> {
     const loaded = await loadWorkspaces(signal);
     if (!signal.aborted) {
-      const list = opts?.merge === true ? mergeWorkspaceLists(workspacesRef.current, loaded.workspaces) : loaded.workspaces;
+      const list = opts?.merge === true ? mergeWorkspaceLists(workspacesRef.current, loaded.workspaces, getProtectedIds()) : loaded.workspaces;
       replaceList(list);
     }
     return loaded;
@@ -104,6 +95,7 @@ export function useWorkspacePersistence() {
     workspaces,
     workspacesRef,
     persistNow,
+    stageWorkspace,
     scheduleSave,
     settlePendingSave,
     replaceList,

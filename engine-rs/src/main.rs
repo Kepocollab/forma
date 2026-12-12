@@ -7,6 +7,7 @@ mod env_config;
 mod http;
 mod json;
 mod live;
+mod plan;
 mod scenarios;
 mod sse;
 mod workspaces;

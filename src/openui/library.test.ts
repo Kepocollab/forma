@@ -220,7 +220,7 @@ describe("forma library contract", () => {
     );
     expect(html).toContain("<svg");
     expect(html).toContain("Projected balance");
-    expect(html).toContain("24 months");
+    expect(html).toContain("24 mo");
     expect(html).toContain("Target $30,000");
     expect(html).toContain("vs base");
     expect(html).not.toContain("#ffffff");

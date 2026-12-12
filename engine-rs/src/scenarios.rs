@@ -107,6 +107,9 @@ pub fn resolve_program(scenario_id: &str, prompt: &str) -> (String, String, Stri
         if let Some(plan) = running_plan(prompt) {
             return plan;
         }
+        if let Some(generated) = crate::plan::resolve_plan_scenario(prompt, &crate::plan::today()) {
+            return generated;
+        }
     }
     // These one-click examples share the exact same Lang sources as the browser.
     let sample = match raw.as_str() {

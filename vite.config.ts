@@ -43,6 +43,16 @@ export default defineConfig({
               test: /node_modules[\\/]zod[\\/]/,
               priority: 20,
             },
+            {
+              name: "vendor-icons",
+              test: /node_modules[\\/]lucide-react[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "forma-context",
+              test: /src[\\/]context[\\/]/,
+              priority: 15,
+            },
           ],
         },
       },

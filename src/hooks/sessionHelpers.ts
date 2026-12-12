@@ -21,6 +21,8 @@ export interface RunSurfaceOptions {
   /** Home starter chips open the bundled catalog instantly, even when Live is armed. */
   instantStarter?: boolean;
   inheritedState?: Record<string, unknown>;
+  /** Relaunch inside an existing workspace instead of opening a new one. */
+  workspaceId?: string;
 }
 
 export interface ActionHandlers {
@@ -162,8 +164,8 @@ export function exportWorkspaceBundle(
 }
 
 /** Dedupes by id, puts the freshest workspace first and caps the list at 12. */
-export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace): SavedWorkspace[] {
-  return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)]);
+export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace, keep?: ReadonlySet<string>): SavedWorkspace[] {
+  return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)], keep);
 }
 
 /**

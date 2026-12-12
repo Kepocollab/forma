@@ -16,6 +16,8 @@ import { SliderControl } from "./interactive/SliderControl";
 import { TimelineBoard } from "./interactive/TimelineBoard";
 import { ToggleSwitch } from "./interactive/ToggleSwitch";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
+import { ProjectPlan } from "./plan/ProjectPlan";
+import { StoryBoard } from "./story/StoryBoard";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -90,12 +92,14 @@ const surfaceUnion = z.union([
   ...contentBlocks,
   SectionGrid.ref,
   ControlPanel.ref,
+  ProjectPlan.ref,
+  StoryBoard.ref,
 ]);
 
 export const Surface = defineComponent({
   name: "Surface",
   description:
-    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. Never nest a Surface inside another Surface.",
+    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. A ProjectPlan or a StoryBoard is the only child of its Surface (it carries its own head). Never nest a Surface inside another Surface.",
   props: z.object({ children: z.array(surfaceUnion) }),
   component: ({ props, renderNode, bindSource }) => (
     <article

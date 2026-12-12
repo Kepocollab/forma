@@ -4,10 +4,11 @@ import { createPortal } from "react-dom";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
+import { TabRunIndicator, TabRunRetryButton, type TabRun } from "./TabRunIndicator";
 
 export interface WorkspaceBarItem {
   id: string; scenarioId: string; title: string; patchCount: number;
-  hasCustomState: boolean; updatedAt: number; verdict?: string; status?: WorkspaceStatus;
+  hasCustomState: boolean; updatedAt: number; verdict?: string; status?: WorkspaceStatus; run?: TabRun;
 }
 
 export interface WorkspaceBarProps {
@@ -25,6 +26,16 @@ export interface WorkspaceBarProps {
   onNew?: () => void;
   /** On the home canvas, keep the saved tray visible so reopening is one click. */
   forceTray?: boolean;
+  /** Relaunch a workspace whose generation failed or was interrupted. */
+  onRetry?: (id: string) => void;
+}
+
+const TAB_ORDER_KEY = "forma-tab-order";
+function readTabOrder(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(TAB_ORDER_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string").slice(0, 32) : [];
+  } catch { return []; }
 }
 
 const FOCUS_OUT = "focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2";
@@ -144,10 +155,10 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
   );
 }
 
-export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry, onGoBack, onRename, onDuplicate, onToggleStatus, onNew, forceTray = false }: WorkspaceBarProps) {
+export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry, onGoBack, onRename, onDuplicate, onToggleStatus, onNew, forceTray = false, onRetry }: WorkspaceBarProps) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lockWave = useOpticalWave("positive");
-  const [tabOrder, setTabOrder] = useState<string[]>([]);
+  const [tabOrder, setTabOrder] = useState<string[]>(() => (typeof localStorage === "undefined" ? [] : readTabOrder()));
   const cancelledRef = useRef(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -159,7 +170,10 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
   const orderedItems = mergeStableTabOrder(tabOrder, items);
   useEffect(() => {
     const nextOrder = orderedItems.map((item) => item.id);
-    if (nextOrder.length !== tabOrder.length || nextOrder.some((id, index) => id !== tabOrder[index])) setTabOrder(nextOrder);
+    if (nextOrder.length !== tabOrder.length || nextOrder.some((id, index) => id !== tabOrder[index])) {
+      setTabOrder(nextOrder);
+      try { localStorage.setItem(TAB_ORDER_KEY, JSON.stringify(nextOrder)); } catch { /* private mode: order stays in memory */ }
+    }
   }, [orderedItems, tabOrder]);
   const showTray = orderedItems.length > 0 && (forceTray || shouldShowTray(orderedItems));
   const canRemove = orderedItems.length > 1;
@@ -241,6 +255,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
                         className={`forma-press ${FOCUS_IN} relative z-10 inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full ps-2.5 text-[12px] font-medium ${canRemove ? "pe-1" : "pe-2.5"}`}>
                         {modified ? (<span className="sr-only">Modified</span>) : null}
                         <span className={orderedItems.length <= 2 ? "max-w-[200px] truncate sm:max-w-[260px]" : "max-w-[120px] truncate sm:max-w-[144px]"}>{item.title}</span>
+                        {item.run ? <TabRunIndicator run={item.run} /> : null}
                         {locked ? (<><Lock size={11} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--positive)]" /><span className="sr-only">Locked</span></>) : null}
                         {item.verdict ? (
                           <span className={`forma-verdict-chip hidden shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-medium leading-[1.25] tabular-nums sm:inline ${locked ? "bg-[var(--positive-soft)] text-[var(--positive)]" : lensOn ? "bg-transparent text-[var(--fg-muted)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`} data-testid="workspace-verdict">
@@ -249,6 +264,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRemove, parentEntry,
                         ) : null}
                       </button>
                     )}
+                    {!editing && item.run && onRetry ? <TabRunRetryButton run={item.run} onRetry={() => onRetry(item.id)} /> : null}
                     {active && !editing && (onDuplicate || onToggleStatus || onRename) ? (
                       <TabActionsMenu item={item} locked={locked} open={openMenuForId === item.id}
                         onToggle={() => setOpenMenuForId((prev) => (prev === item.id ? null : item.id))} onClose={closeMenu}

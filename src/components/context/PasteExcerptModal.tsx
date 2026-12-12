@@ -1,0 +1,137 @@
+import { X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { ContextLang } from "@/context/types";
+import { getSourceCopy } from "./contextLabels";
+
+export interface PasteExcerptModalProps {
+  open: boolean;
+  lang: ContextLang;
+  initialText?: string;
+  onClose: () => void;
+  onSubmit: (text: string, meta?: { title?: string; author?: string }) => void;
+}
+
+export function PasteExcerptModal({
+  open,
+  lang,
+  initialText = "",
+  onClose,
+  onSubmit,
+}: PasteExcerptModalProps) {
+  const copy = getSourceCopy(lang);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState(initialText);
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setBody(initialText);
+    setTitle("");
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = window.requestAnimationFrame(() => bodyRef.current?.focus({ preventScroll: true }));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      prev?.focus({ preventScroll: true });
+    };
+  }, [open, initialText, onClose]);
+
+  if (!open) return null;
+
+  function commit(): void {
+    const cleaned = body.trim();
+    if (!cleaned) return;
+    const trimmedTitle = title.trim();
+    onSubmit(cleaned, trimmedTitle ? { title: trimmedTitle, author: trimmedTitle } : undefined);
+    onClose();
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    commit();
+  }
+
+  function handleBodyKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && body.trim()) {
+      event.preventDefault();
+      commit();
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center sm:p-6">
+      <button
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        onClick={onClose}
+        className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default"
+      />
+      <form
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fc-paste-modal-title"
+        data-testid="paste-excerpt-modal"
+        className="fc-modal forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="fc-paste-modal-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--fg)]">
+            {copy.pasteModalTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={copy.close}
+            className="forma-press forma-ghost inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--fg-muted)]"
+          >
+            <X size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div>
+          <label htmlFor="fc-paste-title" className="mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]">
+            {copy.pasteTitleLabel}
+          </label>
+          <input
+            id="fc-paste-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={copy.pasteTitlePlaceholder}
+            className="fc-input"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="fc-paste-body" className="mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]">
+            {copy.pasteBodyLabel}
+          </label>
+          <textarea
+            ref={bodyRef}
+            id="fc-paste-body"
+            data-testid="paste-excerpt-textarea"
+            rows={5}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            onKeyDown={handleBodyKeyDown}
+            placeholder={copy.pasteBodyPlaceholder}
+            className="fc-textarea"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="fc-btn-secondary forma-press">
+            {copy.cancel}
+          </button>
+          <button type="submit" data-testid="paste-excerpt-submit" disabled={!body.trim()} className="fc-btn-primary forma-press">
+            {copy.addSourceCta}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

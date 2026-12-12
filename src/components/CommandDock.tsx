@@ -1,5 +1,5 @@
 import { ArrowUp, Square, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { StreamMode } from "@/engine/types";
 import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
@@ -26,6 +26,13 @@ export interface CommandDockProps {
   /** Kept for caller compatibility; quick-jump navigation now lives in WorkspaceBar. */
   savedWorkspaces?: ReadonlyArray<{ id: string; title: string; verdict?: string }>;
   onSelectWorkspace?: (id: string) => void;
+  workspaceId?: string;
+  sourceAttachButton?: ReactNode;
+  sourceTray?: ReactNode;
+  hasDraftSources?: boolean;
+  onDropFiles?: (files: FileList) => void;
+  onPasteInput?: (event: ClipboardEvent<HTMLInputElement>) => void;
+  onAtTrigger?: () => void;
 }
 
 type BasePhase = "retracted" | "expanded" | "merging" | "streaming";
@@ -48,7 +55,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /** In-flow Liquid Glass capsule: zero occlusion at rest/expanded; retracts to a pill, expands via click/Cmd-K, detaches the Send orb 8px, merges via a transient goo layer, and drags to magnetic anchors on desktop (>= 520px). */
-export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase }: CommandDockProps) {
+export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptMode, onChangePromptMode, canRefine, patchCount, streamPhase, workspaceId, sourceAttachButton, sourceTray, hasDraftSources = false, onDropFiles, onPasteInput, onAtTrigger }: CommandDockProps) {
   const [prompt, setPrompt] = useState(""); const [basePhase, setBasePhase] = useState<BasePhase>("retracted");
   const [pendingTarget, setPendingTarget] = useState<MergeTarget>("retracted"); const [done, setDone] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches);
@@ -63,7 +70,7 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
   const mergeTimerRef = useRef<number | null>(null); const doneTimerRef = useRef<number | null>(null);
   const fallbackTimerRef = useRef<number | null>(null); const redockTimerRef = useRef<number | null>(null);
 
-  const hasText = prompt.trim().length > 0;
+  const hasText = prompt.trim().length > 0 || hasDraftSources;
   const effectivePhase: CapsulePhase = done ? "done" : basePhase === "merging" ? "merging" : isStreaming || basePhase === "streaming" ? "streaming" : basePhase;
   const activePromptMode = promptMode ?? "new";
   const modeLens = useTravelLens(activePromptMode, `${canRefine ? "on" : "off"}:${effectivePhase}`);
@@ -104,9 +111,9 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
   const submitPrompt = useCallback(() => {
     if (isStreamingRef.current) return;
     const value = prompt.trim();
-    if (!value) { retract(); return; }
+    if (!value && !hasDraftSources) { retract(); return; }
     submittedRef.current = true; stopRef.current = false; streamEndedDuringMergeRef.current = false; onSubmitPrompt(value); setPrompt(""); inputRef.current?.blur(); mergeTo("streaming");
-  }, [onSubmitPrompt, prompt, mergeTo, retract]);
+  }, [hasDraftSources, onSubmitPrompt, prompt, mergeTo, retract]);
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
   function handleStop(): void { stopRef.current = true; onStop(); }
   function dismissDone(): void {
@@ -120,6 +127,16 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
     onChange(); media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  // Reset dock phase cleanly on workspace switch so tab A's stream never triggers "Ready" on tab B.
+  const prevWorkspaceIdRef = useRef(workspaceId);
+  useEffect(() => {
+    if (prevWorkspaceIdRef.current === workspaceId) return;
+    prevWorkspaceIdRef.current = workspaceId;
+    submittedRef.current = false; stopRef.current = false; streamEndedDuringMergeRef.current = false;
+    doneRef.current = false; setDone(false);
+    changeBasePhase(isStreaming ? "streaming" : "retracted");
+  }, [workspaceId, isStreaming, changeBasePhase]);
 
   useEffect(() => {
     isStreamingRef.current = isStreaming;
@@ -217,9 +234,16 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
     </span>
   );
 
+  function handleDockDrop(event: DragEvent<HTMLDivElement>): void {
+    if (!onDropFiles || event.dataTransfer.files.length === 0) return;
+    event.preventDefault();
+    onDropFiles(event.dataTransfer.files);
+  }
+
   return (
-    <div className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
+    <div onDragOver={(e) => { if (onDropFiles) e.preventDefault(); }} onDrop={handleDockDrop} className="shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
       <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col items-center gap-1.5">
+        {sourceTray}
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}
           data-swell={effectivePhase === "done"} data-stream-done={effectivePhase === "done"} data-floating={floatPos !== null} data-dragging={dragging}
           data-redocking={redocking} data-anchor={anchorId} data-merge-to={effectivePhase === "merging" ? pendingTarget : undefined}
@@ -236,13 +260,14 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, promptM
             {effectivePhase === "expanded" || effectivePhase === "merging" ? (
               <>
                 <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{grip}
+                  {sourceAttachButton}
                   {canRefine && onChangePromptMode ? (
                     <div ref={modeLens.containerRef} role="group" aria-label="Prompt mode" className="relative inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-0.5 text-[12px] font-medium">
                       {modeLens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={modeLens.lensStyle} /> : null}
                       <button type="button" ref={modeLens.setItemRef("new")} aria-pressed={activePromptMode === "new"} onClick={() => onChangePromptMode("new")} className={`forma-press relative z-10 inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "new" ? (modeLens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>New</button>
                       <button type="button" ref={modeLens.setItemRef("refine")} aria-pressed={activePromptMode === "refine"} onClick={() => onChangePromptMode("refine")} className={`forma-press relative z-10 inline-flex h-6 items-center rounded-full px-2 ${activePromptMode === "refine" ? (modeLens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>Refine</button>
                     </div>) : null}
-                  <input ref={inputRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
+                  <input ref={inputRef} value={prompt} onChange={(e) => { const v = e.target.value; setPrompt(v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     disabled={effectivePhase === "merging"} placeholder={placeholder} aria-label="Describe the interface you want"
                     className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]" />
                   <button type="button" data-testid="forma-capsule-close" aria-label="Close prompt" onClick={() => retract()} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>

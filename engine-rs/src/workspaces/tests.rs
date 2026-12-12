@@ -14,76 +14,39 @@ struct TempDir {
 
 impl TempDir {
     fn new(tag: &str) -> TempDir {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or(0);
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|e| e.as_nanos()).unwrap_or(0);
         let slot = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "forma-workspaces-{tag}-{}-{stamp}-{slot}",
-            std::process::id()
-        ));
+        let path = std::env::temp_dir().join(format!("forma-workspaces-{tag}-{}-{stamp}-{slot}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         TempDir { path }
     }
-
-    fn store(&self) -> WorkspaceStore {
-        WorkspaceStore::new(self.path.clone())
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-
-    fn file(&self) -> PathBuf {
-        self.path.join("workspaces.json")
-    }
+    fn store(&self) -> WorkspaceStore { WorkspaceStore::new(self.path.clone()) }
+    fn path(&self) -> &Path { &self.path }
+    fn file(&self) -> PathBuf { self.path.join("workspaces.json") }
 }
 
 impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.path); }
 }
 
 fn body(id: &str, updated_at: u64) -> String {
-    format!(
-        r#"{{"id":"{id}","scenarioId":"savings","title":"Workspace {id}","code":"root = Surface([header])","patchCount":2,"updatedAt":{updated_at}}}"#
-    )
+    format!(r#"{{"id":"{id}","scenarioId":"savings","title":"Workspace {id}","code":"root = Surface([header])","patchCount":2,"updatedAt":{updated_at}}}"#)
 }
-
-fn parse(text: &str) -> Json {
-    Json::parse(text).expect("valid json response")
-}
-
+fn parse(text: &str) -> Json { Json::parse(text).expect("valid json response") }
 fn list_items(store: &WorkspaceStore) -> Vec<Json> {
     match parse(&store.list_json()).get("workspaces") {
         Some(Json::Arr(items)) => items.clone(),
         other => panic!("expected workspaces array, got {other:?}"),
     }
 }
-
 fn list_ids(store: &WorkspaceStore) -> Vec<String> {
-    list_items(store)
-        .iter()
-        .filter_map(|item| item.get("id").and_then(Json::as_str).map(str::to_string))
-        .collect()
+    list_items(store).iter().filter_map(|i| i.get("id").and_then(Json::as_str).map(str::to_string)).collect()
 }
-
-fn count_of(payload: &Json) -> u64 {
-    payload.get("count").and_then(Json::as_f64).expect("count") as u64
-}
-
+fn count_of(payload: &Json) -> u64 { payload.get("count").and_then(Json::as_f64).expect("count") as u64 }
 fn field<'a>(payload: &'a Json, key: &str) -> &'a Json {
-    payload
-        .get("workspace")
-        .and_then(|workspace| workspace.get(key))
-        .unwrap_or_else(|| panic!("missing workspace.{key}"))
+    payload.get("workspace").and_then(|w| w.get(key)).unwrap_or_else(|| panic!("missing workspace.{key}"))
 }
-
-fn rejects(store: &WorkspaceStore, body: &str) {
-    assert!(store.upsert_from_body(body).is_err(), "accepted {body}");
-}
+fn rejects(store: &WorkspaceStore, body: &str) { assert!(store.upsert_from_body(body).is_err(), "accepted {body}"); }
 
 #[test]
 fn json_serializer_covers_every_shape() {
@@ -293,4 +256,26 @@ fn note_persists_clips_and_defaults_empty() {
     let clipped = parse(&store.upsert_from_body(&long).expect("long note"));
     assert_eq!(field(&clipped, "note").as_str().map(str::len), Some(240));
     assert_eq!(store.upsert_from_body(r#"{"id":"ws_note","scenarioId":"savings","title":"Bad","code":"root","note":42}"#), Err("invalid_workspace"));
+}
+
+#[test]
+fn keeps_the_unfinished_run_marker_and_its_prompt_across_a_restart() {
+    let dir = TempDir::new("run-marker");
+    let placeholder = r#"{"id":"ws-run","scenarioId":"custom","title":"Storyboard","code":"","prompt":"Prépare un storyboard","run":{"prompt":"Prépare un storyboard","kind":"create","startedAt":42},"updatedAt":7}"#;
+    dir.store().upsert_from_body(placeholder).expect("an empty program is accepted while a run is pending");
+    let items = list_items(&dir.store());
+    let saved = items.first().expect("saved");
+    assert_eq!(saved.get("prompt").and_then(Json::as_str), Some("Prépare un storyboard"));
+    let run = saved.get("run").expect("run marker");
+    assert_eq!(run.get("kind").and_then(Json::as_str), Some("create"));
+    assert_eq!(run.get("startedAt").and_then(Json::as_f64), Some(42.0));
+}
+
+#[test]
+fn refuses_an_empty_program_without_a_run_or_a_malformed_run() {
+    let dir = TempDir::new("run-refuse");
+    let store = dir.store();
+    rejects(&store, r#"{"id":"a","scenarioId":"custom","title":"A","code":""}"#);
+    rejects(&store, r#"{"id":"a","scenarioId":"custom","title":"A","code":"","run":{"prompt":"p","kind":"delete","startedAt":1}}"#);
+    rejects(&store, r#"{"id":"a","scenarioId":"custom","title":"A","code":"x","run":"yes"}"#);
 }

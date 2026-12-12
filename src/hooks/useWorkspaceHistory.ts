@@ -5,6 +5,7 @@ export interface HistorySnapshot {
   code: string;
   state: Record<string, unknown>;
   patchCount: number;
+  contextRevision?: number;
 }
 
 interface WorkspaceHistory {
@@ -22,11 +23,16 @@ const MAX_ENTRIES = 30;
 const DRAG_SETTLE_MS = 350;
 
 function cloneSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
-  return { code: snapshot.code, state: { ...snapshot.state }, patchCount: snapshot.patchCount };
+  return {
+    code: snapshot.code,
+    state: { ...snapshot.state },
+    patchCount: snapshot.patchCount,
+    ...(snapshot.contextRevision !== undefined ? { contextRevision: snapshot.contextRevision } : {}),
+  };
 }
 
 function sameSnapshot(a: HistorySnapshot, b: HistorySnapshot): boolean {
-  return a.code === b.code && a.patchCount === b.patchCount && JSON.stringify(a.state) === JSON.stringify(b.state);
+  return a.code === b.code && a.patchCount === b.patchCount && a.contextRevision === b.contextRevision && JSON.stringify(a.state) === JSON.stringify(b.state);
 }
 
 function pushCapped(stack: HistorySnapshot[], snapshot: HistorySnapshot): void {

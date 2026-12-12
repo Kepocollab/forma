@@ -100,6 +100,21 @@ describe("loadWorkspaces", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("GET");
   });
 
+  it("keeps offline-only and newer local workspaces when Rust answers (F09)", async () => {
+    storage.setItem(STORAGE_KEY, JSON.stringify([
+      saved({ id: "ws-offline", updatedAt: 30 }),
+      saved({ id: "ws-shared", title: "local newer", updatedAt: 25 }),
+      saved({ id: "ws-stale", title: "local older", updatedAt: 3 }),
+    ]));
+    const rust = [saved({ id: "ws-shared", title: "server older", updatedAt: 12 }), saved({ id: "ws-stale", title: "server newer", updatedAt: 9 })];
+    fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ ok: true, workspaces: rust })));
+    const result = await loadWorkspaces();
+    expect(result.workspaces.map((item) => `${item.id}:${item.title}`)).toEqual([
+      "ws-offline:Savings simulator", "ws-shared:local newer", "ws-stale:server newer",
+    ]);
+    expect(mirrored().map((item) => item.id)).toEqual(["ws-offline", "ws-shared", "ws-stale"]);
+  });
+
   it("falls back to the local mirror when Rust rejects", async () => {
     storage.setItem(STORAGE_KEY, JSON.stringify([saved({ id: "ws-local", updatedAt: 7 })]));
     fetchMock.mockImplementationOnce(() => Promise.reject(new Error("offline")));

@@ -13,6 +13,7 @@ import {
   travelCutPatch,
 } from "./programs/patches";
 import { plannerProgram } from "./programs/planner";
+import { resolvePlanScenario } from "@/plan/planScenario";
 import { rentVsBuyProgram } from "./programs/rentVsBuy";
 import { savingsProgram } from "./programs/savings";
 import { sprintProgram } from "./programs/sprint";
@@ -205,6 +206,8 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
     if (starter && !requested) return toScenario(starter, "");
     const training = !requested && runningPlan(prompt);
     if (training) return training;
+    const planned = !requested ? resolvePlanScenario(prompt) : null;
+    if (planned) return planned;
     const universal = universalInstant(prompt);
     if (universal) return universal;
   }
