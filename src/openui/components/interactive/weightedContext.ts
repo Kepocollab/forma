@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ActionValue } from "../../types";
+import type { TippingPoint } from "./weightedSensitivity";
 
 export interface WeightedCriterion {
   id: string;
@@ -35,6 +36,13 @@ export interface WeightedMatrixState {
   normalizedWeights: number[];
   leader: WeightedLeader | null;
   selected: string;
+  tippingByCriterion: readonly (readonly TippingPoint[])[];
+  selectedDominated: boolean;
+  hoveredCriterionIndex: number | null;
+  setHoveredCriterionIndex: (index: number | null) => void;
+  previewWeights: readonly number[] | null;
+  previewRawWeights: readonly number[] | null;
+  setPreviewRawWeights: (weights: readonly number[] | null) => void;
   select: (id: string, action?: ActionValue) => void;
   addCandidate: (candidate: WeightedCandidate) => void;
   removeCustomCandidate: (id: string) => void;
@@ -66,7 +74,7 @@ export function normalizeWeights(criteria: WeightedCriterion[]): number[] {
 }
 
 /** Weighted 0–100 score for one candidate against the normalized weights. */
-export function weightedScore(scores: number[], weights: number[]): number {
+export function weightedScore(scores: readonly number[], weights: readonly number[]): number {
   let total = 0;
   for (let index = 0; index < weights.length; index += 1) {
     const raw = scores[index] ?? 0;
@@ -121,4 +129,28 @@ export function upsertEntry<T extends { id: string }>(
   const next = list.slice();
   next[index] = entry;
   return next;
+}
+
+/** Parse persisted custom matrix candidates from OpenUI form state. */
+export function parseStoredCandidates(value: unknown): WeightedCandidate[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const record = entry as Partial<WeightedCandidate>;
+    if (typeof record.id !== "string" || typeof record.name !== "string") return [];
+    return [
+      {
+        id: record.id,
+        name: record.name,
+        meta: typeof record.meta === "string" ? record.meta : "",
+        scores: Array.isArray(record.scores)
+          ? record.scores.map((score) => (Number.isFinite(score) ? score : 0))
+          : [],
+        highlight: typeof record.highlight === "string" ? record.highlight : "",
+        tradeoff: typeof record.tradeoff === "string" ? record.tradeoff : "",
+        tag: typeof record.tag === "string" ? record.tag : undefined,
+        isCustom: true,
+      },
+    ];
+  });
 }

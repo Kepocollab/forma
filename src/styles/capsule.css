@@ -161,6 +161,9 @@
   background: var(--surface-alt); color: var(--fg-muted);
   font-size: 12px; line-height: 1; letter-spacing: 0.02em;
 }
+@media (max-width: 640px), (hover: none) {
+  .forma-kbd-badge { display: none; }
+}
 .forma-capsule-prism {
   display: inline-flex; flex: 0 0 auto;
   color: var(--fg-muted); margin-left: 2px;

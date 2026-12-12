@@ -65,6 +65,15 @@ export function App() {
       if (compareOpen || connectOpen) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "[" || event.key === "]")) {
+        const list = session.workspaces;
+        if (list.length < 2) return;
+        event.preventDefault();
+        const idx = list.findIndex((w) => w.id === session.activeWorkspaceId);
+        const next = list[((idx < 0 ? 0 : idx) + (event.key === "]" ? 1 : -1) + list.length) % list.length];
+        if (next) session.selectWorkspace(next.id);
+        return;
+      }
       if (!event.metaKey && !event.ctrlKey) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) { event.preventDefault(); session.undo(); }
@@ -77,30 +86,19 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
-    try {
-      localStorage.setItem("forma-theme", theme);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
+    try { localStorage.setItem("forma-theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  }, []);
-
+  const toggleTheme = useCallback(() => setTheme((prev) => (prev === "dark" ? "light" : "dark")), []);
   // Sync only the inspector code prop with live $state (never Renderer hydratedState/initialState).
   const handleStateUpdate = useCallback((snapshot: Record<string, unknown>) => {
     session.handleStateUpdate(snapshot);
     if (inspectorOpenRef.current) setInspectorStateTick((n) => n + 1);
   }, [session]);
-
   const closeConnect = useCallback(() => setConnectOpen(false), []);
   const closeCompare = useCallback(() => setCompareOpen(false), []);
-
   const handleSubmitPrompt = useCallback(
-    (prompt: string) => {
-      ctx.submitPromptWithSources(prompt, session.promptMode === "refine" && session.code.length > 0);
-    },
+    (prompt: string) => ctx.submitPromptWithSources(prompt, session.promptMode === "refine" && session.code.length > 0),
     [ctx, session.code.length, session.promptMode],
   );
 
@@ -207,7 +205,7 @@ export function App() {
           <OpenUiInspector
             open={inspectorOpen}
             onClose={() => setInspectorOpen(false)}
-            code={applyStateOverridesToCode(session.code, session.liveState)}
+            code={inspectorOpen ? applyStateOverridesToCode(session.code, session.liveState) : session.code}
             isStreaming={session.isStreaming}
             metrics={session.metrics}
             parseErrors={session.parseErrors}
