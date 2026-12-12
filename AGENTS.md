@@ -63,7 +63,7 @@ Every work cycle enforces strict role separation:
 - **Typecheck:** `NODE_OPTIONS="--max-old-space-size=1024" npx tsc --noEmit`
 - **Unit & OpenUI Parser Tests:** `NODE_OPTIONS="--max-old-space-size=1024" npx vitest run --maxWorkers=1`
 - **Production Build:** `NODE_OPTIONS="--max-old-space-size=1024" npm run build`
-- **Live Browser & Benchmark Gate:** `python3 scripts/verify-live.py`
+- **Live Browser & Benchmark Gate** — `python3 scripts/verify-live.py` checks the four home starters (running, cities, sprint and income), prompt and Plan B clearance at 320 px, monochrome list counters and target gauges, the 10 → 5 → 10 year keyboard round trip, both Rent vs Buy amounts, the break-even marker and inspector clearance measured in one frame alongside the performance benchmarks.
 - **File Line-Cap Hygiene Audit:** `python3 scripts/check-hygiene.py`
 
 ---

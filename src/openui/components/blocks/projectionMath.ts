@@ -1,3 +1,4 @@
+import { limitedSlope, markerAt, sampleAt } from "./projectionSample";
 import { clamp } from "../../format";
 import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, computeDomain } from "./projectionDomain";
 export { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, computeDomain } from "./projectionDomain";
@@ -6,7 +7,7 @@ export type { Domain } from "./projectionDomain";
 export interface PlotPoint { x: number; y: number; }
 export interface BreakEvenPoint { x: number; y: number; value: number; fraction: number; index: number; }
 
-export interface ProjectionModel {
+export interface ProjectionModel extends ProjectionPaths {
   last: number;
   index: number | null;
   count: number;
@@ -17,6 +18,7 @@ export interface ProjectionModel {
   target: number | null;
   targetY: number | null;
   breakEven: BreakEvenPoint | null;
+  crossingCount: number;
   zeroY: number | null;
   symbol: string;
   min: number;
@@ -24,13 +26,7 @@ export interface ProjectionModel {
   primary: PlotPoint[];
   basePts: PlotPoint[];
   yTicks: number[];
-  primaryPath: string;
-  basePath: string;
-  bandPath: string;
-  preBandPath: string;
-  postBandPath: string;
   baseValue: number | null;
-  areaPath: string;
   end: PlotPoint | null;
   cursor: PlotPoint | null;
   baseCursor: PlotPoint | null;
@@ -62,13 +58,7 @@ export function smoothCurvePath(points: readonly PlotPoint[], connect = false): 
   for (let i = 1; i < n - 1; i += 1) {
     const s0 = slopes[i - 1] ?? 0;
     const s1 = slopes[i] ?? 0;
-    if (s0 * s1 <= 0) {
-      tangents.push(0);
-    } else {
-      const avg = (s0 + s1) / 2;
-      const cap = 3 * Math.min(Math.abs(s0), Math.abs(s1));
-      tangents.push(Math.sign(avg) * Math.min(Math.abs(avg), cap));
-    }
+    tangents.push(limitedSlope(s0, s1));
   }
   tangents.push(slopes[n - 2] ?? 0);
 
@@ -86,22 +76,64 @@ export function smoothCurvePath(points: readonly PlotPoint[], connect = false): 
   return parts.join(" ");
 }
 
-/** Closed area under the primary curve when no baseline series is present. */
-export function areaUnderPath(points: readonly PlotPoint[]): string {
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (!first || !last || points.length < 2) return "";
-  return `${smoothCurvePath(points)} L ${roundCoord(last.x)} ${PLOT_B} L ${roundCoord(first.x)} ${PLOT_B} Z`;
+interface ProjectionPaths {
+  primaryPath: string;
+  basePath: string;
+  negativeBandPath: string;
+  positiveBandPath: string;
+  areaPath: string;
 }
 
-/** Shaded upside band between the projected and baseline curves. */
-export function deltaBandPath(upper: readonly PlotPoint[], lower: readonly PlotPoint[]): string {
-  if (upper.length < 2 || lower.length !== upper.length) return "";
-  return `${smoothCurvePath(upper)} ${smoothCurvePath([...lower].reverse(), true)} Z`;
+/** One closed polygon per interval during which the same curve is ahead.
+ * SVG y increases downward, so a smaller y means a higher projected value. */
+export function projectionPaths(primary: readonly PlotPoint[], baseline: readonly PlotPoint[]): ProjectionPaths {
+  const primaryPath = primary.length > 1 ? smoothCurvePath(primary) : "";
+  const paths = { primaryPath, basePath: "", negativeBandPath: "", positiveBandPath: "", areaPath: "" };
+  if (!primaryPath) return paths;
+  if (baseline.length !== primary.length) {
+    paths.areaPath = `${primaryPath} L ${roundCoord(primary.at(-1)!.x)} ${PLOT_B} L ${roundCoord(primary[0]!.x)} ${PLOT_B} Z`;
+    return paths;
+  }
+  paths.basePath = smoothCurvePath(baseline);
+  let top = [primary[0]!];
+  let bottom = [baseline[0]!];
+  let previous = bottom[0]!.y - top[0]!.y;
+  const closeBand = (delta: number) => {
+    if (!delta || top.length < 2) return;
+    const path = `${smoothCurvePath(top)} ${smoothCurvePath(bottom.reverse(), true)} Z `;
+    if (delta > 0) paths.positiveBandPath += path;
+    else paths.negativeBandPath += path;
+  };
+
+  for (let i = 1; i < primary.length; i++) {
+    const point = primary[i]!;
+    const base = baseline[i]!;
+    const delta = base.y - point.y;
+    if (previous * delta < 0) {
+      const t = previous / (previous - delta);
+      const from = primary[i - 1]!;
+      const cross = { x: from.x + t * (point.x - from.x), y: from.y + t * (point.y - from.y) };
+      top.push(cross);
+      bottom.push(cross);
+      closeBand(previous);
+      top = [cross];
+      bottom = [cross];
+    }
+    top.push(point);
+    bottom.push(base);
+    if (delta === 0) {
+      closeBand(previous);
+      top = [point];
+      bottom = [base];
+    }
+    previous = delta;
+  }
+  closeBand(previous);
+  return paths;
 }
 
 /** Scrub-invariant SVG geometry for ProjectionChart, computed once per series change. */
-export interface ProjectionGeometry {
+export interface ProjectionGeometry extends ProjectionPaths {
   values: number[];
   baseline: number[] | null;
   last: number;
@@ -110,6 +142,7 @@ export interface ProjectionGeometry {
   target: number | null;
   targetY: number | null;
   breakEven: BreakEvenPoint | null;
+  crossingCount: number;
   zeroY: number | null;
   symbol: string;
   min: number;
@@ -117,33 +150,7 @@ export interface ProjectionGeometry {
   yTicks: number[];
   primary: PlotPoint[];
   basePts: PlotPoint[];
-  primaryPath: string;
-  basePath: string;
-  bandPath: string;
-  preBandPath: string;
-  postBandPath: string;
-  areaPath: string;
   end: PlotPoint | null;
-}
-
-/** Closed band polygon on one side of the exact break-even crossing. */
-function bandSegment(
-  primary: readonly PlotPoint[],
-  basePts: readonly PlotPoint[],
-  be: BreakEvenPoint,
-  pre: boolean,
-): string {
-  if (primary.length < 2 || basePts.length !== primary.length) return "";
-  const bePoint: PlotPoint = { x: be.x, y: be.y };
-  const floorIdx = Math.min(primary.length - 1, Math.max(0, Math.floor(be.index)));
-  const dedupe = (pts: PlotPoint[]): PlotPoint[] =>
-    pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1]!.x) > 0.01);
-  const upper = dedupe(pre ? [...primary.slice(0, floorIdx + 1), bePoint] : [bePoint, ...primary.slice(floorIdx + 1)]);
-  const lower = dedupe(
-    pre ? [bePoint, ...basePts.slice(0, floorIdx + 1).reverse()] : [...basePts.slice(floorIdx + 1).reverse(), bePoint],
-  );
-  if (upper.length < 2 || lower.length < 2) return "";
-  return `${smoothCurvePath(upper)} ${smoothCurvePath(lower, true)} Z`;
 }
 
 /** Compute the static spline geometry once; pointer scrubbing never re-enters this. */
@@ -173,15 +180,16 @@ export function buildProjectionGeometry(input: {
 
   const primary = values.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
   const basePts = baseline ? baseline.map((v, i) => ({ x: xAt(i), y: yAt(v) })) : [];
-  const band = deltaBandPath(primary, basePts);
-  const area = band ? "" : areaUnderPath(primary);
+  let crossingCount = 0;
   let breakEven: BreakEvenPoint | null = null;
   if (baseline !== null && values.length >= 2) {
-    for (let i = 0; i < values.length - 1 && breakEven === null; i += 1) {
+    for (let i = 0; i < values.length - 1; i += 1) {
       const d0 = values[i]! - baseline[i]!;
       const d1 = values[i + 1]! - baseline[i + 1]!;
       if (d0 === 0 && d1 === 0) continue;
       if (!((d0 < 0 && d1 >= 0) || (d0 > 0 && d1 <= 0))) continue;
+      crossingCount += 1;
+      if (breakEven) continue;
       const t = Math.abs(d0) / (Math.abs(d0) + Math.abs(d1));
       const crossIndex = i + t;
       const value = values[i]! + t * (values[i + 1]! - values[i]!);
@@ -189,16 +197,11 @@ export function buildProjectionGeometry(input: {
     }
   }
 
-  const preBandPath = breakEven ? bandSegment(primary, basePts, breakEven, true) : "";
-  const postBandPath = breakEven ? bandSegment(primary, basePts, breakEven, false) : "";
-
   return {
     values, baseline, last, count: values.length, hasBaseline: baseline !== null,
     target, targetY: target === null ? null : yAt(target), breakEven, zeroY: domain.zeroY,
     symbol, min, max, yTicks: domain.yTicks, primary, basePts,
-    primaryPath: primary.length > 1 ? smoothCurvePath(primary) : "",
-    basePath: basePts.length > 0 ? smoothCurvePath(basePts) : "", bandPath: band,
-    preBandPath, postBandPath, areaPath: area,
+    crossingCount, ...projectionPaths(primary, basePts),
     end: primary[last] ?? null,
   };
 }
@@ -209,11 +212,11 @@ export function resolveProjectionModel(
   active: number | null,
 ): ProjectionModel {
   const { values, baseline, last } = geometry;
-  const index = active === null ? null : clamp(Math.trunc(active), 0, last);
+  const index = active === null || last < 0 || !Number.isFinite(active) ? null : clamp(active, 0, last);
   const read = index ?? last;
-  const value = values[read] ?? 0;
-  const reference = baseline ? (baseline[read] ?? 0) : (values[0] ?? 0);
-  const baseValue = baseline ? (baseline[read] ?? null) : null;
+  const value = sampleAt(values, read, v => v);
+  const reference = baseline ? sampleAt(baseline, read, v => v) : (values[0] ?? 0);
+  const baseValue = baseline ? reference : null;
   const delta = value - reference;
   const percent = reference === 0 ? null : (delta / Math.abs(reference)) * 100;
 
@@ -223,10 +226,10 @@ export function resolveProjectionModel(
     breakEven: geometry.breakEven, zeroY: geometry.zeroY, symbol: geometry.symbol,
     min: geometry.min, max: geometry.max, yTicks: geometry.yTicks, primary: geometry.primary,
     basePts: geometry.basePts, primaryPath: geometry.primaryPath, basePath: geometry.basePath,
-    bandPath: geometry.bandPath, preBandPath: geometry.preBandPath, postBandPath: geometry.postBandPath,
+    crossingCount: geometry.crossingCount, positiveBandPath: geometry.positiveBandPath, negativeBandPath: geometry.negativeBandPath,
     baseValue, areaPath: geometry.areaPath, end: geometry.end,
-    cursor: index === null ? null : (geometry.primary[index] ?? null),
-    baseCursor: index === null ? null : (geometry.basePts[index] ?? null),
+    cursor: markerAt(geometry.primary, index),
+    baseCursor: markerAt(geometry.basePts, index),
   };
 }
 

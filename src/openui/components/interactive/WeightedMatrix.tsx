@@ -127,10 +127,6 @@ export const WeightedMatrix = defineComponent({
         prev.some((entry) => entry.id === candidate.id) ? prev : [...prev, candidate],
       );
     }, []);
-    const removeCustomCandidate = useCallback((id: string) => {
-      dirty.current = true;
-      setCustomCandidates((prev) => prev.filter((entry) => entry.id !== id));
-    }, []);
 
     const candidates = useMemo(
       () => [...registered, ...customCandidates],
@@ -165,6 +161,11 @@ export const WeightedMatrix = defineComponent({
     const selected = typeof field.value === "string" ? field.value : "";
     const setField = useRef(field.setValue);
     useLayoutEffect(() => { setField.current = field.setValue; }, [field.setValue]);
+    const removeCustomCandidate = useCallback((id: string) => {
+      if (id === selected) setField.current(ranked.find((candidate) => candidate.id !== id)?.id ?? "");
+      dirty.current = true;
+      setCustomCandidates((prev) => prev.filter((entry) => entry.id !== id));
+    }, [ranked, selected]);
     const select = useCallback(
       (id: string, actionValue?: ActionValue) => {
         setField.current(id);

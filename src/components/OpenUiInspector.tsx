@@ -9,9 +9,6 @@ export interface InspectorMetrics {
   ttfcMs: number | null;
   totalMs: number | null;
   linesReceived: number;
-  openuiChars: number;
-  estimatedJsonChars: number;
-  tokenSavingsPct: number;
   errorCount: number;
 }
 
@@ -154,10 +151,9 @@ export function OpenUiInspector({
           value={metrics.ttfcMs === null ? "—" : formatMs(metrics.ttfcMs)}
         />
         <Stat
-          label="vs JSON"
-          value={`${Math.max(0, Math.round(metrics.tokenSavingsPct))}%`}
-          tone="positive"
-          hint={`${metrics.openuiChars} OpenUI Lang chars vs ≈${metrics.estimatedJsonChars} JSON chars`}
+          label="Characters"
+          value={Array.from(code).length.toLocaleString("en-US")}
+          hint="Length of this OpenUI Lang program"
         />
         <Stat
           label="Parser"
@@ -230,8 +226,7 @@ export function OpenUiInspector({
 
       <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[12px] text-[var(--fg-muted)]">
         <span className="truncate tabular-nums">
-          {metrics.openuiChars.toLocaleString("en-US")} chars · JSON ≈{" "}
-          {metrics.estimatedJsonChars.toLocaleString("en-US")}
+          OpenUI Lang 1.0
         </span>
         <span className="shrink-0 tabular-nums">
           {metrics.engine}

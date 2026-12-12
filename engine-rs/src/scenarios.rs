@@ -62,12 +62,62 @@ pub fn all_screens() -> impl Iterator<Item = &'static Scenario> {
     SCENARIOS.iter().chain(CHAINED.iter())
 }
 
+fn running_plan(prompt: &str) -> Option<(String, String, String)> {
+    let text = normalize(prompt);
+    let words: Vec<_> = text.split_whitespace().collect();
+    if !words.windows(2).any(|w| w == ["half", "marathon"])
+        || !words.windows(2).any(|w| w[0] == "10" && matches!(w[1], "week" | "weeks"))
+    {
+        return None;
+    }
+    let km = words.windows(3).enumerate().find_map(|(i, w)| {
+        let weekly = w[2] == "week" || (w[2] == "per" && words.get(i + 3) == Some(&"week"));
+        if w[1] == "km" && weekly { w[0].parse::<u16>().ok() } else { None }
+    })?;
+    if !(18..=56).contains(&km) || km % 2 != 0 { return None; }
+    let (id, title, source) = resolve_program("running", "");
+    let mut code = source.replace("$weeklyKm = 32", &format!("$weeklyKm = {km}"));
+    for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
+        if text.contains(&format!("{} long run", day.to_ascii_lowercase())) {
+            code = code.replace("$longDay = \"Sunday\"", &format!("$longDay = \"{day}\""));
+            break;
+        }
+    }
+    Some((id, title, code))
+}
+
 /// Resolve an explicit id first, then score the prompt against keywords.
 /// Unknown ids and empty prompts fall back to the savings simulator.
 /// With a non-empty prompt the chosen program is customized positionally
 /// (travel destination, amounts, currencies, horizons) before streaming.
 pub fn resolve_program(scenario_id: &str, prompt: &str) -> (String, String, String) {
     let raw = scenario_id.trim().to_ascii_lowercase();
+    if raw.is_empty() {
+        let phrase = prompt.trim().trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
+        let starter = match phrase.as_str() {
+            "plan a half marathon" | "plan my first half marathon in 10 weeks" => "running",
+            "compare cities" => "cities",
+            "plan my week" => "sprint",
+            "simulate income" => "income",
+            _ => "",
+        };
+        if !starter.is_empty() {
+            return resolve_program(starter, "");
+        }
+        if let Some(plan) = running_plan(prompt) {
+            return plan;
+        }
+    }
+    // These one-click examples share the exact same Lang sources as the browser.
+    let sample = match raw.as_str() {
+        "running" => ("Half marathon · 10 weeks", include_str!("../../src/engine/programs/running.openui")),
+        "cities" => ("Lisbon, Porto or Valencia?", include_str!("../../src/engine/programs/cities.openui")),
+        "income" => ("Freelance income", include_str!("../../src/engine/programs/income.openui")),
+        _ => ("", ""),
+    };
+    if !sample.1.is_empty() {
+        return (raw, sample.0.into(), sample.1.into());
+    }
     let canonical = canonical_id(&raw);
     let chosen = all_screens()
         .find(|screen| screen.id == raw)
@@ -78,20 +128,7 @@ pub fn resolve_program(scenario_id: &str, prompt: &str) -> (String, String, Stri
             if let Some(universal) = universal::universal_program(prompt) {
                 return universal;
             }
-            let haystack = normalize(prompt);
-            let mut best: Option<(&'static Scenario, usize)> = None;
-            for screen in all_screens() {
-                let score = screen
-                    .keywords
-                    .iter()
-                    .filter(|keyword| haystack.contains(**keyword))
-                    .map(|keyword| keyword.split_whitespace().count())
-                    .sum::<usize>();
-                if score > 0 && best.map_or(true, |(_, top)| score > top) {
-                    best = Some((screen, score));
-                }
-            }
-            best.map(|(screen, _)| screen).unwrap_or(&SCENARIOS[0])
+            match_catalog(prompt)
         }
     };
     let prompt = prompt.trim();
@@ -101,6 +138,27 @@ pub fn resolve_program(scenario_id: &str, prompt: &str) -> (String, String, Stri
         param_parser::customize_program(chosen.id, chosen.title, chosen.program, prompt)
     };
     (chosen.id.to_string(), title, program)
+}
+
+fn match_catalog(prompt: &str) -> &'static Scenario {
+    let haystack = normalize(prompt);
+    let has_word = |word: &str| haystack.split_whitespace().any(|token| token == word);
+    if has_word("louer") && has_word("acheter") {
+        return &rent_vs_buy::SCENARIO;
+    }
+    let mut best: Option<(&'static Scenario, usize)> = None;
+    for screen in all_screens() {
+        let score = screen
+            .keywords
+            .iter()
+            .filter(|keyword| haystack.contains(**keyword))
+            .map(|keyword| keyword.split_whitespace().count())
+            .sum::<usize>();
+        if score > 0 && best.map_or(true, |(_, top)| score > top) {
+            best = Some((screen, score));
+        }
+    }
+    best.map(|(screen, _)| screen).unwrap_or(&SCENARIOS[0])
 }
 
 /// Resolve a patch by id, with a tolerant fallback on obvious intent words.

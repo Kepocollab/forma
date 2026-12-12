@@ -98,20 +98,6 @@
 }
 .forma-strike-text[data-done="true"] { background-size: 100% 1px; }
 
-/* Progress hairline sheen: one luminance pass per key-remount. */
-.forma-progress-sheen { position: relative; overflow: hidden; }
-.forma-progress-sheen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 32%, transparent), transparent);
-  animation: forma-progress-sheen 620ms var(--ease-morph) both;
-}
-@keyframes forma-progress-sheen {
-  from { transform: translate3d(-100%, 0, 0); }
-  to { transform: translate3d(100%, 0, 0); }
-}
-
 /* Row hover: calm 200ms arrival, gentler 240ms departure. */
 .forma-row-hover { transition: background-color 240ms var(--ease-morph); }
 @media (hover: hover) {
@@ -191,8 +177,7 @@
 @media (prefers-reduced-motion: reduce) {
   .forma-blueprint-grid, .forma-text-sheen-once, .forma-domino-slot,
   .forma-select-menu, .forma-menu-highlight, .forma-tick-pop,
-  .forma-tick-draw, .forma-strike-text, .forma-progress-sheen,
-  .forma-progress-sheen::after, .forma-row-hover, .forma-blur-swap,
+  .forma-tick-draw, .forma-strike-text, .forma-row-hover, .forma-blur-swap,
   .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet, .forma-switch-thumb {
     animation: none;
     transition: none;

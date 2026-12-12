@@ -197,11 +197,11 @@ describe("WorkspaceBar living verdict & lock toggle", () => {
     expect(markup).not.toContain("Workspace actions");
   });
 
-  it("renders Duplicate and Rename menu items for the active tab only", () => {
+  it("renders Create Plan B and Rename menu items for the active tab only", () => {
     const markup = renderWith(withVerdicts, "laptop", () => {}, () => {}, () => {});
     expect(markup.match(/aria-label="Duplicate workspace"/g)).toHaveLength(1);
     expect(markup.match(/aria-label="Rename workspace"/g)).toHaveLength(1);
-    expect(markup).toContain(">Duplicate</button>");
+    expect(markup).toContain(">Create Plan B</button>");
     expect(markup).toContain(">Rename</button>");
     expect(markup.match(/aria-label="Workspace actions"/g)).toHaveLength(1);
   });

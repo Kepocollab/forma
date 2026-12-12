@@ -18,7 +18,7 @@ export function CheckGlyph({ checked, shape = "square", className = "" }: CheckG
         shape === "circle" ? "rounded-full" : "rounded-[6px]"
       } ${
         checked
-          ? "forma-tick-pop border-transparent bg-[var(--positive)] text-[var(--accent-fg)]"
+          ? "forma-tick-pop border-transparent bg-[var(--fg)] text-[var(--surface)]"
           : "border-[color:var(--line-strong)] text-transparent"
       } ${className}`}
     >

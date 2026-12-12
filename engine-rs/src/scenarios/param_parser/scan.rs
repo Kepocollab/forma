@@ -1,6 +1,6 @@
 //! Shared numeric/text scanning for prompt customization.
 //!
-//! Supports `4,500`, `4500`, `450k`, decimals and `%`, English and French
+//! Supports `4,500`, `4 500`, `4500`, `450k`, decimals and `%`, English and French
 //! unit words, plus destination extraction after `to` / `in` / `au` / `en` / `à`.
 
 #[derive(Clone, Copy)]
@@ -15,6 +15,16 @@ pub(super) const DAYS: [&str; 8] = ["day", "days", "jour", "jours", "night", "ni
 pub(super) const PEOPLE: [&str; 9] = ["people", "person", "persons", "personnes", "travelers", "travellers", "voyageurs", "adults", "pax"];
 pub(super) const MONTHS: [&str; 3] = ["month", "months", "mois"];
 pub(super) const YEARS: [&str; 4] = ["year", "years", "an", "ans"];
+
+fn thousands_separator(tail: &str) -> Option<usize> {
+    let separator = tail.chars().next()?;
+    if !matches!(separator, ',' | ' ' | '\u{a0}' | '\u{202f}') {
+        return None;
+    }
+    let width = separator.len_utf8();
+    let digits = tail[width..].bytes().take(4).take_while(u8::is_ascii_digit).count();
+    (digits == 3).then_some(width)
+}
 
 pub(super) fn scan_numbers(text: &str) -> Vec<Num> {
     let bytes = text.as_bytes();
@@ -32,13 +42,13 @@ pub(super) fn scan_numbers(text: &str) -> Vec<Num> {
             if byte.is_ascii_digit() {
                 raw.push(byte as char);
                 index += 1;
-            } else if byte == b',' && index + 1 < bytes.len() && bytes[index + 1].is_ascii_digit() {
-                index += 1;
+            } else if let Some(width) = thousands_separator(&text[index..]) {
+                index += width;
             } else {
                 break;
             }
         }
-        if index < bytes.len() && bytes[index] == b'.' && index + 1 < bytes.len() && bytes[index + 1].is_ascii_digit() {
+        if index + 1 < bytes.len() && matches!(bytes[index], b'.' | b',') && bytes[index + 1].is_ascii_digit() {
             raw.push('.');
             index += 1;
             while index < bytes.len() && bytes[index].is_ascii_digit() {

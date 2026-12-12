@@ -1,7 +1,7 @@
-import { createParser } from "@openuidev/lang-core";
 import { mergeStatements } from "@openuidev/react-lang";
-import { formaLibrary } from "@/openui/library";
 import { extractOpenUiProgram, stripOpenUiEnvelope } from "./liveShared";
+import { parseFormaProgram } from "./openuiParser";
+import { readRefineProgram, restoreChildLists, structuralErrors } from "./refineLists";
 
 export interface OpenUiValidation {
   ok: boolean;
@@ -14,6 +14,7 @@ export const PATCH_MODE_ADDENDUM = [
   "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
   "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
   "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
+  "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 
@@ -46,13 +47,6 @@ export function normalizeOpenUiSyntax(raw: string): string {
     .join("\n");
 }
 
-let cachedParser: ReturnType<typeof createParser> | null = null;
-
-function parser(): ReturnType<typeof createParser> {
-  cachedParser ??= createParser(formaLibrary.toJSONSchema(), formaLibrary.root);
-  return cachedParser;
-}
-
 /**
  * Parses a complete program with the real Forma library and reports every
  * validation error, unresolved reference and orphaned statement. A program
@@ -61,7 +55,7 @@ function parser(): ReturnType<typeof createParser> {
 export function validateOpenUiProgram(code: string): OpenUiValidation {
   const clean = sanitizeOpenUiOutput(code);
   if (clean.trim().length === 0) return { ok: false, errors: ["empty: no OpenUI statements"] };
-  const result = parser().parse(clean);
+  const result = parseFormaProgram(clean);
   const errors = [
     ...result.meta.errors.map((entry) => `${entry.code}: ${entry.component} ${entry.message}`.trim()),
     ...result.meta.unresolved.map((name) => `unresolved: ${name} is referenced but never defined`),
@@ -98,8 +92,8 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
 /** Explicit repair message carried into the patch-mode repair prompt when a patch destroys existing sections. */
 export const DESTRUCTIVE_PATCH_MESSAGE = "CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.";
 
-const EXPLICIT_REMOVAL = /\b(remove|delete|drop|clear|strip|only keep)\b/i;
-const CONTAINER_RE = /^\s*([A-Za-z_$][\w$]*)\s*=\s*(Surface|SectionGrid)\s*\(/;
+const EXPLICIT_REMOVAL = /\b(remove|delete|drop|clear|strip|only keep|supprime|retire|enlève)\b/i;
+const KEEP_EXISTING = /\b(not|don['’]t|never|without|ne pas)\s+(?:remove|delete|drop|clear|strip|supprimer|retirer)\b/i;
 const STATEMENT_LOSS_LIMIT = 0.4;
 
 export interface GuardDestructivePatchInput {
@@ -113,7 +107,7 @@ export interface GuardDestructivePatchResult {
   patchCode: string;
   /** Merged program for `patchCode` (fused program when `repaired`). */
   mergedCode: string;
-  /** Candidate dropped root/SectionGrid children or lost >40% of statements vs `currentCode`. */
+  /** Candidate dropped or duplicated children, changed a binding or lost >40% of statements. */
   destructive: boolean;
   /** Deterministic fusion rebuilt the patch and the fused merge validates (orphans allowed). */
   repaired: boolean;
@@ -127,170 +121,52 @@ export interface GuardDestructivePatchResult {
   lossRatio: number;
 }
 
-interface ArraySpan { start: number; end: number; inner: string }
-
-interface ContainerInfo {
-  varName: string;
-  component: string;
-  lineIndex: number;
-  span: ArraySpan;
-  children: string[];
-}
-
-function statementLines(code: string): string[] { return code.split("\n").filter((line) => line.trim().length > 0); }
-
 /** Non-empty statement count (OpenUI programs here are statement-per-line). */
-export function countStatements(code: string): number { return statementLines(sanitizeOpenUiOutput(code)).length; }
-
-/** First `[...]` span at/after `from`, honouring nested brackets and quoted strings. */
-function findArraySpan(line: string, from: number): ArraySpan | null {
-  const start = line.indexOf("[", from);
-  if (start < 0) return null;
-  let depth = 0;
-  let quote: string | null = null;
-  let escaped = false;
-  for (let i = start; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === undefined) break;
-    if (quote !== null) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "[") depth += 1;
-    else if (ch === "]") {
-      depth -= 1;
-      if (depth === 0) return { start, end: i + 1, inner: line.slice(start + 1, i) };
-    }
-  }
-  return null;
+export function countStatements(code: string): number {
+  return sanitizeOpenUiOutput(code).split("\n").filter((line) => line.trim().length > 0).length;
 }
 
-/** Splits an array body on top-level commas only; nested brackets/parens/braces and quoted strings stay intact. */
-function splitTopLevel(inner: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let quote: string | null = null;
-  let escaped = false;
-  let start = 0;
-  for (let i = 0; i < inner.length; i += 1) {
-    const ch = inner[i];
-    if (ch === undefined) break;
-    if (quote !== null) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "[" || ch === "(" || ch === "{") depth += 1;
-    else if (ch === "]" || ch === ")" || ch === "}") depth -= 1;
-    else if (ch === "," && depth === 0) {
-      parts.push(inner.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(inner.slice(start));
-  return parts.map((part) => part.trim()).filter((part) => part.length > 0);
-}
-
-/** `Surface`/`SectionGrid` assignments with their child tokens (single-line statements). */
-function findContainers(code: string): ContainerInfo[] {
-  const containers: ContainerInfo[] = [];
-  code.split("\n").forEach((line, lineIndex) => {
-    const match = CONTAINER_RE.exec(line);
-    const varName = match?.[1];
-    const component = match?.[2];
-    if (!match || !varName || !component) return;
-    const span = findArraySpan(line, match[0].length);
-    if (span) containers.push({ varName, component, lineIndex, span, children: splitTopLevel(span.inner) });
-  });
-  return containers;
-}
-
-function lastContainers(code: string): Map<string, ContainerInfo> {
-  const byVar = new Map<string, ContainerInfo>();
-  for (const container of findContainers(code)) byVar.set(container.varName, container);
-  return byVar;
-}
-
-/** Child tokens of the (last) `root = Surface([...])` statement, else `null` when absent. */
-function rootChildrenOrNull(code: string): string[] | null {
-  const root = lastContainers(code).get("root");
-  return root && root.component === "Surface" ? root.children : null;
-}
-
-/** Child tokens of the (last) `root = Surface([...])` statement; `[]` when there is none. */
+/** Reference names in the root surface. */
 export function extractRootChildren(code: string): string[] {
-  return rootChildrenOrNull(sanitizeOpenUiOutput(code)) ?? [];
+  const root = readRefineProgram(sanitizeOpenUiOutput(code)).get("root");
+  return root?.node.k === "Comp" && root.node.name === "Surface" ? root.lists.get(0) ?? [] : [];
 }
 
 function tryMerge(currentCode: string, patchCode: string): string | null { try { return mergeStatements(currentCode, patchCode, "root"); } catch { return null; } }
 function statementLoss(currentCount: number, mergedCount: number): number { return currentCount > 0 ? Math.max(0, (currentCount - mergedCount) / currentCount) : 0; }
 
-/** Existing children in original order, then genuinely new patch children appended. */
-function fuseChildren(existing: string[], incoming: string[]): string[] {
-  const fused = [...new Set(existing)];
-  for (const child of incoming) if (!fused.includes(child)) fused.push(child);
-  return fused;
-}
-
-/**
- * Anti-effacement guard for Live Refine patches: detects a patch (or its merged
- * result) redefining `root = Surface([...])` (or a `SectionGrid`) while dropping
- * existing children, then fuses current children (original order) with the
- * patch's new children, re-merges against `currentCode` and revalidates with
- * the real parser. Explicit-removal instructions pass through; unrepairable
- * destructive or >40%-lossy candidates are flagged `shouldRepair` (CRITICAL).
- */
+/** Restore partial containers before allowing mergeStatements to collect unreachable children. */
 export function guardDestructivePatch(input: GuardDestructivePatchInput): GuardDestructivePatchResult {
   const currentCode = sanitizeOpenUiOutput(input.currentCode);
   const patchCode = sanitizeOpenUiOutput(input.patchCode);
-  const explicitRemoval = EXPLICIT_REMOVAL.test(input.instruction ?? "");
+  const instruction = input.instruction ?? "";
+  const explicitRemoval = EXPLICIT_REMOVAL.test(instruction) && !KEEP_EXISTING.test(instruction);
   const candidateMerged = input.mergedCode !== undefined ? sanitizeOpenUiOutput(input.mergedCode) : tryMerge(currentCode, patchCode) ?? patchCode;
   const currentStatementCount = countStatements(currentCode);
   const candidateCount = countStatements(candidateMerged);
   const lossRatio = statementLoss(currentStatementCount, candidateCount);
   const counts = { currentStatementCount, mergedStatementCount: candidateCount, lossRatio, explicitRemoval };
-  const currentContainers = lastContainers(currentCode);
-  const patchContainers = lastContainers(patchCode);
-  const mergedContainers = lastContainers(candidateMerged);
-  const patchLines = patchCode.split("\n");
-  const droppedChildren: string[] = [];
-  let fusedAny = false;
-  for (const [varName, current] of currentContainers) {
-    const patch = patchContainers.get(varName);
-    const merged = mergedContainers.get(varName);
-    for (const child of current.children) {
-      const droppedByPatch = patch !== undefined && !patch.children.includes(child);
-      const droppedByMerged = merged !== undefined && !merged.children.includes(child);
-      if ((droppedByPatch || droppedByMerged) && !droppedChildren.includes(child)) droppedChildren.push(child);
+  const current = readRefineProgram(currentCode);
+  const { patch, droppedChildren } = restoreChildLists(current, patchCode);
+  const base = { patchCode, mergedCode: candidateMerged, droppedChildren, ...counts };
+  const clean = { shouldRepair: false, message: null, errors: [] };
+  if (explicitRemoval || currentStatementCount === 0) return { ...base, ...clean, destructive: false, repaired: false };
+
+  const fused = patch === null ? candidateMerged : tryMerge(currentCode, patch);
+  const errors = fused === null ? ["Invalid patch"] : structuralErrors(current, fused);
+  const size = fused === null ? 0 : countStatements(fused);
+  if (statementLoss(currentStatementCount, size) > STATEMENT_LOSS_LIMIT) errors.push(DESTRUCTIVE_PATCH_MESSAGE);
+  if (patch !== null && fused !== null) {
+    const validation = validateOpenUiProgram(fused);
+    errors.push(...validation.errors.filter(error => !error.startsWith("orphaned:")));
+    if (errors.length === 0 && fused !== currentCode) {
+      return { ...base, ...clean, destructive: true, repaired: true, patchCode: patch, mergedCode: fused, mergedStatementCount: size };
     }
-    if (patch && current.children.some((child) => !patch.children.includes(child))) {
-      const fused = fuseChildren(current.children, patch.children);
-      const line = patchLines[patch.lineIndex] ?? "";
-      patchLines[patch.lineIndex] = `${line.slice(0, patch.span.start)}[${fused.join(", ")}]${line.slice(patch.span.end)}`;
-      fusedAny = true;
-    }
+  } else if (errors.length === 0) {
+    return { ...base, ...clean, destructive: false, repaired: false };
   }
-  const destructive = !explicitRemoval && currentStatementCount > 0 && (droppedChildren.length > 0 || lossRatio > STATEMENT_LOSS_LIMIT);
-  if (!destructive) {
-    return { patchCode, mergedCode: candidateMerged, destructive: false, repaired: false, shouldRepair: false, message: null, errors: [], droppedChildren, ...counts };
-  }
-  if (fusedAny) {
-    const fusedPatch = patchLines.join("\n");
-    const fusedMerged = tryMerge(currentCode, fusedPatch);
-    if (fusedMerged !== null) {
-      const validation = validateOpenUiProgram(fusedMerged);
-      const onlyOrphaned = validation.errors.every((entry) => entry.startsWith("orphaned:"));
-      const fusedCount = countStatements(fusedMerged);
-      if (onlyOrphaned && statementLoss(currentStatementCount, fusedCount) <= STATEMENT_LOSS_LIMIT) {
-        return { patchCode: fusedPatch, mergedCode: fusedMerged, destructive: true, repaired: true, shouldRepair: false, message: null, errors: [], droppedChildren, ...counts, mergedStatementCount: fusedCount };
-      }
-      return { patchCode, mergedCode: candidateMerged, destructive: true, repaired: false, shouldRepair: true, message: DESTRUCTIVE_PATCH_MESSAGE, errors: [...new Set([DESTRUCTIVE_PATCH_MESSAGE, ...validation.errors])], droppedChildren, ...counts };
-    }
-  }
-  return { patchCode, mergedCode: candidateMerged, destructive: true, repaired: false, shouldRepair: true, message: DESTRUCTIVE_PATCH_MESSAGE, errors: [DESTRUCTIVE_PATCH_MESSAGE], droppedChildren, ...counts };
+  return {
+    ...base, destructive: true, repaired: false, shouldRepair: true, message: DESTRUCTIVE_PATCH_MESSAGE,
+    errors: [...new Set([DESTRUCTIVE_PATCH_MESSAGE, ...errors])],
+  };
 }

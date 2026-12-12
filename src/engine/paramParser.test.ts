@@ -141,9 +141,55 @@ describe("customizeProgramWithPrompt", () => {
     expect(result.code).toContain("$rent = 1800");
     expect(result.code).toContain("$price = 450000");
     expect(result.code).toContain("$downPct = 15");
-    expect(result.code).toContain("$years = 12");
+    expect(result.code).toContain('$horizon = "12 yr"');
+    expect(result.code).not.toContain("$years");
+    expect(result.code).toContain('["5 yr", "10 yr", "12 yr", "15 yr", "20 yr"]');
+    expect(result.code).toContain('years = $horizon == "5 yr" ? 5 : ($horizon == "12 yr" ? 12 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10)))');
     expect(result.code).toContain('"€"');
     expectClean(result.code, "rent");
+  });
+
+  it("selects preset horizons without duplicating choices, in English and French", () => {
+    const presets = '["5 yr", "10 yr", "15 yr", "20 yr"]';
+    const baseExpr = 'years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))';
+    for (const [prompt, label] of [
+      ["Rent vs Buy for 15 years", "15 yr"], ["Rent vs Buy for 10 years", "10 yr"],
+      ["Rent vs Buy for 5 years", "5 yr"], ["Louer ou acheter sur 15 ans", "15 yr"],
+      ["Louer ou acheter sur 20 années", "20 yr"],
+    ] as Array<[string, string]>) {
+      const result = customize("rent-vs-buy", prompt);
+      expect(result.code, prompt).toContain(`$horizon = "${label}"`);
+      expect(result.code, prompt).toContain(presets);
+      expect(result.code, prompt).toContain(baseExpr);
+      expect(result.code, prompt).not.toContain("$years");
+      expectClean(result.code, `rent-preset-${label}`);
+    }
+  });
+
+  it("adds one sorted custom choice for non-preset horizons, in English and French", () => {
+    for (const prompt of ["Rent vs Buy for 12 years", "Louer ou acheter sur 12 ans", "sur 12 années"]) {
+      const result = customize("rent-vs-buy", prompt);
+      expect(result.code, prompt).toContain('$horizon = "12 yr"');
+      expect(result.code.match(/"12 yr"/g), prompt).toHaveLength(3); // $horizon init + option + branch
+      expect(result.code, prompt).toContain('["5 yr", "10 yr", "12 yr", "15 yr", "20 yr"]');
+      expect(result.code, prompt).not.toContain("$years");
+      expectClean(result.code, "rent-custom-12");
+    }
+    const seven = customize("rent-vs-buy", "Rent vs Buy for 7 years");
+    expect(seven.code).toContain('["5 yr", "7 yr", "10 yr", "15 yr", "20 yr"]');
+    expect(seven.code).toContain('$horizon == "7 yr" ? 7');
+    expectClean(seven.code, "rent-custom-7");
+  });
+
+  it("preserves the wider supported year range and derives years from months", () => {
+    const thirty = customize("rent-vs-buy", "Rent vs Buy for 30 years");
+    expect(thirty.code).toContain('$horizon = "30 yr"');
+    expect(thirty.code).toContain('["5 yr", "10 yr", "15 yr", "20 yr", "30 yr"]');
+    expectClean(thirty.code, "rent-custom-30");
+    const months = customize("rent-vs-buy", "rent 2400 over 120 months");
+    expect(months.code).toContain('$horizon = "10 yr"');
+    expect(months.code).toContain('["5 yr", "10 yr", "15 yr", "20 yr"]');
+    expectClean(months.code, "rent-months-120");
   });
 
   it("maps burn and cap for the subscription audit", () => {

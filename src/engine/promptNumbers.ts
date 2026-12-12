@@ -18,17 +18,17 @@ export interface PromptNumbers {
 }
 
 const NUMBER_TOKEN =
-  /(?<!\w)([€$£])?\s?(\d{1,3}(?:[ \u00a0,]\d{3})+(?!\d)|\d+(?:[.,]\d{1,2})?)\s?([kK](?![a-zA-Z]))?\s?([€$£])?/g;
+  /(?<!\w)([€$£])?\s?(\d{1,3}(?:[ \u00a0\u202f,]\d{3})+(?!\d)|\d+(?:[.,]\d{1,2})?)\s?([kK](?![a-zA-Z]))?\s?([€$£])?/g;
 const PERCENT = /(\d+(?:[.,]\d+)?)\s*%/g;
 const DAYS = /(\d+)[\s-]*(?:days?|jours?|nuits?|nights?)\b/i;
-const MONTHS = /(\d+)[\s-]*(?:months?|mois)\b/i;
-const YEARS = /(\d+)[\s-]*(?:years?|ans?|années?)\b/i;
+const MONTHS = /(\d+(?:[.,]\d+)?)[\s-]*(?:months?|mois)\b/i;
+const YEARS = /(\d+(?:[.,]\d+)?)[\s-]*(?:years?|yrs?|ans?|ann[ée]es?)\b/i;
 const HOURS = /(\d+(?:[.,]\d+)?)[\s-]*(?:hours?|heures?|hrs?|h)\b/i;
 const PEOPLE =
   /(\d+)[\s-]*(?:people|persons?|travelers?|travellers?|voyageurs?|personnes?|guests?|adults?|pax)\b/i;
-const PEOPLE_FOR = /\b(?:for|pour)\s+(\d{1,2})\b(?!\s*(?:days?|jours?|months?|mois|years?|ans?|hours?|heures?|h)\b)/i;
+const PEOPLE_FOR = /\b(?:for|pour)\s+(\d{1,2})\b(?![\s-]*(?:days?|jours?|months?|mois|years?|yrs?|ans?|ann[ée]es?|hours?|heures?|h)\b)/i;
 const UNIT_AFTER =
-  /^\s*(?:%|(?:days?|jours?|nuits?|nights?|months?|mois|years?|ans?|années?|hours?|heures?|hrs?|h|people|persons?|travelers?|travellers?|voyageurs?|personnes?|guests?|adults?|pax)\b)/i;
+  /^[\s-]*(?:%|(?:days?|jours?|nuits?|nights?|months?|mois|years?|yrs?|ans?|ann[ée]es?|hours?|heures?|hrs?|h|people|persons?|travelers?|travellers?|voyageurs?|personnes?|guests?|adults?|pax)\b)/i;
 const PREPOSITION_DESTINATION = /\b(?:to|in|au|en|à)\s+([\p{L}][\p{L}'’-]{1,}(?:\s+[\p{L}][\p{L}'’-]{1,})?)/iu;
 const PLACE_TRIP = /\b([\p{L}][\p{L}'’-]{2,})\s+(?:trip|voyage)\b/iu;
 

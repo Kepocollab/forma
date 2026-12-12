@@ -1,0 +1,13 @@
+root = Surface([head, board])
+$selected = "lisbon"
+$wCommute = 45
+$wCalm = 30
+$wSun = 25
+head = SurfaceHeader("Lisbon, Porto or Valencia?", "Sample ratings", "Copy choice", @CopySummary("City shortlist", "My pick is " + ($selected == "lisbon" ? "Lisbon" : ($selected == "porto" ? "Porto" : ($selected == "valencia" ? "Valencia" : $selected))) + "."))
+board = WeightedMatrix("Priorities", $selected, [commute, calm, sun], [lis, por, val])
+commute = MatrixCriterion("commute", "Short commute", $wCommute)
+calm = MatrixCriterion("calm", "Quiet streets", $wCalm)
+sun = MatrixCriterion("sun", "Sunshine", $wSun)
+lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [90, 62, 85], "Walk to the river after work", "Busy evenings in the centre", "Walkable", @Set($selected, "lisbon"))
+por = MatrixCandidate("porto", "Porto", "40 min commute", [67, 94, 68], "Quiet evenings by the Douro", "A longer trip to the office", "Quiet", @Set($selected, "porto"))
+val = MatrixCandidate("valencia", "Valencia", "35 min commute", [77, 66, 98], "Beach mornings and mild winters", "Hot afternoons in August", "Sunny", @Set($selected, "valencia"))

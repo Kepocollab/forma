@@ -1,4 +1,4 @@
-import { Columns2, Moon, RotateCcw, SlidersHorizontal, Sun } from "lucide-react";
+import { GitFork, Columns2, Moon, RotateCcw, SlidersHorizontal, Sun } from "lucide-react";
 import { ExportMenu, type ExportKind } from "@/components/ExportMenu";
 import { FormaMark } from "@/components/FormaMark";
 import type { StreamMode } from "@/engine/types";
@@ -19,6 +19,7 @@ export interface TopBarProps {
   onChangeMode?: (mode: StreamMode) => void;
   liveAvailable: boolean;
   canCompare?: boolean;
+  onFork?: () => void;
   onOpenCompare?: () => void;
   onOpenConnectLive?: () => void;
   onExport?: (kind: ExportKind) => void;
@@ -43,6 +44,7 @@ export function TopBar({
   mode,
   liveAvailable,
   canCompare = false,
+  onFork,
   onOpenCompare,
   onOpenConnectLive,
   onExport,
@@ -76,6 +78,12 @@ export function TopBar({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        {!showHome && !canCompare && onFork && !isStreaming ? (
+          <button type="button" onClick={onFork} aria-label="Create Plan B" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
+            <GitFork size={14} strokeWidth={1.8} aria-hidden="true" />
+            <span><span className="max-[354px]:hidden">Create </span>Plan B</span>
+          </button>
+        ) : null}
         {!showHome && canCompare && onOpenCompare ? (
           <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
             <Columns2 size={14} strokeWidth={1.8} aria-hidden="true" />

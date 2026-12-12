@@ -5,6 +5,30 @@ use super::test_support::{balanced, declarations, reachable_statements};
 use super::{all_screens, resolve_patch, resolve_program, scenarios_json, PATCHES, SCENARIOS};
 use crate::json::Json;
 
+mod rent;
+
+#[test]
+fn ten_week_half_marathon_keeps_distance_and_long_run_day() {
+    let (id, _, code) = resolve_program("", "Plan my first half marathon in 10 weeks at 40 km/week. Five milestones, Saturday long runs, adjustable weekly km and a long run metric at 35% of weekly km.");
+    assert_eq!(id, "running");
+    assert!(code.contains("$weeklyKm = 40"));
+    assert!(code.contains("$longDay = \"Saturday\""));
+    assert_eq!(code.matches("TimelineItem(").count(), 5);
+}
+
+#[test]
+fn typed_home_examples_match_the_instant_starters() {
+    for (id, prompt) in [
+        ("running", "Plan a half marathon"),
+        ("running", "Plan my first half marathon in 10 weeks."),
+        ("cities", "Compare cities"),
+        ("income", "Simulate income"),
+        ("sprint", "Plan my week"),
+    ] {
+        assert_eq!(resolve_program("", prompt), resolve_program(id, ""));
+    }
+}
+
 #[test]
 fn prompts_and_ids_resolve_to_the_right_screen() {
     for screen in all_screens() {
@@ -85,8 +109,11 @@ fn frozen_state_and_actions_match_the_contract() {
     for call in ["ProjectionChart(", "ChoiceBar(", "@PatchSurface(\"rent-stress\""] {
         assert!(rent.contains(call), "rent missing {call}");
     }
-    // LOT 26: Horizon is a compact ChoiceBar deriving $years; duplicate spark gone.
-    assert!(rent.contains("$years = $horizon =="), "rent missing derived $years");
+    // LOT 26: Horizon is a compact ChoiceBar deriving `years`; duplicate spark gone.
+    // `years` (no dollar) is a live derived expression; a `$years` state
+    // declaration would freeze the initial horizon and ignore later picks.
+    assert!(rent.contains("years = $horizon =="), "rent missing derived years");
+    assert!(!rent.contains("$years"), "rent must not freeze a $years state");
     assert!(!rent.contains("SparkBar("), "rent spark removed LOT 26");
 
     let subs = super::subscriptions::PROGRAM;
@@ -184,9 +211,11 @@ fn prompt_numbers_rewrite_the_expected_states() {
 
     let rent = super::rent_vs_buy::SCENARIO;
     let (_, program) = customize_program("rent-vs-buy", rent.title, rent.program, "rent 2400 for a 480000 home with 20% down over 10 years");
-    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$years = 10"] {
+    for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$horizon = \"10 yr\""] {
         assert!(program.contains(state), "rent missing {state}");
     }
+    assert!(!program.contains("$years"), "preset prompt must not freeze $years");
+    assert!(program.contains("[\"5 yr\", \"10 yr\", \"15 yr\", \"20 yr\"]"), "preset prompt must not add a duplicate choice");
 
     let sprint = super::sprint::SCENARIO;
     let (_, program) = customize_program("sprint", sprint.title, sprint.program, "plan 30 hours in manager mode");

@@ -85,6 +85,17 @@
 
 ## Verified Gotchas & Solutions
 
+- **Workspace reset and Refine.** Reset only the active ID through its undo history. Use the bundled source only for a canonical catalog ID. A fork or import keeps its own program. Clear the previous Undo notice on workspace switches. Apply explicit binding edits and remount together so form hydration cannot restore stale values.
+- **Inspector and comparison.** Restoring a saved workspace has no first chunk. Leave its latency blank. Count characters from the visible program. The JSON estimate is a heuristic and cannot substantiate a token benchmark. Compare evaluated OpenUI labels and outcomes, and only compute a delta for compatible units.
+
+- **Monochrome progress (2026-12-12).** Keep list completion in the shared `CompletionCount` header and preserve the animated tick. Use a neutral thin ratio gauge even at the target. Avoid full-width green fills, borders and film callouts. Signed gains can retain a small colour cue.
+
+- **Launch workspaces (2026-12-12).** Home offers running, cities, sprint and income. The three new programs in `src/engine/programs/*.openui` are shared by Vite (`?raw`) and Rust (`include_str!`). Compare with the initial bindings from each parsed plan so untouched controls have their real defaults. Instant day edits must update the hydrated state as well as the program.
+- **Refine and streaming.** Keep repair instructions in the proxy's `instruction` field. A late gateway completion can replace a full container with a partial list. Preserve the existing references and checked items for edits, while respecting explicit removals. The chart samples the rendered Hermite spline in SVG coordinates, including between ticks.
+
+- **Rent vs Buy horizons.** OpenUI initializes `$state` once. Keep `$horizon` editable and use the derived `years` statement in both catalogs and the stress patch. A fresh stream can leave saved state empty. For a Savings handoff or Compare, merge parser `stateDeclarations` with user edits on demand. Only migrate recognized old controls. A frozen numeric prompt beside an untouched 10-year picker takes precedence over that picker.
+- **Verdicts and curves.** The tab selector reuses immutable workspace objects by identity. Replace a workspace on every edit. Long horizons can cross twice, so split the shaded intervals by sign and reuse static paths during scrubbing.
+
 - **OpenCode CLI path on macOS:** `opencode` is not in default `$PATH`; invoke `/Applications/OpenCode.app/Contents/Resources/opencode-cli`. Always pass `OPENCODE_DISABLE_SHARE=1` and `--auto` (no `--archived` so workers stay visible in OpenCode's sidebar).
 - **OpenUI Lang 1.0 positional props:** Arguments in OpenUI Lang are strictly positional in the exact Zod `z.object({...})` key order. Required props MUST precede optional props. Never reorder existing props once in use.
 - **OpenUI streaming parser vs completed checks:** While `isStreaming={true}`, `incomplete` and `unresolved` references are normal and render progressively. Assert zero `errors`/`unresolved`/`orphaned` via `createParser` only on complete programs.

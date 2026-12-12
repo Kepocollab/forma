@@ -91,7 +91,7 @@ NEVER ship any of the following in UI or video:
 - **Rigid, overly straight boxy geometry** (sharp sterile rectangles, stiff monotonous straight-edge grids instead of soft organic concentric curvature and sculptural rhythm).
 - **Status dots / colored pastilles beside labels** (e.g. `●` green/amber/red circles next to `"AI · Live"`, `"Active"`, `"Online"` — ZERO status pastilles anywhere).
 - **Visible "AI mode" chrome, pills, or toggles** (`AI · Live`, `AI Mode`, `Instant | Live`, `Powered by AI`, sparkles `✨`) — intelligence must stay native and invisible, never branded as a mode switch.
-- **Overloaded text zones (`> 4` text elements per zone):** Never exceed **4 text elements** inside any single card, header, strip, or visual zone; enforce strict 8pt / Gestalt spacing and visual clarity everywhere.
+- **Overloaded text zones (`> 4` text elements per zone) & bloated settings panels:** Never exceed **4 text elements** inside any single card, header, strip, or visual zone; NEVER stuff settings pages, modals, or popovers with explanatory subtitles, helper text under every row, disclaimers, or info clutter — a short label + direct control must stand cleanly on its own. Enforce strict 8pt / Gestalt spacing and visual clarity everywhere.
 - **Generic logos or stock AI marks** (crossed lines, sparkles, generic hexagons/cubes/globes/bolts/gradients) — always craft a bespoke, distinctive brand mark or custom-kerned wordmark.
 - **Generic or nervous animations** (twitchy micro-bounces, jittery rapid pops, anxious fast transitions, copy-pasted SaaS `fadeInUp` cascades, frantic pulsing loaders) or **bouncy / elastic springs**.
 - **Neon AI slop glows**, blurry rainbow blobs, gradient headline text, or gratuitous floating particles.

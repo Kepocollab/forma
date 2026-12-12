@@ -835,6 +835,21 @@ def wait_two_raf(page: Page) -> None:
     page.evaluate(TWO_RAF_JS)
 
 
+def assert_rent_horizon_switch(page: Page) -> None:
+    """A selected radio must update the rendered OpenUI data in both directions."""
+    for years, buy, rent, crossing in [
+        (5, "$66,935", "$71,239", "No break-even in horizon"),
+        (10, "$182,481", "$169,750", "Yr 6.2"),
+    ]:
+        option = page.get_by_role("radio", name=f"{years} yr", exact=True)
+        option.press("Space")
+        wait_article_text(page, f"{years}-year wealth path")
+        assert option.get_attribute("aria-checked") == "true", f"Unselected horizon at {years} yr"
+        for expected in [buy, rent, crossing]:
+            wait_article_text(page, expected)
+        assert page.get_by_test_id("forma-breakeven").count() == (1 if years == 10 else 0)
+
+
 def wait_button_enabled(page: Page, name: str, timeout: float = 6000.0) -> None:
     """Final ActionButtons stay disabled while streaming; enabled means stream done."""
     page.wait_for_function(
@@ -891,10 +906,39 @@ def ensure_capsule_expanded(page: Page) -> None:
     page.get_by_label("Describe the interface you want").wait_for(state="visible", timeout=4000)
 
 
+def check_small_phone(page: Page, *, home: bool) -> None:
+    """Keep the prompt, starter labels and Plan B action usable on a 320 px screen."""
+    previous = page.viewport_size
+    assert previous is not None
+    page.set_viewport_size({"width": 320, "height": 700})
+    try:
+        settle_animations(page)
+        if home:
+            assert page.get_by_test_id("forma-home-input").evaluate(
+                """input => {
+                    const context = document.createElement('canvas').getContext('2d');
+                    context.font = getComputedStyle(input).font;
+                    return context.measureText(input.placeholder).width <= input.clientWidth;
+                }"""
+            ), "Home example must fit the prompt on a small phone"
+            assert page.locator('[data-testid^="forma-home-starter-"]').evaluate_all(
+                "items => items.length === 4 && items.every(el => el.scrollHeight <= el.clientHeight)"
+            ), "A starter overflows its button"
+        else:
+            logo = page.get_by_role("button", name="Forma — home").bounding_box()
+            fork = page.get_by_role("button", name="Create Plan B").bounding_box()
+            assert fork and logo and fork["x"] >= logo["x"] + logo["width"] + 7, "Plan B overlaps the logo"
+        name = "00-dark-phone-home" if home else "01-light-phone-plan"
+        page.screenshot(path=str(ARTIFACTS / f"{name}.png"), full_page=False)
+    finally:
+        page.set_viewport_size(previous)
+        settle_animations(page)
+
+
 def open_home_canvas(page: Page) -> None:
     """LOT 21: `+ New` in WorkspaceBar returns to the clean home canvas."""
     page.get_by_role("button", name="+ New").click()
-    page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=6000)
+    page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=6000)
     page.get_by_test_id("forma-home-input").wait_for(state="visible", timeout=4000)
 
 
@@ -904,8 +948,8 @@ def select_capsule_new_mode(page: Page) -> None:
     page.get_by_role("button", name="New", exact=True).click()
 
 
-# LOT 22: HomeCanvas keeps only 4 starter chips; savings/sprint now open via
-# the home prompt (mirrors the keyword rules in src/engine/scenarios.ts).
+# The four starter chips cover sport, cities, work and income. Typing a catalog
+# label also makes the corresponding one-click example available.
 HOME_PROMPT_FALLBACKS = {
     "savings": "Model my monthly savings and project my emergency fund",
     "sprint": "Plan a realistic sprint and protect daily deep work",
@@ -915,6 +959,9 @@ HOME_PROMPT_FALLBACKS = {
 def start_scenario_from_home(page: Page, scenario_id: str) -> None:
     """LOT 21/22: starters live on HomeCanvas only (the bottom ribbon is gone)."""
     open_home_canvas(page)
+    catalog = {"rent-vs-buy": "Rent vs Buy", "laptop": "Laptop Matrix", "subscriptions": "Spend Audit", "travel": "Trip Budget"}
+    if scenario_id in catalog:
+        page.get_by_test_id("forma-home-input").fill(catalog[scenario_id])
     chip = page.get_by_test_id(f"forma-home-starter-{scenario_id}")
     if chip.count() > 0:
         chip.click()
@@ -1176,8 +1223,8 @@ def run_verification() -> dict:
             t_nav = time.perf_counter()
             page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
             # LOT 21 AI-first boot: a virgin visit lands on the clean home
-            # canvas ("What are you deciding?"), never a forced Rent vs Buy.
-            page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=10000)
+            # canvas ("Turn any question into a tool."), never a forced Rent vs Buy.
+            page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             home_input = page.get_by_test_id("forma-home-input")
             home_input.wait_for(state="visible", timeout=4000)
@@ -1208,6 +1255,7 @@ def run_verification() -> dict:
             )
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "00-dark-wide-home.png"), full_page=False)
+            check_small_phone(page, home=True)
             page.get_by_role("button", name="Switch to light theme").click()
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
@@ -1256,10 +1304,14 @@ def run_verification() -> dict:
             home_canvas_ok = True
 
             # Click the Rent vs Buy starter on HomeCanvas -> workspace opens.
+            for starter in ("running", "cities", "sprint", "income"):
+                assert page.get_by_test_id(f"forma-home-starter-{starter}").is_visible()
+            page.get_by_test_id("forma-home-input").fill("Rent vs Buy")
             page.get_by_test_id("forma-home-starter-rent-vs-buy").click()
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
             wait_button_enabled(page, "Model down payment savings")
             settle_animations(page)
+            check_small_phone(page, home=False)
             assert page.locator(".forma-dock-ribbon").count() == 0, "LOT21: no bottom preset ribbon on active workspaces"
             assert page.locator('[aria-label="Quick scenarios"]').count() == 0, "LOT21: ScenarioRibbon must be gone"
             no_bottom_preset_ribbon_ok = True
@@ -1282,6 +1334,7 @@ def run_verification() -> dict:
             rent_breakeven_before = (breakeven_badge.text_content() or "").strip()
             assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
             assert "Yr 6.2" in rent_breakeven_before, f"Expected default Break-even · Yr 6.2, got: {rent_breakeven_before!r}"
+            assert_rent_horizon_switch(page)
             # LOT 14 boot gate: the Liquid Glass capsule starts retracted
             # on Rent vs Buy, with zero dock occlusion.
             assert page.get_by_test_id("forma-liquid-capsule").get_attribute("data-phase") == "retracted", (
@@ -1593,8 +1646,12 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            main_box = page.locator("main").bounding_box()
-            inspector_box = page.locator("#forma-inspector").bounding_box()
+            # Separate protocol calls can sample two different animation frames.
+            main_box, inspector_box = page.evaluate("""() => ['main', '#forma-inspector'].map(selector => {
+              const el = document.querySelector(selector);
+              if (!el?.getClientRects().length) return null;
+              return el.getBoundingClientRect().toJSON();
+            })""")
             assert main_box and inspector_box, "Missing main or inspector bounding boxes"
             assert main_box["x"] >= 0 and main_box["x"] + main_box["width"] <= inspector_box["x"] + 1, (
                 f"Inspector overlaps <main>: main={main_box}, inspector={inspector_box}"
@@ -1793,19 +1850,34 @@ def run_verification() -> dict:
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-sprint")
             wait_article_text(page, "1 / 4 done", timeout=6000)
-            # LOT 20 (Worker 20C): progress bar lives BETWEEN header and list with
-            # >= 12px designed air (assert >= 8px measured) — never glued to row 1.
-            progress_gap_px = page.evaluate(
-                """() => {
-                  const bar = document.querySelector('article .forma-progress-sheen')?.parentElement;
-                  const cb = document.querySelector('article [role=\"checkbox\"]');
-                  if (!bar || !cb) return -1;
-                  return cb.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+            # The only progress mark on a list is the monochrome count in its header.
+            board_list = page.locator("article [data-board-list]").first
+            progress_gap_px = board_list.evaluate(
+                """list => {
+                  const board = list.closest("section");
+                  const counter = board?.querySelector('[role="status"]');
+                  const arc = counter?.querySelector('circle[stroke-dasharray]');
+                  if (!arc || Number(arc.getAttribute('stroke-dashoffset')) !== 0.75) return -1;
+                  if (board.querySelector('.forma-progress-sheen, [role="progressbar"]')) return -1;
+                  return list.getBoundingClientRect().top - counter.getBoundingClientRect().bottom;
                 }"""
             )
-            assert progress_gap_px >= 8, (
-                f"LOT20 separation veto failed: progress bar sits {progress_gap_px:.1f}px above first row (need >= 8px, designed 12px)"
-            )
+            assert progress_gap_px >= 12, f"Invalid board progress or tight header gap ({progress_gap_px:.1f}px)"
+            # Meeting a target must not turn a full-width gauge green.
+            focus = page.locator('article input[type="range"]').first
+            goal = page.get_by_role("progressbar", name="Focus hours vs 32 h target")
+            for key, percent in [("ArrowRight", "100"), ("ArrowLeft", "69")]:
+                for _ in range(5):
+                    focus.press(key)
+                settle_animations(page)
+                assert goal.get_attribute("aria-valuenow") == percent
+                assert goal.evaluate(
+                    """el => {
+                      const fill = getComputedStyle(el.firstElementChild).backgroundColor;
+                      const rgb = fill.match(/[0-9]+/g).slice(0, 3).map(Number);
+                      return el.clientHeight <= 4 && Math.max(...rgb) - Math.min(...rgb) <= 35;
+                    }"""
+                ), "Ratio bar must remain thin and neutral, including at the target"
             # Geste 1 — Travel Lens inside TimelineBoard's phase filter
             timeline_lens_selector = '[role="radiogroup"][aria-label="Filter by phase"]'
             timeline_lens_before = assert_travel_lens_visible(
@@ -1820,16 +1892,7 @@ def run_verification() -> dict:
             )
             # LOT 20 (Worker 20C): filtering 4 rows -> 1 must not brutally collapse
             # the card (list zone keeps its coherent min-height floor).
-            filtered_card_h = page.evaluate(
-                """() => {
-                  // LOT 26 judge fix: LOT 25 wrapped the sheen in a scaleX span, so
-                  // the card is the next sibling of the bar CONTAINER (closest div),
-                  // not of the sheen's direct parent. Intent unchanged (LOT 20 veto).
-                  const sheen = document.querySelector('article .forma-progress-sheen');
-                  const card = sheen?.closest('div')?.nextElementSibling;
-                  return card ? card.getBoundingClientRect().height : -1;
-                }"""
-            )
+            filtered_card_h = board_list.evaluate("list => list.getBoundingClientRect().height")
             assert filtered_card_h >= 160, (
                 f"LOT20 timeline collapse veto failed: filtered list card is only {filtered_card_h:.1f}px tall (floor ~168px)"
             )
@@ -1854,6 +1917,10 @@ def run_verification() -> dict:
             )
             wait_for_optical_wave_sample(page, "1440x900-sprint-checkbox")
             wait_for_optical_wave_cleanup(page, "1440x900-sprint-checkbox")
+            wait_article_text(page, "2 / 4 done", timeout=4000)
+            arc = page.locator('article [role="status"] circle[stroke-dasharray]').first
+            assert arc.get_attribute("stroke-dashoffset") == "0.5", "Ring failed to update with the count"
+            page.screenshot(path=str(ARTIFACTS / "04-dark-sprint-progress.png"), full_page=False)
             # Geste 4 (reduced motion): the same confirmation toggles this item
             # back and must emit NO wave under prefers-reduced-motion: reduce.
             install_optical_wave_probe(page)
@@ -2529,11 +2596,11 @@ def run_verification() -> dict:
             # LOT 22: the TopBar logo returns Home (saved workspaces preserved)
             # and the Recent row reopens a saved workspace in one click.
             page.get_by_role("button", name="Forma — home").click()
-            page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=6000)
+            page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=6000)
             page.locator('[data-testid^="forma-home-recent-"]').first.wait_for(state="visible", timeout=4000)
             page.locator('[data-testid^="forma-home-recent-"]').first.click()
             page.locator("article").wait_for(timeout=8000)
-            assert page.get_by_role("heading", name="What are you deciding?").count() == 0, (
+            assert page.get_by_role("heading", name="Turn any question into a tool.").count() == 0, (
                 "LOT22: Recent click must leave the home canvas"
             )
             start_scenario_from_home(page, "rent-vs-buy")
@@ -2660,7 +2727,7 @@ def run_verification() -> dict:
                     else None,
                 )
                 live_page.goto(f"http://127.0.0.1:{live_preview_port}/", wait_until="domcontentloaded")
-                live_page.get_by_role("heading", name="What are you deciding?").wait_for(timeout=10000)
+                live_page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=10000)
                 # Auto-Live proof (LOT 27): with a server key the engine arms live
                 # silently at boot with ZERO "AI · Live" pill or status dot.
                 live_conn = live_page.get_by_test_id("forma-connection-settings")
@@ -2760,6 +2827,7 @@ def run_verification() -> dict:
             "projection_chart_ok": True,
             "rent_breakeven_before": rent_breakeven_before,
             "rent_breakeven_after": rent_breakeven_after,
+            "rent_horizon_switch_ok": True,
             "inspector_no_overlap_ok": True,
             "inspector_state_synced_ok": True,
             "action_strip_unclipped_ok": True,
@@ -2771,6 +2839,7 @@ def run_verification() -> dict:
             "timeline_board_ok": True,
             "patch_zero_jump_ok": True,
             "progress_separation_ok": True,
+            "monochrome_progress_ok": True,
             "timeline_filter_no_collapse_ok": True,
             "chrome_debloat_ok": True,
             "home_canvas_ok": home_canvas_ok,

@@ -21,7 +21,7 @@ export interface WorkspaceBarProps {
   onDuplicate?: (id: string) => void;
   /** Flip the active branch between exploring and locked-decision states. */
   onToggleStatus?: (id: string) => void;
-  /** Quiet `New` pill back to the "What are you deciding?" home canvas. */
+  /** Quiet `New` pill back to the home canvas. */
   onNew?: () => void;
   /** On the home canvas, keep the saved tray visible so reopening is one click. */
   forceTray?: boolean;
@@ -109,7 +109,7 @@ function TabActionsMenu({ item, locked, open, onToggle, onClose, onDuplicate, on
         <button type="button" role="menuitem" aria-label="Duplicate workspace" title="Duplicate workspace" className={`${MENU_ITEM} text-[var(--fg)]`}
           onPointerEnter={(event) => syncHighlight(event.currentTarget)} onFocus={(event) => syncHighlight(event.currentTarget)}
           onClick={() => { onClose(); onDuplicate(item.id); }}>
-          <CopyPlus size={13} strokeWidth={1.9} aria-hidden="true" />Duplicate
+          <CopyPlus size={13} strokeWidth={1.9} aria-hidden="true" />{item.title.includes("(Plan ") ? "Duplicate plan" : "Create Plan B"}
         </button>
       ) : null}
       {onToggleStatus ? (

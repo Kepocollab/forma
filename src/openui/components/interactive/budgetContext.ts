@@ -33,7 +33,7 @@ export function formatShare(amount: number, symbol: string, unit: string): strin
 
 export const budgetToneDot: Record<BudgetTone, string> = {
   neutral: "bg-[var(--fg-muted)]",
-  positive: "bg-[var(--positive)]",
+  positive: "bg-[var(--allocation-secondary)]",
   signal: "bg-[var(--signal)]",
   warning: "bg-[var(--warning)]",
 };

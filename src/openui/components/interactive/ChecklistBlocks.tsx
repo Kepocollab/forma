@@ -3,6 +3,7 @@ import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useState
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Pencil } from "lucide-react";
 import { z } from "zod";
+import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import {
   ChecklistContext,
@@ -20,13 +21,6 @@ type ChecklistProgressRegistration = { registerChecked: (id: string, checked: bo
 /** Built-in CheckItem states feed the board header progress (same-file registry). */
 const ChecklistProgressContext = createContext<ChecklistProgressRegistration | null>(null);
 
-/** Rolls only when the count changes after first mount — never on plain re-renders. */
-function RollingCount({ value }: { value: number }) {
-  const prevRef = useRef<number | null>(null);
-  const roll = prevRef.current !== null && prevRef.current !== value;
-  prevRef.current = value;
-  return <span className="forma-mask-clip"><span key={value} className={roll ? "forma-mask-roll" : undefined}>{value}</span></span>;
-}
 function RenameButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -235,7 +229,6 @@ export const ChecklistBoard = defineComponent({
       Object.values(checkedById).filter(Boolean).length +
       customItems.filter((item) => item.checked).length;
     const totalCount = Object.keys(checkedById).length + customItems.length;
-    const progressRatio = totalCount > 0 ? doneCount / totalCount : 0;
     const submit = () => { addItem(draft); setDraft(""); };
 
     return (
@@ -243,7 +236,7 @@ export const ChecklistBoard = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-col">
           <div className="flex items-center justify-between gap-2 px-0.5">
@@ -251,9 +244,7 @@ export const ChecklistBoard = defineComponent({
               <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
                 {props.title}
               </h3>
-              <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
-                <RollingCount value={doneCount} /> / {totalCount} done
-              </span>
+              <CompletionCount done={doneCount} total={totalCount} />
             </div>
             <button
               type="button"
@@ -273,12 +264,9 @@ export const ChecklistBoard = defineComponent({
             />
           </div>
         </div>
-        <div aria-hidden="true" className="mx-3 mt-2 mb-3 h-[2px] overflow-hidden rounded-full bg-[var(--line)]">
-          <span className="block h-full rounded-full origin-left bg-[var(--positive)] transition-transform duration-[280ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressRatio})` }}><span key={doneCount} className="forma-progress-sheen block h-full w-full" /></span>
-        </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
-          <div className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
             <div className="divide-y divide-[color:var(--line)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (

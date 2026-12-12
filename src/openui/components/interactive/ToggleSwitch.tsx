@@ -46,10 +46,10 @@ export const ToggleSwitch = defineComponent({
           <span
             aria-hidden="true"
             className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${
-              checked ? "bg-[var(--positive)]" : "bg-[var(--surface-hover)]"
+              checked ? "bg-[var(--accent)]" : "bg-[var(--surface-hover)]"
             }`}
           >
-            <span className="forma-switch-thumb absolute left-0.5 top-0.5 block h-5 w-5 rounded-full border border-[var(--thumb-border)] bg-[var(--thumb-bg)] shadow-[var(--shadow-thumb)]" />
+            <span className={`forma-switch-thumb absolute left-0.5 top-0.5 block h-5 w-5 rounded-full border border-[var(--thumb-border)] shadow-[var(--shadow-thumb)] ${checked ? "bg-[var(--accent-fg)]" : "bg-[var(--thumb-bg)]"}`} />
           </span>
         </button>
       </div>

@@ -30,6 +30,7 @@ function titlePart(part: string): string {
 }
 const titleWord = (word: string): string => word.split("-").map(titlePart).join("-");
 function isRentBuy(joined: string, set: ReadonlySet<string>): boolean {
+  if (set.has("louer") && set.has("acheter")) return true;
   const padded = ` ${joined} `; if (HOUSING_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true;
   return ["rent", "renting", "rental", "rentals"].some((w) => set.has(w)) && ["buy", "buying", "buys"].some((w) => set.has(w));
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { OpenUIError, ParseResult } from "@openuidev/react-lang";
 import { deriveChainedState } from "@/engine/chainState";
 import {
-  DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, type LiveKeyConfig,
+  DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, fetchLiveStatus, hasSessionLiveKey, type LiveKeyConfig,
 } from "@/engine/liveClient";
 import { LOCAL_PATCHES } from "@/engine/scenarios";
 import { buildShareUrl, clearShareHashFromUrl, decodeShareHash } from "@/engine/shareLink";
@@ -13,25 +13,20 @@ import {
   createCustomWorkspaceId, readLocalWorkspaceMirror, sanitizeDecisionNote, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace,
 } from "@/engine/workspaceStore";
 import { parseImportedOpenUiSnapshot } from "@/engine/openuiImport";
+import { migrateLegacyRentWorkspace } from "@/engine/rentHorizonMigration";
 import {
-  INITIAL_METRICS, applyStateOverridesToCode, dispatchAction, exportWorkspaceBundle, formatEngineLabel,
-  isAbortError, metricsAfterPatch, metricsForRestoredWorkspace, nextForkTitle, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions,
+  INITIAL_METRICS, dispatchAction, exportWorkspaceBundle, formatEngineLabel, resetSnapshot, surfaceHeaderTitle,
+  isAbortError, metricsAfterPatch, metricsForRestoredWorkspace, nextForkTitle, resumeWorkspace, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions,
 } from "@/hooks/sessionHelpers";
 import { executeInstantSurface, executeLiveSurface } from "@/hooks/sessionStream";
 import { resolveBootMode, shouldBootHome } from "@/hooks/autoLive";
 import { useWorkspacePersistence } from "@/hooks/useWorkspacePersistence";
 import { useWorkspaceHistory, type HistorySnapshot } from "@/hooks/useWorkspaceHistory";
-
 export interface ToastNotice { id: number; message: string; undoable?: boolean }
 export interface HistoryEntry { workspaceId?: string; scenarioId: string; title: string; }
-
 const EMPTY_SYMBOLS: ReadonlySet<string> = new Set(); const EMPTY_LINES: ReadonlySet<number> = new Set();
-const SURFACE_HEADER_TITLE = /SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/;
-function surfaceHeaderTitle(code: string): string | null { if (!SURFACE_HEADER_TITLE.test(code)) return null; const title = extractTitleFromOpenUi(code, "").trim(); return title.length > 0 ? title : null; } // literal header only, never prompt fallback
-
 const DESIGNING_PHASE = "Designing workspace…";
 const REFINING_PHASE = "Refining workspace…";
-
 export function useFormaSession() {
   const [scenarioId, setScenarioId] = useState("rent-vs-buy"); const [title, setTitle] = useState("Rent vs Buy Home Simulator");
   const [code, setCode] = useState(""); const [isStreaming, setIsStreaming] = useState(false);
@@ -44,7 +39,6 @@ export function useFormaSession() {
   const [mode, setModeState] = useState<StreamMode>("instant"); const [streamPhase, setStreamPhase] = useState(""); const [promptMode, setPromptModeState] = useState<"new" | "refine">("new"); const [activePrompt, setActivePrompt] = useState("");
   const [showHome, setShowHome] = useState<boolean>(() => shouldBootHome({ hasSavedWorkspace: readLocalWorkspaceMirror().some((ws) => ws.code.length > 0), hasShareHash: typeof window !== "undefined" && window.location.hash.includes("forma=") }));
   const [liveStatus, setLiveStatus] = useState<LiveStatus>(DEFAULT_LIVE_STATUS); const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
-
   const { workspaces, workspacesRef, persistNow, scheduleSave, settlePendingSave, replaceList, removePersisted, loadInto } =
     useWorkspacePersistence();
   const undoHistory = useWorkspaceHistory(); const patchCountRef = useRef(0);
@@ -61,7 +55,7 @@ export function useFormaSession() {
   function markStreaming(value: boolean): void { streamingRef.current = value; setIsStreaming(value); }
   function clearPatchHighlights(): void { setPatchedSymbols(EMPTY_SYMBOLS); setHighlightedLines(EMPTY_LINES); }
   function restoreWorkspace(workspace: SavedWorkspace, engine: EngineSource): void {
-    abortRef.current?.abort(); abortRef.current = null; markStreaming(false); setLiveError(null); clearPatchHighlights(); setShowHome(false);
+    abortRef.current?.abort(); abortRef.current = null; markStreaming(false); setLiveError(null); clearPatchHighlights(); setShowHome(false); setToast(null);
     const state = sanitizeStateSnapshot(workspace.state); liveStateRef.current = state; codeRef.current = workspace.code;
     setScenarioId(workspace.scenarioId); setTitle(workspace.title); setCode(workspace.code); setPatchCount(workspace.patchCount); patchCountRef.current = workspace.patchCount;
     activeIdRef.current = workspace.id; setActiveWorkspaceId(workspace.id); setParseErrors([]); setHydratedState(Object.keys(state).length > 0 ? state : undefined);
@@ -69,20 +63,20 @@ export function useFormaSession() {
   }
 
   async function runSurface(opts: RunSurfaceOptions): Promise<void> { userActedRef.current = true; return startSurface(opts); }
-  function openNewHome(): void { settlePendingSave("flush"); abortRef.current?.abort(); abortRef.current = null; markStreaming(false); setStreamPhase(""); setShowHome(true); }
+  function openNewHome(): void { settlePendingSave("flush"); abortRef.current?.abort(); abortRef.current = null; markStreaming(false); setStreamPhase(""); setToast(null); setShowHome(true); }
   function runScenarioStarter(id: string): void { void runSurface({ scenarioId: id, pushHistory: false, instantStarter: true }); }
   async function startSurface(opts: RunSurfaceOptions): Promise<void> {
-    settlePendingSave("flush"); clearPatchHighlights(); setShowHome(false); setActivePrompt(opts.prompt ?? "");
+    settlePendingSave("flush"); clearPatchHighlights(); setToast(null); setShowHome(false); setActivePrompt(opts.prompt ?? "");
     const isLive = modeRef.current === "live" && opts.instantStarter !== true; const requestedId = opts.scenarioId; const inherited = opts.inheritedState && Object.keys(opts.inheritedState).length > 0 ? sanitizeStateSnapshot(opts.inheritedState) : undefined;
     if (opts.pushHistory && codeRef.current.length > 0) {
       setHistory((prev) => [...prev.slice(-4), { workspaceId: activeWorkspaceId, scenarioId, title }]);
     } else if (!opts.pushHistory) setHistory([]);
     const isChainedScreen = Boolean(requestedId && opts.pushHistory); // chained @ToAssistant: restore saved target + merge inherited state, never re-stream
-    if (!isLive && !opts.forceFresh && requestedId && (!opts.prompt || isChainedScreen)) {
+    if (!isLive && requestedId && (!opts.prompt || isChainedScreen)) {
       const saved = workspacesRef.current.find((item) => item.id === workspaceIdForScenario(requestedId) && item.code.length > 0);
       if (saved) {
-        const mergedState = inherited ? { ...saved.state, ...inherited } : saved.state; const nextCode = inherited ? applyStateOverridesToCode(saved.code, inherited) : saved.code;
-        const updated: SavedWorkspace = { ...saved, code: nextCode, state: mergedState, updatedAt: Date.now() }; restoreWorkspace(updated, metrics.engine); persistNow(updated); return;
+        const updated = resumeWorkspace(saved, inherited, workspacesRef.current);
+        restoreWorkspace(updated, metrics.engine); persistNow(updated); return;
       }
     }
     abortRef.current?.abort(); const controller = new AbortController(); abortRef.current = controller;
@@ -113,6 +107,10 @@ export function useFormaSession() {
   function commitPatch(patched: StreamedPatch, label: string): void {
     const currentId = activeIdRef.current || workspaceIdForScenario(scenarioId); const base = workspacesRef.current.find((item) => item.id === currentId); const headerBefore = surfaceHeaderTitle(codeRef.current); const headerAfter = surfaceHeaderTitle(patched.mergedCode); const syncedTitle = headerAfter !== null && headerAfter !== headerBefore && !manuallyRenamedRef.current.has(currentId) ? headerAfter : null; if (syncedTitle !== null) setTitle(syncedTitle);
     undoHistory.recordBeforeChange(currentId, currentSnapshot());
+    if (patched.stateChanges) {
+      liveStateRef.current = { ...liveStateRef.current, ...patched.stateChanges };
+      setHydratedState(liveStateRef.current); setRenderKey((key) => key + 1);
+    }
     const diff = diffOpenUiStatements(codeRef.current, patched.mergedCode); const nextPatchCount = patchCountRef.current + 1;
     codeRef.current = patched.mergedCode; setCode(patched.mergedCode); setPatchCount(nextPatchCount); patchCountRef.current = nextPatchCount;
     setPatchedSymbols(new Set(diff.symbols)); setHighlightedLines(new Set(diff.changedLines)); setPatchPulseKey((k) => k + 1);
@@ -206,7 +204,7 @@ export function useFormaSession() {
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
     const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(`Invalid .openui — ${result.error}`); return; }
-    const workspace: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: result.scenarioId, title: result.title, code: result.code, status: "exploring", state: {}, patchCount: 0, updatedAt: Date.now() };
+    const workspace: SavedWorkspace = migrateLegacyRentWorkspace({ id: createCustomWorkspaceId(), scenarioId: result.scenarioId, title: result.title, code: result.code, status: "exploring", state: {}, patchCount: 0, updatedAt: Date.now() });
     userActedRef.current = true; settlePendingSave("flush"); setHistory([]); restoreWorkspace(workspace, metrics.engine); persistNow(workspace); notify(`Imported · ${result.title}`);
   }
   function removeWorkspace(id: string): void {
@@ -216,7 +214,10 @@ export function useFormaSession() {
     else { codeRef.current = ""; setCode(""); activeIdRef.current = ""; setActiveWorkspaceId(""); setPatchCount(0); patchCountRef.current = 0; setShowHome(true); }
   }
   function resetSurface(): void {
-    userActedRef.current = true; settlePendingSave("cancel"); manuallyRenamedRef.current.delete(activeIdRef.current); removePersisted(activeIdRef.current); void runSurface({ scenarioId, pushHistory: false, forceFresh: true });
+    const active = workspacesRef.current.find((item) => item.id === activeIdRef.current);
+    if (!active || streamingRef.current) return;
+    userActedRef.current = true; undoHistory.recordBeforeChange(active.id, currentSnapshot());
+    applyHistorySnapshot(resetSnapshot(active)); notify("Workspace reset", true);
   }
   function goBack(): void {
     const previous = history[history.length - 1]; if (!previous) return;
@@ -242,7 +243,10 @@ export function useFormaSession() {
     notify(exportWorkspaceBundle({ id: currentId, scenarioId, title, code: codeRef.current, state: liveStateRef.current, status: base?.status ?? "exploring", patchCount, updatedAt: Date.now(), ...(note ? { note } : {}) }, kind));
   }
   function handleAction(event: FormaActionEvent): void {
-    dispatchAction(event, { applyPatch, notify, runSurface: (opts) => runSurface({ ...opts, inheritedState: opts.scenarioId ? deriveChainedState(scenarioIdRef.current, opts.scenarioId, liveStateRef.current) : undefined }) });
+    dispatchAction(event, { applyPatch, notify, workspace: workspacesRef.current.find(w => w.id === activeIdRef.current), runSurface: (opts) => {
+      if (!opts.scenarioId) return runSurface(opts);
+      return runSurface({ ...opts, inheritedState: deriveChainedState(scenarioIdRef.current, opts.scenarioId, liveStateRef.current, codeRef.current) });
+    } });
   }
   function applyErrors(messages: string[]): void { setParseErrors(messages); setMetrics((prev) => ({ ...prev, errorCount: messages.length })); }
   function handleParseResult(result: ParseResult | null): void { if (result) applyErrors(result.meta.errors.map((e) => `${e.code}: ${e.message}`)); }
@@ -258,7 +262,7 @@ export function useFormaSession() {
       void statusPromise.then(() => (controller.signal.aborted ? null : decodeShareHash(shareHash))).then((res) => {
         if (!res || controller.signal.aborted) return;
         clearShareHashFromUrl(); if (!res.ok) { notify("This share link could not be opened."); setShowHome(true); return; }
-        const shared: SavedWorkspace = { id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: res.state ?? {}, status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(res.note ? { note: res.note } : {}) };
+        const shared: SavedWorkspace = migrateLegacyRentWorkspace({ id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: res.state ?? {}, status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(res.note ? { note: res.note } : {}) });
         restoreWorkspace(shared, "local-fallback"); persistNow(shared); notify(`Opened shared workspace · ${res.title}`);
       });
     }

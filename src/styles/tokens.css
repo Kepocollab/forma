@@ -42,9 +42,10 @@
   --scrim: rgba(5, 6, 9, 0.56);
 
   /* Semantic chart fills (ProjectionChart). */
+  --allocation-secondary: #94a3b8;
   --chart-area-op: 0.22;
   --chart-win-from: #2563eb;
-  --chart-win-to: #047857;
+  --chart-win-to: var(--signal);
   --chart-win-from-op: 0.24;
   --chart-win-to-op: 0.22;
   --chart-pre-op: 0.16;
@@ -124,9 +125,10 @@
 
   /* Dark charts: pure white curve, sober soft green post break-even,
      very discreet coral pre break-even. ZERO blue-to-green mix. */
+  --allocation-secondary: #65656e;
   --chart-area-op: 0.12;
-  --chart-win-from: #22c55e;
-  --chart-win-to: #22c55e;
+  --chart-win-from: var(--fg-muted);
+  --chart-win-to: var(--fg-muted);
   --chart-win-from-op: 0.20;
   --chart-win-to-op: 0.08;
   --chart-pre-op: 0.10;

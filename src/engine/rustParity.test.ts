@@ -213,3 +213,23 @@ describe("Rust↔TS universal instant parity", () => {
     expect(resolveLocalScenario({ prompt: "10-day Japan trip for 2, €4500" }).id).toBe("travel");
   });
 });
+
+describe("Rust↔TS rent horizon parity", () => {
+  it("keeps the live derived horizon identical in Rust and TS programs and patches", () => {
+    const rustBase = extractRustProgram(["rent_vs_buy.rs"], ["PROGRAM"]);
+    const tsBase = LOCAL_PROGRAMS["rent-vs-buy"]?.code ?? "";
+    expect(rustBase.trim()).toBe(tsBase.trim());
+    expect(tsBase).toContain(
+      'years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))',
+    );
+    expect(tsBase).not.toContain("$years");
+    const rustPatch = extractRustProgram(["patches.rs"], ["RENT_STRESS_PROGRAM"]);
+    const tsPatch = LOCAL_PATCHES["rent-stress"] ?? "";
+    expect(rustPatch.trim()).toBe(tsPatch.trim());
+    expect(tsPatch).not.toContain("$years");
+    const merged = mergeStatements(rustBase, rustPatch, "root");
+    expect(merged).not.toContain("$years");
+    assertCleanOpenUi(merged, "rust-rent-stress-live");
+    expect(mergeStatements(merged, rustPatch, "root")).toBe(merged);
+  });
+});

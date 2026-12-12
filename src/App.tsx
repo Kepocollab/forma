@@ -9,10 +9,11 @@ import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import { TopBar } from "@/components/TopBar";
-import { WorkspaceBar, type WorkspaceBarItem } from "@/components/WorkspaceBar";
+import { WorkspaceBar } from "@/components/WorkspaceBar";
 import { hasRenderableSurface } from "@/engine/transport";
 import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
+import { createWorkspaceItemsSelector, type WorkspaceItemsSelector } from "@/hooks/workspaceItems";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { formaLibrary } from "@/openui/library";
 import { PatchHighlightProvider } from "@/openui/patchHighlight";
@@ -107,9 +108,10 @@ export function App() {
   );
 
   const handleReset = useCallback(() => session.resetSurface(), [session]);
-  const workspaceItems = useMemo<WorkspaceBarItem[]>(
-    () => session.workspaces.map((ws) => ({ id: ws.id, scenarioId: ws.scenarioId, title: ws.title, patchCount: ws.patchCount, verdict: deriveWorkspaceVerdict(ws).pill, status: ws.status ?? "exploring", hasCustomState: Object.keys(ws.state).length > 0, updatedAt: ws.updatedAt })),
-    [session.workspaces],
+  const [selectWorkspaceItems] = useState<WorkspaceItemsSelector>(() => createWorkspaceItemsSelector((ws) => deriveWorkspaceVerdict(ws).pill));
+  const workspaceItems = useMemo(
+    () => selectWorkspaceItems(session.workspaces),
+    [session.workspaces, selectWorkspaceItems],
   );
   const parentEntry = session.history[session.history.length - 1];
   const canCompare = session.workspaces.length >= 2;
@@ -129,6 +131,7 @@ export function App() {
           mode={session.mode}
           liveAvailable={session.liveStatus.available}
           canCompare={canCompare}
+          onFork={surfaceReady ? () => session.duplicateWorkspace(session.activeWorkspaceId) : undefined}
           onOpenCompare={() => {
             session.flushPendingSave();
             setCompareOpen(true);

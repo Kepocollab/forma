@@ -1,9 +1,7 @@
+import { markerAt } from "./projectionSample";
 import {
   PLOT_B,
   PLOT_T,
-  areaUnderPath,
-  deltaBandPath,
-  smoothCurvePath,
   type BreakEvenPoint,
   type PlotPoint,
   type ProjectionGeometry,
@@ -24,15 +22,6 @@ export interface LiquidFrame {
   breakEven: BreakEvenPoint | null;
   /** Tick positions as 0..1 fractions of the plot height (labels = min + frac * span). */
   tickFracs: number[];
-}
-
-export interface LiquidPaths {
-  primaryPath: string;
-  basePath: string;
-  bandPath: string;
-  preBandPath: string;
-  postBandPath: string;
-  areaPath: string;
 }
 
 export function prefersReducedMotion(): boolean {
@@ -221,60 +210,7 @@ export function pointAtFraction(points: readonly PlotPoint[], fraction: number):
   if (points.length === 0) return null;
   if (points.length === 1) return points[0]!;
   const pos = Math.min(1, Math.max(0, fraction)) * (points.length - 1);
-  const lo = Math.floor(pos);
-  const hi = Math.min(points.length - 1, lo + 1);
-  const t = pos - lo;
-  const a = points[lo]!;
-  const b = points[hi]!;
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-}
-
-/** Closed band polygon on one side of the exact break-even crossing (rendered coords). */
-function bandSegment(
-  primary: readonly PlotPoint[],
-  basePts: readonly PlotPoint[],
-  be: BreakEvenPoint,
-  pre: boolean,
-): string {
-  if (primary.length < 2 || basePts.length !== primary.length) return "";
-  const bePoint: PlotPoint = { x: be.x, y: be.y };
-  const floorIdx = Math.min(primary.length - 1, Math.max(0, Math.floor(be.index)));
-  const dedupe = (pts: PlotPoint[]): PlotPoint[] =>
-    pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1]!.x) > 0.01);
-  const upper = dedupe(pre ? [...primary.slice(0, floorIdx + 1), bePoint] : [bePoint, ...primary.slice(floorIdx + 1)]);
-  const lower = dedupe(
-    pre ? [bePoint, ...basePts.slice(0, floorIdx + 1).reverse()] : [...basePts.slice(floorIdx + 1).reverse(), bePoint],
-  );
-  if (upper.length < 2 || lower.length < 2) return "";
-  return `${smoothCurvePath(upper)} ${smoothCurvePath(lower, true)} Z`;
-}
-
-/** Derive every painted path from one rendered frame (Fritsch-Carlson splines). */
-export function pathsFromFrame(
-  frame: LiquidFrame,
-  hasBaseline: boolean,
-  hasBreakEven: boolean,
-): LiquidPaths {
-  const primaryPath = frame.primary.length > 1 ? smoothCurvePath(frame.primary) : "";
-  const basePath = hasBaseline && frame.basePts.length > 0 ? smoothCurvePath(frame.basePts) : "";
-  let bandPath = "";
-  let preBandPath = "";
-  let postBandPath = "";
-  let areaPath = "";
-  if (
-    hasBaseline &&
-    frame.primary.length >= 2 &&
-    frame.basePts.length === frame.primary.length
-  ) {
-    if (hasBreakEven && frame.breakEven) {
-      preBandPath = bandSegment(frame.primary, frame.basePts, frame.breakEven, true);
-      postBandPath = bandSegment(frame.primary, frame.basePts, frame.breakEven, false);
-    }
-    if (!preBandPath && !postBandPath) bandPath = deltaBandPath(frame.primary, frame.basePts);
-  } else if (!hasBaseline) {
-    areaPath = areaUnderPath(frame.primary);
-  }
-  return { primaryPath, basePath, bandPath, preBandPath, postBandPath, areaPath };
+  return markerAt(points, pos);
 }
 
 const NICE_STEP_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;

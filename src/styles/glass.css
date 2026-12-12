@@ -142,7 +142,7 @@
   animation: forma-optical-wave var(--wave-dur, 460ms) var(--ease-morph) forwards;
 }
 .forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--signal); }
-.forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--positive); }
+.forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--fg); }
 .forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--prism-warm); }
 .forma-wave-on-accent .forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--accent-fg); }
 .forma-wave-on-accent .forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--accent-fg); }

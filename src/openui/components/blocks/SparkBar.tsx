@@ -53,13 +53,7 @@ export const SparkBar = defineComponent({
     const isCapBar = /\b(cap|limit|ceiling|burn|budget)\b/i.test(`${props.label} ${props.caption ?? ""}`);
     const isOverCap = isCapBar && rawRatio > 1.001;
     const pct = isOverCap ? Math.round(rawRatio * 100) : Math.round(ratio * 100);
-    const fillTone = isOverCap
-      ? "bg-[var(--prism-warm)]"
-      : isCapBar
-        ? "bg-[var(--positive)]"
-        : ratio >= 1
-          ? "bg-[var(--positive)]"
-          : "bg-[var(--signal)]";
+    const fillTone = isOverCap ? "bg-[var(--prism-warm)]" : "bg-[var(--fg-muted)]";
     const captionRaw = props.caption?.trim() ?? "";
     const captionText = captionRaw && !isRedundantCaption(props.label, captionRaw) ? captionRaw : null;
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
@@ -86,7 +80,7 @@ export const SparkBar = defineComponent({
           aria-valuemax={100}
           aria-valuenow={Math.min(100, pct)}
           aria-valuetext={`${pct}%`}
-          className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
+          className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--line)]"
         >
           <div
             className={`forma-bar-grow h-full w-full origin-left rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${fillTone}`}

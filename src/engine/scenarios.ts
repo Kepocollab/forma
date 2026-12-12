@@ -1,3 +1,6 @@
+import incomeCode from "./programs/income.openui?raw";
+import citiesCode from "./programs/cities.openui?raw";
+import runningCode from "./programs/running.openui?raw";
 import { customizeProgramWithPrompt } from "./paramParser";
 import { allocationProgram } from "./programs/allocation";
 import { laptopChecklistProgram, laptopProgram } from "./programs/laptop";
@@ -66,6 +69,9 @@ export const SCENARIO_CATALOG: ScenarioMeta[] = [
 
 /** Complete, hand-written OpenUI Lang 1.0 programs used by the instant engine. */
 export const LOCAL_PROGRAMS: Record<string, { title: string; code: string }> = {
+  running: { title: "Half marathon · 10 weeks", code: runningCode },
+  cities: { title: "Lisbon, Porto or Valencia?", code: citiesCode },
+  income: { title: "Freelance income", code: incomeCode },
   savings: savingsProgram,
   laptop: laptopProgram,
   sprint: sprintProgram,
@@ -108,7 +114,13 @@ interface MatchRule {
 const MATCH_RULES: MatchRule[] = [
   { id: "laptop-checklist", keywords: ["pre-purchase", "pre purchase", "before you buy", "laptop checklist", "checkout checklist", "finalist checklist"] },
   { id: "laptop", keywords: ["laptop", "macbook", "thinkpad", "notebook", "computer", "battery", "spec", "checkout", "gear", "ordinateur", "pc portable"] },
-  { id: "rent-vs-buy", keywords: ["rent vs", "renting", "mortgage", "loyer", "housing", "down payment", "home equity", "buy a home", "buying a home"], exactWords: ["rent"] },
+  {
+    id: "rent-vs-buy", exactWords: ["rent"],
+    keywords: [
+      "rent vs", "renting", "mortgage", "housing", "down payment", "home equity", "buy a home", "buying a home",
+      "loyer",
+    ],
+  },
   { id: "subscriptions", keywords: ["subscription", "recurring", "abonnement", "abonnements", "dépenses", "depenses", "burn audit", "spend audit", "monthly burn", "saas", "cancel"] },
   { id: "travel", keywords: ["trip", "travel", "vacation", "holiday", "voyage", "vacances", "séjour", "sejour", "itinerary", "hotel", "flight", "destination"] },
   { id: "sprint", keywords: ["sprint", "scrum", "deadline", "capacity", "deep work", "focus time", "two-week", "semaine", "concentration"] },
@@ -138,6 +150,7 @@ function matchProgramId(prompt: string): string | null {
   const normalized = normalizeForMatch(prompt);
   if (normalized.length === 0) return null;
   const tokens = normalized.split(" ");
+  if (tokens.includes("louer") && tokens.includes("acheter")) return "rent-vs-buy";
   for (const rule of MATCH_RULES) {
     if (ruleMatches(rule, tokens, normalized)) return rule.id;
   }
@@ -150,6 +163,27 @@ function toScenario(id: string, prompt: string): { id: string; title: string; co
   const customized = customizeProgramWithPrompt(id, program.title, program.code, prompt);
   return { id, title: customized.title, code: customized.code };
 }
+
+/** A ten-week running request can include a weekly distance and a long-run day. */
+function runningPlan(prompt: string) {
+  const phrase = normalizeForMatch(prompt);
+  if (!/\bhalf marathon\b/.test(phrase) || !/\b10 weeks?\b/.test(phrase)) return;
+  const weekly = /\b(\d+) km (?:per )?week\b/.exec(phrase)?.[1];
+  if (!weekly || Number(weekly) < 18 || Number(weekly) > 56 || Number(weekly) % 2 !== 0) return;
+  const day = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    .find(d => phrase.includes(`${d.toLowerCase()} long run`));
+  const plan = toScenario("running", "");
+  const code = plan.code.replace(/^\$weeklyKm = \d+$/m, `$weeklyKm = ${Number(weekly)}`);
+  return { ...plan, code: day ? code.replace(/^\$longDay = ".*"$/m, `$longDay = "${day}"`) : code };
+}
+
+const TYPED_STARTERS = new Map([
+  ["plan a half marathon", "running"],
+  ["plan my first half marathon in 10 weeks", "running"],
+  ["compare cities", "cities"],
+  ["plan my week", "sprint"],
+  ["simulate income", "income"],
+]);
 
 /**
  * Resolve a scenario id or a free-form prompt to a complete local program.
@@ -167,6 +201,10 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
   if (requested && LOCAL_PROGRAMS[requested]) return toScenario(requested, prompt);
 
   if (prompt.length > 0) {
+    const starter = TYPED_STARTERS.get(prompt.toLowerCase().replace(/[.!?]+$/, ""));
+    if (starter && !requested) return toScenario(starter, "");
+    const training = !requested && runningPlan(prompt);
+    if (training) return training;
     const universal = universalInstant(prompt);
     if (universal) return universal;
   }

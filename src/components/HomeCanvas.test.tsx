@@ -5,8 +5,8 @@ import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
 describe("HomeCanvas (LOT 21/22A)", () => {
   const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
 
-  it("asks What are you deciding? with no subtitle noise", () => {
-    expect(markup).toContain("What are you deciding?");
+  it("shows Turn any question into a tool. with no subtitle noise", () => {
+    expect(markup).toContain("Turn any question into a tool.");
     expect(markup).not.toContain("Type any trade-off, budget, plan, or comparison");
     expect(markup).not.toContain("Or try a live workspace");
   });
@@ -20,16 +20,10 @@ describe("HomeCanvas (LOT 21/22A)", () => {
 
   it("offers exactly the four quiet starters in order and no preset ribbon", () => {
     expect(HOME_STARTERS.map((starter) => starter.id)).toEqual([
-      "rent-vs-buy",
-      "laptop",
-      "subscriptions",
-      "travel",
+      "running", "cities", "sprint", "income",
     ]);
     expect(HOME_STARTERS.map((starter) => starter.label)).toEqual([
-      "Rent vs Buy",
-      "Laptop Matrix",
-      "Spend Audit",
-      "Trip Budget",
+      "Plan a half marathon", "Compare cities", "Plan my week", "Simulate income",
     ]);
     let lastIndex = -1;
     for (const starter of HOME_STARTERS) {
@@ -38,7 +32,7 @@ describe("HomeCanvas (LOT 21/22A)", () => {
       expect(index).toBeGreaterThan(lastIndex);
       lastIndex = index;
     }
-    expect(markup).not.toContain("forma-home-starter-sprint");
+    expect(markup).not.toContain("forma-home-starter-laptop");
     expect(markup).not.toContain("forma-home-starter-savings");
     expect(markup).not.toContain("Quick scenarios");
     expect(markup).not.toContain("forma-dock-ribbon");
