@@ -1,10 +1,14 @@
+import { localStatus, recordWrite } from "@/engine/storageStatus";
+import { clearTabDrafts } from "@/engine/tabDraft";
 import { useEffect, useRef, useState } from "react";
 import {
   capWorkspaces,
-  deleteWorkspace,
+  createCustomWorkspaceId,
   loadWorkspaces,
+  isPrivateWorkspace,
   readLocalWorkspaceMirror,
-  saveWorkspace,
+  readCheckedMirror,
+  STORAGE_KEY, writeMirror, syncWorkspace, syncDeletion,
   type SavedWorkspace,
   type WorkspaceLoadResult,
 } from "@/engine/workspaceStore";
@@ -37,20 +41,77 @@ export function mergeWorkspaceLists(current: SavedWorkspace[], loaded: SavedWork
  * update the model without committing React state at 120 Hz; the debounced
  * save mirrors the ref back into state once per interaction burst.
  */
-export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<string> = () => new Set()) {
+export function useWorkspacePersistence(
+  getProtectedIds: () => ReadonlySet<string> = () => new Set(),
+  onPeer?: (id: string, version?: SavedWorkspace, copy?: SavedWorkspace) => void,
+  busy?: (id: string) => boolean,
+) {
   const [workspaces, setWorkspaces] = useState<SavedWorkspace[]>(() => readLocalWorkspaceMirror());
   const workspacesRef = useRef<SavedWorkspace[]>(workspaces);
+  const [baseline] = useState(() => new Map(workspaces.map(ws => [ws.id, ws])));
+  const peer = useRef(onPeer);
+  peer.current = onPeer;
+  const isBusy = useRef(busy);
+  isBusy.current = busy;
   const [queue] = useState(() => createSaveQueue({
-    save: (workspace, keepalive) => saveWorkspace(workspace, { keepalive }),
+    mirror: commitLocally,
+    save: (workspace, keepalive) => syncWorkspace(workspace, { keepalive }),
     onCommit: (workspace) => replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds())),
     debounceMs: SAVE_DEBOUNCE_MS,
   }));
   const settlePendingSave = (mode: "flush" | "cancel", keepalive = false, id?: string): void => queue.settle(mode, keepalive, id);
-  const scheduleSave = (workspace: SavedWorkspace): void => queue.schedule(workspace);
+  const scheduleSave = (workspace: SavedWorkspace): void => { recordWrite(workspace.id, "pending"); queue.schedule(workspace); };
 
   function replaceList(list: SavedWorkspace[]): void {
     workspacesRef.current = list;
     setWorkspaces(list);
+  }
+
+  function commitLocally(workspace: SavedWorkspace): boolean {
+    const { id } = workspace;
+    if (workspace.localOnly && !workspace.code) return false;
+    const disk = readCheckedMirror();
+    if (!disk) { recordWrite(id, "failed"); return false; }
+    const expected = baseline.get(id);
+    const current = disk.find(item => item.id === id);
+    if (!sameContent(expected, current) && !sameContent(workspace, current)) {
+      // Selecting a stale card must never overwrite a change or resurrect a deletion.
+      // Concurrent edits are independent. Retain the incoming data in its own local copy.
+      const copy = sameContent(workspace, expected) ? undefined : {
+        ...workspace, id: createCustomWorkspaceId(), title: workspace.title + " · 2", localOnly: true,
+      };
+      if (copy && !writeMirror([copy, ...disk], copy.id)) { recordWrite(id, "failed"); return false; }
+      if (current) baseline.set(id, current); else baseline.delete(id);
+      if (copy) baseline.set(copy.id, copy);
+      const others = workspacesRef.current.filter(item => item.id !== id);
+      replaceList(capWorkspaces([...(copy ? [copy] : []), ...(current ? [current] : []), ...others], getProtectedIds()));
+      recordWrite(id, current ? "saved" : "removed");
+      peer.current?.(id, current, copy);
+      return false;
+    }
+    if (!writeMirror([workspace, ...disk.filter(item => item.id !== id)], id)) return false;
+    baseline.set(id, workspace);
+    return true;
+  }
+
+  function refreshFromDisk() {
+    const disk = readCheckedMirror();
+    if (!disk) return;
+    const next = new Map(disk.map(ws => [ws.id, ws]));
+    const updates: Array<[string, SavedWorkspace | undefined]> = [];
+    for (const ws of workspacesRef.current) {
+      if (localStatus(ws.id) !== "saved" || isBusy.current?.(ws.id)) {
+        next.set(ws.id, ws);
+        continue;
+      }
+      const stored = next.get(ws.id);
+      if (!stored) clearTabDrafts(ws.id);
+      if (!sameContent(ws, stored)) updates.push([ws.id, stored]);
+      if (stored) baseline.set(ws.id, stored); else baseline.delete(ws.id);
+    }
+    for (const ws of disk) if (!baseline.has(ws.id) && next.get(ws.id) === ws) baseline.set(ws.id, ws);
+    replaceList(capWorkspaces([...next.values()], getProtectedIds()));
+    for (const [id, version] of updates) peer.current?.(id, version);
   }
 
   function persistNow(workspace: SavedWorkspace): void {
@@ -64,11 +125,18 @@ export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<strin
     scheduleSave(workspace);
   }
 
-  function removePersisted(id: string): SavedWorkspace[] {
+  function removePersisted(id: string): SavedWorkspace[] | null {
+    const disk = readCheckedMirror();
+    if (!disk || !sameContent(baseline.get(id), disk.find(ws => ws.id === id))) return null;
+    if (!writeMirror(disk.filter(item => item.id !== id))) return null;
+    baseline.delete(id);
+    recordWrite(id, "removed");
+    clearTabDrafts(id);
     queue.drop(id);
+    const privateData = workspacesRef.current.some((item) => item.id === id && isPrivateWorkspace(item));
     const remaining = workspacesRef.current.filter((item) => item.id !== id);
     replaceList(remaining);
-    void deleteWorkspace(id);
+    if (!privateData) void syncDeletion(id);
     return remaining;
   }
 
@@ -76,6 +144,7 @@ export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<strin
     const loaded = await loadWorkspaces(signal);
     if (!signal.aborted) {
       const list = opts?.merge === true ? mergeWorkspaceLists(workspacesRef.current, loaded.workspaces, getProtectedIds()) : loaded.workspaces;
+      for (const ws of loaded.workspaces) if (localStatus(ws.id) === "saved" && list.includes(ws)) baseline.set(ws.id, ws);
       replaceList(list);
     }
     return loaded;
@@ -83,8 +152,13 @@ export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<strin
 
   useEffect(() => {
     const onPageHide = (): void => settlePendingSave("flush", true);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY || event.key === null) refreshFromDisk();
+    };
+    window.addEventListener("storage", onStorage);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("pagehide", onPageHide);
       settlePendingSave("cancel");
     };
@@ -102,4 +176,12 @@ export function useWorkspacePersistence(getProtectedIds: () => ReadonlySet<strin
     removePersisted,
     loadInto,
   };
+}
+
+/** Reading a card updates recency only. Treat changes to code or values as a new version. */
+export function sameContent(a?: SavedWorkspace, b?: SavedWorkspace): boolean {
+  if (!a || !b) return a === b;
+  return a.id === b.id && a.title === b.title && a.code === b.code && a.patchCount === b.patchCount &&
+    a.note === b.note && (a.status ?? "exploring") === (b.status ?? "exploring") &&
+    JSON.stringify(a.state) === JSON.stringify(b.state);
 }

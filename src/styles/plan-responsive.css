@@ -38,7 +38,8 @@
   .fp-lane.fp-busy .fp-ticket small { display: inline; }
   .fp-slot { flex: 1 0 44px; }
   .fp-cal-names span, .fp-cal-day { padding: 0 3px; }
-  .fp .fp-cal-task { padding: 0 5px; font-size: 11.5px; }
+  .fp .fp-cal-task { padding: 0 5px; font-size: 12px; }
+  .fp .fp-cal-task[data-short="true"] { justify-content: center; padding-inline: 1px; }
 }
 @container (max-width: 410px) {
   .fp .fp-switch button { min-width: 0; flex: 1 1 50%; width: 73px; padding: 9px 1px; font-size: 12px; }

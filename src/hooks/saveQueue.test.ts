@@ -28,6 +28,20 @@ function setup(delays: number[] = []) {
 }
 
 describe("per-workspace saves (F07, F09)", () => {
+  it("writes pagehide to the local mirror even with an older server request in flight", () => {
+    const mirrored: number[] = [];
+    const queue = createSaveQueue({
+      debounceMs: 200, onCommit: () => undefined,
+      mirror: (item) => { mirrored.push(item.updatedAt); return true; },
+      save: () => new Promise<void>(() => undefined),
+      setTimer: callback => setTimeout(callback, 200) as unknown as number,
+      clearTimer: id => clearTimeout(id),
+    });
+    queue.now(ws("a", 1));
+    queue.schedule(ws("a", 2));
+    queue.settle("flush", true);
+    expect(mirrored).toEqual([1, 2]);
+  });
   it("F07 · a refine in A and a rename in B within 220 ms both persist", async () => {
     const { queue, written } = setup();
     queue.schedule(ws("b", 2, { title: "B renamed", state: { $x: 1 } }));

@@ -86,13 +86,17 @@ function addTask(code: string, plan: CodePlan, tokens: readonly Token[], at: num
       const refs = plan.tasks.map((task) => task.statement);
       const insertAt = milestone ? refs.indexOf(milestone.statement) : refs.length;
       refs.splice(insertAt < 0 ? refs.length : insertAt, 0, statement);
-      out.push(line.replace(/\[[^\]]*\]/, `[${refs.join(", ")}]`));
+      // Display names can contain arbitrary brackets. Only change the actual task-list argument.
+      planCall.args[2] = `[${refs.join(", ")}]`;
+      out.push(`${planCall.name} = ProjectPlan(${planCall.args.join(", ")})`);
       continue;
     }
-    if (milestone && readCall(line, "PlanTask")?.name === milestone.statement) {
+    const taskCall = readCall(line, "PlanTask");
+    if (milestone && taskCall?.name === milestone.statement) {
       out.push(...block);
       const deps = milestone.after.includes(predecessor?.id ?? "") ? milestone.after.map((dep) => (dep === predecessor?.id ? id : dep)) : milestone.after;
-      out.push(line.replace(/\[[^\]]*\]/, `[${deps.map((dep) => JSON.stringify(dep)).join(", ")}]`));
+      taskCall.args[3] = `[${deps.map((dep) => JSON.stringify(dep)).join(", ")}]`;
+      out.push(`${taskCall.name} = PlanTask(${taskCall.args.join(", ")})`);
       continue;
     }
     out.push(line);

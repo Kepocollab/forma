@@ -1,30 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { analyzeSourcesForWorkspace, buildApprovedRemotePayload, buildRemoteConsentRequest, checkExportSafety } from "@/context/impact";
+import { analyzeSourcesForWorkspace, checkExportSafety } from "@/context/impact";
 import {
   SAMPLE_LAUNCH_BRIEF, SAMPLE_LAUNCH_MESSAGE, createPastedImageSource, createPastedTextSource,
   createWorkspaceMentionSource, deleteWorkspaceContext, forgetSourceInRecord, hasWorkspaceRevisionChanged,
   importLocalFile, loadWorkspaceContext, saveWorkspaceContext,
 } from "@/context/sources";
-import type { ContextLang, LocalSource, NormalizedRect, ProvenanceEntry, RemoteConsentRequest, RetentionMode, SourceExcerpt, WorkspaceContextRecord } from "@/context/types";
+import type { ContextLang, LocalSource, NormalizedRect, ProvenanceEntry, RetentionMode, SourceExcerpt, WorkspaceContextRecord } from "@/context/types";
 import type { HostImpactBridge } from "@/openui/hostContext";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import {
   applyCsvColsChange, applyPdfPagesChange, cloneRecord, detectContextLang, editExcerptTextInList,
-  emptyContextRecord, extractMentionFields, mergeSourcesIntoRecord, setRetentionInSources,
+  emptyContextRecord, forkRecord, extractMentionFields, mergeSourcesIntoRecord, setRetentionInSources,
   toMentionItems, toggleExcerptInList, updateImageRegionInLists,
 } from "./contextWorkspaceHelpers";
+import { ledgerRowLabel } from "@/ledger/columns";
+import { editOffer } from "@/context/impact/appendOffer";
+import { rankingEntries } from "@/context/impact/quoteProvenance";
+import { readQuotes } from "@/context/impact/quoteModel";
+import { useSourceCommands } from "./useSourceCommands";
 import { useContextImpact } from "./useContextImpact";
 
 type Session = ReturnType<typeof useFormaSession>;
 
 export function useContextWorkspace(session: Session) {
+  const [language, setLanguage] = useState<ContextLang | null>(() => {
+    try {
+      const value = localStorage.getItem("forma-language");
+      return value === "fr" || value === "en" ? value : null;
+    } catch { return null; }
+  });
   const [draftSources, setDraftSources] = useState<LocalSource[]>([]);
   const [draftExcerpts, setDraftExcerpts] = useState<SourceExcerpt[]>([]);
   const [records, setRecords] = useState<Record<string, WorkspaceContextRecord>>({});
   const [drawerState, setDrawerState] = useState<{ sourceId: string; excerptId?: string; mode: "draft" | "workspace"; triggerEl?: HTMLElement | null } | null>(null);
   const [hoverState, setHoverState] = useState<{ sourceId: string; rect: DOMRect; mode: "draft" | "workspace" } | null>(null);
   const [provenanceView, setProvenanceView] = useState<{ entry: ProvenanceEntry; rect: DOMRect | null } | null>(null);
-  const [consentReq, setConsentReq] = useState<{ request: RemoteConsentRequest; prompt: string; refine: boolean } | null>(null);
+  const ledgerInput = useRef<HTMLInputElement>(null);
   const [pasteModalOpen, setPasteModalOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [pastedPlainText, setPastedPlainText] = useState<string | null>(null);
@@ -39,12 +50,15 @@ export function useContextWorkspace(session: Session) {
     if (!activeWsId || recordsRef.current[activeWsId]) return;
     let cancelled = false;
     void loadWorkspaceContext(activeWsId).then((loaded) => {
-      if (!cancelled && loaded) setRecords((prev) => (prev[activeWsId] ? prev : { ...prev, [activeWsId]: loaded }));
+      if (cancelled || !loaded || recordsRef.current[activeWsId]) return;
+      revSnapshotsRef.current.set(activeWsId, new Map([[loaded.revision, cloneRecord(loaded)]]));
+      setRecords((prev) => (prev[activeWsId] ? prev : { ...prev, [activeWsId]: loaded }));
     });
     return () => { cancelled = true; };
   }, [activeWsId]);
 
   const saveRecord = useCallback((record: WorkspaceContextRecord) => {
+    recordsRef.current = { ...recordsRef.current, [record.workspaceId]: record };
     setRecords((prev) => ({ ...prev, [record.workspaceId]: record }));
     let map = revSnapshotsRef.current.get(record.workspaceId);
     if (!map) { map = new Map(); revSnapshotsRef.current.set(record.workspaceId, map); }
@@ -56,16 +70,26 @@ export function useContextWorkspace(session: Session) {
 
   useEffect(() => {
     session.registerContextHooks({
+      reapprove: commands.reapprove,
+      getRevision: (id) => recordsRef.current[id]?.revision,
+      onFork: (id, dest) => {
+        const base = recordsRef.current[id];
+        if (base) saveRecord(forkRecord(base, dest));
+        else void loadWorkspaceContext(id).then(record => {
+          if (record && !recordsRef.current[dest] && recordsRef.current[id] === base) saveRecord(forkRecord(record, dest));
+        });
+      },
       onHistory: (wsId, targetRev) => {
         if (targetRev !== undefined) {
           const snap = revSnapshotsRef.current.get(wsId)?.get(targetRev);
           if (snap) {
             const restored = cloneRecord(snap);
+            recordsRef.current = { ...recordsRef.current, [wsId]: restored };
             setRecords((prev) => ({ ...prev, [wsId]: restored }));
             void saveWorkspaceContext(restored).catch(() => undefined);
           }
         }
-        impact.restoreOnUndo(wsId);
+        impact.restoreOnUndo(wsId, targetRev);
       },
       guardExport: (wsId, _kind, content) => {
         const rec = recordsRef.current[wsId];
@@ -82,14 +106,18 @@ export function useContextWorkspace(session: Session) {
     });
   }, [impact, session]);
 
+  const commands = useSourceCommands({ session, impact, activeWsId, activeRecord, draftExcerpts, draftSources, saveRecord,
+    clearDraft: () => { setDraftSources([]); setDraftExcerpts([]); setPastedPlainText(null); },
+  });
   const addImported = useCallback((source: LocalSource, excerpts: SourceExcerpt[]) => {
+    commands.clearIssue();
     if (!session.showHome && activeWsId && session.code.length > 0) {
       impact.evaluateIncomingForActive(source, excerpts);
       return;
     }
     setDraftSources((prev) => [...prev, source]);
     setDraftExcerpts((prev) => [...prev, ...excerpts]);
-  }, [activeWsId, impact, session.code.length, session.showHome]);
+  }, [activeWsId, commands, impact, session.code, session.showHome]);
 
   const onAddFiles = useCallback((files: FileList) => {
     const owner = activeWsId || "draft";
@@ -124,55 +152,33 @@ export function useContextWorkspace(session: Session) {
     addImported(res.source, res.excerpts);
   }, [activeWsId, addImported, session.workspaces]);
 
-  const executeLocalCreation = useCallback((promptText: string, sources: LocalSource[], excerpts: SourceExcerpt[]) => {
-    const dispatch = analyzeSourcesForWorkspace({ workspaceId: "draft", requestId: `req-${Date.now().toString(36)}`, prompt: promptText, sources, excerpts });
-    if (dispatch.mode !== "create") return false;
-    const wsId = session.openLocalSurface({
-      scenarioId: dispatch.domain === "brief" ? "project-plan" : dispatch.domain,
-      title: dispatch.surface.title,
-      code: dispatch.surface.code,
-      state: "initialState" in dispatch.surface ? dispatch.surface.initialState : {},
-      localOnly: true,
-    });
-    const provMap = Object.fromEntries(dispatch.surface.provenance.map((p) => [p.refId, p]));
-    const rec = mergeSourcesIntoRecord(emptyContextRecord(wsId), sources, excerpts, {
-      facts: dispatch.surface.facts,
-      provenance: provMap,
-      briefQuote: dispatch.domain === "brief" ? dispatch.surface.briefQuote : undefined,
-      briefSourceId: sources[0]?.id,
-      targetDate: dispatch.domain === "brief" ? dispatch.surface.targetDate : undefined,
-    });
-    saveRecord(rec);
-    setDraftSources([]); setDraftExcerpts([]); setPastedPlainText(null);
+  function correctQuote(values: Record<string, number>, name?: string) {
+    const base = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
+    const result = editOffer(session.code, session.liveState, values, base.provenance, name);
+    if (!result) return false;
+    const label = name ? result.fr ? "Offre ajoutée" : "Offer added" : result.fr ? "Offre corrigée" : "Offer edited";
+    if (!session.commitLocalPatch({ code: result.code, stateChanges: result.stateChanges, prevContextRevision: base.revision, label })) return false;
+    saveRecord(mergeSourcesIntoRecord(base, [], [], {
+      bumpRevision: true, provenance: Object.fromEntries(result.entries.map((p) => [p.refId, p])),
+    }));
     return true;
-  }, [saveRecord, session]);
-
-  const submitPromptWithSources = useCallback((prompt: string, isRefine: boolean) => {
-    const clean = prompt.trim();
-    if (!isRefine && draftSources.length > 0) {
-      if (executeLocalCreation(clean, draftSources, draftExcerpts)) return;
-      if (session.mode === "live") {
-        const req = buildRemoteConsentRequest({ workspaceId: "draft", destination: session.liveStatus.provider === "openai-compatible" ? "Fournisseur configuré" : "OpenUI Gateway", actionLabel: "Créer l’interface", prompt: clean, sources: draftSources, excerpts: draftExcerpts });
-        setConsentReq({ request: req, prompt: clean, refine: false });
-        return;
-      }
-      setDraftSources([]); setDraftExcerpts([]);
-      void session.runSurface({ prompt: clean || draftSources[0]?.title || "Plan de projet", pushHistory: false });
-      return;
-    }
-    if (isRefine && session.code.length > 0) {
-      if (session.mode === "live" && activeRecord?.hasPrivateSources) {
-        const req = buildRemoteConsentRequest({ workspaceId: activeWsId, destination: session.liveStatus.provider === "openai-compatible" ? "Fournisseur configuré" : "OpenUI Gateway", actionLabel: "Modifier cet espace", prompt: clean, sources: activeRecord.sources, excerpts: activeRecord.excerpts, stateSummary: session.liveState });
-        setConsentReq({ request: req, prompt: clean, refine: true });
-        return;
-      }
-      void session.refineSurface(clean);
-      return;
-    }
-    if (clean) void session.runSurface({ prompt: clean, pushHistory: false });
-  }, [activeRecord, activeWsId, draftExcerpts, draftSources, executeLocalCreation, session]);
-
+  }
+  const getProvenance = (refId: string): ProvenanceEntry | undefined => {
+    const preview = impact.activeProposal?.status === "preview" ? impact.activeProposal : null;
+    const model = /^quotes:(?:winner|best|gap)$/.test(refId) ? readQuotes(preview?.nextCode ?? session.code, { ...session.liveState, ...preview?.stateChanges }) : null;
+    const entry = (model && rankingEntries(model).find((p) => p.refId === refId)) ??
+      preview?.addedProvenance.find((p) => p.refId === refId) ?? activeRecord?.provenance[refId];
+    if (!entry?.sourceId) return entry;
+    const source = activeRecord?.sources.find((s) => s.id === entry.sourceId);
+    return { ...entry, sourceTitle: source?.title, unavailable: source?.availability !== "ready" };
+  };
   const hostContext = useMemo<HostImpactBridge>(() => ({
+    correctQuote, onAddUpdate: () => setPasteModalOpen(true),
+    onAddLedger: () => ledgerInput.current?.click(),
+    ledgerLabel: (id, row) => {
+      const src = activeRecord?.sources.find((s) => s.id === id);
+      return src && activeRecord ? ledgerRowLabel(src, activeRecord.excerpts, row) : undefined;
+    },
     proposal: impact.activeProposal,
     briefQuote: activeRecord?.briefQuote,
     briefSourceId: activeRecord?.briefSourceId,
@@ -180,6 +186,7 @@ export function useContextWorkspace(session: Session) {
     sourcesCount: activeRecord?.sources.length ?? 0,
     previewImpact: impact.previewImpact,
     toggleParallel: impact.toggleParallel,
+    setParallelOverlap: impact.setParallelOverlap,
     applyImpact: impact.applyImpact,
     revertImpact: impact.revertImpact,
     keepAsPlanB: impact.keepAsPlanB,
@@ -193,10 +200,10 @@ export function useContextWorkspace(session: Session) {
       if (targetId) setDrawerState({ sourceId: targetId, excerptId, mode: "workspace" });
     },
     inspectProvenance: (refId, anchorEl) => {
-      const entry = activeRecord?.provenance[refId];
+      const entry = getProvenance(refId);
       if (entry) setProvenanceView({ entry, rect: anchorEl?.getBoundingClientRect() ?? null });
     },
-    provenanceByRef: activeRecord?.provenance ?? {},
+    provenanceByRef: { ...activeRecord?.provenance, ...Object.fromEntries((impact.activeProposal?.status === "preview" ? impact.activeProposal.addedProvenance : []).map((p) => [p.refId, p])) },
   }), [activeRecord, activeWsId, impact]);
 
   const suggestedAction = useMemo(() => {
@@ -205,7 +212,22 @@ export function useContextWorkspace(session: Session) {
     return d.mode === "create" ? d.actionLabel : null;
   }, [draftExcerpts, draftSources]);
 
-  const lang: ContextLang = detectContextLang(`${draftExcerpts.map((e) => e.text).join(" ")} ${activeRecord?.briefQuote ?? ""} ${session.title}`);
+  const content = draftExcerpts.map((e) => e.text).join(" ");
+  const draftLang = !content && typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr")
+    ? "fr" : detectContextLang(content);
+  const known = useMemo(() => {
+    const tag = session.code.match(/MonthlyLedger\("(fr|en)"|EvidenceGrid\(.*?, "(fr|en)", \$evidence\)|\$dayLang = "(fr|en)"/);
+    return tag?.[1] ?? tag?.[2] ?? tag?.[3] ?? session.code.match(/ProjectPlan\([^\n]+?, "(fr|en)", \d+, \$order/)?.[1] ?? readQuotes(session.code)?.book.lang;
+  }, [session.code]);
+  const inferred: ContextLang = session.showHome ? draftLang : known === "fr" || known === "en" ? known
+    : !activeRecord?.briefQuote && (!session.title || session.title === "Forma") ? draftLang
+    : detectContextLang(`${activeRecord?.briefQuote ?? ""} ${session.title}`);
+  const lang = language ?? inferred;
+  const toggleLanguage = () => {
+    const next = lang === "fr" ? "en" : "fr";
+    setLanguage(next);
+    try { localStorage.setItem("forma-language", next); } catch { /* Session only */ }
+  };
   const drawerSources = drawerState?.mode === "draft" ? draftSources : (activeRecord?.sources ?? []);
   const drawerExcerpts = drawerState?.mode === "draft" ? draftExcerpts : (activeRecord?.excerpts ?? []);
   const drawerSource = drawerState ? (drawerSources.find((s) => s.id === drawerState.sourceId) ?? null) : null;
@@ -219,6 +241,7 @@ export function useContextWorkspace(session: Session) {
   const mutateDrawer = useCallback((fn: (s: LocalSource[], e: SourceExcerpt[]) => { sources: LocalSource[]; excerpts: SourceExcerpt[] }) => {
     if (!drawerState) return;
     if (drawerState.mode === "draft") {
+      commands.clearIssue();
       const next = fn(draftSources, draftExcerpts);
       setDraftSources(next.sources); setDraftExcerpts(next.excerpts);
     } else if (activeRecord) {
@@ -232,20 +255,23 @@ export function useContextWorkspace(session: Session) {
   const hoverSource = hoverState ? (hoverSources.find((s) => s.id === hoverState.sourceId) ?? null) : null;
 
   return {
-    lang, draftSources, draftExcerpts, activeRecord, activeProposal: impact.activeProposal, hostContext,
+    lang, toggleLanguage, draftSources, draftExcerpts, activeRecord, activeProposal: impact.activeProposal, hostContext,
     suggestedAction, mentionWorkspaces: toMentionItems(session.workspaces, activeWsId),
     pasteModalOpen, setPasteModalOpen, mentionOpen, setMentionOpen, pastedPlainText, setPastedPlainText,
     hoverState, setHoverState, hoverSource, hoverExcerpts, drawerState, setDrawerState,
     drawerSource, drawerExcerpts, drawerWorkspaceHasUpdates, provenanceView, setProvenanceView,
-    consentReq, setConsentReq, onAddFiles, onPasteTextAsSource, onPasteImageBytes, onTrySampleBrief,
-    onAttachSampleFollowUp, onSelectMention, submitPromptWithSources, executeLocalCreation,
+    ...commands, getProvenance, ledgerInput, onAddFiles, onPasteTextAsSource, onPasteImageBytes, onTrySampleBrief,
+    onAttachSampleFollowUp, onSelectMention,
     removeDraftSource: (id: string) => {
+      commands.clearIssue();
       setDraftSources((prev) => prev.filter((s) => s.id !== id));
       setDraftExcerpts((prev) => prev.filter((e) => e.sourceId !== id));
       if (drawerState?.sourceId === id) setDrawerState(null);
     },
     forgetWorkspaceSource: (id: string) => {
       if (!activeRecord) return;
+      revSnapshotsRef.current.delete(activeRecord.workspaceId);
+      impact.clearForWorkspace(activeRecord.workspaceId);
       saveRecord(forgetSourceInRecord(activeRecord, id));
       setDrawerState(null);
       session.notify("Source oubliée — valeurs validées conservées.");
@@ -253,6 +279,8 @@ export function useContextWorkspace(session: Session) {
     reattachSourceFile: (sourceId: string, file?: File) => {
       if (!activeRecord || !file) return;
       void importLocalFile(file, activeRecord.workspaceId).then((res) => {
+        const owner = session.currentWorkspace(activeRecord.workspaceId);
+        if (!owner || owner.status === "locked" || recordsRef.current[owner.id] !== activeRecord) return;
         const replaced = activeRecord.sources.map((s) => s.id === sourceId ? { ...res.source, id: sourceId, version: s.version + 1 } : s);
         const kept = activeRecord.excerpts.filter((e) => e.sourceId !== sourceId);
         saveRecord({ ...activeRecord, sources: replaced, excerpts: [...kept, ...res.excerpts.map((e) => ({ ...e, sourceId }))], updatedAt: Date.now() });
@@ -265,20 +293,5 @@ export function useContextWorkspace(session: Session) {
     onChangeIncludedColumns: (sourceId: string, cols: number[]) => mutateDrawer((s, e) => ({ sources: s, excerpts: applyCsvColsChange(s, e, sourceId, cols) })),
     onUpdateImageRegion: (sourceId: string, rect: NormalizedRect, text: string) => mutateDrawer((s, e) => updateImageRegionInLists(s, e, sourceId, rect, text)),
     onToggleRetention: (sourceId: string, retention: RetentionMode) => mutateDrawer((s, e) => ({ sources: setRetentionInSources(s, sourceId, retention), excerpts: e })),
-    approveRemoteConsent: (selectedIds: string[]) => {
-      if (!consentReq) return;
-      const set = new Set(selectedIds);
-      const filtered: RemoteConsentRequest = { ...consentReq.request, items: consentReq.request.items.map((i) => ({ ...i, included: set.has(i.id) })) };
-      const payload = buildApprovedRemotePayload(filtered, consentReq.prompt);
-      const isRefine = consentReq.refine; setConsentReq(null);
-      if (isRefine) void session.refineSurface(payload);
-      else { setDraftSources([]); setDraftExcerpts([]); void session.runSurface({ prompt: payload, pushHistory: false }); }
-    },
-    refuseRemoteConsent: () => {
-      if (!consentReq) return;
-      const { prompt, refine } = consentReq; setConsentReq(null); session.setMode("instant");
-      if (refine) void session.refineSurface(prompt);
-      else { setDraftSources([]); setDraftExcerpts([]); void session.runSurface({ prompt: prompt || "Plan de projet", pushHistory: false }); }
-    },
   };
 }

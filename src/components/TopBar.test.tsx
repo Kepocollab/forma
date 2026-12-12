@@ -37,35 +37,21 @@ describe("TopBar chrome purity (LOT 27)", () => {
     });
   }
 
-  it("exposes live status only via the connection-settings button", () => {
-    const live = renderTopBar({ mode: "live", liveAvailable: true });
-    expect(live).toContain('data-testid="forma-connection-settings"');
-    expect(live).toContain('data-live-status="live"');
-    expect(live).toContain('aria-label="Connection settings"');
-
-    const offline = renderTopBar({ mode: "live", liveAvailable: false });
-    expect(offline).toContain('data-testid="forma-connection-settings"');
-    expect(offline).toContain('data-live-status="offline"');
+  it("keeps all secondary actions behind a single button at rest", () => {
+    const full = renderTopBar({ canCompare: true, onOpenCompare: () => undefined, onExport: () => undefined, canReset: true });
+    expect(full).toContain('data-testid="space-more"');
+    expect(full).toContain('aria-expanded="false"');
+    expect(full).not.toContain('data-testid="forma-connection-settings"');
+    for (const copy of ["Compare", "Reset workspace", "&lt;/&gt;", "Export", "Plan B"]) {
+      expect(full).not.toContain(copy);
+      expect(renderTopBar({ showHome: true })).not.toContain(copy);
+    }
   });
 
-  it("hides Compare, Export, Reset and the inspector toggle on Home", () => {
-    const shared: Partial<TopBarProps> = {
-      canCompare: true,
-      onOpenCompare: () => undefined,
-      onExport: () => undefined,
-      canReset: true,
-    };
-
-    const full = renderTopBar(shared);
-    expect(full).toContain("Compare");
-    expect(full).toContain("Reset workspace");
-    expect(full).toContain("&lt;/&gt;");
-
-    const home = renderTopBar({ ...shared, showHome: true });
-    expect(home).not.toContain("Compare");
-    expect(home).not.toContain("Export");
-    expect(home).not.toContain("Reset workspace");
-    expect(home).not.toContain("&lt;/&gt;");
-    expect(home).toContain('data-testid="forma-connection-settings"');
+  it("uses a single branded return button and no persistent tabs", () => {
+    const markup = renderTopBar({ onLogoClick: () => undefined });
+    expect(markup).toContain('data-testid="space-home"');
+    expect(markup).not.toContain('role="tablist"');
+    expect(markup.match(/<header/g)).toHaveLength(1);
   });
 });

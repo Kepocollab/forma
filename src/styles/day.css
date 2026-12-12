@@ -1,0 +1,226 @@
+/* DayPlanner. Each row is a to-scale schedule. Hatch marks preserve the blocked intervals. */
+.forma-day {
+  container: day / inline-size;
+  --dy-hatch: repeating-linear-gradient(-55deg, transparent 0 4px, var(--line-strong) 4px 5px);
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: -.012em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  min-width: 0;
+}
+.forma-day :is(input, button, fieldset) { min-width: 0; min-inline-size: 0; font: inherit; letter-spacing: inherit; }
+.forma-day fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.forma-day :is(input, button) { color: inherit; border: 0; }
+.forma-day :is(input, button, [role=slider]):focus-visible {
+  outline: 2px solid var(--signal); outline-offset: 2px;
+}
+.forma-day button {
+  display: inline-flex; gap: 6px; justify-content: center; align-items: center;
+  font-size: 13px; font-weight: 500; border-radius: 999px;
+  min-height: 34px; padding: 6px 10px; cursor: pointer; color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.forma-day button svg { flex-shrink: 0; }
+.forma-day .dy-remove { width: 28px; min-height: 30px; padding: 0; }
+.dy-head, .dy-result, .dy-limits, .dy-window, .dy-blocks, .dy-block > div, .dy-add, .dy-add-block,
+.dy-task-head, .dy-switch, .dy-foot, .dy-task-head h3, .dy-count { display: flex; align-items: center; }
+.dy-head, .dy-foot, .dy-task-head { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dy-head { min-height: 68px; margin: 0 0 12px; }
+.dy-head > div { min-width: 0; }
+.dy-result { flex-wrap: wrap; gap: 4px 15px; align-items: baseline; }
+.dy-title {
+  font-size: clamp(26px, 4.1cqw, 38px); line-height: 1.12; font-weight: 555;
+  letter-spacing: -.042em; text-wrap: balance;
+  animation: dy-settle 260ms var(--ease-morph) backwards;
+}
+.dy-end { font-size: 16px; color: var(--fg-muted); letter-spacing: -.025em; font-weight: 500; }
+.dy-head p { min-height: 18px; margin-top: 6px; color: var(--fg-muted); }
+.forma-day :is(.dy-trim, .dy-undo, .dy-calendar) { padding: 10px 16px; min-height: 40px; }
+.forma-day .dy-trim { background: var(--accent); color: var(--accent-fg); }
+.forma-day :is(.dy-undo, .dy-calendar) { color: var(--fg); background: var(--surface-alt); }
+.dy-limits { gap: 10px 24px; flex-wrap: wrap; align-items: flex-end; }
+.dy-date { display: flex; align-items: flex-end; gap: 2px; min-width: 0; }
+.dy-window, .dy-blocks { gap: 10px; align-items: flex-end; }
+.dy-date label, .dy-window label, .dy-block { display: grid; min-width: 0; gap: 5px; font-size: 12px; color: var(--fg-muted); }
+.dy-blocks { flex: 1; flex-wrap: wrap; gap: 8px 12px; }
+.dy-block > div { gap: 5px; }
+.dy-hatched { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.dy-hatched::before { content: ""; width: 16px; height: 12px; flex-shrink: 0; background: var(--dy-hatch) var(--surface-alt); border-radius: 3px; }
+.forma-day :is(input[type=time], input[type=date]) {
+  display: block; width: 116px; padding: 4px 7px; height: 35px;
+  background: var(--surface-alt); color: var(--fg); font-size: 13px; font-weight: 510;
+  border-radius: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.forma-day input[type=date] { width: 141px; }
+.forma-day input[type=time][aria-invalid=true], .dy-minutes:has([aria-invalid=true]) {
+  box-shadow: inset 0 0 0 1px var(--warning);
+}
+.dy-task-head {
+  min-height: 36px; gap: 5px; padding: 4px 0 8px; color: var(--fg-muted);
+}
+.dy-task-head h3 { font-weight: 500; gap: 12px; }
+.dy-count { font-size: 12px; color: var(--fg); gap: 5px; }
+.dy-count svg circle { transition: stroke-dashoffset 280ms var(--ease-morph); }
+.dy-switch { cursor: pointer; gap: 8px; font-size: 12px; min-height: 30px; }
+.dy-switch input {
+  appearance: none; width: 27px; height: 17px; padding: 2px; background: var(--surface-hover);
+  border-radius: 999px; cursor: inherit;
+}
+.dy-switch input:checked { background: var(--fg); }
+.dy-switch input::before {
+  content: ""; display: block; width: 13px; height: 13px; border-radius: 50%; background: var(--surface);
+  transform: translateX(0); transition: transform 230ms var(--ease-morph);
+}
+.dy-switch input:checked::before { transform: translateX(10px); }
+.dy-row {
+  display: grid; grid-template-columns: 30px minmax(185px, 26%) 1fr 85px 28px;
+  align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-block: 6px;
+}
+.forma-day .dy-check { width: 30px; height: 34px; padding: 0; }
+.dy-row[data-done=true] .dy-task-label { text-decoration: line-through; color: var(--fg-muted); }
+.dy-row[data-done=true] .dy-interval { opacity: .38; }
+.dy-row[data-done=true] .dy-track { pointer-events: none; }
+.dy-task { min-width: 0; display: grid; gap: 1px; }
+.forma-day .dy-task-label {
+  display: block; min-width: 0; width: 100%; margin-left: -4px; padding: 2px 4px;
+  font-size: 14px; font-weight: 540; border-radius: 6px;
+}
+.dy-task span { font-size: 12px; color: var(--fg-muted); min-height: 17px; overflow-wrap: anywhere; }
+.dy-minutes {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border-radius: 11px; background: var(--surface-alt); font-size: 12px; color: var(--fg-muted);
+  min-height: 34px; cursor: text;
+}
+.forma-day .dy-minutes input {
+  appearance: textfield; width: 4.5ch; text-align: right; height: 28px; font-size: 14px;
+  font-weight: 540; font-variant-numeric: tabular-nums; color: var(--fg);
+}
+.dy-minutes input::-webkit-inner-spin-button, .dy-minutes input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.dy-track {
+  position: relative; margin-inline: 8px 18px; height: 38px; min-width: 0; isolation: isolate; overflow: clip;
+  border-radius: 7px; user-select: none; -webkit-user-select: none;
+}
+.dy-track[role=slider] { cursor: ew-resize; touch-action: pan-y; }
+.dy-track > span { position: absolute; inset: 0; pointer-events: none; }
+.dy-track::before {
+  content: ""; position: absolute; inset: calc(50% - .5px) 0 auto; height: 1px; background: var(--line);
+}
+.dy-track > .dy-busy { background: var(--dy-hatch); }
+.dy-track > .dy-interval { background: var(--fg-muted); top: 10px; bottom: 10px; }
+.dy-track > .dy-interval[data-late=true] { background: var(--warning); }
+.dy-track > .dy-pin { left: -1px; right: 1px; border-left: 1px dashed var(--fg-muted); }
+.dy-grip::before {
+  content: ""; position: absolute; left: -5px; top: 14px; width: 2px;
+  height: 10px; background: var(--surface); border-radius: 1px; opacity: .8;
+}
+.dy-busy, .dy-interval { transition: clip-path 290ms var(--ease-morph), opacity 210ms var(--ease-morph); }
+.dy-grip, .dy-pin { transition: transform 290ms var(--ease-morph); }
+[data-dragging=true] .dy-track > span { transition: none; }
+.dy-add, .dy-add-block { flex-wrap: wrap; gap: 6px; }
+.dy-add { margin: 4px 0 0 -7px; }
+.dy-foot { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); justify-content: flex-end; }
+.forma-day :disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
+.dy-row:focus-within .dy-interval:not([data-late=true]) { background: var(--fg); }
+
+/* The next entry stays anchored while submitted tasks fill the work surface. */
+.dy-composer {
+  display: grid; grid-template-columns: minmax(0, 1fr) 84px auto; align-items: center; gap: 8px;
+  background: var(--surface-alt); padding: 6px; border-radius: 20px;
+}
+.forma-day .dy-new {
+  background: transparent; width: 100%; padding: 8px 10px; font-size: 15px; border-radius: 14px;
+}
+.dy-new::placeholder { color: var(--fg-muted); opacity: 1; }
+.dy-composer .dy-minutes { background: var(--surface); }
+.forma-day .dy-composer button { background: var(--surface); color: var(--fg); padding-inline: 14px; }
+.forma-day .dy-composer[data-first=true] button { background: var(--accent); color: var(--accent-fg); }
+.forma-day .dy-composer:focus-within { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.forma-day .dy-new:focus-visible { outline: none; box-shadow: inset 0 -2px 0 var(--line-strong); }
+.forma-day[data-empty=true] fieldset { gap: 22px; }
+.forma-day[data-empty=true] .dy-head { margin: 8px 0 18px; }
+.forma-day[data-empty=true] .dy-composer { padding: 8px; border-radius: 22px; }
+.forma-day[data-empty=true] .dy-composer :is(.dy-minutes, button) { min-height: 40px; }
+.dy-day-rail {
+  position: relative; min-width: 0; margin-top: 8px; height: 72px;
+  animation: dy-settle 260ms var(--ease-morph) backwards;
+}
+.dy-day-ticks {
+  display: flex; justify-content: space-between; color: var(--fg-muted); font-size: 12px;
+  margin-inline: 2px; user-select: none;
+}
+.dy-day-slots {
+  position: absolute; inset: 30px 9px auto; height: 22px; border-radius: 6px; overflow: hidden;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px calc(100% / 48)) var(--surface-alt);
+}
+.dy-day-slots span { position: absolute; inset: 0; }
+.dy-free { background: var(--fg-muted); }
+.dy-unavailable { background: var(--dy-hatch) var(--surface-alt); }
+.forma-day .dy-day-rail input[type=range] {
+  appearance: none; width: 100%; height: 44px; margin: 0; padding: 0; position: absolute; inset: 19px 0 auto;
+  background: transparent; cursor: default; pointer-events: none;
+}
+.dy-day-rail input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 32px; border: 5px solid var(--surface); border-radius: 9px;
+  background: var(--fg); box-shadow: var(--shadow-lens); pointer-events: auto; cursor: ew-resize;
+}
+.dy-day-rail input[type=range]::-moz-range-thumb {
+  box-sizing: border-box; width: 18px; height: 32px; border: 5px solid var(--surface); border-radius: 9px;
+  background: var(--fg); box-shadow: var(--shadow-lens); pointer-events: auto; cursor: ew-resize;
+}
+.dy-day-rail input[type=range]:disabled { visibility: hidden; }
+
+@keyframes dy-settle { from { opacity: .58; transform: translateY(5px); } }
+@media (hover: hover) {
+  .forma-day button:not(.dy-trim, [data-testid=day-add-task]):not(:disabled):hover,
+  .forma-day input:not([type=checkbox], [type=range], .dy-new):not(:disabled):hover { background-color: var(--surface-hover); color: var(--fg); }
+  .dy-row:hover .dy-interval:not([data-late=true]) { background: var(--fg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forma-day *, .forma-day *::before { animation: none; transition: none; }
+}
+@container day (max-width: 780px) {
+  .dy-limits { gap: 12px 22px; }
+  .dy-blocks { flex: 1 1 270px; }
+  .dy-add-block { margin-left: -8px; }
+  .dy-window, .dy-block { min-width: 0; }
+  .dy-block { flex-shrink: 1; }
+  .dy-block > div { min-width: 0; }
+  .dy-head { margin: 0 0 20px; }
+}
+@container day (max-width: 550px) {
+  .dy-head { gap: 13px; }
+  .dy-result { gap: 6px 12px; }
+  .dy-end { font-size: 14px; }
+  .dy-head p { font-size: 12px; }
+  .dy-window, .dy-block, .dy-date { width: 100%; }
+  .dy-date label { flex: 1; }
+  .forma-day .dy-date input { width: 100%; }
+  .dy-window label { flex: 1; }
+  .forma-day .dy-window input { width: 100%; }
+  .dy-blocks { gap: 4px; }
+  .dy-block > div { gap: 4px; }
+  .forma-day .dy-block input { flex: 1; width: 0; }
+  .dy-row { grid-template-columns: 30px 1fr 76px 28px; gap: 0 4px; }
+  .dy-track { grid-row: 2; grid-column: 1 / -1; height: 30px; margin: 2px 5px 0; }
+  .dy-track > .dy-interval { top: 9px; bottom: 9px; }
+  .dy-grip::before { top: 11px; height: 8px; }
+  .dy-task-label, .dy-minutes { max-width: 100%; }
+  .dy-task-head { gap: 3px 8px; }
+  .dy-task-head h3 { gap: 8px; }
+  .dy-composer { grid-template-columns: minmax(0, 1fr) 74px 38px; gap: 5px; }
+  .dy-composer button span { display: none; }
+  .forma-day .dy-composer button { padding: 0; }
+  .forma-day .dy-new { font-size: 14px; padding-inline: 7px; }
+  .dy-add-block { width: 100%; }
+  .dy-foot { align-items: stretch; }
+}
+@container day (max-width: 340px) {
+  .forma-day input[type=time] { padding-inline: 4px; }
+  .forma-day input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+  .dy-task-head { display: grid; gap: 0; }
+  .dy-row { grid-template-columns: 28px minmax(0, 1fr) 68px 28px; }
+  .dy-composer { grid-template-columns: 1fr 1fr; }
+  .dy-composer .dy-new { grid-column: 1 / -1; }
+  .dy-composer button span { display: inline; }
+}

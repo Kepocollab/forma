@@ -21,8 +21,13 @@ export function markBackendProbe(available: boolean): void {
   backendProbedAt = now();
 }
 
-/** True only after an explicit probe failed recently; streams still recover. */
+export function localInstallation(): boolean {
+  return typeof location === "undefined" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+}
+
+/** Only a local installation may route Instant prompts or workspace data through Rust. */
 export function backendProbeKnownUnavailable(): boolean {
+  if (!localInstallation()) return true;
   return backendProbe === "unavailable" && now() - backendProbedAt < PROBE_TTL_MS;
 }
 
@@ -91,5 +96,5 @@ export function hasUsableProgram(code: string): boolean {
 
 /** True only with `root = Surface(...)` plus a header/metric child — a lone `$var = ...` line renders an empty 420px box. */
 export function hasRenderableSurface(code: string): boolean {
-  return /\broot\s*=\s*Surface\(/.test(code) && /(?:SurfaceHeader|MetricStrip|ProjectPlan|StoryBoard)\(/.test(code);
+  return /\broot\s*=\s*Surface\(/.test(code) && /(?:SurfaceHeader|MetricStrip|ProjectPlan|StoryBoard|QuoteDecision|MonthlyLedger|DayPlanner)\(/.test(code);
 }

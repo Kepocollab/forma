@@ -1,6 +1,8 @@
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 
 export interface SaveQueueDeps {
+  /** Always synchronous, even when a previous server request has not settled. */
+  mirror?: (workspace: SavedWorkspace) => boolean;
   save: (workspace: SavedWorkspace, keepalive: boolean) => Promise<void>;
   /** Called when a debounced save is committed, to mirror it into the in-memory list. */
   onCommit: (workspace: SavedWorkspace) => void;
@@ -21,8 +23,9 @@ export function createSaveQueue(deps: SaveQueueDeps) {
   const queued = new Map<string, { workspace: SavedWorkspace; keepalive: boolean }>();
   const dropped = new Set<string>();
 
-  function write(workspace: SavedWorkspace, keepalive = false): void {
+  function write(workspace: SavedWorkspace, keepalive = false, mirrored = false): void {
     if (dropped.has(workspace.id)) return;
+    if (!mirrored && deps.mirror && !deps.mirror(workspace)) return;
     if (inFlight.has(workspace.id)) {
       queued.set(workspace.id, { workspace, keepalive });
       return;
@@ -32,7 +35,7 @@ export function createSaveQueue(deps: SaveQueueDeps) {
       inFlight.delete(workspace.id);
       const next = queued.get(workspace.id);
       queued.delete(workspace.id);
-      if (next) write(next.workspace, next.keepalive);
+      if (next) write(next.workspace, next.keepalive, true);
     });
   }
 

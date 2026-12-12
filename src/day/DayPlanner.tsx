@@ -1,0 +1,107 @@
+import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
+import { CalendarArrowDown, RotateCcw, Scissors } from "lucide-react";
+import { useState } from "react";
+import { z } from "zod";
+import { downloadTextFile } from "@/engine/exportSurface";
+import { useFormaHost } from "@/openui/hostContext";
+import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
+import { dayCalendar } from "./calendar";
+import { timeLabel } from "./clock";
+import { DayComposer } from "./DayComposer";
+import { DayConstraints } from "./DayConstraints";
+import { DayTasks } from "./DayTasks";
+import { DayWindow } from "./DayWindow";
+import { busyText, dayProgress, readDay, tasksText, verdict } from "./program";
+import { scheduleDay, trimOption, type DayTask } from "./schedule";
+
+export const DayPlanner = defineComponent({
+  name: "DayPlanner",
+  description: 'Single-day timed task list. Only child of Surface. Bind lang (fr or en), ISO date, start and deadline (HH:mm), tasks ("90 Edit|15 Send"), blocked periods ("16:00-16:30 Meeting" or ""), allowSplits (boolean). Use ? for an unknown duration and "" for missing times.',
+  props: z.object({
+    lang: reactive(z.string()), date: reactive(z.string()), start: reactive(z.string()),
+    deadline: reactive(z.string()), tasks: reactive(z.string()), busy: reactive(z.string()),
+    allowSplits: reactive(z.boolean()),
+  }),
+  component: ({ props, bindSource }) => {
+    const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+    const host = useFormaHost();
+    const streaming = useIsStreaming();
+    const readOnly = Boolean(host?.readOnly || streaming);
+    const lang = useStateField("dayLang", props.lang);
+    const date = useStateField("dayDate", props.date);
+    const start = useStateField("dayStart", props.start);
+    const deadline = useStateField("dayDeadline", props.deadline);
+    const tasks = useStateField("dayTasks", props.tasks);
+    const busy = useStateField("dayBusy", props.busy);
+    const split = useStateField("daySplit", props.allowSplits);
+    const [drag, setDrag] = useState<number | null>(null);
+    const day = readDay({
+      $dayLang: lang.value, $dayDate: date.value, $dayStart: start.value, $dayDeadline: deadline.value,
+      $dayTasks: tasks.value, $dayBusy: busy.value, $daySplit: split.value,
+    });
+    const fr = day.lang === "fr";
+    const result = scheduleDay(day);
+    const empty = !day.tasks.length;
+    const progress = dayProgress(day);
+    const title = result.ready && progress.count ? progress.summary : verdict(result, fr);
+    const previous = day.tasks.findIndex((task) => Boolean(task.previous) && !task.completedOn?.includes(day.date));
+    const undo = previous >= 0 ? day.tasks[previous] : undefined;
+    const trim = !readOnly && !undo ? trimOption(day, result) : null;
+    const selected = trim ? day.tasks[trim.task] : undefined;
+    function setTasks(next: DayTask[]) {
+      if (!readOnly) tasks.setValue(tasksText(next, day.draft));
+    }
+    function download() {
+      const file = dayCalendar(day, host?.workspaceId ?? "day");
+      if (file) downloadTextFile(`forma-${day.date}.ics`, file, "text/calendar;charset=utf-8");
+    }
+    const details = result.ready && !empty && !progress.complete
+      ? progress.count ? verdict(result, fr)
+        : fr ? `${result.required} min prévues · ${result.available} min disponibles`
+          : `${result.required} min planned · ${result.available} min available`
+      : "";
+    return (
+      <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
+        className={`forma-day forma-reveal ${patchClass(isPatched, pulseKey)}`} lang={day.lang}>
+        <header className="dy-head">
+          <div aria-live="polite" aria-atomic="true">
+            <h2 className="dy-result">
+              <span className="dy-title" key={drag === null ? title : "editing"}>{title}</span>
+              {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish)}</span>}
+            </h2>
+            {details && <p>{details}</p>}
+          </div>
+          {!readOnly && undo && <button type="button" className="dy-undo forma-press" data-testid="day-restore" onClick={() => {
+            setTasks(day.tasks.map((t, i) => i === previous ? { ...t, minutes: t.previous ?? null, previous: undefined } : t));
+          }}>
+            <RotateCcw size={14} aria-hidden="true" />
+            {fr ? `Rétablir ${undo.label} à ${undo.previous} min` : `Restore ${undo.label} to ${undo.previous} min`}
+          </button>}
+          {trim && selected && <button type="button" className="dy-trim forma-press" data-testid="day-trim" onClick={() => {
+            setTasks(day.tasks.map((t, i) => i === trim.task ? { ...t, previous: t.minutes ?? undefined, minutes: trim.minutes } : t));
+          }}>
+            <Scissors size={15} aria-hidden="true" />
+            {fr ? `Réduire ${selected.label} à ${trim.minutes} min` : `Trim ${selected.label} to ${trim.minutes} min`}
+          </button>}
+        </header>
+        <fieldset disabled={readOnly}>
+          {!readOnly && day.tasks.length < 48 && <DayComposer fr={fr} empty={empty} draft={day.draft}
+            onDraft={(draft) => tasks.setValue(tasksText(day.tasks, draft))}
+            onAdd={(task) => tasks.setValue(tasksText([...day.tasks, task]))} />}
+          <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
+            onStart={start.setValue} onDeadline={deadline.setValue} />
+          {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
+          <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
+            onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
+        </fieldset>
+        {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
+          <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
+            <CalendarArrowDown size={16} aria-hidden="true" />
+            {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
+              : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
+          </button>
+        </footer>}
+      </section>
+    );
+  },
+});

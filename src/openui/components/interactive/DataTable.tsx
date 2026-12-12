@@ -78,7 +78,16 @@ export const TableRow = defineComponent({
             {props.badge ? <span className="shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{props.badge}</span> : null}
           </span>
         ) : (
-          <span key={index} className="min-w-0 truncate px-3 py-2 text-right text-[13px] leading-5 tabular-nums text-[var(--fg)]">{cell}</span>
+          <span
+            key={index}
+            className={`min-w-0 truncate whitespace-nowrap px-3 py-2 text-right text-[13px] leading-5 tabular-nums text-[var(--fg)] ${
+              index === cells.length - 1 && cells.length >= 4
+                ? `sticky right-0 z-[2] border-l border-[var(--line)] font-semibold ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)]"}`
+                : ""
+            }`}
+          >
+            {cell}
+          </span>
         ))}
       </button>
     );
@@ -193,12 +202,16 @@ export const DataTable = defineComponent({
     }, [sort]);
     const showFilter = rowCount >= 5;
     const noMatches = entries.length > 0 && visible.length === 0 && query.trim().length > 0;
+    const frTable = /[àâçéèêëîïôùûüœ]|\b(offres?|d[ée]tail|devis|s[ée]ances?)\b/i.test(props.title);
+    const countLabel = frTable
+      ? `${rowCount} ${rowCount === 1 ? "ligne" : "lignes"}`
+      : `${rowCount} ${rowCount === 1 ? "row" : "rows"}`;
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} data-testid="forma-data-table"
         className={`forma-reveal flex flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-0.5">
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{props.title}</h3>
-          <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{rowCount} {rowCount === 1 ? "row" : "rows"}</span>
+          <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{countLabel}</span>
         </div>
         {showFilter ? (
           <div className="relative">
@@ -209,20 +222,21 @@ export const DataTable = defineComponent({
           </div>
         ) : null}
         <div className="overflow-x-auto overscroll-contain rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
-          <div style={{ minWidth: `${columnCount * 132}px` }}>
+          <div style={{ minWidth: `${Math.min(columnCount * 108, 560)}px` }}>
             <div role="row" style={{ gridTemplateColumns: template }} className="grid border-b border-[color:var(--line)] bg-[var(--surface-alt)]">
               {columns.map((column, index) => {
                 const active = sort?.col === index;
+                const isStickyTotal = index === columns.length - 1 && columns.length >= 4;
                 const chevron = (
                   <ArrowUp size={12} strokeWidth={2.2} aria-hidden="true"
                     className={`shrink-0 transition-transform duration-[240ms] ease-[cubic-bezier(0.45,0,0.15,1)] motion-reduce:transition-none ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)] opacity-40"}`}
                     style={{ transform: `rotate(${active && sort?.dir === "desc" ? 180 : 0}deg)` }} />
                 );
                 return (
-                  <div key={`${column}-${index}`} role="columnheader" aria-sort={active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
+                  <div key={`${column}-${index}`} role="columnheader" aria-sort={active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none"} className={`min-w-0 ${isStickyTotal ? "sticky right-0 z-[2] border-l border-[var(--line)] bg-[var(--surface-alt)]" : ""}`}>
                     <button type="button" onClick={() => cycleSort(index)} aria-label={`Sort by ${column}`}
                       className={`flex w-full cursor-pointer items-center gap-1 px-3 py-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${index === 0 ? "justify-start" : "justify-end"}`}>
-                      <span className={`truncate text-[12px] font-semibold leading-4 ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{column}</span>
+                      <span className={`truncate whitespace-nowrap text-[12px] font-semibold leading-4 ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{column}</span>
                       {chevron}
                     </button>
                   </div>

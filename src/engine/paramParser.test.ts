@@ -224,16 +224,14 @@ describe("customizeProgramWithPrompt", () => {
 });
 
 describe("universal instant prompts", () => {
-  it("turns Lisbon vs Tokyo vs Berlin into a clean WeightedMatrix", () => {
+  it("asks for evidence when a comparison contains only names", () => {
     const result = resolveLocalScenario({ prompt: "Compare Lisbon vs Tokyo vs Berlin" });
     expect(result.id).toBe("universal-compare");
-    expect(result.code).toContain("WeightedMatrix(");
-    expect(result.code).toContain('MatrixCandidate("lisbon", "Lisbon"');
-    expect(result.code).toContain('"Tokyo"');
-    expect(result.code).toContain('"Berlin"');
-    expect(result.code).toContain('MatrixCriterion("w-quality", "Quality"');
-    expect(result.code).toContain('MatrixCriterion("w-cost", "Cost"');
-    expect(result.code).toContain('MatrixCriterion("w-fit", "Fit"');
+    expect(result.code).toContain('EvidenceGrid(["Lisbon", "Tokyo", "Berlin"], "", "en", $evidence)');
+    expect(result.code).toContain('$evidence = ""');
+    expect(result.code).toContain('@EvidenceSummary(');
+    expect(result.code).not.toContain("MatrixCandidate(");
+    expect(result.code).not.toContain("leads");
     expectClean(result.code, "universal-cities");
   });
 

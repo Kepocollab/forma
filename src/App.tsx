@@ -1,19 +1,22 @@
+import { useStudioHome } from "@/hooks/useStudioHome";
+import { isPrivateWorkspace } from "@/engine/workspaceStore";
+import { isManualProject } from "@/plan/manualProject";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dockIntent } from "@/components/dock/dockIntent";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
 import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
-import { DecisionNoteBar } from "@/components/DecisionNoteBar";
 import { HomeCanvas } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
 import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceStage } from "@/components/SurfaceStage";
 import { TopBar } from "@/components/TopBar";
-import { WorkspaceBar } from "@/components/WorkspaceBar";
 import { hasRenderableSurface } from "@/engine/transport";
 import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { useContextWorkspace } from "@/hooks/useContextWorkspace";
+import { useSmartSelection } from "@/hooks/useSmartSelection";
 import { createWorkspaceItemsSelector, type WorkspaceItemsSelector } from "@/hooks/workspaceItems";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { withRunState } from "@/hooks/workspaceRunItems";
@@ -38,6 +41,11 @@ export function App() {
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
+  useEffect(() => {
+    document.documentElement.lang = ctx.lang;
+    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — My spaces";
+  }, [ctx.lang]);
+  const selection = useSmartSelection(session.activeWorkspaceId);
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
@@ -98,8 +106,13 @@ export function App() {
   const closeConnect = useCallback(() => setConnectOpen(false), []);
   const closeCompare = useCallback(() => setCompareOpen(false), []);
   const handleSubmitPrompt = useCallback(
-    (prompt: string) => ctx.submitPromptWithSources(prompt, session.promptMode === "refine" && session.code.length > 0),
-    [ctx, session.code.length, session.promptMode],
+    (prompt: string) => {
+      const refine = session.code.length > 0;
+      const result = ctx.submitPromptWithSources(refine ? selection.decoratePrompt(prompt) : prompt, refine);
+      if (result !== "preserve" && selection.items.length > 0) selection.clear();
+      return result;
+    },
+    [ctx, selection, session.code.length],
   );
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
@@ -112,21 +125,33 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session.workspaces, selectWorkspaceItems, session.runVersion],
   );
-  const parentEntry = session.history[session.history.length - 1];
+  const [review, setReview] = useState<"before" | "plan" | null>(null);
+  useEffect(() => setReview(null), [session.activeWorkspaceId, session.showHome, ctx.activeProposal?.id]);
+  const home = useStudioHome(session, workspaceItems, ctx.lang);
   const canCompare = session.workspaces.length >= 2;
+  const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
+  const local = Boolean(active && isPrivateWorkspace(active));
   const surfaceReady = hasRenderableSurface(session.code);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <div className="forma-arrive-top shrink-0">
-        <TopBar
+        <TopBar key={session.showHome ? "home" : session.activeWorkspaceId}
+          session={session} source={ctx.hostContext} spaces={{ items: workspaceItems, activeId: session.activeWorkspaceId,
+            onSelect: session.selectWorkspace, onRename: session.renameWorkspace, onRetry: session.relaunchWorkspace }}
+          onLanguage={ctx.toggleLanguage} onShowBefore={!ctx.activeProposal || ctx.activeProposal.status === "applied" ? () => setReview("before") : undefined}
+          onChangeViews={ctx.activeProposal?.kind === "plan" && !(ctx.activeProposal.status === "applied" && isManualProject(session.code))
+            ? () => setReview(review === "plan" ? null : "plan") : undefined}
+          showFullPlan={review === "plan"}
+          onSampleFollowUp={ctx.activeRecord?.briefQuote && !ctx.activeProposal && ctx.activeRecord.sources.some(s => s.title.includes("(exemple)")) ? ctx.onAttachSampleFollowUp : undefined}
           theme={theme}
           onToggleTheme={toggleTheme}
           inspectorOpen={inspectorOpen}
           onToggleInspector={() => setInspectorOpen((open) => !open)}
           isStreaming={session.isStreaming}
           onReset={handleReset}
-          canReset={session.code.length > 0 && !session.showHome}
+          canReset={session.code.length > 0 && !session.showHome && !local && active?.status !== "locked"}
+          summaryOnly={local}
           mode={session.mode}
           liveAvailable={session.liveStatus.available}
           canCompare={canCompare}
@@ -140,12 +165,14 @@ export function App() {
           onImportOpenUi={session.importOpenUiSnapshot}
           showHome={session.showHome}
           onLogoClick={session.openNewHome}
+          lang={ctx.lang}
         />
       </div>
 
       <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
           <LiveBanner
+            lang={ctx.lang}
             mode={session.mode}
             liveStatus={session.liveStatus}
             liveError={session.liveError}
@@ -154,47 +181,28 @@ export function App() {
             onOpenConnectLive={() => setConnectOpen(true)}
           />
 
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1 [&>div]:mb-0">
-              <WorkspaceBar
-                items={workspaceItems}
-                activeId={session.activeWorkspaceId}
-                onSelect={session.selectWorkspace}
-                onRemove={session.removeWorkspace}
-                onRename={session.renameWorkspace}
-                onDuplicate={session.duplicateWorkspace}
-                onToggleStatus={session.toggleWorkspaceStatus}
-                parentEntry={parentEntry}
-                onGoBack={session.goBack}
-                patchCount={session.patchCount}
-                onNew={session.showHome ? undefined : session.openNewHome}
-                forceTray={session.showHome}
-                onRetry={session.relaunchWorkspace}
-              />
-            </div>
-            {!session.showHome ? <DecisionNoteBar key={session.activeWorkspaceId} note={session.decisionNote} onSave={session.updateWorkspaceNote} disabled={session.isStreaming} /> : null}
-          </div>
-
           {session.showHome ? (
             <HomeCanvas
               onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
               onSelectStarter={session.runScenarioStarter}
               isStreaming={false}
-              recentWorkspaces={workspaceItems.slice(0, 3).map((w) => ({ id: w.id, title: w.title }))}
+              lang={ctx.lang}
+              recentWorkspaces={home.previews} onCreate={home.create} onCompareManual={ctx.compareManual}
+              mode={session.mode} chooseMode={(m) => {
+                if (m === "live" && !session.liveStatus.available) setConnectOpen(true);
+                else session.setMode(m);
+              }}
               onSelectRecent={session.selectWorkspace}
-              sourceSlot={{ composer: sharedComposer, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedPlainText, onOpenMention: () => ctx.setMentionOpen(true) }}
+              sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedPlainText, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
           ) : null}
 
           {!session.showHome ? (
             <SurfaceStage
-              session={session}
-              onStateUpdate={handleStateUpdate}
-              onReset={handleReset}
-              hostContext={ctx.hostContext}
-              onDropFiles={ctx.onAddFiles}
-              onDropText={(text) => ctx.onPasteTextAsSource(text)}
-              onTrySampleFollowUp={ctx.onAttachSampleFollowUp}
+              session={session} onStateUpdate={handleStateUpdate} onReset={handleReset} hostContext={ctx.hostContext} lang={ctx.lang}
+              onDropFiles={ctx.onAddFiles} onDropText={(text) => ctx.onPasteTextAsSource(text)} showFullPlanViews={review === "plan"}
+              reviewing={review === "before"} onEndReview={() => setReview(null)}
+              onClickCapture={selection.handleSurfaceClickCapture}
             />
           ) : null}
         </main>
@@ -217,55 +225,47 @@ export function App() {
       {!session.showHome ? (
       <div className="forma-arrive-dock shrink-0">
         <CommandDock
-          workspaceId={session.activeWorkspaceId}
+          key={session.activeWorkspaceId}
+          intent={dockIntent(session.code, ctx.lang, session.mode)}
           onSubmitPrompt={handleSubmitPrompt}
           isStreaming={session.isStreaming}
           onStop={session.stop}
           mode={session.mode}
-          promptMode={session.promptMode}
-          onChangePromptMode={session.setPromptMode}
           canRefine={session.code.length > 0}
           patchCount={session.patchCount}
           streamPhase={session.streamPhase}
-          savedWorkspaces={workspaceItems.map((w) => ({ id: w.id, title: w.title, verdict: w.verdict }))}
-          onSelectWorkspace={session.selectWorkspace}
-          hasDraftSources={ctx.draftSources.length > 0}
           onDropFiles={ctx.onAddFiles}
           onAtTrigger={() => ctx.setMentionOpen(true)}
           onPasteInput={(e) => handleContextPaste(ctx, e)}
           sourceAttachButton={<SourceAttachButton lang={ctx.lang} isHome={false} onAddFiles={ctx.onAddFiles} onOpenPasteModal={() => ctx.setPasteModalOpen(true)} onOpenWorkspaceMention={() => ctx.setMentionOpen(true)} />}
-          sourceTray={<SourceComposerBar {...sharedComposer} isHome={false} />}
+          sourceTray={<SourceComposerBar {...sharedComposer} sources={[]} excerpts={[]} suggestedAction={null} isHome={false} />}
+          lang={ctx.lang} selectedCount={selection.items.length} onClearSelection={selection.clear}
         />
       </div>
       ) : null}
 
       <LiveConnectModal
+        lang={ctx.lang}
         open={connectOpen}
         isLiveMode={session.mode === "live"}
         liveAvailable={session.liveStatus.available}
         onUseOfflineInstant={() => session.setMode("instant")}
         onSwitchToLive={() => session.setMode("live")}
-        connected={session.liveStatus.available}
+        connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
         onClose={closeConnect}
-        onConnect={session.connectLiveKey}
-        onDisconnect={() => void session.disconnectLiveKey()}
+        onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
+        onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
         defaultProvider={
           session.liveStatus.provider === "openai-compatible"
             ? "openai-compatible"
             : "openui-gateway"
         }
-        defaultModel={session.liveStatus.model || undefined}
+        defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined}
       />
 
       <CompareModal
-        open={compareOpen}
-        workspaces={session.workspaces}
-        activeId={session.activeWorkspaceId}
-        onClose={closeCompare}
-        onSelect={(id) => {
-          session.selectWorkspace(id);
-          setCompareOpen(false);
-        }}
+        open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
+        onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }}
       />
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />

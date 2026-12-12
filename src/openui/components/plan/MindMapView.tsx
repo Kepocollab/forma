@@ -8,7 +8,7 @@ import { useSceneBox } from "./useSceneBox";
 import { usePlanIdeas } from "./ideaContext";
 
 /** Mind map: the project at the root, planned tasks as branches and unscheduled ideas as leaves. */
-export function MindMapView({ model, labels, lang, mobile }: ViewProps) {
+export function MindMapView({ model, title, labels, lang }: ViewProps) {
   const schedule = model.schedule as PlanSchedule;
   const ideas = usePlanIdeas();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -18,22 +18,26 @@ export function MindMapView({ model, labels, lang, mobile }: ViewProps) {
     leaves: folded.has(task.id) ? [] : ideas.filter((idea) => idea.parent === task.id),
     total: ideas.filter((idea) => idea.parent === task.id).length,
   })), [schedule, ideas, folded]);
-  const leafCount = rows.reduce((sum, row) => sum + Math.max(1, row.leaves.length), 0);
-  const rowH = mobile ? 46 : 40;
-  const H = Math.max(mobile ? 378 : 288, 24 + leafCount * rowH);
   const W = box.w;
-  const rootX = mobile ? 0 : 0;
-  const taskX = mobile ? Math.round(W * 0.2) : Math.round(W * 0.3);
-  const ideaX = mobile ? Math.round(W * 0.56) : Math.round(W * 0.64);
-  let cursor = 12;
+  const narrow = W < 680;
+  const spanOf = (count: number) => narrow ? 64 + count * 40 : Math.max(1, count) * 50;
+  const extent = rows.reduce((sum, row) => sum + spanOf(row.leaves.length), 0);
+  const H = narrow ? 72 + extent : Math.max(254, extent + 24);
+  const rootY = narrow ? 32 : H / 2;
+  const rootWidth = narrow ? W - 4 : Math.min(196, Math.round(W * .21));
+  const taskX = narrow ? 40 : Math.round(W * .28);
+  const ideaX = narrow ? 64 : Math.round(W * .72);
+  const branchWidth = (narrow ? W - 4 : ideaX - 40) - taskX;
+  let cursor = narrow ? 66 : (H - extent) / 2;
   const placed = rows.map((row) => {
-    const span = Math.max(1, row.leaves.length) * rowH;
-    const y = cursor + span / 2;
-    const leaves = row.leaves.map((idea, k) => ({ idea, y: cursor + rowH * (k + 0.5) }));
+    const span = spanOf(row.leaves.length);
+    const y = cursor + (narrow ? 28 : span / 2);
+    const leaves = row.leaves.map((idea, k) => ({ idea, y: narrow ? y + 46 + k * 40 : cursor + 50 * (k + .5) }));
     cursor += span;
     return { ...row, y, leaves };
   });
-  const rootY = H / 2;
+  const elbow = (x1: number, y1: number, x2: number, y2: number) =>
+    `M ${x1} ${y1} V ${y2 - 12} Q ${x1} ${y2} ${x1 + 12} ${y2} H ${x2}`;
   const curve = (x1: number, y1: number, x2: number, y2: number) => `M ${x1} ${y1} C ${x1 + (x2 - x1) * 0.5} ${y1} ${x2 - (x2 - x1) * 0.5} ${y2} ${x2} ${y2}`;
   const toggle = (id: string) => setFolded((prev) => {
     const next = new Set(prev);
@@ -43,17 +47,24 @@ export function MindMapView({ model, labels, lang, mobile }: ViewProps) {
   });
 
   return (
-    <div ref={sceneRef} className="fp-scene fp-mind fp-swap-in" style={{ height: `${H}px` }} role="tree" aria-label={labels.views.mindmap}>
+    <div ref={sceneRef} className="fp-scene fp-mind fp-swap-in" data-stacked={narrow} style={{ height: H }} role="tree" aria-label={labels.views.mindmap}>
       {W > 0 ? (
         <svg className="fp-map" aria-hidden="true">
-          {placed.map((row) => <path key={row.task.id} d={curve(rootX + (mobile ? 64 : 150), rootY, taskX, row.y)} className={row.task.id === model.selected ? "fp-route" : undefined} />)}
-          {placed.flatMap((row) => row.leaves.map((leaf) => <path key={leaf.idea.id} d={curve(taskX + (mobile ? 110 : 170), row.y, ideaX, leaf.y)} className="fp-idea-link" />))}
+          {placed.map((row) => <path key={row.task.id}
+            d={narrow ? elbow(18, rootY, taskX, row.y) : curve(rootWidth, rootY, taskX, row.y)}
+            className={row.task.id === model.selected ? "fp-route" : undefined} />)}
+          {placed.flatMap((row) => row.leaves.map((leaf) => <path key={leaf.idea.id}
+            d={narrow ? elbow(taskX + 8, row.y, ideaX, leaf.y) : curve(taskX + branchWidth, row.y, ideaX, leaf.y)}
+            className="fp-idea-link" />))}
         </svg>
       ) : null}
-      <div className="fp-mind-root" style={{ transform: `translate3d(${rootX}px, ${rootY - 20}px, 0)` }}>{schedule.tasks.length > 0 ? labels.views.mindmap : ""}</div>
+      <div className="fp-mind-root" title={title}
+        style={{ width: narrow ? undefined : rootWidth, transform: `translate3d(0, ${rootY - 20}px, 0)` }}>{title || labels.views.mindmap}</div>
       {placed.map((row) => (
-        <div key={row.task.id} role="treeitem" aria-expanded={row.total > 0 ? !folded.has(row.task.id) : undefined} aria-selected={row.task.id === model.selected} className="fp-mind-branch" style={{ transform: `translate3d(${taskX}px, ${row.y - 18}px, 0)` }}>
-          <button type="button" className="fp-mind-task" aria-pressed={row.task.id === model.selected} onClick={() => !row.task.fixed && model.select(row.task.id)}>
+        <div key={row.task.id} role="treeitem" aria-expanded={row.total > 0 ? !folded.has(row.task.id) : undefined}
+          aria-selected={row.task.id === model.selected} className="fp-mind-branch"
+          style={{ width: branchWidth, transform: `translate3d(${taskX}px, ${row.y - (narrow ? 25 : 18)}px, 0)` }}>
+          <button type="button" className="fp-mind-task" title={row.task.name} aria-pressed={row.task.id === model.selected} onClick={() => !row.task.fixed && model.select(row.task.id)}>
             <TaskIcon name={row.task.icon} size={15} />
             <b>{row.task.name}</b>
             <small>{formatRange(row.task.start, row.task.end, lang)}</small>
@@ -67,7 +78,7 @@ export function MindMapView({ model, labels, lang, mobile }: ViewProps) {
         </div>
       ))}
       {placed.flatMap((row) => row.leaves.map((leaf) => (
-        <div key={leaf.idea.id} role="treeitem" className="fp-mind-idea" style={{ transform: `translate3d(${ideaX}px, ${leaf.y - 15}px, 0)` }}>
+        <div key={leaf.idea.id} role="treeitem" className="fp-mind-idea" style={{ width: W - ideaX - 4, transform: `translate3d(${ideaX}px, ${leaf.y - 15}px, 0)` }}>
           <input aria-label={leaf.idea.label} defaultValue={leaf.idea.label} onBlur={(event) => leaf.idea.rename(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
         </div>
       )))}

@@ -148,7 +148,7 @@ export function RemoteConsentModal({
                       {itemKindLabel(item.kind, lang)}
                     </span>
                   </span>
-                  <span className="mt-1 line-clamp-2 block text-[12px] leading-snug text-[var(--fg-muted)]">
+                  <span className="mt-1 block max-h-40 overflow-auto whitespace-pre-wrap text-[13px] leading-snug text-[var(--fg-muted)] [overflow-wrap:anywhere]">
                     {item.preview}
                   </span>
                 </span>

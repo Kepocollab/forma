@@ -54,6 +54,10 @@ import {
 } from "./components/InteractiveComponents";
 import { PlanIdea, PlanTask, ProjectPlan, StoryBoard, StoryShot } from "./components/PlanComponents";
 import { formaPromptExamples } from "./promptExamples";
+import { QuoteDecision } from "./components/quotes/QuoteDecision";
+import { EvidenceGrid, EvidenceSummary } from "./components/evidence/EvidenceGrid";
+import { MonthlyLedger } from "@/ledger/MonthlyLedger";
+import { DayPlanner } from "@/day/DayPlanner";
 
 /**
  * Forma's real OpenUI library: calm layout blocks, reactive controls, pure
@@ -65,6 +69,10 @@ export const formaLibrary = createLibrary({
   root: "Surface",
   components: [
     Surface,
+    QuoteDecision,
+    EvidenceGrid,
+    DayPlanner,
+    MonthlyLedger,
     SurfaceHeader,
     MetricStrip,
     MetricTile,
@@ -124,6 +132,10 @@ export const formaLibrary = createLibrary({
       name: "Decisions",
       components: [
         "WeightedMatrix",
+        "QuoteDecision",
+        "EvidenceGrid",
+        "MonthlyLedger",
+        "DayPlanner",
         "MatrixCriterion",
         "MatrixCandidate",
         "ComparisonBoard",
@@ -158,6 +170,7 @@ export const formaLibrary = createLibrary({
     },
   ],
   functions: [
+    EvidenceSummary,
     FormatCurrency,
     Percent,
     CompoundTotal,
@@ -185,7 +198,7 @@ export const formaPromptOptions: PromptOptions = {
   bindings: true,
   builtinFunctions: true,
   additionalRules: [
-    "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. A ProjectPlan or StoryBoard surface has that block as its only child and no SurfaceHeader. No greeting, no closing summary.",
+    "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. ProjectPlan, StoryBoard and DayPlanner are stand-alone blocks with no SurfaceHeader. Keep MonthlyLedger and QuoteDecision local to verified file imports. No greeting, no closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
     "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",
@@ -193,6 +206,7 @@ export const formaPromptOptions: PromptOptions = {
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
     "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
+    "When comparing named options with unknown values, use EvidenceGrid with a blank $evidence string. Never invent scores, rankings, summaries or winners. Apply every hard constraint before ranking. A missing value is not zero. Never generate QuoteDecision without verified local input.",
     "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
     "At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.",
     "Above the fold at 1440x900 and 1280x800: at most 3 sliders per panel, 2–3 KPIs per MetricStrip, at most 3 checklist items; never pair a SparkBar with a MetricTile showing the same value; always prefer SectionGrid(\"2\", [...]) coupling controls and visual together so the ActionStrip stays visible without scrolling.",

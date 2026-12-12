@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, MoreHorizontal } from "lucide-react";
+import { ArrowRight, Mail, MoreHorizontal, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ImpactProposal } from "@/context/types";
 import { getImpactCopy, splitHighlightQuote } from "./contextLabels";
@@ -7,6 +7,8 @@ export interface ImpactMessageCardProps {
   proposal: ImpactProposal;
   revertLabel: string;
   applying?: boolean;
+  applyDisabled?: boolean;
+  applyDisabledLabel?: string;
   onPreview: () => void;
   onApply: () => Promise<void> | void;
   onRevert: () => void;
@@ -19,6 +21,8 @@ export function ImpactMessageCard({
   proposal,
   revertLabel,
   applying = false,
+  applyDisabled = false,
+  applyDisabledLabel,
   onPreview,
   onApply,
   onRevert,
@@ -89,7 +93,7 @@ export function ImpactMessageCard({
         </span>
       </div>
 
-      <p className="mt-2.5 text-[13.5px] leading-relaxed text-[var(--fg)]">
+      {rawBody ? <p className="mt-2.5 text-[13.5px] leading-relaxed text-[var(--fg)]">
         {proposal.lang === "fr" ? "«\u00a0" : "“"}
         {segments.map((seg, i) =>
           seg.highlighted ? (
@@ -101,7 +105,7 @@ export function ImpactMessageCard({
           ),
         )}
         {proposal.lang === "fr" ? "\u00a0»" : "”"}
-      </p>
+      </p> : <p className="mt-2 text-[13.5px]">{proposal.summary}</p>}
 
       {proposal.status === "stale" ? (
         <p role="status" data-testid="impact-stale-notice" className="mt-2.5 text-[12.5px] text-[var(--warning)]">
@@ -166,26 +170,30 @@ export function ImpactMessageCard({
               <button
                 type="button"
                 data-testid="impact-apply-btn"
-                disabled={busy}
+                disabled={busy || applyDisabled}
                 onClick={() => void handleApplyClick()}
                 className="fc-btn-primary forma-press"
               >
-                <span>{busy ? copy.applying : copy.apply}</span>
-                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+                <span>{busy ? copy.applying : applyDisabled && applyDisabledLabel ? applyDisabledLabel : copy.apply}</span>
+                {!applyDisabled ? <ArrowRight size={14} strokeWidth={2} aria-hidden="true" /> : null}
               </button>
             </div>
           </>
         ) : null}
 
+        {proposal.status === "applied" && proposal.kind === "plan" &&
+          <button type="button" className="fc-btn-primary forma-press" data-testid="impact-edit-plan" onClick={onRevert}>
+            {proposal.lang === "fr" ? "Reprendre le planning" : "Return to schedule"}<ArrowRight size={14} aria-hidden />
+          </button>}
         {proposal.status === "applied" ? (
           <button
             type="button"
             data-testid="impact-undo-btn"
             onClick={onUndo}
-            className="fc-btn-primary forma-press ms-auto"
+            className="fc-btn-secondary forma-press ms-auto"
           >
+            <RotateCcw size={13} strokeWidth={1.9} aria-hidden="true" />
             <span>{copy.undoUpdate}</span>
-            <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
           </button>
         ) : null}
 

@@ -4,14 +4,18 @@ import { detectLang } from "@/plan/planPrompt";
 import { foldKey, tokenize } from "@/plan/planTokens";
 import { buildActivitySurface, parseActivitiesTable, parseActivitiesText, type ActivitySurfaceResult } from "./activityEngine";
 import { parseProjectBrief, type FollowUpParseResult } from "./briefParser";
+import { dispatchLedger, dispatchTextTools, type UtilityResult } from "./utilityDispatch";
+import { readQuotes } from "./quoteModel";
+import { utilityChange } from "./utilityChanges";
+import { buildLivingCsvDiffProposal } from "./livingCsvDiff";
 import { buildBriefPlanSurface, buildPlanImpactProposal, type BriefPlanSurfaceResult } from "./planImpact";
-import { buildQuotesImpactProposal, buildQuotesSurface, parseQuotesTable, type QuotesSurfaceResult } from "./quotesEngine";
+import { buildQuotesImpactProposal, buildQuotesSurface, parseQuotesTable } from "./quotesEngine";
 
 export type SourceDispatchResult =
   | { mode: "create"; domain: "brief"; actionLabel: string; lang: ContextLang; surface: BriefPlanSurfaceResult; inlineFollowUp?: FollowUpParseResult }
-  | { mode: "create"; domain: "quotes"; actionLabel: string; lang: ContextLang; surface: QuotesSurfaceResult }
+  | UtilityResult
   | { mode: "create"; domain: "activity"; actionLabel: string; lang: ContextLang; surface: ActivitySurfaceResult }
-  | { mode: "impact"; domain: "plan" | "quotes"; actionLabel: string; lang: ContextLang; proposal: ImpactProposal }
+  | { mode: "impact"; domain: "plan" | "quotes" | "activity" | "utility"; actionLabel: string; lang: ContextLang; proposal: ImpactProposal }
   | { mode: "generic"; domain: "generic"; actionLabel: string; lang: ContextLang; combinedText: string };
 
 const ACTIVITY_HEADER_RE = /\b(activite|seance|minute|minutes|duree|duration|workout|session)\b/i;
@@ -26,8 +30,7 @@ function isActivityCsv(headers: readonly string[], rows: readonly string[][], in
 
 function includedColsFor(source: LocalSource, excerpts: readonly SourceExcerpt[]): number[] {
   const fromExcerpts = excerpts.filter((e) => e.sourceId === source.id && e.selected).flatMap((e) => e.includedColumns ?? []);
-  if (fromExcerpts.length > 0) return [...new Set(fromExcerpts)];
-  return (source.csvHeaders ?? []).map((_, idx) => idx);
+  return [...new Set(fromExcerpts)];
 }
 
 /**
@@ -54,16 +57,22 @@ export function analyzeSourcesForWorkspace(params: {
     ? "fr"
     : detectLang(tokenize(combinedForLang));
 
+  const ledger = dispatchLedger(params, lang, params.contextRecord?.revision ?? 0);
+  if (ledger) return ledger;
+
   // 1. Existing workspace refinement path -> isolated ImpactProposal (never mutates current code/state)
   if (params.currentCode && params.currentCode.trim().length > 0) {
     const incomingExcerpt =
       (params.incomingSourceId ? selectedExcerpts.find((e) => e.sourceId === params.incomingSourceId) : undefined)
-      ?? selectedExcerpts[selectedExcerpts.length - 1];
+      ?? (!params.incomingSourceId ? selectedExcerpts[selectedExcerpts.length - 1] : undefined);
     const incomingSource = incomingExcerpt ? readySources.find((s) => s.id === incomingExcerpt.sourceId) : undefined;
     const baseRevision = params.contextRecord?.revision ?? 0;
     const appliedFingerprints = params.contextRecord?.appliedFingerprints ?? [];
 
     if (incomingSource && incomingExcerpt) {
+      const update = utilityChange({ workspaceId: params.workspaceId, requestId: params.requestId, baseRevision,
+        code: params.currentCode, state: params.currentState ?? {}, source: incomingSource, excerpt: incomingExcerpt, lang });
+      if (update) return { mode: "impact", domain: "utility", actionLabel: update.title, lang: update.lang, proposal: update };
       if (readPlanFromCode(params.currentCode, params.currentState ?? {})) {
         const proposal = buildPlanImpactProposal({
           workspaceId: params.workspaceId,
@@ -89,36 +98,42 @@ export function analyzeSourcesForWorkspace(params: {
       }
 
       if (params.currentCode.includes("@QuoteWinner") || params.currentCode.includes("$q0_0")) {
-        const csvSource = (params.contextRecord?.sources ?? readySources).find((s) => s.kind === "csv" && s.availability === "ready" && s.csvHeaders && s.csvRows);
-        if (csvSource?.csvHeaders && csvSource.csvRows) {
-          const cols = includedColsFor(csvSource, params.contextRecord?.excerpts ?? params.excerpts);
-          const table = parseQuotesTable(csvSource.csvHeaders, csvSource.csvRows, cols, csvSource.id, csvSource.title, csvSource.version, lang);
-          const proposal = buildQuotesImpactProposal({
-            workspaceId: params.workspaceId,
-            requestId: params.requestId,
-            baseRevision,
-            currentCode: params.currentCode,
-            currentState: params.currentState ?? {},
-            table,
-            source: incomingSource,
-            excerpt: incomingExcerpt,
-            lang,
-            appliedFingerprints,
+        const current = readQuotes(params.currentCode, params.currentState);
+        const csv = (params.contextRecord?.sources ?? readySources).find((s) => s.kind === "csv" && s.availability === "ready" && s.csvHeaders && s.csvRows && s.id !== incomingSource.id);
+        const cols = csv ? includedColsFor(csv, params.contextRecord?.excerpts ?? params.excerpts) : [];
+        const table = current?.table ?? (csv?.csvHeaders && csv.csvRows ? parseQuotesTable(csv.csvHeaders, csv.csvRows, cols, csv.id, csv.title, csv.version, lang) : null);
+        const quoteLang = current?.book.lang ?? lang;
+        if (table) {
+          const base = {
+            workspaceId: params.workspaceId, requestId: params.requestId, baseRevision, currentCode: params.currentCode,
+            currentState: params.currentState ?? {}, excerpt: incomingExcerpt, lang: quoteLang, appliedFingerprints,
+          };
+          const proposal = incomingSource.kind === "csv" ? buildLivingCsvDiffProposal({
+            ...base, domain: "quotes", previousCsv: csv, previousCols: cols, incomingCsv: incomingSource, incomingCols: includedColsFor(incomingSource, params.excerpts),
+          }) : buildQuotesImpactProposal({ ...base, table, source: incomingSource });
+          if (proposal) return { mode: "impact", domain: "quotes", actionLabel: quoteLang === "fr" ? "Recalculer les devis" : "Recalculate quotes", lang: quoteLang, proposal };
+        }
+      }
+
+      if (params.currentCode.includes("@SumMinutes") && incomingSource.kind === "csv" && incomingSource.csvHeaders && incomingSource.csvRows) {
+        const prevCsv = (params.contextRecord?.sources ?? readySources).find((s) => s.kind === "csv" && s.availability === "ready" && s.csvHeaders && s.csvRows && s.id !== incomingSource.id);
+        if (prevCsv) {
+          const prevCols = includedColsFor(prevCsv, params.contextRecord?.excerpts ?? params.excerpts);
+          const nextCols = includedColsFor(incomingSource, params.excerpts);
+          const diffProposal = buildLivingCsvDiffProposal({
+            workspaceId: params.workspaceId, requestId: params.requestId, baseRevision, currentCode: params.currentCode,
+            domain: "activity", previousCsv: prevCsv, previousCols: prevCols, incomingCsv: incomingSource, incomingCols: nextCols,
+            excerpt: incomingExcerpt, lang, appliedFingerprints,
           });
-          if (proposal) {
-            return {
-              mode: "impact",
-              domain: "quotes",
-              actionLabel: lang === "fr" ? "Recalculer les devis" : "Recalculate quotes",
-              lang,
-              proposal,
-            };
+          if (diffProposal) {
+            return { mode: "impact", domain: "activity", actionLabel: lang === "fr" ? "Voir les changements" : "Preview changes", lang, proposal: diffProposal };
           }
         }
       }
     }
   }
 
+  if (params.currentCode?.trim()) return { mode: "generic", domain: "generic", actionLabel: "", lang, combinedText };
   // 2. New workspace creation: inspect CSV sources first
   const csvSource = readySources.find((s) => s.kind === "csv" && s.csvHeaders && s.csvRows && selectedExcerpts.some((e) => e.sourceId === s.id));
   if (csvSource?.csvHeaders && csvSource.csvRows) {
@@ -131,7 +146,9 @@ export function analyzeSourcesForWorkspace(params: {
       }
     }
     const table = parseQuotesTable(csvSource.csvHeaders, csvSource.csvRows, cols, csvSource.id, csvSource.title, csvSource.version, lang);
-    if (table.offers.length > 0 && table.costColumns.length > 0) {
+    if (table.offers.length > 0 && table.offers.length <= 100 && table.costColumns.length > 0 && table.costColumns.length <= 30) {
+      const excerptId = selectedExcerpts.find((e) => e.sourceId === csvSource.id)?.id;
+      for (const offer of table.offers) offer.excerptId = excerptId;
       const surface = buildQuotesSurface({ table, prompt: params.prompt, lang });
       return { mode: "create", domain: "quotes", actionLabel: lang === "fr" ? "Comparer les devis" : "Compare quotes", lang, surface };
     }
@@ -140,7 +157,11 @@ export function analyzeSourcesForWorkspace(params: {
   // 3. New workspace creation: text / markdown / PDF brief or activity list
   const primaryExcerpt = selectedExcerpts[0];
   const primarySource = primaryExcerpt ? readySources.find((s) => s.id === primaryExcerpt.sourceId) : undefined;
-  if (combinedText.trim().length > 0 && primarySource && primaryExcerpt) {
+  if (!csvSource && (!params.sources.length || selectedExcerpts.length)) {
+    const tool = dispatchTextTools(readySources, selectedExcerpts, params.prompt ?? "", combinedText, lang);
+    if (tool) return tool;
+  }
+  if (combinedText.trim().length > 0 && primarySource && primaryExcerpt && !csvSource) {
     const parsedBrief = parseProjectBrief(combinedText, params.prompt);
     if (parsedBrief.tasks.some((t) => !t.fixed)) {
       const surface = buildBriefPlanSurface({

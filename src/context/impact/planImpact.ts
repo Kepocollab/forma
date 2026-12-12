@@ -159,6 +159,7 @@ export function buildPlanImpactProposal(params: {
   if (!afterRes.ok) return null;
   const planAfter = toPlanSnapshot(afterRes.schedule, effectiveTarget);
   const stateChanges: Record<string, unknown> = { [targetCodeTask.daysVar ?? `$d${pascal(targetCodeTask.id)}`]: nextTarget.days };
+  if (plan.selectedVar) stateChanges[plan.selectedVar] = targetCodeTask.id;
   if (follower && parallelOption) {
     const followerCode = plan.tasks.find((t) => t.id === follower.id);
     stateChanges[followerCode?.overlapsVar ?? `$o${pascal(follower.id)}`] = formatOverlaps(follower.overlaps);
@@ -214,6 +215,7 @@ export function recomputePlanProposalWithParallel(
   const targetCode = plan.tasks.find((t) => t.id === target.id);
   const followerCode = plan.tasks.find((t) => t.id === follower.id);
   const stateChanges: Record<string, unknown> = {
+    ...(plan.selectedVar ? { [plan.selectedVar]: target.id } : {}),
     [targetCode?.daysVar ?? `$d${pascal(target.id)}`]: target.days,
     [followerCode?.overlapsVar ?? `$o${pascal(follower.id)}`]: formatOverlaps(nextOverlaps),
   };

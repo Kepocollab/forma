@@ -1,11 +1,11 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { LiveStreamError, hasSessionLiveKey } from "@/engine/liveClient";
+import { LiveStreamError } from "@/engine/liveClient";
 import { LOCAL_PATCHES } from "@/engine/scenarios";
 import { diffOpenUiStatements } from "@/engine/statementDiff";
 import { streamOpenUiPatch, type StreamedPatch } from "@/engine/streamClient";
 import { hasRenderableSurface } from "@/engine/transport";
 import type { EngineSource, LiveErrorInfo, StreamMetrics, StreamMode } from "@/engine/types";
-import { createCustomWorkspaceId, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
+import { createCustomWorkspaceId, isPrivateWorkspace, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { storyboardProgress } from "@/plan/storyboard";
 import { isAbortError, metricsAfterPatch, surfaceHeaderTitle, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 import { executeInstantSurface, executeLiveSurface } from "@/hooks/sessionStream";
@@ -22,13 +22,13 @@ export interface RunContext {
   mode: MutableRefObject<StreamMode>;
   renamed: MutableRefObject<Set<string>>;
   workspaces: MutableRefObject<SavedWorkspace[]>;
-  liveAvailable: () => boolean;
   persistNow: (workspace: SavedWorkspace) => void;
   stage: (workspace: SavedWorkspace) => void;
   flushSaves: () => void;
   recordUndo: (workspaceId: string, snapshot: HistorySnapshot) => void;
   clearUndo: (workspaceId: string) => void;
   notify: (message: string, undoable?: boolean) => void;
+  reapprove?: (id: string, text: string) => void;
   show: (workspace: SavedWorkspace, engine?: EngineSource) => void;
   setCode: (code: string) => void;
   setTitle: (title: string) => void;
@@ -81,12 +81,15 @@ export function createRunActions(ctx: RunContext) {
     const wsId = opts.workspaceId ?? (!isLive && requested && (!opts.prompt || chained) ? workspaceIdForScenario(requested) : createCustomWorkspaceId());
     const prompt = opts.prompt ?? "";
     const previous = record(ctx, wsId);
-    const currentCode = ctx.code.current;
+    const owner = record(ctx, ctx.activeId.current);
+    const currentCode = opts.localOnly || owner && isPrivateWorkspace(owner) ? "" : ctx.code.current;
     const run = ctx.registry.start(wsId, "create", prompt);
+    run.viaAi = isLive;
     const placeholder: SavedWorkspace = {
       id: wsId, scenarioId: requested ?? previous?.scenarioId ?? "custom", title: previous?.title ?? pendingTitle(prompt), code: "",
       state: inherited ?? {}, patchCount: 0, updatedAt: Date.now(), status: previous?.status ?? "exploring",
-      ...(previous?.note ? { note: previous.note } : {}), ...(prompt ? { prompt, run: { prompt, kind: "create" as const, startedAt: run.startedAt } } : {}),
+      ...(previous?.note ? { note: previous.note } : {}), ...(opts.localOnly || previous?.localOnly ? { localOnly: true, title: previous?.title ?? "Forma" }
+        : prompt ? { prompt, run: { prompt, kind: "create" as const, startedAt: run.startedAt, viaAi: isLive } } : {}),
     };
     ctx.persistNow(placeholder);
     ctx.clearUndo(wsId);
@@ -164,21 +167,26 @@ export function createRunActions(ctx: RunContext) {
   }
 
   /** Refines the active workspace; the run stays bound to that workspace until it settles. */
-  async function runPatch(patchId: string, label: string, instruction?: string): Promise<void> {
+  async function runPatch(patchId: string, label: string, instruction?: string, local = false): Promise<void> {
     const wsId = ctx.activeId.current;
     const base = record(ctx, wsId);
     const currentCode = ctx.code.current;
     if (!currentCode || !base) return;
+    const mode = local || isPrivateWorkspace(base) ? "instant" : ctx.mode.current;
     if (base.status === "locked") { ctx.notify("Locked decision — unlock it to edit."); return; }
     ctx.flushSaves();
-    const localInstant = ctx.mode.current !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined;
+    const localInstant = mode !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined;
     const run: WorkspaceRun | null = localInstant ? null : ctx.registry.start(wsId, "refine", instruction ?? label);
+    if (run) {
+      run.viaAi = mode === "live";
+      run.retryPatch = { patchId, label, instruction };
+    }
     const controller = localInstant ? new AbortController() : null;
     const signal = run?.signal ?? controller?.signal ?? new AbortController().signal;
     try {
       const patched = await streamOpenUiPatch({
         currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: ctx.liveState.current,
-        mode: ctx.mode.current, liveAvailable: ctx.liveAvailable() || hasSessionLiveKey(), signal,
+        mode, signal,
       });
       if (signal.aborted || (run && !ctx.registry.isLive(run))) return;
       commitPatch(wsId, patched, label);
@@ -189,9 +197,28 @@ export function createRunActions(ctx: RunContext) {
       if (run) ctx.registry.finish(run, "error", message);
       if (!isActive(ctx, wsId)) return;
       ctx.notify(message);
-      ctx.registry.forget(wsId);
     }
   }
 
-  return { startSurface, commitPatch, runPatch };
+  async function relaunch(id: string) {
+    const saved = record(ctx, id);
+    const run = ctx.registry.get(id);
+    if (!saved || saved.status === "locked" || run?.phase === "streaming") return;
+    if ((run?.viaAi ?? saved.run?.viaAi) && ctx.mode.current !== "live") {
+      ctx.notify(/"fr"/.test(saved.code) ? "Choisis « Avec l’IA » pour réessayer." : "Choose With AI to retry.");
+      return;
+    }
+    if (run?.phase === "error" && run.kind === "refine") {
+      ctx.flushSaves();
+      ctx.show(saved);
+      const patch = run.retryPatch ?? { patchId: "refine-in-place", label: run.prompt, instruction: run.prompt };
+      return runPatch(patch.patchId, patch.label, patch.instruction, run.viaAi === false);
+    }
+    const prompt = run?.prompt || saved.run?.prompt || saved.prompt;
+    if (!prompt) return;
+    if (saved.localOnly && run?.viaAi) { ctx.reapprove?.(id, prompt); return; }
+    await startSurface({ prompt, workspaceId: id, pushHistory: false, localOnly: saved.localOnly,
+      instantStarter: !run?.viaAi && (run?.viaAi === false || isPrivateWorkspace(saved) || !saved.run?.viaAi) });
+  }
+  return { startSurface, commitPatch, runPatch, relaunch };
 }

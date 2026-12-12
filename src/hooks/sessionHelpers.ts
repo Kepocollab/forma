@@ -1,5 +1,4 @@
 import type { LibraryActionEvent } from "@openuidev/react-lang";
-import { buildMarkdownExport, downloadTextFile } from "@/engine/exportSurface";
 import { LOCAL_PROGRAMS, estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
 import { extractTitleFromOpenUi } from "@/engine/liveClient";
 import { parseCandidates } from "@/engine/workspaceVerdict";
@@ -15,6 +14,8 @@ export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
 export type ExportKind = "copy" | "download-markdown" | "download-openui" | "copy-share-link";
 
 export interface RunSurfaceOptions {
+  /** Approved source text stays off the workspace sync endpoint and is not saved as a prompt. */
+  localOnly?: boolean;
   scenarioId?: string;
   prompt?: string;
   pushHistory?: boolean;
@@ -125,14 +126,17 @@ export function applyStateOverridesToCode(
   if (entries.length === 0) return code;
   let next = code;
   for (const [key, value] of entries) {
+    // User-written correspondence lives only in the local store, never in the inspector or model prompt.
+    if (key === "$quoteReply" || key.startsWith("$ledger")) continue;
     let literal: string | null = null;
     if (typeof value === "number" && Number.isFinite(value)) literal = String(value);
     else if (typeof value === "boolean") literal = value ? "true" : "false";
     else if (typeof value === "string") literal = JSON.stringify(value);
     if (literal === null) continue;
+    if (!/^\$[a-zA-Z_]\w*$/.test(key)) continue;
     const escaped = key.replace("$", "\\$");
     const rx = new RegExp(`^${escaped}\\s*=\\s*[^\\n]+$`, "m");
-    if (rx.test(next)) next = next.replace(rx, `${key} = ${literal}`);
+    if (rx.test(next)) next = next.replace(rx, () => `${key} = ${literal}`);
   }
   return next;
 }
@@ -145,25 +149,7 @@ export function slugifyFilename(title: string): string {
   return slug || "forma-workspace";
 }
 
-export function exportWorkspaceBundle(
-  workspace: SavedWorkspace,
-  kind: Exclude<ExportKind, "copy-share-link">,
-): string {
-  const slug = slugifyFilename(workspace.title);
-  if (kind === "download-openui") {
-    downloadTextFile(`${slug}.openui`, applyStateOverridesToCode(workspace.code, workspace.state), "text/plain;charset=utf-8");
-    return `Exported · ${slug}.openui`;
-  }
-  const markdown = buildMarkdownExport(workspace);
-  if (kind === "download-markdown") {
-    downloadTextFile(`${slug}.md`, markdown, "text/markdown;charset=utf-8");
-    return `Exported · ${slug}.md`;
-  }
-  void navigator.clipboard?.writeText(markdown).catch(() => undefined);
-  return "Copied Markdown brief";
-}
-
-/** Dedupes by id, puts the freshest workspace first and caps the list at 12. */
+/** Dedupes by id, puts the freshest workspace first and protects private decisions. */
 export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace, keep?: ReadonlySet<string>): SavedWorkspace[] {
   return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)], keep);
 }

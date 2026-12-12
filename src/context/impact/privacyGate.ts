@@ -37,12 +37,12 @@ export function buildRemoteConsentRequest(params: {
   for (const excerpt of params.excerpts) {
     if (!excerpt.selected) continue;
     const source = byId.get(excerpt.sourceId);
-    if (source && source.availability !== "ready") continue;
+    if (!source || source.availability !== "ready") continue;
     let preview = excerpt.text;
-    if (source?.kind === "csv" && excerpt.includedColumns) {
+    if (source.kind === "csv" && excerpt.includedColumns) {
       preview = renderSelectedCsvExcerpt(source, excerpt.includedColumns);
     }
-    const label = source ? `${source.title} · ${excerpt.label}` : excerpt.label;
+    const label = `${source.title} · ${excerpt.label}`;
     items.push({ id: excerpt.id, label, kind: "excerpt", preview, included: true });
   }
 
@@ -60,23 +60,10 @@ export function buildRemoteConsentRequest(params: {
 }
 
 /** Builds the exact outbound string payload strictly from items where `included === true`. */
-export function buildApprovedRemotePayload(request: RemoteConsentRequest, prompt: string): string {
-  const sections: string[] = [];
-  const hasPromptItem = request.items.some((item) => item.kind === "prompt");
-  if (!hasPromptItem && prompt.trim().length > 0) {
-    sections.push(prompt.trim());
-  }
-  for (const item of request.items) {
-    if (!item.included) continue;
-    if (item.kind === "prompt") {
-      sections.push(item.preview);
-    } else if (item.kind === "excerpt") {
-      sections.push(`[${item.label}]\n${item.preview}`);
-    } else {
-      sections.push(`[${item.label}] ${item.preview}`);
-    }
-  }
-  return sections.join("\n\n");
+export function buildApprovedRemotePayload(request: RemoteConsentRequest): string {
+  // Labels can contain file names, private workspace titles or an unedited first line.
+  // Never send them or fall back to text that is absent from the consent screen.
+  return request.items.filter(item => item.included).map(item => item.preview).join("\n\n");
 }
 
 function base64UrlToBytes(token: string): Uint8Array | null {

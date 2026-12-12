@@ -21,6 +21,8 @@ export function PasteExcerptModal({
   const copy = getSourceCopy(lang);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState(initialText);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -30,7 +32,7 @@ export function PasteExcerptModal({
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = window.requestAnimationFrame(() => bodyRef.current?.focus({ preventScroll: true }));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") closeRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -38,7 +40,7 @@ export function PasteExcerptModal({
       window.removeEventListener("keydown", onKeyDown);
       prev?.focus({ preventScroll: true });
     };
-  }, [open, initialText, onClose]);
+  }, [open, initialText]);
 
   if (!open) return null;
 

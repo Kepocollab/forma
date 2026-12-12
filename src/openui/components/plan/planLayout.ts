@@ -125,9 +125,9 @@ export interface PlanningGrid {
   step: number;
 }
 
-export function planningGrid(releaseDay: number, W: number, H: number, count: number): PlanningGrid {
+export function planningGrid(releaseDay: number, W: number, H: number, count: number, manual = false): PlanningGrid {
   const left = W < 470 ? 84 : 110;
-  const limit = Math.max(16, Math.ceil(releaseDay / 4) * 4);
+  const limit = manual && releaseDay <= 7 ? 7 : Math.max(manual ? 8 : 16, Math.ceil(releaseDay / 4) * 4);
   const unit = (W - left) / limit;
   return { left, unit, limit, row: (H - 40) / Math.max(1, count), step: unit < 15 ? 4 : unit < 28 ? 3 : 2 };
 }

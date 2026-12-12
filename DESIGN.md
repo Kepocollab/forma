@@ -7,7 +7,7 @@ Forma treats every AI answer as a **calm, tactile, single-purpose instrument**, 
 - **Clarity in 2 seconds:** Clear typographic hierarchy, generous whitespace, scannable metrics, immediate interactive handles.
 - **Zero AI Slop:** No neon purple/blue gradients, no blue-on-blue AI slop in dark mode, no gradient headline text, no decorative sparkle badges, no bounce, no neon glows, no unnecessary subtitles under headings or cards, no box-inside-box borders.
 - **Direct Manipulation First:** Every generated surface invites immediate clicking, dragging, filtering, toggling, and chaining into the next surface without retyping.
-- **Studio Typography:** Geist (primary) + Plus Jakarta Sans for UI/prose and **all** numbers; JetBrains Mono reserved strictly for OpenUI Lang in `</>` and the CLI command. Loaded via Google Fonts in `index.html`; consumed only through `--font-sans` / `--font-mono` in `tokens.css`.
+- **Studio Typography:** Geist (primary) + Plus Jakarta Sans for UI/prose and **all** numbers; JetBrains Mono reserved strictly for OpenUI Lang in `</>` and the CLI command. Served locally from Fontsource variable packages; consumed only through `--font-sans` / `--font-mono` in `tokens.css`.
 
 ---
 
@@ -47,13 +47,13 @@ Never hardcode `#ffffff`, `#000000`, `bg-white`, or raw hexes inside components.
 
 ### Signature Forma Mark (Monochrome)
 
-An original 24×24 geometric monogram (`viewBox="0 0 24 24"`) rendered faithfully in two places: in `TopBar.tsx` it is fully token-driven — rounded architectural frame (`rect` `stroke="var(--line-strong)"`, `fill="var(--surface)"`), muted counter-trajectory `stroke="var(--fg-muted)"` (`1.5px`, `60%` opacity) under the primary ascending trajectory `stroke="var(--fg)"` (`2px`), crossing at the centre pivot `(12, 12)` with a soft glow ring `r=4.2` at `18%` `var(--fg)` opacity plus a crisp core `r=2.1` (`var(--fg)` fill, `var(--surface)` stroke); the `index.html` favicon mirrors the identical geometry in fixed monochrome hex — pure black field `#000000` with border `#27272A`, counter-trajectory `#71717A` (`1.6px`, `65%` opacity), primary trajectory and pivot `#FFFFFF` (glow `r=4` at `22%` opacity, core `r=2.1` with `#000000` stroke). **Zero blue, zero warm orange in either rendering** — pure monochrome black/white/silver, razor-sharp at 16px.
+The Forma mark is an F on a 24×24 grid. A curved ribbon in `--fg` frames a smaller stroke in `--fg-muted`. Keep both paths aligned with `public/favicon.svg`. The top bar uses a static mark at rest. A subtle opacity shift runs while streaming and respects reduced motion.
 
 ---
 
 ## 3. Typography Scale & Floor
 
-- **Families:** `--font-sans: "Geist", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;` · `--font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;`
+- **Families:** `--font-sans: "Geist Variable", "Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;` · `--font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;`
 - **Strict monospace ban:** JetBrains Mono is **never** used for user-facing numbers, KPIs, currency, percentages, slider values, or metrics — **zero exceptions**. All numerals render in Geist / Plus Jakarta Sans with `font-variant-numeric: tabular-nums`. Hero amounts add `-0.025em` tracking. JetBrains Mono is reserved strictly for OpenUI Lang in `</>` and the CLI command.
 - **Floor: zero text smaller than `12px` anywhere.** Micro-labels and badges sit at `12px`; controls and inputs at `12–13px`; body copy at `13px`+; headings at `14px`+.
 - **Optical precision:** `tabular-nums` on every number; prose reading measure capped at `max-w-[68ch]`; `overscroll-contain` on every scrollable container.
@@ -66,7 +66,10 @@ An original 24×24 geometric monogram (`viewBox="0 0 24 24"`) rendered faithfull
   - Surface shell: `rounded-[22px] p-5` -> inner tonal well: `rounded-[14px] p-3.5` -> inner chip/control: `rounded-[8px]`.
   - Floating command bar: `rounded-full p-1.5` -> pill buttons: `rounded-full`.
 - **Single Contour:** Maximum 1 border per logical unit. Inside a bordered card, use `bg-[var(--surface-alt)]` or `divide-y divide-[var(--line)]`, never nested bordered cards.
-- **Ghost Toolbars:** Secondary top-bar and card header buttons are borderless ghost controls (`h-8`, `h-8 w-8` icon targets) separated by slim `h-3.5 w-px bg-[var(--line)]` dividers. `WorkspaceBar` stays a single crisp `h-7`/`h-8` row (zero wrap, zero overflow at 420px & 1280px).
+- **First visit.** Offer four entry points for the day, monthly spending, a project and quotes. Keep examples collapsed. A free-text field accepts typed requests and files. Show the processing mode next to that field.
+- **Returning home.** Place the current spaces directly below the field. Each card pairs a name with a useful value and a small chart drawn from its live state. Prefer the actual next action, pending work or a save warning over a generic subtitle.
+- **One header.** Forma returns home. The space title opens the switcher and renaming control. The overflow menu holds secondary actions and settings. The save label describes actual storage state. The bottom prompt names the current task. Essential actions must remain usable without keyboard shortcuts.
+- **Direct edits.** Make manual changes available in the tool. A proposed source change stays separate until the user applies it. Return to the updated value and keep undo within reach. In narrow project views stack branches below a named root and keep the view picker on screen.
 - **0px Occlusion:** No fixed overlay may cover workspace content at 1440×900, 1280×800 or 420×844.
 
 ---

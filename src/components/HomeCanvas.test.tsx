@@ -2,11 +2,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
 
-describe("HomeCanvas (LOT 21/22A)", () => {
+describe("HomeCanvas · everyday tools before the example catalog", () => {
   const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
 
-  it("shows Turn any question into a tool. with no subtitle noise", () => {
-    expect(markup).toContain("Turn any question into a tool.");
+  it("opens on a direct invitation to work", () => {
+    expect(markup).toContain("What do you need to do?");
+    for (const id of ["day", "ledger", "project", "quotes"]) {
+      expect(markup).toContain(`data-testid="start-${id}"`);
+    }
+    expect(markup.indexOf("start-quotes")).toBeLessThan(markup.indexOf("forma-home-starter-running"));
+    expect(markup).toContain("On this device");
+    expect(markup).toContain("<details");
     expect(markup).not.toContain("Type any trade-off, budget, plan, or comparison");
     expect(markup).not.toContain("Or try a live workspace");
   });
@@ -43,7 +49,7 @@ describe("HomeCanvas (LOT 21/22A)", () => {
     expect(markup).not.toContain("forma-home-recent-");
   });
 
-  it("renders a Recent row capped at three workspaces when props are provided", () => {
+  it("recognizes every saved space, including the fourth, above the example disclosure", () => {
     const recentMarkup = renderToStaticMarkup(
       <HomeCanvas
         onSubmitPrompt={() => {}}
@@ -52,16 +58,18 @@ describe("HomeCanvas (LOT 21/22A)", () => {
           { id: "ws-1", title: "Lisbon Move" },
           { id: "ws-2", title: "Tokyo Trip" },
           { id: "ws-3", title: "Car Lease" },
-          { id: "ws-4", title: "Extra Workspace" },
+          { id: "ws-4", title: "Extra Workspace", primary: "Orbe · 231 €" },
         ]}
         onSelectRecent={() => {}}
       />,
     );
-    expect(recentMarkup).toContain(">Recent<");
+    expect(recentMarkup).toContain("My spaces");
+    expect(recentMarkup).toContain("Orbe · 231 €");
+    expect(recentMarkup.indexOf("Extra Workspace")).toBeLessThan(recentMarkup.indexOf("forma-home-starter-running"));
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-1"');
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-2"');
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-3"');
-    expect(recentMarkup).not.toContain("forma-home-recent-ws-4");
+    expect(recentMarkup).toContain("forma-home-recent-ws-4");
     expect(recentMarkup).toContain("Lisbon Move");
     expect(recentMarkup).toContain("Tokyo Trip");
     expect(recentMarkup).toContain("Car Lease");

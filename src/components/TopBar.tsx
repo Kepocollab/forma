@@ -1,11 +1,19 @@
-import { GitFork, Columns2, Moon, RotateCcw, SlidersHorizontal, Sun } from "lucide-react";
-import { ExportMenu, type ExportKind } from "@/components/ExportMenu";
-import { FormaMark } from "@/components/FormaMark";
+import { Check, ChevronDown, Ellipsis, Lock, Settings2, TriangleAlert } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { FormaMark } from "./FormaMark";
+import { getChromeCopy } from "./chromeCopy";
+import { hasTabDraft, watchTabDrafts } from "@/engine/tabDraft";
+import { WorkspaceBar, type WorkspaceBarProps } from "./WorkspaceBar";
+import { Popup } from "./studio/Popup";
+import { WorkspaceMenu, type MenuPage } from "./studio/WorkspaceMenu";
+import { localStatus, watchStorage } from "@/engine/storageStatus";
+import type { ContextLang } from "@/context/types";
 import type { StreamMode } from "@/engine/types";
+import type { ExportKind } from "@/hooks/sessionHelpers";
+import type { useFormaSession } from "@/hooks/useFormaSession";
+import type { HostImpactBridge } from "@/openui/hostContext";
 
-/** Export targets offered by the compact export menu (owned by ExportMenu). */
-export type { ExportKind } from "@/components/ExportMenu";
-
+export type { ExportKind } from "@/hooks/sessionHelpers";
 export interface TopBarProps {
   theme: "light" | "dark";
   onToggleTheme: () => void;
@@ -14,9 +22,8 @@ export interface TopBarProps {
   isStreaming: boolean;
   onReset: () => void;
   canReset: boolean;
+  summaryOnly?: boolean;
   mode: StreamMode;
-  /** @deprecated Mode switching lives in the connect modal; kept for caller compatibility. */
-  onChangeMode?: (mode: StreamMode) => void;
   liveAvailable: boolean;
   canCompare?: boolean;
   onFork?: () => void;
@@ -24,119 +31,71 @@ export interface TopBarProps {
   onOpenConnectLive?: () => void;
   onExport?: (kind: ExportKind) => void;
   onImportOpenUi?: (rawText: string, filename: string) => void;
-  /** Home purity (LOT 27): when true, only logo, connection settings and theme toggle render. */
   showHome?: boolean;
-  /** When provided, the Forma logo/name becomes a button back to home. */
   onLogoClick?: () => void;
+  lang?: ContextLang;
+  spaces?: WorkspaceBarProps;
+  session?: ReturnType<typeof useFormaSession>;
+  source?: HostImpactBridge;
+  onShowBefore?: () => void;
+  onChangeViews?: () => void;
+  showFullPlan?: boolean;
+  onSampleFollowUp?: () => void;
+  onLanguage?: () => void;
 }
 
-const GHOST =
-  "forma-press forma-ghost inline-flex h-8 items-center justify-center rounded-full text-[var(--fg-muted)]";
-
-export function TopBar({
-  theme,
-  onToggleTheme,
-  inspectorOpen,
-  onToggleInspector,
-  isStreaming,
-  onReset,
-  canReset,
-  mode,
-  liveAvailable,
-  canCompare = false,
-  onFork,
-  onOpenCompare,
-  onOpenConnectLive,
-  onExport,
-  onImportOpenUi,
-  showHome = false,
-  onLogoClick,
-}: TopBarProps) {
-  const isLive = mode === "live" && liveAvailable;
+export function TopBar(props: TopBarProps) {
+  const { spaces, showHome, lang = "en", onLogoClick, isStreaming } = props;
+  const [open, setOpen] = useState<"spaces" | MenuPage | null>(null);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const current = spaces?.items.find(w => w.id === spaces.activeId);
+  const status = useSyncExternalStore(watchStorage, () => localStatus(current?.id ?? ""), () => "saved" as const);
+  const draft = useSyncExternalStore(watchTabDrafts, () => hasTabDraft(current?.id ?? ""), () => false);
+  const fr = lang === "fr";
+  const copy = getChromeCopy(lang);
+  const label = showHome ? fr ? "Réglages" : "Settings" : copy.workspaceActions;
+  const titleLabel = fr ? "Changer ou renommer l’espace" : "Switch or rename space";
+  const more = open !== null && open !== "spaces";
+  const close = () => setOpen(null);
   return (
-    <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-canvas)]/92 px-3 backdrop-blur-md sm:gap-4 sm:px-5">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-        {onLogoClick ? (
-          <button
-            type="button"
-            onClick={onLogoClick}
-            aria-label="Forma — home"
-            className="forma-press inline-flex cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-2 sm:gap-2.5"
-          >
-            <FormaMark isStreaming={isStreaming} />
-            <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
-              Forma
-            </span>
-          </button>
-        ) : (
-          <>
-            <FormaMark isStreaming={isStreaming} />
-            <span className="shrink-0 text-[15.5px] font-semibold tracking-[-0.025em] text-[var(--fg)]">
-              Forma
-            </span>
-          </>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        {!showHome && !canCompare && onFork && !isStreaming ? (
-          <button type="button" onClick={onFork} aria-label="Create Plan B" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
-            <GitFork size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span><span className="max-[354px]:hidden">Create </span>Plan B</span>
-          </button>
-        ) : null}
-        {!showHome && canCompare && onOpenCompare ? (
-          <button type="button" onClick={onOpenCompare} aria-label="Compare saved workspaces" className={`${GHOST} gap-1.5 px-2 text-[12px] font-medium sm:px-2.5`}>
-            <Columns2 size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span className="hidden sm:inline">Compare</span>
-          </button>
-        ) : null}
-        {!showHome && (onExport || onImportOpenUi) ? (
-          <ExportMenu onExport={onExport} onImportOpenUi={onImportOpenUi} />
-        ) : null}
-        {!showHome && canReset ? (
-          <button type="button" onClick={onReset} aria-label="Reset workspace" className={`${GHOST} w-8 max-sm:hidden`}>
-            <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        ) : null}
-        {!showHome ? (
-          <button type="button" onClick={onToggleInspector}
-            aria-label={inspectorOpen ? "Close OpenUI Lang inspector" : "Open OpenUI Lang inspector"}
-            aria-expanded={inspectorOpen} aria-controls="forma-inspector"
-            className={`${GHOST} w-8 max-sm:hidden ${inspectorOpen ? "bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}>
-            <span aria-hidden="true" className="forma-mono text-[12px] leading-none tracking-[-0.06em]">
-              {"</>"}
-            </span>
-          </button>
-        ) : null}
-
-        {!showHome ? (
-          <span aria-hidden="true" className="mx-0.5 hidden h-3.5 w-px bg-[var(--line)] sm:block" />
-        ) : null}
-
-        <button
-          type="button"
-          onClick={onOpenConnectLive}
-          disabled={!onOpenConnectLive}
-          aria-label="Connection settings"
-          title={isLive ? "Live engine active — connection settings" : "Connection settings"}
-          data-testid="forma-connection-settings"
-          data-live-status={isLive ? "live" : "offline"}
-          className={`${GHOST} w-8`}
-        >
-          <SlidersHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+    <header className="fs-header" data-testid="space-header">
+      <button className="fs-logo forma-press" data-testid="space-home" type="button" onClick={() => { close(); onLogoClick?.(); }} aria-label={copy.homeAria}>
+        <FormaMark isStreaming={!showHome && isStreaming} />
+        <span>Forma</span>
+      </button>
+      {!showHome && spaces && current && <>
+        <span className="fs-sep" aria-hidden>/</span>
+        <button ref={titleRef} type="button" className="fs-title forma-press" data-testid="space-title" aria-expanded={open === "spaces"}
+          aria-haspopup="dialog" title={titleLabel} aria-label={`${current.title} · ${titleLabel}`}
+          onClick={() => setOpen(open === "spaces" ? null : "spaces")}>
+          {current.status === "locked" && <Lock size={14}/>}
+          <span>{current.title}</span><ChevronDown size={15}/>
         </button>
-
-        <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--line)]" />
-
-        <button type="button" onClick={onToggleTheme}
-          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          aria-pressed={theme === "dark"} className={`${GHOST} w-8`}>
-          {theme === "dark" ? (
-            <Sun size={15} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <Moon size={15} strokeWidth={1.75} aria-hidden="true" />
-          )}
+        {open === "spaces" && <Popup anchor={titleRef} align="start" label={titleLabel} close={close} wide>
+          <WorkspaceBar {...spaces} lang={lang}
+            onSelect={(id) => { close(); spaces.onSelect(id); }}
+            onRename={(id, text) => { spaces.onRename?.(id, text); close(); }}
+            onNew={() => { close(); onLogoClick?.(); }} onRetry={(id) => { close(); spaces.onRetry?.(id); }}/>
+        </Popup>}
+      </>}
+      <div className="fs-actions">
+        {!showHome && current && (!props.session || props.session.code) && (status === "failed"
+          ? <button className="fs-unsaved" role="alert" type="button" onClick={() => setOpen("export")}>
+              <TriangleAlert size={14}/>{fr ? "Non enregistré" : "Not saved"}
+            </button>
+          : <span className="fs-saved" data-testid="space-save-status" data-status={status}>
+              {status === "saved" && !draft && <Check size={13}/>}
+              {status === "pending" ? fr ? "Enregistrement…" : "Saving…"
+                : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}
+            </span>)}
+        <button ref={moreRef} type="button" className="fs-icon forma-press" data-testid="space-more"
+          aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
+          {showHome ? <Settings2 size={18}/> : <Ellipsis size={21}/>}
         </button>
+        {more && <Popup anchor={moreRef} close={close} label={label}>
+          <WorkspaceMenu header={props} page={open} go={setOpen} close={close} status={status}/>
+        </Popup>}
       </div>
     </header>
   );

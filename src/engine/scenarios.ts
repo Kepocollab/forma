@@ -186,6 +186,13 @@ const TYPED_STARTERS = new Map([
   ["simulate income", "income"],
 ]);
 
+/** The home form can ask for more detail instead of showing the generic fallback. */
+export function supportsLocalPrompt(prompt: string): boolean {
+  const clean = prompt.trim();
+  return Boolean(TYPED_STARTERS.has(clean.toLowerCase().replace(/[.!?]+$/, "")) || matchProgramId(clean) ||
+    runningPlan(clean) || resolvePlanScenario(clean) || universalInstant(clean));
+}
+
 /**
  * Resolve a scenario id or a free-form prompt to a complete local program.
  * Explicit ids win; otherwise keywords pick a flagship screen, and anything

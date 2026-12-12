@@ -25,7 +25,6 @@ export interface StreamPatchOptions {
   instruction?: string;
   liveState?: Record<string, unknown>;
   mode?: StreamMode;
-  liveAvailable?: boolean;
 }
 
 export interface StreamedPatch {
@@ -238,7 +237,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
   const startedAt = now();
   const localPatch = LOCAL_PATCHES[options.patchId];
   const instruction = options.instruction?.trim() || options.label?.trim() || "";
-  const wantLive = options.mode === "live" || options.liveAvailable === true;
+  const wantLive = options.mode === "live";
 
   if (!options.instruction && localPatch !== undefined && options.mode !== "live") {
     return streamBundledPatch(options, localPatch, startedAt);
@@ -259,7 +258,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
     throw new Error(LIVE_CONNECT_HINT);
   }
 
-  if (wantLive || instruction.length > 0) {
+  if (wantLive) {
     try {
       const live = await streamLivePatch({
         patchId: options.patchId,

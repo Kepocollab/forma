@@ -6,23 +6,14 @@
 export interface UniversalInstantProgram { id: "universal-compare" | "universal-plan"; title: string; code: string }
 const TRAVEL_WORDS = ["trip", "trips", "travel", "travels", "traveling", "travelling", "vacation", "vacations", "holiday", "holidays", "flight", "flights", "itinerary", "itineraries", "hotel", "hotels", "destination", "destinations", "voyage", "voyages", "getaway", "getaways", "tour", "tours"];
 const HOUSING_PHRASES = ["mortgage", "housing", "home equity", "down payment", "buy a home", "buying a home", "rent vs buy"];
-const LEAD_VERBS = new Set(["compare", "comparing", "weigh", "weighing", "evaluate", "assess", "consider", "choose", "pick", "decide"]);
+const LEAD_VERBS = new Set(["compare", "comparing", "weigh", "weighing", "evaluate", "assess", "consider", "choose", "pick", "decide", "comparer", "comparez", "compare-moi", "choisir", "choisis", "j’hésite", "j'hésite"]);
+const FR_MARKERS = new Set(["entre", "contre", "et", "ou", "pour", "avec", "comparer", "comparez", "compare-moi", "choisir", "choisis", "j’hésite", "j'hésite"]);
 const LEAD_FILLER = new Set(["please", "plan", "make", "create", "build", "design", "draft", "prepare", "give", "show", "help", "i", "want", "need", "a", "an", "the", "my", "for", "me"]);
-const SCORES: ReadonlyArray<readonly [number, number, number]> = [[82, 74, 88], [76, 85, 79], [88, 68, 72], [71, 90, 84]];
-const HIGHLIGHTS = ["Strong overall fit", "Best value balance", "Highest quality score", "Most flexible option"];
-const TRADEOFFS = ["Worth a closer look", "Trade-offs to weigh", "Premium choice", "Check the details"];
-const TAGS = ["Front-runner", "Best value", "Top quality", "Flexible"];
 const cleanToken = (token: string): string => token.trim().replace(/^[\s.,;:!?()[\]{}"'`]+|[\s.,;:!?()[\]{}"'`]+$/g, "");
 const rawTokens = (text: string): string[] => text.split(/\s+/u).filter((token) => token.length > 0);
 const lowerClean = (token: string): string => cleanToken(token).toLowerCase();
 const escapeQuoted = (text: string): string => text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\n\r\t]/g, " ");
 const capitalizeFirst = (text: string): string => (text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text);
-function slugify(name: string, used: string[]): string {
-  let slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, ""); if (slug.length === 0) slug = "option";
-  if (/^\d/u.test(slug)) slug = `option-${slug}`; let unique = slug; let suffix = 2;
-  while (used.includes(unique)) { unique = `${slug}-${suffix}`; suffix += 1; }
-  used.push(unique); return unique;
-}
 function titlePart(part: string): string {
   if (part.length > 1 && part.toUpperCase() === part && /\p{L}/u.test(part)) return part;
   const laterUpper = [...part].slice(1).some((ch) => ch.toUpperCase() === ch && ch.toLowerCase() !== ch);
@@ -34,48 +25,67 @@ function isRentBuy(joined: string, set: ReadonlySet<string>): boolean {
   const padded = ` ${joined} `; if (HOUSING_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true;
   return ["rent", "renting", "rental", "rentals"].some((w) => set.has(w)) && ["buy", "buying", "buys"].some((w) => set.has(w));
 }
-function compareCandidates(prompt: string): string[] | null {
-  const segments: string[][] = [[]]; let saw = false;
-  for (const token of rawTokens(prompt)) {
-    const lowered = lowerClean(token);
-    if (lowered === "vs" || lowered === "versus") { saw = true; segments.push([]); } else { segments[segments.length - 1]?.push(token); }
+interface Comparison { candidates: string[]; purpose: string; lang: "fr" | "en" }
+function compareCandidates(prompt: string): Comparison | null {
+  const comma = prompt.indexOf(",");
+  const topicFirst = comma > 0 && /^(for|pour)\s/i.test(prompt);
+  const tokens = rawTokens(topicFirst ? `${prompt.slice(comma + 1)} ${prompt.slice(0, comma)}` : prompt);
+  const words = tokens.map(lowerClean);
+  const prefixes = ["which is better", "who is better", "should i", "can you", "could you", "peux-tu", "pouvez-vous", "please", "qui", "que", "lequel", "laquelle"];
+  const prefix = prefixes.find(phrase => phrase === words.slice(0, phrase.split(" ").length).join(" "));
+  let start = prefix?.split(" ").length ?? 0;
+  const explicit = LEAD_VERBS.has(words[start] ?? "") || prefix?.endsWith("better") === true;
+  if (explicit) {
+    if (LEAD_VERBS.has(words[start] ?? "")) start++;
+    if (["between", "entre"].includes(words[start] ?? "")) start++;
+  } else start = 0;
+  const stop = words.findIndex((w, i) => i > start && (w === "for" || w === "pour"));
+  const end = stop < 0 ? words.length : stop;
+  const names = words.slice(start, end);
+  const vs = names.some((w) => ["vs", "versus", "contre"].includes(w));
+  const bareChoice = !vs && !explicit;
+  if (bareChoice && (!names.some(w => w === "or" || w === "ou") || LEAD_FILLER.has(names[0] ?? ""))) return null;
+  const separators = vs ? ["vs", "versus", "contre"] : bareChoice ? ["or", "ou"] : ["and", "or", "et", "ou", "avec", "with", "to", "&"];
+  const segments: string[][] = [[]];
+  for (let i = start; i < end; i++) {
+    if (separators.includes(words[i] ?? "")) segments.push([]);
+    else segments.at(-1)?.push(tokens[i] ?? "");
   }
-  if (!saw) return null;
-  const first = segments[0] ?? []; let lead = 0;
-  while (lead < first.length && LEAD_VERBS.has(lowerClean(first[lead] ?? ""))) lead += 1;
-  if (lead > 0 && lowerClean(first[lead] ?? "") === "between") lead += 1;
-  segments[0] = first.slice(lead);
-  const lastIndex = segments.length - 1; const last = segments[lastIndex] ?? [];
-  const forIndex = last.findIndex((token) => lowerClean(token) === "for"); if (forIndex > 0) segments[lastIndex] = last.slice(0, forIndex);
-  const candidates: string[] = []; const seen = new Set<string>();
+  if (segments.length === 1 && !segments[0]?.some((w) => w.includes(","))) return null;
+
+  const candidates: string[] = [];
+  const seen = new Set<string>();
   for (const segment of segments) {
+    if (!segment.length) return null;
     for (const part of segment.join(" ").split(",")) {
-      const words = part.split(/\s+/u).map(cleanToken).filter((w) => w.length > 0);
-      if (words.length === 0 || words.length > 6) return null;
-      const name = capitalizeFirst(words.join(" ")); if (name.length === 0 || /[\d$€£¥]/u.test(name.charAt(0))) return null;
-      const key = name.toLowerCase(); if (!seen.has(key)) { seen.add(key); candidates.push(name); }
+      if (!part.trim()) continue;
+      const parts = rawTokens(part).map(cleanToken).filter(Boolean);
+      const first = parts[0];
+      if (!first || parts.length > (bareChoice ? 3 : 6) || /[\d$€£¥]/u.test(first.charAt(0))) return null;
+      if (!vs && LEAD_VERBS.has(first.toLowerCase())) return null;
+      const name = /\p{Lu}/u.test(first) ? parts.join(" ") : capitalizeFirst(parts.join(" "));
+      const key = name.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); candidates.push(name); }
     }
   }
-  return candidates.length >= 2 ? candidates.slice(0, 4) : null;
+  if (candidates.length < 2) return null;
+  const purpose = cleanToken(tokens.slice(end + 1).join(" "));
+  const lang = words.some((word) => FR_MARKERS.has(word)) ? "fr" : "en";
+  return { candidates, purpose, lang };
 }
-const compareTitle = (candidates: string[]): string => {
+
+function comparisonProgram({ candidates, purpose, lang }: Comparison): UniversalInstantProgram {
   const joined = candidates.join(" vs ");
-  return candidates.length === 2 || joined.length <= 64 ? joined : `${candidates[0]} vs ${candidates[1]} +${candidates.length - 2} more`;
-};
-function comparisonProgram(candidates: string[]): UniversalInstantProgram {
-  const title = compareTitle(candidates); const used: string[] = []; const slugs = candidates.map((n) => slugify(n, used));
-  const rows = candidates.map((_name, i) => {
-    const score = SCORES[i % SCORES.length] ?? SCORES[0]; const slug = slugs[i] ?? "option";
-    return `row${i} = MatrixCandidate("${slug}", "${escapeQuoted(candidates[i] ?? slug)}", "Option ${i + 1}", [${score?.join(", ")}], "${HIGHLIGHTS[i % HIGHLIGHTS.length]}", "${TRADEOFFS[i % TRADEOFFS.length]}", "${TAGS[i % TAGS.length]}", @Set($selected, "${slug}"))`;
-  });
-  const first = escapeQuoted(candidates[0] ?? title);
+  const title = candidates.length === 2 || [...joined].length <= 64
+    ? joined : `${candidates[0]} vs ${candidates[1]} +${candidates.length - 2}`;
+  const quote = (value: string) => `"${escapeQuoted(value)}"`;
+  const args = `[${candidates.map(quote).join(", ")}], ${quote(purpose)}, "${lang}", $evidence`;
+  const copy = lang === "fr" ? "Copier le résumé" : "Copy summary";
   const code = [
-    "root = Surface([header, board, actions])", `$selected = "${slugs[0]}"`, "$wQuality = 40", "$wCost = 30", "$wFit = 30",
-    `header = SurfaceHeader("${escapeQuoted(title)}", "${candidates.length} options", "Copy shortlist", @CopySummary("Shortlist", "${first} leads the shortlist."))`,
-    `board = WeightedMatrix("Weighted finalists", $selected, [wQuality, wCost, wFit], [${candidates.map((_n, i) => `row${i}`).join(", ")}])`,
-    'wQuality = MatrixCriterion("w-quality", "Quality", $wQuality)', 'wCost = MatrixCriterion("w-cost", "Cost", $wCost)', 'wFit = MatrixCriterion("w-fit", "Fit", $wFit)',
-    ...rows, "actions = ActionStrip([aLock])",
-    `aLock = ActionButton("Lock decision", "primary", @CopySummary("Decision", "${first} leads the shortlist."))`,
+    "root = Surface([header, board])",
+    '$evidence = ""',
+    `header = SurfaceHeader(${quote(title)}, "", "${copy}", @CopySummary(${quote(title)}, @EvidenceSummary(${args})))`,
+    `board = EvidenceGrid(${args})`,
   ].join("\n") + "\n";
   return { id: "universal-compare", title, code };
 }

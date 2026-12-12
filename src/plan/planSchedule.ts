@@ -17,7 +17,7 @@ export function validatePlan(start: string, tasks: readonly PlanTaskSpec[]): Pla
   for (const task of tasks) {
     if (seen.has(task.id)) issues.push({ kind: "duplicate-id", id: task.id });
     seen.add(task.id);
-    if (!Number.isFinite(task.days) || task.days < 1) issues.push({ kind: "invalid-duration", id: task.id });
+    if (!Number.isFinite(task.days) || task.days < 1 || task.days > MAX_TASK_DAYS) issues.push({ kind: "invalid-duration", id: task.id });
   }
   for (const task of tasks) {
     for (const dep of task.after) {

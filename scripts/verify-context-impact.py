@@ -161,7 +161,7 @@ def run_suite() -> dict[str, Any]:
         env = os.environ.copy()
         env["NODE_OPTIONS"] = "--max-old-space-size=1024"
         preview_proc = subprocess.Popen(
-            ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+            [str(ROOT / "node_modules/.bin/vite"), "preview", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
             cwd=str(ROOT),
             env=env,
             stdout=subprocess.DEVNULL,
@@ -204,6 +204,7 @@ def run_suite() -> dict[str, Any]:
                         network_leaks.append(f"{canary} leaked in {req.method} {url}")
 
             page.on("console", on_console)
+            page.set_default_timeout(6500)
             page.on("pageerror", lambda err: page_errors.append(str(err)))
             page.on("request", on_request)
 
@@ -235,13 +236,15 @@ def run_suite() -> dict[str, Any]:
 
             # Click suggested action "Créer le planning"
             page.click('[data-testid="source-suggested-action"]')
-            page.wait_for_selector('[data-testid="surface-sources-trigger"]')
+            page.get_by_test_id("space-more").click()
+            page.get_by_test_id("surface-sources-trigger").wait_for()
+            page.keyboard.press("Escape")
             first_useful_s = round(time.perf_counter() - t_start_case_a, 2)
             assert "25 mai" in page.inner_text("main"), "Expected initial release 25 mai"
 
             # ---- 3. Upload 02-message.txt into active workspace -> 6-state Impact Loop ----
             page.click('[data-testid="forma-liquid-capsule"] button.forma-capsule-pill')
-            page.wait_for_selector('[data-testid="source-file-input"]')
+            page.get_by_test_id("source-file-input").first.wait_for(state="attached")
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(fixtures["msg_txt"]))
             page.wait_for_selector('[data-testid="impact-plan-bar"]')
             page.wait_for_timeout(500)
@@ -334,7 +337,8 @@ def run_suite() -> dict[str, Any]:
 
             # Reload page: validated decision (25 mai, 10 j) survives reload, original memory source shows detached!
             page.reload(wait_until="networkidle")
-            page.wait_for_selector('[data-testid="surface-sources-trigger"]')
+            page.get_by_test_id("space-more").click()
+            page.get_by_test_id("surface-sources-trigger").wait_for()
             page.wait_for_selector('.fp-date')
             reloaded_main = page.inner_text("main")
             assert "25 mai" in reloaded_main, f"Expected persisted 25 mai after reload, got: {reloaded_main[:300]}"
@@ -346,7 +350,7 @@ def run_suite() -> dict[str, Any]:
             page.wait_for_timeout(150)
 
             # ---- 4. Case B: Quotes CSV (CANARI-CSV-642 excluded) + Follow-up +80 € Studio ----
-            page.click('button[aria-label="+ New"]')
+            page.get_by_test_id("space-home").click()
             page.wait_for_selector('[data-testid="forma-home-input"]')
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(fixtures["devis_csv"]))
             page.wait_for_selector('[data-testid="source-suggested-action"]')
@@ -368,7 +372,7 @@ def run_suite() -> dict[str, Any]:
 
             # Attach 09-devis-suite.txt (+80 € Studio delivery) -> Livraison EUR + Atelier wins by 45 €
             page.click('[data-testid="forma-liquid-capsule"] button.forma-capsule-pill')
-            page.wait_for_selector('[data-testid="source-file-input"]')
+            page.get_by_test_id("source-file-input").first.wait_for(state="attached")
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(fixtures["devis_update"]))
             page.wait_for_selector('[data-testid="impact-generic-card"]')
             page.click('[data-testid="impact-preview-btn"]')  # preview
@@ -382,7 +386,7 @@ def run_suite() -> dict[str, Any]:
             assert "Atelier" in quotes_after and ("1\u00a0170,50" in quotes_after or "1 170,50" in quotes_after), "Expected Atelier 1 170,50 € after apply"
 
             # ---- 5. Case C: Activity CSV (50/100 min -> check Endurance -> 0 min with Repos open) ----
-            page.click('button[aria-label="+ New"]')
+            page.get_by_test_id("space-home").click()
             page.wait_for_selector('[data-testid="forma-home-input"]')
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(fixtures["sport_csv"]))
             page.wait_for_selector('[data-testid="source-suggested-action"]')
@@ -398,7 +402,7 @@ def run_suite() -> dict[str, Any]:
             page.screenshot(path=str(OUT_DIR / "15-activity-done-dark.png"))
 
             # ---- 6. P1 Image Upload & Region Drawer + @ Mention ----
-            page.click('button[aria-label="+ New"]')
+            page.get_by_test_id("space-home").click()
             page.wait_for_selector('[data-testid="forma-home-input"]')
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(fixtures["msg_png"]))
             page.wait_for_selector('[data-testid="source-composer-bar"]')
@@ -442,8 +446,9 @@ def run_suite() -> dict[str, Any]:
             preview_proc.terminate()
             try:
                 preview_proc.wait(timeout=5)
-            except Exception:
+            except subprocess.TimeoutExpired:
                 preview_proc.kill()
+                preview_proc.wait()
         shutil.rmtree(tmp_dir, ignore_errors=True)
         shutil.rmtree(profile_dir, ignore_errors=True)
 

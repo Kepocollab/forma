@@ -6,7 +6,7 @@
   --fp-round: 16px; --fp-pad: clamp(14px, 4cqw, 38px);
   container-type: inline-size; position: relative; isolation: isolate; border-radius: inherit;
   background: var(--fp-bg); color: var(--fp-fg);
-  font: 400 14px/1.35 Geist, "SF Pro Text", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  font: 400 14px/1.35 var(--font-sans);
   letter-spacing: -.018em; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
 }
 :root.dark .fp, [data-theme="dark"] .fp {
@@ -25,6 +25,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp button:disabled { opacity: .34; }
 .fp button:focus-visible, .fp input:focus-visible { outline: 2px solid var(--fp-fg); outline-offset: 3px; }
 .fp-main { padding: 0 var(--fp-pad); }
+.fp-invalid { margin: 0 0 12px; color: var(--fp-grey); font-size: 13px; font-weight: 500; }
 .fp-pending { height: 498px; }
 .fp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

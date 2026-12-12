@@ -42,8 +42,6 @@ function renderBar(activeId = "laptop"): string {
       items={ITEMS}
       activeId={activeId}
       onSelect={() => {}}
-      onRemove={() => {}}
-      patchCount={2}
     />,
   );
 }
@@ -105,146 +103,24 @@ describe("WorkspaceBar tab semantics", () => {
     expect(tabs.filter((tag) => tag.includes('tabindex="0"'))).toHaveLength(1);
   });
 
-  it("flags patched and custom-state tabs with the Modified indicator", () => {
-    const modified = markup.match(/Modified<\/span>/g) ?? [];
-    expect(modified).toHaveLength(2);
-    expect(markup).not.toContain("Patched live");
-    expect(markup).not.toContain("+2");
-  });
-
-  it("renders the tablist for a single modified workspace", () => {
-    const single = renderToStaticMarkup(
-      <WorkspaceBar
-        items={[SAVINGS]}
-        activeId="savings"
-        onSelect={() => {}}
-        onRemove={() => {}}
-        patchCount={0}
-      />,
+  it("shows a readable result in the switcher with no extra action strip", () => {
+    const panel = renderToStaticMarkup(
+      <WorkspaceBar items={[{ ...SAVINGS, verdict: "300 €" }, LAPTOP]} activeId="savings" onSelect={() => {}} onRename={() => {}} onNew={() => {}} />,
     );
-    expect(single).toBe("");
-    const modifiedSingle = renderToStaticMarkup(
-      <WorkspaceBar
-        items={[SPRINT]}
-        activeId="sprint"
-        onSelect={() => {}}
-        onRemove={() => {}}
-        patchCount={0}
-      />,
+    expect(panel).toContain('data-testid="workspace-verdict"');
+    expect(panel).toContain("300 €");
+    expect(panel).toContain('aria-label="Workspace title"');
+    expect(panel).toContain('aria-label="+ New"');
+    expect(panel).not.toContain("Modified");
+    expect(panel).not.toContain("Remove ");
+  });
+
+  it("keeps locked spaces identifiable and allows a single space to be renamed", () => {
+    const panel = renderToStaticMarkup(
+      <WorkspaceBar items={[{ ...SAVINGS, status: "locked" }]} activeId="savings" onSelect={() => {}} onRename={() => {}} />,
     );
-    expect(modifiedSingle).toContain('role="tablist"');
-    expect(modifiedSingle).toContain("Modified");
-  });
-});
-
-describe("WorkspaceBar living verdict & lock toggle", () => {
-  const withVerdicts: WorkspaceBarItem[] = [
-    { ...SAVINGS, verdict: "$412,300 net worth" },
-    { ...LAPTOP, verdict: "$4,200 left this month", status: "locked" },
-    { ...SPRINT, verdict: "" },
-  ];
-
-  function renderWith(items: WorkspaceBarItem[], activeId: string, onToggleStatus?: (id: string) => void, onDuplicate?: (id: string) => void, onRename?: (id: string, title: string) => void): string {
-    return renderToStaticMarkup(
-      <WorkspaceBar items={items} activeId={activeId} onSelect={() => {}} onRemove={() => {}} patchCount={0} onToggleStatus={onToggleStatus} onDuplicate={onDuplicate} onRename={onRename} />,
-    );
-  }
-
-  it("renders a verdict chip only for tabs with a non-empty verdict", () => {
-    const markup = renderWith(withVerdicts, "laptop");
-    expect(markup.match(/data-testid="workspace-verdict"/g)).toHaveLength(2);
-    expect(markup).toContain("$412,300 net worth");
-    expect(markup).toContain("$4,200 left this month");
-    expect(markup).toContain("forma-verdict-chip");
-  });
-
-  it("tints the locked tab verdict chip with the positive soft tokens", () => {
-    const markup = renderWith(withVerdicts, "laptop");
-    const chips = markup.match(/<span class="[^"]*forma-verdict-chip[^"]*"[^>]*data-testid="workspace-verdict"[^>]*>(?:<span[^>]*>)*[^<]*(?:<\/span>)+/g) ?? [];
-    expect(chips).toHaveLength(2);
-    const lockedChip = chips.find((chip) => chip.includes("$4,200"));
-    const exploringChip = chips.find((chip) => chip.includes("$412,300"));
-    expect(lockedChip).toContain("bg-[var(--positive-soft)]");
-    expect(lockedChip).toContain("text-[var(--positive)]");
-    expect(exploringChip).not.toContain("bg-[var(--positive-soft)]");
-  });
-
-  it("shows a Lock decision toggle on the active exploring tab only", () => {
-    const markup = renderWith(withVerdicts, "savings", () => {});
-    expect(markup.match(/aria-label="Lock decision"/g)).toHaveLength(1);
-    expect(markup).toContain('title="Exploring — click to lock decision"');
-    expect(markup).not.toContain('aria-label="Unlock decision"');
-    expect(markup).toContain('aria-label="Workspace actions"');
-    expect(markup).toContain('aria-haspopup="menu"');
-    expect(markup).toContain('aria-expanded="false"');
-    expect(markup).toMatch(/role="menu"[^>]*hidden/);
-  });
-
-  it("shows an Unlock decision toggle on the active locked tab only", () => {
-    const markup = renderWith(withVerdicts, "laptop", () => {});
-    expect(markup.match(/aria-label="Unlock decision"/g)).toHaveLength(1);
-    expect(markup).toContain('title="Locked — click to mark exploring"');
-    expect(markup).not.toContain('aria-label="Lock decision"');
-    expect(markup).toContain('aria-label="Workspace actions"');
-    expect(markup).toContain('aria-haspopup="menu"');
-    expect(markup).toMatch(/role="menu"[^>]*hidden/);
-  });
-
-  it("omits the status toggle when onToggleStatus is not provided", () => {
-    const markup = renderWith(withVerdicts, "laptop");
-    expect(markup).not.toContain("Lock decision");
-    expect(markup).not.toContain("Unlock decision");
-    expect(markup).not.toContain("Workspace actions");
-  });
-
-  it("renders Create Plan B and Rename menu items for the active tab only", () => {
-    const markup = renderWith(withVerdicts, "laptop", () => {}, () => {}, () => {});
-    expect(markup.match(/aria-label="Duplicate workspace"/g)).toHaveLength(1);
-    expect(markup.match(/aria-label="Rename workspace"/g)).toHaveLength(1);
-    expect(markup).toContain(">Create Plan B</button>");
-    expect(markup).toContain(">Rename</button>");
-    expect(markup.match(/aria-label="Workspace actions"/g)).toHaveLength(1);
-  });
-
-  it("renders no redundant Saved counter (LOT 26 anti-overload)", () => {
-    const markup = renderWith(withVerdicts, "laptop", () => {});
-    expect(markup).not.toContain("Saved ·");
-    expect(markup).not.toContain("lucide-layers");
-  });
-
-  it("never renders status toggles on inactive tabs", () => {
-    const markup = renderWith(withVerdicts, "savings", () => {});
-    expect(markup.match(/aria-label="(?:Lock|Unlock) decision"/g)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Lock decision"');
-  });
-});
-
-describe("WorkspaceBar + New (LOT 21 home return)", () => {
-  it("renders the + New pill when onNew is provided", () => {
-    const markup = renderToStaticMarkup(
-      <WorkspaceBar items={ITEMS} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
-    );
-    expect(markup).toContain('aria-label="+ New"');
-    expect(markup).not.toContain("+ + New");
-    expect(markup).toContain(">New</button>");
-  });
-
-  it("shows + New even for a single unmodified workspace, and omits it without onNew", () => {
-    const withNew = renderToStaticMarkup(
-      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} onNew={() => {}} />,
-    );
-    expect(withNew).toContain('aria-label="+ New"');
-    expect(withNew).not.toContain("+ + New");
-    const withoutNew = renderToStaticMarkup(
-      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} />,
-    );
-    expect(withoutNew).not.toContain('aria-label="+ New"');
-  });
-
-  it("forceTray keeps the saved tray visible on the home canvas", () => {
-    const markup = renderToStaticMarkup(
-      <WorkspaceBar items={[SAVINGS]} activeId="savings" onSelect={() => {}} onRemove={() => {}} patchCount={0} forceTray />,
-    );
-    expect(markup).toContain('role="tablist"');
+    expect(panel).toContain("Locked");
+    expect(panel).toContain('aria-label="Workspace title"');
+    expect(panel).not.toContain("positive-soft");
   });
 });

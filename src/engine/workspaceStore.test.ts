@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upsertWorkspaceList } from "@/hooks/sessionHelpers";
 import {
+  capWorkspaces,
   deleteWorkspace,
   loadWorkspaces,
   sanitizeStateSnapshot,
@@ -213,5 +214,44 @@ describe("upsertWorkspaceList", () => {
     expect(list).toHaveLength(12);
     expect(list.filter((item) => item.id === "ws-5")).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: "ws-5", title: "Updated" });
+  });
+});
+
+describe("Protected local data", () => {
+  it("does not evict in-flight generations when daily tools fill recent history", () => {
+    const active = ["a", "b"].map(id => saved({ id, run: { kind: "create", prompt: "new", startedAt: 0 } }));
+    const personal = Array.from({ length: 14 }, (_, i) => saved({ id: "p" + i, localOnly: true, updatedAt: i + 2 }));
+    expect(capWorkspaces([...active, ...personal])).toHaveLength(16);
+  });
+  it("does not overwrite damaged storage on save, delete or hydration", async () => {
+    for (const raw of ["[{", '{"bad":1}', '[{"id":"broken"}]']) {
+      storage.setItem(STORAGE_KEY, raw);
+      await saveWorkspace(saved({ id: "fresh", localOnly: true }));
+      await deleteWorkspace("fresh", true);
+      await loadWorkspaces();
+      expect(storage.getItem(STORAGE_KEY)).toBe(raw);
+    }
+  });
+  it("does not clear a mirror temporarily denied for reading", async () => {
+    const get = storage.getItem;
+    storage.setItem(STORAGE_KEY, JSON.stringify([saved({ id: "earlier" })]));
+    storage.getItem = () => { throw new Error("blocked"); };
+    await saveWorkspace(saved({ id: "new", localOnly: true }));
+    storage.getItem = get;
+    expect(mirrored().map(w => w.id)).toEqual(["earlier"]);
+  });
+  it("does not post project task lists on save or deletion", async () => {
+    await saveWorkspace(saved({ id: "plan", code: 'plan = ProjectPlan("PRIVATE", "2026-12-01", [])' }));
+    await deleteWorkspace("plan");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("never posts a local source, its measurements or its deletion", async () => {
+    for (const ws of [saved({ id: "local", localOnly: true }), saved({ id: "evidence", code: "board = EvidenceGrid([])" })]) {
+      await saveWorkspace(ws);
+      expect(mirrored().find(w => w.id === ws.id)).toBeDefined();
+      await deleteWorkspace(ws.id);
+      expect(mirrored().some(w => w.id === ws.id)).toBe(false);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

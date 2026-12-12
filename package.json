@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Forma — The Living Decision Studio powered by streaming OpenUI (Burn The Chat · Slow Burn)",
+  "description": "Forma — Editable workspaces for daily plans, spending, projects and quotes, powered by streaming OpenUI.",
   "scripts": {
     "start": "node scripts/start-forma.mjs",
     "dev": "vite --host 127.0.0.1",
@@ -14,6 +14,9 @@
     "hygiene": "python3 scripts/check-hygiene.py"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
     "@openuidev/lang-core": "^1.3.0",
     "@openuidev/react-lang": "^1.3.0",
     "lucide-react": "^1.89.0",

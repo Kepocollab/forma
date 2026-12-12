@@ -50,6 +50,8 @@ function eligibleQuotes(
   delays: readonly number[],
   maxDays: number,
   filterEnabled: boolean,
+  strict = false,
+  budget = -1,
 ): Array<{ name: string; total: number; delay: number }> {
   const limit = Number.isFinite(maxDays) ? maxDays : Number.POSITIVE_INFINITY;
   const out: Array<{ name: string; total: number; delay: number }> = [];
@@ -58,8 +60,9 @@ function eligibleQuotes(
     const total = totals[i];
     const delay = delays[i];
     if (total === undefined || !Number.isFinite(total) || total < 0) continue;
-    if (filterEnabled && (delay === undefined || !Number.isFinite(delay) || delay < 0 || delay > limit)) continue;
-    out.push({ name: names[i] ?? "", total: Math.round(total), delay: delay ?? 0 });
+    if (budget >= 0 && total > budget) continue;
+    if (filterEnabled && (delay === undefined || !Number.isFinite(delay) || delay < 0 || delay > limit || (strict && delay === limit))) continue;
+    out.push({ name: names[i] ?? "", total: Math.round(total), delay: delay == null || delay < 0 ? Infinity : delay });
   }
   return out.sort((a, b) => a.total - b.total || a.delay - b.delay);
 }
@@ -74,10 +77,12 @@ export const QuoteWinner = defineFunction({
     maxDays: z.number(),
     filterEnabled: z.boolean().optional(),
     noneLabel: z.string().optional(),
+    strict: z.boolean().optional(), budgetCents: z.number().optional(), tieLabel: z.string().optional(),
   }),
   returns: z.string(),
-  fn: ({ names, totalsCents, delays, maxDays, filterEnabled, noneLabel }) => {
-    const best = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false)[0];
+  fn: ({ names, totalsCents, delays, maxDays, filterEnabled, noneLabel, strict, budgetCents, tieLabel }) => {
+    const [best, next] = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false, strict, budgetCents);
+    if (best && next && best.total === next.total && best.delay === next.delay) return tieLabel ?? "Tied";
     return best ? best.name : (noneLabel || "Aucun");
   },
 });
@@ -91,11 +96,12 @@ export const QuoteBestTotal = defineFunction({
     maxDays: z.number(),
     filterEnabled: z.boolean().optional(),
     symbol: z.string().optional(),
+    strict: z.boolean().optional(), budgetCents: z.number().optional(),
   }),
   returns: z.string(),
-  fn: ({ totalsCents, delays, maxDays, filterEnabled, symbol }) => {
+  fn: ({ totalsCents, delays, maxDays, filterEnabled, symbol, strict, budgetCents }) => {
     const names = totalsCents.map((_, idx) => String(idx));
-    const best = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false)[0];
+    const best = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false, strict, budgetCents)[0];
     return best ? formatCentsValue(best.total, symbol || "€") : "—";
   },
 });
@@ -109,12 +115,13 @@ export const QuoteGap = defineFunction({
     maxDays: z.number(),
     filterEnabled: z.boolean().optional(),
     symbol: z.string().optional(),
+    strict: z.boolean().optional(), budgetCents: z.number().optional(),
   }),
   returns: z.string(),
-  fn: ({ totalsCents, delays, maxDays, filterEnabled, symbol }) => {
+  fn: ({ totalsCents, delays, maxDays, filterEnabled, symbol, strict, budgetCents }) => {
     const names = totalsCents.map((_, idx) => String(idx));
-    const sorted = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false);
-    if (sorted.length < 2) return "—";
+    const sorted = eligibleQuotes(names, totalsCents, delays, maxDays, filterEnabled !== false, strict, budgetCents);
+    if (sorted.length < 2 || sorted[0]!.total === sorted[1]!.total && sorted[0]!.delay === sorted[1]!.delay) return "—";
     const diff = sorted[1]!.total - sorted[0]!.total;
     return formatCentsValue(diff, symbol || "€");
   },

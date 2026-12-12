@@ -54,6 +54,8 @@ export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInput
 export function ContextOverlays({ ctx, onSelectWorkspace }: { ctx: ContextHook; onSelectWorkspace: (id: string) => void }) {
   return (
     <>
+      <input type="file" hidden ref={ctx.ledgerInput} data-testid="ledger-file-input" accept=".csv,text/csv"
+        onChange={(e) => { if (e.target.files?.length) ctx.onAddFiles(e.target.files); e.target.value = ""; }} />
       <SourceHoverPreview
         source={ctx.hoverSource}
         excerpts={ctx.hoverExcerpts}
@@ -101,7 +103,7 @@ export function ContextOverlays({ ctx, onSelectWorkspace }: { ctx: ContextHook; 
           ctx.setDrawerState({ sourceId, mode: "workspace" });
         }}
         onSelectInputRef={(refId) => {
-          const next = ctx.activeRecord?.provenance[refId];
+          const next = ctx.getProvenance(refId);
           if (next) ctx.setProvenanceView((prev) => (prev ? { ...prev, entry: next } : null));
         }}
       />

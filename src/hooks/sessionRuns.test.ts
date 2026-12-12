@@ -136,6 +136,17 @@ describe("workspace-independent generation (F01–F06, F10)", () => {
     expect(h.find(id)?.title).toBe("Mon lancement");
   });
 
+  it("keeps a personal project on-device after selecting AI in another workspace", async () => {
+    const h = createSessionHarness();
+    await h.actions.startSurface({ prompt: PLAN });
+    const plan = h.activeId.current;
+    h.ctx.mode.current = "live";
+    const requests = vi.fn();
+    vi.stubGlobal("fetch", requests);
+    await h.actions.runPatch("refine-in-place", "Ajoute un jour aux tests", "Ajoute un jour aux tests");
+    expect(h.find(plan)?.state).toMatchObject({ $dTests: 4 });
+    expect(requests).not.toHaveBeenCalled();
+  });
   it("refuses to refine a locked decision", async () => {
     const h = createSessionHarness();
     await h.actions.startSurface({ prompt: PLAN });

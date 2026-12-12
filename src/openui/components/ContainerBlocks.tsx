@@ -18,6 +18,10 @@ import { ToggleSwitch } from "./interactive/ToggleSwitch";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
 import { ProjectPlan } from "./plan/ProjectPlan";
 import { StoryBoard } from "./story/StoryBoard";
+import { QuoteDecision } from "./quotes/QuoteDecision";
+import { EvidenceGrid } from "./evidence/EvidenceGrid";
+import { MonthlyLedger } from "@/ledger/MonthlyLedger";
+import { DayPlanner } from "@/day/DayPlanner";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -93,6 +97,10 @@ const surfaceUnion = z.union([
   SectionGrid.ref,
   ControlPanel.ref,
   ProjectPlan.ref,
+  QuoteDecision.ref,
+  EvidenceGrid.ref,
+  MonthlyLedger.ref,
+  DayPlanner.ref,
   StoryBoard.ref,
 ]);
 

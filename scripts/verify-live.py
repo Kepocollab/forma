@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from playwright.sync_api import Browser, Locator, Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ARTIFACTS = ROOT / ".btc-artifacts" / "verify-live"
+ARTIFACTS = pathlib.Path(os.environ.get("FORMA_LIVE_SHOTS") or tempfile.mkdtemp(prefix="forma-live-"))
 def pick_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -866,30 +866,31 @@ def settle_animations(page: Page) -> None:
     page.evaluate(SETTLE_ANIMATIONS_JS)
 
 
-CAPSULE_PILL_NAME = re.compile(r"^(Ask Forma|Refine)$")
+def more(page: Page, *ids: str) -> None:
+    page.get_by_test_id("space-more").click()
+    for test_id in ids:
+        page.get_by_test_id(test_id).click()
+
+
+def settings(page: Page, test_id: str) -> None:
+    if page.get_by_test_id("forma-home-input").is_visible():
+        more(page, test_id)
+    else:
+        more(page, "space-settings", test_id)
 
 
 def click_capsule_pill(capsule: Locator) -> None:
-    """LOT 27: the retracted pill reads 'Ask Forma' (no workspace yet) or
-    'Refine' (canRefine) — zero 'AI' buzzword chrome."""
-    capsule.get_by_role("button", name=CAPSULE_PILL_NAME).click()
+    pill = capsule.locator("button.forma-capsule-pill")
+    assert pill.get_attribute("aria-label") and pill.inner_text().strip()
+    pill.click()
 
 
 def ensure_capsule_expanded(page: Page) -> None:
-    """LOT 14: expand the Liquid Glass capsule when it is retracted.
-
-    CommandDock mounts the prompt input and the Prompt-mode group only in
-    the expanded/merging phases; at rest the capsule is a retracted
-    "Ask AI" / "Refine with AI" pill (LOT 26). Transient merging/streaming/done
-    phases settle to retracted on their own (240ms merge / 900ms done in
-    CommandDock.tsx), so wait those out before clicking the trigger.
-    No-op (input-visibility check only) when already expanded, so this is
-    safe to call right before every prompt fill and Prompt-mode click.
-    """
+    """Wait for the in-place update field, including transitions between two requests."""
     capsule = page.get_by_test_id("forma-liquid-capsule")
     phase = capsule.get_attribute("data-phase")
     if phase == "expanded":
-        page.get_by_label("Describe the interface you want").wait_for(state="visible", timeout=4000)
+        page.get_by_test_id("space-update").wait_for(state="visible", timeout=4000)
         return
     if phase != "retracted":
         page.wait_for_function(
@@ -903,7 +904,7 @@ def ensure_capsule_expanded(page: Page) -> None:
         timeout=4000,
         polling="raf",
     )
-    page.get_by_label("Describe the interface you want").wait_for(state="visible", timeout=4000)
+    page.get_by_test_id("space-update").wait_for(state="visible", timeout=4000)
 
 
 def check_small_phone(page: Page, *, home: bool) -> None:
@@ -914,6 +915,8 @@ def check_small_phone(page: Page, *, home: bool) -> None:
     try:
         settle_animations(page)
         if home:
+            assert page.get_by_test_id("create-tools").locator("button:visible").count() == 4
+            page.get_by_test_id("show-examples").click()
             assert page.get_by_test_id("forma-home-input").evaluate(
                 """input => {
                     const context = document.createElement('canvas').getContext('2d');
@@ -925,27 +928,33 @@ def check_small_phone(page: Page, *, home: bool) -> None:
                 "items => items.length === 4 && items.every(el => el.scrollHeight <= el.clientHeight)"
             ), "A starter overflows its button"
         else:
-            logo = page.get_by_role("button", name="Forma — home").bounding_box()
-            fork = page.get_by_role("button", name="Create Plan B").bounding_box()
-            assert fork and logo and fork["x"] >= logo["x"] + logo["width"] + 7, "Plan B overlaps the logo"
+            logo = page.get_by_test_id("space-home").bounding_box()
+            more(page)
+            fork = page.get_by_test_id("space-fork").bounding_box()
+            assert fork and logo and fork["y"] >= logo["y"] + logo["height"], "Plan B overlaps the logo"
+            assert fork["x"] >= 0 and fork["x"] + fork["width"] <= 320, "Plan B clipped"
         name = "00-dark-phone-home" if home else "01-light-phone-plan"
         page.screenshot(path=str(ARTIFACTS / f"{name}.png"), full_page=False)
+        if home:
+            page.get_by_test_id("show-examples").click()
+        else:
+            page.keyboard.press("Escape")
     finally:
         page.set_viewport_size(previous)
         settle_animations(page)
 
 
 def open_home_canvas(page: Page) -> None:
-    """LOT 21: `+ New` in WorkspaceBar returns to the clean home canvas."""
-    page.get_by_role("button", name="+ New").click()
-    page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=6000)
+    """The logo now returns home and the dock only changes the workspace being viewed."""
+    if not page.get_by_test_id("forma-home-input").is_visible():
+        page.get_by_test_id("space-home").click()
     page.get_by_test_id("forma-home-input").wait_for(state="visible", timeout=4000)
+    assert page.get_by_test_id("forma-liquid-capsule").count() == 0
 
 
-def select_capsule_new_mode(page: Page) -> None:
-    """LOT 22: the capsule opens on Refine when a workspace is active; flows
-    that expect a brand-new surface explicitly choose New first."""
-    page.get_by_role("button", name="New", exact=True).click()
+def new_prompt(page: Page) -> Locator:
+    open_home_canvas(page)
+    return page.get_by_test_id("forma-home-input")
 
 
 # The four starter chips cover sport, cities, work and income. Typing a catalog
@@ -964,6 +973,8 @@ def start_scenario_from_home(page: Page, scenario_id: str) -> None:
         page.get_by_test_id("forma-home-input").fill(catalog[scenario_id])
     chip = page.get_by_test_id(f"forma-home-starter-{scenario_id}")
     if chip.count() > 0:
+        if not chip.is_visible():
+            page.get_by_test_id("show-examples").click()
         chip.click()
         return
     page.get_by_test_id("forma-home-input").fill(HOME_PROMPT_FALLBACKS[scenario_id])
@@ -1100,7 +1111,7 @@ def run_verification() -> dict:
     live_rust_proc: subprocess.Popen | None = None
     live_preview_proc: subprocess.Popen | None = None
     live_mock_server: http.server.ThreadingHTTPServer | None = None
-    auto_live_pill_ok = False
+    explicit_live_consent_ok = False
     zero_status_dots_ok = False
     zero_ai_mode_chrome_ok = False
     no_double_plus_ok = False
@@ -1193,7 +1204,7 @@ def run_verification() -> dict:
         env_vite["NODE_OPTIONS"] = "--max-old-space-size=1024"
         env_vite["FORMA_RUST_URL"] = f"http://127.0.0.1:{RUST_PORT}"
         preview_proc = subprocess.Popen(
-            ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", str(PREVIEW_PORT), "--strictPort"],
+            [str(ROOT / "node_modules/.bin/vite"), "preview", "--host", "127.0.0.1", "--port", str(PREVIEW_PORT), "--strictPort"],
             cwd=str(ROOT),
             env=env_vite,
             start_new_session=True,
@@ -1207,10 +1218,11 @@ def run_verification() -> dict:
                 tmp_profile,
                 executable_path=CHROME_PATH,
                 headless=True,
-                viewport={"width": 1440, "height": 900},
+                viewport={"width": 1440, "height": 900}, locale="en-US", color_scheme="light",
                 args=["--no-first-run", "--disable-extensions"],
             )
             page = context.pages[0] if context.pages else context.new_page()
+            page.set_default_timeout(7200)
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: page_errors.append(str(e)))
             page.on(
@@ -1224,7 +1236,7 @@ def run_verification() -> dict:
             page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
             # LOT 21 AI-first boot: a virgin visit lands on the clean home
             # canvas ("Turn any question into a tool."), never a forced Rent vs Buy.
-            page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=10000)
+            page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             home_input = page.get_by_test_id("forma-home-input")
             home_input.wait_for(state="visible", timeout=4000)
@@ -1246,7 +1258,7 @@ def run_verification() -> dict:
             page.screenshot(path=str(ARTIFACTS / "00-light-wide-home.png"), full_page=False)
 
             # Pure Black home capture, then back to light for the starter click.
-            page.get_by_role("button", name="Switch to dark theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(0, 0, 0)",
@@ -1256,7 +1268,7 @@ def run_verification() -> dict:
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "00-dark-wide-home.png"), full_page=False)
             check_small_phone(page, home=True)
-            page.get_by_role("button", name="Switch to light theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(248, 250, 252)",
@@ -1273,11 +1285,13 @@ def run_verification() -> dict:
                 f"LOT27: AI mode pill leaked into TopBar: {header_text!r}"
             )
             assert "Instant" not in header_text, f"LOT27: developer toggle clutter leaked into TopBar: {header_text!r}"
+            more(page)
             conn_btn = page.get_by_test_id("forma-connection-settings")
             conn_btn.wait_for(state="visible", timeout=4000)
             assert conn_btn.get_attribute("data-live-status") == "offline", (
                 f"LOT27: connection settings must report offline without server key, got {conn_btn.get_attribute('data-live-status')!r}"
             )
+            page.keyboard.press("Escape")
             dot_count = page.evaluate(
                 """() => [...document.querySelectorAll('header span, [role="tablist"] span')].filter((el) => {
                   const cs = getComputedStyle(el);
@@ -1304,6 +1318,8 @@ def run_verification() -> dict:
             home_canvas_ok = True
 
             # Click the Rent vs Buy starter on HomeCanvas -> workspace opens.
+            assert not page.get_by_test_id("forma-home-starter-running").is_visible()
+            page.get_by_test_id("show-examples").click()
             for starter in ("running", "cities", "sprint", "income"):
                 assert page.get_by_test_id(f"forma-home-starter-{starter}").is_visible()
             page.get_by_test_id("forma-home-input").fill("Rent vs Buy")
@@ -1315,17 +1331,12 @@ def run_verification() -> dict:
             assert page.locator(".forma-dock-ribbon").count() == 0, "LOT21: no bottom preset ribbon on active workspaces"
             assert page.locator('[aria-label="Quick scenarios"]').count() == 0, "LOT21: ScenarioRibbon must be gone"
             no_bottom_preset_ribbon_ok = True
-            page.get_by_role("button", name="+ New").wait_for(state="visible", timeout=4000)
-            # LOT 22 gate: the + New pill shows exactly "+ New" (icon + "New"),
-            # never a doubled "+ + New".
-            new_pill_text = page.evaluate(
-                """() => {
-                  const btn = document.querySelector('button[aria-label="+ New"]');
-                  return btn ? (btn.textContent || '').replace(/\\s+/g, ' ').trim() : '';
-                }"""
-            )
-            assert new_pill_text == "New", f"LOT22: + New pill must render icon + 'New', got: {new_pill_text!r}"
-            assert "+ +" not in new_pill_text, f"LOT22: double-plus leaked into + New pill: {new_pill_text!r}"
+            assert page.locator(".fs-header button:visible").count() == 3
+            assert not page.get_by_role("tablist").count()
+            page.get_by_test_id("space-title").click()
+            new_pill_text = page.get_by_role("button", name="+ New").inner_text().strip()
+            assert new_pill_text == "New space" and "+ +" not in new_pill_text, new_pill_text
+            page.keyboard.press("Escape")
             no_double_plus_ok = True
 
             # Signature sliding break-even marker on the crossing curves (default Yr 6.2)
@@ -1380,7 +1391,7 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
 
             # Pure Black (#000000) signature capture on the crossing curves
-            page.get_by_role("button", name="Switch to dark theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(0, 0, 0)",
@@ -1464,7 +1475,7 @@ def run_verification() -> dict:
             settle_animations(page)
 
             # Back to Architectural White, then the Savings dock pill (Savings flow below stays intact)
-            page.get_by_role("button", name="Switch to light theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(248, 250, 252)",
@@ -1614,7 +1625,7 @@ def run_verification() -> dict:
             assert patched_dom_count >= 1, f"Veto #8 failed after undo/redo re-patch: expected patched block pulse, found {patched_dom_count}"
 
             # 3. Open OpenUI Lang Inspector & verify 0 errors + patched lines highlighted + clean shift
-            page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+            more(page, "space-inspector")
             page.wait_for_function(
                 """() => {
                   const el = document.querySelector('#forma-inspector');
@@ -1702,7 +1713,8 @@ def run_verification() -> dict:
             wait_article_text(page, "100% allocated", timeout=4000)
             settle_animations(page)
             page.screenshot(path=str(ARTIFACTS / "07-light-wide-allocation.png"), full_page=False)
-            page.get_by_role("button", name="Savings & Runway Simulator", exact=True).click()
+            page.get_by_test_id("space-title").click()
+            page.get_by_role("tab", name="Savings & Runway Simulator").click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=6000)
 
@@ -1815,7 +1827,7 @@ def run_verification() -> dict:
                 polling="raf",
             )
 
-            page.get_by_role("button", name="Switch to dark theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(0, 0, 0)",
@@ -1968,16 +1980,14 @@ def run_verification() -> dict:
 
             # 6b. Smart Free-Form Prompt Parsing in Instant mode ("10-day Japan trip for 2, €4500")
             page.set_viewport_size({"width": 1440, "height": 900})
-            page.get_by_role("button", name="Switch to light theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(248, 250, 252)",
                 timeout=4000,
                 polling="raf",
             )
-            prompt_input = page.get_by_label("Describe the interface you want")
-            ensure_capsule_expanded(page)
-            select_capsule_new_mode(page)
+            prompt_input = new_prompt(page)
             prompt_input.fill("10-day Japan trip for 2, €4500")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Japan Trip Budget").wait_for(timeout=8000)
@@ -1992,7 +2002,7 @@ def run_verification() -> dict:
 
             # 6c. Sixth flagship screen — Spend Audit (subscriptions) in True Black.
             # (The Rent vs Buy signature verification now runs at cold boot above.)
-            page.get_by_role("button", name="Switch to dark theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(0, 0, 0)",
@@ -2017,7 +2027,7 @@ def run_verification() -> dict:
             assert_no_monospace_kpis(page, "1440x900-spend-audit-dark")
             page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
             # Back to Architectural White for the light workspace/compare flow below
-            page.get_by_role("button", name="Switch to light theme").click()
+            settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
                 arg="rgb(248, 250, 252)",
@@ -2026,6 +2036,7 @@ def run_verification() -> dict:
             )
 
             # 7. Living Workspace Switching + Reload Persistence (Savings $2,080 + Laptop custom Zenbook S 14)
+            page.get_by_test_id("space-title").click()
             savings_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
             savings_tab.wait_for(timeout=6000)
             t_switch = time.perf_counter()
@@ -2039,25 +2050,20 @@ def run_verification() -> dict:
             wait_for_workspace_state(savings_ws_id, "$rate", 40)
             wait_for_workspace_first(savings_ws_id)
             # Lock Savings decision and verify status + living verdict survive full reload
-            verdict_pill = page.locator('[data-testid="workspace-verdict"]').first
+            page.get_by_test_id("space-title").click()
+            verdict_pill = page.locator('[role="tab"][aria-selected="true"] [data-testid="workspace-verdict"]')
             verdict_pill.wait_for(timeout=4000)
             savings_verdict_pill = verdict_pill.inner_text().strip()
             assert len(savings_verdict_pill) > 0, "Expected non-empty living verdict pill in WorkspaceBar"
-            page.get_by_role("button", name="Workspace actions").click()
+            page.keyboard.press("Escape")
+            more(page)
             page.get_by_role("menuitem", name="Lock decision").click()
-            page.get_by_role("button", name="Workspace actions").click()
+            more(page)
             page.get_by_role("menuitem", name="Unlock decision").wait_for(timeout=4000)
             settle_animations(page)
-            # LOT 20 (Worker 20D): WorkspaceBar carries NO duplicate `Patched live`
-            # badge and NO `+N` tab counters even though this workspace is patched.
-            workspace_bar_text = page.evaluate(
-                """() => {
-                  const tl = document.querySelector('[aria-label=\"Saved workspaces\"]');
-                  let node = tl;
-                  for (let i = 0; i < 4 && node; i += 1) node = node.parentElement;
-                  return node?.innerText || '';
-                }"""
-            )
+            page.keyboard.press("Escape")
+            page.get_by_test_id("space-title").click()
+            workspace_bar_text = page.get_by_role("tablist").inner_text()
             assert "Patched live" not in workspace_bar_text, (
                 f"LOT20: duplicate Patched-live badge still in WorkspaceBar: {workspace_bar_text!r}"
             )
@@ -2066,30 +2072,23 @@ def run_verification() -> dict:
             )
             page.screenshot(path=str(ARTIFACTS / "05-light-wide-workspaces.png"), full_page=False)
 
-            # LOT 15 hard gate: Decision note saves to the collapsed pill and
-            # survives the full reload below (checked again after reload).
+            page.keyboard.press("Escape")
+            more(page)
             note_toggle = page.get_by_test_id("forma-note-toggle")
             note_toggle.wait_for(state="visible", timeout=4000)
             note_toggle.click()
             note_input = page.get_by_label("Decision note")
             note_input.wait_for(state="visible", timeout=4000)
-            # LOT 26 (26B): the editor opens one rAF after mounting and stays
-            # inert until data-open — wait for the real open state like a human
-            # (fill/click inside that single frame would hit the inert wrapper).
-            page.wait_for_function(
-                "() => document.querySelector('input[aria-label=\"Decision note\"]')?.closest('.forma-liquid-expand')?.dataset.open === 'true'",
-                timeout=4000,
-                polling="raf",
-            )
-            # LOT 21: the open editor is a compact field (<= 480px, 32px tall),
-            # never a full-width prompt-like bar above the title.
+            assert note_input.evaluate("el => el.closest('[data-testid=space-menu]') !== null")
+            assert not page.locator("header textarea").count()
             note_box = note_input.bounding_box()
             assert note_box is not None, "Decision note input must have a bounding box while open"
             assert note_box["width"] <= 480, f"LOT21: decision note field too wide ({note_box['width']:.0f}px > 480px)"
-            assert note_box["height"] <= 40, f"LOT21: decision note field too tall ({note_box['height']:.0f}px > 40px)"
+            assert note_box["height"] <= 144 and note_box["width"] + note_box["x"] <= 1440, note_box
             decision_note_compact_ok = True
             note_input.fill("Hold until rates drop below 5.8%")
             page.get_by_role("button", name="Save", exact=True).click()
+            more(page)
             page.wait_for_function(
                 "() => (document.querySelector('[data-testid=\"forma-note-toggle\"]')?.textContent || '').includes('Hold until rates drop below 5.8%')",
                 timeout=4000,
@@ -2104,7 +2103,7 @@ def run_verification() -> dict:
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
             wait_article_text(page, "$2,080", timeout=8000)
             assert "8.5% stress yield" in page.locator("article").inner_text()
-            page.get_by_role("button", name="Workspace actions").click()
+            more(page)
             page.get_by_role("menuitem", name="Unlock decision").wait_for(timeout=4000)
             # LOT 15 hard gate (post-reload): the decision note persisted.
             page.wait_for_function(
@@ -2115,42 +2114,35 @@ def run_verification() -> dict:
             assert "Hold until rates drop below 5.8%" in (
                 page.get_by_test_id("forma-note-toggle").inner_text() or ""
             ), "Decision note must survive page.reload() in the collapsed pill"
+            page.keyboard.press("Escape")
+            page.get_by_test_id("space-title").click()
             page.get_by_role("tab", name="Laptop & Gear Decision Matrix").click()
             wait_article_text(page, "Zenbook S 14", timeout=6000)
+            page.get_by_test_id("space-title").click()
             page.get_by_role("tab", name="Savings & Runway Simulator").click()
             wait_article_text(page, "$2,080", timeout=6000)
-
-            # 8. WorkspaceBar keyboard nav + Compare Modal + 1-Click Live Connect Modal
+            page.get_by_test_id("space-title").click()
             active_tab = page.get_by_role("tab", name="Savings & Runway Simulator")
             active_tab.focus()
             active_tab.press("ArrowRight")
-            page.wait_for_function(
-                """() => {
-                  const selected = document.querySelector('[role="tab"][aria-selected="true"]');
-                  return !!selected && !(selected.textContent || '').includes('Savings & Runway Simulator');
-                }""",
-                timeout=4000,
-                polling="raf",
-            )
-            page.locator('[role="tab"][aria-selected="true"]').press("Home")
-            page.wait_for_function(
-                """() => {
-                  const tabs = document.querySelectorAll('[role="tab"]');
-                  return tabs.length > 0 && tabs[0].getAttribute('aria-selected') === 'true';
-                }""",
-                timeout=4000,
-                polling="raf",
-            )
+            assert page.locator('[role="tab"]:focus').get_attribute('aria-selected') == 'false'
+            page.keyboard.press("Home")
+            assert page.get_by_role("tab").first.evaluate("el => el === document.activeElement")
+            page.keyboard.press("End")
+            assert page.get_by_role("tab").last.evaluate("el => el === document.activeElement")
+            page.keyboard.press("Enter")
+            page.get_by_test_id("space-switcher").wait_for(state="detached")
+            page.get_by_test_id("space-title").click()
             page.get_by_role("tab", name="Savings & Runway Simulator").click()
             wait_article_text(page, "$2,080", timeout=6000)
             # Compare modal opens cleanly when >= 2 workspaces saved
-            page.get_by_role("button", name="Compare saved workspaces").click()
+            more(page, "space-compare")
             page.get_by_role("dialog").wait_for(timeout=4000)
             page.keyboard.press("Escape")
             page.get_by_role("dialog").wait_for(state="detached", timeout=4000)
 
             # 9. Clicking the quiet TopBar connection settings icon opens LiveConnectModal cleanly.
-            page.get_by_test_id("forma-connection-settings").click()
+            settings(page, "forma-connection-settings")
             page.get_by_role("dialog", name="Connect live OpenUI").wait_for(timeout=4000)
             settle_animations(page)
             # LOT 22 gate: the Live panel is opaque in light mode (0.95) over a
@@ -2173,8 +2165,7 @@ def run_verification() -> dict:
             # 9b. Second documented placeholder prompt -> Savings & Runway (never planner).
             # No server key in this harness: the pill reads Demo · Connect AI
             # and the engine is already Instant — no toggle click needed.
-            ensure_capsule_expanded(page)
-            select_capsule_new_mode(page)
+            prompt_input = new_prompt(page)
             prompt_input.fill("Save $8k at 30% for 48 months")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=8000)
@@ -2196,13 +2187,12 @@ def run_verification() -> dict:
             wait_article_text(page, "$6,400", timeout=4000)
 
             # 9d. Fork Plan B -> tweak slider -> surgical A/B Compare signed net delta
-            page.get_by_role("button", name="Workspace actions").click()
-            page.get_by_role("menuitem", name="Duplicate workspace").click()
-            page.locator('[role="tab"][aria-selected="true"]').filter(has_text="Plan B").wait_for(timeout=4000)
+            more(page, "space-fork")
+            page.get_by_test_id("space-title").filter(has_text="Plan B").wait_for(timeout=4000)
             rate_b = page.get_by_role("slider", name="Savings rate", exact=True)
             rate_b.fill("45")
             wait_article_text(page, "45%", timeout=4000)
-            page.get_by_role("button", name="Compare saved workspaces").click()
+            more(page, "space-compare")
             compare_dialog = page.get_by_role("dialog")
             compare_dialog.wait_for(timeout=4000)
             compare_delta_el = compare_dialog.get_by_test_id("compare-delta")
@@ -2251,18 +2241,18 @@ def run_verification() -> dict:
                 'panel = ControlPanel("Checks", [m1])\n'
                 'm1 = MetricTile("Imported metric", "$9,900", "Verified snapshot", "positive")\n'
             )
-            page.get_by_role("button", name="Export workspace").click()
+            more(page, "space-settings")
             with page.expect_file_chooser(timeout=4000) as fc_info:
-                page.get_by_role("menuitem", name="Import .openui…").click()
+                page.get_by_test_id("restore-backup").click()
             fc_info.value.set_files([{"name": "studio-check.openui", "mimeType": "text/plain", "buffer": sample_openui.encode("utf-8")}])
             page.get_by_role("heading", name="Imported Studio Check").wait_for(timeout=6000)
             wait_article_text(page, "$9,900", timeout=4000)
             # Clean up imported snapshot, then make Rent vs Buy the newest
             # workspace so the production preview cold-boots on it cleanly.
-            page.get_by_role("button", name="Remove Imported Studio Check").click()
-            # WorkspaceBar animates the tab exit 180ms before onRemove fires;
-            # wait for the remove control to detach before asserting state.
-            page.get_by_role("button", name="Remove Imported Studio Check").wait_for(state="detached", timeout=4000)
+            more(page, "space-settings", "space-delete")
+            assert "Imported Studio Check" in page.get_by_test_id("space-menu").inner_text()
+            page.get_by_test_id("space-confirm").click()
+            page.get_by_role("heading", name="Imported Studio Check").wait_for(state="detached", timeout=4000)
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
             start_scenario_from_home(page, "rent-vs-buy")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
@@ -2287,7 +2277,7 @@ def run_verification() -> dict:
                 }
               } catch { /* captured-URL wait below will surface any stub failure */ }
             }""")
-            page.get_by_role("button", name="Export workspace").click()
+            more(page, "space-export")
             page.get_by_role("menuitem", name="Copy share link").click()
             page.wait_for_function(
                 "() => !!window.__formaCopiedShareUrl",
@@ -2311,7 +2301,7 @@ def run_verification() -> dict:
                 polling="raf",
             )
             assert page.evaluate("window.location.hash") == "", "Share hash must be cleaned cleanly after hydration"
-            page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+            more(page, "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2346,9 +2336,7 @@ def run_verification() -> dict:
 
             page.route("**/api/stream", _delay_stream_for_blueprint)
             try:
-                prompt_input = page.get_by_label("Describe the interface you want")
-                ensure_capsule_expanded(page)
-                select_capsule_new_mode(page)
+                prompt_input = new_prompt(page)
                 prompt_input.fill("10-day Japan trip for 2, €4500")
                 page.get_by_role("button", name="Send prompt").click()
                 wait_for_generation_blueprint_sample(page, "living-generation-blueprint")
@@ -2378,9 +2366,9 @@ def run_verification() -> dict:
                 'metrics = MetricStrip([m1])\n'
                 'm1 = MetricTile("Cadence", $cadence, "Verified snapshot", "positive")\n'
             )
-            page.get_by_role("button", name="Export workspace").click()
+            more(page, "space-settings")
             with page.expect_file_chooser(timeout=4000) as fc_info:
-                page.get_by_role("menuitem", name="Import .openui…").click()
+                page.get_by_test_id("restore-backup").click()
             fc_info.value.set_files([{"name": "cadence-check.openui", "mimeType": "text/plain", "buffer": select_openui.encode("utf-8")}])
             page.get_by_role("heading", name="Cadence Studio Check").wait_for(timeout=6000)
             select_trigger = page.get_by_test_id("forma-select")
@@ -2412,10 +2400,10 @@ def run_verification() -> dict:
             assert "Monthly" in (select_trigger.first.inner_text() or ""), (
                 "SelectControl trigger must display the newly selected Monthly value"
             )
-            page.get_by_role("button", name="Remove Cadence Studio Check").click()
-            # WorkspaceBar animates the tab exit 180ms before onRemove fires;
-            # wait for the remove control to detach before switching away.
-            page.get_by_role("button", name="Remove Cadence Studio Check").wait_for(state="detached", timeout=4000)
+            more(page, "space-settings", "space-delete")
+            assert "Cadence Studio Check" in page.get_by_test_id("space-menu").inner_text()
+            page.get_by_test_id("space-confirm").click()
+            page.get_by_role("heading", name="Cadence Studio Check").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_button_enabled(page, "Model down payment savings")
@@ -2428,41 +2416,15 @@ def run_verification() -> dict:
                 f"Refine fixture must start as a $ surface:\n{rent_text_before_refine}"
             )
             ensure_capsule_expanded(page)
-            prompt_mode_group = page.locator('[aria-label="Prompt mode"]')
-            refine_button = prompt_mode_group.get_by_role("button", name="Refine", exact=True)
-            refine_button.wait_for(state="visible", timeout=4000)
-            refine_button.click()
-            page.wait_for_function(
-                """() => {
-                  const btn = [...document.querySelectorAll('[aria-label="Prompt mode"] button')]
-                    .find((el) => (el.textContent || '').trim() === 'Refine');
-                  return !!btn && btn.getAttribute('aria-pressed') === 'true';
-                }""",
-                timeout=4000,
-                polling="raf",
-            )
-            assert refine_button.get_attribute("aria-pressed") == "true", "Refine toggle must press on click"
-            prompt_input = page.get_by_label("Describe the interface you want")
-            ensure_capsule_expanded(page)
+            assert not page.locator('[aria-label="Prompt mode"]').count()
+            prompt_input = page.get_by_test_id("space-update")
+            before_title = page.get_by_test_id("space-title").inner_text()
             prompt_input.fill("switch to euros")
             page.get_by_role("button", name="Send prompt").click()
             wait_article_text(page, "€", timeout=6000)
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=4000)
-            ensure_capsule_expanded(page)
-            new_button = prompt_mode_group.get_by_role("button", name="New", exact=True)
-            new_button.click()
-            page.wait_for_function(
-                """() => {
-                  const modeButtons = [...document.querySelectorAll('[aria-label="Prompt mode"] button')];
-                  const byText = (text) => modeButtons.find((el) => (el.textContent || '').trim() === text);
-                  return byText('New')?.getAttribute('aria-pressed') === 'true'
-                    && byText('Refine')?.getAttribute('aria-pressed') === 'false';
-                }""",
-                timeout=4000,
-                polling="raf",
-            )
-            assert new_button.get_attribute("aria-pressed") == "true", "New toggle must press after refine"
-            assert refine_button.get_attribute("aria-pressed") == "false", "Refine toggle must unpress after New"
+            assert page.get_by_test_id("space-title").inner_text() == before_title
+            assert not page.get_by_test_id("forma-home-input").count()
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9j. LOT 15 hard gate: ToggleSwitch + DataTable via .openui import —
@@ -2479,9 +2441,9 @@ def run_verification() -> dict:
                 'r2 = TableRow("beta", ["Beta", "42 ms", "84"], null, @Set($pick, "beta"))\n'
                 'r3 = TableRow("gamma", ["Gamma", "8 ms", "77"])\n'
             )
-            page.get_by_role("button", name="Export workspace").click()
+            more(page, "space-settings")
             with page.expect_file_chooser(timeout=4000) as fc_info:
-                page.get_by_role("menuitem", name="Import .openui…").click()
+                page.get_by_test_id("restore-backup").click()
             fc_info.value.set_files([{"name": "table-check.openui", "mimeType": "text/plain", "buffer": table_openui.encode("utf-8")}])
             page.get_by_role("heading", name="Table Studio Check").wait_for(timeout=6000)
             toggle_switch = page.get_by_test_id("forma-toggle-switch")
@@ -2513,31 +2475,31 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            page.get_by_role("button", name="Remove Table Studio Check").click()
-            # WorkspaceBar animates the tab exit 180ms before onRemove fires;
-            # wait for the remove control to detach before switching away.
-            page.get_by_role("button", name="Remove Table Studio Check").wait_for(state="detached", timeout=4000)
+            more(page, "space-settings", "space-delete")
+            assert "Table Studio Check" in page.get_by_test_id("space-menu").inner_text()
+            page.get_by_test_id("space-confirm").click()
+            page.get_by_role("heading", name="Table Studio Check").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_button_enabled(page, "Model down payment savings")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9k. LOT 15 hard gate: universal instant compare — the free-form
-            # "Compare Lisbon vs Tokyo vs Berlin" prompt streams a WeightedMatrix
+            # "Compare Lisbon vs Tokyo vs Berlin" prompt streams an unranked EvidenceGrid
             # with all three candidates at 0 errors, then the temp workspace is
             # removed and Rent vs Buy restored.
-            ensure_capsule_expanded(page)
-            select_capsule_new_mode(page)
-            prompt_input = page.get_by_label("Describe the interface you want")
+            prompt_input = new_prompt(page)
             prompt_input.fill("Compare Lisbon vs Tokyo vs Berlin")
             page.get_by_role("button", name="Send prompt").click()
             page.get_by_role("heading", name="Lisbon vs Tokyo vs Berlin").wait_for(timeout=8000)
-            wait_button_enabled(page, "Lock decision")
+            wait_button_enabled(page, "Copy summary")
+            page.locator('[data-evidence-status="missing"]').wait_for(state="visible", timeout=6000)
+            assert "leads the shortlist" not in page.inner_text("main")
             for city in ("Lisbon", "Tokyo", "Berlin"):
                 page.locator(f'[data-candidate-id="{city.lower()}"]').wait_for(state="visible", timeout=6000)
             assert not console_errors, f"Console errors during universal instant compare: {console_errors}"
             assert not page_errors, f"Page errors during universal instant compare: {page_errors}"
-            page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+            more(page, "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2588,8 +2550,10 @@ def run_verification() -> dict:
             main_rect = page.locator("main").bounding_box()
             assert main_rect and main_rect["x"] >= 0, f"<main> must stay on-screen after inspector close: {main_rect}"
             page.screenshot(path=str(ARTIFACTS / "16-light-wide-universal-compare.png"), full_page=False)
-            page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").click()
-            page.get_by_role("button", name="Remove Lisbon vs Tokyo vs Berlin").wait_for(state="detached", timeout=4000)
+            more(page, "space-settings", "space-delete")
+            assert "Lisbon vs Tokyo vs Berlin" in page.get_by_test_id("space-menu").inner_text()
+            page.get_by_test_id("space-confirm").click()
+            page.get_by_role("heading", name="Lisbon vs Tokyo vs Berlin").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
             page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
             wait_button_enabled(page, "Model down payment savings")
@@ -2597,12 +2561,11 @@ def run_verification() -> dict:
 
             # LOT 22: the TopBar logo returns Home (saved workspaces preserved)
             # and the Recent row reopens a saved workspace in one click.
-            page.get_by_role("button", name="Forma — home").click()
-            page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=6000)
+            open_home_canvas(page)
             page.locator('[data-testid^="forma-home-recent-"]').first.wait_for(state="visible", timeout=4000)
             page.locator('[data-testid^="forma-home-recent-"]').first.click()
             page.locator("article").wait_for(timeout=8000)
-            assert page.get_by_role("heading", name="Turn any question into a tool.").count() == 0, (
+            assert page.get_by_test_id("forma-home-canvas").count() == 0, (
                 "LOT22: Recent click must leave the home canvas"
             )
             start_scenario_from_home(page, "rent-vs-buy")
@@ -2616,6 +2579,15 @@ def run_verification() -> dict:
             # 10. Production preview: 3 cold isolated loads prove real split-chunk median speed.
             # Reuse the already-running preview_proc on PREVIEW_PORT instead of
             # spawning a second preview server.
+            # Keep the actual service and network timings. A new browser alone would
+            # receive all previously tested workspaces and land on My spaces.
+            kill_group(rust_proc)
+            env_rust["FORMA_DATA_DIR"] = os.path.join(tmp_profile, "cold-data")
+            rust_proc = subprocess.Popen(
+                [str(rust_bin)], cwd=str(ROOT), env=env_rust, start_new_session=True,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            wait_http(f"http://127.0.0.1:{RUST_PORT}/api/health", timeout=10.0, proc=rust_proc)
             prod_first_heading_samples_ms: list[float] = []
             bundle_stats = bundle_metrics()
             prod_browser = p.chromium.launch(
@@ -2624,7 +2596,7 @@ def run_verification() -> dict:
                 args=["--no-first-run", "--disable-extensions"],
             )
             for _ in range(PROD_COLD_RUNS):
-                prod_ctx = prod_browser.new_context(viewport={"width": 1440, "height": 900})
+                prod_ctx = prod_browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US", color_scheme="light")
                 prod_page = prod_ctx.new_page()
                 prod_page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
                 prod_page.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -2636,7 +2608,8 @@ def run_verification() -> dict:
                 )
                 t_prod = time.perf_counter()
                 prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-                prod_page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
+                prod_page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
+                prod_page.get_by_test_id("create-tools").wait_for(state="visible")
                 prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
                 prod_ctx.close()
             prod_first_heading_ms = round(percentile_value(prod_first_heading_samples_ms, 50), 1)
@@ -2695,7 +2668,7 @@ def run_verification() -> dict:
             live_preview_ready = False
             for _attempt in range(3):
                 live_preview_proc = subprocess.Popen(
-                    ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", str(live_preview_port), "--strictPort", "--bypass-lock"],
+                    [str(ROOT / "node_modules/.bin/vite"), "preview", "--host", "127.0.0.1", "--port", str(live_preview_port), "--strictPort", "--bypass-lock"],
                     cwd=str(ROOT),
                     env=env_live_preview,
                     start_new_session=True,
@@ -2718,7 +2691,7 @@ def run_verification() -> dict:
                 args=["--no-first-run", "--disable-extensions"],
             )
             try:
-                live_ctx = live_browser.new_context(viewport={"width": 1440, "height": 900})
+                live_ctx = live_browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US", color_scheme="light")
                 live_page = live_ctx.new_page()
                 live_page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
                 live_page.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -2729,9 +2702,22 @@ def run_verification() -> dict:
                     else None,
                 )
                 live_page.goto(f"http://127.0.0.1:{live_preview_port}/", wait_until="domcontentloaded")
-                live_page.get_by_role("heading", name="Turn any question into a tool.").wait_for(timeout=10000)
-                # Auto-Live proof (LOT 27): with a server key the engine arms live
-                # silently at boot with ZERO "AI · Live" pill or status dot.
+                live_page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
+                # A configured gateway must not silently opt a new user in.
+                assert "On this device" in live_page.get_by_test_id("prompt-mode").inner_text()
+                assert not live_mock_server.captured_requests
+                live_page.get_by_test_id("show-examples").click()
+                live_page.get_by_test_id("forma-home-starter-income").click()
+                live_page.locator("article").wait_for()
+                ensure_capsule_expanded(live_page)
+                live_page.get_by_test_id("space-update").fill("Switch all amounts to euros")
+                live_page.get_by_test_id("space-update").press("Enter")
+                wait_article_text(live_page, "€", timeout=6000)
+                assert not live_mock_server.captured_requests
+                open_home_canvas(live_page)
+                live_page.get_by_test_id("prompt-mode").click()
+                live_page.get_by_test_id("mode-live").click()
+                more(live_page)
                 live_conn = live_page.get_by_test_id("forma-connection-settings")
                 live_conn.wait_for(state="visible", timeout=8000)
                 live_page.wait_for_function(
@@ -2739,9 +2725,10 @@ def run_verification() -> dict:
                     timeout=8000,
                     polling="raf",
                 )
+                live_page.keyboard.press("Escape")
                 live_header_text = live_page.locator("header").first.inner_text().strip()
                 assert "AI · Live" not in live_header_text, f"LOT27: AI · Live pill must not appear: {live_header_text!r}"
-                auto_live_pill_ok = True
+                explicit_live_consent_ok = True
 
                 live_prompt = "Compare Lisbon vs Tokyo vs Berlin"
                 live_page.get_by_test_id("forma-home-input").fill(live_prompt)
@@ -2751,7 +2738,7 @@ def run_verification() -> dict:
                 assert not console_errors, f"Console errors during live gateway e2e: {console_errors}"
                 assert not page_errors, f"Page errors during live gateway e2e: {page_errors}"
 
-                live_page.get_by_role("button", name="Open OpenUI Lang inspector").click()
+                more(live_page, "space-inspector")
                 live_page.wait_for_function(
                     "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                     timeout=4000,
@@ -2854,7 +2841,7 @@ def run_verification() -> dict:
             "zero_ai_mode_chrome_ok": zero_ai_mode_chrome_ok,
             "no_double_leader_ok": no_double_leader_ok,
             "modal_opaque_ok": modal_opaque_ok,
-            "auto_live_pill_ok": auto_live_pill_ok,
+            "explicit_live_consent_ok": explicit_live_consent_ok,
             "live_gateway_e2e_ok": live_gateway_ok,
             "live_mock_requests": live_mock_requests,
             "budget_raf_attempts": budget_attempts,
@@ -2884,7 +2871,7 @@ def run_verification() -> dict:
             "console_errors": console_errors,
             "page_errors": page_errors,
             "failed_requests": failed_requests,
-            "screenshots": sorted(str(p.relative_to(ROOT)) for p in ARTIFACTS.glob("*.png")),
+            "screenshots": sorted(p.name for p in ARTIFACTS.glob("*.png")),
         }
         (ARTIFACTS / "report.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result

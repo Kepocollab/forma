@@ -13,6 +13,8 @@ import { ViewMenu } from "./ViewMenu";
 import type { PlanModel } from "./usePlanModel";
 
 export interface StageProps {
+  title: string;
+  manual?: boolean;
   model: PlanModel;
   view: PlanView;
   setView: (view: PlanView) => void;
@@ -49,7 +51,14 @@ export function PlanStage(props: StageProps) {
   const release = schedule ? formatDay(schedule.release, lang) : "";
   const gesture = model.draft !== null && !model.draft.committed;
   const dateStamp = useChangedFlag(release, gesture);
-  if (!schedule) return null;
+  if (!schedule) {
+    if (model.issues === 0) return null;
+    return (
+      <div className="fp-main">
+        <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p>
+      </div>
+    );
+  }
   const sink = schedule.byId.get(schedule.sinkId);
   const delta = baseline ? dayDiff(baseline, schedule.release) : 0;
   const viewProps: ViewProps = { ...props, mobile, ticket: ticket || model.selected, setTicket };
@@ -66,10 +75,11 @@ export function PlanStage(props: StageProps) {
           </div>
         </div>
         <div className="fp-options">
-          <ViewMenu view={view} setView={props.setView} labels={labels} />
-          <PlanFamilyOptions family={family} {...viewProps} />
+          <ViewMenu view={view} setView={props.setView} labels={labels} currentLabel={props.manual} />
+          {(!props.manual || family !== "diagram") && <PlanFamilyOptions family={family} {...viewProps} />}
         </div>
       </header>
+      {model.issues > 0 ? <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p> : null}
       {view === "diagram" || view === "planning" ? <DiagramView {...viewProps} /> : null}
       {view === "blocks" ? <BlocksView {...viewProps} /> : null}
       {view === "kanban" ? <KanbanView {...viewProps} /> : null}

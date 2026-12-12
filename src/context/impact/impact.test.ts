@@ -234,12 +234,12 @@ describe("Activity engine, Privacy gate & Source dispatcher", () => {
     const before = parseAndEval(surface.code, surface.initialState);
     expect(before.errors).toEqual([]);
     const tile = (nodes: ElementNode[], label: string) => nodes.find((n) => n.typeName === "MetricTile" && n.props.label === label)?.props.value;
-    expect(tile(before.nodes, "Fait")).toBe("50 min");
-    expect(tile(before.nodes, "Restant")).toBe("50 min");
+    expect(tile(before.nodes, "Progression")).toBe("50 / 100 min");
+    expect(before.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("50 min restant");
 
     const after = parseAndEval(surface.code, { ...surface.initialState, $a2: true });
-    expect(tile(after.nodes, "Fait")).toBe("100 min");
-    expect(tile(after.nodes, "Restant")).toBe("0 min");
+    expect(tile(after.nodes, "Progression")).toBe("100 / 100 min");
+    expect(after.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("0 min restant");
     expect(surface.initialState.$a3).toBe(false);
   });
 
@@ -252,7 +252,7 @@ describe("Activity engine, Privacy gate & Source dispatcher", () => {
       mkExcerpt("e-csv", csvSrc.id, "Offre, Prix", true, { includedColumns: [0, 1] }),
     ];
     const consent = buildRemoteConsentRequest({ workspaceId: "ws-1", destination: "OpenUI", actionLabel: "Generate", prompt: "Compare", sources: [txtSrc, csvSrc], excerpts });
-    const payload = buildApprovedRemotePayload(consent, "Compare");
+    const payload = buildApprovedRemotePayload(consent);
     expect(payload).not.toContain("CANARI-LOCAL-781");
     expect(payload).not.toContain("CANARI-CSV-642");
 
