@@ -7,7 +7,7 @@ import { parseRentHorizonValue, readRentBuyHorizonYears } from "./rentHorizon";
 
 interface RentSnapshot {
   title: string | undefined;
-  buy: unknown;
+  cash: unknown;
   renter: unknown;
   buyFinal: unknown;
   renterFinal: unknown;
@@ -27,7 +27,7 @@ function rentSnapshot(nodes: ElementNode[]): RentSnapshot {
   const baseline = chart?.props.baseline as number[] | undefined;
   return {
     title: panel?.props.title as string | undefined,
-    buy: tile("Buy net equity")?.props.value,
+    cash: tile("Cash at purchase")?.props.value,
     renter: tile("Renter portfolio")?.props.value,
     buyFinal: points?.at(-1),
     renterFinal: baseline?.at(-1),
@@ -36,44 +36,57 @@ function rentSnapshot(nodes: ElementNode[]): RentSnapshot {
 }
 
 describe("rent-vs-buy live horizon", () => {
-  it("recomputes both tiles, both curve endpoints, panel title and chart label on $horizon change", () => {
+  it("recomputes the portfolio, both curve endpoints, panel title and chart label on $horizon change", () => {
     const code = baseCode();
     const store = storeFor(code);
     let snap = rentSnapshot(renderTree(code, store));
-    expect(snap.buy).toBe("$182,481");
-    expect(snap.renter).toBe("$169,750");
     expect(snap.buyFinal).toBe(182481);
+    expect(snap.renter).toBe("$169,750");
     expect(snap.renterFinal).toBe(169750);
     expect(snap.title).toBe("10-year wealth path");
     expect(snap.horizonLabel).toBe("10 years");
 
     store.set("$horizon", "5 yr");
     snap = rentSnapshot(renderTree(code, store));
-    expect(snap.buy).toBe("$66,935");
-    expect(snap.renter).toBe("$71,239");
     expect(snap.buyFinal).toBe(66935);
+    expect(snap.renter).toBe("$71,239");
     expect(snap.renterFinal).toBe(71239);
     expect(snap.title).toBe("5-year wealth path");
     expect(snap.horizonLabel).toBe("5 years");
 
     store.set("$horizon", "15 yr");
     snap = rentSnapshot(renderTree(code, store));
-    expect(snap.buy).toBe("$329,299");
+    expect(snap.buyFinal).toBe(329299);
     expect(snap.renter).toBe("$305,973");
     expect(snap.title).toBe("15-year wealth path");
     expect(snap.horizonLabel).toBe("15 years");
 
     store.set("$horizon", "20 yr");
     snap = rentSnapshot(renderTree(code, store));
-    expect(snap.buy).toBe("$515,851");
+    expect(snap.buyFinal).toBe(515851);
     expect(snap.renter).toBe("$494,344");
     expect(snap.title).toBe("20-year wealth path");
 
     store.set("$horizon", "10 yr");
     snap = rentSnapshot(renderTree(code, store));
-    expect(snap.buy).toBe("$182,481");
+    expect(snap.buyFinal).toBe(182481);
     expect(snap.renter).toBe("$169,750");
     expect(snap.title).toBe("10-year wealth path");
+  });
+
+  it("isolates upfront cash from the two illustrative paths and reverses the stress test", () => {
+    const code = baseCode();
+    const store = storeFor(code);
+    const snapshot = () => rentSnapshot(renderTree(code, store));
+    expect(snapshot()).toMatchObject({ cash: "$120,000", buyFinal: 182481, renterFinal: 169750 });
+    store.set("$downPct", 10);
+    expect(snapshot()).toMatchObject({ cash: "$72,000", buyFinal: 182481, renterFinal: 169750 });
+    store.set("$rateMode", "8.0%");
+    expect(snapshot()).toMatchObject({ cash: "$72,000", buyFinal: 163812, renterFinal: 169750 });
+    store.set("$rateMode", "6.5%");
+    expect(snapshot()).toMatchObject({ cash: "$72,000", buyFinal: 182481, renterFinal: 169750 });
+    store.set("$price", 500000);
+    expect(snapshot()).toMatchObject({ cash: "$75,000", buyFinal: 181481, renterFinal: 169750 });
   });
 
   it("keeps the merged stress patch live and idempotent across horizon changes", () => {
@@ -85,15 +98,13 @@ describe("rent-vs-buy live horizon", () => {
 
     const store = storeFor(merged);
     let snap = rentSnapshot(renderTree(merged, store));
-    expect(snap.buy).toBe("$163,812");
-    expect(snap.renter).toBe("$169,750");
     expect(snap.buyFinal).toBe(163812);
+    expect(snap.renter).toBe("$169,750");
 
     store.set("$horizon", "5 yr");
     snap = rentSnapshot(renderTree(merged, store));
-    expect(snap.buy).toBe("$62,885");
-    expect(snap.renter).toBe("$71,239");
     expect(snap.buyFinal).toBe(62885);
+    expect(snap.renter).toBe("$71,239");
     expect(snap.renterFinal).toBe(71239);
     expect(snap.title).toBe("5-year wealth path");
     expect(snap.horizonLabel).toBe("5 years");
@@ -108,18 +119,16 @@ describe("rent-vs-buy live horizon", () => {
 
     const store = storeFor(resolved.code);
     let snap = rentSnapshot(renderTree(resolved.code, store));
-    expect(snap.buy).toBe("$237,027");
-    expect(snap.renter).toBe("$219,009");
     expect(snap.buyFinal).toBe(237027);
+    expect(snap.renter).toBe("$219,009");
     expect(snap.renterFinal).toBe(219009);
     expect(snap.title).toBe("12-year wealth path");
     expect(snap.horizonLabel).toBe("12 years");
 
     store.set("$horizon", "5 yr");
     snap = rentSnapshot(renderTree(resolved.code, store));
-    expect(snap.buy).toBe("$66,935");
-    expect(snap.renter).toBe("$71,239");
     expect(snap.buyFinal).toBe(66935);
+    expect(snap.renter).toBe("$71,239");
     expect(snap.renterFinal).toBe(71239);
     expect(snap.title).toBe("5-year wealth path");
     expect(snap.horizonLabel).toBe("5 years");

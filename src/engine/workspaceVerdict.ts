@@ -1,5 +1,6 @@
+import { subscriptionVerdict } from "./workspaceVerdictSubscriptions";
 import { utilityVerdict } from "./utilitySummary";
-import { groupDigits } from "@/openui/format";
+import { formatNumber, groupDigits } from "@/openui/format";
 import { isRentScenario, readRentBuyHorizonYears } from "./rentHorizon";
 import { rentCurrency } from "./rentProgram";
 import type { SavedWorkspace } from "./workspaceStore";
@@ -53,9 +54,9 @@ function formatCompact(amount: number, symbol = "$"): string {
   return `${rounded < 0 ? "-" : ""}${symbol}${(Math.abs(rounded) / 1000).toFixed(1)}k`;
 }
 export function formatSignedDelta(delta: number, unit: string): string {
-  const rounded = Number.isFinite(delta) ? Math.round(delta) : 0;
-  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
-  const magnitude = groupDigits(rounded);
+  const scale = /^[$€£]\/mo$/.test(unit) ? 100 : 1;
+  const rounded = Number.isFinite(delta) ? Math.round(delta * scale) / scale : 0;
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "", magnitude = formatNumber(Math.abs(rounded), 2);
   const trimmed = unit.trim(), first = trimmed.charAt(0);
   if (first === "$" || first === "€" || first === "£") return `${sign}${first}${magnitude}${trimmed.slice(1)}`;
   if (trimmed.length === 0) return `${sign}${magnitude}`;
@@ -259,7 +260,7 @@ export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerd
     const years = readRentBuyHorizonYears(workspace);
     const rateMode = readString(workspace, ["rateMode"], "6.5%");
     const stressed = /^mEquity\s*=.*"Stress-test at 8\.0% mortgage"/m.test(code);
-    const buyRate = stressed ? 3.0 : rateMode === "5.5%" ? 6.0 : rateMode === "7.5%" ? 3.2 : 4.8;
+    const buyRate = stressed || rateMode === "8.0%" ? 3.0 : rateMode === "5.5%" ? 6.0 : rateMode === "7.5%" ? 3.2 : 4.8;
     const buy = compoundTotal(Math.round(rent * 0.56), buyRate, years * 12) - Math.round(price * 0.05);
     const net = buy - compoundTotal(Math.round(rent * 0.42), 6.5, years * 12);
     const lead = net >= 0 ? "Buy" : "Rent";
@@ -280,11 +281,10 @@ export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerd
     return { pill: `${formatCurrency(perDay, symbol)}/day`, headline: `${formatCurrency(budget, symbol)} total · ${formatCurrency(perDay, symbol)}/day for ${travelers}`, numericValue: budget, unit: symbol };
   }
   if (scenarioId === "subscriptions" || scenarioId === "subscription") {
-    const burn = Math.round(readNumber(workspace, ["monthlyBurn", "total", "monthly", "burn"], 420));
-    const cap = Math.round(readNumber(workspace, ["cap", "limit", "target"], 0));
-    const pill = `${formatCurrency(burn, symbol)}/mo`;
-    const headline = cap > 0 ? `${pill} · ${burn > cap ? "" : "under "}${formatCurrency(cap, symbol)} cap` : `${pill} subscriptions`;
-    return { pill, headline, numericValue: burn, unit: `${symbol}/mo` };
+    if (!/\$(monthlyBurn|total|monthly|burn)\s*=/.test(code)) return { pill: "", headline: workspace.title, numericValue: null, unit: "" };
+    const result = subscriptionVerdict(readString(workspace, ["cutScope"], "All"),
+      (keys, fallback) => readNumber(workspace, keys, fallback), amount => formatCurrency(amount, symbol), symbol);
+    return { ...result, unit: symbol + "/mo" };
   }
   if (scenarioId === "allocation") {
     const direct = finiteNumber(workspace.state.$monthly ?? workspace.state.$contribution ?? workspace.state.monthly ?? workspace.state.contribution);

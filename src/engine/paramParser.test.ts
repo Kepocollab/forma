@@ -267,12 +267,12 @@ describe("universal instant prompts", () => {
     expect(result.id).toBe("universal-plan");
     expect(result.title).toBe("Marathon Training");
     expect(result.code).toContain("$horizon = 12");
-    expect(result.code).toContain('TimelineBoard("12-week milestones"');
-    expect(result.code).toContain('"Weeks 1-3"');
-    expect(result.code).toContain('"Weeks 10-12"');
+    expect(result.code).toContain('TimelineBoard("Suggested milestones"');
+    expect(result.code).toContain('@PlanWindow($horizon, "week", 1)');
+    expect(result.code).toContain('@PlanWindow($horizon, "week", 4)');
     expect(result.code).toContain("SliderControl(");
-    expect(result.code).toContain("SparkBar(");
-    expect(result.code).toContain("MetricStrip(");
+    expect(result.code).not.toContain("SparkBar(");
+    expect(result.code).not.toContain("$c1 = true");
     expectClean(result.code, "universal-marathon");
   });
 
@@ -281,9 +281,9 @@ describe("universal instant prompts", () => {
     expect(result.id).toBe("universal-plan");
     expect(result.title).toBe("Product Launch");
     expect(result.code).toContain("$horizon = 5");
-    expect(result.code).toContain('TimelineBoard("5-day milestones"');
-    expect(result.code).toContain('"Day 1"');
-    expect(result.code).toContain('"Days 4-5"');
+    expect(result.code).toContain('TimelineBoard("Suggested milestones"');
+    expect(result.code).toContain('@PlanWindow($horizon, "day", 1)');
+    expect(result.code).toContain('@PlanWindow($horizon, "day", 4)');
     expectClean(result.code, "universal-launch");
   });
 

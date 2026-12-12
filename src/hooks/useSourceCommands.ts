@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { supportsLocalPrompt } from "@/engine/scenarios";
 import { planRefine } from "@/plan/planRefine";
+import { assignmentRequest, assignmentRefine } from "@/composition/program";
+import { placeProgramFromPrompt } from "@/geography/program";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
 import { setTabDraft } from "@/engine/tabDraft";
 import { analyzeSourcesForWorkspace, buildApprovedRemotePayload, buildRemoteConsentRequest } from "@/context/impact";
@@ -75,6 +77,19 @@ export function useSourceCommands(args: Args) {
         session.notify(/"fr"|Planning/.test(session.code) ? "Déverrouillez cet espace pour le modifier." : "Unlock this space to edit.");
         return "preserve";
       }
+      if (session.code.includes("AssignmentBoard(")) {
+        if (!assignmentRefine(session.code, clean)) {
+          session.notify(/\bAjoute|\bchamp\b/i.test(clean) || navigator.language.startsWith("fr")
+            ? "Nomme le champ à ajouter, ou modifie les groupes dans l’espace." : "Name the field to add, or edit the groups on the board.");
+          return "preserve";
+        }
+        void session.refineSurface(clean);
+        return "stream";
+      }
+      if (session.code.includes("PlaceBoard(")) {
+        session.notify(/"fr"/.test(session.code) ? "Corrige le lieu dans la liste ou ouvre une source GeoJSON." : "Edit the location in the list or open a GeoJSON source.");
+        return "preserve";
+      }
       if (session.code.includes("QuoteDecision(") || /(?:MonthlyLedger|DayPlanner|EvidenceGrid)\(/.test(session.code)) {
         const { source, excerpts } = createPastedTextSource({ ownerWorkspaceId: activeWsId, rawText: clean });
         return impact.evaluateIncomingForActive(source, excerpts) ? "local" : "preserve";
@@ -100,6 +115,19 @@ export function useSourceCommands(args: Args) {
       return "stream";
     }
     if (!clean && !draftSources.length) return "preserve";
+    if (!draftSources.length) {
+      const seating = assignmentRequest(clean);
+      if (seating && "issue" in seating) {
+        setSourceIssue(seating.issue);
+        return "preserve";
+      }
+      const composed = seating ?? placeProgramFromPrompt(clean);
+      if (composed) {
+        session.openLocalSurface({ scenarioId: composed.id, title: composed.title, code: composed.code, localOnly: true });
+        clearDraft();
+        return "local";
+      }
+    }
     if (executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
     if (draftSources.length > 0) {
       if (!draftExcerpts.some((e) => e.selected)) setSourceIssue("Sélectionnez un passage ou les colonnes utiles dans la source.");

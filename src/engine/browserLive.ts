@@ -7,7 +7,7 @@ import {
   readHttpError,
 } from "./liveShared";
 import { normalizeOpenUiSyntax } from "./liveRepair";
-import { readSseStream, type SseFrame } from "./sse";
+import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveKeyConfig } from "./types";
 
@@ -123,7 +123,8 @@ export async function streamBrowserCompletion(
       (frame) => {
         const payload = readOpenAiFrame(frame);
         if (payload.error) throw new LiveStreamError(payload.error);
-        if (payload.done || payload.delta.length === 0) return;
+        if (payload.done) return false;
+        if (payload.delta.length === 0) return;
         raw += payload.delta;
         cleaned = normalizeOpenUiSyntax(raw);
         if (!hasUsableProgram(cleaned)) return;
@@ -135,6 +136,7 @@ export async function streamBrowserCompletion(
   } catch (error) {
     if (options.signal.aborted) throw abortError();
     if (error instanceof LiveStreamError) throw error;
+    if (error instanceof SseIdleTimeout) throw new LiveStreamError({ type: "timeout", message: "The live stream stopped sending data." });
     throw new LiveStreamError({ type: "stream_error", message: "The live stream failed." });
   }
 

@@ -6,6 +6,8 @@ import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CustomTimelineRow, TimelineAddForm } from "./TimelineEditor";
 import { TimelineItem } from "./TimelineRow";
+import { TimelineBrush } from "./TimelineBrush";
+import { timelineMatches, timelineScale } from "./timelineScale";
 import {
   parseTimelineStored,
   TimelineContext,
@@ -20,7 +22,7 @@ function upsertItem(list: TimelineEntry[], entry: TimelineEntry): TimelineEntry[
   const index = list.findIndex((item) => item.id === entry.id);
   const current = list[index];
   if (index < 0) return [...list, entry];
-  if (current && current.phase === entry.phase && current.done === entry.done) return list;
+  if (current && current.phase === entry.phase && current.window === entry.window && current.done === entry.done) return list;
   const next = list.slice();
   next[index] = entry;
   return next;
@@ -44,6 +46,7 @@ export const TimelineBoard = defineComponent({
     const [customItems, setCustomItems] = useState<CustomTimelineItem[]>([]);
     const [renamed, setRenamed] = useState<Record<string, string>>({});
     const [ready, setReady] = useState(false);
+    const [filter, setFilter] = useState<{ signature: string; period: number } | null>(null);
     const [adding, setAdding] = useState(false);
     const storageKey = `timeline:${props.title}`;
     const hydratedKey = useRef("");
@@ -94,6 +97,7 @@ export const TimelineBoard = defineComponent({
     }, []);
     const addCustom = useCallback((input: { title: string; phase: string; window: string }) => {
       dirty.current = true;
+      setFilter(null);
       setCustomItems((prev) => [
         ...prev,
         {
@@ -101,7 +105,7 @@ export const TimelineBoard = defineComponent({
           phase: input.phase,
           title: input.title,
           window: input.window,
-          note: "Added by you",
+          note: "",
           done: false,
         },
       ]);
@@ -127,17 +131,22 @@ export const TimelineBoard = defineComponent({
       [entries, customItems],
     );
     const totalCount = entries.length + customItems.length;
+    const scale = useMemo(() => timelineScale([...entries, ...customItems].filter(
+      item => activeFilter === "All" || item.phase === activeFilter,
+    )), [entries, customItems, activeFilter]);
+    const period = scale && filter?.signature === scale.signature ? filter.period : null;
+    const matching = useMemo(() => scale && period !== null ? timelineMatches(scale, period) : null, [scale, period]);
     const visibleCustom = customItems.filter(
-      (item) => activeFilter === "All" || item.phase === activeFilter,
+      item => (activeFilter === "All" || item.phase === activeFilter) && (!matching || matching.has(item.id)),
     );
     const value: TimelineState = useMemo(
-      () => ({ activeFilter, entries, customItems, registerItem, removeItem, renamed, rename }),
-      [activeFilter, entries, customItems, registerItem, removeItem, renamed, rename],
+      () => ({ activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename }),
+      [activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename],
     );
     // Gentle rows entrance only when the visible set changes (filter/patch) — never on unrelated re-renders.
     const [rowsEntering, setRowsEntering] = useState(false);
     const rowsSignatureRef = useRef<{ signature: string; populated: boolean }>({ signature: "", populated: false });
-    const visibleIds = [...entries.filter((entry) => activeFilter === "All" || entry.phase === activeFilter).map((entry) => entry.id), ...visibleCustom.map((item) => item.id)];
+    const visibleIds = [...entries.filter((entry) => activeFilter === "All" || entry.phase === activeFilter).map((entry) => entry.id), ...customItems.filter(item => activeFilter === "All" || item.phase === activeFilter).map(item => item.id)];
     const visibleSignature = `${activeFilter}:${visibleIds.join(",")}`;
     useLayoutEffect(() => {
       const gate = rowsSignatureRef.current;
@@ -189,7 +198,7 @@ export const TimelineBoard = defineComponent({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => field.setValue(option)}
+                    onClick={() => { setFilter(null); field.setValue(option); }}
                     className={`forma-press relative z-10 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
                       active
                         ? lens.lensStyle
@@ -218,6 +227,9 @@ export const TimelineBoard = defineComponent({
             </div>
           </div>
         </div>
+        {scale && <TimelineBrush key={scale.signature} model={scale} period={period} onChange={next => {
+          if (next !== period) setFilter(next === null ? null : { signature: scale.signature, period: next });
+        }} />}
         <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-home-in" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>
             <TimelineContext.Provider value={value}>

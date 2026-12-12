@@ -12,6 +12,7 @@ export interface PlanDraft {
 }
 
 export interface PlanModel {
+  readOnly: boolean;
   registry: PlanRegistry;
   entries: PlanTaskEntry[];
   schedule: PlanSchedule | null;
@@ -53,6 +54,7 @@ function sameEntry(a: PlanTaskEntry, b: PlanTaskEntry): boolean {
  * commit() writes the touched $state fields once so a whole gesture is a single history entry.
  */
 export interface PlanBindings {
+  readOnly: boolean;
   start: string;
   orderIds: readonly string[];
   selectedValue: string;
@@ -62,7 +64,9 @@ export interface PlanBindings {
   maxDays: number;
 }
 
-export function usePlanModel({ start, orderIds, selectedValue, writeSelected, laneOrder, writeLaneOrder, maxDays }: PlanBindings): PlanModel {
+const ignore = () => undefined;
+
+export function usePlanModel({ readOnly, start, orderIds, selectedValue, writeSelected, laneOrder, writeLaneOrder, maxDays }: PlanBindings): PlanModel {
   const [entryMap, setEntryMap] = useState<ReadonlyMap<string, PlanTaskEntry>>(new Map());
   const [draft, setDraft] = useState<PlanDraft | null>(null);
   const draftRef = useRef<PlanDraft | null>(null);
@@ -170,7 +174,9 @@ export function usePlanModel({ start, orderIds, selectedValue, writeSelected, la
     return [...known, ...entries.map((entry) => entry.id).filter((id) => !known.includes(id))];
   }, [draft?.order, laneOrder, entries]);
   return {
-    registry, entries, schedule, issues: result && !result.ok ? result.issues.length : 0, selected, order, draft,
-    preview, commit, cancel, setDays, setStatus, select,
+    readOnly, registry, entries, schedule, issues: result && !result.ok ? result.issues.length : 0, selected, order, draft,
+    cancel, select,
+    ...(readOnly ? { preview: ignore, commit: ignore, setDays: ignore, setStatus: ignore }
+      : { preview, commit, setDays, setStatus }),
   };
 }

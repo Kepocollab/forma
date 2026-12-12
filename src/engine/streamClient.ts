@@ -1,5 +1,6 @@
 import { streamCodeLines } from "./localStream";
 import { buildMetrics } from "./metrics";
+import { validateOpenUiProgram } from "./liveRepair";
 import { resolveLocalScenario } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import {
@@ -13,12 +14,13 @@ import {
 } from "./transport";
 import type { EngineSource, StreamMetrics } from "./types";
 
-const DEFAULT_PROGRAM_DELAY_MS = 26;
+const LOCAL_STREAM_IDLE_MS = 4_000;
 
 export interface StreamProgramOptions {
   scenarioId?: string;
   prompt?: string;
   delayMs?: number;
+  onDeviceOnly?: boolean;
   signal: AbortSignal;
   onChunk: (
     fullCode: string,
@@ -65,6 +67,7 @@ async function tryRemoteProgram(
         body: JSON.stringify({
           scenarioId: options.scenarioId ?? null,
           prompt: options.prompt ?? null,
+          delayMs: options.delayMs ?? 0,
         }),
       },
       options.signal,
@@ -81,7 +84,7 @@ async function tryRemoteProgram(
       (frame) => {
         const frameError = readFrameError(frame);
         if (frameError) throw new Error(frameError);
-        if (isDoneFrame(frame)) return;
+        if (isDoneFrame(frame)) return false;
         const payload = parseSseFrame(frame);
         if (payload.scenarioId && payload.title) {
           scenarioId = payload.scenarioId;
@@ -93,10 +96,11 @@ async function tryRemoteProgram(
         options.onChunk(code, countLines(code), "rust-sse", ttfcMs);
       },
       options.signal,
+      LOCAL_STREAM_IDLE_MS,
     );
 
     if (options.signal.aborted) throw abortError();
-    if (!hasUsableProgram(code)) return null;
+    if (!hasUsableProgram(code) || validateOpenUiProgram(code).errors.some(error => !error.startsWith("orphaned:"))) return null;
     markBackendProbe(true);
     return { code: code.trimEnd(), ttfcMs, scenarioId, title };
   } catch {
@@ -117,7 +121,7 @@ export async function streamOpenUiProgram(options: StreamProgramOptions): Promis
   let title = local.title;
 
   options.onMeta?.({ scenarioId, title, engine: "local-fallback" });
-  const remote = await tryRemoteProgram(options, startedAt);
+  const remote = options.onDeviceOnly || local.id === "assignment" || local.id === "place-board" ? null : await tryRemoteProgram(options, startedAt);
 
   if (remote) {
     if (remote.scenarioId) scenarioId = remote.scenarioId;
@@ -135,7 +139,7 @@ export async function streamOpenUiProgram(options: StreamProgramOptions): Promis
   options.onMeta?.({ scenarioId, title, engine: "local-fallback" });
   const ttfcMs = await streamCodeLines({
     code,
-    delayMs: options.delayMs ?? DEFAULT_PROGRAM_DELAY_MS,
+    delayMs: options.delayMs ?? 0,
     signal: options.signal,
     engine: "local-fallback",
     startedAt,

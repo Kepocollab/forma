@@ -1,6 +1,7 @@
 import type { PromptOptions } from "@openuidev/lang-core";
 import { createLibrary } from "@openuidev/react-lang";
 import { CopySummary, PatchSurface } from "./actions";
+import { PlanWindow } from "./compositionFunctions";
 import {
   FormatCents,
   FormatMinutes,
@@ -56,6 +57,9 @@ import { PlanIdea, PlanTask, ProjectPlan, StoryBoard, StoryShot } from "./compon
 import { formaPromptExamples } from "./promptExamples";
 import { QuoteDecision } from "./components/quotes/QuoteDecision";
 import { EvidenceGrid, EvidenceSummary } from "./components/evidence/EvidenceGrid";
+import { AssignmentBoard } from "./components/composition/AssignmentBoard";
+import { PlaceBoard } from "./components/geography/PlaceBoard";
+import { Disclosure } from "./components/ContainerBlocks";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
 
@@ -71,6 +75,9 @@ export const formaLibrary = createLibrary({
     Surface,
     QuoteDecision,
     EvidenceGrid,
+    AssignmentBoard,
+    PlaceBoard,
+    Disclosure,
     DayPlanner,
     MonthlyLedger,
     SurfaceHeader,
@@ -109,7 +116,7 @@ export const formaLibrary = createLibrary({
     {
       name: "Surface",
       components: ["Surface", "SurfaceHeader"],
-      notes: ["Start every program at root = Surface([...]) with one SurfaceHeader first."],
+      notes: ["Start at root = Surface([...]). Use one heading at most; stand-alone boards supply their own."],
     },
     {
       name: "Numbers",
@@ -187,6 +194,7 @@ export const formaLibrary = createLibrary({
     SumMinutes,
     RemainingMinutes,
     FormatMinutes,
+    PlanWindow,
   ],
   actions: [CopySummary, PatchSurface],
 });
@@ -194,22 +202,23 @@ export const formaLibrary = createLibrary({
 /** Prompt options shared by the local engine and the Gateway proxy. */
 export const formaPromptOptions: PromptOptions = {
   preamble:
-    "Forma turns one answer into one calm, directly manipulable surface instead of a wall of text. Build the smallest surface that answers the question, then let the user drag, toggle and choose instead of asking again.",
+    "Forma builds personal interactive software from an intent. Identify the objects, what the person wants to do to them, and the verifiable result of that action. Produce the smallest surface that makes the task possible.",
   bindings: true,
   builtinFunctions: true,
   additionalRules: [
-    "One Surface per answer: exactly one SurfaceHeader first, 2–4 metrics or one board, then at most one ActionStrip. ProjectPlan, StoryBoard and DayPlanner are stand-alone blocks with no SurfaceHeader. Keep MonthlyLedger and QuoteDecision local to verified file imports. No greeting, no closing summary.",
+    "One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger, QuoteDecision, AssignmentBoard and PlaceBoard are host-composed from local inputs. Do not generate or redefine their private spec, source records or geographic data. No greeting or closing summary.",
     "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
     "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",
     "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.",
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
-    "Group related controls with ControlPanel; use SectionGrid(\"2\", [...]) or SectionGrid(\"3\", [...]) for columns. Never put a bordered board inside another bordered block.",
+    "Match the gesture to the task. Move or place the object directly for spatial or scheduling tasks. Use a click for a discrete choice, exact input for an exact value, and a slider only for useful continuous exploration. Keep several views linked to one $state. Use columns only if they aid comparison.",
+    "Do not invent addresses, coordinates, travel times, availability or scores. Keep unknown data unknown, label estimates and explain assumptions only where they change the next action. When a capability or key detail is missing, show the next real input or one short question, not a fake result.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
     "When comparing named options with unknown values, use EvidenceGrid with a blank $evidence string. Never invent scores, rankings, summaries or winners. Apply every hard constraint before ranking. A missing value is not zero. Never generate QuoteDecision without verified local input.",
     "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
     "At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.",
-    "Above the fold at 1440x900 and 1280x800: at most 3 sliders per panel, 2–3 KPIs per MetricStrip, at most 3 checklist items; never pair a SparkBar with a MetricTile showing the same value; always prefer SectionGrid(\"2\", [...]) coupling controls and visual together so the ActionStrip stays visible without scrolling.",
+    "One action dominates above the fold. A list is not a timeline, and a point-in-time comparison is not a trend. Every editable input must change the result or be removed. Do not repeat a title, number, action or default status. Preserve existing sources, values and selection when refining.",
   ],
   examples: formaPromptExamples,
 };

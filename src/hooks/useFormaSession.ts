@@ -23,8 +23,7 @@ import { useWorkspaceHistory, type HistorySnapshot } from "@/hooks/useWorkspaceH
 export interface ToastNotice { id: number; message: string; undoable?: boolean }
 export interface HistoryEntry { workspaceId?: string; scenarioId: string; title: string; }
 const EMPTY_SYMBOLS: ReadonlySet<string> = new Set(); const EMPTY_LINES: ReadonlySet<number> = new Set();
-const DESIGNING_PHASE = "Designing workspace…";
-const REFINING_PHASE = "Refining workspace…";
+const DESIGNING_PHASE = "Building the tool…"; const REFINING_PHASE = "Preparing the changes…";
 export function useFormaSession() {
   const [scenarioId, setScenarioId] = useState("rent-vs-buy"); const [title, setTitle] = useState("Rent vs Buy Home Simulator");
   const [code, setCode] = useState("");
@@ -110,14 +109,14 @@ export function useFormaSession() {
   }
   /** Keeps what an interrupted generation produced and drops the interruption marker. */
   function keepWorkspace(id: string): void {
-    if (registry.get(id)?.phase === "error") registry.forget(id);
+    const phase = registry.get(id)?.phase; if (phase === "error" || phase === "stopped") registry.forget(id);
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved?.run) return;
     const kept = { ...saved, updatedAt: Date.now() }; delete kept.run; persistNow(kept);
   }
   function stopWorkspace(id: string): void {
     const stopped = registry.stop(id); const saved = workspacesRef.current.find((item) => item.id === id);
     if (!stopped || !saved) return;
-    const kept = { ...saved, code: stopped.lastRenderable || saved.code, updatedAt: Date.now() }; delete kept.run; persistNow(kept);
+    const kept = { ...saved, code: stopped.preserved ? saved.code : stopped.lastRenderable || saved.code, updatedAt: Date.now() }; delete kept.run; persistNow(kept);
     if (id === activeIdRef.current && kept.code !== codeRef.current) { codeRef.current = kept.code; setCode(kept.code); }
   }
   const runPatch = runs.runPatch;
@@ -128,7 +127,9 @@ export function useFormaSession() {
     return runPatch("refine-in-place", clean.length <= 48 ? clean : `${clean.slice(0, 47)}…`, clean);
   }
   function handleStateUpdate(snapshot: Record<string, unknown>): void {
-    if (activeStreaming() || codeRef.current.length === 0) return;
+    const run = registry.get(activeIdRef.current);
+    const creating = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
+    if (activeWorkspaceId !== activeIdRef.current || creating || codeRef.current.length === 0 || workspacesRef.current.some(w => w.id === activeWorkspaceId && w.status === "locked")) return;
     userActedRef.current = true; const state = sanitizeStateSnapshot(snapshot); undoHistory.scheduleDragSnapshot(activeIdRef.current, currentSnapshot());
     liveStateRef.current = state; const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
     if (!base) return;
@@ -152,7 +153,7 @@ export function useFormaSession() {
     if (workspacesRef.current.some((item) => item.id === activeIdRef.current && item.status === "locked")) return;
     const target = kind === "undo" ? undoHistory.undo(activeIdRef.current, currentSnapshot()) : undoHistory.redo(activeIdRef.current, currentSnapshot());
     if (!target) return;
-    const fr = /"fr"|Sortie|Comparatif|Séances|Préparation/.test(codeRef.current);
+    const fr = french();
     userActedRef.current = true; applyHistorySnapshot(target); notify(kind === "undo" ? (fr ? "Mise à jour annulée" : "Undid change") : (fr ? "Modification rétablie" : "Redid change"));
   }
   function undo(): void { stepHistory("undo"); }
@@ -187,9 +188,10 @@ export function useFormaSession() {
     restoreWorkspace(copy, metrics.engine); persistNow(copy); notify(`Plan B · ${copy.title}`);
   }
   function toggleWorkspaceStatus(id: string): void {
+    userActedRef.current = true; settlePendingSave("flush");
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
-    userActedRef.current = true; settlePendingSave("flush"); const locked = saved.status !== "locked";
-    persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }); notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
+    const locked = saved.status !== "locked";
+    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
     const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(`Invalid .openui — ${result.error}`); return; }
@@ -201,16 +203,18 @@ export function useFormaSession() {
     const ws: SavedWorkspace = { id: opts.id ?? createCustomWorkspaceId(), scenarioId: opts.scenarioId, title: opts.title, code: opts.code, state: sanitizeStateSnapshot(opts.state ?? {}), status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(opts.localOnly ? { localOnly: true } : {}) };
     restoreWorkspace(ws, "local-fallback"); persistNow(ws); return ws.id;
   }
-  function commitLocalPatch(opts: { code?: string; stateChanges: Record<string, unknown>; prevContextRevision?: number; label?: string; suppressToast?: boolean }): boolean {
-    const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
-    if (!base || base.status === "locked") return false;
-    userActedRef.current = true; settlePendingSave("flush");
-    undoHistory.recordBeforeChange(base.id, { ...currentSnapshot(), ...(opts.prevContextRevision !== undefined ? { contextRevision: opts.prevContextRevision } : {}) });
+  function commitLocalPatch(opts: { code?: string; title?: string; stateChanges: Record<string, unknown>; prevContextRevision?: number; label?: string; suppressToast?: boolean }): boolean {
+    const id = activeIdRef.current; userActedRef.current = true; settlePendingSave("flush");
+    const base = workspacesRef.current.find((item) => item.id === id);
+    if (!base || base.status === "locked" || activeIdRef.current !== id) return false;
     const nextState = sanitizeStateSnapshot({ ...liveStateRef.current, ...opts.stateChanges });
     const nextCode = applyStateOverridesToCode(opts.code ?? codeRef.current, nextState);
-    const nextPatch = patchCountRef.current + 1; codeRef.current = nextCode; liveStateRef.current = nextState; patchCountRef.current = nextPatch;
+    const nextPatch = patchCountRef.current + 1; const nextTitle = opts.title?.trim() || base.title;
+    if (!persistNow({ ...base, title: nextTitle, code: nextCode, state: nextState, patchCount: nextPatch, localOnly: true, updatedAt: Date.now() }, true)) return false;
+    undoHistory.recordBeforeChange(base.id, { ...currentSnapshot(), ...(opts.prevContextRevision !== undefined ? { contextRevision: opts.prevContextRevision } : {}) });
+    if (nextTitle !== base.title) { manuallyRenamedRef.current.add(base.id); setTitle(nextTitle); }
+    codeRef.current = nextCode; liveStateRef.current = nextState; patchCountRef.current = nextPatch;
     setCode(nextCode); setPatchCount(nextPatch); setHydratedState(Object.keys(nextState).length > 0 ? nextState : undefined); setRenderKey((k) => k + 1);
-    persistNow({ ...base, code: nextCode, state: nextState, patchCount: nextPatch, localOnly: true, updatedAt: Date.now() });
     if (opts.label && !opts.suppressToast) notify(opts.label, true); return true;
   }
   function forkWithChanges(opts: { code?: string; stateChanges?: Record<string, unknown>; localOnly?: boolean }): string | null {
@@ -271,7 +275,7 @@ export function useFormaSession() {
   const decisionNote = sanitizeDecisionNote(workspaces.find((item) => item.id === activeWorkspaceId)?.note); const activeRun = registry.get(activeWorkspaceId);
   return {
     decisionNote, updateWorkspaceNote, undo, redo, canUndo: undoHistory.canUndo(activeWorkspaceId), canRedo: undoHistory.canRedo(activeWorkspaceId), previousSnapshot: undoHistory.peekPrevious(activeWorkspaceId),
-    scenarioId, title, code, isStreaming: activeRun?.phase === "streaming", streamPhase: activeRun?.phase === "streaming" ? (activeRun.kind === "create" ? DESIGNING_PHASE : REFINING_PHASE) : "", activePrompt: activeRun?.prompt ?? "", refineSurface, showHome, openNewHome, runScenarioStarter,
+    scenarioId, title, code, isStreaming: activeRun?.phase === "streaming", streamPhase: activeRun?.phase === "streaming" ? (activeRun.activity === "repairing" ? "Checking and repairing the tool…" : activeRun.kind === "create" ? DESIGNING_PHASE : REFINING_PHASE) : "", activePrompt: activeRun?.prompt ?? "", refineSurface, showHome, openNewHome, runScenarioStarter,
     clearToast: () => { if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); setToast(null); },
     metrics, parseErrors, patchCount, patchedSymbols, highlightedLines, patchPulseKey,
     history, toast, renderKey, workspaces, activeWorkspaceId, hydratedState, get liveState() { return liveStateRef.current; }, mode, setMode, liveStatus, liveError,

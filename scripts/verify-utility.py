@@ -296,7 +296,7 @@ def pending(p):
         if all(not r.get("pending") for r in json.loads(stored)):
             break
         p.wait_for_timeout(100)
-    p.reload()
+    p.reload(wait_until="domcontentloaded")
     check_text(p.locator(".fq-verdict"), ATLAS)
     expect(t("impact-preview-btn")).to_have_count(0)
     return "Reload before consent, no raw message retained, undo/redo, separate copy, dismiss"
@@ -707,6 +707,9 @@ def tabs(p):
     delete_open_space(p)
     expect(card).to_have_count(0)
     peer.reload()
+    other("show-examples").wait_for()
+    expect(other("start-ledger")).not_to_be_visible()
+    other("show-examples").press("Enter")
     other("start-ledger").wait_for()
     return "Two tabs, no stale overwrite, second expense visible in each, deletion survives both refreshes"
 
@@ -923,7 +926,8 @@ def consent(p):
     p.route("**/api/live", proxy)
     check_text(t("prompt-mode"), ("Sur cet appareil",))
     submit(p, "Rent vs buy")
-    p.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for()
+    check_text(t("space-title"), ("Rent vs Buy Home Simulator",))
+    p.get_by_role("heading", name="Illustrative comparison").wait_for()
     p.locator(".forma-capsule-pill").click()
     t("space-update").fill("Switch all amounts to euros")
     t("space-update").press("Enter")
@@ -963,8 +967,8 @@ def privacy(p):
 
 def start(p, kind):
     t = p.get_by_test_id
-    if t("space-new").count():
-        t("space-new").click()
+    if not t("start-" + kind).is_visible():
+        t("show-examples").click()
     t("start-" + kind).click()
 
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatRange } from "@/plan/planDates";
 import type { PlanSchedule, ScheduledTask } from "@/plan/planTypes";
-import { NodeContent, PlanningTicks } from "./diagramParts";
+import { dependencyMoved, NodeContent, PlanningTicks } from "./diagramParts";
 import { diagramBoxes, graphLayout, linkPath, planningBoxes, planningGrid, snapBox, stageHeight, type Box } from "./planLayout";
 import { flipTo, motion, visualRect } from "./planMotion";
 import type { ViewProps } from "./PlanStage";
@@ -12,6 +12,7 @@ interface Hold {
   id: string;
   shift: number;
   value: number;
+  before: PlanSchedule;
 }
 
 const SWAP_MS = 480;
@@ -47,6 +48,7 @@ export function DiagramView(props: ViewProps) {
   const pulseRefs = useRef(new Map<string, SVGPathElement>());
   const painted = useRef<{ boxes: Map<string, Box>; view: string; hold: Hold | null } | null>(null);
   const dragging = useRef(false);
+  const committed = useRef(schedule);
 
   const links = useMemo(() => {
     const topo = new Map(schedule.topo.map((id, index) => [id, index]));
@@ -55,16 +57,20 @@ export function DiagramView(props: ViewProps) {
       .sort((a, b) => (topo.get(a.from) ?? 0) - (topo.get(b.from) ?? 0));
   }, [schedule]);
 
-  const pulse = (id: string) => {
-    const reached = new Set([id]);
+  // Animate only links on which a change in finish actually moved the next start.
+  // This includes typed durations and +/- without pretending a branch with slack moved.
+  useLayoutEffect(() => {
+    if (dragging.current || (model.draft && !model.draft.committed)) return;
+    const before = committed.current;
+    committed.current = schedule;
+    if (planning || before === schedule || before.start !== schedule.start) return;
     for (const link of links) {
-      if (!reached.has(link.from)) continue;
-      reached.add(link.to);
+      if (!dependencyMoved(before, schedule, link.from, link.to)) continue;
       const trace = pulseRefs.current.get(`${link.from}>${link.to}`);
-      trace?.getAnimations().forEach((animation) => animation.cancel());
-      motion(trace, [{ strokeDashoffset: ".2" }, { strokeDashoffset: "-1" }], 355, link.from === id ? 0 : 145);
+      trace?.getAnimations().forEach(animation => animation.cancel());
+      motion(trace, [{ strokeDashoffset: ".2" }, { strokeDashoffset: "-1" }], 260, link.from === model.selected ? 0 : 90);
     }
-  };
+  }, [links, schedule, planning, model.draft, model.selected]);
 
   useLayoutEffect(() => {
     const scene = sceneRef.current;
@@ -90,21 +96,25 @@ export function DiagramView(props: ViewProps) {
     axis: "x",
     onStart: (id) => {
       dragging.current = true;
+      // Do not let an unfinished view morph pull nodes away from the finger.
+      for (const node of nodeRefs.current.values()) {
+        node.getAnimations().forEach(animation => { if (!("transitionProperty" in animation)) animation.cancel(); });
+      }
+      pulseRefs.current.forEach(trace => trace.getAnimations().forEach(animation => animation.cancel()));
       model.preview({ selected: id });
       const task = schedule.byId.get(id);
-      return { days: task?.days ?? 1, step: planning ? grid.unit : 21 };
+      return { before: schedule, days: task?.days ?? 1, step: planning ? grid.unit : 21 };
     },
     onMove: (id, delta, base) => {
-      const value = Math.max(1, Math.min(props.scale, base.days + delta.dx / base.step));
+      const value = Math.max(1, Math.min(Math.max(props.scale, base.days), base.days + delta.dx / base.step));
       const max = mobile ? 7 : 13;
-      setHold({ id, value, shift: Math.max(-max, Math.min(max, delta.dx * 0.42)) });
+      setHold({ id, value, before: base.before, shift: Math.max(-max, Math.min(max, delta.dx * 0.42)) });
       if (Math.round(value) !== (model.draft?.days[id] ?? base.days)) model.preview({ days: { [id]: value } });
     },
-    onEnd: (id, moved) => {
+    onEnd: () => {
       dragging.current = false;
       setHold(null);
       model.commit();
-      if (moved && !planning) pulse(id);
     },
     onCancel: () => {
       dragging.current = false;
@@ -118,13 +128,13 @@ export function DiagramView(props: ViewProps) {
     const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
     if (!dir) return;
     event.preventDefault();
+    if (dir > 0 ? task.days >= props.scale : task.days <= 1) return;
     model.setDays(task.id, task.days + dir);
-    if (!planning && task.days + dir >= 1 && task.days + dir <= props.scale) pulse(task.id);
   };
 
   const unit = grid.unit;
   return (
-    <div ref={sceneRef} className={`fp-scene fp-graph${planning ? " fp-time" : ""}${mobile ? " fp-vertical" : ""}`} style={{ height: `${H}px` }} role="group" aria-label={labels.sceneLabel}>
+    <div ref={sceneRef} className={`fp-scene fp-graph${planning ? " fp-time" : ""}${mobile ? " fp-vertical" : ""}`} style={{ height: `${H}px` }} role="group" aria-label={planning ? labels.views.planning : labels.sceneLabel}>
       <div className="fp-base" />
       <svg className="fp-map" aria-hidden="true">
         {links.map((link) => {
@@ -141,7 +151,7 @@ export function DiagramView(props: ViewProps) {
           );
         })}
       </svg>
-      {box.w > 0 ? <PlanningTicks schedule={schedule} grid={grid} selected={model.selected} lang={lang} /> : null}
+      {box.w > 0 ? <PlanningTicks before={hold?.before} schedule={schedule} grid={grid} selected={model.selected} lang={lang} /> : null}
       {schedule.tasks.map((task) => {
         const b = boxes.get(task.id);
         if (!b) return null;

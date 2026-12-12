@@ -3,7 +3,7 @@ import { streamBrowserCompletion } from "./browserLive";
 import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, toLiveStatus, type LiveStatusInfo } from "./liveShared";
-import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
+import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
 import { abortError, countLines, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now } from "./transport";
 import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
@@ -30,13 +30,13 @@ export interface LiveStreamOptions {
   signal: AbortSignal;
   systemAddendum?: string;
   onChunk: LiveChunkHandler;
-  onMeta?: (meta: { scenarioId: string; title: string; engine: EngineSource }) => void;
+  onRepair?: () => void; onMeta?: (meta: { scenarioId: string; title: string; engine: EngineSource }) => void;
 }
 
 export interface LivePatchOptions {
   patchId: string; label?: string; instruction?: string; prompt?: string;
   currentCode: string; liveState?: Record<string, unknown>; model?: string;
-  signal: AbortSignal; onChunk?: (patchCode: string) => void;
+  signal: AbortSignal; onChunk?: (patchCode: string) => void; onRepair?: () => void;
 }
 
 export interface StreamedLivePatch {
@@ -157,7 +157,7 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
   const announce = (title: string): void => { if (metaTitle === title) return; metaTitle = title; options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title, engine: "live-gateway" }); };
   try {
     await readSseStream(body, (frame) => {
-      if (isDoneFrame(frame)) return;
+      if (isDoneFrame(frame)) return false;
       const message = readFrameError(frame);
       if (message !== null) throw new LiveStreamError(parseErrorPayload(frame.data) ?? { type: "stream_error", message });
       const payload = parseSseFrame(frame);
@@ -170,7 +170,7 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
   } catch (error) {
     if (options.signal.aborted) throw abortError();
     if (error instanceof LiveStreamError) throw error;
-    const aborted = isAbortError(error);
+    const aborted = isAbortError(error) || error instanceof SseIdleTimeout;
     throw new LiveStreamError({ type: aborted ? "timeout" : "stream_error", message: aborted ? "The live stream stalled." : "The live stream failed." });
   }
   if (!hasUsableProgram(cleaned)) throw new LiveStreamError({ type: "empty_stream", message: "The live model returned no usable OpenUI program." });
@@ -213,15 +213,14 @@ async function streamLiveOnce(options: LiveStreamOptions): Promise<StreamedProgr
 }
 /**
  * Streams a full live surface and validates it with the real parser. Only a
- * blocking (render-breaking) verdict earns exactly one repair turn, and that
- * turn is buffered silently: onChunk never fires mid-repair, so the displayed
- * surface is never erased then re-streamed — only the valid repaired program
- * is delivered, once. Orphaned-only programs render fine and skip repair.
+ * blocking verdict earns one buffered repair. Only a valid result is shared;
+ * orphaned-only programs render fine and skip repair.
  */
 export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<StreamedProgram> {
   const first = await streamLiveOnce(options);
   const validation = validateOpenUiProgram(first.code);
   if (options.signal.aborted || !hasBlockingErrors(validation)) return first;
+  options.onRepair?.();
   let repaired: StreamedProgram;
   try {
     repaired = await streamLiveOnce({ ...options, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code, onChunk: () => undefined, onMeta: () => undefined });
@@ -280,6 +279,7 @@ export async function streamLivePatch(options: LivePatchOptions): Promise<Stream
   const validation = validateOpenUiProgram(mergedCode);
   const needsRepair = !options.signal.aborted && !guard.repaired && (guard.shouldRepair || hasBlockingErrors(validation));
   if (needsRepair) {
+    options.onRepair?.();
     const repairErrors = guard.shouldRepair ? [...new Set([...guard.errors, ...validation.errors])] : validation.errors;
     try {
       const retry = buildRepairPrompt(instruction, patchCode, repairErrors, { mode: "patch" });

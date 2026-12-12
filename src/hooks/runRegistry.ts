@@ -21,6 +21,9 @@ export interface WorkspaceRun {
   /** Volatile only. Retrying an edit must not regenerate a workspace. */
   viaAi?: boolean;
   retryPatch?: { patchId: string; label: string; instruction?: string };
+  /** Regeneration leaves the saved tool in place; chunks only belong to the candidate. */
+  preserved?: boolean;
+  activity?: "repairing";
   phase: RunPhase;
   /** Last streamed program (may be partial while streaming). */
   code: string;
@@ -72,7 +75,7 @@ export class RunRegistry {
   }
 
   /** Records streamed progress for its own run; stale events are ignored. */
-  update(run: WorkspaceRun, patch: Partial<Pick<WorkspaceRun, "code" | "lastRenderable" | "progress">>): boolean {
+  update(run: WorkspaceRun, patch: Partial<Pick<WorkspaceRun, "code" | "lastRenderable" | "progress" | "activity">>): boolean {
     if (!this.isLive(run)) return false;
     const entry = this.entries.get(run.workspaceId);
     if (!entry) return false;

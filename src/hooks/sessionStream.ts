@@ -11,6 +11,7 @@ export interface StreamCallbacks {
   currentCode: string;
   inherited?: Record<string, unknown>;
   onFirstLiveCommit: (id: string) => void;
+  onRepair?: () => void;
   onMeta: (scenarioId: string, title: string, engine: EngineSource) => void;
   onChunk: (fullCode: string, patch: ReturnType<typeof streamMetrics>) => void;
   onComplete: (workspace: SavedWorkspace, metrics: StreamMetrics) => void;
@@ -30,6 +31,7 @@ export async function executeLiveSurface(
     prompt: livePrompt,
     currentCode: opts.pushHistory ? cb.currentCode : undefined,
     signal: cb.signal,
+    onRepair: cb.onRepair,
     onMeta: (meta) => cb.onMeta(requestScenario, meta.title, meta.engine),
     onChunk: (fullCode, linesReceived, engine, ttfcMs) => {
       if (!committed) {
@@ -63,7 +65,7 @@ export async function executeInstantSurface(
 ): Promise<void> {
   const result = await streamOpenUiProgram({
     scenarioId: opts.scenarioId,
-    prompt: opts.prompt,
+    prompt: opts.prompt, onDeviceOnly: opts.localOnly,
     signal: cb.signal,
     onMeta: (meta) => cb.onMeta(meta.scenarioId, meta.title, meta.engine),
     onChunk: (fullCode, linesReceived, engine, ttfcMs) => {

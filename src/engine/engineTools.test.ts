@@ -53,8 +53,22 @@ describe("buildMarkdownExport (Decision Brief)", () => {
     expect(markdown).toContain("Built with Forma · The Living Decision Studio (OpenUI Lang)");
   });
 
-  it("renders the subscriptions checklist with live check state (LOT 26: checklist lives on subscriptions)", () => {
-    const subscriptions = workspaceFor("subscriptions", programFor("subscriptions"), { $k1: false, $k2: true, $k3: false }, "Recurring Burn & Subscription Audit");
+  it("exports the projection as hypothetical, without made-up cancellations", () => {
+    const state = { $monthlyBurn: 500, $cap: 380, $cutPct: 20 };
+    const markdown = buildMarkdownExport(workspaceFor("subscriptions", programFor("subscriptions"), state));
+    expect(markdown).toContain("Projected $400/mo · $380 cap");
+    expect(markdown).not.toContain("## Checklist");
+    expect(markdown).not.toContain("Route savings");
+  });
+
+  it("still exports the live checklist state of older subscriptions workspaces", () => {
+    const saved = [
+      'cuts = ChecklistBoard("Trim and downgrade", [k1, k2, k3])',
+      'k1 = CheckItem("cancel", "Cancel duplicate cloud storage", $k1, "Single provider")',
+      'k2 = CheckItem("downgrade", "Downgrade unused work tools", $k2, "Annual tier")',
+      'k3 = CheckItem("pause", "Pause one streaming service", $k3, "Rotate monthly")',
+    ].join("\n");
+    const subscriptions = workspaceFor("subscriptions", saved, { $k1: false, $k2: true, $k3: false }, "Recurring Burn & Subscription Audit");
     const markdown = buildMarkdownExport(subscriptions);
     expect(markdown).toContain("## Checklist (1/3)");
     expect(markdown).toContain("- [x] Downgrade unused work tools");
@@ -103,14 +117,11 @@ describe("deriveChainedState", () => {
     });
   });
 
-  it("adds cancelled subscription burn to the savings rate using savings defaults", () => {
-    // Real subscriptions state has no $income/$rate; defaults 5200 / 24 apply
-    // and only the real $rate symbol is emitted (never a fake $savedBurn).
-    const realistic = deriveChainedState("subscriptions", "savings", { $monthlyBurn: 420, $cap: 300 });
-    expect(realistic).toEqual({ $rate: 26 });
-    expect(realistic).not.toHaveProperty("$savedBurn");
-    const withIncome = { $income: 5200, $rate: 24, $monthlyBurn: 420, $cap: 300 };
-    expect(deriveChainedState("subscriptions", "savings", withIncome)).toEqual({ $rate: 26 });
+  it("never counts a cap gap or simulated reduction as achieved savings", () => {
+    const amounts = { $monthlyBurn: 420, $cap: 300 };
+    expect(deriveChainedState("subscriptions", "savings", amounts)).toEqual({});
+    const withIncome = { ...amounts, $income: 5200, $rate: 24, $cutPct: 20 };
+    expect(deriveChainedState("subscriptions", "savings", withIncome)).toEqual({});
   });
 
   it("funds a trip from the savings runway over 12 months", () => {

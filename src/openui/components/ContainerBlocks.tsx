@@ -20,6 +20,8 @@ import { ProjectPlan } from "./plan/ProjectPlan";
 import { StoryBoard } from "./story/StoryBoard";
 import { QuoteDecision } from "./quotes/QuoteDecision";
 import { EvidenceGrid } from "./evidence/EvidenceGrid";
+import { AssignmentBoard } from "./composition/AssignmentBoard";
+import { PlaceBoard } from "./geography/PlaceBoard";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
 
@@ -91,6 +93,18 @@ export const SectionGrid = defineComponent({
   },
 });
 
+export const Disclosure = defineComponent({
+  name: "Disclosure",
+  description: "Optional details or assumptions. Never hide the main result or controls required for the first useful action.",
+  props: z.object({ label: z.string(), items: z.array(contentUnion) }),
+  component: ({ props, renderNode, bindSource }) => (
+    <details {...(bindSource?.() ?? {})} className="min-w-0 rounded-xl bg-[var(--surface-alt)] px-3 py-2">
+      <summary className="min-h-8 content-center text-sm font-medium focus-visible:outline-2">{props.label}</summary>
+      <div className="mt-2 flex min-w-0 flex-col gap-3 pb-2">{renderNode(props.items)}</div>
+    </details>
+  ),
+});
+
 const surfaceUnion = z.union([
   SurfaceHeader.ref,
   ...contentBlocks,
@@ -102,12 +116,15 @@ const surfaceUnion = z.union([
   MonthlyLedger.ref,
   DayPlanner.ref,
   StoryBoard.ref,
+  AssignmentBoard.ref,
+  PlaceBoard.ref,
+  Disclosure.ref,
 ]);
 
 export const Surface = defineComponent({
   name: "Surface",
   description:
-    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. A ProjectPlan or a StoryBoard is the only child of its Surface (it carries its own head). Never nest a Surface inside another Surface.",
+    "Root of every Forma surface. Put the object or action the user needs first. Most surfaces use one SurfaceHeader, and self-contained boards have their own heading. Do not nest surfaces.",
   props: z.object({ children: z.array(surfaceUnion) }),
   component: ({ props, renderNode, bindSource }) => (
     <article

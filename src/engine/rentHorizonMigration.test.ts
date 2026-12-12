@@ -11,6 +11,7 @@ import type { SavedWorkspace } from "./workspaceStore";
 function legacyStarterCode(): string {
   return baseCode()
     .replace(/^years =/m, "$years =")
+    .replaceAll(" + years + ", " + $years + ")
     .replaceAll("ControlPanel(years +", "ControlPanel($years +")
     .replaceAll(" years * 12", " $years * 12")
     .replace('years + " years",', '$years + " years",');
@@ -43,7 +44,8 @@ function workspace(code: string, state: Record<string, unknown>, overrides: Part
 function renderTiles(code: string, store: ReturnType<typeof storeFor>) {
   const nodes = renderTree(code, store);
   const tile = (label: string) => nodes.find((node) => node.typeName === "MetricTile" && node.props.label === label);
-  return { buy: tile("Buy net equity")?.props.value, renter: tile("Renter portfolio")?.props.value };
+  const points = nodes.find(node => node.typeName === "ProjectionChart")?.props.points as number[] | undefined;
+  return { buy: points?.at(-1), renter: tile("Renter portfolio")?.props.value };
 }
 
 function storeForMigrated({ code, state }: SavedWorkspace) {
@@ -72,7 +74,7 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(restored.code).toContain('slYears = ChoiceBar("horizon", "Horizon", $horizon');
     const store = storeForMigrated(restored);
     store.set("$horizon", "5 yr");
-    expect(renderTiles(restored.code, store)).toEqual({ buy: "$66,935", renter: "$71,239" });
+    expect(renderTiles(restored.code, store)).toEqual({ buy: 66935, renter: "$71,239" });
   });
 
   it("prioritizes the exported selection over the frozen number and keeps the prompt choice", () => {
@@ -81,7 +83,7 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(restored.state.$horizon).toBe("5 yr");
     const store = storeForMigrated(restored);
     store.set("$horizon", "12 yr");
-    expect(renderTiles(restored.code, store)).toEqual({ buy: "$237,027", renter: "$219,009" });
+    expect(renderTiles(restored.code, store)).toEqual({ buy: 237027, renter: "$219,009" });
   });
 
   it("preserves quoted text including assignment-like strings", () => {
@@ -97,7 +99,7 @@ describe("migrateLegacyRentWorkspace", () => {
   it("canonicalizes bare saved labels for the renderer", () => {
     const restored = migrateLegacyRentWorkspace(workspace(baseCode(), { horizon: "5 yr" }));
     expect(restored.state).toEqual({ $horizon: "5 yr" });
-    expect(renderTiles(restored.code, storeForMigrated(restored))).toEqual({ buy: "$66,935", renter: "$71,239" });
+    expect(renderTiles(restored.code, storeForMigrated(restored))).toEqual({ buy: 66935, renter: "$71,239" });
   });
 
   it("migrates an untouched legacy starter to a live 10-year program", () => {
@@ -110,7 +112,7 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(migrated.state.$rent).toBe(2400);
     expect(readRentBuyHorizonYears(migrated)).toBe(10);
     expect(deriveWorkspaceVerdict(migrated).numericValue).toBe(12731);
-    expect(renderTiles(migrated.code, storeForMigrated(migrated))).toEqual({ buy: "$182,481", renter: "$169,750" });
+    expect(renderTiles(migrated.code, storeForMigrated(migrated))).toEqual({ buy: 182481, renter: "$169,750" });
   });
 
   it("honors the selector choice a user made in the legacy app over stale $years", () => {
@@ -119,9 +121,9 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(migrated.code).toContain('$horizon = "5 yr"');
     expect(deriveWorkspaceVerdict(migrated).numericValue).toBe(-4304);
     const store = storeForMigrated(migrated);
-    expect(renderTiles(migrated.code, store)).toEqual({ buy: "$66,935", renter: "$71,239" });
+    expect(renderTiles(migrated.code, store)).toEqual({ buy: 66935, renter: "$71,239" });
     store.set("$horizon", "10 yr");
-    expect(renderTiles(migrated.code, store)).toEqual({ buy: "$182,481", renter: "$169,750" });
+    expect(renderTiles(migrated.code, store)).toEqual({ buy: 182481, renter: "$169,750" });
   });
 
   it("carries a custom 12-year prompt choice into code, choices and saved state", () => {
@@ -138,9 +140,9 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(readRentBuyHorizonYears(migrated)).toBe(12);
     expect(deriveWorkspaceVerdict(migrated).numericValue).toBe(18018);
     const store = storeForMigrated(migrated);
-    expect(renderTiles(migrated.code, store)).toEqual({ buy: "$237,027", renter: "$219,009" });
+    expect(renderTiles(migrated.code, store)).toEqual({ buy: 237027, renter: "$219,009" });
     store.set("$horizon", "5 yr");
-    expect(renderTiles(migrated.code, store)).toEqual({ buy: "$66,935", renter: "$71,239" });
+    expect(renderTiles(migrated.code, store)).toEqual({ buy: 66935, renter: "$71,239" });
   });
 
   it("reads the baked numeric choice when saved state never recorded a selection", () => {
@@ -161,7 +163,7 @@ describe("migrateLegacyRentWorkspace", () => {
     expect(migrated.code).not.toContain("$years");
     expect(migrated.patchCount).toBe(1);
     expect(deriveWorkspaceVerdict(migrated).numericValue).toBe(-8354);
-    expect(renderTiles(migrated.code, storeForMigrated(migrated))).toEqual({ buy: "$62,885", renter: "$71,239" });
+    expect(renderTiles(migrated.code, storeForMigrated(migrated))).toEqual({ buy: 62885, renter: "$71,239" });
   });
 
   it("declares $horizon for a numeric-only legacy program", () => {

@@ -42,8 +42,10 @@ export function comparisonPair(items: SavedWorkspace[], activeId?: string) {
   return fork && peer ? [peer, active] : [active, peer];
 }
 
-const PARAM_LABELS: Record<string, string> = { weeklyKm: "Weekly distance", longDay: "Long run day", billable: "Billable hours", taxReserve: "Tax reserve", monthlyBurn: "Monthly burn", rateMode: "Mortgage rate", downPct: "Down payment", wBattery: "Battery weight", wValue: "Value weight", wPortability: "Portability weight", rate: "Savings rate", income: "Monthly income", months: "Horizon", horizon: "Horizon", rent: "Monthly rent", price: "Home price", monthlyRent: "Monthly rent", homePrice: "Home price", cap: "Monthly cap", budget: "Trip budget", days: "Trip length", travelers: "Travelers", hours: "Deep-work hours" };
-const PERCENT_PARAMS = new Set(["rate", "downPct", "sCloud", "sTools", "sMedia", "sOther", "stocks", "bonds", "cash", "pFlights", "pStay", "pFood", "pAct", "wBattery", "wValue", "wPortability"]);
+const PARAM_LABELS: Record<string, string> = { weeklyKm: "Weekly distance", longDay: "Long run day", billable: "Billable hours", taxReserve: "Tax reserve", monthlyBurn: "Monthly burn",
+  cutPct: "Simulated reduction", cutScope: "Apply reduction to", sCloud: "Cloud share", sTools: "Work tools share",
+  sMedia: "Media share", sOther: "Other share", rateMode: "Mortgage rate", downPct: "Down payment", wBattery: "Battery weight", wValue: "Value weight", wPortability: "Portability weight", rate: "Savings rate", income: "Monthly income", months: "Horizon", horizon: "Horizon", rent: "Monthly rent", price: "Home price", monthlyRent: "Monthly rent", homePrice: "Home price", cap: "Monthly cap", budget: "Trip budget", days: "Trip length", travelers: "Travelers", hours: "Deep-work hours" };
+const PERCENT_PARAMS = new Set(["rate", "downPct", "cutPct", "sCloud", "sTools", "sMedia", "sOther", "stocks", "bonds", "cash", "pFlights", "pStay", "pFood", "pAct", "wBattery", "wValue", "wPortability"]);
 const CURRENCY_PARAMS = new Set(["income", "monthlyRent", "homePrice", "monthlyBurn", "cap", "contribution", "tradeIn", "rent", "price", "budget"]);
 function withUnit(raw: string, leaf: string, { code, symbol }: ComparisonPlan): string {
   if (!/^-?[\d,]+(?:\.\d+)?$/.test(raw)) return raw;

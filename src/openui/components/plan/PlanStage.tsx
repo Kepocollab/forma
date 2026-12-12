@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, ChevronDown, MoveVertical } from "lucide-react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { dayDiff, formatDay, formatDelta } from "@/plan/planDates";
-import type { PlanLang, PlanView } from "@/plan/planTypes";
+import { shiftedStarts } from "@/plan/releaseSeek";
+import { TrialContext } from "./TrialContext";
+import type { PlanLang, PlanView, PlanSchedule } from "@/plan/planTypes";
 import { BlocksView } from "./BlocksView";
 import { CalendarView } from "./CalendarView";
 import { DiagramView } from "./DiagramView";
@@ -9,12 +12,14 @@ import { MindMapView } from "./MindMapView";
 import { PlanFamilyOptions } from "./PlanFamilyOptions";
 import { PlanFooter } from "./PlanFooter";
 import type { PlanLabels } from "./planLabels";
+import { SeekActions, SeekPanel, useReleaseSeek } from "./ReleaseSeek";
 import { ViewMenu } from "./ViewMenu";
 import type { PlanModel } from "./usePlanModel";
 
 export interface StageProps {
   title: string;
   manual?: boolean;
+  openTrial?: () => void;
   model: PlanModel;
   view: PlanView;
   setView: (view: PlanView) => void;
@@ -31,6 +36,22 @@ export interface ViewProps extends StageProps {
   setTicket: (id: string) => void;
 }
 
+function TrialHint({ schedule, lang }: { schedule: PlanSchedule; lang: PlanLang }) {
+  const trial = useContext(TrialContext);
+  if (!trial) return null;
+  const fr = lang === "fr";
+  const first = trial.baseline;
+  const changed = first.tasks.some(t => schedule.byId.get(t.id)?.days !== t.days);
+  const moved = shiftedStarts(first, schedule)[0];
+  const date = (d: string) => formatDay(d, lang, false);
+  const launch = first.release === schedule.release ? (fr ? "Sortie inchangée" : "Launch unchanged")
+    : (fr ? "Sortie : " : "Launch: ") + date(first.release) + " → " + date(schedule.release);
+  return <span className="fs-trial-hint">
+    {changed ? <>{moved && <>{moved.name} {date(moved.from)} → {date(moved.to)} · </>}{launch}</>
+      : <><MoveVertical size={15} aria-hidden />{fr ? "Ajuste la date ou les blocs" : "Try a date or drag the blocks"}</>}
+  </span>;
+}
+
 function useChangedFlag(value: string, quiet: boolean): number {
   const [stamp, setStamp] = useState(0);
   const prev = useRef(value);
@@ -44,13 +65,15 @@ function useChangedFlag(value: string, quiet: boolean): number {
 
 export function PlanStage(props: StageProps) {
   const { model, view, labels, lang, baseline, width } = props;
-  const schedule = model.schedule;
+  const seek = useReleaseSeek(model, baseline);
+  const schedule = seek.shown.schedule;
+  const fr = lang === "fr";
   const mobile = width <= 520;
   const [ticket, setTicket] = useState("");
   useEffect(() => setTicket(""), [model.selected]);
   const release = schedule ? formatDay(schedule.release, lang) : "";
   const gesture = model.draft !== null && !model.draft.committed;
-  const dateStamp = useChangedFlag(release, gesture);
+  const dateStamp = useChangedFlag(release, gesture || !!seek.active);
   if (!schedule) {
     if (model.issues === 0) return null;
     return (
@@ -61,31 +84,54 @@ export function PlanStage(props: StageProps) {
   }
   const sink = schedule.byId.get(schedule.sinkId);
   const delta = baseline ? dayDiff(baseline, schedule.release) : 0;
-  const viewProps: ViewProps = { ...props, mobile, ticket: ticket || model.selected, setTicket };
+  const viewProps: ViewProps = { ...props, model: seek.shown, mobile, ticket: seek.option?.id || ticket || model.selected, setTicket };
+  const seekLabel = fr ? "Avancer la date de fin" : "Bring the finish date forward";
   const family = view === "planning" || view === "diagram" ? "diagram" : view;
 
   return (
-    <div className="fp-main">
+    <div className="fp-main" onKeyDown={event => {
+      if (event.key === "Escape" && seek.active) {
+        event.preventDefault();
+        event.stopPropagation();
+        seek.cancel();
+      }
+    }}>
       <header className="fp-head">
         <div className="fp-hero">
-          <span className="fp-label">{sink?.fixed ? labels.release : labels.finish}</span>
-          <div className="fp-stat">
+          <span className="fp-label">
+            {seek.active ? fr ? "Aperçu" : "Preview" : props.openTrial ? fr ? "Exemple · Sortie de l’appli" : "Example · App launch" : sink?.fixed ? labels.release : labels.finish}
+          </span>
+          <div className="fp-stat" aria-live={gesture ? "off" : "polite"} aria-atomic="true">
             <strong key={dateStamp} className={dateStamp > 0 ? "fp-date fp-date-in" : "fp-date"}>{release}</strong>
             {delta !== 0 ? <span className="fp-delta">{formatDelta(delta, lang)}</span> : null}
           </div>
+          {seek.enabled && !seek.active && <button type="button" ref={seek.trigger} data-testid="seek-date"
+            className="fp-goal" onClick={seek.open} title={seekLabel} aria-label={seekLabel + " : " + release}>
+            <ChevronDown size={16} aria-hidden />
+          </button>}
         </div>
-        <div className="fp-options">
-          <ViewMenu view={view} setView={props.setView} labels={labels} currentLabel={props.manual} />
-          {(!props.manual || family !== "diagram") && <PlanFamilyOptions family={family} {...viewProps} />}
-        </div>
+        {seek.active ? <SeekActions seek={seek} fr={fr} /> : <div className="fp-options">
+          {props.openTrial ? <>
+            <TrialHint schedule={schedule} lang={lang} />
+            <button type="button" className="fs-trial-action" onClick={props.openTrial} data-testid="open-trial">
+              {fr ? "Ouvrir le projet" : "Open project"}<ArrowUpRight size={16} aria-hidden />
+            </button>
+          </> : <>
+            <ViewMenu view={view} setView={props.setView} labels={labels} currentLabel={props.manual} />
+            {(!props.manual || family !== "diagram") && <PlanFamilyOptions family={family} {...viewProps} />}
+          </>}
+        </div>}
       </header>
+      {seek.active && <SeekPanel seek={seek} lang={lang} />}
       {model.issues > 0 ? <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p> : null}
-      {view === "diagram" || view === "planning" ? <DiagramView {...viewProps} /> : null}
-      {view === "blocks" ? <BlocksView {...viewProps} /> : null}
-      {view === "kanban" ? <KanbanView {...viewProps} /> : null}
-      {view === "calendar" ? <CalendarView {...viewProps} /> : null}
-      {view === "mindmap" ? <MindMapView {...viewProps} /> : null}
-      <PlanFooter {...viewProps} />
+      <fieldset disabled={model.readOnly || !!seek.active} className="fp-body">
+        {view === "diagram" || view === "planning" ? <DiagramView {...viewProps} /> : null}
+        {view === "blocks" ? <BlocksView {...viewProps} /> : null}
+        {view === "kanban" ? <KanbanView {...viewProps} /> : null}
+        {view === "calendar" ? <CalendarView {...viewProps} /> : null}
+        {view === "mindmap" ? <MindMapView {...viewProps} /> : null}
+        <PlanFooter {...viewProps} />
+      </fieldset>
     </div>
   );
 }

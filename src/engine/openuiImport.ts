@@ -32,7 +32,8 @@ function inferScenarioId(code: string): string {
   if (code.includes("$focus") && code.includes("TimelineBoard(")) return "sprint";
   if (code.includes("$budget") && code.includes("$days")) return "travel";
   if (code.includes("BudgetSplit(") && /\$monthly(?![A-Za-z])/.test(code)) return "allocation";
-  if (code.includes("CheckItem(") && code.includes("$monthlyBurn")) return "subscriptions";
+  const audit = code.includes("BudgetSplit(") && code.includes("$cutScope") && code.includes("$cutPct");
+  if (code.includes("$monthlyBurn") && (audit || code.includes("CheckItem("))) return "subscriptions";
   return "imported";
 }
 

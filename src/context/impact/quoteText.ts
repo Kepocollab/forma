@@ -8,7 +8,7 @@ const AMOUNT = String.raw`(?:\d{1,3}(?:[ \u00a0\u202f.,]\d{3})+|\d+)(?:[.,]\d{1,
 const CURRENCY = String.raw`(?:€|\$|£|\b(?:eur(?:os?)?|usd|gbp)\b)`;
 export const moneyPattern = () => new RegExp(`(?:${CURRENCY}\\s*${AMOUNT}|${AMOUNT}\\s*${CURRENCY})`, "gi");
 const OFFER = /(?:^|[\n;!?]|\.\s+|,\s+(?=[\p{Lu}]))[ \t]*[-–•*]?\s*(?:chez |from |devis (?:de |d’|d')?|offre (?:de |d’|d')?)?([\p{L}\d][\p{L}\d &'.’_-]{0,45}?)\s*(?:[:—–]|\s-\s|\s+(?:propose|demande|annonce|offre|facture|offers?|charges?|quotes?|asks?|à|at|pour|for)\s+|\s+(?=[$€£]?\d))/giu;
-const SKIP_NAME = /^(?:delai|livraison|expedition|envoi|reception|temps|production|delivery|lead time|ships?|shipping|delivered|prix|tarif|total|cost|frais|budget|quantity|quantite|sous|dans|under|within|il|je|i |lequel|quel|qui|the |need |compare|pour |for |cela |max|avant|moins de)\b/;
+const SKIP_NAME = /^(?:delai|livraison|expedition|envoi|reception|temps|production|delivery|lead time|ships?|shipping|delivered|prix|tarif|total|cost|frais|budget|cap|ceiling|plafond|quota|quantity|quantite|sous|dans|under|within|il|je|i |lequel|quel|qui|the |need |compare|pour |for |cela |max|avant|moins de)\b/;
 const INCLUDED = /(?:livraison|expedition|envoi|port|transport|shipping|delivery|freight)\s*(?:est\s+)?(?:inclus|offert|compris|gratu[it]+|include[ds]?|free)|(?:including|includes?|free)\s+(?:shipping|delivery|freight)|tout compris|all.in\b|livre(?:s|e|es)?\b.*\bttc\b/;
 const SHIP = /(?:livraison|expedition|envoi|port|transport|shipping|delivery|freight)/;
 const DISPATCH = /\b(?:expedi\w*|envoi|depart|production|fabrication|dispatch\w*|ships?|shipping|processing)\b/;

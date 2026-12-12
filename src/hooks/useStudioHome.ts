@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { workspaceInk } from "@/openui/workspaceInk";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { previewOf, type EverydayTool, type HomePreview } from "@/engine/homePreview";
@@ -34,14 +35,15 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
   const previews = useMemo(() => {
     if (!showHome) return [];
     const byId = new Map(items.map(item => [item.id, item]));
-    const sorted = [...workspaces].sort((a, b) => Number(personal(b)) - Number(personal(a)));
+    // Prefer real work over sample runs; a recently edited tool stays within reach after reload.
+    const sorted = [...workspaces].sort((a, b) => Number(personal(b)) - Number(personal(a)) || b.updatedAt - a.updatedAt);
     return sorted.map(ws => {
       const run = byId.get(ws.id)?.run;
       if (run?.phase === "streaming" || ws.run) return { id: ws.id, title: ws.title, run };
       const entry = cache.current.get(ws);
       const card = entry?.stamp === stamp ? entry.card : previewOf(ws, lang);
       cache.current.set(ws, { card, stamp });
-      return { ...card, run, failed: localStatus(ws.id) === "failed",
+      return { ...card, ink: workspaceInk(ws), run, failed: localStatus(ws.id) === "failed",
         ...(hasTabDraft(ws.id) ? { secondary: lang === "fr" ? "Reprendre le brouillon" : "Resume draft" } : {}) };
     });
   }, [showHome, workspaces, lang, stamp, items]);

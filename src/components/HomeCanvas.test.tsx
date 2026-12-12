@@ -2,13 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
 
-describe("HomeCanvas · everyday tools before the example catalog", () => {
+describe("HomeCanvas · free intent first, optional tools and examples", () => {
   const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
 
   it("opens on a direct invitation to work", () => {
-    expect(markup).toContain("What do you need to do?");
+    expect(markup).toContain("What tool would you like to create?");
+    expect(markup).toContain("Create without typing");
+    expect(markup.match(/<details\b/g)).toHaveLength(1);
+    expect(markup.indexOf("forma-home-input")).toBeLessThan(markup.indexOf("show-examples"));
+    const shortcuts = markup.match(/<details[^>]*>.*?<\/details>/s)?.[0] ?? "";
+    expect(shortcuts).not.toContain("<details open");
+    expect(shortcuts).not.toContain(" open=");
     for (const id of ["day", "ledger", "project", "quotes"]) {
-      expect(markup).toContain(`data-testid="start-${id}"`);
+      expect(shortcuts).toContain(`data-testid="start-${id}"`);
     }
     expect(markup.indexOf("start-quotes")).toBeLessThan(markup.indexOf("forma-home-starter-running"));
     expect(markup).toContain("On this device");
@@ -44,12 +50,21 @@ describe("HomeCanvas · everyday tools before the example catalog", () => {
     expect(markup).not.toContain("forma-dock-ribbon");
   });
 
+  it("offers a direct French invitation with the local mode and no template list at rest", () => {
+    const fr = renderToStaticMarkup(<HomeCanvas lang="fr" onSelectStarter={() => {}} onSubmitPrompt={() => {}} />);
+    expect(fr).toContain("Quel outil veux-tu créer ?");
+    expect(fr).toContain("Créer sans écrire");
+    expect(fr).toContain("Sur cet appareil");
+    expect(fr).not.toContain("Par où commencer");
+    expect(fr.replace(/<details\b.*?<\/details>/gs, "")).not.toContain("start-day");
+  });
+
   it("renders no Recent row by default", () => {
     expect(markup).not.toContain(">Recent<");
     expect(markup).not.toContain("forma-home-recent-");
   });
 
-  it("recognizes every saved space, including the fourth, above the example disclosure", () => {
+  it("keeps all saved spaces directly accessible outside the shortcuts", () => {
     const recentMarkup = renderToStaticMarkup(
       <HomeCanvas
         onSubmitPrompt={() => {}}
@@ -65,7 +80,8 @@ describe("HomeCanvas · everyday tools before the example catalog", () => {
     );
     expect(recentMarkup).toContain("My spaces");
     expect(recentMarkup).toContain("Orbe · 231 €");
-    expect(recentMarkup.indexOf("Extra Workspace")).toBeLessThan(recentMarkup.indexOf("forma-home-starter-running"));
+    expect(recentMarkup.replace(/<details\b.*?<\/details>/gs, "")).toContain("Extra Workspace");
+    expect(recentMarkup).not.toContain("Reprendre la saisie");
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-1"');
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-2"');
     expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-3"');

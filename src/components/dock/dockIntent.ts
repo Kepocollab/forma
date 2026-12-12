@@ -18,6 +18,9 @@ export function dockIntent(code: string, lang: ContextLang, mode: StreamMode) {
   if (code.includes("ProjectPlan(")) return fr
     ? { label: "Ajuster le planning", hint: "Colle un changement de délai" }
     : { label: "Adjust schedule", hint: "Paste a schedule change" };
+  if (code.includes("AssignmentBoard(")) return fr
+    ? { label: "Modifier la répartition", hint: "Ajoute le choix du menu pour chaque personne." }
+    : { label: "Edit assignments", hint: "Add a menu choice for each person." };
   if (mode === "live") return fr
     ? { label: "Modifier avec l’IA", hint: "Que veux-tu modifier ?" }
     : { label: "Edit with AI", hint: "What should change?" };

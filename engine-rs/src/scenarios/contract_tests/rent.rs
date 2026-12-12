@@ -5,7 +5,8 @@ fn rent_currency_is_shared_by_the_summary_metrics_and_chart() {
     let (_, _, code) = resolve_program("", "Louer ou acheter, 2400 € par mois sur 5 ans");
     assert!(!code.contains("\"$\""));
     assert!(code.contains("@FormatCurrency($rent, \"€\")"));
-    assert!(code.contains("@Round($price * 0.05, 0), \"€\")"));
+    assert!(code.contains("@FormatCurrency(cash, \"€\")"));
+    assert!(code.contains("\"€\", \"Buy\", \"Rent\")"));
 }
 
 #[test]
@@ -73,6 +74,8 @@ fn rent_horizon_custom_choices_stay_live_unique_and_reachable() {
     assert!(months.contains("$rent = 2400"), "months prompt keeps the rent amount");
 
     let (_, _, stress) = resolve_patch("rent-stress").expect("rent stress resolves");
-    assert!(stress.contains("years * 12"), "stress patch must read the live derived years");
+    assert_eq!(stress.trim(), "$rateMode = \"8.0%\"");
+    assert!(rent.program.contains("growth, years * 12"), "chart reads rate and live years");
+    assert!(rent.program.contains("6.5, years * 12"), "comparison reads live years");
     assert!(!stress.contains("$years"), "stress patch must not freeze $years");
 }

@@ -5,14 +5,16 @@ import { streamLivePatch } from "./liveClient";
 import { sanitizeOpenUiOutput, validateOpenUiProgram } from "./liveRepair";
 import { streamCodeLines } from "./localStream";
 import { numericRefine } from "./numericRefine";
+import { simulationPatch } from "./programs/patches";
 import { rentCurrency } from "./rentProgram";
 import { LOCAL_PATCHES } from "./scenarios";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream } from "./sse";
 import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsableProgram, markBackendProbe, now } from "./transport";
 import type { EngineSource, StreamMode } from "./types";
 import { planRefine } from "@/plan/planRefine";
+import { assignmentRefine } from "@/composition/program";
 
-const DEFAULT_PATCH_DELAY_MS = 30;
+const DEFAULT_PATCH_DELAY_MS = 0;
 const LIVE_CONNECT_HINT = "Connect a Live API key to refine any screen in natural language.";
 
 export interface StreamPatchOptions {
@@ -20,7 +22,7 @@ export interface StreamPatchOptions {
   patchId: string;
   delayMs?: number;
   signal: AbortSignal;
-  onPatchLine?: (patchSoFar: string, engine: EngineSource) => void;
+  onPatchLine?: (patchSoFar: string, engine: EngineSource) => void; onRepair?: () => void;
   label?: string;
   instruction?: string;
   liveState?: Record<string, unknown>;
@@ -55,7 +57,7 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
       (frame) => {
         const frameError = readFrameError(frame);
         if (frameError) throw new Error(frameError);
-        if (isDoneFrame(frame)) return;
+        if (isDoneFrame(frame)) return false;
         const payload = parseSseFrame(frame);
         if (payload.full !== null) patchCode = payload.full;
         else if (payload.delta.length > 0) {
@@ -64,7 +66,7 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
         }
         if (hasUsableProgram(patchCode)) options.onPatchLine?.(sanitizeOpenUiOutput(patchCode), "rust-sse");
       },
-      options.signal,
+      options.signal, 4_000,
     );
 
     if (options.signal.aborted) throw abortError();
@@ -76,11 +78,12 @@ async function tryRemotePatch(options: StreamPatchOptions): Promise<string | nul
     return null;
   }
 }
-/** Bundled instant patch: Rust `/api/patch` first, local catalog fallback. */
 async function streamBundledPatch(options: StreamPatchOptions, localPatch: string, startedAt: number): Promise<StreamedPatch> {
-  const remotePatch = await tryRemotePatch(options);
+  // These are reversible local what-ifs, not requests to change a real account.
+  const simulation = simulationPatch(options.patchId, options.currentCode);
+  const remotePatch = simulation ? null : await tryRemotePatch(options);
   const engine: EngineSource = remotePatch ? "rust-sse" : "local-fallback";
-  const raw = sanitizeOpenUiOutput(remotePatch ?? localPatch).trimEnd();
+  const raw = sanitizeOpenUiOutput(simulation?.patchCode ?? remotePatch ?? localPatch).trimEnd();
   const patchCode = options.patchId === "rent-stress" ? adaptCurrency(raw, rentCurrency(options.currentCode)) : raw;
   if (!remotePatch) {
     await streamCodeLines({
@@ -93,6 +96,7 @@ async function streamBundledPatch(options: StreamPatchOptions, localPatch: strin
     });
   }
   return {
+    ...(simulation && { stateChanges: simulation.stateChanges }),
     mergedCode: mergeStatements(sanitizeOpenUiOutput(options.currentCode), patchCode, "root"),
     patchCode,
     engine,
@@ -184,6 +188,8 @@ function prepareInstantRefine(
   instruction: string,
   liveState?: Record<string, unknown>,
 ): Pick<StreamedPatch, "mergedCode" | "patchCode" | "stateChanges"> | string | null {
+  const assignment = assignmentRefine(currentCode, instruction);
+  if (assignment) return { mergedCode: assignment, patchCode: changedPatchLines(currentCode, assignment) };
   const planned = /\bProjectPlan\(/.test(currentCode) ? planRefine(currentCode, instruction, liveState) : null;
   if (planned?.kind === "error") return planned.message;
   if (planned) {
@@ -268,7 +274,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
         currentCode: options.currentCode,
         liveState: options.liveState,
         signal: options.signal,
-        onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
+        onRepair: options.onRepair, onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
       });
       const validation = validateOpenUiProgram(sanitizeOpenUiOutput(live.mergedCode));
       if (!validation.ok) {

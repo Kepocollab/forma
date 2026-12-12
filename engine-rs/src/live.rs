@@ -4,10 +4,12 @@
 //! `0600` config file, so the key never reaches argv.
 
 use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufReader, Read, Write};
+#[cfg(test)]
+use std::io::BufRead;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::env_config::LiveConfig;
@@ -16,6 +18,8 @@ use crate::json::{quote, Json};
 
 pub(crate) mod config;
 pub(crate) mod patch;
+mod provider_guard;
+mod response;
 pub(crate) mod runtime;
 pub use config::{handle_clear_config, handle_set_config};
 
@@ -55,12 +59,14 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     let _ = stdin.write_all(payload.as_bytes());
     drop(stdin);
     let mut reader = BufReader::new(curl.child.stdout.take().expect("curl stdout is piped"));
-    let status = read_status(&mut reader)?.unwrap_or(0);
-    skip_headers(&mut reader)?;
+    let (status, event_stream) = response::headers(&mut reader)?;
     if status != 200 {
         let mut rest = String::new();
         let _ = reader.read_to_string(&mut rest);
         return reject_upstream(stream, status, &rest, cors_origin);
+    }
+    if !event_stream {
+        return reject(stream, 502, "upstream_format", "The configured provider did not send an event stream.", cors_origin);
     }
     http::begin_sse(stream, cors_origin)?;
     let meta = format!(
@@ -69,23 +75,7 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     );
     stream.write_all(meta.as_bytes())?;
     stream.flush()?;
-    let (mut data, mut line) = (String::new(), String::new());
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { break; }
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if trimmed.is_empty() {
-            if data.is_empty() { continue; }
-            let stop = emit(stream, &data)?;
-            data.clear();
-            if stop { return Ok(()); }
-        } else if let Some(rest) = trimmed.strip_prefix("data:") {
-            if !data.is_empty() { data.push('\n'); }
-            data.push_str(rest.strip_prefix(' ').unwrap_or(rest));
-        }
-    }
-    if !data.is_empty() { let _ = emit(stream, &data)?; }
-    Ok(())
+    response::relay(&mut reader, stream)
 }
 
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
@@ -105,6 +95,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(_) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
         None => config.default_model.clone(),
     };
+    let provider = provider_guard::locked_route(&payload, config, &model, patch_mode, std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
     let base_system = if config.provider == "openui-gateway" { CLOUD_PROMPT } else { DIRECT_PROMPT };
     let patched_system: String;
     let system: &str = if patch_mode { patched_system = format!("{base_system}\n\n{}", patch::PATCH_ADDENDUM); &patched_system } else { base_system };
@@ -130,6 +121,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     if crate::env_config::wants_low_reasoning(&model) {
         upstream_fields.push(("reasoning_effort".to_string(), Json::Str("low".to_string())));
     }
+    if let Some(route) = provider { upstream_fields.push(("provider".to_string(), route)); }
     upstream_fields.push(("messages".to_string(), Json::Arr(messages)));
     let upstream = Json::Obj(upstream_fields).to_json_string();
     let title = clip(prompt.lines().next().unwrap_or("Live surface"), MAX_TITLE_CHARS);
@@ -157,58 +149,6 @@ fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: 
         clip(&format!("Upstream provider returned HTTP {code}: {body}"), MAX_ERROR_CHARS)
     };
     reject(stream, code, "upstream_error", &message, cors_origin)
-}
-
-fn emit(stream: &mut TcpStream, data: &str) -> io::Result<bool> {
-    if data == "[DONE]" {
-        stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
-        stream.flush()?;
-        return Ok(true);
-    }
-    let Ok(parsed) = Json::parse(data) else { return Ok(false) };
-    if let Some(error) = parsed.get("error") {
-        let frame = format!("event: error\ndata: {{\"error\":{}}}\n\n", error.to_json_string());
-        stream.write_all(frame.as_bytes())?;
-        stream.flush()?;
-        return Ok(true);
-    }
-    if let Some(content) = chunk_content(&parsed) {
-        let frame = format!("event: delta\ndata: {{\"delta\":{}}}\n\n", quote(content));
-        stream.write_all(frame.as_bytes())?;
-        stream.flush()?;
-    }
-    Ok(false)
-}
-
-fn chunk_content(parsed: &Json) -> Option<&str> {
-    let Some(Json::Arr(choices)) = parsed.get("choices") else { return None };
-    let choice = choices.first()?;
-    choice
-        .get("delta").and_then(|delta| delta.get("content"))
-        .or_else(|| choice.get("message").and_then(|message| message.get("content")))
-        .and_then(Json::as_str)
-        .filter(|content| !content.is_empty())
-}
-
-/// Reads the final status line, skipping `100 Continue` intermediates.
-fn read_status(reader: &mut BufReader<ChildStdout>) -> io::Result<Option<u16>> {
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { return Ok(None); }
-        let Some(rest) = line.trim_end_matches(['\r', '\n']).strip_prefix("HTTP/") else { continue };
-        let code = rest.split_whitespace().nth(1).and_then(|code| code.parse::<u16>().ok());
-        if code != Some(100) { return Ok(code); }
-    }
-}
-
-fn skip_headers(reader: &mut BufReader<ChildStdout>) -> io::Result<()> {
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { return Ok(()); }
-        if line == "\r\n" || line == "\n" { return Ok(()); }
-    }
 }
 
 fn message(role: &str, content: &str) -> Json {
@@ -273,7 +213,7 @@ impl Curl {
         let config = CurlConfigFile::create(auth)?;
         let child = Command::new("curl")
             .args([
-                "-sS", "-N", "--no-buffer", "-i", "--max-time", "90", "-X", "POST", endpoint, "-K",
+                "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers", "--max-time", "90", "-X", "POST", endpoint, "-K",
             ])
             .arg(&config.path)
             .args(["-H", "Content-Type: application/json", "--data-binary", "@-"])

@@ -88,11 +88,19 @@ export function parseSseFrame(frame: SseFrame): SsePayload {
   }
 }
 
-/** Incremental `event:` / `data:` frame reader with abort support. */
+export class SseIdleTimeout extends Error {
+  constructor() {
+    super("The stream stopped sending data.");
+    this.name = "SseIdleTimeout";
+  }
+}
+
+/** Times out real data, not comments; false from the callback ends the stream. */
 export async function readSseStream(
   body: ReadableStream<Uint8Array>,
-  onFrame: (frame: SseFrame) => void,
+  onFrame: (frame: SseFrame) => void | false,
   signal?: AbortSignal,
+  idleMs = 20_000,
 ): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -106,8 +114,18 @@ export async function readSseStream(
     throw abortError();
   }
 
+  let timedOut = false;
+  let finished = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const cancel = (): void => { void reader.cancel().catch(() => undefined); };
+  const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => { timedOut = true; cancel(); }, idleMs);
+  timer = arm();
   const flush = (): void => {
-    if (dataLines.length > 0) onFrame({ event, data: dataLines.join("\n") });
+    if (dataLines.length > 0 && !timedOut && !finished) {
+      clearTimeout(timer);
+      finished = onFrame({ event, data: dataLines.join("\n") }) === false;
+      if (!finished) timer = arm();
+    }
     event = "message";
     dataLines = [];
   };
@@ -124,31 +142,34 @@ export async function readSseStream(
     if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
   };
 
-  const onAbort = (): void => {
-    void reader.cancel();
-  };
+  const onAbort = cancel;
   signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
-    for (;;) {
+    while (!finished && !signal?.aborted) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done || timedOut) break;
       buffer += decoder.decode(value, { stream: true });
       let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
+      while (newline >= 0 && !finished && !signal?.aborted) {
         consume(buffer.slice(0, newline).replace(/\r$/, ""));
         buffer = buffer.slice(newline + 1);
         newline = buffer.indexOf("\n");
       }
     }
-    buffer += decoder.decode();
-    if (buffer.length > 0) consume(buffer.replace(/\r$/, ""));
-    flush();
     if (signal?.aborted) throw abortError();
+    if (timedOut) throw new SseIdleTimeout();
+    if (!finished) {
+      buffer += decoder.decode();
+      if (buffer.length > 0) consume(buffer.replace(/\r$/, ""));
+      flush();
+    }
+    if (finished) cancel();
   } catch (error) {
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally {
+    clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }

@@ -115,32 +115,18 @@ function planMilestones(topic: string): Array<readonly [string, string]> {
   if (["write", "writing", "book", "novel", "essay", "blog", "story"].some((w) => lower.includes(w))) return [["Outline and first draft", "Get the structure down on the page"], ["Draft the core", "Write the main sections without polishing"], ["Revise for clarity", "Cut, tighten and reorder"], ["Final polish", "Proofread and prepare the final version"]];
   return [["Foundation milestone", "Set a clear baseline and outcome"], ["Momentum milestone", "Build steadily and review what works"], ["Peak milestone", "Push the hardest meaningful step"], ["Finish milestone", "Complete, review and lock the result"]];
 }
-const rangeLabel = (unit: "week" | "day", start: number, end: number): string => {
-  const singular = unit === "week" ? "Week" : "Day";
-  return start === end ? `${singular} ${start}` : `${singular}s ${start}-${end}`;
-};
 function planProgram(prompt: string, horizon: Horizon): UniversalInstantProgram {
   const topic = topicTitle(prompt, horizon); const { count, unit } = horizon;
-  const unitWord = count === 1 ? unit : `${unit}s`; const unitTitle = count === 1 ? capitalizeFirst(unit) : `${capitalizeFirst(unit)}s`;
-  const badge = `${count}-${unit} plan`; const max = unit === "week" ? 52 : 90; const topicEscaped = escapeQuoted(topic);
-  const summary = `${count} ${unitWord}, phased into 4 milestones.`;
+  const max = unit === "week" ? 52 : 90; const topicEscaped = escapeQuoted(topic);
   const items = planMilestones(topic).map(([itemTitle, note], index) => {
-    let start = Math.floor((index * count) / 4) + 1; let end = Math.floor(((index + 1) * count) / 4);
-    if (end < start) end = start; if (end > count) end = count; if (start > count) start = count;
-    const label = rangeLabel(unit, start, end);
-    return `t${index + 1} = TimelineItem("phase-${index + 1}", "${label}", "${escapeQuoted(itemTitle)}", "${label}", $c${index + 1}, "${escapeQuoted(note)}")`;
+    const phase = index + 1;
+    return `t${phase} = TimelineItem("phase-${phase}", "Phase ${phase}", "${escapeQuoted(itemTitle)}", @PlanWindow($horizon, "${unit}", ${phase}), $c${phase}, "${escapeQuoted(note)}")`;
   });
   const code = [
-    "root = Surface([header, metrics, controls, plan])", `$horizon = ${count}`, '$phase = "All"', "$c1 = true", "$c2 = false", "$c3 = false", "$c4 = false",
-    `header = SurfaceHeader("${topicEscaped}", "${badge}", "Copy plan", @CopySummary("${topicEscaped} plan", "${summary}"))`,
-    "metrics = MetricStrip([mHorizon, mPhases, mUnit])",
-    `mHorizon = MetricTile("Horizon", $horizon + " ${unitWord}", "Adjust the slider", "signal")`,
-    'mPhases = MetricTile("Milestones", "4 phases", "Foundation to finish", "neutral")',
-    `mUnit = MetricTile("Unit", "${unitTitle}", "${badge} horizon", "positive")`,
-    'controls = ControlPanel("Shape the horizon", [slHorizon, spark])',
-    `slHorizon = SliderControl("horizon", "Horizon (${unit}s)", $horizon, 1, ${max}, 1, null, " ${unitWord}")`,
-    `spark = SparkBar("Progress vs ${count}-${unit} target", $horizon, ${count}, "${count} ${unitWord}")`,
-    `plan = TimelineBoard("${count}-${unit} milestones", $phase, [t1, t2, t3, t4])`,
+    "root = Surface([header, plan, slHorizon])", `$horizon = ${count}`, '$phase = "All"', "$c1 = false", "$c2 = false", "$c3 = false", "$c4 = false",
+    `header = SurfaceHeader("${topicEscaped}", "", "Copy plan", @CopySummary("${topicEscaped} plan", $horizon + " ${unit}(s), 4 suggested milestones."))`,
+    'plan = TimelineBoard("Suggested milestones", $phase, [t1, t2, t3, t4])',
+    `slHorizon = SliderControl("horizon", "Horizon (${unit}s)", $horizon, 1, ${max}, 1, null, " ${unit}(s)")`,
     ...items,
   ].join("\n") + "\n";
   return { id: "universal-plan", title: topic, code };

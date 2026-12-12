@@ -39,6 +39,10 @@
 .forma-range-visual {
   pointer-events: none; position: absolute; inset: 0;
   display: flex; align-items: center;
+  /* The translated full-width carrier is decorative, not a scroll rail.
+     Keep its ink, including the keyboard focus ring at either end. */
+  overflow: hidden;
+  overflow: clip; overflow-clip-margin: 16px;
 }
 .forma-range-track {
   position: relative; height: 4px; width: 100%;

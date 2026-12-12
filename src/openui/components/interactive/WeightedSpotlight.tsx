@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useWeightedMatrix, weightedScore } from "./weightedContext";
 import { solveWinningWeights } from "./weightedSensitivity";
-import { SpotlightRadar } from "./SpotlightRadar";
+import { radarReady, SpotlightRadar } from "./SpotlightRadar";
 import { AnimatedValue } from "../blocks/AnimatedValue";
 
 const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
@@ -70,7 +70,7 @@ export function WeightedSpotlight() {
       <aside className="flex min-h-[180px] flex-col justify-center gap-2 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-5 py-4">
         <span className="text-[13px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
         <span className="text-[12px] leading-4 text-[var(--fg-muted)]">
-          Add an option or stream a MatrixCandidate to start the scorecard.
+          Add an option to start comparing.
         </span>
       </aside>
     );
@@ -115,8 +115,11 @@ export function WeightedSpotlight() {
     setRestoreWeights(null);
     applyAndClear(prev, false);
   };
+  const hasRadar = radarReady(criteria.length, current.scores);
   const focusCriterion = (index: number) => {
-    applyAndClear(criteria.map((_, other) => (other === index ? 100 : 20)));
+    const next = criteria.map((_, other) => (other === index ? 100 : 20));
+    if (next.some((value, i) => value !== rawWeights[i])) setRestoreWeights(rawWeights);
+    applyAndClear(next, true);
   };
 
   const canMakeWinner = !isLeader && winAnalysis?.status === "reachable";
@@ -156,10 +159,14 @@ export function WeightedSpotlight() {
         labels={criteria.map((criterion) => criterion.label)}
         currentScores={current.scores}
         runnerUpScores={rival ? rival.scores : null}
-        primaryLabel={isLeader ? "Leader" : "Selected"}
-        secondaryLabel={isLeader ? "Runner-up" : "Leader"}
+        primaryLabel={current.name}
+        secondaryLabel={rival?.name}
+        prioritizedAxis={criterionActiveIndex}
         highlightedAxis={ctx.hoveredCriterionIndex}
-        onHoverAxis={ctx.setHoveredCriterionIndex}
+        onHoverAxis={index => {
+          ctx.setHoveredCriterionIndex(index);
+          ctx.setPreviewRawWeights(index === null ? null : criteria.map((_, other) => other === index ? 100 : 20));
+        }}
         onClickAxis={focusCriterion}
       />
 
@@ -199,7 +206,7 @@ export function WeightedSpotlight() {
         >
           Balanced
         </button>
-        {criteria.map((criterion, index) => (
+        {!hasRadar && criteria.map((criterion, index) => (
           <button
             key={criterion.id}
             type="button"
@@ -215,7 +222,7 @@ export function WeightedSpotlight() {
             {shortLabel(criterion.label)}
           </button>
         ))}
-        {canMakeWinner && winAnalysis.status === "reachable" ? (
+        {!restoreWeights && canMakeWinner && winAnalysis.status === "reachable" ? (
           <span className="inline-flex items-center sm:ml-auto sm:border-l sm:border-[var(--line)] sm:pl-2">
             <button
               type="button"

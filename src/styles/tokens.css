@@ -23,6 +23,13 @@
 
   --line: rgba(9, 13, 22, 0.09);
   --line-strong: rgba(9, 13, 22, 0.17);
+  --control-edge: #64748b;
+
+  /* Encres: semantic data marks only. Keep the chrome neutral. */
+  --ink-amber: #BF5818;
+  --ink-steel: #35699C;
+  --ink-iris: #76559E;
+  --ink-teal: #246F67;
 
   --accent: #090d16;
   --accent-fg: #ffffff;
@@ -57,10 +64,10 @@
   --ease-out: cubic-bezier(0.45, 0, 0.15, 1);
   --ease-tactile: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-press: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-tactile: 180ms;
-  --dur-hover: 220ms;
-  --dur-surface: 420ms;
-  --dur-reveal: 440ms;
+  --dur-tactile: 150ms;
+  --dur-hover: 180ms;
+  --dur-surface: 340ms;
+  --dur-reveal: 360ms;
   --dur-patch: 1050ms;
 
   /* Liquid glass + elevation-coupled shadows (z1 -> z3). */
@@ -109,6 +116,12 @@
 
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.17);
+  --control-edge: #65656e;
+
+  --ink-amber: #FFAE73;
+  --ink-steel: #89B7EA;
+  --ink-iris: #B8A2DF;
+  --ink-teal: #81C5B7;
 
   --accent: #ffffff;
   --accent-fg: #000000;
@@ -251,13 +264,7 @@
   }
 }
 
-/* Command dock keyboard focus lives on the pill, not the inner input.
-   Ring shows only for keyboard navigation — never lingers after a click. */
-.forma-dock:has(input:focus-visible) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
-}
-
+/* The pill owns the focus indicator (capsule.css). */
 .forma-dock input:focus-visible {
   outline: none;
 }

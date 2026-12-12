@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveChainedState } from "./chainState";
+import { expectClean, renderTree, storeFor } from "./rentTestUtils";
 import { streamOpenUiPatch } from "./patchClient";
 import { parseFormaProgram } from "./openuiParser";
 import { resolveLocalScenario } from "./scenarios";
@@ -45,12 +46,13 @@ describe("Rent vs Buy from a home-screen prompt", () => {
     expect(deriveWorkspaceVerdict(workspace)).toMatchObject({ pill: `Rent +${symbol}4.3k`, unit: symbol });
     markBackendProbe(false);
     try {
-      const { mergedCode } = await streamOpenUiPatch({
-        currentCode: code, patchId: "rent-stress", signal: new AbortController().signal, delayMs: 0,
+      const { mergedCode, stateChanges } = await streamOpenUiPatch({
+        currentCode: code, liveState: { $rateMode: "6.5%" }, patchId: "rent-stress", signal: new AbortController().signal, delayMs: 0,
       });
+      expect(stateChanges).toEqual({ $rateMode: "8.0%" });
       expect(parseFormaProgram(mergedCode).meta.errors).toEqual([]);
       expect(mergedCode).not.toContain('"$"');
-      expect(mergedCode).toContain(`@Round($price * 0.05, 0), "${symbol}")`);
+      expect(mergedCode).toContain(`@FormatCurrency(cash, "${symbol}")`);
       expect(deriveWorkspaceVerdict({ ...workspace, code: mergedCode })).toMatchObject({
         headline: `Rent leads by +${symbol}8,354 over 5 yr`, unit: symbol,
       });
@@ -59,9 +61,39 @@ describe("Rent vs Buy from a home-screen prompt", () => {
     }
   });
 
+  it("restores a saved stress action as a reversible rate without overwriting the chosen currency", async () => {
+    const currentCode = [
+      "root = Surface([header, slRent, rateChoice, chart, metrics, actions])",
+      '$rent = 2400',
+      '$price = 480000',
+      '$rateMode = "6.5%"',
+      "years = 10",
+      'header = SurfaceHeader("My saved example")',
+      'slRent = SliderControl("rent", "Monthly rent", $rent, 800, 6000, 100, "£", "/ mo")',
+      'rateChoice = ChoiceBar("rateMode", "Mortgage rate", $rateMode, ["5.5%", "6.5%", "7.5%"])',
+      'chart = ProjectionChart("Compare", @CompoundSeries($rent, 4.8, years * 12), "10 years")',
+      'metrics = MetricStrip([mEquity])',
+      'mEquity = MetricTile("Buy net equity", @FormatCurrency($price, "£"))',
+      'actions = ActionStrip([aStress])',
+      'aStress = ActionButton("Stress-test at 8.0%", "secondary", @PatchSurface("rent-stress", "Stress-test at 8.0%"))',
+    ].join("\n");
+    const liveState = { $rateMode: "6.5%" };
+    const patch = await streamOpenUiPatch({
+      currentCode, liveState, patchId: "rent-stress", delayMs: 0, signal: new AbortController().signal,
+    });
+    expectClean(patch.mergedCode, "legacy rent-stress");
+    expect(patch.mergedCode).toContain("My saved example");
+    expect(patch.mergedCode).not.toContain('"$"');
+    const store = storeFor(patch.mergedCode, { ...liveState, ...patch.stateChanges });
+    const equity = () => renderTree(patch.mergedCode, store).find(n => n.typeName === "MetricTile")?.props.value;
+    expect(equity()).toBe("£163,812");
+    store.set("$rateMode", "6.5%");
+    expect(equity()).toBe("£182,481");
+  });
+
   it("does not mistake the word stress in a title for a patched interest rate", () => {
     const { id, title, code } = resolveLocalScenario({ prompt: "Rent vs Buy" });
-    const renamed = code.replace(title, "Housing stress comparison");
+    const renamed = code.replace("Illustrative comparison", "Housing stress comparison");
     const verdict = deriveWorkspaceVerdict({ id, title, scenarioId: id, code: renamed, state: {}, patchCount: 0, updatedAt: 0 });
     expect(verdict.numericValue).toBe(12731);
   });

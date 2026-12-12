@@ -163,26 +163,19 @@ fn plan_milestones(topic: &str) -> [(&'static str, &'static str); 4] {
     if ["write", "writing", "book", "novel", "essay", "blog", "story"].iter().any(|w| lower.contains(w)) { return [("Outline and first draft", "Get the structure down on the page"), ("Draft the core", "Write the main sections without polishing"), ("Revise for clarity", "Cut, tighten and reorder"), ("Final polish", "Proofread and prepare the final version")]; }
     [("Foundation milestone", "Set a clear baseline and outcome"), ("Momentum milestone", "Build steadily and review what works"), ("Peak milestone", "Push the hardest meaningful step"), ("Finish milestone", "Complete, review and lock the result")]
 }
-fn range_label(weeks: bool, start: usize, end: usize) -> String {
-    let singular = if weeks { "Week" } else { "Day" }; if start == end { format!("{singular} {start}") } else { format!("{singular}s {start}-{end}") } }
 fn plan_program(prompt: &str, horizon: &Horizon) -> (String, String, String) {
     let topic = topic_title(prompt, horizon); let count = horizon.count; let unit = if horizon.weeks { "week" } else { "day" };
-    let unit_word = if count == 1 { unit.to_string() } else { format!("{unit}s") }; let unit_title = if count == 1 { capitalize_first(unit) } else { format!("{}s", capitalize_first(unit)) };
-    let badge = format!("{count}-{unit} plan"); let max = if horizon.weeks { 52 } else { 90 }; let topic_escaped = escape_quoted(&topic); let summary = format!("{count} {unit_word}, phased into 4 milestones.");
+    let max = if horizon.weeks { 52 } else { 90 }; let topic_escaped = escape_quoted(&topic);
     let mut lines: Vec<String> = vec![
-        "root = Surface([header, metrics, controls, plan])".to_string(), format!("$horizon = {count}"),
-        "$phase = \"All\"".to_string(), "$c1 = true".to_string(), "$c2 = false".to_string(), "$c3 = false".to_string(), "$c4 = false".to_string(),
-        format!("header = SurfaceHeader(\"{topic_escaped}\", \"{badge}\", \"Copy plan\", @CopySummary(\"{topic_escaped} plan\", \"{summary}\"))"),
-        "metrics = MetricStrip([mHorizon, mPhases, mUnit])".to_string(), format!("mHorizon = MetricTile(\"Horizon\", $horizon + \" {unit_word}\", \"Adjust the slider\", \"signal\")"),
-        "mPhases = MetricTile(\"Milestones\", \"4 phases\", \"Foundation to finish\", \"neutral\")".to_string(), format!("mUnit = MetricTile(\"Unit\", \"{unit_title}\", \"{badge} horizon\", \"positive\")"),
-        "controls = ControlPanel(\"Shape the horizon\", [slHorizon, spark])".to_string(), format!("slHorizon = SliderControl(\"horizon\", \"Horizon ({unit}s)\", $horizon, 1, {max}, 1, null, \" {unit_word}\")"),
-        format!("spark = SparkBar(\"Progress vs {count}-{unit} target\", $horizon, {count}, \"{count} {unit_word}\")"), format!("plan = TimelineBoard(\"{count}-{unit} milestones\", $phase, [t1, t2, t3, t4])"),
+        "root = Surface([header, plan, slHorizon])".to_string(), format!("$horizon = {count}"),
+        "$phase = \"All\"".to_string(), "$c1 = false".to_string(), "$c2 = false".to_string(), "$c3 = false".to_string(), "$c4 = false".to_string(),
+        format!("header = SurfaceHeader(\"{topic_escaped}\", \"\", \"Copy plan\", @CopySummary(\"{topic_escaped} plan\", $horizon + \" {unit}(s), 4 suggested milestones.\"))"),
+        "plan = TimelineBoard(\"Suggested milestones\", $phase, [t1, t2, t3, t4])".to_string(),
+        format!("slHorizon = SliderControl(\"horizon\", \"Horizon ({unit}s)\", $horizon, 1, {max}, 1, null, \" {unit}(s)\")"),
     ];
     for (index, (item_title, note)) in plan_milestones(&topic).iter().enumerate() {
-        let mut start = (index * count) / 4 + 1; let mut end = ((index + 1) * count) / 4;
-        if end < start { end = start; } if end > count { end = count; } if start > count { start = count; }
-        let label = range_label(horizon.weeks, start, end);
-        lines.push(format!("t{} = TimelineItem(\"phase-{}\", \"{}\", \"{}\", \"{}\", $c{}, \"{}\")", index + 1, index + 1, label, escape_quoted(item_title), label, index + 1, escape_quoted(note)));
+        let phase = index + 1;
+        lines.push(format!("t{phase} = TimelineItem(\"phase-{phase}\", \"Phase {phase}\", \"{}\", @PlanWindow($horizon, \"{unit}\", {phase}), $c{phase}, \"{}\")", escape_quoted(item_title), escape_quoted(note)));
     }
     ("universal-plan".to_string(), topic, format!("{}\n", lines.join("\n")))
 }
@@ -226,8 +219,10 @@ mod tests {
     #[test]
     fn plan_marathon_training() {
         let (id, title, code) = universal_program("12-week marathon training").expect("plan"); assert_eq!((id.as_str(), title.as_str()), ("universal-plan", "Marathon Training"));
-        assert!(code.contains("$horizon = 12") && code.contains("TimelineBoard(\"12-week milestones\"") && code.contains("Weeks 1-3") && code.contains("Weeks 10-12"));
-        assert!(code.contains("SliderControl(\"horizon\"") && code.contains("SparkBar(") && code.contains("MetricStrip("));
+        assert!(code.contains("$horizon = 12") && code.contains("TimelineBoard(\"Suggested milestones\"") && code.contains("@PlanWindow($horizon, \"week\", 4)"));
+        assert!(!code.contains("SparkBar(") && !code.contains("$c1 = true"));
+        assert!(code.contains("SliderControl(\"horizon\"") && code.contains("$horizon + \" week(s), 4 suggested milestones.\""));
+        assert!(!code.contains("MetricStrip("));
     }
     #[test]
     fn flagship_prompts_are_excluded() { assert!(universal_program("Rent $2,400 vs buy $480k").is_none() && universal_program("10-day Japan trip for 2, €4500").is_none()); }

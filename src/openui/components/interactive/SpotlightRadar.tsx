@@ -7,23 +7,27 @@ interface SpotlightRadarProps {
   primaryLabel?: string;
   secondaryLabel?: string;
   highlightedAxis?: number | null;
+  prioritizedAxis?: number;
   onHoverAxis?: (index: number | null) => void;
   onClickAxis?: (index: number) => void;
 }
 
-const CENTER_X = 136;
-const CENTER_Y = 98;
-const RADIUS = 65;
-const LABEL_RADIUS = 91;
-const VIEW_W = 304;
-const VIEW_H = 204;
+const VIEW_W = 320;
+const VIEW_H = 224;
+const CENTER_X = VIEW_W / 2;
+const CENTER_Y = VIEW_H / 2;
+const RADIUS = 63;
+const INK = "var(--ink-data, var(--signal))";
 const REST_EPSILON = 0.05;
 const MAX_DT_MS = 50;
 
 const clampScore = (value: number | undefined): number =>
   Number.isFinite(value) ? Math.min(100, Math.max(0, value ?? 0)) : 0;
 
-const clampScores = (scores: readonly number[]): number[] => scores.map((score) => clampScore(score));
+export function radarReady(count: number, scores: readonly number[]) {
+  return count >= 3 && count <= 6 && scores.length >= count
+    && scores.slice(0, count).every(score => Number.isFinite(score) && score >= 0 && score <= 100);
+}
 
 function sameScores(a: readonly number[] | null, b: readonly number[] | null): boolean {
   if (a === null || b === null) return a === b;
@@ -82,12 +86,13 @@ export function SpotlightRadar({
   primaryLabel = "Leader",
   secondaryLabel = "Runner-up",
   highlightedAxis = null,
+  prioritizedAxis = -1,
   onHoverAxis,
   onClickAxis,
 }: SpotlightRadarProps) {
   const count = labels.length;
-  const leaderTarget = clampScores(currentScores.slice(0, count));
-  const runnerTarget = runnerUpScores ? clampScores(runnerUpScores.slice(0, count)) : null;
+  const leaderTarget = radarReady(count, currentScores) ? currentScores.slice(0, count) : [];
+  const runnerTarget = runnerUpScores && radarReady(count, runnerUpScores) ? runnerUpScores.slice(0, count) : null;
 
   const leaderPolyRef = useRef<SVGPolygonElement | null>(null);
   const runnerPolyRef = useRef<SVGPolygonElement | null>(null);
@@ -190,14 +195,17 @@ export function SpotlightRadar({
     lastTsRef.current = null;
   }, []);
 
-  if (count < 3) return null;
+  if (leaderTarget.length === 0) return null;
   const renderedLeader = renderedLeaderRef.current ?? leaderTarget;
   const renderedRunner = renderedRunnerRef.current;
   const leaderVertices = renderedLeader.map((score, index) => axisPoint(index, count, clampScore(score) / 100));
 
+  const axis = highlightedAxis !== null && labels[highlightedAxis] ? highlightedAxis : null;
+
   return (
-    <div className="flex flex-col gap-1">
-      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="mx-auto block h-[182px] w-full max-w-[324px]" role="img" aria-label={runnerUpScores ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="relative mx-auto w-full max-w-[302px]" style={{ aspectRatio: VIEW_W / VIEW_H }}>
+      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="forma-radar absolute inset-0 h-full w-full" role="img" aria-label={runnerTarget ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
@@ -209,16 +217,16 @@ export function SpotlightRadar({
               key={index}
               x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y}
               strokeWidth={active ? 1.5 : 1}
-              style={{ stroke: active ? "var(--signal)" : "var(--line)", opacity: active ? 0.72 : 1 }}
+              vectorEffect="non-scaling-stroke" style={{ stroke: active ? INK : "var(--line)" }}
             />
           );
         })}
         {runnerTarget && runnerTarget.length === count && renderedRunner && renderedRunner.length === count ? (
-          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" strokeWidth={1.4} style={{ stroke: "var(--fg-muted)" }} />
+          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
         ) : null}
         {leaderTarget.length === count ? (
           <>
-            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill="var(--signal)" fillOpacity={0.16} strokeWidth={1.8} style={{ stroke: "var(--signal)" }} />
+            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={INK} fillOpacity={0.08} vectorEffect="non-scaling-stroke" strokeWidth={2} stroke={INK} />
             {leaderVertices.map((point, index) => {
               const active = highlightedAxis === index;
               return (
@@ -226,47 +234,43 @@ export function SpotlightRadar({
                   key={index}
                   ref={(node) => { vertexRefs.current[index] = node; }}
                   cx={point.x} cy={point.y}
-                  r={active ? 3.8 : 2.5}
+                  r={active ? 5 : 3.5}
                   strokeWidth={1}
-                  style={{ fill: "var(--signal)", stroke: "var(--surface)" }}
+                  style={{ fill: INK, stroke: "var(--surface)" }}
                 />
               );
             })}
           </>
         ) : null}
-        {labels.map((label, index) => {
-          const point = axisPoint(index, count, LABEL_RADIUS / RADIUS);
-          const angle = ((-90 + (index * 360) / count) * Math.PI) / 180;
-          const cos = Math.cos(angle);
-          const sin = Math.sin(angle);
-          const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
-          const estWidth = label.length * 6.8;
-          const shifted = anchor === "start" ? Math.min(point.x, VIEW_W - 8 - estWidth) : anchor === "end" ? Math.max(point.x, 8 + estWidth) : point.x;
-          const x = Math.min(VIEW_W - 8, Math.max(8, shifted));
-          const y = Math.min(VIEW_H - 8, Math.max(12, point.y + (sin > 0.4 ? 9 : 0)));
-          const active = highlightedAxis === index;
-          return (
-            <text
-              key={`${label}-${index}`}
-              x={x} y={y}
-              textAnchor={anchor}
-              dominantBaseline="middle"
-              fontSize={12}
-              fontWeight={active ? 600 : 500}
-              className={onClickAxis ? "cursor-pointer select-none" : undefined}
-              style={{ fill: active ? "var(--fg)" : "var(--fg-muted)" }}
-              onPointerEnter={() => onHoverAxis?.(index)}
-              onPointerLeave={() => onHoverAxis?.(null)}
-              onClick={() => onClickAxis?.(index)}
-            >
-              {label}
-            </text>
-          );
-        })}
       </svg>
-      <div className="flex items-center justify-center gap-3 text-[12px] leading-4 text-[var(--fg-muted)]">
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-[2.5px] w-3 rounded-full bg-[var(--signal)]" />{primaryLabel}</span>
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-[var(--fg-muted)]" />{secondaryLabel}</span>
+        {labels.map((label, index) => {
+          const angle = 2 * Math.PI * index / count - Math.PI / 2;
+          const cos = Math.cos(angle), sin = Math.sin(angle);
+          const align = cos > .35 ? 0 : cos < -.35 ? -100 : -50;
+          const style = {
+            left: 50 + cos * 24 + "%", top: 50 + sin * 39 + "%",
+            transform: `translate(${align}%, -50%)`,
+          };
+          const scores = `${primaryLabel} ${leaderTarget[index]}` + (runnerTarget ? `, ${secondaryLabel} ${runnerTarget[index]}` : "");
+          return onClickAxis ? (
+            <button type="button" className="forma-radar-label" key={index} style={style}
+              data-active={axis === index} aria-pressed={prioritizedAxis === index}
+              aria-label={`Prioritize ${label}. ${scores}`} title={`${label} · ${scores}`}
+              onPointerEnter={() => onHoverAxis?.(index)} onPointerLeave={() => onHoverAxis?.(null)}
+              onFocus={() => onHoverAxis?.(index)} onBlur={() => onHoverAxis?.(null)}
+              onClick={() => onClickAxis(index)}>{label}</button>
+          ) : <span className="forma-radar-label" key={index} style={style}>{label}</span>;
+        })}
+      </div>
+      <div className="flex min-w-0 items-center justify-center gap-3 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className="h-[2.5px] w-3 shrink-0 rounded-full" style={{ background: INK }} />
+          <span className="truncate">{primaryLabel}</span>{axis !== null && <b>{leaderTarget[axis]}</b>}
+        </span>
+        {runnerTarget && <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className="h-0 w-4 shrink-0 border-t border-dashed border-[var(--fg-muted)]" />
+          <span className="truncate">{secondaryLabel}</span>{axis !== null && <b>{runnerTarget[axis]}</b>}
+        </span>}
       </div>
     </div>
   );

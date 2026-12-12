@@ -34,6 +34,7 @@ export interface SavedWorkspace {
   run?: SavedRun;
   /** True when the workspace derives from local sources: never synced to /api/workspaces. */
   localOnly?: boolean;
+  ink?: "amber" | "steel" | "iris" | "teal";
 }
 
 export interface SavedRun {
@@ -101,7 +102,7 @@ export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<stri
 }
 
 export function isPrivateWorkspace(item: Pick<SavedWorkspace, "code" | "localOnly">) {
-  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision)\s*\(/.test(item.code);
+  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard)\s*\(/.test(item.code);
 }
 
 /** Limit recent history without evicting source data, locked decisions, or in-flight work. */
@@ -116,7 +117,7 @@ export function capWorkspaces(list: SavedWorkspace[], keep: ReadonlySet<string> 
 
 function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(value)) return null;
-  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note, run, prompt, localOnly } = value;
+  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note, run, prompt, localOnly, ink } = value;
   const savedRun = toSavedRun(run);
   if (typeof id !== "string" || id.length === 0) return null;
   if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
@@ -137,6 +138,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     ...(savedRun ? { run: savedRun } : {}),
     ...(typeof prompt === "string" && prompt.length > 0 ? { prompt: prompt.slice(0, 2000) } : {}),
     ...(localOnly === true ? { localOnly: true } : {}),
+    ...(ink === "amber" || ink === "steel" || ink === "iris" || ink === "teal" ? { ink } : {}),
   });
 }
 

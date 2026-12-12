@@ -22,6 +22,12 @@ export interface StreamCodeLinesOptions {
  */
 export async function streamCodeLines(options: StreamCodeLinesOptions): Promise<number | null> {
   const lines = options.code.split("\n");
+  if (options.delayMs <= 0) {
+    if (options.signal.aborted) throw abortError();
+    const received = Math.round(now() - options.startedAt);
+    options.onLine(options.code, lines.length, options.engine, received);
+    return received;
+  }
   let fullCode = "";
   let ttfcMs: number | null = null;
 

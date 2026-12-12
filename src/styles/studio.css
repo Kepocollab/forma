@@ -11,7 +11,7 @@
 }
 .fs-header button, .fs-popup button { cursor: pointer; }
 .fs-header button:focus-visible, .fs-popup :focus-visible, .fs-home :focus-visible:not(textarea) {
-  outline: 2px solid var(--signal);
+  outline: 2px solid var(--fg);
   outline-offset: -2px;
 }
 .fs-logo { flex: none; gap: 9px; font-size: 16px; letter-spacing: -.045em; font-weight: 615; min-height: 36px; border-radius: 10px; }
@@ -31,7 +31,12 @@
 .fs-unsaved { color: var(--warning); }
 .fs-icon { height: 36px; width: 36px; flex: none; justify-content: center; border-radius: 11px; }
 .fs-icon, .fs-title, .fs-item { transition: background-color 140ms ease, transform 150ms var(--ease-press); }
-.fs-header [aria-expanded="true"], .fs-item[aria-selected="true"] { background: var(--surface-alt); }
+.fs-header [aria-expanded="true"], .fs-item:is([aria-selected="true"], [aria-checked="true"]) {
+  background: var(--surface-alt);
+}
+.fs-item[role="menuitemradio"][aria-checked="true"]::after {
+  content: "✓"; margin-left: auto; font-size: 15px; font-weight: 600;
+}
 .fs-popup {
   position: fixed;
   z-index: 108;
@@ -41,8 +46,8 @@
   outline: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  box-shadow: var(--shadow-card), 0 14px 45px rgb(0 0 0 / .12);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: var(--shadow-card);
+  background: var(--surface);
   border: 1px solid var(--line-strong);
   font-size: 14px;
   color: var(--fg);
@@ -68,12 +73,12 @@
 .fs-item .fs-next { margin-left: auto; }
 .fs-caption { padding: 8px 11px; color: var(--fg-muted); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
 .fs-back { margin-bottom: 5px; font-weight: 580; }
-.fs-rename { margin-bottom: 6px; padding: 2px 3px 2px 10px; border-radius: 12px; background: var(--surface-alt); }
+.fs-rename { border: 1px solid var(--control-edge); margin-bottom: 6px; padding: 2px 3px 2px 10px; border-radius: 12px; background: var(--surface-alt); }
 .fs-rename input { padding: 6px 2px; min-width: 0; flex: 1; font-weight: 560; border-radius: 7px; }
 .fs-scroll { display: grid; gap: 2px; overflow-y: auto; max-height: 43dvh; }
 .fs-before { justify-content: space-between; gap: 12px; padding: 12px 20px; font-size: 13px; }
 .fs-write { padding: 5px; }
-.fs-write textarea { width: 100%; padding: 10px; resize: vertical; font-size: 15px; border-radius: 12px; background: var(--surface-alt); }
+.fs-write textarea { border: 1px solid var(--control-edge); width: 100%; padding: 10px; resize: vertical; font-size: 15px; border-radius: 12px; background: var(--surface-alt); }
 .fs-write div { justify-content: space-between; margin-top: 6px; }
 .fs-write small { color: var(--fg-muted); }
 .fs-primary { border-radius: 50px; color: var(--accent-fg); background: var(--accent); padding: 8px 15px; font-size: 13px; font-weight: 540; }

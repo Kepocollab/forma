@@ -63,7 +63,9 @@ export function dispatchLedger(req: Request, lang: ContextLang, revision: number
 export function dispatchTextTools(
   sources: LocalSource[], excerpts: SourceExcerpt[], prompt: string, combinedText: string, lang: ContextLang,
 ): UtilityResult | null {
-  const pasted = !sources.length && moneyPattern().test(prompt) && prompt.length <= 64000
+  // Amounts alone are not offers: e.g. €500 of subscriptions with a €380 cap.
+  const offerIntent = /\b(?:devis|quotes?|offers?|prestataires?|fournisseurs?|suppliers?|vendors?|livraisons?|livre[nst]?|delivers?|shipping|arrival|le moins cher|cheapest)\b/i.test(prompt);
+  const pasted = !sources.length && offerIntent && moneyPattern().test(prompt) && prompt.length <= 64000
     ? createPastedTextSource({ ownerWorkspaceId: "draft", title: lang === "fr" ? "Offres" : "Offers", rawText: prompt }) : undefined;
   const table = parseQuoteMessages(pasted ? [pasted.source] : sources, pasted ? pasted.excerpts : excerpts, prompt, lang);
   if (table) {

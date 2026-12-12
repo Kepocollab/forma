@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { formatCentsValue } from "../../contextFunctions";
 import { clamp, formatNumber } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { BudgetContext, budgetToneDot, formatShare, useBudget, type BudgetSliceEntry, type BudgetState, type BudgetTone } from "./budgetContext";
@@ -124,7 +125,9 @@ export const BudgetSlice = defineComponent({
     };
 
     const amount = ((ctx?.total ?? 0) * pct) / 100;
-    const share = formatShare(amount, ctx?.symbol ?? "", ctx?.unit ?? "");
+    const share = ctx?.symbol && ctx.unit.trim() === "/ mo" && !Number.isInteger(amount)
+      ? formatCentsValue(Math.round(Math.round(ctx.total * 100) * pct / 100), ctx.symbol)
+      : formatShare(amount, ctx?.symbol ?? "", ctx?.unit ?? "");
     const target = typeof props.targetPct === "number" && Number.isFinite(props.targetPct) ? props.targetPct : null;
     const targetMarks = useMemo(() => (target !== null ? [{ value: target, kind: "target" as const }] : undefined), [target]);
 
@@ -238,6 +241,9 @@ export const BudgetSplit = defineComponent({
     const total = Number.isFinite(props.total) ? props.total : 0;
     const unit = props.unit ?? "";
     const symbol = props.symbol ?? "";
+    const display = symbol && !Number.isInteger(total)
+      ? formatCentsValue(Math.round(total * 100), symbol)
+      : symbol + formatNumber(total);
     // Context depends only on scalars + stable store writers — never slices.
     const value: BudgetState = useMemo(() => ({ total, unit, symbol, registerSlice, removeSlice }), [total, unit, symbol, registerSlice, removeSlice]);
 
@@ -250,7 +256,7 @@ export const BudgetSplit = defineComponent({
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5">
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{props.title}</h3>
-          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${symbol}${formatNumber(total)}${unit}`}</span>
+          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
         </div>
         <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
           <div className="flex flex-col gap-3 px-4 py-3">

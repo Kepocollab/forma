@@ -56,6 +56,6 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
       window.removeEventListener("resize", place);
     };
   }, [align, anchor]);
-  return createPortal(<div tabIndex={-1} ref={ref} className="fs-popup forma-glass-popover" data-wide={wide}
+  return createPortal(<div tabIndex={-1} ref={ref} className="fs-popup" data-forma-portal="" data-wide={wide}
     role="dialog" aria-label={label}>{children}</div>, document.body);
 }

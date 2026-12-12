@@ -94,23 +94,13 @@ next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
 
 export const projectionExample = `$monthlySave = 650
-$horizon = "5 years"
-$risk = "Balanced"
-root = Surface([head, metrics, grid, next])
-head = SurfaceHeader("Savings horizon", "5-year view", "Copy plan", @CopySummary("Savings plan", "Saving $650 a month reaches $53,100 in 5 years."))
-metrics = MetricStrip([mSave, mTarget, mProjected])
-mSave = MetricTile("Monthly saving", @FormatCurrency($monthlySave))
-mTarget = MetricTile("Target", @FormatCurrency(50000))
-mProjected = MetricTile("Projected in 5 years", @FormatCurrency(53100))
-grid = SectionGrid("2", [chartPanel, controls])
-chartPanel = ControlPanel("", [chart, riskPick])
-chart = ProjectionChart("Projected balance", [0, 8200, 17800, 28500, 40200, 53100], "5 years", 50000, [0, 7800, 15600, 23400, 31200, 39000], "$")
-riskPick = ChoiceBar("risk", "Risk profile", $risk, ["Conservative", "Balanced", "Aggressive"])
-controls = ControlPanel("Shape the plan", [horizonPick, slSave])
-horizonPick = ChoiceBar("horizon", "Horizon", $horizon, ["5 years", "10 years", "20 years"])
-slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")
-next = ActionStrip([aPatch])
-aPatch = ActionButton("Compare horizons", "secondary", @PatchSurface("compare-horizons", "Compare horizons"))`;
+$years = "5"
+months = $years == "10" ? 120 : ($years == "20" ? 240 : 60)
+root = Surface([head, chart, horizonPick, slSave])
+head = SurfaceHeader("Savings over time", "No interest assumption", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 0, months), "$") + " over " + $years + " years"))
+chart = ProjectionChart("Savings balance", @CompoundSeries($monthlySave, 0, months), $years + " years", null, null, "$")
+horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
+slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
 
 export const launchPlanExample = `root = Surface([plan])
 plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
@@ -138,5 +128,10 @@ shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
 shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
 shot3 = StoryShot("Le planning", 9, 15, "schedule", "")`;
 
-/** All few-shot programs, finance first, in prompt order. */
-export const formaPromptExamples = [runwayExample, projectionExample, trainingExample, cityChoiceExample, incidentExample, databaseExample, launchPlanExample, storyboardExample];
+export const evidenceChoiceExample = `root = Surface([head, choices])
+$evidence = ""
+head = SurfaceHeader("Two venues", "", "Copy comparison", @CopySummary("Two venues", @EvidenceSummary(["A", "B"], "Venue for the rehearsal", "en", $evidence)))
+choices = EvidenceGrid(["A", "B"], "Venue for the rehearsal", "en", $evidence)`;
+
+/** Distinct tasks, not a catalogue identity or a default dashboard. */
+export const formaPromptExamples = [launchPlanExample, evidenceChoiceExample, storyboardExample, projectionExample];

@@ -1,3 +1,4 @@
+import { workspaceInk } from '@/openui/workspaceInk';
 import { localStatus, recordWrite } from "@/engine/storageStatus";
 import { clearTabDrafts } from "@/engine/tabDraft";
 import { useEffect, useRef, useState } from "react";
@@ -125,13 +126,19 @@ export function useWorkspacePersistence(
     for (const [id, version] of updates) peer.current?.(id, version);
   }
 
-  function persistNow(workspace: SavedWorkspace): void {
-    replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
-    queue.now(workspace);
+  /** Confirmed edits publish only after the synchronous local mirror accepts them. */
+  function persistNow(workspace: SavedWorkspace, requireLocalWrite = false): boolean {
+    if (workspace.code && !workspace.ink) workspace = { ...workspace, ink: workspaceInk(workspace) };
+    const publish = () => replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
+    if (!requireLocalWrite) publish();
+    const accepted = queue.now(workspace);
+    if (requireLocalWrite && accepted) publish();
+    return accepted;
   }
 
   /** Updates the in-memory list only (streamed chunks); the debounced save persists it. */
   function stageWorkspace(workspace: SavedWorkspace): void {
+    if (workspace.code && !workspace.ink) workspace = { ...workspace, ink: workspaceInk(workspace) };
     replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
     scheduleSave(workspace);
   }

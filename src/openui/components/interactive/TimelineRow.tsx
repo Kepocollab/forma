@@ -32,16 +32,17 @@ export const TimelineItem = defineComponent({
     const title = ctx?.renamed[props.id] ?? props.title;
     const noteText = shortNote(props.note);
     const [editing, setEditing] = useState(false);
-    const latest = useRef<TimelineEntry>({ id: props.id, phase: props.phase, done });
-    latest.current = { id: props.id, phase: props.phase, done };
+    const latest = useRef<TimelineEntry>({ id: props.id, phase: props.phase, window: props.window, done });
+    latest.current = { id: props.id, phase: props.phase, window: props.window, done };
     const register = ctx?.registerItem;
     const remove = ctx?.removeItem;
     const id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
     useLayoutEffect(() => {
       register?.(latest.current);
-    }, [register, id, props.phase, done]);
+    }, [register, id, props.phase, props.window, done]);
 
+    if (ctx?.matching && !ctx.matching.has(id)) return null;
     if (ctx && ctx.activeFilter !== "All" && ctx.activeFilter !== props.phase) return null;
 
     return (

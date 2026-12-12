@@ -1,0 +1,52 @@
+/* The release lever changes a preview, never the saved plan. */
+.fp-hero { position: relative; }
+.fp .fp-goal {
+  position: absolute; inset: 0; width: 100%; justify-content: flex-end;
+  border-radius: 6px; cursor: pointer;
+}
+.fp .fp-goal::before {
+  content: ""; height: 1px; border-bottom: 1px dashed var(--fp-hair);
+  position: absolute; left: 0; right: 0; bottom: -3px;
+}
+.fp .fp-goal:hover::before { border-color: var(--fp-fg); }
+.fp-goal svg { position: absolute; left: calc(100% + 6px); bottom: 10px; color: var(--fp-grey); }
+.fp .fp-goal:hover svg { color: var(--fp-fg); }
+.fp-seek-actions { display: flex; gap: 5px; }
+.fp .fp-seek-actions button {
+  min-height: 40px; padding: 0 15px; border-radius: 22px;
+  font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.fp .fp-seek-actions button:hover { background-color: var(--fp-pane); }
+.fp .fp-seek-actions button:last-child { background: var(--fp-fg); color: var(--fp-bg); }
+.fp .fp-seek-actions button:disabled { cursor: not-allowed; }
+.fp-seek {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center; gap: 6px 20px; margin-bottom: 8px;
+  padding: 10px 0 12px; border-block: 1px solid var(--fp-rule);
+  font-size: 13px;
+}
+.fp-seek label { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.fp-seek strong { font-weight: 580; }
+.fp-seek input { width: 100%; min-width: 0; accent-color: var(--fp-fg); height: 38px; cursor: ew-resize; }
+.fp-seek select {
+  flex: 1; min-width: 0; max-width: 100%; color: var(--fp-fg); background-color: var(--fp-pane); cursor: pointer;
+  height: 40px; padding-inline: 8px; border-radius: 10px; text-overflow: ellipsis;
+}
+.fp-seek [role=status] { grid-column: 1 / -1; color: var(--fp-grey); overflow-wrap: anywhere; }
+.fp-seek .fp-alternate { border-radius: 12px; height: 40px; background: var(--fp-pane); font-size: 13px; cursor: pointer; }
+.fp-assume { color: var(--fp-grey); min-width: 0; }
+.fp-seek summary { cursor: pointer; color: var(--fp-fg); }
+.fp-seek details { margin-top: 5px; }
+.fp-seek label:nth-last-child(2):first-child { grid-column: 1 / -1; }
+.fp-seek select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@container (max-width: 670px) {
+  .fp-goal svg { display: none; }
+  .fp-seek { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 4px 0 10px; }
+  .fp .fp-seek-actions button { padding: 0 10px; font-size: 12px; }
+  .fp-seek label { gap: 6px; font-size: 12px; }
+  .fp-seek label:first-child { display: grid; gap: 0; }
+  .fp-seek input { height: 32px; }
+}
+@container (max-width: 340px) {
+  .fp .fp-seek-actions button { padding: 0 7px; }
+}

@@ -20,6 +20,8 @@ import { useSmartSelection } from "@/hooks/useSmartSelection";
 import { createWorkspaceItemsSelector, type WorkspaceItemsSelector } from "@/hooks/workspaceItems";
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { withRunState } from "@/hooks/workspaceRunItems";
+import "@/openui/encres.css";
+import "@/openui/components/geography/geography.css";
 
 const OpenUiInspector = lazy(() =>
   import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
@@ -185,6 +187,9 @@ export function App() {
             <HomeCanvas
               onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
               onSelectStarter={session.runScenarioStarter}
+              onOpenTrial={({ code, title, initialState }) => session.openLocalSurface({
+                scenarioId: "manual-project", code, title, state: initialState, localOnly: true,
+              })}
               isStreaming={false}
               lang={ctx.lang}
               recentWorkspaces={home.previews} onCreate={home.create} onCompareManual={ctx.compareManual}
@@ -222,7 +227,7 @@ export function App() {
         </Suspense>
       ) : null}
 
-      {!session.showHome ? (
+      {!session.showHome && (session.isStreaming || !session.code.includes("PlaceBoard(")) ? (
       <div className="forma-arrive-dock shrink-0">
         <CommandDock
           key={session.activeWorkspaceId}
@@ -233,6 +238,7 @@ export function App() {
           mode={session.mode}
           canRefine={session.code.length > 0}
           patchCount={session.patchCount}
+          failed={session.registry.get(session.activeWorkspaceId)?.phase === "error"}
           streamPhase={session.streamPhase}
           onDropFiles={ctx.onAddFiles}
           onAtTrigger={() => ctx.setMentionOpen(true)}

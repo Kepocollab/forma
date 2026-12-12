@@ -20,7 +20,8 @@ export function ManualProject({ plan, commit, children }: Props) {
   const { title, start, tasks, lang } = plan;
   const fr = lang === "fr";
   const empty = !tasks.length;
-  const owner = useFormaHost()?.workspaceId ?? "";
+  const host = useFormaHost();
+  const owner = host?.workspaceId ?? "";
   const [mode, setMode] = useState<EditMode | null>(() => empty ? "add" : readProjectDraft(owner)?.mode ?? null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const editing = Boolean(commit && mode);
@@ -72,7 +73,7 @@ export function ManualProject({ plan, commit, children }: Props) {
           ))}
         </ol>
       ) : null}
-      {children ? <div inert={editing || !commit}>{children}</div> : null}
+      {children ? <div inert={editing || (!commit && !host?.readOnly)}>{children}</div> : null}
     </div>
   );
 }

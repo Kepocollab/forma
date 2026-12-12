@@ -20,6 +20,7 @@ import {
   Percent,
 } from "./functions";
 import { formaLibrary, formaPromptOptions } from "./library";
+import { runwayExample } from "./promptExamples";
 import { PLOT_B, PLOT_T, buildProjectionGeometry, computeDomain } from "./components/blocks/projectionMath";
 import { rankCandidates, type WeightedCandidate } from "./components/interactive/weightedContext";
 import { PatchHighlightProvider, patchAttrs, usePatchHighlight } from "./patchHighlight";
@@ -149,7 +150,8 @@ describe("forma library contract", () => {
         createElement(Renderer, { response: example, library: formaLibrary, isStreaming: false }),
       );
       expect(html).toContain("forma-reveal");
-      expect(html).toContain("tabular-nums");
+      if (example.includes("EvidenceGrid(")) expect(html).toContain('data-evidence-status="missing"');
+      else expect(html).toContain("tabular-nums");
       expect(html).toContain("var(--surface)");
       expect(html).not.toContain("#ffffff");
     },
@@ -171,7 +173,7 @@ describe("forma library contract", () => {
   });
 
   it("keeps state-bound values live as $variables change", () => {
-    const program = examples[0] ?? "";
+    const program = runwayExample;
     const store = createStore();
 
     store.initialize({ $monthly: 9800, $plan: "hold" }, {});

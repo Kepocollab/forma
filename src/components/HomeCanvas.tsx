@@ -4,7 +4,9 @@ import { getChromeCopy } from "@/components/chromeCopy";
 import { quickStart } from "@/engine/quickStart";
 import type { HomePreview, EverydayTool } from "@/engine/homePreview";
 import type { StreamMode } from "@/engine/types";
-import { WorkspaceCards } from "./studio/WorkspaceCards";
+import type { ManualProject } from "@/plan/manualProject";
+import { LaunchTrial } from "./studio/LaunchTrial";
+import { ToolShortcuts, WorkspaceCards } from "./studio/WorkspaceCards";
 import { PromptMode } from "./studio/PromptMode";
 import { EnterQuotes } from "./studio/EnterQuotes";
 import type { ContextLang } from "@/context/types";
@@ -32,6 +34,7 @@ export interface HomeCanvasProps {
   lang?: ContextLang;
   recentWorkspaces?: readonly HomePreview[];
   onCreate?: (id: EverydayTool) => void;
+  onOpenTrial?: (project: ManualProject) => void;
   onCompareManual?: (csv: string, goal: string) => void;
   mode?: StreamMode;
   chooseMode?: (mode: StreamMode) => void;
@@ -46,6 +49,11 @@ export const HOME_STARTERS: ReadonlyArray<HomeStarter> = [
   { id: "income", label: "Simulate income", icon: ChartSpline },
 ];
 
+const FR_LABELS: Record<string, string> = {
+  running: "Préparer un semi-marathon", cities: "Comparer des villes", sprint: "Planifier ma semaine", income: "Simuler mes revenus",
+  "rent-vs-buy": "Louer ou acheter", laptop: "Comparer des ordinateurs", subscriptions: "Examiner mes dépenses", travel: "Budget de voyage",
+};
+
 const MORE_STARTERS: readonly HomeStarter[] = [
   { id: "rent-vs-buy", label: "Rent vs Buy" },
   { id: "laptop", label: "Laptop Matrix" },
@@ -53,7 +61,7 @@ const MORE_STARTERS: readonly HomeStarter[] = [
   { id: "travel", label: "Trip Budget" },
 ];
 
-export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, lang = "en", recentWorkspaces = [], onSelectRecent, sourceSlot, onCreate, onCompareManual, mode = "instant", chooseMode }: HomeCanvasProps) {
+export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = false, lang = "en", recentWorkspaces = [], onSelectRecent, sourceSlot, onCreate, onOpenTrial, onCompareManual, mode = "instant", chooseMode }: HomeCanvasProps) {
   const [quotes, setQuotes] = useState(false);
   const fr = lang === "fr";
   const returning = recentWorkspaces.length > 0;
@@ -65,12 +73,15 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
   const hasText = query.length > 0;
   const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
   const canSend = hasText || hasSources;
-  const match = query.length >= 3 && MORE_STARTERS.find((item) => item.label.toLowerCase().startsWith(query));
+  const match = query.length >= 3 && MORE_STARTERS.find(item =>
+    item.label.toLowerCase().startsWith(query) || (fr && FR_LABELS[item.id]?.toLowerCase().startsWith(query)));
   const starters = match ? [match, ...HOME_STARTERS.slice(1)] : HOME_STARTERS;
 
   useEffect(() => {
     if (returning || window.matchMedia("(pointer: coarse)").matches) return;
-    const raf = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    const raf = window.requestAnimationFrame(() => {
+      if (document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
+    });
     return () => window.cancelAnimationFrame(raf);
   }, [returning]);
 
@@ -132,7 +143,12 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
     if (id === "quotes") setQuotes(true);
     else onCreate?.(id);
   };
-  return <section data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
+  const fresh = !returning && !!onOpenTrial;
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  function closeShortcuts() {
+    if (disclosure.current) disclosure.current.open = false;
+  }
+  return <section data-trial={fresh} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
     <h1>{quotes ? fr ? "Comparer des devis" : "Compare quotes" : returning ? fr ? "Mes espaces" : "My spaces" : copy.homeHeading}</h1>
     <form className="fs-compose" data-over={dragOver} onSubmit={handleSubmit}
       onDragOver={event => { if (sourceSlot) { event.preventDefault(); setDragOver(true); } }}
@@ -169,21 +185,36 @@ export function HomeCanvas({ onSubmitPrompt, onSelectStarter, isStreaming = fals
           <ArrowUp size={19} strokeWidth={2} aria-hidden="true"/>
         </button>
       </div>
-      <PromptMode mode={mode} choose={chooseMode} fr={fr}/>
+
       {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
     </form>
+    <div className="fs-options">
+      <PromptMode mode={mode} choose={chooseMode} fr={fr}/>
+      {!hasSources && !quotes && <details ref={disclosure} className="fs-examples"
+        onKeyDown={event => {
+          if (event.key === "Escape" && event.currentTarget.open) {
+            event.preventDefault();
+            closeShortcuts();
+            event.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+        <summary data-testid="show-examples">{fr ? "Créer sans écrire" : "Create without typing"}</summary>
+        <div className="fs-shortcuts">
+          <ToolShortcuts fr={fr} onCreate={id => { closeShortcuts(); open(id); }}/>
+          <div className="fs-samples" role="group" aria-label={fr ? "Exemples" : "Examples"}>
+            {starters.map(starter => <button key={starter.id} type="button" className="forma-press"
+              disabled={isStreaming} data-testid={`forma-home-starter-${starter.id}`} onClick={() => onSelectStarter(starter.id)}>
+              {starter.icon && <starter.icon size={14} strokeWidth={1.7} aria-hidden/>}
+              {fr ? FR_LABELS[starter.id] : starter.label}
+            </button>)}
+          </div>
+        </div>
+      </details>}
+    </div>
     {!hasSources && (quotes && onCompareManual
-      ? <EnterQuotes fr={fr} compare={onCompareManual} cancel={() => setQuotes(false)}/>
-      : <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} onCreate={open}/>)}
-    {!hasSources && !quotes && <details className="fs-examples" open={match ? true : undefined}>
-      <summary data-testid="show-examples">{fr ? "Explorer des exemples" : "Explore examples"}</summary>
-      <div role="group" aria-label="Starter workspaces">
-        {starters.map(starter => <button key={starter.id} type="button" className="forma-press"
-          disabled={isStreaming} data-testid={`forma-home-starter-${starter.id}`} onClick={() => onSelectStarter(starter.id)}>
-          {starter.icon && <starter.icon size={14} strokeWidth={1.7} aria-hidden/>}
-          {starter.label}
-        </button>)}
-      </div>
-    </details>}
+      ? <EnterQuotes fr={fr} compare={onCompareManual} cancel={() => { setQuotes(false); inputRef.current?.focus(); }}/>
+      : <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent}/>)}
+    {fresh && <LaunchTrial key={lang} lang={lang} onOpen={onOpenTrial}
+      visible={!canSend && !quotes && !sourceSlot?.issue && mode === "instant" && !isStreaming}/>}
   </section>;
 }

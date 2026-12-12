@@ -1,3 +1,4 @@
+import subscriptionWords from "./programs/subscriptionWords.txt?raw";
 import {
   adaptCurrency,
   applyNumbers,
@@ -25,18 +26,8 @@ interface StringUpdate {
   value: string;
 }
 
-const CAP_AFTER = /(?:cap|plafond|target|limit)[^\d]{0,20}(\d[\d.,]*)\s*([kK](?![a-zA-Z]))?/i;
-const BURN_AFTER = /(?:burn|spend|spending|subscriptions?|abonnements?)[^\d]{0,20}(\d[\d.,]*)\s*([kK](?![a-zA-Z]))?/i;
-
 function largestAmount(parsed: PromptNumbers): number | null {
   return parsed.amounts.length > 0 ? Math.max(...parsed.amounts) : null;
-}
-
-function amountAfter(prompt: string, rx: RegExp): number | null {
-  const match = rx.exec(prompt);
-  if (!match?.[1]) return null;
-  const value = parseLooseNumber(match[1], match[2] !== undefined);
-  return value > 0 ? value : null;
 }
 
 function savingsUpdates(parsed: PromptNumbers): NumberUpdate[] {
@@ -98,15 +89,55 @@ function rentHorizonYears(parsed: PromptNumbers): number | null {
   return clamp(Math.round(years), 3, 40);
 }
 
-function subscriptionUpdates(parsed: PromptNumbers, prompt: string): NumberUpdate[] {
+// Bind each amount to its adjacent label, not a 20-char window spanning the
+// next number. "500, cap 380" and "500, 380 cap" must agree in both engines.
+const CAP_PREFIX = /\b(?:cap|plafond|target|limit|limite|objectif|max(?:imum)?|under|sous)(?:\s+(?:of|is|at|to|de|du|est|à|monthly|mensuel)){0,2}[\s:=$€£]*$/iu;
+const CAP_SUFFIX = /^[$€£]?\s*(?:cap|plafond|target|limit|limite|objectif|max(?:imum)?)\b/iu;
+const SUBSCRIPTION_NUMBER = /((?:\d{1,3}(?:[ ,\u00a0\u202f]\d{3})+(?!\d)|\d+)(?:[.,]\d+)?)([kK]\b)?/gu;
+
+// Shared with Rust. Only the monthly vocabulary and a single known currency
+// are accepted. An unknown unit or a duration is not another monthly amount.
+const MONTHLY_WORDS = new Set(subscriptionWords.trim().split(/\s+/));
+function subscriptionUnit(prompt: string): PromptCurrency | null {
+  const lower = prompt.toLowerCase();
+  if (/[^\p{L}\d$€£%:;,.=!?()\s/]/u.test(lower) || /\d\s*(?:months?|mois|mo)\b/u.test(lower)) return null;
+  if ((lower.match(/\p{L}+/gu) ?? []).some(word => !MONTHLY_WORDS.has(word))) return null;
+  // The number scanner only consumes an attached multiplier (1k, not 1 k).
+  if (/(?:^|\D)k\b/u.test(lower)) return null;
+  const symbols = new Set(prompt.match(/\p{Sc}/gu) ?? []);
+  if (/\b(?:eur|euros?)\b/i.test(prompt)) symbols.add("€");
+  if (/\b(?:usd|dollars?)\b/i.test(prompt)) symbols.add("$");
+  if (/\b(?:gbp|pounds?|livres?)\b/i.test(prompt)) symbols.add("£");
+  const unit = [...symbols][0] ?? "$";
+  return symbols.size <= 1 && (unit === "€" || unit === "$" || unit === "£") ? unit : null;
+}
+
+function subscriptionUpdates(parsed: PromptNumbers, prompt: string): NumberUpdate[] | null {
+  const tokens = [...prompt.matchAll(SUBSCRIPTION_NUMBER)];
+  const amounts = tokens.flatMap((token, index) => {
+    const start = token.index ?? 0;
+    const previous = tokens[index - 1];
+    const left = prompt.slice(previous ? (previous.index ?? 0) + previous[0].length : 0, start);
+    const right = prompt.slice(start + token[0].length, tokens[index + 1]?.index).trimStart();
+    if (/^(?:%|(?:months?|mois|years?|ans?|days?|jours?)\b)/i.test(right)) return [];
+    const raw = (token[1] ?? "").replace(/,(?=\d{3}(?:[.,]|$))/g, "");
+    const cents = Math.round(parseLooseNumber(raw, !!token[2]) * 100);
+    const money = /[$€£]\s*$/.test(left) || /^[$€£]/.test(right);
+    if (!money && /^(?:subscriptions?|abonnements?)\b/i.test(right)) return [];
+    return [{ cents, capBefore: CAP_PREFIX.test(left), capAfter: CAP_SUFFIX.test(right) }];
+  });
+  // A label shared between two numbers ("500 cap 380") belongs to the next one.
+  // Punctuation terminates the prefix: "$380 cap, currently $500" binds to 380.
+  const targets = amounts.filter((n, i) => n.capBefore || (n.capAfter && !amounts[i + 1]?.capBefore));
+  const candidates = amounts.filter(n => n !== targets[0]);
+  if (targets.length > 1 || candidates.length > 1 || amounts.some(n => !Number.isSafeInteger(n.cents))) return null;
+  const burn = candidates[0]?.cents;
+  const cap = targets[0]?.cents;
   const updates: NumberUpdate[] = [];
-  const cap = amountAfter(prompt, CAP_AFTER);
-  const burn = amountAfter(prompt, BURN_AFTER) ?? parsed.amount;
-  if (burn !== null) updates.push({ name: "monthlyBurn", value: clamp(Math.round(burn), 100, 1000) });
-  if (cap !== null) updates.push({ name: "cap", value: clamp(Math.round(cap), 50, 800) });
-  else if (burn !== null && parsed.percent !== null) {
-    const target = Math.round(burn * (1 - parsed.percent / 100));
-    updates.push({ name: "cap", value: clamp(target, 50, 800) });
+  if (burn !== undefined) updates.push({ name: "monthlyBurn", value: burn / 100 });
+  if (cap !== undefined) updates.push({ name: "cap", value: cap / 100 });
+  else if (burn !== undefined && parsed.percent !== null && parsed.percent >= 0 && parsed.percent <= 100) {
+    updates.push({ name: "cap", value: Math.round(burn * (100 - parsed.percent) / 100) / 100 });
   }
   return updates;
 }
@@ -177,9 +208,19 @@ export function customizeProgramWithPrompt(
         code = setHeaderTitle(code, title);
       }
       break;
-    case "subscriptions":
-      updates = subscriptionUpdates(parsed, text);
+    case "subscriptions": {
+      const amounts = subscriptionUpdates(parsed, text);
+      const unit = subscriptionUnit(text);
+      if (!unit || !amounts) {
+        const question = /abonnement|plafond/i.test(text)
+          ? "Précise la dépense et le plafond par mois dans une seule devise."
+          : "Specify the monthly spend and cap in one currency.";
+        return { title: question, code: 'root = Surface([header])\nheader = SurfaceHeader(' + JSON.stringify(question) + ')\n' };
+      }
+      parsed.currency = unit;
+      updates = amounts;
       break;
+    }
     default:
       return { title: baseTitle, code: baseCode };
   }

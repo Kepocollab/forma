@@ -94,7 +94,8 @@ export function hasUsableProgram(code: string): boolean {
   return STATEMENT_ASSIGNMENT.test(code);
 }
 
-/** True only with `root = Surface(...)` plus a header/metric child — a lone `$var = ...` line renders an empty 420px box. */
+/** Synchronous presence check after the streamed candidate has been parsed and accepted. */
 export function hasRenderableSurface(code: string): boolean {
-  return /\broot\s*=\s*Surface\(/.test(code) && /(?:SurfaceHeader|MetricStrip|ProjectPlan|StoryBoard|QuoteDecision|MonthlyLedger|DayPlanner)\(/.test(code);
+  const first = /^\s*root\s*=\s*Surface\s*\(\s*\[\s*([A-Za-z_]\w*)\s*(\()?/m.exec(code);
+  return Boolean(first?.[2] || (first?.[1] && new RegExp("^\\s*" + first[1] + "\\s*=\\s*\\S", "m").test(code)));
 }

@@ -128,7 +128,7 @@ export interface PlanningGrid {
 export function planningGrid(releaseDay: number, W: number, H: number, count: number, manual = false): PlanningGrid {
   const left = W < 470 ? 84 : 110;
   const limit = manual && releaseDay <= 7 ? 7 : Math.max(manual ? 8 : 16, Math.ceil(releaseDay / 4) * 4);
-  const unit = (W - left) / limit;
+  const unit = Math.max(0, W - left) / limit;
   return { left, unit, limit, row: (H - 40) / Math.max(1, count), step: unit < 15 ? 4 : unit < 28 ? 3 : 2 };
 }
 
@@ -137,7 +137,9 @@ export function planningBoxes(schedule: PlanSchedule, grid: PlanningGrid, mobile
   const bh = mobile ? 32 : 29;
   schedule.tasks.forEach((task, i) => {
     const cy = 27 + grid.row * (i + 0.5);
-    out.set(task.id, { x: grid.left + (task.startDay - 1) * grid.unit, y: cy - bh / 2, w: Math.max(6, task.days * grid.unit - 3), h: bh });
+    const w = Math.max(6, task.days * grid.unit - 3);
+    const x = grid.left + Math.min((task.startDay - 1) * grid.unit, grid.limit * grid.unit - w);
+    out.set(task.id, { x, y: cy - bh / 2, w, h: bh });
   });
   return out;
 }

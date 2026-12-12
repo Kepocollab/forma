@@ -61,11 +61,13 @@ export function createSaveQueue(deps: SaveQueueDeps) {
     settle(mode: "flush" | "cancel", keepalive = false, id?: string): void {
       for (const each of id === undefined ? [...pending.keys()] : [id]) settle(each, mode, keepalive);
     },
-    /** Immediate write that replaces this workspace's pending one. */
-    now(workspace: SavedWorkspace): void {
+    /** Replaces a pending write only after the new version is accepted locally. */
+    now(workspace: SavedWorkspace): boolean {
       dropped.delete(workspace.id);
+      if (deps.mirror && !deps.mirror(workspace)) return false;
       settle(workspace.id, "cancel");
-      write(workspace);
+      write(workspace, false, true);
+      return true;
     },
     /** Deleted workspaces drop their pending and queued writes. */
     drop(id: string): void {

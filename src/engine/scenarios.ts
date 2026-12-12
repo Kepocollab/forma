@@ -21,6 +21,8 @@ import { subscriptionsProgram } from "./programs/subscriptions";
 import { travelProgram } from "./programs/travel";
 import type { ScenarioMeta } from "./types";
 import { universalInstant } from "./universalInstant";
+import { assignmentProgram } from "@/composition/program";
+import { placeProgramFromPrompt } from "@/geography/program";
 
 /** The six flagship one-click scenarios of the Living Decision Studio. */
 export const SCENARIO_CATALOG: ScenarioMeta[] = [
@@ -190,7 +192,7 @@ const TYPED_STARTERS = new Map([
 export function supportsLocalPrompt(prompt: string): boolean {
   const clean = prompt.trim();
   return Boolean(TYPED_STARTERS.has(clean.toLowerCase().replace(/[.!?]+$/, "")) || matchProgramId(clean) ||
-    runningPlan(clean) || resolvePlanScenario(clean) || universalInstant(clean));
+    runningPlan(clean) || assignmentProgram(clean) || placeProgramFromPrompt(clean) || resolvePlanScenario(clean) || universalInstant(clean));
 }
 
 /**
@@ -211,6 +213,8 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
   if (prompt.length > 0) {
     const starter = TYPED_STARTERS.get(prompt.toLowerCase().replace(/[.!?]+$/, ""));
     if (starter && !requested) return toScenario(starter, "");
+    const composed = !requested && (assignmentProgram(prompt) ?? placeProgramFromPrompt(prompt));
+    if (composed) return composed;
     const training = !requested && runningPlan(prompt);
     if (training) return training;
     const planned = !requested ? resolvePlanScenario(prompt) : null;

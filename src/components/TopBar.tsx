@@ -45,7 +45,7 @@ export interface TopBarProps {
 }
 
 export function TopBar(props: TopBarProps) {
-  const { spaces, showHome, lang = "en", onLogoClick, isStreaming } = props;
+  const { spaces, showHome, lang = "en", onLogoClick } = props;
   const [open, setOpen] = useState<"spaces" | MenuPage | null>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -61,7 +61,7 @@ export function TopBar(props: TopBarProps) {
   return (
     <header className="fs-header" data-testid="space-header">
       <button className="fs-logo forma-press" data-testid="space-home" type="button" onClick={() => { close(); onLogoClick?.(); }} aria-label={copy.homeAria}>
-        <FormaMark isStreaming={!showHome && isStreaming} />
+        <FormaMark />
         <span>Forma</span>
       </button>
       {!showHome && spaces && current && <>

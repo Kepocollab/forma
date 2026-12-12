@@ -2,29 +2,29 @@
 
 use super::Scenario;
 
-pub const PROGRAM: &str = r#"root = Surface([header, grid, actions])
+pub const PROGRAM: &str = r#"root = Surface([header, grid])
 $rent = 2400
 $price = 480000
 $downPct = 20
 $horizon = "10 yr"
 years = $horizon == "5 yr" ? 5 : ($horizon == "15 yr" ? 15 : ($horizon == "20 yr" ? 20 : 10))
 $rateMode = "6.5%"
-header = SurfaceHeader("Rent vs Buy Home Simulator", $rateMode + " mortgage rate", "Copy verdict", @CopySummary("Rent vs buy verdict", "Renting at " + @FormatCurrency($rent, "$") + " versus buying at " + @FormatCurrency($price, "$") + " after closing costs."))
+growth = $rateMode == "8.0%" ? 3.0 : ($rateMode == "5.5%" ? 6.0 : ($rateMode == "7.5%" ? 3.2 : 4.8))
+cash = @Round($price * $downPct / 100, 0) + @Round($price * 0.05, 0)
+header = SurfaceHeader("Illustrative comparison", "", "Copy assumptions", @CopySummary("Rent vs buy · example model", @FormatCurrency($rent, "$") + " rent vs " + @FormatCurrency($price, "$") + " purchase over " + years + " years. " + ($rateMode == "8.0%" ? "Stress-test at 8.0%" : "Rate " + $rateMode) + ". Buy: 56% of rent at " + growth + "%/yr minus 5% closing costs. Rent: 42% at 6.5%/yr. Upfront only: " + @FormatCurrency(cash, "$") + " incl. fees. Not a loan calculation."))
 grid = SectionGrid("2", [controls, visualPanel])
-controls = ControlPanel("Housing inputs", [slRent, slPrice, slDown, horizonPick, rateChoice])
+controls = ControlPanel("Housing inputs", [slRent, slPrice, horizonPick, rateChoice, slDown, entry])
 slRent = SliderControl("rent", "Monthly rent", $rent, 800, 6000, 100, "$", "/ mo")
 slPrice = SliderControl("price", "Home price", $price, 150000, 1200000, 10000, "$", null)
-slDown = SliderControl("downPct", "Down payment", $downPct, 5, 40, 1, null, "%")
 horizonPick = ChoiceBar("horizon", "Horizon", $horizon, ["5 yr", "10 yr", "15 yr", "20 yr"])
-rateChoice = ChoiceBar("rateMode", "Mortgage rate", $rateMode, ["5.5%", "6.5%", "7.5%"])
-visualPanel = ControlPanel(years + "-year wealth path", [metrics, chart])
-metrics = MetricStrip([mEquity, mRent])
-mEquity = MetricTile("Buy net equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.56, 0), $rateMode == "5.5%" ? 6.0 : ($rateMode == "7.5%" ? 3.2 : 4.8), years * 12) - @Round($price * 0.05, 0), "$"), "5% closing costs", "positive")
-mRent = MetricTile("Renter portfolio", @FormatCurrency(@CompoundTotal(@Round($rent * 0.42, 0), 6.5, years * 12), "$"), "Invested at 6.5%", "signal")
-chart = ProjectionChart("Buy net wealth vs renter portfolio", @OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), $rateMode == "5.5%" ? 6.0 : ($rateMode == "7.5%" ? 3.2 : 4.8), years * 12), -@Round($price * 0.05, 0)), years + " years", null, @CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12), "$")
-actions = ActionStrip([aStress, aSave])
-aStress = ActionButton("Stress-test at 8.0%", "secondary", @PatchSurface("rent-stress", "Stress-test at 8.0%"))
-aSave = ActionButton("Model down payment savings", "primary", @ToAssistant("Model down payment savings", { scenario: "savings" }))
+rateChoice = ChoiceBar("rateMode", "Mortgage rate", $rateMode, ["5.5%", "6.5%", "7.5%", "8.0%"])
+slDown = SliderControl("downPct", "Upfront only · down payment", $downPct, 5, 40, 1, null, "%")
+entry = MetricStrip([mCash])
+mCash = MetricTile("Cash at purchase", @FormatCurrency(cash, "$"), "Includes 5% fees", "neutral")
+visualPanel = ControlPanel(years + "-year wealth path", [chart, metrics])
+chart = ProjectionChart("Buy · 56% of rent at " + growth + "%/yr", @OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), growth, years * 12), -@Round($price * 0.05, 0)), years + " years", null, @CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12), "$", "Buy", "Rent")
+metrics = MetricStrip([mRent])
+mRent = MetricTile("Renter portfolio", @FormatCurrency(@CompoundTotal(@Round($rent * 0.42, 0), 6.5, years * 12), "$"), "42% of rent at 6.5%/yr", "neutral")
 "#;
 
 pub const SCENARIO: Scenario = Scenario {

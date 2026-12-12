@@ -216,6 +216,8 @@ export function useContextWorkspace(session: Session) {
   const draftLang = !content && typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr")
     ? "fr" : detectContextLang(content);
   const known = useMemo(() => {
+    const places = session.code.match(/^places = PlaceBoard\(\[.*\], "(fr|en)", \$locations\)$/m);
+    if (places?.[1]) return places[1];
     const tag = session.code.match(/MonthlyLedger\("(fr|en)"|EvidenceGrid\(.*?, "(fr|en)", \$evidence\)|\$dayLang = "(fr|en)"/);
     return tag?.[1] ?? tag?.[2] ?? tag?.[3] ?? session.code.match(/ProjectPlan\([^\n]+?, "(fr|en)", \d+, \$order/)?.[1] ?? readQuotes(session.code)?.book.lang;
   }, [session.code]);

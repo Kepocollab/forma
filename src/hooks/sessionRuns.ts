@@ -3,11 +3,11 @@ import { LiveStreamError } from "@/engine/liveClient";
 import { LOCAL_PATCHES } from "@/engine/scenarios";
 import { diffOpenUiStatements } from "@/engine/statementDiff";
 import { streamOpenUiPatch, type StreamedPatch } from "@/engine/streamClient";
-import { hasRenderableSurface } from "@/engine/transport";
+import { changedBinding, editedBinding, preservesBindings, renderableProgram } from "./sessionRunSafety";
 import type { EngineSource, LiveErrorInfo, StreamMetrics, StreamMode } from "@/engine/types";
 import { createCustomWorkspaceId, isPrivateWorkspace, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { storyboardProgress } from "@/plan/storyboard";
-import { isAbortError, metricsAfterPatch, surfaceHeaderTitle, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
+import { applyStateOverridesToCode, isAbortError, metricsAfterPatch, surfaceHeaderTitle, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 import { executeInstantSurface, executeLiveSurface } from "@/hooks/sessionStream";
 import type { RunRegistry, WorkspaceRun } from "@/hooks/runRegistry";
 import type { HistorySnapshot } from "@/hooks/useWorkspaceHistory";
@@ -22,7 +22,7 @@ export interface RunContext {
   mode: MutableRefObject<StreamMode>;
   renamed: MutableRefObject<Set<string>>;
   workspaces: MutableRefObject<SavedWorkspace[]>;
-  persistNow: (workspace: SavedWorkspace) => void;
+  persistNow: (workspace: SavedWorkspace, requireLocalWrite?: boolean) => boolean;
   stage: (workspace: SavedWorkspace) => void;
   flushSaves: () => void;
   recordUndo: (workspaceId: string, snapshot: HistorySnapshot) => void;
@@ -83,24 +83,29 @@ export function createRunActions(ctx: RunContext) {
     const previous = record(ctx, wsId);
     const owner = record(ctx, ctx.activeId.current);
     const currentCode = opts.localOnly || owner && isPrivateWorkspace(owner) ? "" : ctx.code.current;
+    const previousRun = ctx.registry.get(wsId);
     const run = ctx.registry.start(wsId, "create", prompt);
     run.viaAi = isLive;
+    const preserve = Boolean(previous?.code && previousRun?.phase !== "streaming" && renderableProgram(previous.code));
+    run.preserved = preserve;
     const placeholder: SavedWorkspace = {
       id: wsId, scenarioId: requested ?? previous?.scenarioId ?? "custom", title: previous?.title ?? pendingTitle(prompt), code: "",
       state: inherited ?? {}, patchCount: 0, updatedAt: Date.now(), status: previous?.status ?? "exploring",
       ...(previous?.note ? { note: previous.note } : {}), ...(opts.localOnly || previous?.localOnly ? { localOnly: true, title: previous?.title ?? "Forma" }
         : prompt ? { prompt, run: { prompt, kind: "create" as const, startedAt: run.startedAt, viaAi: isLive } } : {}),
     };
-    ctx.persistNow(placeholder);
-    ctx.clearUndo(wsId);
-    ctx.show(placeholder);
+    if (!preserve) { ctx.persistNow(placeholder); ctx.clearUndo(wsId); ctx.show(placeholder); }
+    else if (previous && !isActive(ctx, wsId)) ctx.show(previous);
     ctx.setMetrics((prev) => ({ ...prev, linesReceived: 0 }));
+    let saveFailed = false;
     const callbacks = {
       signal: run.signal, initialId: wsId, currentCode, inherited,
       onFirstLiveCommit: () => undefined,
+      onRepair: () => { ctx.registry.update(run, { activity: "repairing" }); },
       onMeta: (nextScenario: string, nextTitle: string, engine: EngineSource) => {
         const base = record(ctx, wsId);
         if (!ctx.registry.isLive(run) || !base) return;
+        if (preserve) return;
         const title = ctx.renamed.current.has(wsId) ? base.title : nextTitle;
         ctx.stage({ ...base, scenarioId: nextScenario, title });
         if (!isActive(ctx, wsId)) return;
@@ -108,20 +113,32 @@ export function createRunActions(ctx: RunContext) {
       },
       onChunk: (fullCode: string, patch: Partial<StreamMetrics>) => {
         const base = record(ctx, wsId);
+        if (!base || !ctx.registry.isLive(run)) return;
         const settled = trimIncompleteTail(fullCode);
-        if (!base || !ctx.registry.update(run, { code: fullCode, lastRenderable: hasRenderableSurface(settled) ? settled : run.lastRenderable, progress: storyboardProgress(fullCode) })) return;
-        ctx.stage({ ...base, code: fullCode, updatedAt: Date.now() });
+        const ready = settled !== run.lastRenderable && renderableProgram(settled) ? settled : run.lastRenderable;
+        if (!ctx.registry.update(run, { code: fullCode, lastRenderable: ready, progress: storyboardProgress(fullCode) })) return;
+        if (!preserve && ready && ready !== base.code) ctx.stage({ ...base, code: ready, updatedAt: Date.now() });
         if (!isActive(ctx, wsId)) return;
-        ctx.code.current = fullCode; ctx.setCode(fullCode); ctx.setMetrics((prev) => ({ ...prev, ...patch }));
+        if (!preserve && ready && ready !== ctx.code.current) { ctx.code.current = ready; ctx.setCode(ready); }
+        ctx.setMetrics((prev) => ({ ...prev, ...patch }));
       },
       onComplete: (workspace: SavedWorkspace, finalMetrics: StreamMetrics) => {
         const base = record(ctx, wsId);
         if (!base || !ctx.registry.isLive(run)) return;
+        if (!renderableProgram(workspace.code)) throw new Error("The generated tool is incomplete. Your last valid version was kept.");
+        const state = preserve && isActive(ctx, wsId) ? ctx.liveState.current : base.state;
+        if (preserve && (base.code !== previous?.code || base.status !== previous.status || !preservesBindings(workspace.code, state))) {
+          throw new Error("This regeneration would replace existing work. The previous tool was kept.");
+        }
         const title = ctx.renamed.current.has(wsId) ? base.title : workspace.title;
-        const done = withoutRun({ ...base, scenarioId: workspace.scenarioId, title, code: workspace.code, updatedAt: Date.now() });
-        ctx.persistNow(done);
+        const nextCode = preserve ? applyStateOverridesToCode(workspace.code, state) : workspace.code;
+        const done = withoutRun({ ...base, state, scenarioId: workspace.scenarioId, title, code: nextCode, updatedAt: Date.now() });
+        ctx.flushSaves();
+        if (!ctx.persistNow(done, true)) { saveFailed = true; throw new Error("Could not save this tool. No saved version was replaced."); }
+        if (preserve) ctx.recordUndo(wsId, { code: base.code, state, patchCount: base.patchCount });
         ctx.registry.finish(run, "done");
         if (!isActive(ctx, wsId)) return;
+        if (preserve) { ctx.setHydrated(state); ctx.bumpRender(); }
         ctx.code.current = done.code; ctx.setCode(done.code); ctx.setScenarioId(done.scenarioId); ctx.setTitle(title); ctx.setMetrics(finalMetrics);
       },
     };
@@ -133,10 +150,10 @@ export function createRunActions(ctx: RunContext) {
       const message = error instanceof Error ? error.message : "Stream interrupted";
       ctx.registry.finish(run, "error", message);
       const base = record(ctx, wsId);
-      if (base) ctx.persistNow(withoutRun({ ...base, code: run.lastRenderable || base.code }));
+      if (base && !preserve && !saveFailed) ctx.persistNow(withoutRun({ ...base, code: run.lastRenderable || base.code }));
       if (!isActive(ctx, wsId)) return;
       if (isLive && error instanceof LiveStreamError) ctx.setLiveError(error.info);
-      else ctx.notify("Stream interrupted — retry to rebuild surface.");
+      else ctx.notify(message);
     } finally {
       if (ctx.registry.isCurrent(run) && run.phase === "streaming" && !run.signal.aborted) ctx.registry.finish(run, "done");
     }
@@ -152,10 +169,13 @@ export function createRunActions(ctx: RunContext) {
     const beforeCount = active ? ctx.patchCount.current : base.patchCount;
     const headerAfter = surfaceHeaderTitle(patched.mergedCode);
     const synced = headerAfter !== null && headerAfter !== surfaceHeaderTitle(beforeCode) && !ctx.renamed.current.has(wsId) ? headerAfter : null;
-    ctx.recordUndo(wsId, { code: beforeCode, state: beforeState, patchCount: beforeCount });
     const state = patched.stateChanges ? sanitizeStateSnapshot({ ...beforeState, ...patched.stateChanges }) : beforeState;
     const patchCount = beforeCount + 1;
-    ctx.persistNow(withoutRun({ ...base, title: synced ?? base.title, code: patched.mergedCode, state, patchCount, updatedAt: Date.now() }));
+    ctx.flushSaves();
+    if (!ctx.persistNow(withoutRun({ ...base, title: synced ?? base.title, code: patched.mergedCode, state, patchCount, updatedAt: Date.now() }), true)) {
+      throw new Error("Could not save the change. The previous version was kept.");
+    }
+    ctx.recordUndo(wsId, { code: beforeCode, state: beforeState, patchCount: beforeCount });
     if (!active) return;
     const diff = diffOpenUiStatements(beforeCode, patched.mergedCode);
     if (synced !== null) ctx.setTitle(synced);
@@ -163,7 +183,7 @@ export function createRunActions(ctx: RunContext) {
     ctx.code.current = patched.mergedCode; ctx.setCode(patched.mergedCode); ctx.patchCount.current = patchCount; ctx.setPatchCount(patchCount);
     ctx.highlight(diff.symbols, diff.changedLines);
     ctx.setMetrics((prev) => metricsAfterPatch(prev, patched.mergedCode, patched.engine, patched.durationMs));
-    ctx.notify(`Patched live · ${label}`, true);
+    ctx.notify(/"fr"|\\"fr\\"/.test(patched.mergedCode) ? "Modification appliquée" : `Updated · ${label}`, true);
   }
 
   /** Refines the active workspace; the run stays bound to that workspace until it settles. */
@@ -172,7 +192,8 @@ export function createRunActions(ctx: RunContext) {
     const base = record(ctx, wsId);
     const currentCode = ctx.code.current;
     if (!currentCode || !base) return;
-    const mode = local || isPrivateWorkspace(base) ? "instant" : ctx.mode.current;
+    const deterministic = !instruction && (patchId === "sub-trim" || patchId === "rent-stress");
+    const mode = local || deterministic || isPrivateWorkspace(base) ? "instant" : ctx.mode.current;
     if (base.status === "locked") { ctx.notify("Locked decision — unlock it to edit."); return; }
     ctx.flushSaves();
     const localInstant = mode !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined;
@@ -181,14 +202,20 @@ export function createRunActions(ctx: RunContext) {
       run.viaAi = mode === "live";
       run.retryPatch = { patchId, label, instruction };
     }
-    const controller = localInstant ? new AbortController() : null;
-    const signal = run?.signal ?? controller?.signal ?? new AbortController().signal;
+    const signal = run?.signal ?? new AbortController().signal;
+    const sentState = sanitizeStateSnapshot(ctx.liveState.current);
     try {
-      const patched = await streamOpenUiPatch({
-        currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: ctx.liveState.current,
-        mode, signal,
+      let patched = await streamOpenUiPatch({
+        currentCode, patchId, label, ...(instruction ? { instruction } : {}), liveState: sentState,
+        mode, signal, onRepair: () => { if (run) ctx.registry.update(run, { activity: "repairing" }); },
       });
       if (signal.aborted || (run && !ctx.registry.isLive(run))) return;
+      const latest = record(ctx, wsId);
+      if (!latest || latest.code !== currentCode || latest.status === "locked") throw new Error("This tool changed while the edit was running. Your changes were kept.");
+      const observed = isActive(ctx, wsId) ? ctx.liveState.current : latest.state;
+      const writes = patched.stateChanges ?? changedBinding(patched.mergedCode, patched.patchCode);
+      if (editedBinding(sentState, observed, writes)) throw new Error("You edited the same value while this change was running. Your value was kept.");
+      if (Object.keys(writes).length > 0) patched = { ...patched, stateChanges: writes };
       commitPatch(wsId, patched, label);
       if (run) ctx.registry.finish(run, "done");
     } catch (error) {

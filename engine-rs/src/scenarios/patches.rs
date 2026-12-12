@@ -29,16 +29,13 @@ $pFlights = 30
 $pStay = 30
 "#;
 
-/// Stress the buy path at 8.0% mortgage (3.0% net equity growth, after the
-/// 5% closing drag) and redraw net wealth versus the renter portfolio.
-pub const RENT_STRESS_PROGRAM: &str = r#"mEquity = MetricTile("Buy net equity", @FormatCurrency(@CompoundTotal(@Round($rent * 0.56, 0), 3.0, years * 12) - @Round($price * 0.05, 0)), "Stress-test at 8.0% mortgage", "warning")
-chart = ProjectionChart("8.0% mortgage vs renter portfolio", @OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, years * 12), -@Round($price * 0.05, 0)), years + " years", null, @CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12), "$")
+/// Stress the buy path by choosing the high-rate scenario. The regular rate picker remains live.
+pub const RENT_STRESS_PROGRAM: &str = r#"$rateMode = "8.0%"
 "#;
 
-/// Apply a 20% trim to the monthly stack and tick the first two cuts.
-pub const SUB_TRIM_PROGRAM: &str = r#"$monthlyBurn = 336
-$k1 = true
-$k2 = true
+/// Start a 20% simulation on the selected share without changing the source total.
+pub const SUB_TRIM_PROGRAM: &str = r#"$cutPct = 20
+trim = SliderControl("cutPct", "Simulated reduction", $cutPct, 0, 100, 1, null, "%")
 "#;
 
 pub const SAVINGS_STRESS: Patch = Patch {
@@ -73,6 +70,6 @@ pub const RENT_STRESS: Patch = Patch {
 
 pub const SUB_TRIM: Patch = Patch {
     id: "sub-trim",
-    title: "Apply 20% trim plan",
+    title: "Try a 20% reduction",
     program: SUB_TRIM_PROGRAM,
 };

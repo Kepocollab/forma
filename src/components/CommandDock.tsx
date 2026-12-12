@@ -1,82 +1,82 @@
 import { ArrowUp, Square, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { getChromeCopy } from "@/components/chromeCopy";
 import type { ContextLang } from "@/context/types";
 import type { StreamMode } from "@/engine/types";
-import { FormaMark } from "@/components/FormaMark";
 import { LiquidDockFilters } from "@/components/dock/LiquidDockFilters";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 
 export interface CommandDockProps {
   onSubmitPrompt: (prompt: string) => "stream" | "local" | "preserve"; isStreaming: boolean; onStop: () => void;
   mode?: StreamMode; intent: { label: string; hint: string };
-  canRefine?: boolean; patchCount?: number; streamPhase?: string;
+  canRefine?: boolean; patchCount?: number; streamPhase?: string; failed?: boolean;
   sourceAttachButton?: ReactNode; sourceTray?: ReactNode; hasDraftSources?: boolean;
   onDropFiles?: (files: FileList) => void; onPasteInput?: (event: ClipboardEvent<HTMLInputElement>) => void;
   onAtTrigger?: () => void; lang?: ContextLang; selectedCount?: number; onClearSelection?: () => void;
 }
 
-type BasePhase = "retracted" | "expanded" | "merging" | "streaming";
-type CapsulePhase = BasePhase | "done";
-type MergeTarget = "retracted" | "streaming";
+type BasePhase = "retracted" | "expanded" | "merging";
 interface DragState { pointerId: number; startX: number; startY: number; originX: number; originY: number; x: number; y: number; w: number; h: number; vw: number; vh: number; moved: boolean; }
 interface DragBox extends DockSize { vw: number; vh: number; }
 
 const MERGE_MS = 240;
-const DONE_MS = 900;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** In-flow Liquid Glass capsule: zero occlusion at rest/expanded; retracts to a pill, expands via click/Cmd-K, detaches the Send orb 8px, merges via a transient goo layer, and drags to magnetic anchors on desktop (>= 520px). */
-export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent, canRefine, patchCount, streamPhase, sourceAttachButton, sourceTray, hasDraftSources = false, onDropFiles, onPasteInput, onAtTrigger, lang = "en", selectedCount = 0, onClearSelection }: CommandDockProps) {
+export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent, canRefine, failed = false, streamPhase, sourceAttachButton, sourceTray, hasDraftSources = false, onDropFiles, onPasteInput, onAtTrigger, lang = "en", selectedCount = 0, onClearSelection }: CommandDockProps) {
   const [prompt, setPrompt] = useState(""); const [basePhase, setBasePhase] = useState<BasePhase>("retracted");
-  const [pendingTarget, setPendingTarget] = useState<MergeTarget>("retracted"); const [done, setDone] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches);
   const [floatPos, setFloatPos] = useState<DockPoint | null>(null); const [anchorId, setAnchorId] = useState<DockAnchorId | "free">("bottom-center");
   const [dragging, setDragging] = useState(false); const [redocking, setRedocking] = useState(false);
   const [snapId, setSnapId] = useState<DockAnchorId | null>(null); const [dragBox, setDragBox] = useState<DragBox | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null); const inputRef = useRef<HTMLInputElement | null>(null);
-  const basePhaseRef = useRef<BasePhase>("retracted"); const isStreamingRef = useRef(isStreaming); const prevStreamingRef = useRef(isStreaming);
-  const submittedRef = useRef(false); const stopRef = useRef(false); const doneRef = useRef(false); const streamEndedDuringMergeRef = useRef(false);
+  const basePhaseRef = useRef<BasePhase>("retracted");
+  const pendingRef = useRef<string | null>(null);
+  const focusBack = useRef(false);
+  const stopOwned = useRef(false);
+  const previousStream = useRef(isStreaming);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
   const floatPosRef = useRef<DockPoint | null>(null); const anchorRef = useRef<DockAnchorId | "free">("bottom-center");
-  const dragRef = useRef<DragState | null>(null); const dragSizeRef = useRef<DockSize | null>(null);
-  const mergeTimerRef = useRef<number | null>(null); const doneTimerRef = useRef<number | null>(null);
-  const fallbackTimerRef = useRef<number | null>(null); const redockTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const mergeTimerRef = useRef<number | null>(null);
+  const redockTimerRef = useRef<number | null>(null);
 
   const copy = getChromeCopy(lang);
   const hasText = prompt.trim().length > 0 || hasDraftSources;
-  const effectivePhase: CapsulePhase = done ? "done" : basePhase === "merging" ? "merging" : isStreaming || basePhase === "streaming" ? "streaming" : basePhase;
+  const effectivePhase = isStreaming ? "streaming" : basePhase;
   const selectionPlaceholder = selectedCount > 0 ? (lang === "fr" ? `Que veux-tu modifier sur ${selectedCount === 1 ? "cet élément" : `ces ${selectedCount} éléments`} ?` : `What should change on ${selectedCount === 1 ? "this item" : `these ${selectedCount} items`}?`) : null;
   const intentLabel = selectedCount ? (lang === "fr" ? `Modifier (${selectedCount})` : `Edit (${selectedCount})`) : canRefine ? intent.label : copy.askForma;
   const placeholder = selectionPlaceholder ?? (canRefine ? intent.hint
     : mode === "live" ? (isMobile ? copy.placeholderLiveMobile : copy.placeholderLive) : isMobile ? copy.placeholderInstantMobile : copy.placeholderInstant);
-  const statusText = streamPhase?.trim() ? streamPhase : copy.patching;
-  const doneText = patchCount && patchCount > 0 ? copy.patchedCount(patchCount) : copy.ready;
-
-  const changeBasePhase = useCallback((phase: BasePhase) => { basePhaseRef.current = phase; setBasePhase(phase); }, []);
-  const triggerDone = useCallback(() => {
-    if (doneRef.current) return;
-    if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
-    doneRef.current = true; setDone(true);
-    doneTimerRef.current = window.setTimeout(() => { doneTimerRef.current = null; doneRef.current = false; setDone(false); submittedRef.current = false; changeBasePhase("retracted"); }, prefersReducedMotion() ? 300 : DONE_MS);
-  }, [changeBasePhase]);
-  const scheduleStreamFallback = useCallback(() => {
-    if (fallbackTimerRef.current !== null) window.clearTimeout(fallbackTimerRef.current);
-    fallbackTimerRef.current = window.setTimeout(() => { fallbackTimerRef.current = null; if (submittedRef.current && !isStreamingRef.current && !doneRef.current && basePhaseRef.current === "streaming") triggerDone(); }, 1800);
-  }, [triggerDone]);
-  const mergeTo = useCallback((target: MergeTarget) => {
-    setPendingTarget(target); changeBasePhase("merging");
+  const updating = /refin|chang|modif/i.test(streamPhase ?? "");
+  const repairing = /repair|répar/i.test(streamPhase ?? "");
+  const statusText = repairing ? (lang === "fr" ? "Correction…" : "Repairing…")
+    : updating ? copy.patching : "";
+  const changeBasePhase = useCallback((phase: BasePhase) => {
     if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current);
-    mergeTimerRef.current = window.setTimeout(() => { mergeTimerRef.current = null; const endedDuringMerge = streamEndedDuringMergeRef.current; streamEndedDuringMergeRef.current = false; if (target === "streaming" && endedDuringMerge && submittedRef.current && !doneRef.current) triggerDone(); else if (target === "streaming") { changeBasePhase("streaming"); scheduleStreamFallback(); } else changeBasePhase("retracted"); }, prefersReducedMotion() ? 0 : MERGE_MS);
-  }, [changeBasePhase, scheduleStreamFallback, triggerDone]);
+    mergeTimerRef.current = null;
+    basePhaseRef.current = phase;
+    setBasePhase(phase);
+  }, []);
   const expand = useCallback(() => {
-    if (isStreamingRef.current || doneRef.current) return;
-    if (basePhaseRef.current !== "retracted") return;
+    if (isStreaming) { stopButton.current?.focus({ preventScroll: true }); return; }
     changeBasePhase("expanded");
+  }, [changeBasePhase, isStreaming]);
+  const retract = useCallback((outside = false) => {
+    if (basePhaseRef.current !== "expanded") return;
+    focusBack.current = !outside;
+    if (outside || prefersReducedMotion()) changeBasePhase("retracted");
+    else {
+      // The pill is interactive from the first frame of the merge. A second
+      // click reverses the transition and cancels its pending cleanup.
+      changeBasePhase("merging");
+      mergeTimerRef.current = window.setTimeout(() => changeBasePhase("retracted"), MERGE_MS);
+    }
   }, [changeBasePhase]);
-  const retract = useCallback((direct = false) => { if (isStreamingRef.current || doneRef.current) return; if (basePhaseRef.current !== "expanded") return; inputRef.current?.blur(); if (direct) { if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current); mergeTimerRef.current = null; changeBasePhase("retracted"); return; } mergeTo("retracted"); }, [mergeTo, changeBasePhase]);
   const applyFloat = useCallback((pos: DockPoint | null, anchor: DockAnchorId | "free") => { floatPosRef.current = pos; anchorRef.current = anchor; setFloatPos(pos); setAnchorId(anchor); }, []);
   const handleRedock = useCallback(() => {
     stageRef.current?.removeAttribute("style"); // clear drag-written inline fixed/transform
@@ -84,21 +84,22 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent,
     if (redockTimerRef.current !== null) window.clearTimeout(redockTimerRef.current);
     redockTimerRef.current = window.setTimeout(() => { redockTimerRef.current = null; setRedocking(false); }, 80);
   }, [applyFloat]);
-  const submitPrompt = useCallback(() => {
-    if (isStreamingRef.current) return;
+  function submitPrompt(): void {
+    if (isStreaming || basePhaseRef.current !== "expanded") return;
     const value = prompt.trim();
     if (!value && !hasDraftSources) { retract(); return; }
     const result = onSubmitPrompt(value);
     if (result === "preserve") return;
-    submittedRef.current = result === "stream";
-    stopRef.current = false; streamEndedDuringMergeRef.current = false;
-    setPrompt(""); inputRef.current?.blur(); mergeTo(result === "stream" ? "streaming" : "retracted");
-  }, [hasDraftSources, onSubmitPrompt, prompt, mergeTo, retract]);
+    pendingRef.current = result === "stream" ? prompt : null;
+    setPrompt("");
+    retract();
+  }
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
-  function handleStop(): void { stopRef.current = true; onStop(); }
-  function dismissDone(): void {
-    if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
-    doneTimerRef.current = null; doneRef.current = false; setDone(false); submittedRef.current = false; changeBasePhase("expanded");
+  function handleStop(): void {
+    if (pendingRef.current !== null) setPrompt(pendingRef.current);
+    pendingRef.current = null;
+    focusBack.current = true;
+    onStop();
   }
 
   useEffect(() => {
@@ -108,53 +109,73 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent,
     return () => media.removeEventListener("change", onChange);
   }, []);
 
-
-
-  useEffect(() => {
-    isStreamingRef.current = isStreaming;
-    const prev = prevStreamingRef.current; prevStreamingRef.current = isStreaming;
-    if (!prev && isStreaming) { if (basePhaseRef.current === "expanded") changeBasePhase("retracted"); return; }
-    if (prev && !isStreaming) {
-      if (stopRef.current) { stopRef.current = false; submittedRef.current = false; if (basePhaseRef.current === "streaming") changeBasePhase("retracted"); return; }
-      if (submittedRef.current && basePhaseRef.current === "merging") streamEndedDuringMergeRef.current = true;
-      if (submittedRef.current && (basePhaseRef.current === "streaming" || basePhaseRef.current === "retracted")) triggerDone();
+  useLayoutEffect(() => {
+    // The run registry alone decides whether there is anything to stop.
+    // An error or abort must never turn into a timer-driven “Ready” badge.
+    if (isStreaming) {
+      if (basePhase !== "retracted") changeBasePhase("retracted");
+      if (focusBack.current) stopButton.current?.focus({ preventScroll: true });
+    } else {
+      if (failed && pendingRef.current !== null) {
+        setPrompt(pendingRef.current);
+        pendingRef.current = null;
+      } else if (previousStream.current) pendingRef.current = null;
+      if (basePhase === "expanded") inputRef.current?.focus({ preventScroll: true });
+      else if (focusBack.current || (previousStream.current && stopOwned.current && document.activeElement === document.body)) {
+        buttonRef.current?.focus({ preventScroll: true });
+      }
+      stopOwned.current = false;
     }
-  }, [isStreaming, changeBasePhase, triggerDone]);
-
-  useEffect(() => {
-    if (basePhase !== "expanded") return;
-    const raf = window.requestAnimationFrame(() => { if (!isStreamingRef.current) inputRef.current?.focus({ preventScroll: true }); });
-    return () => window.cancelAnimationFrame(raf);
-  }, [basePhase]);
+    focusBack.current = false;
+    previousStream.current = isStreaming;
+  }, [basePhase, changeBasePhase, failed, isStreaming]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") { retract(); return; }
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest("[data-forma-portal], [role=dialog]")) return;
+      if (event.key === "Escape") {
+        if (stageRef.current?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return;
+        retract();
+        return;
+      }
       if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) return;
       const target = event.target;
       const inInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof Element && (target as HTMLElement).isContentEditable);
       if (inInput) return;
       event.preventDefault();
-      if (basePhaseRef.current === "retracted") expand(); else if (basePhaseRef.current === "expanded") inputRef.current?.focus({ preventScroll: true });
+      if (basePhaseRef.current === "expanded") inputRef.current?.focus({ preventScroll: true });
+      else expand();
     };
     const onPointerDown = (event: PointerEvent): void => { const t = event.target; if (!(t instanceof Element)) return; if (stageRef.current?.contains(t) || t.closest("[data-forma-portal]")) return; retract(true); };
     window.addEventListener("keydown", onKeyDown); window.addEventListener("pointerdown", onPointerDown);
     return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("pointerdown", onPointerDown); };
   }, [expand, retract]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !floatPos) return;
     const onResize = (): void => {
       if (dragRef.current) return;
       const floated = floatPosRef.current; if (!floated) return;
       if (!isDockDragEnabled(window.innerWidth)) { handleRedock(); return; }
-      const size = dragSizeRef.current; if (!size) return;
-      applyFloat(clampToViewport(floated, size, { width: window.innerWidth, height: window.innerHeight }), anchorRef.current);
+      const size = { width: stage.offsetWidth, height: stage.offsetHeight };
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const anchor = anchorRef.current;
+      const next = anchor === "free" ? clampToViewport(floated, size, viewport) : resolveAnchorTopLeft(anchor, size, viewport);
+      if (next.x !== floated.x || next.y !== floated.y) applyFloat(next, anchor);
     };
+    onResize();
+    // Opening from a corner changes the box even when the viewport is still.
+    const observer = new ResizeObserver(onResize);
+    observer.observe(stage);
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [applyFloat, handleRedock]);
+    return () => { observer.disconnect(); window.removeEventListener("resize", onResize); };
+  }, [applyFloat, handleRedock, floatPos !== null, effectivePhase]);
 
-  useEffect(() => () => { for (const t of [mergeTimerRef, doneTimerRef, fallbackTimerRef, redockTimerRef]) if (t.current !== null) window.clearTimeout(t.current); }, []);
+  useEffect(() => () => {
+    for (const t of [mergeTimerRef, redockTimerRef]) if (t.current !== null) window.clearTimeout(t.current);
+  }, []);
 
   function onGripPointerDown(event: ReactPointerEvent<HTMLButtonElement>): void {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -162,7 +183,6 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent,
     const stage = stageRef.current; if (!stage) return;
     const rect = stage.getBoundingClientRect();
     dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: rect.left, originY: rect.top, x: rect.left, y: rect.top, w: rect.width, h: rect.height, vw: window.innerWidth, vh: window.innerHeight, moved: false };
-    dragSizeRef.current = { width: rect.width, height: rect.height };
     setDragBox({ width: rect.width, height: rect.height, vw: window.innerWidth, vh: window.innerHeight }); setDragging(true); setSnapId(null);
     event.preventDefault(); event.stopPropagation();
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture is progressive only */ }
@@ -200,12 +220,6 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent,
       <span className="forma-grip-dots" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((d) => <i key={d} />)}</span>
     </button>
   );
-  const prismMark = (
-    <span className="forma-capsule-prism" aria-hidden="true">
-      <FormaMark size={14} />
-    </span>
-  );
-
   function handleDockDrop(event: DragEvent<HTMLDivElement>): void {
     if (!onDropFiles || event.dataTransfer.files.length === 0) return;
     event.preventDefault();
@@ -218,45 +232,41 @@ export function CommandDock({ onSubmitPrompt, isStreaming, onStop, mode, intent,
       <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col items-center gap-1.5">
         {sourceTray}
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}
-          data-swell={effectivePhase === "done"} data-stream-done={effectivePhase === "done"} data-floating={floatPos !== null} data-dragging={dragging}
-          data-redocking={redocking} data-anchor={anchorId} data-merge-to={effectivePhase === "merging" ? pendingTarget : undefined}
+          data-floating={floatPos !== null} data-dragging={dragging}
+          data-redocking={redocking} data-anchor={anchorId}
           style={floatPos ? { transform: `translate3d(${floatPos.x}px, ${floatPos.y}px, 0)` } : undefined}>
           <LiquidDockFilters />
           <div className="forma-goo-layer" aria-hidden="true"><div className="forma-goo-bar" /><div className="forma-goo-orb" /></div>
           <div className="forma-crisp-layer">
-            {effectivePhase === "retracted" ? (
+            {effectivePhase === "retracted" || effectivePhase === "merging" ? (
               <div className="forma-glass-bar">{grip}
-                <button type="button" className="forma-capsule-pill forma-press whitespace-nowrap"
+                <button ref={buttonRef} type="button" className="forma-capsule-pill forma-press whitespace-nowrap"
                   onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
-                  {prismMark}<span>{intentLabel}</span>
+                  <span>{intentLabel}</span>
                 </button>
               </div>
             ) : null}
-            {effectivePhase === "expanded" || effectivePhase === "merging" ? (
+            {effectivePhase === "expanded" ? (
               <>
                 <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{grip}
                   {sourceAttachButton}
                   {selectedCount > 0 && onClearSelection ? (
                     <button type="button" data-testid="forma-selection-chip" onClick={onClearSelection} className="forma-press inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
                   ) : null}
-                  <input ref={inputRef} value={prompt} onChange={(e) => { const v = e.target.value; setPrompt(v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
-                    disabled={effectivePhase === "merging"} placeholder={placeholder} data-testid="space-update" aria-label={intentLabel}
+                  <input ref={inputRef} value={prompt} onChange={(e) => { pendingRef.current = null; const v = e.target.value; setPrompt(v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
+                    placeholder={placeholder} data-testid="space-update" aria-label={intentLabel}
                     className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] sm:text-[14.5px]" />
                   <button type="button" data-testid="forma-capsule-close" aria-label={copy.closePrompt} onClick={() => retract()} className="forma-press grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
-                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={effectivePhase === "merging"} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
+                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
               </>
             ) : null}
             {effectivePhase === "streaming" ? (
-              <div className="forma-glass-bar">{grip}<span className="forma-capsule-spinner" aria-hidden="true" /><span className="forma-capsule-status forma-text-sheen">{statusText}</span>
-                <button type="button" onClick={handleStop} aria-label="Stop streaming" className="forma-capsule-stop forma-press"><Square size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />{copy.stop}</button>
-              </div>
-            ) : null}
-            {effectivePhase === "done" ? (
               <div className="forma-glass-bar">{grip}
-                <button type="button" className="forma-capsule-done-btn forma-press" onClick={dismissDone} aria-label={doneText}>
-                  <svg className="forma-capsule-check" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12.5 L9.5 18 L20 6.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" pathLength={1} /></svg>
-                  <span>{doneText}</span>
+                {statusText && <span className="forma-capsule-status" role="status">{statusText}</span>}
+                <button ref={stopButton} type="button" onClick={handleStop} onFocus={() => { stopOwned.current = true; }}
+                  onBlur={() => { stopOwned.current = false; }} aria-label={copy.stop} className="forma-capsule-stop forma-press">
+                  <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden/>{copy.stop}
                 </button>
               </div>
             ) : null}
