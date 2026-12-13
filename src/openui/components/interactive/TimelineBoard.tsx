@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
@@ -156,21 +156,39 @@ export const TimelineBoard = defineComponent({
       () => ({ activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename }),
       [activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename],
     );
-    // Gentle rows entrance only when the visible set changes (filter/patch) — never on unrelated re-renders.
-    const [rowsEntering, setRowsEntering] = useState(false);
-    const rowsSignatureRef = useRef<{ signature: string; populated: boolean }>({ signature: "", populated: false });
-    const visibleSignature = JSON.stringify([activeFilter, phaseRows.map(item => item.id)]);
+    // 2-pass READ-then-WRITE FLIP across visible milestone rows when filtered/reordered.
+    const listRef = useRef<HTMLDivElement>(null);
+    const prevTops = useRef(new Map<string, number>());
+    const flipAnims = useRef(new Map<string, Animation>());
+    useEffect(() => () => { flipAnims.current.forEach((a) => a.cancel()); flipAnims.current.clear(); }, []);
     useLayoutEffect(() => {
-      const gate = rowsSignatureRef.current;
-      if (gate.signature === visibleSignature) return;
-      const shouldAnimate = gate.populated;
-      gate.signature = visibleSignature;
-      if (phaseRows.length > 0) gate.populated = true;
-      if (!shouldAnimate) return;
-      setRowsEntering(true);
-      const timer = window.setTimeout(() => setRowsEntering(false), 220);
-      return () => window.clearTimeout(timer);
-    }, [visibleSignature, phaseRows.length]);
+      const list = listRef.current;
+      if (!list) return;
+      const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+      const nextTops = new Map<string, number>();
+      const moves: Array<{ key: string; row: HTMLElement; dy: number }> = [];
+      let idx = 0;
+      for (const row of list.querySelectorAll<HTMLElement>(".forma-wave-row")) {
+        const key = row.querySelector(".forma-strike-text")?.textContent?.trim() || String(idx);
+        idx += 1;
+        const top = row.offsetTop;
+        nextTops.set(key, top);
+        if (reduce) continue;
+        const oldTop = prevTops.current.get(key);
+        if (oldTop === undefined) continue;
+        const dy = oldTop - top;
+        if (Math.abs(dy) >= 2) moves.push({ key, row, dy });
+      }
+      prevTops.current = nextTops;
+      for (const { key, row, dy } of moves) {
+        if (typeof row.animate !== "function") continue;
+        flipAnims.current.get(key)?.cancel();
+        try {
+          const anim = row.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 260, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+          flipAnims.current.set(key, anim);
+        } catch { /* Ignore in JSDOM. */ }
+      }
+    });
 
     return (
       <section
@@ -186,9 +204,6 @@ export const TimelineBoard = defineComponent({
                 {props.title}
               </h3>
               <CompletionCount done={doneCount} total={totalCount} lang={lang} />
-              <span data-progress-pill="" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--line)] px-2.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums transition-colors duration-200 motion-reduce:transition-none ${complete ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}>
-                <span className={complete ? "font-semibold" : "text-[var(--fg)]"}>{filteredDone}/{filteredTotal}</span><span>· {pct}%</span>
-              </span>
             </div>
             {!readOnly && <button
               ref={addButton}
@@ -246,7 +261,7 @@ export const TimelineBoard = defineComponent({
           if (next !== period) setFilter(next === null ? null : { signature: scale.signature, period: next });
         }} />}
         <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)] [&_.forma-wave-row]:py-2">
-          <div className={`divide-y divide-[color:var(--line)]${rowsEntering ? " motion-safe:animate-[forma-chart-fade_140ms_var(--ease-tactile)]" : ""}`}>
+          <div ref={listRef} className="divide-y divide-[color:var(--line)]">
             {visible.length === 0 && (totalCount > 0 || !props.items?.length) && <p className="m-0 px-3.5 py-2.5 text-[13px] leading-5 text-[var(--fg-muted)]">
               {totalCount === 0 ? words.empty : words.noMatch}
             </p>}

@@ -1,4 +1,5 @@
 import { deleteInstrumentImage } from "@/openui/components/instruments/imageVault";
+import { deleteWorkspaceMedia } from "@/openui/components/instruments/mediaVault";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeSourcesForWorkspace, checkExportSafety } from "@/context/impact";
 import {
@@ -28,8 +29,10 @@ type Session = ReturnType<typeof useFormaSession>;
 export function useContextWorkspace(session: Session) {
   const [language, setLanguage] = useState<ContextLang>(() => {
     try {
-      return localStorage.getItem("forma-language") === "fr" ? "fr" : "en";
-    } catch { return "en"; }
+      const saved = localStorage.getItem("forma-language");
+      if (saved === "fr" || saved === "en") return saved;
+    } catch { /* ignore */ }
+    return typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
   });
   const lang: ContextLang = language;
   const activeWsId = session.showHome ? "" : session.activeWorkspaceId;
@@ -52,7 +55,13 @@ export function useContextWorkspace(session: Session) {
     setRecords((prev) => ({ ...prev, [record.workspaceId]: record }));
     let map = revSnapshotsRef.current.get(record.workspaceId);
     if (!map) { map = new Map(); revSnapshotsRef.current.set(record.workspaceId, map); }
+    if (map.has(record.revision)) map.delete(record.revision);
     map.set(record.revision, snapshot);
+    while (map.size > 10) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
   }, []);
   const saveRecord = useCallback((record: WorkspaceContextRecord) => {
     rememberRecord(record);
@@ -102,7 +111,9 @@ export function useContextWorkspace(session: Session) {
         const next = { ...recordsRef.current }; delete next[wsId]; recordsRef.current = next;
         setRecords(next);
         impact.clearForWorkspace(wsId);
-        void deleteWorkspaceContext(wsId).catch(() => undefined); void deleteInstrumentImage(wsId).catch(() => undefined);
+        void deleteWorkspaceContext(wsId).catch(() => undefined);
+        void deleteInstrumentImage(wsId).catch(() => undefined);
+        void deleteWorkspaceMedia(wsId).catch(() => undefined);
       },
     });
   }, [impact, session]);

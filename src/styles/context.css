@@ -74,7 +74,7 @@
 .fc-attach-menu { bottom: calc(100% + 8px); left: 0; }
 .fc-attach-portal { min-width: 224px; background: var(--glass-modal); border-color: var(--line-strong); box-shadow: var(--shadow-z3); }
 @media (max-width: 639px) {
-  .fc-modal :is(.fc-textarea,.fc-input) { font-size: 16px; }
+  .fc-modal :is(.fc-textarea, .fc-input), .fc-input, .fc-textarea { font-size: 16px; }
 }
 .fc-more-menu { bottom: calc(100% + 6px); right: 0; min-width: 176px; }
 .fc-menu-item {
@@ -186,7 +186,9 @@
   background-position: 100% 100%; background-size: 0% 1.5px; padding-block-end: 2px;
   transition: background-size 240ms var(--ease-morph);
 }
-.fc-hero-date-btn:hover, .fc-quote-winner-btn:hover { background-position: 0% 100%; background-size: 100% 1.5px; }
+@media (hover: hover) {
+  .fc-hero-date-btn:hover, .fc-quote-winner-btn:hover { background-position: 0% 100%; background-size: 100% 1.5px; }
+}
 .fc-quote-winner-btn { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--fg); text-align: left; }
 .fc-brief-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px;

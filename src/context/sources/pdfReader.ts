@@ -84,7 +84,8 @@ async function renderPageToDataUrl(
 
   try {
     await page.render({ canvas, viewport }).promise;
-    return canvas.toDataURL("image/png");
+    const webp = canvas.toDataURL("image/webp", 0.82);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
   } catch {
     return undefined;
   } finally {

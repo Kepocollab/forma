@@ -58,7 +58,7 @@ export const Wheel = memo(function Wheel() {
     {Array.from({length:14},(_,i)=><g key={i} transform={"translate(0 "+(38-i*2.8)+")"}>
       <circle transform={axle} r="114" fill={coat(23+i)} stroke={coat(72)} strokeWidth={.84}/>
     </g>)}
-    <g transform={axle}>
+    <g className="fk-axle" transform={axle}>
     <circle r="114" fill={coat(95)} stroke={fg} strokeWidth={1.55}/>
     <circle r="97" stroke={coat(49)}/>
     <circle r="91" stroke={coat(71)}/>
@@ -67,14 +67,16 @@ export const Wheel = memo(function Wheel() {
       <rect x="-6" y="-122" width="12" height="47" rx="6" stroke={fg} strokeWidth={1.5} fill={paper}/>
       <circle className="fk-point" cx="0" cy="-131" r="8.5" fill="var(--mark-ink)" stroke={paper} strokeWidth={2}/>
     </g>
-    <path className="fk-imprint" transform="translate(-46 -46) scale(3.83)" d={form} fill={paper}/>
+    <g transform="translate(-46 -46) scale(3.83)">
+      <path className="fk-imprint" d={form} fill={paper}/>
+    </g>
     </g>
   </g>;
 });
 
 export function DialFace({label}:{label?:string}) {
   const text=label?.trim() ?? "";
-  return <svg viewBox="-34 25 548 352" overflow="visible" fill="none" aria-hidden="true" focusable="false">
+  return <svg viewBox="-26 14 532 346" overflow="visible" fill="none" aria-hidden="true" focusable="false">
     <Plinth/>
     <g className="fk-ring">
       <Wheel/>

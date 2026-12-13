@@ -1,0 +1,183 @@
+import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import type { ContextLang } from "@/context/types";
+import { popupPosition, usePanelPresence } from "./Popup";
+
+export interface FormaModelPickerProps {
+  id?: string;
+  testId?: string;
+  ariaLabel: string;
+  value: string;
+  options: readonly string[];
+  lang?: ContextLang;
+  disabled?: boolean;
+  className?: string;
+  onChange: (modelId: string) => void;
+}
+
+/** Formats raw model ids into fast-first studio labels without status-dot or AI-badge clutter. */
+export function formatModelOption(id: string, lang: ContextLang = "en"): string {
+  const fr = lang === "fr";
+  const short = (id.includes("/") ? id.split("/")[1] ?? id : id).replace(/-free$/i, "");
+  const base = short
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .replace(/^Gemini\s+/i, "Gemini ")
+    .replace(/^Gpt\s+/i, "GPT-")
+    .replace(/^Claude\s+/i, "Claude ");
+  const lower = id.toLowerCase();
+  if (lower.includes("neon")) return `${base} · ${fr ? "Ultra-rapide" : "Ultra-fast"}`;
+  if (lower.includes("flash") || lower.includes("mini") || lower.includes("haiku")) return `${base} · ${fr ? "Rapide" : "Fast"}`;
+  return base;
+}
+
+/** Custom optical-glass model dropdown replacing native OS `<select>` pickers across WorkspaceMenu and LiveConnectModal. */
+export function FormaModelPicker({
+  id, testId, ariaLabel, value, options, lang = "en", disabled = false,
+  className = "fs-model-select forma-press forma-focus-glow", onChange,
+}: FormaModelPickerProps) {
+  const normalized = useMemo(() => {
+    const unique = Array.from(new Set(options.map((item) => item.trim()).filter(Boolean)));
+    const trimmed = value.trim();
+    return trimmed && !unique.includes(trimmed) ? [trimmed, ...unique] : unique;
+  }, [options, value]);
+
+  const selectedIndex = normalized.indexOf(value.trim());
+  const activeValue = selectedIndex >= 0 ? normalized[selectedIndex]! : (normalized[0] ?? "");
+  const displayLabel = activeValue ? formatModelOption(activeValue, lang) : (lang === "fr" ? "Choisir un modèle" : "Select model");
+
+  const [open, setOpen] = useState(false);
+  const present = usePanelPresence(open, 180);
+  const [highlighted, setHighlighted] = useState(Math.max(0, selectedIndex));
+  const [highlight, setHighlight] = useState({ y: 0, h: 0 });
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const uid = useId().replace(/:/g, "");
+  const listboxId = `${uid}-model-listbox`;
+  const optionId = (index: number) => `${uid}-model-opt-${index}`;
+  const clamp = (index: number) => (normalized.length === 0 ? 0 : Math.min(Math.max(index, 0), normalized.length - 1));
+  const openMenu = (index: number) => { setHighlighted(clamp(index)); setOpen(true); };
+  const closeMenu = (returnFocus: boolean) => { setOpen(false); if (returnFocus) triggerRef.current?.focus({ preventScroll: true }); };
+  const selectAt = (index: number) => { const next = normalized[index]; if (next) onChangeRef.current(next); closeMenu(true); };
+
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current, list = listRef.current;
+    if (!open || !trigger || !list) return;
+    const place = () => {
+      const bounds = trigger.getBoundingClientRect();
+      list.style.width = `${Math.min(window.innerWidth - 20, Math.max(220, bounds.width))}px`;
+      const pos = popupPosition(bounds, { width: list.offsetWidth, height: Math.min(252, list.scrollHeight) }, { width: window.innerWidth, height: window.innerHeight }, "end");
+      list.dataset.up = String(pos.up);
+      list.style.left = `${pos.left}px`;
+      list.style.maxHeight = `${Math.min(252, pos.max)}px`;
+      list.style.top = pos.up ? "auto" : `${pos.edge}px`;
+      list.style.bottom = pos.up ? `${pos.edge}px` : "auto";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(trigger);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { observer.disconnect(); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, normalized.length]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = optionRefs.current[highlighted];
+    if (el) setHighlight({ y: el.offsetTop, h: el.offsetHeight });
+  }, [open, highlighted, normalized.length]);
+
+  useEffect(() => { setHighlighted((idx) => clamp(idx)); }, [normalized.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = optionRefs.current[highlighted], list = listRef.current;
+    if (!el || !list) return;
+    const itemBox = el.getBoundingClientRect(), listBox = list.getBoundingClientRect();
+    if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top + 6;
+    else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom + 6;
+  }, [open, highlighted]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (listRef.current?.contains(target)) { event.stopPropagation(); return; }
+      if (!rootRef.current?.contains(target)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMenu(true); return; }
+      if (event.key === "Tab") { setOpen(false); return; }
+      if (normalized.length === 0) return;
+      if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setHighlighted((i) => (i + 1) % normalized.length); }
+      else if (event.key === "ArrowUp") { event.preventDefault(); event.stopPropagation(); setHighlighted((i) => (i - 1 + normalized.length) % normalized.length); }
+      else if (event.key === "Home") { event.preventDefault(); event.stopPropagation(); setHighlighted(0); }
+      else if (event.key === "End") { event.preventDefault(); event.stopPropagation(); setHighlighted(normalized.length - 1); }
+      else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault(); event.stopPropagation();
+        const next = normalized[highlighted];
+        if (next) onChangeRef.current(next);
+        closeMenu(true);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => { window.removeEventListener("pointerdown", onPointerDown, true); window.removeEventListener("keydown", onKeyDown, true); };
+  }, [open, highlighted, normalized]);
+
+  const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (open || normalized.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault(); event.stopPropagation(); openMenu(selectedIndex >= 0 ? selectedIndex : 0);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault(); event.stopPropagation(); openMenu(selectedIndex >= 0 ? selectedIndex : normalized.length - 1);
+    }
+  };
+
+  return (
+    <div ref={rootRef} className="relative min-w-0 flex-1">
+      <button ref={triggerRef} id={id} type="button" role="combobox" data-testid={testId} aria-label={ariaLabel}
+        aria-expanded={open} aria-haspopup="listbox" aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={open && normalized.length > 0 ? optionId(highlighted) : undefined}
+        disabled={disabled || normalized.length === 0}
+        onClick={() => (open ? closeMenu(false) : openMenu(selectedIndex >= 0 ? selectedIndex : 0))}
+        onKeyDown={onTriggerKeyDown} className={className}>
+        <span className="min-w-0 flex-1 truncate text-left tabular-nums">{displayLabel}</span>
+        <ChevronDown size={15} strokeWidth={1.9} aria-hidden="true"
+          className={`shrink-0 text-[var(--fg-muted)] motion-safe:transition-transform duration-200 [transition-timing-function:var(--ease-morph)] ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {present && typeof document !== "undefined" ? createPortal(
+        <div ref={listRef} inert={!open} data-closing={!open || undefined} data-forma-portal="" id={listboxId} role="listbox"
+          aria-label={ariaLabel} data-testid={testId ? `${testId}-menu` : "forma-model-menu"} style={{ backgroundColor: "var(--glass-modal)" }}
+          className="forma-select-menu forma-glass-modal fixed z-[120] max-h-[252px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
+          <div className="relative">
+            <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0"
+              style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />
+            {normalized.map((modelId, index) => {
+              const selected = modelId === activeValue;
+              return (
+                <div key={modelId} ref={(el) => { optionRefs.current[index] = el; }} id={optionId(index)} role="option"
+                  data-value={modelId} aria-selected={selected} data-highlighted={index === highlighted ? "true" : "false"}
+                  onPointerEnter={() => setHighlighted(index)} onClick={() => selectAt(index)}
+                  className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] leading-4 text-[var(--fg)] ${selected ? "font-semibold" : "font-medium"}`}>
+                  <span className="min-w-0 flex-1 truncate tabular-nums">{formatModelOption(modelId, lang)}</span>
+                  {selected ? <Check size={14} strokeWidth={2.1} aria-hidden="true" className="shrink-0 text-[var(--signal)]" /> : <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                </div>
+              );
+            })}
+          </div>
+        </div>,
+        document.body,
+      ) : null}
+    </div>
+  );
+}

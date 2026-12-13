@@ -5,8 +5,8 @@ import { PLAN_VIEWS, type PlanView } from "@/plan/planTypes";
 import { VIEW_ICONS } from "./planIcons";
 import type { PlanLabels } from "./planLabels";
 
-/** Compact « Vue » selector: every render of the same project in two gestures, keyboard included. */
-export function ViewMenu({ view, setView, labels, currentLabel }: {
+/** Custom optical-glass « View » selector across all 6 project perspectives, keyboard accessible. */
+export function ViewMenu({ view, setView, labels, currentLabel = true }: {
   view: PlanView; setView: (view: PlanView) => void; labels: PlanLabels; currentLabel?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -23,8 +23,9 @@ export function ViewMenu({ view, setView, labels, currentLabel }: {
   return (
     <div className="fp-view">
       <button
-        type="button" ref={trigger}
-        className="fp-view-trigger"
+        type="button"
+        ref={trigger}
+        className="fp-view-trigger forma-press"
         aria-label={currentLabel ? `${labels.view} · ${labels.views[view]}` : labels.view}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -36,17 +37,25 @@ export function ViewMenu({ view, setView, labels, currentLabel }: {
         <ChevronDown aria-hidden="true" width={14} height={14} strokeWidth={1.75} className="fp-view-chevron" />
       </button>
       <Popup anchor={trigger} close={() => setOpen(false)} open={open} id={menuId} label={labels.view} kind="menu" variant="plan">
-          {PLAN_VIEWS.map((choice) => {
-            const Icon = VIEW_ICONS[choice];
-            return (
-              <button className="fs-item forma-press" key={choice} type="button" role="menuitemradio" aria-label={labels.views[choice]}
-                aria-description={labels.purposes[choice]} aria-checked={choice === view} onClick={() => choose(choice)}>
-                <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
-                <span>{labels.views[choice]}</span>
-                <small aria-hidden="true">{labels.purposes[choice]}</small>
-              </button>
-            );
-          })}
+        {PLAN_VIEWS.map((choice) => {
+          const Icon = VIEW_ICONS[choice];
+          return (
+            <button
+              className="fs-item forma-press"
+              key={choice}
+              type="button"
+              role="menuitemradio"
+              aria-label={labels.views[choice]}
+              aria-description={labels.purposes[choice]}
+              aria-checked={choice === view}
+              onClick={() => choose(choice)}
+            >
+              <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
+              <span>{labels.views[choice]}</span>
+              <small aria-hidden="true">{labels.purposes[choice]}</small>
+            </button>
+          );
+        })}
       </Popup>
     </div>
   );

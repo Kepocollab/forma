@@ -8,14 +8,14 @@ import { creationCheck, afterUnsuccessfulRepair } from "./creationCheck";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, extractTitleFromOpenUi, browserRoute, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
-import { abortError, countLines, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now } from "./transport";
+import { abortError, countLines, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now, statusProbeTimeoutMs } from "./transport";
 import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
 import type { LiveErrorInfo, LiveKeyConfig, ReviewedRoute } from "./types";
 export { DEFAULT_LIVE_STATUS, LiveStreamError, extractTitleFromOpenUi };
 export type { LiveKeyConfig, LiveStatusInfo };
 const LIVE_SCENARIO_ID = "live";
 const CONFIG_TIMEOUT_MS = 2500;
-const MAX_LIVE_STATE_CHARS = 2000;
+const MAX_LIVE_STATE_CHARS = 6000;
 /** One-click BYOK key for the static web demo. Kept strictly in page RAM. */
 let browserSessionKey: LiveKeyConfig | null = null;
 export function hasSessionLiveKey(): boolean { return browserSessionKey !== null; }
@@ -68,7 +68,7 @@ export async function clearLiveKey(): Promise<LiveStatusInfo> {
 async function probeLiveStatus(signal?: AbortSignal): Promise<LiveStatusInfo> {
   if (signal?.aborted) return DEFAULT_LIVE_STATUS;
   try {
-    const response = await fetchWithTimeout("/api/live/status", { method: "GET", redirect:"error", cache:"no-store" }, signal ?? new AbortController().signal);
+    const response = await fetchWithTimeout("/api/live/status", { method: "GET", redirect:"error", cache:"no-store" }, signal ?? new AbortController().signal, statusProbeTimeoutMs());
     if (!response.ok) { if (isStaticDeployStatus(response.status)) disableServerWorkspacesForSession(); else markBackendProbe(false); return DEFAULT_LIVE_STATUS; }
     const rawParsed = toLiveStatus(await response.json());
     const parsed: LiveStatusInfo = rawParsed ?? DEFAULT_LIVE_STATUS;
@@ -117,6 +117,10 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
   let confirmed=false;
   let raw = ""; let cleaned = ""; let ttfcMs: number | null = null; let metaTitle: string | null = null;
   const announce = (title: string): void => { if (metaTitle === title) return; metaTitle = title; options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title, engine: "live-gateway" }); };
+  const flush = createStreamCoalescer((body, ttfc) => {
+    if (ttfcMs === null) { ttfcMs = ttfc; announce(extractTitleFromOpenUi(body, options.prompt)); }
+    options.onChunk(body, countLines(body), "live-gateway", ttfc);
+  });
   try {
     await readSseStream(body, (frame) => {
       if (frame.event === "ping") return;
@@ -126,16 +130,19 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
         return false;
       }
       const message = readFrameError(frame);
-      if (message !== null) throw new LiveStreamError(parseErrorPayload(frame.data) ?? { type: "stream_error", message });
+      if (message !== null) {
+        if (!strict && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
+        throw new LiveStreamError(parseErrorPayload(frame.data) ?? { type: "stream_error", message });
+      }
       const payload = parseSseFrame(frame);
       raw = appendPayload(raw, payload.delta, payload.full, payload.lineMode);
       cleaned = normalizeOpenUiSyntax(raw);
       if (!hasUsableProgram(cleaned)) return;
-      if (ttfcMs === null) { ttfcMs = Math.round(now() - startedAt); announce(extractTitleFromOpenUi(cleaned, options.prompt)); }
-      options.onChunk(cleaned, countLines(cleaned), "live-gateway", ttfcMs);
+      flush(cleaned, startedAt, false);
     }, options.signal);
   } catch (error) {
     if (options.signal.aborted) throw abortError();
+    if (!strict && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
     if (error instanceof LiveStreamError) throw error;
     const aborted = isAbortError(error) || error instanceof SseIdleTimeout;
     throw new LiveStreamError({ type: aborted ? "timeout" : "stream_error", message: aborted ? "The live stream stalled." : "The live stream failed." });
@@ -143,6 +150,7 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
   if (strict && !confirmed) throw new LiveStreamError({type:"stream_error",message:"Incomplete response."});
   if (!hasUsableProgram(cleaned)) throw new LiveStreamError({ type: "empty_stream", message: "The live model returned no usable OpenUI program." });
   const code = cleaned.trimEnd();
+  flush(code, startedAt, true);
   const title = extractTitleFromOpenUi(code, options.prompt);
   announce(title);
   return { code, metrics: buildMetrics("live-gateway", code, ttfcMs, startedAt), title, scenarioId: LIVE_SCENARIO_ID };

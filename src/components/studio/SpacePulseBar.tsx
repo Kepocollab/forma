@@ -9,6 +9,7 @@ export interface SpacePulseBarProps {
   workspaces: SavedWorkspace[];
   note: string;
   lang: "en" | "fr";
+  streaming?: boolean;
   onSaveNote: (text: string) => void;
   onFork: () => void;
   onCompare: () => void;
@@ -16,7 +17,7 @@ export interface SpacePulseBarProps {
 }
 
 const BTN =
-  "forma-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-transparent px-3 py-1.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]";
+  "forma-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-transparent px-3 py-1.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-alt)] hover:text-[var(--fg)] disabled:pointer-events-none disabled:opacity-55";
 
 /**
  * Quiet continuity strip above an active space: keeps the decision note,
@@ -27,6 +28,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   workspaces,
   note,
   lang,
+  streaming = false,
   onSaveNote,
   onFork,
   onCompare,
@@ -46,8 +48,9 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   );
 
   useEffect(() => {
-    if (!editing) setDraft(note);
-  }, [note, editing, workspace.id]);
+    if (streaming) setEditing(false);
+    else if (!editing) setDraft(note);
+  }, [note, editing, streaming, workspace.id]);
 
   function commit() {
     setEditing(false);
@@ -58,10 +61,11 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   return (
     <div
       data-testid="space-pulse-bar"
+      aria-busy={streaming || undefined}
       className="relative z-[1] mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] pb-2"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        {editing ? (
+        {editing && !streaming ? (
           <form
             className="flex min-w-0 flex-1 items-center gap-2"
             onSubmit={(e) => {
@@ -86,12 +90,13 @@ export const SpacePulseBar = memo(function SpacePulseBar({
                   setEditing(false);
                 }
               }}
-              className="forma-focus-glow h-11 min-w-0 flex-1 rounded-lg border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+              className="forma-focus-glow h-11 min-w-0 flex-1 rounded-lg border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
             />
           </form>
         ) : (
           <button
             type="button"
+            disabled={streaming}
             data-testid="space-note-btn"
             onClick={() => {
               setDraft(note);
@@ -106,18 +111,19 @@ export const SpacePulseBar = memo(function SpacePulseBar({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-1">
-        <button type="button" data-testid="space-quick-fork" onClick={onFork} className={BTN}>
+        <button type="button" disabled={streaming} data-testid="space-quick-fork" onClick={onFork} className={BTN}>
           <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
           <span>{forkLabel}</span>
         </button>
         {hasComparable ? (
-          <button type="button" data-testid="space-quick-compare" onClick={onCompare} className={BTN}>
+          <button type="button" disabled={streaming} data-testid="space-quick-compare" onClick={onCompare} className={BTN}>
             <Columns2 size={13} strokeWidth={1.6} aria-hidden="true" />
             <span>{fr ? "Comparer" : "Compare"}</span>
           </button>
         ) : null}
         <button
           type="button"
+          disabled={streaming}
           data-testid="space-quick-lock"
           aria-pressed={locked}
           onClick={onToggleLock}

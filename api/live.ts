@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkServerRateLimit, extractClientIp } from "./rateLimit.js";
 import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
-import { describeReviewedRoute, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
+import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
 
 /**
  * Stateless live proxy for static deployments (Vercel Node.js runtime).
@@ -16,12 +16,12 @@ const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
 export const DEFAULT_MODELS = [
   "google/gemini-4-neon-free",
   "google/gemini-3-flash",
-  "google/gemini-3-pro",
   "openai/gpt-4.1-mini",
-  "openai/gpt-4.1",
-  "openai/gpt-5-mini",
-  "openai/gpt-5",
   "anthropic/claude-haiku-4.5",
+  "openai/gpt-5-mini",
+  "google/gemini-3-pro",
+  "openai/gpt-4.1",
+  "openai/gpt-5",
   "anthropic/claude-sonnet-4",
   "anthropic/claude-sonnet-4.5",
   "anthropic/claude-sonnet-5",
@@ -35,8 +35,8 @@ const MAX_TITLE_CHARS = 160;
 const MAX_ERROR_CHARS = 400;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
-export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
-interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
+interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 interface ChatMessage { role: string; content: string }
 
@@ -90,7 +90,8 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
   if (thesys.length > 0) {
     const custom = customBase.length > 0 && !isThesysGatewayBase(customBase) ? customBase : null;
     const provider: ChatProvider = custom === null ? "openui-gateway" : "openai-compatible";
-    const model = requested.length > 0 ? requested : GATEWAY_DEFAULT_MODEL;
+    const override = get("FORMA_OPENUI_MODEL") || requested;
+    const model = override.length > 0 ? override : GATEWAY_DEFAULT_MODEL;
     const baseUrl = trimBase(custom ?? (customBase.length > 0 ? customBase : GATEWAY_BASE_URL));
     const models = serverAllowlist(env, model);
     return { status: availableStatus(provider, model, models), config: { apiKey: thesys, provider, baseUrl, defaultModel: model, models } };
@@ -109,7 +110,8 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
 export function buildLiveStatus(env: EnvLike): LiveStatusPayload {
   const { status, config } = resolveFromEnv(env);
   const reviewedRoute = config ? describeReviewedRoute(config) : undefined;
-  return { ...status, supportsApprovedVariant: true, supportsApprovedField: true, supportsApprovedEdit: true, supportsCreationRevision: true, ...(reviewedRoute ? { reviewedRoute } : {}) };
+  const reviewedRoutes = config ? describeReviewedRoutes(config, status.models) : undefined;
+  return { ...status, supportsApprovedVariant: true, supportsApprovedField: true, supportsApprovedEdit: true, supportsCreationRevision: true, ...(reviewedRoute ? { reviewedRoute } : {}), ...(reviewedRoutes ? { reviewedRoutes } : {}) };
 }
 type PromptKind = ChatProvider | "reviewed" | "approved-edit-direct" | "approved-edit-cloud";
 const promptCache = new Map<PromptKind, string>();
@@ -129,12 +131,13 @@ const PATCH_ADDENDUM = [
   "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
   "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
   "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
+  "For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 function isPatchMode(record: Record<string, unknown>): boolean { return cleanString(record.mode) === "patch"; }
 function serializeLiveState(value: unknown): string {
   if (!isRecord(value) || Object.keys(value).length === 0) return "";
-  return clip(JSON.stringify(value), 2000);
+  return clip(JSON.stringify(value), 6000);
 }
 function patchUserMessage(record: Record<string, unknown>, prompt: string): string {
   const instruction = cleanString(record.instruction) || cleanString(record.label) || prompt;
@@ -233,9 +236,14 @@ export async function POST(request: Request): Promise<Response> {
   const prompt = approved?.input ?? (cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : ""));
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
-  const resolved = approved ? resolveFromEnv(process.env).config : resolveRequestConfig(record);
+  const baseEnv = approved ? resolveFromEnv(process.env).config : null;
+  const approvedResolved = approved && baseEnv && (baseEnv.models ?? [baseEnv.defaultModel]).includes(approved.route.model)
+    ? { ...baseEnv, defaultModel: approved.route.model }
+    : baseEnv;
+  const resolved = approved ? approvedResolved : resolveRequestConfig(record);
   if (resolved instanceof Response) return resolved;
-  if (resolved === null || approved && !sameReviewedRoute(approved.route, describeReviewedRoute(resolved))) {
+  const expectedRoute = resolved && approved && baseEnv ? describeReviewedRoute(resolved, baseEnv.defaultModel) : undefined;
+  if (resolved === null || approved && !sameReviewedRoute(approved.route, expectedRoute)) {
     return errorResponse(409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.");
   }
   if (!resolved.byok) {

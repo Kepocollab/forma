@@ -1,6 +1,6 @@
 import { ArrowUpRight, ChevronDown, MoveVertical } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
-import { dayDiff, formatDay, formatDelta } from "@/plan/planDates";
+import { dayDiff, formatDay } from "@/plan/planDates";
 import { shiftedStarts } from "@/plan/releaseSeek";
 import { TrialContext } from "./TrialContext";
 import type { PlanLang, PlanView, PlanSchedule } from "@/plan/planTypes";
@@ -41,15 +41,19 @@ function TrialHint({ schedule, lang }: { schedule: PlanSchedule; lang: PlanLang 
   if (!trial) return null;
   const fr = lang === "fr";
   const first = trial.baseline;
-  const changed = first.tasks.some(t => schedule.byId.get(t.id)?.days !== t.days);
+  const changed = first.tasks.some((t) => schedule.byId.get(t.id)?.days !== t.days);
   const moved = shiftedStarts(first, schedule)[0];
   const date = (d: string) => formatDay(d, lang, false);
-  const launch = first.release === schedule.release ? (fr ? "Sortie inchangée" : "Launch unchanged")
+  const launch = first.release === schedule.release
+    ? (fr ? "Sortie inchangée" : "Launch unchanged")
     : (fr ? "Sortie : " : "Launch: ") + date(first.release) + " → " + date(schedule.release);
-  return <span className="fs-trial-hint">
-    {changed ? <>{moved && <>{moved.name} {date(moved.from)} → {date(moved.to)} · </>}{launch}</>
-      : <><MoveVertical size={15} aria-hidden />{fr ? "Ajuste la date ou les blocs" : "Try a date or drag the blocks"}</>}
-  </span>;
+  return (
+    <span className="fs-trial-hint">
+      {changed
+        ? <>{moved && <>{moved.name} {date(moved.from)} → {date(moved.to)} · </>}{launch}</>
+        : <><MoveVertical size={15} aria-hidden="true" />{fr ? "Ajuste la date ou les blocs" : "Try a date or drag the blocks"}</>}
+    </span>
+  );
 }
 
 function useChangedFlag(value: string, quiet: boolean): number {
@@ -87,40 +91,72 @@ export function PlanStage(props: StageProps) {
   const viewProps: ViewProps = { ...props, model: seek.shown, mobile, ticket: seek.option?.id || ticket || model.selected, setTicket };
   const seekLabel = fr ? "Avancer la date de fin" : "Bring the finish date forward";
   const family = view === "planning" || view === "diagram" ? "diagram" : view;
+  const canSeek = seek.enabled && !seek.active;
+  const deltaTone = delta > 0 ? "late" : delta < 0 ? "early" : baseline ? "ontrack" : "target";
+  const pillText = delta !== 0
+    ? labels.deltaLong(delta)
+    : baseline
+      ? labels.onTrack
+      : canSeek
+        ? labels.targetDate
+        : "";
 
   return (
-    <div className="fp-main" onKeyDown={event => {
-      if (event.key === "Escape" && seek.active) {
-        event.preventDefault();
-        event.stopPropagation();
-        seek.cancel();
-      }
-    }}>
+    <div
+      className="fp-main"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && seek.active) {
+          event.preventDefault();
+          event.stopPropagation();
+          seek.cancel();
+        }
+      }}
+    >
       <header className="fp-head">
         <div className="fp-hero">
           <span className="fp-label">
-            {seek.active ? fr ? "Aperçu" : "Preview" : props.openTrial ? fr ? "Exemple · Sortie de l’appli" : "Example · App launch" : sink?.fixed ? labels.release : labels.finish}
+            {seek.active ? (fr ? "Aperçu" : "Preview") : props.openTrial ? (fr ? "Exemple · Sortie de l’appli" : "Example · App launch") : sink?.fixed ? labels.release : labels.finish}
           </span>
           <div className="fp-stat" aria-live={gesture ? "off" : "polite"} aria-atomic="true">
             <strong key={dateStamp} className={dateStamp > 0 ? "fp-date fp-date-in" : "fp-date"}>{release}</strong>
-            {delta !== 0 ? <span className="fp-delta">{formatDelta(delta, lang)}</span> : null}
+            {(pillText || canSeek) ? (
+              <span className="fp-delta-wrap">
+                <span className="fp-delta" data-tone={deltaTone} data-interactive={canSeek ? "true" : undefined}>
+                  <span>{pillText || labels.targetDate}</span>
+                  {canSeek ? <ChevronDown size={14} strokeWidth={2} aria-hidden="true" /> : null}
+                </span>
+                {canSeek ? (
+                  <button
+                    type="button"
+                    ref={seek.trigger}
+                    data-testid="seek-date"
+                    className="fp-goal"
+                    onClick={seek.open}
+                    title={seekLabel}
+                    aria-label={`${seekLabel} : ${release}`}
+                  />
+                ) : null}
+              </span>
+            ) : null}
           </div>
-          {seek.enabled && !seek.active && <button type="button" ref={seek.trigger} data-testid="seek-date"
-            className="fp-goal" onClick={seek.open} title={seekLabel} aria-label={seekLabel + " : " + release}>
-            <ChevronDown size={16} aria-hidden />
-          </button>}
         </div>
-        {seek.active ? <SeekActions seek={seek} fr={fr} /> : <div className="fp-options">
-          {props.openTrial ? <>
-            <TrialHint schedule={schedule} lang={lang} />
-            <button type="button" className="fs-trial-action" onClick={props.openTrial} data-testid="open-trial">
-              {fr ? "Ouvrir le projet" : "Open project"}<ArrowUpRight size={16} aria-hidden />
-            </button>
-          </> : <>
-            <ViewMenu view={view} setView={props.setView} labels={labels} currentLabel={props.manual} />
-            {(!props.manual || family !== "diagram") && <PlanFamilyOptions family={family} {...viewProps} />}
-          </>}
-        </div>}
+        {seek.active ? <SeekActions seek={seek} fr={fr} /> : (
+          <div className="fp-options">
+            {props.openTrial ? (
+              <>
+                <TrialHint schedule={schedule} lang={lang} />
+                <button type="button" className="fs-trial-action" onClick={props.openTrial} data-testid="open-trial">
+                  {fr ? "Ouvrir le projet" : "Open project"}<ArrowUpRight size={16} aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <>
+                <ViewMenu view={view} setView={props.setView} labels={labels} currentLabel />
+                <PlanFamilyOptions family={family} {...viewProps} />
+              </>
+            )}
+          </div>
+        )}
       </header>
       {seek.active && <SeekPanel seek={seek} lang={lang} />}
       {model.issues > 0 ? <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p> : null}

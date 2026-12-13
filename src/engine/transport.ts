@@ -25,6 +25,11 @@ export function localInstallation(): boolean {
   return typeof location === "undefined" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 }
 
+/** Allow extra cold-start headroom on remote serverless probes while failing fast locally. */
+export function statusProbeTimeoutMs(): number {
+  return localInstallation() ? CONNECT_TIMEOUT_MS : 4000;
+}
+
 /** Only a local installation may route Instant prompts or workspace data through Rust. */
 export function backendProbeKnownUnavailable(): boolean {
   if (!localInstallation()) return true;
@@ -98,4 +103,33 @@ export function hasUsableProgram(code: string): boolean {
 export function hasRenderableSurface(code: string): boolean {
   const first = /^\s*root\s*=\s*Surface\s*\(\s*\[\s*([A-Za-z_]\w*)\s*(\()?/m.exec(code);
   return Boolean(first?.[2] || (first?.[1] && new RegExp("^\\s*" + first[1] + "\\s*=\\s*\\S", "m").test(code)));
+}
+
+/** Emit the first usable surface immediately, then coalesce on statement boundaries (>= 50ms) and flush cleanly at EOF. */
+export function createStreamCoalescer(emit: (code: string, elapsedMs: number) => void) {
+  let firstAt: number | null = null;
+  let lastEmitAt = 0;
+  let lastLines = 0;
+  let emitted = "";
+  return (code: string, startedAt: number, force = false): number | null => {
+    const body = force ? code.trimEnd() : code;
+    if (!body || body === emitted) return firstAt === null ? null : Math.round(firstAt - startedAt);
+    const stamp = now();
+    if (firstAt === null) {
+      firstAt = stamp;
+      lastEmitAt = stamp;
+      lastLines = body.split("\n").length;
+      emitted = body;
+      emit(body, Math.round(firstAt - startedAt));
+      return Math.round(firstAt - startedAt);
+    }
+    const linesNow = body.split("\n").length;
+    const boundary = linesNow > lastLines || body.endsWith("\n");
+    if (!force && !(boundary && stamp - lastEmitAt >= 50)) return Math.round(firstAt - startedAt);
+    lastEmitAt = stamp;
+    lastLines = linesNow;
+    emitted = body;
+    emit(body, Math.round(firstAt - startedAt));
+    return Math.round(firstAt - startedAt);
+  };
 }

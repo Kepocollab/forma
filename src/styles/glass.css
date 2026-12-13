@@ -66,9 +66,13 @@
 .forma-range-mark[data-range-mark="target"] { background: var(--fg-muted); opacity: 0.72; }
 .forma-range-mark[data-range-mark="tipping"] { background: var(--ink-data, var(--prism-warm)); opacity: 0.85; }
 .forma-range-mark[data-dim="true"] { opacity: 0.24; }
-.forma-range-wrap[data-dragging="true"] .forma-range-mark:not([data-dim="true"]),
-.forma-range-wrap:hover .forma-range-mark:not([data-dim="true"]) {
+.forma-range-wrap[data-dragging="true"] .forma-range-mark:not([data-dim="true"]) {
   opacity: 0.96; transform: translate3d(-50%, 0, 0) scaleY(1.28);
+}
+@media (hover: hover) {
+  .forma-range-wrap:hover .forma-range-mark:not([data-dim="true"]) {
+    opacity: 0.96; transform: translate3d(-50%, 0, 0) scaleY(1.28);
+  }
 }
 .forma-range-wrap[data-detent="true"] .forma-range-mark:not([data-dim="true"]) {
   opacity: 1; transform: translate3d(-50%, 0, 0) scaleY(1.6);
@@ -212,7 +216,7 @@
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   backdrop-filter: blur(16px) saturate(140%);
 }
-.forma-glass-popover { background: var(--glass-surface); box-shadow: var(--shadow-z2); }
+.forma-glass-popover { background: var(--glass-surface); box-shadow: var(--shadow-z2); border-radius: 16px; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip { background: var(--surface); }
 }

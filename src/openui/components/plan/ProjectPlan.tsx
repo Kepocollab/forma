@@ -1,5 +1,6 @@
 import { TrialContext } from "./TrialContext";
 import { MAX_TASK_DAYS } from "@/plan/planSchedule";
+import { blockScale } from "@/plan/planProgram";
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -55,7 +56,6 @@ export const ProjectPlan = defineComponent({
     const viewField = useStateField("view", props.view);
     const selectedField = useStateField("selected", props.selected);
     const lang: PlanLang = props.lang === "fr" ? "fr" : "en";
-    const scale = typeof props.scale === "number" && props.scale >= 4 ? Math.min(MAX_TASK_DAYS, Math.round(props.scale)) : 8;
     const selectedValue = typeof selectedField.value === "string" ? selectedField.value : "";
     const writeSelectedRef = useRef(selectedField.setValue);
     writeSelectedRef.current = selectedField.setValue;
@@ -65,10 +65,14 @@ export const ProjectPlan = defineComponent({
     const writeOrderRef = useRef(orderField.setValue);
     writeOrderRef.current = orderField.setValue;
     const writeLaneOrder = useCallback((ids: string[]) => writeOrderRef.current(ids.join(",")), []);
+    const fallbackScale = typeof props.scale === "number" && props.scale >= 4 ? Math.min(MAX_TASK_DAYS, Math.round(props.scale)) : 8;
     const model = usePlanModel({
       start, orderIds, selectedValue, writeSelected,
-      laneOrder, writeLaneOrder, maxDays: scale, readOnly: !!host?.readOnly,
+      laneOrder, writeLaneOrder, maxDays: fallbackScale, readOnly: !!host?.readOnly,
     });
+    const scale = typeof props.scale === "number" && props.scale >= 4
+      ? Math.min(MAX_TASK_DAYS, Math.round(props.scale))
+      : Math.min(MAX_TASK_DAYS, blockScale(model.entries));
     const view: PlanView = isPlanView(viewField.value) ? viewField.value : "diagram";
     const writeViewRef = useRef(viewField.setValue);
     writeViewRef.current = viewField.setValue;

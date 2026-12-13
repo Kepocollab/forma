@@ -29,10 +29,14 @@ function reducedMotion(): boolean {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function isBuildingTree(root: HTMLElement): boolean {
+  return root.dataset.building === "true" || Boolean(root.closest('[data-building="true"]'));
+}
+
 /**
  * Eliminates harsh vertical layout jumps whenever structural blocks mount,
- * reorder, or explicitly expand inside a container. Skips manual text-reflow
- * edits and card/filter clicks so interactive copy updates never stutter.
+ * reorder, or explicitly expand inside a container. Pauses completely while
+ * `data-building="true"` streams in to keep progressive generation stutter-free.
  */
 export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey?: string): void {
   useEffect(() => {
@@ -45,6 +49,8 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
     let prevKids: HTMLElement[] = [];
     let expansionUntil = 0;
     let primed = false;
+    let pendingRaf = 0;
+    let pendingChildMutation = false;
 
     const getKids = (): HTMLElement[] =>
       Array.from(root.children).filter((n): n is HTMLElement => n instanceof HTMLElement && n.offsetParent !== null);
@@ -65,6 +71,10 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
     };
 
     const reconcile = (fromChildMutation = false) => {
+      if (isBuildingTree(root)) {
+        primed = false;
+        return;
+      }
       const kids = getKids();
       const structureChanged = fromChildMutation || kids.length !== prevKids.length || kids.some((el, i) => el !== prevKids[i]);
       const explicitExpansion = performance.now() <= expansionUntil;
@@ -100,26 +110,51 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
       }
     };
 
-    const ro = new ResizeObserver(() => reconcile(false));
+    const scheduleReconcile = (fromChildMutation: boolean) => {
+      if (fromChildMutation) pendingChildMutation = true;
+      if (pendingRaf) return;
+      pendingRaf = window.requestAnimationFrame(() => {
+        pendingRaf = 0;
+        const childChange = pendingChildMutation;
+        pendingChildMutation = false;
+        reconcile(childChange);
+      });
+    };
+
+    const ro = new ResizeObserver(() => scheduleReconcile(false));
     const mo = new MutationObserver((records) => {
+      if (isBuildingTree(root)) {
+        primed = false;
+        return;
+      }
       const hasChildList = records.some((r) => r.type === "childList");
-      if (records.some((r) => r.type === "attributes") && !isInteractiveTextMutation(root)) {
+      if (records.some((r) => r.type === "attributes" && r.attributeName !== "data-building") && !isInteractiveTextMutation(root)) {
         expansionUntil = performance.now() + 140;
       }
-      const kids = getKids();
-      syncObserved(ro, kids);
-      reconcile(hasChildList);
+      if (hasChildList) {
+        const kids = getKids();
+        syncObserved(ro, kids);
+      }
+      scheduleReconcile(hasChildList);
     });
 
-    const initial = getKids();
-    record(initial);
-    syncObserved(ro, initial);
+    if (!isBuildingTree(root)) {
+      const initial = getKids();
+      record(initial);
+      syncObserved(ro, initial);
+    }
     ro.observe(root);
-    mo.observe(root, { childList: true, attributes: true, attributeFilter: ["open", "aria-expanded"], subtree: true });
-    const raf = window.requestAnimationFrame(() => { record(getKids()); primed = true; });
+    mo.observe(root, { childList: true, attributes: true, attributeFilter: ["open", "aria-expanded", "data-building"], subtree: true });
+    const raf = window.requestAnimationFrame(() => {
+      if (!isBuildingTree(root)) {
+        record(getKids());
+        primed = true;
+      }
+    });
 
     return () => {
       window.cancelAnimationFrame(raf);
+      if (pendingRaf) window.cancelAnimationFrame(pendingRaf);
       ro.disconnect();
       mo.disconnect();
       for (const el of observed) flights.get(el)?.cancel();

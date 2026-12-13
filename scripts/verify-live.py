@@ -1036,7 +1036,7 @@ def check_small_phone(page: Page, *, home: bool) -> None:
             page.get_by_test_id("open-blank-tools").press("Enter")
             menu_box = page.get_by_test_id("blank-tools")
             menu_box.wait_for(state="visible", timeout=4000)
-            assert menu_box.get_by_role("menuitem").count() == 10
+            assert menu_box.get_by_role("menuitem").count() == 11
             assert page.locator(".forma-arrive-stage").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             assert page.get_by_test_id("forma-home-input").evaluate(
                 """input => {
@@ -1451,7 +1451,7 @@ def run_verification() -> dict:
             assert page.locator(".forma-dock-ribbon").count() == 0, "LOT21: no bottom preset ribbon on active workspaces"
             assert page.locator('[aria-label="Quick scenarios"]').count() == 0, "LOT21: ScenarioRibbon must be gone"
             no_bottom_preset_ribbon_ok = True
-            assert page.locator(".fs-header button:visible").count() == 3
+            assert page.locator(".fs-header button:visible").count() == 4
             assert not page.get_by_role("tablist").count()
             page.get_by_test_id("space-title").click()
             new_pill_text = page.get_by_role("button", name="+ New").inner_text().strip()

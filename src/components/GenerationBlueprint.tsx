@@ -6,6 +6,7 @@ import type { ContextLang } from "@/context/types";
 export interface GenerationBlueprintProps {
   phase: string;
   isStreaming: boolean;
+  exiting?: boolean;
   lang?: ContextLang;
   compact?: boolean;
   prompt?: string;
@@ -40,6 +41,7 @@ function RequestDetails({ text, fr }: { text: string; fr: boolean }) {
 export function GenerationBlueprint({
   phase,
   isStreaming,
+  exiting = false,
   lang = "en",
   compact,
   prompt,
@@ -47,7 +49,7 @@ export function GenerationBlueprint({
   linesReceived,
   onContinueElsewhere,
 }: GenerationBlueprintProps) {
-  if (!isStreaming) return null;
+  if (!isStreaming && !exiting) return null;
   const fr = lang === "fr";
   const received = hasFirstChunk ?? (linesReceived ?? 0) > 0;
   const repairing = /repair|répar/i.test(phase);
@@ -62,15 +64,18 @@ export function GenerationBlueprint({
 
   return (
     <div
-      data-testid="forma-generation-blueprint"
+      data-testid={exiting ? undefined : "forma-generation-blueprint"}
       data-stage={stage}
-      className="forma-handoff fs-make relative"
+      data-exiting={exiting ? "true" : undefined}
+      aria-hidden={exiting || undefined}
+      className={`forma-handoff fs-make relative${exiting ? " pointer-events-none opacity-0 transition-opacity duration-200 ease-[var(--ease-morph)] motion-reduce:transition-none" : ""}`}
+      style={exiting ? { position: "absolute", inset: "0 0 auto 0", zIndex: 2, minBlockSize: "min(240px, 34dvh)" } : undefined}
       data-compact={compact || undefined}
     >
-      <RgbPixelBackdrop active={isStreaming} />
+      <RgbPixelBackdrop active={isStreaming && !exiting} />
       <div className="fs-make-receipt relative z-[1]">
-        {!compact && <ReceiptEngine stage={stage} />}
-        <span role="status" aria-live="polite" aria-atomic="true" className="forma-handoff-state">
+        {!compact && !exiting && <ReceiptEngine stage={stage} />}
+        <span role={exiting ? undefined : "status"} aria-live={exiting ? undefined : "polite"} aria-atomic="true" className="forma-handoff-state">
           {status}
         </span>
         {echo ? (
@@ -78,7 +83,7 @@ export function GenerationBlueprint({
         ) : (
           text && <RequestDetails key={text} text={text} fr={fr} />
         )}
-        {onContinueElsewhere && (
+        {onContinueElsewhere && !exiting && (
           <button
             type="button"
             className="fs-away forma-press forma-focus-glow"

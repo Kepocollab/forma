@@ -10,13 +10,34 @@ export function photoKey([workspace, tool]: ImageSlot, photo: string): [string, 
   return [workspace, tool, photo];
 }
 
+let cachedIdbApi: IDBFactory | undefined;
+let cachedVaultPromise: Promise<IDBDatabase> | null = null;
+
 async function openVault(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (typeof indexedDB === "undefined") throw new Error("Local image storage unavailable");
+  if (cachedVaultPromise && cachedIdbApi === indexedDB) return cachedVaultPromise;
+  cachedIdbApi = indexedDB;
+  const promise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        if (cachedVaultPromise === promise) cachedVaultPromise = null;
+        db.close();
+      };
+      db.onclose = () => {
+        if (cachedVaultPromise === promise) cachedVaultPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (cachedVaultPromise === promise) cachedVaultPromise = null;
+      reject(request.error);
+    };
   });
+  cachedVaultPromise = promise;
+  return promise;
 }
 
 async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>,
@@ -28,13 +49,13 @@ async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStor
       if (guard && (guard.signal.aborted || !guard.allowed())) throw stopped();
       const tx = db.transaction(STORE, mode);
       const abort = () => { try { tx.abort(); } catch { /* Already settled. */ } };
-      const close = () => { db.close(); guard?.signal.removeEventListener("abort", abort); };
+      const detach = () => { guard?.signal.removeEventListener("abort", abort); };
       const request = action(tx.objectStore(STORE));
       guard?.signal.addEventListener("abort", abort, { once: true });
-      const fail = () => { close(); reject(guard?.signal.aborted ? stopped() : tx.error ?? request.error ?? new Error("Local image storage unavailable")); };
-      tx.oncomplete = () => { close(); resolve(request.result); };
+      const fail = () => { detach(); reject(guard?.signal.aborted ? stopped() : tx.error ?? request.error ?? new Error("Local image storage unavailable")); };
+      tx.oncomplete = () => { detach(); resolve(request.result); };
       tx.onabort = fail; tx.onerror = fail;
-    } catch (error) { db.close(); reject(error); }
+    } catch (error) { reject(error); }
   });
 }
 

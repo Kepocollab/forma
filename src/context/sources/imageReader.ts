@@ -76,14 +76,9 @@ export function parseImageDimensions(
 
 function bytesToDataUrl(bytes: Uint8Array, mimeType: string): string {
   const chunks: string[] = [];
-  const step = 0x8000;
-  for (let i = 0; i < bytes.byteLength; i += step) {
-    const slice = bytes.subarray(i, Math.min(i + step, bytes.byteLength));
-    let binary = "";
-    for (let j = 0; j < slice.length; j += 1) {
-      binary += String.fromCharCode(slice[j] ?? 0);
-    }
-    chunks.push(binary);
+  for (let i = 0; i < bytes.byteLength; i += 8192) {
+    const slice = bytes.subarray(i, Math.min(i + 8192, bytes.byteLength));
+    chunks.push(String.fromCharCode(...slice));
   }
   const binaryStr = chunks.join("");
   if (typeof btoa === "function") {

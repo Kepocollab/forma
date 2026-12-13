@@ -7,16 +7,17 @@ import { previewOf, type EverydayTool, type HomePreview } from "@/engine/homePre
 import { isPrivateWorkspace, type SavedWorkspace } from "@/engine/workspaceStore";
 import { hasRenderableSurface } from "@/engine/transport";
 import { localStatus } from "@/engine/storageStatus";
+import { ledgerView } from "@/ledger/model";
 import { hasTabDraft, tabViewRevision, watchTabDrafts } from "@/engine/tabDraft";
 import { buildEmptyDay } from "@/day/program";
 import { buildEmptyLedger } from "@/ledger/program";
 import { buildEmptyProject } from "@/plan/manualProject";
-import { buildStarterTool, isStarterToolId } from "@/engine/starterTools";
+import { buildStarterTool, isStarterToolId, type StarterToolId } from "@/engine/starterTools";
 import { useLocalDate } from "@/day/useLocalDate";
 import type { HomeAction } from "./sessionHomeDay";
 import type { useFormaSession } from "./useFormaSession";
 
-const BESPOKE_THUMB_PATTERN = /\b(?:MonthlyLedger|DayPlanner|ProjectPlan|QuoteDecision|PlaceBoard|SpatialBoard|ReviewDeck)\s*\(/;
+const BESPOKE_THUMB_PATTERN = /\b(?:MonthlyLedger|DayPlanner|ProjectPlan|QuoteDecision|PlaceBoard|SpatialBoard|ReviewDeck|MediaBoard)\s*\(/;
 
 function supportsLiveSurfaceThumb(code: string): boolean {
   return hasRenderableSurface(code) && !BESPOKE_THUMB_PATTERN.test(code);
@@ -67,20 +68,30 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
       const entry = cache.current.get(ws);
       const card = entry?.stamp === stamp ? entry.card : previewOf(ws, lang, new Date(), pin);
       cache.current.set(ws, { card, stamp });
-      const editable = (!run || run.phase === "done") && !card.locked;
+      let finalCard = card;
+      if (card.kind === "ledger" && !card.chart) {
+        const ledger = ledgerView(ws.state);
+        const ledgerChart: HomePreview["chart"] = ledger && ledger.groups.length > 0
+          ? { type: "amounts", values: ledger.groups.slice(0, 6).map((g) => g.net) }
+          : ledger && ledger.daily.length === 1
+            ? { type: "curve", data: [0, ledger.daily[0]!] }
+            : { type: "amounts", values: [null, null, null, null] };
+        finalCard = { ...card, chart: ledgerChart };
+      }
+      const editable = (!run || run.phase === "done") && !finalCard.locked;
       const commit=(action:HomeAction) => {
         if (!session.homeActions.commit(ws,action)) return false;
         lastChange.current=session.currentWorkspace(ws.id);
         return true;
       };
-      const {dayEdit, reviewTarget}=card;
+      const {dayEdit, reviewTarget}=finalCard;
       const onDayChange = dayEdit && editable ? (value:number) => commit({kind:"day",field:dayEdit.field,value}) : undefined;
       const onReview = reviewTarget && editable ? (known:boolean) => commit({kind:"review",target:reviewTarget,known}) : undefined;
       const onUndoHome = editable && lastChange.current===ws ? () => {
         if (!session.homeActions.undo(ws)) return false;
         lastChange.current=undefined; return true;
       } : undefined;
-      return { ...card, onDayChange, onReview, onUndoHome, ink: workspaceInk(ws), updatedAt: ws.updatedAt, run, failed: localStatus(ws.id) === "failed",
+      return { ...finalCard, onDayChange, onReview, onUndoHome, ink: workspaceInk(ws), updatedAt: ws.updatedAt, run, failed: localStatus(ws.id) === "failed",
         ...(supportsLiveSurfaceThumb(ws.code) ? { snapshot: { code: ws.code, state: ws.state } } : {}),
         ...(hasTabDraft(ws.id) ? { recovering:true, secondary: lang === "fr" ? "Reprendre le brouillon" : "Resume draft" } : {}) };
     });
@@ -90,7 +101,7 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
     positions.current = new Map(previews.map((card,index) => [card.id,index]));
   }, [previews]);
 
-  function create(id: EverydayTool) {
+  function create(id: EverydayTool | StarterToolId) {
     if (id === "quotes") return;
     if (isStarterToolId(id)) {
       const tpl = buildStarterTool(id, lang);

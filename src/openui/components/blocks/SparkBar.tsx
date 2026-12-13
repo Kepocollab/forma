@@ -1,8 +1,9 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { RatioTrace } from "./useFactTrace";
 import { z } from "zod";
 import { clamp } from "../../format";
+import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
+import { RatioTrace } from "./useFactTrace";
 
 const CAPTION_STOPWORDS = new Set(["vs", "the", "a", "an", "of", "per", "to", "for", "and", "at", "on", "in", "is", "as"]);
 const QUARTILES = [25, 50, 75] as const;
@@ -47,15 +48,17 @@ export const SparkBar = defineComponent({
     caption: z.string().optional(),
   }),
   component: ({ props, bindSource }) => {
+    const fr = useFormaHost()?.lang === "fr";
     const current = Number.isFinite(props.current) ? props.current : 0;
     const target = Number.isFinite(props.target) ? props.target : 0;
     const rawRatio = target > 0 ? current / target : 0;
     const ratio = clamp(rawRatio, 0, 1);
     const labelText = typeof props.label === "string" ? props.label : String(props.label ?? "");
     const captionRaw = typeof props.caption === "string" ? props.caption.trim() : "";
-    const isCapBar = /\b(cap|limit|ceiling|burn|budget)\b/i.test(`${labelText} ${captionRaw}`);
+    const isCapBar = /\b(cap|limit|ceiling|burn|budget|plafond)\b/i.test(`${labelText} ${captionRaw}`);
     const isOverCap = isCapBar && rawRatio > 1.001;
     const pct = isOverCap ? Math.round(rawRatio * 100) : Math.round(ratio * 100);
+    const pctLabel = fr ? `${pct}\u202f%` : `${pct}%`;
     const captionText = captionRaw && !isRedundantCaption(labelText, captionRaw) ? captionRaw : null;
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
 
@@ -63,12 +66,12 @@ export const SparkBar = defineComponent({
       ? {
           transform: `scaleX(${ratio})`,
           background: "linear-gradient(90deg, var(--warning) 0%, var(--prism-warm) 100%)",
-          boxShadow: "0 0 14px color-mix(in srgb, var(--prism-warm) 55%, transparent), inset 0 1px 0 rgba(255,255,255,0.28)",
+          boxShadow: "0 0 14px color-mix(in srgb, var(--prism-warm) 55%, transparent), inset 0 1px 0 var(--rim-top, var(--capsule-rim-top))",
         }
       : {
           transform: `scaleX(${ratio})`,
-          background: "linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 74%, var(--violet, var(--signal))), var(--ink-data, var(--signal)))",
-          boxShadow: "0 0 12px color-mix(in srgb, var(--ink-data, var(--signal)) 42%, transparent), inset 0 1px 0 rgba(255,255,255,0.26)",
+          background: "linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 76%, transparent), var(--ink-data, var(--signal)))",
+          boxShadow: "0 0 12px color-mix(in srgb, var(--ink-data, var(--signal)) 42%, transparent), inset 0 1px 0 var(--rim-top, var(--capsule-rim-top))",
         };
 
     return (
@@ -83,7 +86,7 @@ export const SparkBar = defineComponent({
             {props.label}
           </span>
           <span className={`min-w-[3.4ch] shrink-0 whitespace-nowrap text-right text-[13px] font-semibold tabular-nums ${isOverCap ? "text-[var(--prism-warm)]" : "text-[var(--fg)]"}`}>
-            {pct}%
+            {pctLabel}
           </span>
         </div>
         <div
@@ -92,8 +95,9 @@ export const SparkBar = defineComponent({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.min(100, pct)}
-          aria-valuetext={`${pct}%`}
-          className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-alt)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.18)]"
+          aria-valuetext={pctLabel}
+          style={{ boxShadow: "var(--well-inset, inset 0 1px 2px color-mix(in srgb, var(--fg) 16%, transparent))" }}
+          className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
         >
           {QUARTILES.map((q) => (
             <span
@@ -110,15 +114,19 @@ export const SparkBar = defineComponent({
           {ratio > 0.03 ? (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 z-20 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[left] duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
-              style={{
-                left: `calc(${ratio * 100}% - 4px)`,
-                background: isOverCap ? "var(--prism-warm)" : "var(--ink-data, var(--signal))",
-                boxShadow: isOverCap
-                  ? "0 0 10px var(--prism-warm), 0 0 3px #fff"
-                  : "0 0 10px var(--ink-data, var(--signal)), 0 0 3px #fff",
-              }}
-            />
+              className="pointer-events-none absolute inset-y-0 left-0 z-20 w-full transition-transform duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
+              style={{ transform: `translate3d(${ratio * 100}%, 0, 0)` }}
+            >
+              <span
+                className="absolute left-0 top-1/2 h-2 w-2 -translate-x-1.5 -translate-y-1/2 rounded-full"
+                style={{
+                  background: isOverCap ? "var(--prism-warm)" : "var(--ink-data, var(--signal))",
+                  boxShadow: isOverCap
+                    ? "0 0 10px var(--prism-warm), 0 0 3px var(--rim-top, var(--capsule-rim-top))"
+                    : "0 0 10px var(--ink-data, var(--signal)), 0 0 3px var(--rim-top, var(--capsule-rim-top))",
+                }}
+              />
+            </span>
           ) : null}
           <RatioTrace ratio={ratio} />
         </div>

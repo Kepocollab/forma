@@ -11,6 +11,7 @@ export interface StreamCallbacks {
   creation?: ReviewedRoute;
   currentCode: string;
   inherited?: Record<string, unknown>;
+  model?: string;
   onFirstLiveCommit: (id: string) => void;
   onRepair?: () => void;
   onMeta: (scenarioId: string, title: string, engine: EngineSource) => void;
@@ -33,6 +34,7 @@ export async function executeLiveSurface(
     reviewedSelection: opts.localOnly,
     approvedVariant:opts.approvedVariant,
     approvedCreation:cb.creation,
+    ...(cb.creation || !cb.model ? {} : { model: cb.model }),
     // Starting a tool, including a follow-up, never attaches another program.
     signal: cb.signal,
     onRepair: cb.onRepair,

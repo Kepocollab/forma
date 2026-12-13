@@ -161,7 +161,10 @@
     border-radius: 4px 4px 6px 6px;
     transition: transform 140ms var(--ease-press);
   }
-  .fq-scale:has(input:enabled:is(:hover, :focus-visible))::after { transform: translateX(-50%) scale(1.15); }
+  .fq-scale:has(input:enabled:focus-visible)::after { transform: translateX(-50%) scale(1.15); }
+  @media (hover: hover) {
+    .fq-scale:has(input:enabled:hover)::after { transform: translateX(-50%) scale(1.15); }
+  }
   .fq-scale input {
     position: absolute;
     inset: 0 -8px;
@@ -170,7 +173,7 @@
     pointer-events: auto;
     cursor: ew-resize;
     opacity: 0;
-    touch-action: pan-y;
+    touch-action: none;
   }
   .fq-scale input:disabled { pointer-events: none; }
   .fq-scale:has(:focus-visible) { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); border-radius: 8px; }
@@ -267,6 +270,9 @@
   .fq-bound { gap: 7px; }
   .fq-rule { font-size: 12px; gap: 2px; }
   .fq-controls { padding-inline: 8px; }
+}
+@media (pointer: coarse) {
+  .fq-search, .fq-dialog input, .fq-dialog textarea, .fq-step input, .fq-budget input, .fq select { font-size: max(16px, 1em); }
 }
 @media (prefers-reduced-motion: reduce) {
   .fq-verdict, .fq-dialog[open] { animation: none; }

@@ -42,7 +42,10 @@
   text-underline-offset: 4px;
   cursor: text;
 }
-.fp .fp-days-entry:is(:hover, :focus-visible) { background: var(--fp-pane); text-decoration: none; }
+.fp .fp-days-entry:focus-visible { background: var(--fp-pane); text-decoration: none; }
+@media (hover: hover) {
+  .fp .fp-days-entry:hover { background: var(--fp-pane); text-decoration: none; }
+}
 .fp input.fp-days-entry {
   width: 68px;
   font: inherit;
@@ -66,7 +69,7 @@
 .forma-period-plot {
   position: relative; flex: 1; min-width: 0; display: grid; align-content: center;
   min-height: 44px; padding-block: 4px; gap: 3px; cursor: crosshair;
-  touch-action: pan-y; user-select: none; border-radius: 6px;
+  touch-action: none; user-select: none; border-radius: 6px;
 }
 .forma-period-plot:focus-visible, .forma-period-key button:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .forma-period-plot > span {
@@ -84,7 +87,9 @@
   min-height: 44px; line-height: 1.25; font-size: 12px; font-variant-numeric: tabular-nums;
 }
 .forma-period-key button { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; }
-.forma-period-key button:hover { background: var(--surface-hover); }
+@media (hover: hover) {
+  .forma-period-key button:hover { background: var(--surface-hover); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .forma-period-plot > span { transition: background-color 140ms var(--ease-tactile); }
 }

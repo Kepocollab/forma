@@ -173,7 +173,14 @@ export function saveLiveModelChoice(model: string): void {
 }
 
 export function isFrenchLanguageSelected(): boolean {
-  try { return typeof localStorage !== "undefined" && localStorage.getItem("forma-language") === "fr"; } catch { return false; }
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("forma-language");
+      if (saved === "fr") return true;
+      if (saved === "en") return false;
+    }
+  } catch { /* ignore */ }
+  return typeof navigator !== "undefined" && typeof navigator.language === "string" && navigator.language.toLowerCase().startsWith("fr");
 }
 
 /** Strips trailing `(Plan X)`, `(Copy)`, or `· 2` suffixes after trimming whitespace. */

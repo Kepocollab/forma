@@ -19,6 +19,7 @@ export const PATCH_MODE_ADDENDUM = [
   "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
   "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
   "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
+  "For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 

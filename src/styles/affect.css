@@ -196,8 +196,10 @@
 .fs-inline-retry:not(.fs-accent-action) {
   border: 1px solid var(--line-strong); background: var(--surface-alt); color: var(--fg);
 }
-.fs-inline-retry:not(.fs-accent-action):hover {
-  background: var(--surface-hover); border-color: var(--control-edge);
+@media (hover: hover) {
+  .fs-inline-retry:not(.fs-accent-action):hover {
+    background: var(--surface-hover); border-color: var(--control-edge);
+  }
 }
 .forma-tool-block { min-inline-size: 0; }
 @media (prefers-reduced-motion: no-preference) {
@@ -206,7 +208,7 @@
     to { opacity: 1; transform: none; }
   }
   .fs-make, .fs-recovery { animation: forma-assembled-block 320ms var(--ease-morph) backwards; }
-  @keyframes forma-paper-in { from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.988); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
-  .forma-tool-block { animation: forma-paper-in 380ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards; }
+  @keyframes forma-paper-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  .forma-tool-block { animation: forma-paper-in 280ms var(--ease-morph) calc(min(var(--slot-index, 0), 8) * 35ms) backwards; }
   .forma-tool-block .forma-reveal:not([data-forma-patched]) { animation: none; }
 }

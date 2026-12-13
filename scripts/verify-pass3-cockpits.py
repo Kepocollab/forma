@@ -60,7 +60,7 @@ def open_blank_tool(page: Page, test_id: str, assert_count: bool = False) -> Non
     if assert_count:
         items = page.locator('[data-testid="blank-tools"] [role="menuitem"]')
         items.first.wait_for(state="visible", timeout=4000)
-        assert items.count() == 10, f"Expected 10 blank tools, got {items.count()}"
+        assert items.count() == 11, f"Expected 11 blank tools, got {items.count()}"
     page.get_by_test_id(test_id).click()
     page.locator("main article.forma-surface").wait_for(state="visible", timeout=8000)
     settle(page)

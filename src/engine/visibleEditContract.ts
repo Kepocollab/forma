@@ -4,6 +4,7 @@ import type { readRefineProgram } from "./refineLists";
 import { isReadout, readoutChanges } from "./visibleReadouts";
 import { visibleUnitChanges } from "./visibleUnitContract";
 import { measurementConversion } from "./measurementUnits";
+import { readLayout, size } from "@/openui/components/instruments/spatialModel";
 import { availableBoardFields, boardOwnershipErrors } from "./instrumentOwnership";
 
 type Program = ReturnType<typeof readRefineProgram>;
@@ -124,6 +125,38 @@ function retainsEnvelopeEdits(before: InstrumentCall, after: InstrumentCall, raw
   return true;
 }
 
+function retainsSpatialEdits(before: InstrumentCall, after: InstrumentCall, state: Cabinet, field: string, patch?: Program) {
+  const beforeItems = list(before.args[3]).flatMap((el) => {
+    if (el.k !== "Obj") return [];
+    const id = text(new Map(el.entries).get("id"));
+    return id ? [id] : [];
+  });
+  const afterItems = new Set(list(after.args[3]).flatMap((el) => {
+    if (el.k !== "Obj") return [];
+    const id = text(new Map(el.entries).get("id"));
+    return id ? [id] : [];
+  }));
+  if (beforeItems.some((id) => !afterItems.has(id))) return false;
+  const raw = actualValue(state, patch, field);
+  if (typeof raw !== "string" || !raw) return true;
+  const widthM = number(after.args[1]) ?? 0, heightM = number(after.args[2]) ?? 0;
+  const afterLayout = readLayout(raw);
+  if (typeof state[field] === "string" && state[field]) {
+    const beforeLayout = readLayout(state[field] as string);
+    for (const [id, piece] of Object.entries(beforeLayout.pieces)) {
+      if ((piece.placed || piece.name) && !Object.hasOwn(afterLayout.pieces, id)) return false;
+    }
+  }
+  if (widthM > 0 && heightM > 0) {
+    for (const piece of Object.values(afterLayout.pieces)) {
+      if (piece.x < -0.02 || piece.x > widthM + 0.02 || piece.y < -0.02 || piece.y > heightM + 0.02) return false;
+      if (size(piece.w) !== null && piece.w! > widthM + 0.02) return false;
+      if (size(piece.h) !== null && piece.h! > heightM + 0.02) return false;
+    }
+  }
+  return true;
+}
+
 function sameStateEntry(value: unknown, node?: ASTNode) {
   return node?.k === "Null" ? value === null :
     (node?.k === "Str" || node?.k === "Num" || node?.k === "Bool") && node.v === value;
@@ -132,8 +165,10 @@ function sameStateEntry(value: unknown, node?: ASTNode) {
 /** Protect what the user sees, not merely the original variable names or JSON keys. */
 export function visibleEditErrors(previous: Program, revised: Program, options: VisibleEditOptions) {
   const { liveState, patch, valueScope, appearanceOnly, renameTarget, retainLabels, removed, removedItem, instruction } = options;
-  if (!Object.keys(liveState).length && !valueScope && !(instruction && measurementConversion(instruction))) return [];
   const before = activeCalls(previous), after = activeCalls(revised);
+  const hasSpatialPatch = Boolean(patch && [...before.values()].some(({ node }) =>
+    node.name === "SpatialBoard" && Boolean(stateField(node.args[4]) && patch.has(stateField(node.args[4])!))));
+  if (!Object.keys(liveState).length && !valueScope && !hasSpatialPatch && !(instruction && measurementConversion(instruction))) return [];
   const units = visibleUnitChanges(previous, before, after, liveState, patch, instruction, removed);
   const readouts = readoutChanges(previous, revised, before, after, liveState, instruction, units.converted, removed);
   const errors = [...units.errors, ...readouts.errors, ...boardOwnershipErrors(previous, revised, liveState, removed)];
@@ -146,6 +181,9 @@ export function visibleEditErrors(previous: Program, revised: Program, options: 
       const field = stateField(node.args[index]);
       if (!field) continue;
       readable.add(field);
+      if (node.name === "SpatialBoard" && next && !retainsSpatialEdits(node, next, liveState, field, patch)) {
+        errors.push("Keep untouched placed and custom pieces inside " + owner + " ($layout JSON) with valid coordinates inside the room.");
+      }
       if (!Object.hasOwn(liveState, field)) continue;
       authored.add(field);
       if (!next || next.name !== node.name || stateField(next.args[index]) !== field) {

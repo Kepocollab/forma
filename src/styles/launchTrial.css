@@ -1,5 +1,5 @@
 /* Trial and returning workspaces share a composer. Keep it still while typing. */
-.fs-home[data-trial="true"] { margin-top: clamp(14px, 4vh, 58px); margin-bottom: 20px; }
+.fs-home[data-trial="true"] { margin-top: clamp(14px, 4dvh, 58px); margin-bottom: 20px; }
 .fs-home[data-trial="true"] h1 { margin-bottom: 18px; }
 .fs-try > article { border: 1px solid var(--line-strong); }
 .fs-home .fs-try .fp { --fp-bg: var(--surface); --fp-pane: var(--surface-alt); }
@@ -14,7 +14,9 @@
   flex: none; border: 1px solid var(--control-edge); padding: 0 14px; border-radius: 99px; height: 40px;
   color: var(--fp-fg); background-color: var(--fp-pane); font-size: 13px;
 }
-.fs-try .fp .fs-trial-action:hover { background-color: var(--fp-faint); }
+@media (hover: hover) {
+  .fs-try .fp .fs-trial-action:hover { background-color: var(--fp-faint); }
+}
 .fs-try .fp .fs-trial-action:active { transform: scale(.98); }
 .fs-try .fs-trial-hint { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--fp-grey); }
 .fs-try .fp-options { gap: 24px; }

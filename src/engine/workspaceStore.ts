@@ -1,10 +1,31 @@
 import { recordWrite } from "./storageStatus";
 import { backendProbeKnownUnavailable, fetchWithTimeout, markBackendProbe } from "./transport";
-import { migrateLegacyRentWorkspace } from "./rentHorizonMigration";
+import {
+  MAX_DECISION_NOTE_CHARS,
+  isPlainObject,
+  isPrivateWorkspace,
+  sanitizeDecisionNote,
+  sanitizeStateSnapshot,
+  toSavedWorkspace,
+  type SavedRun,
+  type SavedWorkspace,
+  type WorkspaceStatus,
+} from "./workspaceSanitize";
+
+export {
+  MAX_DECISION_NOTE_CHARS,
+  isPrivateWorkspace,
+  sanitizeDecisionNote,
+  sanitizeStateSnapshot,
+  type SavedRun,
+  type SavedWorkspace,
+  type WorkspaceStatus,
+};
 
 export const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
 const MAX_RECENT_WORKSPACES = 12;
+const MAX_RECOVERABLE_ORDINARY = 24;
 
 /** Session-permanent gate: set once the deploy proves stateless (Vercel proxy) or /api/workspaces itself 404s. */
 let serverWorkspacesDisabledForSession = false;
@@ -12,53 +33,6 @@ export function disableServerWorkspacesForSession(): void { serverWorkspacesDisa
 export function isServerWorkspacesDisabledForSession(): boolean { return serverWorkspacesDisabledForSession; }
 function isMissingWorkspacesEndpoint(status: number): boolean { return status === 404 || status === 405 || status === 501; }
 function workspacesNetworkBlocked(): boolean { return serverWorkspacesDisabledForSession || backendProbeKnownUnavailable(); }
-
-export type WorkspaceStatus = "exploring" | "locked";
-export const MAX_DECISION_NOTE_CHARS = 240;
-
-/** One living OpenUI workspace persisted beside the Rust streaming engine. */
-export interface SavedWorkspace {
-  id: string;
-  scenarioId: string;
-  title: string;
-  code: string;
-  state: Record<string, unknown>;
-  patchCount: number;
-  updatedAt: number;
-  status?: WorkspaceStatus;
-  /** Slow Burn decision note ("why this call?"), clipped to 240 chars. */
-  note?: string;
-  /** The request that created this workspace, kept so it can be regenerated in place. */
-  prompt?: string;
-  /** The original route survives a completed run. Absence never implies permission to send. */
-  viaAi?: boolean;
-  /** Set while a generation is running; still present after a reload means it was interrupted. */
-  run?: SavedRun;
-  /** True when the workspace derives from local sources: never synced to /api/workspaces. */
-  localOnly?: boolean;
-  ink?: "amber" | "steel" | "iris" | "teal";
-}
-
-export interface SavedRun {
-  viaAi?: boolean;
-  prompt: string;
-  kind: "create" | "refine";
-  startedAt: number;
-}
-
-function toSavedRun(value: unknown): SavedRun | null {
-  if (!isPlainObject(value)) return null;
-  const { prompt, kind, startedAt } = value;
-  if (typeof prompt !== "string" || (kind !== "create" && kind !== "refine") || typeof startedAt !== "number") return null;
-  return { prompt: prompt.slice(0, 2000), kind, startedAt, ...(typeof value.viaAi === "boolean" ? { viaAi: value.viaAi } : {}) };
-}
-
-/** Single-line, whitespace-collapsed decision note; empty when absent. */
-export function sanitizeDecisionNote(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  const clean = raw.replace(/\s+/g, " ").trim();
-  return clean.length <= MAX_DECISION_NOTE_CHARS ? clean : clean.slice(0, MAX_DECISION_NOTE_CHARS);
-}
 
 export interface WorkspaceLoadResult {
   workspaces: SavedWorkspace[];
@@ -75,80 +49,29 @@ export function createCustomWorkspaceId(): string {
   return `ws-custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function sanitizeValue(value: unknown): unknown {
-  if (typeof value === "string" || typeof value === "boolean" || value === null) return value;
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (Array.isArray(value)) {
-    return value.map(sanitizeValue).filter((item) => item !== undefined);
-  }
-  if (isPlainObject(value)) return sanitizeStateSnapshot(value);
-  return undefined;
-}
-
-/**
- * Keeps only JSON-serializable `$state` values, drops internal runtime keys
- * (`__openui_*`) and returns a clean clone safe to persist and rehydrate.
- */
-export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<string, unknown> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (key.startsWith("__openui_") || key === "__proto__" || key === "constructor" || key === "prototype") continue;
-    const sanitized = sanitizeValue(value);
-    if (sanitized !== undefined) clean[key] = sanitized;
-  }
-  return clean;
-}
-
-export function isPrivateWorkspace(item: { localOnly?: boolean; code?: string }) {
-  return item.localOnly === true;
-}
-
 function isRecoverableWork(item: SavedWorkspace): boolean {
   const nonemptySurface = item.code.trim() !== "" && !/^\s*root\s*=\s*Surface\(\s*\[\s*\]\s*\)\s*;?\s*$/.test(item.code);
   return nonemptySurface || item.id.startsWith("ws-custom-") || isPrivateWorkspace(item) || item.status === "locked" ||
     Boolean(item.run || item.prompt || item.note || item.patchCount || Object.keys(item.state).length);
 }
 
-/** Limit empty history entries, never a tool someone could return to. */
+/** Limit empty history and unbounded ordinary drafts while preserving private/locked/in-flight spaces. */
 export function capWorkspaces(list: SavedWorkspace[], keep: ReadonlySet<string> = new Set()): SavedWorkspace[] {
   const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
-  const kept = new Set(sorted.filter((item) => keep.has(item.id) || isRecoverableWork(item)).map((item) => item.id));
+  let ordinaryRecoverable = 0;
+  const kept = new Set<string>();
+  for (const item of sorted) {
+    if (keep.has(item.id) || isPrivateWorkspace(item) || item.status === "locked" || item.run) {
+      kept.add(item.id);
+    } else if (isRecoverableWork(item) && ordinaryRecoverable < MAX_RECOVERABLE_ORDINARY) {
+      kept.add(item.id);
+      ordinaryRecoverable += 1;
+    }
+  }
   const room = Math.max(1, MAX_RECENT_WORKSPACES - kept.size);
   const others = sorted.filter((item) => !kept.has(item.id)).slice(0, room).map((item) => item.id);
   const allowed = new Set([...kept, ...others]);
   return sorted.filter((item) => allowed.has(item.id));
-}
-
-function toSavedWorkspace(value: unknown): SavedWorkspace | null {
-  if (!isPlainObject(value)) return null;
-  const { id, scenarioId, title, code, state, patchCount, updatedAt, status, note, run, prompt, localOnly, ink } = value;
-  const savedRun = toSavedRun(run);
-  if (typeof id !== "string" || id.length === 0) return null;
-  if (typeof scenarioId !== "string" || scenarioId.length === 0) return null;
-  if (typeof title !== "string" || typeof code !== "string") return null;
-  if (!isPlainObject(state)) return null;
-  if (typeof patchCount !== "number" || !Number.isFinite(patchCount)) return null;
-  if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) return null;
-  return migrateLegacyRentWorkspace({
-    id,
-    scenarioId,
-    title,
-    code,
-    state: sanitizeStateSnapshot(state),
-    patchCount: Math.max(0, Math.round(patchCount)),
-    updatedAt,
-    status: status === "locked" ? "locked" : "exploring",
-    ...(sanitizeDecisionNote(note) ? { note: sanitizeDecisionNote(note) } : {}),
-    ...(savedRun ? { run: savedRun } : {}),
-    ...(typeof value.viaAi === "boolean" ? { viaAi: value.viaAi } : {}),
-    ...(typeof prompt === "string" && prompt.length > 0 ? { prompt: prompt.slice(0, 2000) } : {}),
-    ...(localOnly === true ? { localOnly: true } : {}),
-    ...(ink === "amber" || ink === "steel" || ink === "iris" || ink === "teal" ? { ink } : {}),
-  });
 }
 
 function isSaved(workspace: SavedWorkspace | null): workspace is SavedWorkspace {
@@ -177,12 +100,34 @@ export function readLocalWorkspaceMirror(): SavedWorkspace[] {
   return readMirror();
 }
 
+function isQuotaExceeded(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { name?: unknown; code?: unknown };
+  return e.name === "QuotaExceededError" || e.code === 22 || e.code === 1014;
+}
+
 export function writeMirror(list: SavedWorkspace[], id?: string): boolean {
+  const capped = capWorkspaces(list);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(capWorkspaces(list)));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(capped));
     if (id) recordWrite(id, "saved");
     return true;
-  } catch {
+  } catch (err) {
+    // Only retry trimmed storage on genuine QuotaExceededError when compact actually drops items.
+    if (isQuotaExceeded(err)) {
+      const compact = capped.filter(
+        (item, idx) => idx < MAX_RECENT_WORKSPACES || item.id === id || isPrivateWorkspace(item) || item.status === "locked" || Boolean(item.run),
+      );
+      if (compact.length < capped.length) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+          if (id) recordWrite(id, "saved");
+          return true;
+        } catch {
+          // Fall through to failed write handling below.
+        }
+      }
+    }
     if (id) recordWrite(id, "failed");
     return false;
   }

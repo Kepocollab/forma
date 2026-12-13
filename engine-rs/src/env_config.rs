@@ -14,12 +14,12 @@ const DOTENV: &str = ".env";
 const DEFAULT_MODELS: [&str; 13] = [
     "google/gemini-4-neon-free",
     "google/gemini-3-flash",
-    "google/gemini-3-pro",
     "openai/gpt-4.1-mini",
-    "openai/gpt-4.1",
-    "openai/gpt-5-mini",
-    "openai/gpt-5",
     "anthropic/claude-haiku-4.5",
+    "openai/gpt-5-mini",
+    "google/gemini-3-pro",
+    "openai/gpt-4.1",
+    "openai/gpt-5",
     "anthropic/claude-sonnet-4",
     "anthropic/claude-sonnet-4.5",
     "anthropic/claude-sonnet-5",
@@ -107,7 +107,8 @@ impl LiveConfig {
                 let custom = openui_base.as_deref().filter(|url| !url.contains("thesys.dev"));
                 let provider = if custom.is_some() { "openai-compatible" } else { "openui-gateway" };
                 let base = custom.map(str::to_string).unwrap_or_else(|| openui_base.clone().unwrap_or_else(|| GATEWAY_BASE.to_string()));
-                (Some(key), provider, base, requested.unwrap_or_else(|| GATEWAY_MODEL.to_string()))
+                let gw_model = get("FORMA_OPENUI_MODEL").or_else(|| requested.clone());
+                (Some(key), provider, base, gw_model.unwrap_or_else(|| GATEWAY_MODEL.to_string()))
             }
             None => match get("OPENUI_API_KEY").or_else(|| get("OPENAI_API_KEY")) {
                 Some(key) => (
@@ -149,6 +150,7 @@ impl LiveConfig {
             ("supportsCreationRevision".into(), Json::Bool(true)),
         ];
         if let Some(route) = crate::live::reviewed::status(self) { status.push(("reviewedRoute".into(), route)); }
+        if let Some(routes) = crate::live::reviewed::routes_map(self) { status.push(("reviewedRoutes".into(), routes)); }
         Json::Obj(status).to_json_string()
     }
 }

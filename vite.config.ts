@@ -4,13 +4,17 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const rustEngineTarget = process.env.FORMA_RUST_URL ?? "http://127.0.0.1:4319";
+const vitestBoardAlias = process.env.VITEST
+  ? [{ find: "@/openui/lazyBoards", replacement: path.resolve(import.meta.dirname, "src/openui/lazyBoards.eager.ts") }]
+  : [];
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-    },
+    alias: [
+      ...vitestBoardAlias,
+      { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+    ],
   },
   optimizeDeps: {
     include: [
@@ -34,13 +38,13 @@ export default defineConfig({
               priority: 30,
             },
             {
-              name: "vendor-openui",
-              test: /node_modules[\\/]@openuidev[\\/]/,
-              priority: 20,
+              name: "vendor-zod",
+              test: /node_modules[\\/](?:zod|@zod)[\\/]/,
+              priority: 25,
             },
             {
-              name: "vendor-zod",
-              test: /node_modules[\\/]zod[\\/]/,
+              name: "vendor-openui",
+              test: /node_modules[\\/]@openuidev[\\/]/,
               priority: 20,
             },
             {
@@ -52,6 +56,11 @@ export default defineConfig({
               name: "forma-calendar",
               test: /src[\\/]plan[\\/](planDates|planTypes|planSchedule|taskFloat|releaseSeek)\.ts$/,
               priority: 17,
+            },
+            {
+              name: "forma-boards",
+              test: /src[\\/](?:day|ledger|geography|composition)[\\/]|src[\\/]openui[\\/]components[\\/](?:quotes|evidence|composition|geography|instruments|story|plan)[\\/]/,
+              priority: 16,
             },
             {
               name: "forma-context",

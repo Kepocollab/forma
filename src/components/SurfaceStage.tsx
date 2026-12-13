@@ -60,6 +60,8 @@ export function SurfaceStage({
   const localDrag = useRef(false);
   const lockedNoticeRef = useRef(0);
   const [holdingBefore, setHoldingBefore] = useState(false);
+  const [blueprintExiting, setBlueprintExiting] = useState(false);
+  const prevReadyRef = useRef(false);
   const prevSnap = session.previousSnapshot ?? null;
   const canHoldBefore = Boolean(prevSnap && !session.isStreaming && (!hostContext?.proposal || hostContext.proposal.status === "applied"));
 
@@ -87,6 +89,25 @@ export function SurfaceStage({
   const version = session.runVersion;
   const creating = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
   const progress = useMemo(() => storyboardProgress(session.code), [session.code]);
+  const cleanCode = useMemo(() => withoutRetiredPromotion(session.code), [session.code]);
+  const boardAddress = useMemo(() => addressReader(cleanCode), [cleanCode]);
+  const matrixBadge = useMemo(() => matrixBadgeSource(cleanCode), [cleanCode]);
+  const headerProofCode = creating ? run?.code ?? session.code : session.code;
+  const headerProof = useMemo(() => proveRedundantHeader(withoutRetiredPromotion(headerProofCode)), [headerProofCode]);
+  useEffect(() => {
+    const prevReady = prevReadyRef.current;
+    prevReadyRef.current = surfaceReady;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    if (!surfaceReady || !creating || reduced) {
+      setBlueprintExiting(false);
+      return;
+    }
+    if (!prevReady && surfaceReady) {
+      setBlueprintExiting(true);
+      const timer = window.setTimeout(() => setBlueprintExiting(false), 210);
+      return () => window.clearTimeout(timer);
+    }
+  }, [surfaceReady, creating, activeId]);
   const proposal = hostContext?.proposal ?? null;
   const inlineQuoteImpact = proposal?.kind === "quotes" && saved?.status !== "locked" && !reviewing && !holdingBefore &&
     /^root = Surface\(\[decision\]\)$/m.test(session.code) &&
@@ -98,9 +119,9 @@ export function SurfaceStage({
     ...(writable ? localEditors(session,activeId,lang) : {}),
     workspaceId: activeId,
     lang,
-    boardAddress: addressReader(withoutRetiredPromotion(session.code)),
-    matrixBadge: matrixBadgeSource(withoutRetiredPromotion(session.code)),
-    headerProof: proveRedundantHeader(withoutRetiredPromotion(creating ? run.code : session.code)),
+    boardAddress,
+    matrixBadge,
+    headerProof,
     run: run
       ? { status: run.phase === "streaming" ? "running" : run.phase, ...(run.progress ? { done: run.progress.done, total: run.progress.total } : {}) }
       : saved?.run ? { status: "stopped", ...(progress ?? {}) } : null,
@@ -114,7 +135,7 @@ export function SurfaceStage({
         session.commitLocalPatch({ title: next.title, code: next.code, stateChanges: next.initialState, suppressToast: true }) },
     } : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext, writable, inlineQuoteImpact, session.code, lang]);
+  }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext, writable, inlineQuoteImpact, boardAddress, matrixBadge, headerProof, lang]);
   const stopped = run?.phase === "stopped" && run.kind === "create";
   const canShowRequest = !!saved && !isPrivateWorkspace(saved) && !isPrivateWorkspace({ code: session.code });
   const interrupted = run?.phase === "error" || stopped ? run : saved?.run && run?.phase !== "streaming" ? saved.run : null;
@@ -139,8 +160,8 @@ export function SurfaceStage({
   const previewState = useMemo(
     () => simulatingInPlace && proposal ? { ...session.liveState, ...proposal.stateChanges }
       : Object.keys(session.liveState).length ? session.liveState : session.hydratedState,
-    // Snapshot when replacing a renderer. Passing each live change back resets in-progress edits.
-    [session.renderKey, session.hydratedState, creating ? session.code : null, simulatingInPlace, proposal, host.readOnly],
+    // Snapshot when replacing a renderer. Passing each token back resets in-progress edits and thrashes store.initialize.
+    [session.renderKey, session.hydratedState, simulatingInPlace, proposal, host.readOnly],
   );
   const effectiveCode = useMemo(() => {
     if (!simulatingInPlace || !proposal) return session.code;
@@ -237,7 +258,10 @@ export function SurfaceStage({
         ) : null}
 
         {surfaceReady ? (
-          <>
+          <div className="relative grid">
+            {blueprintExiting ? (
+              <GenerationBlueprint key={`${activeId}:exit`} exiting onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
+            ) : null}
             {showBefore && prevSnap ? (
               <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
                 <FormaHostContext.Provider value={beforeHost}>
@@ -260,7 +284,7 @@ export function SurfaceStage({
                 </FormaHostContext.Provider>
               </PatchHighlightProvider>
             </fieldset>
-          </>
+          </div>
         ) : interrupted ? null : (
           <GenerationBlueprint key={activeId} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
         )}

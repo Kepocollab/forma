@@ -33,7 +33,7 @@
   --half-grip:22px; --track-center:63%; --track-width:clamp(27px,25%,59px);
   --plate-width:min(66%,94px); --measure-ink:var(--ink-data,var(--fg));
   grid-area:plot; position:relative; isolation:isolate; min-inline-size:0;
-  min-block-size:clamp(200px,34vh,290px); width:100%; max-width:300px; justify-self:center;
+  min-block-size:clamp(200px,34dvh,290px); width:100%; max-width:300px; justify-self:center;
 }
 .fm-measure-axis { position:absolute; inset:var(--half-grip) 0; pointer-events:none; }
 .fm-measure-trough {
@@ -43,7 +43,7 @@
 }
 .fm-measure-bar {
   display:block; height:100%; transform-origin:bottom; transform:scaleY(var(--fill));
-  background:linear-gradient(to top, color-mix(in srgb, var(--measure-ink) 78%, var(--violet, var(--measure-ink))), var(--measure-ink));
+  background:linear-gradient(to top, color-mix(in srgb, var(--measure-ink) 78%, var(--cyan)), var(--measure-ink));
   box-shadow:0 0 14px color-mix(in srgb, var(--measure-ink) 38%, transparent);
   border-radius:3px;
 }

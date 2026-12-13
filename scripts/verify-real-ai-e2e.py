@@ -1165,8 +1165,13 @@ def run_e2e() -> dict:
             open_settings_from_anywhere(page)
             model_sel = page.get_by_test_id("space-model-select")
             model_sel.wait_for(state="visible", timeout=4000)
-            model_options = model_sel.locator("option").count()
+            model_sel.click()
+            model_menu = page.get_by_test_id("space-model-select-menu")
+            model_menu.wait_for(state="visible", timeout=4000)
+            model_options = model_menu.get_by_role("option").count()
             assert model_options >= 1, "Model selector has no options"
+            page.keyboard.press("Escape")
+            model_menu.wait_for(state="hidden", timeout=4000)
             page.keyboard.press("Escape")
 
             page.get_by_test_id("space-home").click()

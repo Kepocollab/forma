@@ -77,6 +77,18 @@ export function CardSnapshot({ chart, atlas, question, liveSnap, id }: {
     {chart.slots.slice(0, 5).map(([start, duration, done], i) => <g key={i}><rect x={3 + start * 92} y={5 + i * 8.2} width={Math.max(6, duration * 92)} height={5.2} rx={2.6} fill={done ? "var(--positive)" : "currentColor"} opacity={done ? 0.9 : 0.85} /><circle cx={3 + start * 92 + 2.5} cy={7.6 + i * 8.2} r="1.4" fill="var(--bg-canvas)" /></g>)}
   </svg>;
   if (chart.type === "day") return <DayRuler chart={chart} />;
+  if (chart.type === "structure" && chart.style === "lanes") {
+    return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+      <rect x="6" y="8" width="42" height="32" rx="5" fill="var(--surface-alt)" stroke="var(--line-strong)" strokeWidth="0.9" />
+      <rect x="11" y="13" width="32" height="17" rx="2.5" fill="currentColor" opacity="0.18" />
+      <circle cx="19" cy="19" r="2.2" fill="currentColor" opacity="0.7" />
+      <path d="M13 28 L22 20 L29 25 L35 19 L41 28 Z" fill="currentColor" opacity="0.45" />
+      <rect x="53" y="8" width="41" height="32" rx="5" fill="var(--surface-alt)" stroke="var(--line-strong)" strokeWidth="0.9" />
+      <rect x="58" y="13" width="31" height="17" rx="2.5" fill="currentColor" opacity="0.14" />
+      <polygon points="70,17 70,26 78,21.5" fill="currentColor" opacity="0.82" />
+      <rect x="58" y="33" width="20" height="3" rx="1.5" fill="var(--fg-muted)" opacity="0.45" />
+    </svg>;
+  }
   return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
     <rect x="4" y="6" width="92" height="36" rx="5" fill="var(--surface-alt)" stroke="var(--line-strong)" strokeWidth="0.8" />
     <rect x="10" y="12" width="22" height="7" rx="3.5" fill="currentColor" opacity="0.82" />

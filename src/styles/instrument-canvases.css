@@ -98,8 +98,13 @@
   .fm-image-pin::before {
     transition: transform 180ms var(--ease-morph), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
   }
-  .fm-image-pin:hover::before { transform: scale(1.12); }
   .fm-image-pin:active::before { transform: scale(1.18); box-shadow: var(--shadow-z2); }
   .fm-pin-leaders path { transition: opacity 180ms var(--ease-morph); }
   @keyframes fm-pin-drop { from { opacity: 0; scale: 0.62; } to { opacity: 1; scale: 1; } }
+}
+@media (hover: hover) and (prefers-reduced-motion:no-preference) {
+  .fm-image-pin:hover::before { transform: scale(1.12); }
+}
+@media (pointer: coarse) {
+  .fm-price input, .fm-markup-fields input { font-size: 16px; }
 }

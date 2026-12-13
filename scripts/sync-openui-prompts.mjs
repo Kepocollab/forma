@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+// Browser components colocate stylesheet imports; ignore CSS modules when extracting OpenUI specs in Node.
+require.extensions[".css"] = () => {};
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { createJiti } = require("jiti");
 const { generateSystemPrompt } = require("@openuidev/lang-core");

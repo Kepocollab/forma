@@ -13,7 +13,10 @@ const VISIBLE_TEXT = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
-export function describeReviewedRoute(target: ResolvedTarget): ReviewedRoute | undefined {
+export function describeReviewedRoute(
+  target: ResolvedTarget,
+  serverDefaultModel: string = target.defaultModel,
+): ReviewedRoute | undefined {
   const { provider, defaultModel: model, apiKey } = target;
   const origin = ORIGINS[provider];
   const endpoint = target.baseUrl.replace(/\/+$/u, "");
@@ -23,9 +26,21 @@ export function describeReviewedRoute(target: ResolvedTarget): ReviewedRoute | u
   if (apiKey.length < 12 || apiKey.length > 512 || new Set(apiKey).size < 8) return;
   const source = "env";
   const revision = createHmac("sha256", apiKey)
-    .update(JSON.stringify(["forma-reviewed-route:v1", source, provider, endpoint, model]))
+    .update(JSON.stringify(["forma-reviewed-route:v1", source, provider, endpoint, model, serverDefaultModel]))
     .digest("hex");
   return { origin, provider, model, source, revision };
+}
+
+export function describeReviewedRoutes(
+  target: ResolvedTarget,
+  models: readonly string[],
+): Record<string, ReviewedRoute> | undefined {
+  const routes: Record<string, ReviewedRoute> = {};
+  for (const model of models) {
+    const route = describeReviewedRoute({ ...target, defaultModel: model }, target.defaultModel);
+    if (route) routes[model] = route;
+  }
+  return Object.keys(routes).length > 0 ? routes : undefined;
 }
 
 function validText(value: unknown, limit: number, unsafe: RegExp): value is string {

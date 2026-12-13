@@ -187,7 +187,7 @@ def main() -> int:
             page.wait_for_timeout(450)
 
             # BUG 6: French chrome coherence
-            assert page.locator(".fs-header button:visible").count() == 3
+            assert page.locator(".fs-header button:visible").count() == 4
             t("space-more").click()
             header_txt = t("space-menu").inner_text()
             page.keyboard.press("Escape")

@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { CircleCheck, CircleDashed } from "lucide-react";
-import { addDays, dayDiff, parseIsoDay, weekdayIndex } from "@/plan/planDates";
+import { addDays, dayDiff, durationLabel, parseIsoDay, weekdayIndex } from "@/plan/planDates";
 import type { PlanSchedule, ScheduledTask } from "@/plan/planTypes";
+import { PlanCheckButton } from "./PlanCheckButton";
 import type { ViewProps } from "./PlanStage";
 
-const FR_DAYS = ["L", "M", "M", "J", "V", "S", "D"];
-const EN_DAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const FR_DAYS_SHORT = ["L", "M", "M", "J", "V", "S", "D"];
+const EN_DAYS_SHORT = ["M", "T", "W", "T", "F", "S", "S"];
+const FR_DAYS_FULL = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const EN_DAYS_FULL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const FR_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const EN_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -16,7 +18,7 @@ interface Segment {
   lane: number;
 }
 
-/** Real calendar weeks (Monday first) with every task laid across the days it occupies. */
+/** Real calendar weeks (Monday first) with 1-click completion checkboxes on every segment. */
 export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
   const schedule = model.schedule as PlanSchedule;
   const weeks = useMemo(() => {
@@ -39,7 +41,9 @@ export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
       return { weekStart, segments, lanes: laneEnds.length };
     });
   }, [schedule]);
-  const dayNames = lang === "fr" ? FR_DAYS : EN_DAYS;
+  const dayNames = lang === "fr"
+    ? (mobile ? FR_DAYS_SHORT : FR_DAYS_FULL)
+    : (mobile ? EN_DAYS_SHORT : EN_DAYS_FULL);
   const months = lang === "fr" ? FR_SHORT : EN_SHORT;
 
   return (
@@ -58,28 +62,47 @@ export function CalendarView({ model, labels, lang, mobile }: ViewProps) {
           })}
           {segments.map(({ task, from, to, lane }) => {
             const short = mobile && from === to;
-            const StatusIcon = task.status === "done" ? CircleCheck : task.status === "doing" ? CircleDashed : null;
+            const selected = task.id === model.selected;
+            const done = task.status === "done";
             return (
-              <button
+              <div
                 key={task.id}
-                type="button"
                 className="fp-cal-task"
                 data-short={short}
-                title={task.name}
-                aria-pressed={task.id === model.selected}
-                aria-label={`${task.name}, ${labels.days(task.days)}, ${labels.lanes[task.status]}`}
+                data-selected={selected ? "true" : undefined}
+                data-done={done ? "true" : undefined}
                 style={{ gridColumn: `${from + 1} / ${to + 2}`, gridRow: lane + 2 }}
-                onClick={() => !task.fixed && model.select(task.id)}
-                onKeyDown={(event) => {
-                  const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
-                  if (!dir || task.fixed) return;
-                  event.preventDefault();
-                  model.setDays(task.id, task.days + dir);
-                }}
               >
-                {StatusIcon && !short ? <StatusIcon aria-hidden="true" width={13} height={13} strokeWidth={1.75} /> : null}
-                <span>{short ? Array.from(task.name).slice(0, 2).join("") : task.name}</span>
-              </button>
+                <button
+                  type="button"
+                  className="fp-cal-body"
+                  title={task.name}
+                  aria-pressed={selected}
+                  aria-label={`${task.name}, ${labels.days(task.days)}, ${labels.lanes[task.status]}`}
+                  onClick={() => !task.fixed && model.select(task.id)}
+                  onKeyDown={(event) => {
+                    const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
+                    if (!dir || task.fixed) return;
+                    event.preventDefault();
+                    model.setDays(task.id, task.days + dir);
+                  }}
+                >
+                  <span className="fp-cal-name forma-strike-text" data-done={done ? "true" : "false"}>
+                    {short ? Array.from(task.name).slice(0, 2).join("") : task.name}
+                  </span>
+                  {!short && !task.fixed ? (
+                    <small className="fp-cal-dur">{durationLabel(task.days, lang)}</small>
+                  ) : null}
+                </button>
+                <PlanCheckButton
+                  task={task}
+                  lang={lang}
+                  readOnly={model.readOnly}
+                  compact
+                  onToggle={(next) => model.setStatus(task.id, next)}
+                  className="fp-cal-check"
+                />
+              </div>
             );
           })}
         </div>

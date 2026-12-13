@@ -208,7 +208,7 @@ def manual_tool(page, kind, dest, tag):
     anchor = page.get_by_test_id("open-blank-tools")
     anchor.press("Enter")
     popup = page.get_by_test_id("blank-tools")
-    expect(popup.get_by_role("menuitem")).to_have_count(4)
+    expect(popup.get_by_role("menuitem")).to_have_count(11)
     for name, _ in MANUAL:
         expect(page.get_by_test_id("start-" + name)).to_be_visible()
     button = page.get_by_test_id("start-" + kind)

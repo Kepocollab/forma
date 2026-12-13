@@ -7,9 +7,10 @@ PATCH MODE — surgical refinement of the current surface (the previous assistan
 Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.\n\
 NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.\n\
 When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.\n\
+For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.\n\
 Match the user domain and units verbatim, and keep every statement on a single line.";
 
-const MAX_STATE_CHARS: usize = 2_000;
+const MAX_STATE_CHARS: usize = 6_000;
 
 fn field<'a>(payload: &'a Json, key: &str) -> &'a str {
     payload.get(key).and_then(Json::as_str).map(str::trim).unwrap_or("")
@@ -75,7 +76,7 @@ mod tests {
     #[test] fn label_falls_back_when_instruction_missing_and_state_clips() {
         let payload = Json::parse(r#"{"label":"Switch to euros","liveState":{"$x":1}}"#).unwrap();
         assert_eq!(instruction_of(&payload, "prompt"), "Switch to euros");
-        let big = Json::parse(&format!(r#"{{"liveState":{{"$blob":"{}"}}}}"#, "x".repeat(3_000))).unwrap();
+        let big = Json::parse(&format!(r#"{{"liveState":{{"$blob":"{}"}}}}"#, "x".repeat(7_000))).unwrap();
         assert!(serialize_live_state(&big).chars().count() <= MAX_STATE_CHARS + 1);
     }
 }

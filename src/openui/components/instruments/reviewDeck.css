@@ -247,8 +247,12 @@
   .rd-rotor { transition: transform 320ms var(--ease-morph); }
   .rd-turn[data-turning] .rd-rotor { transform: rotateY(var(--paper-angle)); transition: none; }
   .rd-turn { transition: transform 180ms var(--ease-tactile), scale 150ms var(--ease-tactile); }
-  .rd-turn:hover:not(:disabled):not([data-turning]) { transform: translate3d(0, -2px, 0); }
   .rd-turn:active:not(:disabled) { scale: .985; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rd-turn:hover:not(:disabled):not([data-turning]) { transform: translate3d(0, -2px, 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
   .rd-face { transition: background-color 140ms, border-color 180ms var(--ease-morph); }
   .rd-tool { transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph), border-color 160ms var(--ease-morph); }
   .rd-tool:enabled:active { transform: scale(0.95); }

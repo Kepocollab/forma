@@ -3,13 +3,10 @@
 @import "./plan.css";
 @import "./plan-views.css";
 @import "./plan-responsive.css";
-@import "./story.css";
 @import "./context.css";
 @import "./review.css";
 @import "./instruments.css";
 @import "./native-pickers.css";
-@import "./instrument-canvases.css";
-@import "../openui/components/instruments/reviewDeck.css";
 @import "./releaseSeek.css";
 /* ============================================================
    Forma — Luminous Kinetic Motion Primitives
@@ -52,14 +49,14 @@
 
 /* Progressive block-by-block streaming crystallization (--slot-index). */
 .forma-reveal, .forma-stream-block {
-  animation: forma-reveal 400ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards;
+  animation: forma-reveal 280ms var(--ease-morph) calc(min(var(--slot-index, 0), 8) * 35ms) backwards;
 }
 .forma-reveal .forma-reveal,
 .forma-stream-block .forma-stream-block,
 .forma-stream-block .forma-reveal { animation: none; }
 @keyframes forma-reveal {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .forma-arrive-top { transition: opacity 260ms var(--ease-morph); }
@@ -173,8 +170,8 @@
   animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate;
 }
 @keyframes forma-stop-breathe {
-  from { transform: scale(0.9); opacity: 0.78; box-shadow: 0 0 0 0 var(--prism-warm-soft); }
-  to { transform: scale(1.08); opacity: 1; box-shadow: 0 0 0 5px var(--prism-warm-soft); }
+  from { transform: scale(0.92); opacity: 0.78; }
+  to { transform: scale(1.06); opacity: 1; }
 }
 
 /* Sculpted bar sweep & living SVG curve draw-in. */

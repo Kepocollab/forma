@@ -97,11 +97,28 @@ function revokeSourceBlobUrls(source: LocalSource): void {
   }
 }
 
+let cachedIdbApi: IDBFactory | undefined;
+let cachedContextDbPromise: Promise<IDBDatabase | null> | null = null;
+
 function openContextDb(requireReadable = false): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  return new Promise((resolve, reject) => {
+  if (cachedContextDbPromise && cachedIdbApi === indexedDB) {
+    return requireReadable
+      ? cachedContextDbPromise.then((db) => {
+        if (!db) throw new Error("Local source storage is unavailable.");
+        return db;
+      })
+      : cachedContextDbPromise;
+  }
+  cachedIdbApi = indexedDB;
+  const promise = new Promise<IDBDatabase | null>((resolve, reject) => {
     let blocked = false;
-    const failure = () => requireReadable ? reject(new Error("Local source storage is unavailable.")) : resolve(null);
+    const reset = () => { if (cachedContextDbPromise === promise) cachedContextDbPromise = null; };
+    const failure = () => {
+      reset();
+      if (requireReadable) reject(new Error("Local source storage is unavailable."));
+      else resolve(null);
+    };
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
@@ -110,13 +127,21 @@ function openContextDb(requireReadable = false): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME, { keyPath: "workspaceId" });
         }
       };
-      request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
+      request.onsuccess = () => {
+        const db = request.result;
+        if (blocked) { reset(); db.close(); return; }
+        db.onversionchange = () => { reset(); db.close(); };
+        db.onclose = reset;
+        resolve(db);
+      };
       request.onerror = failure;
       if (requireReadable) request.onblocked = () => { blocked = true; failure(); };
     } catch {
       failure();
     }
   });
+  cachedContextDbPromise = promise;
+  return promise;
 }
 
 export async function loadWorkspaceContext(
@@ -132,7 +157,6 @@ export async function loadWorkspaceContext(
 
   return new Promise((resolve, reject) => {
     const failure = () => {
-      db.close();
       if (options?.requireReadable) reject(new Error("Could not read the previous source record."));
       else resolve(null);
     };
@@ -148,7 +172,7 @@ export async function loadWorkspaceContext(
       };
       req.onerror = failure;
       tx.onabort = failure;
-      tx.oncomplete = () => { db.close(); resolve(result); };
+      tx.oncomplete = () => resolve(result);
     } catch { failure(); }
   });
 }
@@ -166,24 +190,18 @@ export async function saveWorkspaceContext(record: WorkspaceContextRecord): Prom
     try {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).put(sanitized);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       tx.onerror = () => {
         const err = tx.error;
-        db.close();
         if (isQuotaError(err)) reject(new ContextStorageQuotaError());
         else reject(err ?? new Error("Impossible d’enregistrer le contexte local."));
       };
       tx.onabort = () => {
         const err = tx.error;
-        db.close();
         if (isQuotaError(err)) reject(new ContextStorageQuotaError());
         else reject(err ?? new Error("Transaction IndexedDB interrompue."));
       };
     } catch (err: unknown) {
-      db.close();
       if (isQuotaError(err)) reject(new ContextStorageQuotaError());
       else reject(err instanceof Error ? err : new Error("Erreur de stockage local."));
     }
@@ -253,11 +271,10 @@ export async function deleteWorkspaceContext(workspaceId: string): Promise<void>
     try {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).delete(workspaceId);
-      tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onerror = () => { db.close(); resolve(); };
-      tx.onabort = () => { db.close(); resolve(); };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     } catch {
-      db.close();
       resolve();
     }
   });

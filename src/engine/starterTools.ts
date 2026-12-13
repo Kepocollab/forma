@@ -1,6 +1,6 @@
 import type { ContextLang } from "@/context/types";
 
-export type StarterToolId = "map" | "room" | "review" | "budget" | "matrix" | "projection";
+export type StarterToolId = "map" | "room" | "review" | "budget" | "matrix" | "projection" | "media";
 
 export interface StarterProgram {
   id: StarterToolId;
@@ -10,7 +10,7 @@ export interface StarterProgram {
   initialState: Record<string, unknown>;
 }
 
-const STARTER_IDS = new Set<string>(["map", "room", "review", "budget", "matrix", "projection"]);
+const STARTER_IDS = new Set<string>(["map", "room", "review", "budget", "matrix", "projection", "media"]);
 
 export function isStarterToolId(id: string): id is StarterToolId {
   return STARTER_IDS.has(id);
@@ -46,9 +46,11 @@ function buildRoomStarter(lang: ContextLang, fr: boolean): StarterProgram {
 
 function buildReviewStarter(lang: ContextLang, fr: boolean): StarterProgram {
   const title = fr ? "Cartes mémo" : "Flashcard deck";
+  const isApple = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const kbd = isApple ? "⌘K" : "Ctrl+K";
   const cards = fr
-    ? '[{question: "Pourquoi des interfaces plutôt qu’un fil de chat ?", answer: "Les curseurs, tableaux et cartes changent la réponse en direct sans relancer le prompt."}, {question: "Que pilote une variable $state ?", answer: "Chaque graphique, jauge et indicateur relié se recalcule instantanément."}, {question: "Comment comparer deux scénarios ?", answer: "Ouvrir Plan B dans le menu de l’espace pour comparer côte à côte."}, {question: "Comment modifier ou enrichir ce jeu ?", answer: "Cliquer sur Modifier sur une carte ou + Ajouter une carte ci-dessus."}, {question: "Comment naviguer entre vos outils ?", answer: "Utiliser le raccourci Cmd+K ou épingler un instrument dans la barre."}]'
-    : '[{question: "Why live interfaces over chat walls?", answer: "Sliders, tables, and boards update the answer in place without re-prompting."}, {question: "What does a $state binding drive?", answer: "Every connected chart, metric tile, and split bar recalculates at 120 Hz."}, {question: "How do you compare two alternatives?", answer: "Open Plan B from the workspace menu to inspect both options side by side."}, {question: "How can you customize this deck?", answer: "Click Edit on any card or press + Add card to append your own prompts."}, {question: "How do you switch tools fast?", answer: "Press Cmd+K or pin any instrument to keep it one click away."}]';
+    ? `[{question: "Pourquoi des interfaces plutôt qu’un fil de chat ?", answer: "Les curseurs, tableaux et cartes changent la réponse en direct sans relancer le prompt."}, {question: "Que pilote une variable $state ?", answer: "Chaque graphique, jauge et indicateur relié se recalcule instantanément."}, {question: "Comment comparer deux scénarios ?", answer: "Ouvrir Plan B dans le menu de l’espace pour comparer côte à côte."}, {question: "Comment modifier ou enrichir ce jeu ?", answer: "Cliquer sur Modifier sur une carte ou + Ajouter une carte ci-dessus."}, {question: "Comment naviguer entre vos outils ?", answer: "Utiliser le raccourci ${kbd} ou épingler un instrument dans la barre."}]`
+    : `[{question: "Why live interfaces over chat walls?", answer: "Sliders, tables, and boards update the answer in place without re-prompting."}, {question: "What does a $state binding drive?", answer: "Every connected chart, metric tile, and split bar recalculates at 120 Hz."}, {question: "How do you compare two alternatives?", answer: "Open Plan B from the workspace menu to inspect both options side by side."}, {question: "How can you customize this deck?", answer: "Click Edit on any card or press + Add card to append your own prompts."}, {question: "How do you switch tools fast?", answer: "Press ${kbd} or pin any instrument to keep it one click away."}]`;
   return {
     id: "review",
     scenarioId: "review-deck",
@@ -163,6 +165,28 @@ function buildProjectionStarter(fr: boolean): StarterProgram {
   };
 }
 
+function buildMediaStarter(lang: ContextLang, fr: boolean): StarterProgram {
+  const title = fr ? "Galerie média" : "Media board";
+  const code = fr
+    ? [
+        "root = Surface([media])",
+        '$board = ""',
+        `media = MediaBoard("${title}", [m1, m2, m3], $board, "${lang}")`,
+        'm1 = MediaItem("hero", "Plan d’ouverture", "image", "Glisse une image locale sur cette carte.", ["visuel", "studio"])',
+        'm2 = MediaItem("motion", "Démo interaction", "video", "Dépose un MP4, WebM ou MOV pour l’aperçu.", ["vidéo", "motion"])',
+        'm3 = MediaItem("mobile", "Vue compacte", "image", "Organise, édite la légende ou ouvre en grand.", ["mobile"])',
+      ].join("\n")
+    : [
+        "root = Surface([media])",
+        '$board = ""',
+        `media = MediaBoard("${title}", [m1, m2, m3], $board, "${lang}")`,
+        'm1 = MediaItem("hero", "Hero frame", "image", "Drop a local PNG, JPEG, or WebP here.", ["visual", "studio"])',
+        'm2 = MediaItem("motion", "Motion clip", "video", "Drop a local MP4, WebM, or MOV preview.", ["video", "motion"])',
+        'm3 = MediaItem("mobile", "Compact view", "image", "Reorder, tag, or open in the lightbox.", ["mobile"])',
+      ].join("\n");
+  return { id: "media", scenarioId: "media-board", title, code, initialState: { $board: "" } };
+}
+
 /** Build a complete, valid OpenUI Lang 1.0 starter workspace for Blank tools. */
 export function buildStarterTool(id: StarterToolId, lang: ContextLang): StarterProgram {
   const fr = lang === "fr";
@@ -179,5 +203,7 @@ export function buildStarterTool(id: StarterToolId, lang: ContextLang): StarterP
       return buildMatrixStarter(fr);
     case "projection":
       return buildProjectionStarter(fr);
+    case "media":
+      return buildMediaStarter(lang, fr);
   }
 }

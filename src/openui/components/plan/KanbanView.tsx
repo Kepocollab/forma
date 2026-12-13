@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { formatRange } from "@/plan/planDates";
+import { durationLabel, formatRange } from "@/plan/planDates";
 import { TASK_STATUSES, type PlanSchedule, type ScheduledTask, type TaskStatus } from "@/plan/planTypes";
 import { dropIndex, laneTickets, reorder } from "./kanbanOrder";
-import { LANE_ICONS, TaskIcon } from "./planIcons";
+import { LANE_ICONS } from "./planIcons";
 import { stageHeight } from "./planLayout";
 import { motion, visualRect, type Rect } from "./planMotion";
+import { PlanCheckButton } from "./PlanCheckButton";
 import type { ViewProps } from "./PlanStage";
 import { usePlanDrag } from "./usePlanDrag";
 
@@ -13,14 +14,15 @@ interface Target {
   index: number;
 }
 
-/** Magnetic Kanban: drag (after 4 px) or arrow keys move a ticket between lanes and within a lane. */
+/** Magnetic Kanban: 1-click completion checkbox on every card, drag or arrow keys to move lanes. */
 export function KanbanView(props: ViewProps) {
   const { model, mobile, labels, lang, ticket, setTicket } = props;
   const schedule = model.schedule as PlanSchedule;
-  const H = stageHeight("kanban", { slots: new Map(), depth: 1, lanes: 1 }, Math.max(...TASK_STATUSES.map((s) => schedule.tasks.filter((t) => t.status === s).length)), mobile);
+  const maxLane = Math.max(...TASK_STATUSES.map((s) => schedule.tasks.filter((t) => t.status === s).length));
+  const H = stageHeight("kanban", { slots: new Map(), depth: 1, lanes: 1 }, maxLane, mobile);
   const sceneRef = useRef<HTMLDivElement | null>(null);
   const laneRefs = useRef(new Map<TaskStatus, HTMLDivElement>());
-  const ticketRefs = useRef(new Map<string, HTMLButtonElement>());
+  const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const painted = useRef(new Map<string, Rect>());
   const focusId = useRef<string | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
@@ -31,7 +33,7 @@ export function KanbanView(props: ViewProps) {
     const scene = sceneRef.current;
     if (!scene) return;
     const next = new Map<string, Rect>();
-    for (const [id, el] of ticketRefs.current) {
+    for (const [id, el] of cardRefs.current) {
       if (id === dragId) continue;
       const before = painted.current.get(id);
       el.getAnimations().forEach((animation) => { if (!("transitionProperty" in animation)) animation.cancel(); });
@@ -43,7 +45,7 @@ export function KanbanView(props: ViewProps) {
     }
     painted.current = next;
     if (focusId.current) {
-      ticketRefs.current.get(focusId.current)?.focus({ preventScroll: true });
+      cardRefs.current.get(focusId.current)?.querySelector<HTMLButtonElement>(".fp-ticket")?.focus({ preventScroll: true });
       focusId.current = null;
     }
   });
@@ -70,25 +72,25 @@ export function KanbanView(props: ViewProps) {
       return { task, lanes };
     },
     onMove: (id, delta, base, event) => {
-      const el = ticketRefs.current.get(id);
+      const el = cardRefs.current.get(id);
       if (!el) return;
       if (dragId !== id) setDragId(id);
       el.classList.add("fp-move");
-      el.style.transform = `translate3d(${delta.dx}px, ${delta.dy}px, 0) rotate(-2deg)`;
+      el.style.transform = `translate3d(${delta.dx}px, ${delta.dy}px, 0) rotate(-1.5deg)`;
       const hit = base.lanes.find(({ rect }) => rect && event.clientX >= rect.left - 3 && event.clientX <= rect.right + 3 && event.clientY >= rect.top - 3 && event.clientY <= rect.bottom + 3);
       if (!hit) {
         if (target) setTarget(null);
         return;
       }
       const rects = tickets(hit.status).map((item) => {
-        const r = ticketRefs.current.get(item.id)?.getBoundingClientRect();
+        const r = cardRefs.current.get(item.id)?.getBoundingClientRect();
         return { id: item.id, top: r?.top ?? 0, height: r?.height ?? 0 };
       });
       const index = dropIndex(event.clientY, rects, id);
       if (!target || target.lane !== hit.status || target.index !== index) setTarget({ lane: hit.status, index });
     },
     onEnd: (id, moved, _event, base) => {
-      const el = ticketRefs.current.get(id);
+      const el = cardRefs.current.get(id);
       const scene = sceneRef.current;
       if (el && scene) painted.current.set(id, visualRect(el, scene));
       el?.classList.remove("fp-move");
@@ -100,7 +102,7 @@ export function KanbanView(props: ViewProps) {
       else model.commit();
     },
     onCancel: (id) => {
-      const el = ticketRefs.current.get(id);
+      const el = cardRefs.current.get(id);
       const scene = sceneRef.current;
       if (el && scene) painted.current.set(id, visualRect(el, scene));
       el?.classList.remove("fp-move");
@@ -129,7 +131,7 @@ export function KanbanView(props: ViewProps) {
   };
 
   return (
-    <div ref={sceneRef} className="fp-scene fp-board" style={{ height: `${H}px` }}>
+    <div ref={sceneRef} className="fp-scene fp-board" style={{ minHeight: `${H}px` }}>
       {TASK_STATUSES.map((status) => {
         const LaneIcon = LANE_ICONS[status];
         const list = tickets(status);
@@ -137,32 +139,61 @@ export function KanbanView(props: ViewProps) {
         const slotAt = showSlot ? Math.min(target.index, list.filter((item) => item.id !== dragId).length) : -1;
         let visible = 0;
         return (
-          <div key={status} ref={(el) => { if (el) laneRefs.current.set(status, el); }} className={`fp-lane${list.length > 3 ? " fp-busy" : ""}${showSlot ? " fp-over" : ""}`} role="list" aria-label={`${labels.lanes[status]}, ${list.length}`}>
+          <div
+            key={status}
+            ref={(el) => { if (el) laneRefs.current.set(status, el); }}
+            className={`fp-lane${showSlot ? " fp-over" : ""}`}
+            role="list"
+            aria-label={`${labels.lanes[status]}, ${list.length}`}
+          >
             <div className="fp-lane-head">
-              <LaneIcon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
-              {labels.lanes[status]}
+              <LaneIcon aria-hidden="true" width={15} height={15} strokeWidth={1.85} />
+              <span>{labels.lanes[status]}</span>
               <em>{list.length}</em>
             </div>
             {list.map((task) => {
               const slot = showSlot && task.id !== dragId && visible === slotAt;
               if (task.id !== dragId) visible += 1;
+              const done = task.status === "done";
+              const selected = ticket === task.id;
               return [
                 slot ? <span key={`slot-${task.id}`} className="fp-slot" aria-hidden="true" /> : null,
-                <button
+                <div
                   key={task.id}
-                  ref={(el) => { if (el) ticketRefs.current.set(task.id, el); else ticketRefs.current.delete(task.id); }}
-                  type="button"
+                  ref={(el) => { if (el) cardRefs.current.set(task.id, el); else cardRefs.current.delete(task.id); }}
                   role="listitem"
-                  className="fp-ticket"
-                  aria-pressed={ticket === task.id}
-                  aria-label={`${task.name}, ${labels.lanes[status]}, ${labels.laneHint}`}
-                  onClick={(event) => { if (event.detail === 0) { setTicket(task.id); if (!task.fixed) model.select(task.id); } }}
-                  onKeyDown={(event) => onKey(task, event)}
-                  {...drag.bind(task.id)}
+                  className="fp-ticket-card"
+                  data-selected={selected ? "true" : undefined}
+                  data-done={done ? "true" : undefined}
                 >
-                  <b><TaskIcon name={task.icon} />{task.name}</b>
-                  <small>{formatRange(task.start, task.end, lang)}</small>
-                </button>,
+                  <PlanCheckButton
+                    task={task}
+                    lang={lang}
+                    readOnly={model.readOnly}
+                    onToggle={(next) => model.setStatus(task.id, next)}
+                    className="fp-ticket-check"
+                  />
+                  <button
+                    type="button"
+                    className="fp-ticket"
+                    aria-pressed={selected}
+                    aria-label={`${task.name}, ${labels.lanes[status]}, ${labels.laneHint}`}
+                    onClick={(event) => {
+                      if (event.detail === 0) {
+                        setTicket(task.id);
+                        if (!task.fixed) model.select(task.id);
+                      }
+                    }}
+                    onKeyDown={(event) => onKey(task, event)}
+                    {...drag.bind(task.id)}
+                  >
+                    <b className="forma-strike-text" data-done={done ? "true" : "false"}>{task.name}</b>
+                    <span className="fp-ticket-meta">
+                      <small>{formatRange(task.start, task.end, lang)}</small>
+                      <span className="fp-ticket-dur">{task.fixed ? labels.milestone : durationLabel(task.days, lang)}</span>
+                    </span>
+                  </button>
+                </div>,
               ];
             })}
             {showSlot && slotAt >= visible ? <span className="fp-slot" aria-hidden="true" /> : null}

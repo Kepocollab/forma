@@ -234,7 +234,7 @@ def french_chrome(p):
     check_text(p.get_by_test_id("forma-day-planner"), ("18:05",))
     expect(p.get_by_test_id("space-more")).to_have_attribute("aria-label", "Actions de l’espace")
     expect(p.get_by_test_id("space-title")).to_contain_text("Planning")
-    expect(p.get_by_test_id("space-header").locator("button:visible")).to_have_count(3)
+    expect(p.get_by_test_id("space-header").locator("button:visible")).to_have_count(4)
     expect(p.get_by_role("tablist")).to_have_count(0)
     return "French schedule and controls"
 

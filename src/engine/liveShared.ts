@@ -9,8 +9,11 @@ export const DEFAULT_LIVE_STATUS: LiveStatus = {
   source: "none",
 };
 
-/** `LiveStatus` plus the stateless-proxy marker served by `api/live.ts`. */
-export type LiveStatusInfo = LiveStatus & { statelessProxy?: boolean };
+/** `LiveStatus` plus the stateless-proxy marker and per-model signed routes served by `api/live.ts`. */
+export type LiveStatusInfo = LiveStatus & {
+  statelessProxy?: boolean;
+  reviewedRoutes?: Readonly<Record<string, ReviewedRoute>>;
+};
 
 export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -19,12 +22,12 @@ export const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
 export const DEFAULT_GATEWAY_MODELS = [
   "google/gemini-4-neon-free",
   "google/gemini-3-flash",
-  "google/gemini-3-pro",
   "openai/gpt-4.1-mini",
-  "openai/gpt-4.1",
-  "openai/gpt-5-mini",
-  "openai/gpt-5",
   "anthropic/claude-haiku-4.5",
+  "openai/gpt-5-mini",
+  "google/gemini-3-pro",
+  "openai/gpt-4.1",
+  "openai/gpt-5",
   "anthropic/claude-sonnet-4",
   "anthropic/claude-sonnet-4.5",
   "anthropic/claude-sonnet-5",
@@ -89,9 +92,41 @@ export function readReviewedRoute(raw:unknown, status?:LiveStatus):ReviewedRoute
   return Object.freeze({origin,provider,model,source,revision});
 }
 
+const routesByStatus = new WeakMap<LiveStatus, Readonly<Record<string, ReviewedRoute>>>();
+
+export function reviewedRouteForModel(status: LiveStatus, model: string): ReviewedRoute | undefined {
+  const routes = routesByStatus.get(status) ?? (status as LiveStatusInfo).reviewedRoutes;
+  const candidate = routes?.[model] ?? (status.reviewedRoute?.model === model ? status.reviewedRoute : undefined);
+  return candidate ? readReviewedRoute(candidate, { ...status, model }) : undefined;
+}
+
+export function withSelectedLiveModel(status: LiveStatusInfo, nextModel: string): LiveStatusInfo {
+  const clean = nextModel.trim();
+  if (!clean) return status;
+  if (status.source === "browser") {
+    const nextStatus: LiveStatusInfo = { ...status, model: clean };
+    const prev = byStatus.get(status);
+    if (prev) {
+      const nextRoute = Object.freeze({ ...prev, model: clean });
+      byStatus.set(nextStatus, nextRoute);
+    }
+    return nextStatus;
+  }
+  const route = reviewedRouteForModel(status, clean);
+  const routes = routesByStatus.get(status) ?? status.reviewedRoutes;
+  const nextStatus: LiveStatusInfo = {
+    ...status,
+    model: clean,
+    ...(route ? { reviewedRoute: route } : { reviewedRoute: undefined }),
+    ...(routes ? { reviewedRoutes: routes } : {}),
+  };
+  if (routes) routesByStatus.set(nextStatus, routes);
+  return nextStatus;
+}
+
 export function toLiveStatus(value: unknown): LiveStatusInfo | null {
   if (typeof value !== "object" || value === null) return null;
-  const { available, provider, model, models, source, statelessProxy, reviewedRoute, supportsApprovedVariant, supportsApprovedField, supportsApprovedEdit, supportsCreationRevision } = value as Record<string, unknown>;
+  const { available, provider, model, models, source, statelessProxy, reviewedRoute, reviewedRoutes, supportsApprovedVariant, supportsApprovedField, supportsApprovedEdit, supportsCreationRevision } = value as Record<string, unknown>;
   if (typeof available !== "boolean" || typeof model !== "string") return null;
   if (provider !== "openui-gateway" && provider !== "openai-compatible" && provider !== "none") return null;
   if (!Array.isArray(models) || !models.every((item) => typeof item === "string")) return null;
@@ -103,6 +138,18 @@ export function toLiveStatus(value: unknown): LiveStatusInfo | null {
   const status: LiveStatusInfo = { available, provider, model, models, source: resolved };
   const approved = isSource(source) && readReviewedRoute(reviewedRoute,status);
   if (approved) status.reviewedRoute=approved;
+  if (isSource(source) && reviewedRoutes && typeof reviewedRoutes === "object" && !Array.isArray(reviewedRoutes)) {
+    const map: Record<string, ReviewedRoute> = {};
+    for (const [m, raw] of Object.entries(reviewedRoutes as Record<string, unknown>)) {
+      const valid = readReviewedRoute(raw, { ...status, model: m });
+      if (valid) map[m] = valid;
+    }
+    if (Object.keys(map).length > 0) {
+      const frozen = Object.freeze(map);
+      routesByStatus.set(status, frozen);
+      status.reviewedRoutes = frozen;
+    }
+  }
   if (supportsApprovedVariant===true) status.supportsApprovedVariant=true;
   if (supportsApprovedField===true) status.supportsApprovedField=true;
   if (supportsApprovedEdit===true) status.supportsApprovedEdit=true;

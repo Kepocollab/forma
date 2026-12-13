@@ -132,9 +132,10 @@ export function WorkshopMark({ fr, phrase, caret, interrupted, onAdjust, onPrevi
   function lift(e: PointerEvent<HTMLButtonElement>) {
     if (!e.isPrimary || e.button !== 0 || hand.current) return;
     const box = e.currentTarget.getBoundingClientRect();
+    const axleBox = e.currentTarget.querySelector<SVGGElement>(".fk-axle")?.getBoundingClientRect();
     const x = e.clientX, y = e.clientY;
-    const centerX = box.left + box.width * 0.5;
-    const centerY = box.top + box.height * 0.392;
+    const centerX = axleBox && axleBox.width > 0 ? axleBox.left + axleBox.width * 0.5 : box.left + box.width * 0.5;
+    const centerY = axleBox && axleBox.height > 0 ? axleBox.top + axleBox.height * 0.5 : box.top + box.height * 0.438;
     const angle = Math.hypot(x - centerX, y - centerY) < box.width * 0.095 ? null : angleAt(x - centerX, y - centerY);
     moved.current = false;
     hand.current = { pointer: e.pointerId, x, y, centerX, centerY, angle, moved: false, sweep: 0, ticks: 0, basePhrase: phrase, source: q };
@@ -205,7 +206,7 @@ export function WorkshopMark({ fr, phrase, caret, interrupted, onAdjust, onPrevi
   const rotate = { "--mark-spin": `${motion}deg`, "--mark-ink": displayInk ? `var(--ink-${displayInk})` : "transparent" } as CSSProperties;
 
   return (
-    <div className="fk-object forma-home-mark forma-home-stagger" style={{ "--stagger-index": 3 } as CSSProperties}
+    <div className="fk-object"
       data-active={!!activeSource} data-focus={!!phrase} data-interrupted={!!interrupted}>
       <button ref={control} type="button" className="fs-workshop-mark forma-focus-glow" data-testid="workshop-object" style={rotate}
         disabled={interrupted} aria-hidden={interrupted || undefined} data-held={preview !== null} data-open={!interrupted && !activeSource && open}

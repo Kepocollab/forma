@@ -26,9 +26,15 @@
   background-size: 0% 1.25px;
   transition: background-size 240ms var(--ease-morph);
 }
-.fs-copy-table:hover, .fs-copy-table:focus-visible {
+.fs-copy-table:focus-visible {
   background-position: 0% calc(100% - 10px);
   background-size: 100% 1.25px;
+}
+@media (hover: hover) {
+  .fs-copy-table:hover {
+    background-position: 0% calc(100% - 10px);
+    background-size: 100% 1.25px;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fs-copy-table svg { transition: transform 150ms var(--ease-morph); }
@@ -37,9 +43,9 @@
 .fs-workshop {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-columns: minmax(0, 5.5fr) minmax(0, 6.5fr);
   align-items: center;
-  gap: clamp(12px, 4vw, 48px);
+  gap: clamp(16px, 3.6vw, 52px);
 }
 .fs-home-inputs, .fs-workshop-heading, .fs-compose { min-width: 0; }
 .fs-home h1 {
@@ -136,7 +142,7 @@
     background: var(--signal);
     color: var(--forma-graphite);
     border-color: var(--cyan);
-    box-shadow: 0 0 24px rgba(56, 189, 248, 0.48), var(--capsule-orb-shadow);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--signal) 48%, transparent), var(--capsule-orb-shadow);
   }
 }
 .fs-home .forma-home-prompt-wrap .forma-send-orb:focus-visible {
@@ -170,10 +176,10 @@
 .fs-offline { flex-wrap: wrap; padding-inline: 8px; }
 .fs-offline button { color: var(--fg); }
 
-.fs-home[data-returning=true] .fs-home-inputs { display: grid; grid-template-columns: minmax(0, 1fr) max-content; row-gap: 6px; align-items: center; }
+.fs-home[data-returning=true] .fs-home-inputs { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 6px; align-items: center; }
 .fs-home[data-returning=true] :is(.fs-workshop-heading, .fs-compose) { grid-column: 1 / -1; }
 .fs-home[data-returning=true] .fs-blank-link { justify-self: start; margin-top: 0; padding-inline: 0; }
-.fs-home[data-returning=true] .fs-offline { gap: 3px; justify-self: end; padding: 0; }
+.fs-home[data-returning=true] .fs-home-inputs > .fs-offline { gap: 3px; grid-column: 2; grid-row: 2; justify-self: end; padding: 0; }
 .fs-home[data-returning=true] .fs-offline > span { display: none; }
 @media (min-width:880px) {
   .fs-home[data-returning=true] .fs-home-inputs {
@@ -182,19 +188,25 @@
   }
   .fs-home[data-returning=true] .fs-workshop-heading { grid-column: 1; grid-row: 1; align-self: end; padding-bottom: 6px; }
   .fs-home[data-returning=true] .fs-compose { grid-column: 2 / 4; grid-row: 1; margin: 0; }
-  .fs-home[data-returning=true] .fs-home-inputs .forma-home-stagger { grid-column: 2; grid-row: 2; justify-self: start; }
-  .fs-home[data-returning=true] .fs-offline { grid-column: 3; grid-row: 2; align-self: center; }
+  .fs-home[data-returning=true] .fs-home-inputs > .forma-home-stagger:not(.fs-offline) { grid-column: 2; grid-row: 2; justify-self: start; }
+  .fs-home[data-returning=true] .fs-home-inputs > .fs-offline { grid-column: 3; grid-row: 2; justify-self: end; align-self: center; }
   .fs-home[data-returning=true] .fs-offline > span { display: block; }
 }
-@media (max-width:380px) {
+@media (max-width:420px) {
   .fs-home[data-returning=true] .fs-home-inputs { grid-template-columns: minmax(0, 1fr); }
-  .fs-home[data-returning=true] .fs-offline { justify-self: start; margin-inline-start: -6px; }
+  .fs-home[data-returning=true] .fs-home-inputs > .fs-offline { grid-column: 1; grid-row: auto; justify-self: start; margin-inline-start: -6px; }
 }
 @media (min-width:640px) {
-  .fs-workshop { grid-template-columns: minmax(min(276px, 50%), 5fr) minmax(0, 7fr); }
+  .fs-workshop { grid-template-columns: minmax(min(300px, 46%), 5.5fr) minmax(0, 6.5fr); }
   .fs-workshop .forma-home-prompt-wrap { --home-capsule: 56px; --home-inset: 5px; }
   .fs-home h1 { font-size: 3.5rem; line-height: 3.4375rem; }
   .fs-home[data-returning=true] h1 { font-size: 2.125rem; line-height: 2.375rem; }
+}
+@media (min-width:640px) and (max-height:760px) {
+  .fs-home[data-returning=false] { margin-top: clamp(12px, 3svh, 36px); }
+  .fs-home h1 { font-size: clamp(2.5rem, 6.2svh, 3.6rem); line-height: 1.02; }
+  .fs-home[data-returning=false] .fs-workshop-heading p { margin-top: 10px; }
+  .fs-workshop .fs-compose { margin-top: 14px; }
 }
 @media (min-width:1100px) {
   .fs-home h1 { font-size: 4.875rem; line-height: 4.625rem; }

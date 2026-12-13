@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { clamp, fillPixel, isDarkTheme, readLatticePalette, samplePrism } from "./rgbBackdropPalette";
 
 interface Props {
   /** Boosts ambient prism wave energy during active loading/streaming. */
@@ -17,50 +18,10 @@ const SPREAD = 210;
 const RESTORE = 2.8;
 const DAMP = 2.85;
 
-const PRISM_RGB: readonly [number, number, number][] = [
-  [34, 211, 238],  // Electric Cyan #22D3EE
-  [168, 85, 247],  // Luminous Violet #A855F7
-  [251, 113, 133], // Vivid Coral #FB7185
-  [52, 211, 153],  // Signal Emerald #34D399
-  [251, 191, 36],  // Solar Amber #FBBF24
-];
-
-function isDarkTheme(): boolean {
-  const root = document.documentElement;
-  return root.getAttribute("data-theme") === "dark" || root.classList.contains("dark");
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return v < min ? min : v > max ? max : v;
-}
-
-function samplePrism(phase: number): [number, number, number] {
-  const len = PRISM_RGB.length;
-  const wrapped = ((phase % len) + len) % len;
-  const idx = wrapped | 0;
-  const frac = wrapped - idx;
-  const a = PRISM_RGB[idx]!, b = PRISM_RGB[(idx + 1) % len]!;
-  return [
-    (a[0] + (b[0] - a[0]) * frac + 0.5) | 0,
-    (a[1] + (b[1] - a[1]) * frac + 0.5) | 0,
-    (a[2] + (b[2] - a[2]) * frac + 0.5) | 0,
-  ];
-}
-
-function fillPixel(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  if (size > 3.2 && typeof ctx.roundRect === "function") {
-    ctx.beginPath();
-    ctx.roundRect(x, y, size, size, Math.min(1.8, size * 0.32));
-    ctx.fill();
-  } else {
-    ctx.fillRect(x, y, size, size);
-  }
-}
-
 /**
  * Adaptive spring-wave RGB pixel lattice backdrop.
- * Blits a cached base dot grid, skips physics when idle, culls sqrt via squared distances,
- * and scales cadence between 60 fps (interactive/active) and 24 fps (calm ambient).
+ * Blits a cached base dot grid, settles to 0 rAF ticks when idle, culls sqrt via squared distances,
+ * and scales active cadence between 60 fps (interactive) and 30 fps (streaming swell).
  */
 export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -75,6 +36,7 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
     const reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let width = 0, height = 0, cols = 0, rows = 0, pitch = 18, dpr = 1;
     let dark = isDarkTheme();
+    let palette = readLatticePalette();
     let waveH = new Float32Array(0), waveV = new Float32Array(0);
     let hasWaveEnergy = false;
     let pointerSeen = false, tx = -9999, ty = -9999, px = -9999, py = -9999;
@@ -83,8 +45,9 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
 
     const paintBase = () => {
       dark = isDarkTheme();
+      palette = readLatticePalette();
       baseCtx.clearRect(0, 0, width, height);
-      baseCtx.fillStyle = dark ? "rgba(255, 255, 255, 0.11)" : "rgba(15, 23, 42, 0.08)";
+      baseCtx.fillStyle = palette.dotFill;
       const ox = ((width % pitch) * 0.5) | 0, oy = ((height % pitch) * 0.5) | 0;
       baseCtx.beginPath();
       for (let r = 0; r < rows - 1; r++) {
@@ -161,13 +124,17 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
     const renderFrame = (now: number) => {
       rafId = 0;
       if (reduceQuery.matches || document.hidden) { drawStatic(); return; }
-      const busy = active || hasWaveEnergy || pulses.length > 0 || (pointerSeen && now - lastPointerMs < 1200);
-      if (now - lastPaint < (busy ? 15.5 : 41)) { rafId = window.requestAnimationFrame(renderFrame); return; }
+      while (pulses.length > 0 && now - pulses[0]!.born > PULSE_DURATION_MS) pulses.shift();
+      const pointerHot = pointerSeen && now - lastPointerMs < 1200;
+      const busy = active || hasWaveEnergy || pulses.length > 0 || pointerHot;
+      if (!busy) { drawStatic(); return; }
+      const minFrameMs = hasWaveEnergy || pulses.length > 0 || pointerHot ? 15.5 : 32;
+      if (now - lastPaint < minFrameMs) { rafId = window.requestAnimationFrame(renderFrame); return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastPaint) / 1000));
       lastPaint = now;
       const timeSec = now * 0.001;
 
-      if (pointerSeen && now - lastPointerMs < 1200) {
+      if (pointerHot) {
         const follow = 1 - Math.exp(-dt * 24);
         const nx = px + (tx - px) * follow, ny = py + (ty - py) * follow;
         const dx = nx - px, dy = ny - py, stepDist = Math.hypot(dx, dy);
@@ -175,7 +142,6 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
         px = nx; py = ny;
       }
 
-      while (pulses.length > 0 && now - pulses[0]!.born > PULSE_DURATION_MS) pulses.shift();
       stepPhysics(dt);
       drawStatic();
 
@@ -217,7 +183,7 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
           const drawX = x - shift - gx * 3.4 + (x - halfW) * lift * 0.0045;
           const drawY = y - shift - gy * 3.4 - lift + (y - halfH) * lift * 0.0045;
 
-          const [cr, cg, cb] = samplePrism(c * 0.16 + r * 0.12 + h * 0.85 + timeSec * 0.42);
+          const [cr, cg, cb] = samplePrism(palette.prism, c * 0.16 + r * 0.12 + h * 0.85 + timeSec * 0.42);
           const mix = clamp((energy - 0.55) * 1.4, 0, 1) * (dark ? 0.55 : 0.22);
           const rr = dark ? Math.round(cr + (255 - cr) * mix) : Math.max(0, Math.round(cr * 0.72));
           const gg = dark ? Math.round(cg + (255 - cg) * mix) : Math.max(0, Math.round(cg * 0.72));

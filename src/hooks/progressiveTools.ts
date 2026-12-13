@@ -3,6 +3,8 @@ import { readRefineProgram } from "@/engine/refineLists";
 import { parseFormaProgram } from "@/engine/openuiParser";
 
 const CONTAINERS = new Set(["SectionGrid", "ControlPanel", "MetricStrip", "ActionStrip", "ChecklistBoard", "TimelineBoard"]);
+let cachedCode = "";
+let cachedResult = "";
 
 function collectReady(
   name: string,
@@ -55,20 +57,20 @@ function partialContainerLine(
 }
 
 /**
- * Render the growing valid prefix of `root` as statements stream in, including
- * SurfaceHeader + first valid child or partially populated containers, so
- * blocks mount smoothly block-by-block with zero pop-in.
+ * Render the growing valid prefix of `root` as statements stream in,
+ * verifying only the longest candidate prefix in one parse pass (O(1) parses/chunk).
  */
 export function progressiveSurface(code: string): string {
   if (code.length > 56_000) return "";
+  if (code === cachedCode) return cachedResult;
   try {
     const statements = readRefineProgram(code);
     const ids = statements.get("root")?.lists.get(0);
     if (!ids?.length || ids.length > 24) return "";
     const visible: string[] = [];
     const overrides = new Map<string, string>();
-    let last = "";
     const dependencies = new Set<string>();
+    const drafts: string[] = [];
     for (const id of ids) {
       if (!statements.has(id)) break;
       const used = new Set(dependencies);
@@ -82,12 +84,20 @@ export function progressiveSurface(code: string): string {
       const bodyLines = [...statements]
         .filter(([name]) => dependencies.has(name) || overrides.has(name))
         .map(([name, entry]) => overrides.get(name) ?? entry.source);
-      const draft = `root = Surface([${visible.join(", ")}])\n${bodyLines.join("\n")}`;
-      const parsed = parseFormaProgram(draft);
-      if (parsed.root?.typeName !== "Surface" || parsed.meta.incomplete || parsed.meta.errors.length || parsed.meta.unresolved.length) break;
-      last = draft;
+      drafts.push(`root = Surface([${visible.join(", ")}])\n${bodyLines.join("\n")}`);
       if (overrides.has(id)) break;
     }
-    return last;
+    let result = "";
+    for (let i = drafts.length - 1; i >= 0; i--) {
+      const candidate = drafts[i]!;
+      const parsed = parseFormaProgram(candidate);
+      if (parsed.root?.typeName === "Surface" && !parsed.meta.incomplete && !parsed.meta.errors.length && !parsed.meta.unresolved.length) {
+        result = candidate;
+        break;
+      }
+    }
+    cachedCode = code;
+    cachedResult = result;
+    return result;
   } catch { return ""; }
 }

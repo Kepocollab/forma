@@ -1,63 +1,60 @@
-/* ProjectPlan · narrow containers (same breakpoints as the approved mockups) and reduced motion. */
+/* ProjectPlan · narrow containers (320px–620px) and reduced motion. */
 @container (max-width: 620px) {
-  .fp-node-in { padding: 0 9px; }
+  .fp-node-in { padding: 8px 10px; }
   .fp-node-in b { font-size: 13px; }
-  .fp .fp-switch button { min-width: 92px; font-size: 12px; }
+  .fp .fp-switch button { min-width: 88px; font-size: 12px; }
   .fp-switch svg { display: none; }
-  .fp-lane { padding: 7px; }
-  .fp .fp-ticket { padding: 8px; }
+  .fp-lane { padding: 8px; }
   .fp-ticket b { font-size: 13px; }
-  .fp-lane.fp-busy .fp-ticket small { display: none; }
-  .fp-board { gap: 6px; }
-  .fp .fp-view-trigger span { display: none; }
-  .fp .fp-view-trigger { padding: 0 10px; }
+  .fp-board { gap: 8px; }
 }
 @container (max-width: 520px) {
-  .fp-head { height: 100px; }
+  .fp-head { min-height: 84px; padding-block: 12px; }
   .fp-pending { height: 554px; }
-  .fp-node-in { padding: 0 12px; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 7px; row-gap: 2px; }
-  .fp-node-in > svg { width: 16px; height: 16px; margin: 0; }
+  .fp-node-in { padding: 7px 9px 8px; gap: 2px; }
+  .fp-node-in b { font-size: 13px; -webkit-line-clamp: 1; }
+  .fp-node-top { padding-left: 28px; min-height: 20px; }
   .fp-drag-hint { display: none; }
-  .fp-node-in small { grid-column: 2; margin: 0; }
   .fp-port { top: auto; bottom: -4px; left: calc(50% - 4px); width: 8px; height: 8px; }
   .fp-port.fp-in { bottom: auto; top: -4px; left: calc(50% - 4px); }
   .fp-ticks { font-size: 12px; }
   .fp-duration { min-width: 68px; font-size: 13px; }
   .fp-title { font-size: 14px; }
-  .fp-task { gap: 8px; }
-  .fp-glyph { width: 32px; height: 32px; }
-  .fp-glyph svg { width: 16px; height: 16px; }
-  .fp-bottom { height: 76px; margin-top: 8px; }
-  .fp-tower b, .fp-tower small { font-size: 12px; }
-  .fp-blocks { gap: 0; }
-  .fp-mini { font-size: 12px; gap: 4px; }
-  .fp-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 7px; }
-  .fp-lane { padding: 7px 10px; gap: 4px; }
-  .fp-lane-head { padding: 0 2px; font-size: 12px; height: 19px; }
-  .fp .fp-lane .fp-ticket, .fp .fp-lane.fp-busy .fp-ticket { flex: 1 0 44px; flex-direction: row; align-items: center; justify-content: space-between; padding: 7px 12px; }
-  .fp-lane.fp-busy .fp-ticket small { display: inline; }
-  .fp-slot { flex: 1 0 44px; }
+  .fp-bottom { min-height: 76px; margin-top: 10px; gap: 10px; }
+  .fp-blocks-grid { gap: 6px; }
+  .fp-blocks-guides { display: none; }
+  .fp-block-meta b { font-size: 12px; }
+  .fp-block-range { display: none; }
+  .fp-block-dur { font-size: 12px; }
+  .fp-mini { font-size: 12px; gap: 5px; }
+  .fp-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 8px; }
+  .fp-lane { padding: 10px; gap: 6px; max-height: none; }
+  .fp-lane-head { padding: 0 2px 4px; font-size: 12px; }
+  .fp-cal-row, .fp-cal-week { column-gap: 4px; }
   .fp-cal-names span, .fp-cal-day { padding: 0 3px; }
-  .fp .fp-cal-task { padding: 0 5px; font-size: 12px; }
-  .fp .fp-cal-task[data-short="true"] { justify-content: center; padding-inline: 1px; }
+  .fp-cal-week { grid-template-rows: 22px repeat(var(--lanes), 44px); }
+  .fp-cal-task { padding: 0 4px; }
+  .fp-cal-task[data-short="true"] {
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 2px;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-body {
+    flex: 0 0 23px; height: 23px; justify-content: center; padding: 0;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-check {
+    min-width: 0; min-height: 17px; height: 17px; width: 100%; padding: 0;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-check::after { inset: 0; }
+  .fp-cal-name { font-size: 12px; }
 }
 @container (max-width: 410px) {
-  .fp .fp-switch button { min-width: 0; flex: 1 1 50%; width: 73px; padding: 9px 1px; font-size: 12px; }
-  .fp-stat { gap: 4px; }
-  .fp-date { font-size: 28px; }
+  .fp .fp-switch button { min-width: 0; flex: 1 1 50%; padding: 6px 6px; font-size: 12px; }
+  .fp-stat { gap: 8px 10px; }
+  .fp-date { font-size: 26px; }
   .fp-delta, .fp-mini { font-size: 12px; }
-  .fp-node-in { padding: 0 9px; }
-  .fp-tower b { letter-spacing: -.05em; }
-  .fp-glyph { display: none; }
-  /* Icon-only family trigger: date, trigger and Diagramme/Planning switch fit 292 px without touching. */
-  .fp .fp-view-trigger { width: 44px; padding: 0; justify-content: center; }
-  .fp-view-chevron { display: none; }
-}
-@container (max-width: 325px) {
-  .fp-head { gap: 4px; }
-  .fp-stat { position: relative; }
-  .fp-delta { position: absolute; bottom: -17px; left: 1px; }
-  .fp-node-in { padding: 0 6px; column-gap: 4px; }
+  .fp-node-in { padding: 7px 8px; }
+  .fp-block-head { justify-content: center; }
+  .fp-block-days-top { display: none; }
+  .fp-bottom-actions { width: 100%; justify-content: space-between; margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fp *, .fp *::before, .fp *::after { transition: none !important; animation: none !important; }

@@ -4,7 +4,7 @@ const ink = "currentColor";
 const paper = "var(--surface)";
 const slip = "M18 5h31v35l-5-3-5 3-5-3-5 3-5-3-6 3z";
 
-export function ToolMark({ kind }: { kind: EverydayTool }) {
+export function ToolMark({ kind }: { kind: EverydayTool | "media" }) {
   return <svg className="fs-tool-mark" viewBox="0 0 74 46" fill="none" stroke={ink}
     strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {kind === "day" && <>
@@ -62,6 +62,12 @@ export function ToolMark({ kind }: { kind: EverydayTool }) {
       <path d="M10 38h54" strokeOpacity=".28"/>
       <path d="M12 34c14-1 22-11 32-16s14-8 18-10" strokeWidth="2.1"/>
       <circle cx="62" cy="8" r="3.2" fill={ink} stroke="none"/>
+    </>}
+    {kind === "media" && <>
+      <rect x="22" y="10" width="40" height="28" rx="4.5" opacity=".42"/>
+      <rect x="12" y="6" width="40" height="28" rx="4.5" fill={paper}/>
+      <circle cx="22" cy="14.5" r="2.2" fill={ink} stroke="none"/>
+      <path d="M16 28l9-8 7 5.5 6-5.5 9 8" strokeWidth="1.5"/>
     </>}
   </svg>;
 }

@@ -1,5 +1,6 @@
 import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
-import { formaLibrary, formaPromptOptions } from "./library";
+import { formaLibrary } from "./library";
+import { formaPromptOptions } from "./promptConfig";
 
 /**
  * Prompt handed to the OpenUI Gateway: Cloud's managed `]]>openui:config`

@@ -10,6 +10,7 @@ import { BlankTools } from "./studio/BlankTools";
 import { EnterQuotes } from "./studio/EnterQuotes";
 import { RgbPixelBackdrop } from "./studio/RgbPixelBackdrop";
 import type { HomePreview, EverydayTool } from "@/engine/homePreview";
+import type { StarterToolId } from "@/engine/starterTools";
 import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from "@/engine/tabDraft";
 import { preparePasteOffer, stripPastedOffer, withoutAt, type PasteOffer } from "@/engine/composerDrafts";
 import { WorkspaceCards } from "./studio/WorkspaceCards";
@@ -41,22 +42,14 @@ export interface HomeCanvasProps {
   sourceSlot?: HomeSourceProps;
   offline?: boolean;
   onUseAI?: () => void;
-  onCreate?: (id: EverydayTool) => void;
+  onCreate?: (id: EverydayTool | StarterToolId) => void;
   onCompareManual?: (csv: string, goal: string) => void;
+  openQuotesKey?: number;
 }
 
 export function HomeCanvas({
-  onSubmitPrompt,
-  isStreaming = false,
-  lang = "en",
-  recentWorkspaces = [],
-  onSelectRecent,
-  onRemoveRecent,
-  sourceSlot,
-  offline,
-  onUseAI,
-  onCreate,
-  onCompareManual,
+  onSubmitPrompt, isStreaming = false, lang = "en", recentWorkspaces = [],
+  onSelectRecent, onRemoveRecent, sourceSlot, offline, onUseAI, onCreate, onCompareManual, openQuotesKey = 0,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
   const returning = recentWorkspaces.length > 0;
@@ -80,46 +73,32 @@ export function HomeCanvas({
   const tableCopy = sourceSlot?.onWorkingCopy && !isStreaming && turn === undefined &&
     singleWorkingSelection(sourceSlot.composer.sources, sourceSlot.composer.excerpts);
 
+  useEffect(() => {
+    if (openQuotesKey > 0 && onCompareManual) setQuotes(true);
+  }, [openQuotesKey, onCompareManual]);
+
   const volatilePrompt = useRef(isVolatileTabDraft("home", "prompt"));
   function updatePrompt(next: string) {
-    setPrompt(next);
-    setTurn(undefined);
+    setPrompt(next); setTurn(undefined);
     if (!next) volatilePrompt.current = false;
     const write = volatilePrompt.current ? setVolatileTabDraft : setTabDraft;
     write("home", "prompt", next.trim() ? next : null);
     const offer = sourceSlot?.composer.pastedOffer;
     if (sourceSlot && offer && offer.after !== next) sourceSlot.onOfferPlainText(null);
   }
-
   useEffect(() => {
     if (returning || window.matchMedia("(pointer: coarse)").matches) return;
-    const raf = window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
-    });
+    const raf = window.requestAnimationFrame(() => { if (document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true }); });
     return () => window.cancelAnimationFrame(raf);
   }, [returning]);
-
   useEffect(() => {
     const field = inputRef.current;
     if (!field || returning) return;
-    const syncCaret = () => {
-      if (!dialDraggingRef.current && document.activeElement === field) {
-        setCaret(field.selectionStart);
-      }
-    };
-    document.addEventListener("selectionchange", syncCaret);
-    field.addEventListener("select", syncCaret);
-    return () => {
-      document.removeEventListener("selectionchange", syncCaret);
-      field.removeEventListener("select", syncCaret);
-    };
+    const syncCaret = () => { if (!dialDraggingRef.current && document.activeElement === field) setCaret(field.selectionStart); };
+    document.addEventListener("selectionchange", syncCaret); field.addEventListener("select", syncCaret);
+    return () => { document.removeEventListener("selectionchange", syncCaret); field.removeEventListener("select", syncCaret); };
   }, [returning, quotes]);
-
-  useEffect(() => {
-    if (lastOffline.current === offline) return;
-    lastOffline.current = offline;
-    sourceSlot?.clearIssue?.();
-  }, [offline, sourceSlot]);
+  useEffect(() => { if (lastOffline.current !== offline) { lastOffline.current = offline; sourceSlot?.clearIssue?.(); } }, [offline, sourceSlot]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -128,10 +107,8 @@ export function HomeCanvas({
     window.dispatchEvent(new CustomEvent("forma:rgb-pulse"));
     const blank = offline && !hasSources && quickStart(value);
     if (blank && onCreate && (blank !== "quotes" || onCompareManual)) {
-      sourceSlot?.clearIssue?.();
-      updatePrompt("");
-      if (blank === "quotes") setQuotes(true);
-      else onCreate(blank);
+      sourceSlot?.clearIssue?.(); updatePrompt("");
+      if (blank === "quotes") setQuotes(true); else onCreate(blank);
       return;
     }
     onSubmitPrompt(value);
@@ -140,27 +117,18 @@ export function HomeCanvas({
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
     if (!sourceSlot) return;
     const files = event.clipboardData?.files;
-    if (files && files.length > 0) {
-      event.preventDefault();
-      sourceSlot.composer.onAddFiles(files);
-      return;
-    }
+    if (files && files.length > 0) { event.preventDefault(); sourceSlot.composer.onAddFiles(files); return; }
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!text) return;
     volatilePrompt.current = true;
     const field = event.currentTarget;
-    sourceSlot.onOfferPlainText(preparePasteOffer(text, field.value, field.selectionStart, field.selectionEnd,
-      { multiline: true, maxLength: field.maxLength }));
+    sourceSlot.onOfferPlainText(preparePasteOffer(text, field.value, field.selectionStart, field.selectionEnd, { multiline: true, maxLength: field.maxLength }));
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>): void {
     if (!sourceSlot) return;
-    event.preventDefault();
-    setDragOver(false);
-    if (event.dataTransfer.files.length > 0) {
-      sourceSlot.composer.onAddFiles(event.dataTransfer.files);
-      return;
-    }
+    event.preventDefault(); setDragOver(false);
+    if (event.dataTransfer.files.length > 0) { sourceSlot.composer.onAddFiles(event.dataTransfer.files); return; }
     const text = event.dataTransfer.getData("text/plain").trim();
     if (text) sourceSlot.composer.onPasteTextAsSource(text);
   }
@@ -225,8 +193,7 @@ export function HomeCanvas({
                 onConvertPastedToSource={() => {
                   const rest = stripPastedOffer(prompt, sourceSlot.composer.pastedOffer);
                   if (rest === null || sourceSlot.composer.onConvertPastedToSource?.() !== true) return false;
-                  updatePrompt(rest);
-                  return true;
+                  updatePrompt(rest); return true;
                 }} />}
               {returning && <label htmlFor={requestId} className="fs-new-request-label">{fr ? "Nouvelle demande" : "New request"}</label>}
               <div className="forma-home-prompt-wrap" data-has-text={canSend}>
@@ -238,15 +205,12 @@ export function HomeCanvas({
                     onKeyUp={(event) => { if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart); }}
                     onChange={(event) => {
                       if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart);
-                      const next = event.target.value;
-                      updatePrompt(next);
+                      const next = event.target.value; updatePrompt(next);
                       if (sourceSlot?.issue) sourceSlot.clearIssue?.();
                       if (sourceSlot && /(?:^|\s)@$/.test(next)) sourceSlot.onOpenMention();
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault(); e.currentTarget.form?.requestSubmit();
-                      }
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
                     }}
                     onPaste={handlePaste} enterKeyHint="send" autoComplete="off" disabled={isStreaming}
                     placeholder={placeholder} aria-label={returning ? undefined : copy.askForma} />

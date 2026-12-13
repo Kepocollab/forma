@@ -1,5 +1,5 @@
 import { Check, Lock, Plus } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
 import { TabRunIndicator, TabRunRetryButton, type TabRun } from "./TabRunIndicator";
@@ -29,18 +29,19 @@ export function resolveTabTargetIndex(currentIndex: number, key: string, count: 
 }
 
 export function mergeStableTabOrder(previousOrder: string[], items: WorkspaceBarItem[]): WorkspaceBarItem[] {
-  const byId = new Map(items.map(item => [item.id, item]));
-  const kept = previousOrder.map(id => byId.get(id)).filter((item): item is WorkspaceBarItem => Boolean(item));
-  const seen = new Set(kept.map(item => item.id));
-  return [...items.filter(item => !seen.has(item.id)), ...kept];
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const kept = previousOrder.map((id) => byId.get(id)).filter((item): item is WorkspaceBarItem => Boolean(item));
+  const seen = new Set(kept.map((item) => item.id));
+  return [...items.filter((item) => !seen.has(item.id)), ...kept];
 }
 
 /** The title opens this switcher. A background stream must never reorder choices under the pointer. */
 export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRetry, lang = "en" }: WorkspaceBarProps) {
-  const [order] = useState(() => items.map(w => w.id));
+  const [order] = useState(() => items.map((w) => w.id));
   const spaces = mergeStableTabOrder(order, items);
-  const current = items.find(w => activeId === w.id);
+  const current = items.find((w) => activeId === w.id);
   const [text, setText] = useState(current?.title ?? "");
+  useEffect(() => { setText(current?.title ?? ""); }, [activeId, current?.title]);
   const fr = lang === "fr";
   const changed = text.trim() && text.trim() !== current?.title;
   const title = useRef<HTMLInputElement>(null);
@@ -74,17 +75,17 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
             onKeyDown={(event) => move(event, index)} onClick={() => onSelect(item.id)} role="tab"
             tabIndex={active ? 0 : -1} aria-selected={active}>
             <span className="fs-item-name">{item.title}</span>
-            {item.run && <TabRunIndicator run={item.run}/>}
+            {item.run && <TabRunIndicator run={item.run} />}
             {item.verdict && <small data-testid="workspace-verdict" className="text-[12px] tabular-nums">{item.verdict}</small>}
-            {item.status === "locked" && <><Lock size={13}/><span className="sr-only">{fr ? "Verrouillé" : "Locked"}</span></>}
-            {active && <Check size={15}/>}
+            {item.status === "locked" && <><Lock size={13} aria-hidden="true" /><span className="sr-only">{fr ? "Verrouillé" : "Locked"}</span></>}
+            {active && <Check size={15} aria-hidden="true" />}
           </button>
-          {item.run && onRetry && <TabRunRetryButton run={item.run} onRetry={() => onRetry(item.id)}/>}
+          {item.run && onRetry && <TabRunRetryButton run={item.run} onRetry={() => onRetry(item.id)} />}
         </div>;
       })}
     </div>
     {onNew && <button type="button" onClick={onNew} className="fs-item fs-divider text-[14px]" aria-label={fr ? "Nouvel espace" : "+ New"}>
-      <Plus size={16}/><span>{fr ? "Nouvel espace" : "New space"}</span>
+      <Plus size={16} aria-hidden="true" /><span>{fr ? "Nouvel espace" : "New space"}</span>
     </button>}
   </div>;
 }

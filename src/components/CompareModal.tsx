@@ -15,7 +15,7 @@ export interface CompareModalProps {
 }
 
 const SELECT =
-  "forma-focus-glow mt-1.5 h-10 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--signal)]";
+  "forma-focus-glow mt-1.5 min-h-11 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] max-sm:text-[16px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--signal)]";
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -162,11 +162,11 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                     </div>
                   )}
                   {!comparison?.tools && leftVerdict && rightVerdict ? (
-                    <div className="grid shrink-0 grid-cols-2 gap-2.5 px-4 pb-3.5 sm:px-5">
+                    <div className="grid shrink-0 grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 px-4 pb-3.5 sm:px-5">
                       <VerdictCell label={left.title} verdict={leftVerdict} status={left.status} lang={lang} slot={0} />
                       <VerdictCell label={right.title} verdict={rightVerdict} status={right.status} lang={lang} slot={1} />
                       {delta !== null ? (
-                        <div style={slotStyle(2)} className="forma-reveal col-span-2 flex justify-center pt-0.5">
+                        <div style={slotStyle(2)} className="forma-reveal min-[380px]:col-span-2 flex justify-center pt-0.5">
                           <span data-testid="compare-delta" className={`forma-mask-roll inline-flex items-center rounded-full px-4 py-1.5 text-[14px] font-semibold tabular-nums transition-colors duration-200 ${deltaToneClass(delta)}`}>
                             {rightTag} vs {leftTag}: {formatSignedDelta(delta, rightVerdict.unit)}
                           </span>
@@ -217,7 +217,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-10 text-center" data-testid="compare-no-peer">
                   <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? `Aucune variante comparable pour « ${left.title} ».` : `No comparable plan yet for "${left.title}".`}</p>
-                  <p className="max-w-[38ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Créez un Plan B pour comparer deux versions du même outil côte à côte." : "Create Plan B to compare two versions of this tool side by side."}</p>
+                  <p className="max-w-[38ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Crée un Plan B pour comparer deux versions du même outil côte à côte." : "Create Plan B to compare two versions of this tool side by side."}</p>
                   {onCreateVariant && (
                     <button type="button" data-testid="compare-create-variant" onClick={() => onCreateVariant(left.id)}
                       className="forma-press mt-1 inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)]">
@@ -246,7 +246,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
             <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}</p>
-            <p className="max-w-[36ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Enregistrez deux espaces — ou dupliquez-en un et ajustez une hypothèse — pour les comparer côte à côte." : "Save two workspaces — or duplicate one and tweak a hypothesis — to see them side by side."}</p>
+            <p className="max-w-[36ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Enregistre deux espaces — ou duplique-en un et ajuste une hypothèse — pour les comparer côte à côte." : "Save two workspaces — or duplicate one and tweak a hypothesis — to see them side by side."}</p>
           </div>
         )}
       </div>

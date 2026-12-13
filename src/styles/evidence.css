@@ -166,7 +166,7 @@ fieldset:disabled .ev-cell * { cursor: default; }
   transition: transform 280ms var(--ease-morph);
 }
 .ev-cell[data-leading=true] .ev-track > span {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 75%, var(--violet, var(--signal))), var(--ink-data, var(--signal)));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 76%, var(--cyan)), var(--ink-data, var(--signal)));
   box-shadow: 0 0 10px color-mix(in srgb, var(--ink-data, var(--signal)) 40%, transparent);
 }
 .ev-failure { font-size: 12px; }
@@ -179,6 +179,9 @@ fieldset:disabled .ev-cell * { cursor: default; }
     max-width: 18ch;
     padding-inline: 6px;
   }
+}
+@media (pointer: coarse) {
+  .ev-name input, .ev-limit input, .ev-amount input { font-size: max(16px, 1em); }
 }
 @media (hover: hover) {
   .forma-evidence button:hover:not(:disabled),

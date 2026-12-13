@@ -21,6 +21,7 @@ interface PendingDrag {
 }
 
 const MAX_ENTRIES = 30;
+const MAX_WORKSPACES = 10;
 const DRAG_SETTLE_MS = 350;
 
 function cloneSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
@@ -33,8 +34,22 @@ function cloneSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
   };
 }
 
+function sameState(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys) {
+    const av = a[key], bv = b[key];
+    if (av !== bv) {
+      if (typeof av !== "object" || av === null || typeof bv !== "object" || bv === null) return false;
+      if (JSON.stringify(av) !== JSON.stringify(bv)) return false;
+    }
+  }
+  return true;
+}
+
 function sameSnapshot(a: HistorySnapshot, b: HistorySnapshot): boolean {
-  return a.title === b.title && a.code === b.code && a.patchCount === b.patchCount && a.contextRevision === b.contextRevision && JSON.stringify(a.state) === JSON.stringify(b.state);
+  return a.title === b.title && a.code === b.code && a.patchCount === b.patchCount && a.contextRevision === b.contextRevision && sameState(a.state, b.state);
 }
 
 function pushCapped(stack: HistorySnapshot[], snapshot: HistorySnapshot): void {
@@ -60,9 +75,18 @@ export function useWorkspaceHistory() {
 
   function stackFor(workspaceId: string): WorkspaceHistory {
     let stack = stacksRef.current.get(workspaceId);
-    if (!stack) {
-      stack = { past: [], future: [] };
+    if (stack) {
+      // Refresh LRU insertion order on access.
+      stacksRef.current.delete(workspaceId);
       stacksRef.current.set(workspaceId, stack);
+      return stack;
+    }
+    stack = { past: [], future: [] };
+    stacksRef.current.set(workspaceId, stack);
+    while (stacksRef.current.size > MAX_WORKSPACES) {
+      const oldest = stacksRef.current.keys().next().value;
+      if (oldest === undefined || oldest === workspaceId) break;
+      stacksRef.current.delete(oldest);
     }
     return stack;
   }
