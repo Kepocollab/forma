@@ -223,6 +223,24 @@ select.geo-order { display: inline-flex; align-items: center; justify-content: c
   white-space: nowrap;
   outline: 1px solid var(--control-edge);
 }
+.geo-leg-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--ink-data, var(--signal)) 55%, var(--control-edge));
+  box-shadow: var(--shadow-card);
+}
 .geo-layer .geo-atlas-land {
   fill: color-mix(in srgb, var(--fg) 10%, var(--surface-alt));
 }

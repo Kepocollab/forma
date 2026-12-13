@@ -6,6 +6,7 @@ export type { Domain } from "./projectionDomain";
 
 export interface PlotPoint { x: number; y: number; }
 export interface BreakEvenPoint { x: number; y: number; value: number; fraction: number; index: number; }
+export interface TargetHitPoint { x: number; y: number; index: number; }
 
 export interface ProjectionModel extends ProjectionPaths {
   last: number;
@@ -17,6 +18,7 @@ export interface ProjectionModel extends ProjectionPaths {
   hasBaseline: boolean;
   target: number | null;
   targetY: number | null;
+  targetHit: TargetHitPoint | null;
   breakEven: BreakEvenPoint | null;
   crossingCount: number;
   zeroY: number | null;
@@ -139,6 +141,7 @@ export interface ProjectionGeometry extends ProjectionPaths {
   hasBaseline: boolean;
   target: number | null;
   targetY: number | null;
+  targetHit: TargetHitPoint | null;
   breakEven: BreakEvenPoint | null;
   crossingCount: number;
   zeroY: number | null;
@@ -198,9 +201,22 @@ export function buildProjectionGeometry(input: {
     }
   }
 
+  let targetHit: TargetHitPoint | null = null;
+  if (target !== null && values.length >= 2 && values[0]! < target) {
+    for (let i = 0; i < values.length - 1; i += 1) {
+      const v0 = values[i]!;
+      const v1 = values[i + 1]!;
+      if (v0 < target && v1 >= target) {
+        const crossIndex = i + (target - v0) / (v1 - v0);
+        targetHit = { x: xAt(crossIndex), y: yAt(target), index: crossIndex };
+        break;
+      }
+    }
+  }
+
   return {
     values, baseline, last, count: values.length, hasBaseline: baseline !== null,
-    target, targetY: target === null ? null : yAt(target), breakEven, zeroY: domain.zeroY,
+    target, targetY: target === null ? null : yAt(target), targetHit, breakEven, zeroY: domain.zeroY,
     symbol, min, max, yTicks: domain.yTicks, primary, basePts,
     crossingCount, ...projectionPaths(primary, basePts),
     end: primary[last] ?? null,
@@ -224,7 +240,7 @@ export function resolveProjectionModel(
   return {
     last, index, count: geometry.count, value, delta, percent,
     hasBaseline: geometry.hasBaseline, target: geometry.target, targetY: geometry.targetY,
-    breakEven: geometry.breakEven, zeroY: geometry.zeroY, symbol: geometry.symbol,
+    targetHit: geometry.targetHit, breakEven: geometry.breakEven, zeroY: geometry.zeroY, symbol: geometry.symbol,
     min: geometry.min, max: geometry.max, yTicks: geometry.yTicks, primary: geometry.primary,
     basePts: geometry.basePts, primaryPath: geometry.primaryPath, basePath: geometry.basePath,
     crossingCount: geometry.crossingCount, positiveBandPath: geometry.positiveBandPath, negativeBandPath: geometry.negativeBandPath,

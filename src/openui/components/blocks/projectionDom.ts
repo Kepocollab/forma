@@ -10,6 +10,8 @@ export interface ProjectionDomRefs {
   posBand: SVGPathElement | null;
   negBand: SVGPathElement | null;
   targetLine: SVGLineElement | null;
+  targetHitGroup: SVGGElement | null;
+  targetHitLine: SVGLineElement | null;
   zeroLine: SVGLineElement | null;
   breakEvenGroup: SVGGElement | null;
   breakEvenLine: SVGLineElement | null;
@@ -41,6 +43,8 @@ export function createEmptyProjectionDomRefs(): ProjectionDomRefs {
     posBand: null,
     negBand: null,
     targetLine: null,
+    targetHitGroup: null,
+    targetHitLine: null,
     zeroLine: null,
     breakEvenGroup: null,
     breakEvenLine: null,
@@ -105,6 +109,12 @@ export function paintLiquidFrame(
     const be = frame.breakEven;
     refs.breakEvenGroup.style.transform = `translate(${be.x}px, ${be.y}px)`;
     if (refs.breakEvenLine) refs.breakEvenLine.setAttribute("y2", String(PLOT_B - be.y));
+  }
+
+  if (frame.targetHit && refs.targetHitGroup) {
+    const hit = frame.targetHit;
+    refs.targetHitGroup.style.transform = `translate(${hit.x}px, ${hit.y}px)`;
+    if (refs.targetHitLine) refs.targetHitLine.setAttribute("y2", String(PLOT_B - hit.y));
   }
 
   const end = frame.primary.length > 0 ? frame.primary[frame.primary.length - 1] : null;

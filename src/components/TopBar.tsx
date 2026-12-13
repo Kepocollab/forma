@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
+import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Search, Settings2, TriangleAlert, Undo2 } from "lucide-react";
 import { useContext, useRef, useState, useSyncExternalStore } from "react";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
@@ -43,6 +43,8 @@ export interface TopBarProps {
   showFullPlan?: boolean;
   onSampleFollowUp?: () => void;
   onLanguage?: () => void;
+  paletteOpen?: boolean;
+  onOpenPalette?: () => void;
 }
 
 const noFields = () => () => undefined;
@@ -102,6 +104,17 @@ export function TopBar(props: TopBarProps) {
                 : status === "pending" ? fr ? "Enregistrement…" : "Saving…"
                 : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}</span>
             </span>)}
+        {props.onOpenPalette && (
+          <button type="button" data-testid="space-command-palette"
+            onClick={() => { close(); props.onOpenPalette?.(); }}
+            aria-haspopup="dialog" aria-expanded={props.paletteOpen} aria-keyshortcuts="/ Control+Shift+K Meta+Shift+K"
+            aria-label={fr ? "Palette de commandes (/ ou ⌘⇧K)" : "Command palette (/ or ⌘⇧K)"}
+            title={fr ? "Palette de commandes (/ ou ⌘⇧K)" : "Command palette (/ or ⌘⇧K)"}
+            className="forma-press forma-focus-glow inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-[9px] border border-transparent text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] sm:w-auto sm:px-2.5">
+            <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+            <kbd className="hidden h-5 items-center rounded-[5px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-1.5 font-sans text-[12px] font-medium leading-none text-[var(--fg-muted)] sm:inline-flex">/</kbd>
+          </button>
+        )}
         {editable?.canUndo && (
           <button type="button" className="fs-icon forma-press fm-history-step" data-testid="space-undo"
             aria-keyshortcuts="Meta+Z Control+Z" aria-label={copy.undo} title={copy.undo} onClick={editable.undo}>

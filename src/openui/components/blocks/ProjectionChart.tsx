@@ -11,7 +11,7 @@ import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W, buildProjectionGeometry
 import { useFactTrace } from "./useFactTrace";
 import { placeProjectionTrace, type ProjectionSnapshot } from "./projectionTrace";
 import { breakEvenLabel, compactAmount, parsePinnedBaseline, preciseAmount } from "./projectionFormat";
-import { ProjectionAxis, ProjectionHead, ProjectionTip } from "./ProjectionReadout";
+import { ProjectionAxis, ProjectionGoalChip, ProjectionHead, ProjectionTip } from "./ProjectionReadout";
 import { cloneFrame, frameFromGeometry, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
 import { createEmptyProjectionDomRefs, paintLiquidFrame, type ProjectionDomRefs, type ProjectionPaintMeta } from "./projectionDom";
 
@@ -91,6 +91,9 @@ export const ProjectionChart = defineComponent({
     const radii = (px: number) => ({ rx: px / scale, ry: px / scaleY });
     const be = m.breakEven;
     const beLabel = be ? breakEvenLabel(props.horizonLabel ?? "", be.fraction, m.crossingCount, lang) : null;
+    const targetHit = m.targetHit;
+    const targetHitFrac = targetHit && m.last > 0 ? targetHit.index / m.last : 0;
+    const goalWhen = targetHit ? readHorizon(props.horizonLabel ?? "", targetHitFrac, lang) : null;
     const scrubFrac = m.index === null ? 0 : m.last === 0 ? 0 : m.index / m.last;
 
     const domRefs = useRef<ProjectionDomRefs>(createEmptyProjectionDomRefs());
@@ -160,25 +163,17 @@ export const ProjectionChart = defineComponent({
     const spread = spreadLabel(m.delta, m.symbol);
     const reference = m.baseValue === null ? null : money(m.baseValue);
     const unavailable = Boolean(effectiveBaseline?.length) && !m.hasBaseline;
-    const pinnedOverlaps =
-      pinnedBaseline !== null &&
-      m.hasBaseline &&
-      geometry.values.length === pinnedBaseline.length &&
-      geometry.values.every((val, idx) => Math.abs(val - (pinnedBaseline[idx] ?? NaN)) < 1e-6);
-    const cursor = m.cursor;
-    const baseCursorR = m.baseCursor;
-    const endR = geometry.end;
+    const pinnedOverlaps = pinnedBaseline !== null && m.hasBaseline && geometry.values.length === pinnedBaseline.length && geometry.values.every((val, idx) => Math.abs(val - (pinnedBaseline[idx] ?? NaN)) < 1e-6);
+    const cursor = m.cursor, baseCursorR = m.baseCursor, endR = geometry.end;
     const pillX = clamp(((cursor?.x ?? 0) + layout.pad) * scale, 0, width);
     const rawWhen = readHorizon(props.horizonLabel ?? "", scrubFrac, lang);
-    const when = props.horizonLabel?.trim()
-      ? rawWhen
-      : m.index !== null
-        ? `Pt ${Math.round(m.index) + 1}/${m.count}`
-        : rawWhen;
+    const when = props.horizonLabel?.trim() ? rawWhen : m.index !== null ? `Pt ${Math.round(m.index) + 1}/${m.count}` : rawWhen;
     const primary0 = geometry.values[0] ?? 0, base0 = geometry.baseline?.[0];
     const showNoBreakEven = m.hasBaseline && be === null && base0 !== undefined && primary0 < base0;
     const scrubbable = m.last > 0;
     const atBreakEven = Boolean(be && m.index !== null && Math.abs(m.index - be.index) <= Math.max(0.35, m.last * 0.035));
+    const atTargetHit = Boolean(targetHit && m.index !== null && Math.abs(m.index - targetHit.index) <= Math.max(0.35, m.last * 0.035));
+    const diamondR = radii(atTargetHit ? 6 : 5);
     const targetReached = m.target !== null && m.value >= m.target;
     const tipSpread = m.hasBaseline || (m.index !== null && m.index > 0) ? spread : null;
     const togglePin = () => setField(formName, "ProjectionChart", pinKey, pinnedBaseline ? null : [...geometry.values], !host?.readOnly);
@@ -207,10 +202,11 @@ export const ProjectionChart = defineComponent({
           ) : null}
         </div>
         <div ref={chartBoxRef} className="relative min-w-0 max-h-[245px]">
-          <div className="flex min-h-[34px] items-center">
+          <div className="flex min-h-[34px] flex-wrap items-center gap-x-3 gap-y-1">
             {beLabel ? <span data-testid="forma-breakeven" hidden={!!cursor} className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--fg)]">
               <span aria-hidden="true" className="inline-block h-3 w-[3px] rounded-full bg-[var(--positive)]" />{beLabel}
             </span> : null}
+            {!cursor && targetHit && goalWhen ? <ProjectionGoalChip when={goalWhen} lang={lang} /> : null}
             {cursor ? <ProjectionTip x={pillX} boxWidth={width} when={atBreakEven && beLabel ? `${when} · ${fr ? "Seuil" : "Break-even"}` : when} value={money(m.value)}
               reference={reference} spread={tipSpread} spreadTone={spreadTone} /> : null}
           </div>
@@ -268,21 +264,26 @@ export const ProjectionChart = defineComponent({
               </g>
             ) : null}
 
+            {targetHit ? (
+              <g ref={el => { domRefs.current.targetHitGroup = el; }} data-testid="forma-target-hit" className="forma-be-glide" style={{ transform: `translate(${targetHit.x}px, ${targetHit.y}px)` }}>
+                <line ref={el => { domRefs.current.targetHitLine = el; }} x1={0} x2={0} y1={0} y2={PLOT_B - targetHit.y} strokeDasharray="2 3" strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--positive)", opacity: atTargetHit ? 0.92 : 0.65 }} />
+                <ellipse cx={0} cy={0} {...radii(atTargetHit ? 11 : 7.5)} fill="var(--positive)" fillOpacity={atTargetHit ? 0.28 : 0.14} style={GEOMETRY} />
+                <polygon points={`0,${-diamondR.ry} ${diamondR.rx},0 0,${diamondR.ry} ${-diamondR.rx},0`} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface)" }} />
+              </g>
+            ) : null}
+
             {cursor ? (
               <g>
                 <line ref={el => { domRefs.current.cursorLine = el; }} x1={cursor.x} x2={cursor.x} y1={PLOT_T} y2={PLOT_B} strokeWidth={1.2} strokeDasharray="2 3" style={{ ...GEOMETRY, stroke: INK, opacity: 0.56 }} />
                 {m.hasBaseline && baseCursorR ? <ellipse ref={el => { domRefs.current.baseCursorDot = el; }} data-chart-secondary="true" cx={baseCursorR.x} cy={baseCursorR.y} {...radii(3.8)} vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ ...GEOMETRY, fill: "var(--fg-muted)", stroke: "var(--surface)" }} /> : null}
                 <ellipse ref={el => { domRefs.current.cursorHalo = el; }} cx={cursor.x} cy={cursor.y} {...radii(11.5)} fill={INK} fillOpacity={0.26} style={GEOMETRY} />
-                <ellipse ref={el => { domRefs.current.cursorDot = el; }} style={GEOMETRY} data-chart-marker="true" cx={cursor.x} cy={cursor.y}
-                  {...radii(5.2)} vectorEffect="non-scaling-stroke" strokeWidth={2.5} fill="var(--surface)" stroke={INK} />
+                <ellipse ref={el => { domRefs.current.cursorDot = el; }} style={GEOMETRY} data-chart-marker="true" cx={cursor.x} cy={cursor.y} {...radii(5.2)} vectorEffect="non-scaling-stroke" strokeWidth={2.5} fill="var(--surface)" stroke={INK} />
               </g>
             ) : endR ? (
               <g>
-                <ellipse ref={oldEnd} cx={endR.x} cy={endR.y} {...radii(5)} vectorEffect="non-scaling-stroke"
-                  strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY} />
+                <ellipse ref={oldEnd} cx={endR.x} cy={endR.y} {...radii(5)} vectorEffect="non-scaling-stroke" strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY} />
                 <ellipse ref={el => { domRefs.current.endHalo = el; }} cx={endR.x} cy={endR.y} {...radii(9.5)} fill={INK} fillOpacity={0.18} style={GEOMETRY} />
-                <ellipse ref={el => { domRefs.current.endDot = el; }} className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y}
-                  {...radii(4.4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface)" />
+                <ellipse ref={el => { domRefs.current.endDot = el; }} className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y} {...radii(4.4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface)" />
               </g>
             ) : null}
           </svg>

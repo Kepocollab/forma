@@ -30,6 +30,7 @@ import "@/components/studio/instrumentPin.css";
 const OpenUiInspector = lazy(() => import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })));
 const CompareModal = lazy(() => import("@/components/CompareModal").then((m) => ({ default: m.CompareModal })));
 const LiveConnectModal = lazy(() => import("@/components/LiveConnectModal").then((m) => ({ default: m.LiveConnectModal })));
+const CommandPalette = lazy(() => import("@/components/studio/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 
 type Theme = "light" | "dark";
 
@@ -47,6 +48,8 @@ export function App() {
   const [connectDirectKey, setConnectDirectKey] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareMounted, setCompareMounted] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMounted, setPaletteMounted] = useState(false);
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
@@ -58,36 +61,51 @@ export function App() {
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
-  useEffect(() => { if (inspectorOpen) setInspectorMounted(true); }, [inspectorOpen]);
-  useEffect(() => { if (connectOpen) setConnectMounted(true); }, [connectOpen]);
-  useEffect(() => { if (compareOpen) setCompareMounted(true); }, [compareOpen]);
   const clearToast = session.clearToast;
   useEffect(() => {
-    if (compareOpen || connectOpen) clearToast();
-  }, [compareOpen, connectOpen, clearToast]);
+    if (inspectorOpen) setInspectorMounted(true);
+    if (connectOpen) setConnectMounted(true);
+    if (compareOpen) setCompareMounted(true);
+    if (paletteOpen) setPaletteMounted(true);
+    if (compareOpen || connectOpen || paletteOpen) clearToast();
+  }, [inspectorOpen, connectOpen, compareOpen, paletteOpen, clearToast]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (compareOpen || connectOpen || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      const key = event.key.toLowerCase();
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "[" || event.key === "]")) {
+      const editing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable));
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing && key === "k") {
+        if (event.defaultPrevented) return;
+        if (!paletteOpen && (compareOpen || connectOpen || document.querySelector('[aria-modal="true"]'))) return;
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing && event.key === "/" && !editing) {
+        if (event.defaultPrevented || paletteOpen || compareOpen || connectOpen || document.querySelector('[aria-modal="true"]')) return;
+        event.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+      if (compareOpen || connectOpen || paletteOpen || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      if (editing && target?.tagName !== "SELECT") return;
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === "[" || key === "]")) {
         const list = session.workspaces;
         if (list.length < 2) return;
         event.preventDefault();
         const idx = list.findIndex((w) => w.id === session.activeWorkspaceId);
-        const next = list[((idx < 0 ? 0 : idx) + (event.key === "]" ? 1 : -1) + list.length) % list.length];
+        const next = list[((idx < 0 ? 0 : idx) + (key === "]" ? 1 : -1) + list.length) % list.length];
         if (next) session.selectWorkspace(next.id);
         return;
       }
       if (session.showHome || (!event.metaKey && !event.ctrlKey)) return;
-      const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) { event.preventDefault(); session.undo(); }
       else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); session.redo(); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [compareOpen, connectOpen, session]);
+  }, [compareOpen, connectOpen, paletteOpen, session]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -161,20 +179,16 @@ export function App() {
           onOpenConnectLive={() => { setConnectDirectKey(false); setConnectOpen(true); }}
           onExport={session.exportActiveWorkspace} onImportOpenUi={session.importOpenUiSnapshot}
           showHome={session.showHome} onLogoClick={()=>{ travel.back(); session.openNewHome(); }} lang={ctx.lang}
+          paletteOpen={paletteOpen} onOpenPalette={() => setPaletteOpen(true)}
         />
       </div>
 
       <div ref={travel.stage} className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
-          <LiveBanner
-            lang={ctx.lang}
-            mode={session.mode}
-            liveStatus={session.liveStatus}
+          <LiveBanner lang={ctx.lang} mode={session.mode} liveStatus={session.liveStatus}
             liveError={session.registry.get(session.activeWorkspaceId)?.phase === "error" ? null : session.liveError}
-            onDismissError={session.clearLiveError}
-            onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }}
-            onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
-          />
+            onDismissError={session.clearLiveError} onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
+            onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }} />
 
           {session.showHome ? (
             <HomeCanvas
@@ -195,50 +209,28 @@ export function App() {
               onCompare={() => { session.flushPendingSave(); setCompareOpen(true); }} onToggleLock={() => session.toggleWorkspaceStatus(active.id)} />
           ) : null}
           {!session.showHome ? (
-            <SurfaceStage
-              session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
+            <SurfaceStage session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
               onDropFiles={ctx.onAddFiles} onDropText={(text) => ctx.onPasteTextAsSource(text)} showFullPlanViews={review === "plan"}
-              reviewing={review === "before"} onEndReview={() => setReview(null)}
-              onClickCapture={selection.handleSurfaceClickCapture}
-              onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
-            />
+              reviewing={review === "before"} onEndReview={() => setReview(null)} onClickCapture={selection.handleSurfaceClickCapture}
+              onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }} />
           ) : null}
         </main>
       </div>
 
-      {inspectorMounted ? (
-        <Suspense fallback={null}>
-          <OpenUiInspector
-            lang={ctx.lang}
-            summaryOnly={local}
-            open={inspectorOpen}
-            onClose={() => setInspectorOpen(false)}
-            code={inspectorOpen ? applyStateOverridesToCode(session.code, session.liveState) : session.code}
-            isStreaming={session.isStreaming}
-            metrics={session.metrics}
-            parseErrors={session.parseErrors}
-            highlightedLines={session.highlightedLines}
-          />
-        </Suspense>
-      ) : null}
+      {inspectorMounted ? <Suspense fallback={null}>
+        <OpenUiInspector lang={ctx.lang} summaryOnly={local} open={inspectorOpen} onClose={() => setInspectorOpen(false)}
+          code={inspectorOpen ? applyStateOverridesToCode(session.code, session.liveState) : session.code}
+          isStreaming={session.isStreaming} metrics={session.metrics} parseErrors={session.parseErrors} highlightedLines={session.highlightedLines} />
+      </Suspense> : null}
 
       {!session.showHome && (session.isStreaming || surfaceReady) ? (
       <div className="forma-arrive-dock shrink-0">
         <FieldQuery session={session} lang={ctx.lang}>
-        <CommandDock
-          key={session.activeWorkspaceId} workspaceId={session.activeWorkspaceId}
-          intent={dockIntent(session.code, ctx.lang, session.mode)}
-          onSubmitPrompt={handleSubmitPrompt}
-          isStreaming={session.isStreaming}
-          onStop={session.stop}
-          mode={session.mode}
-          canRefine={surfaceReady}
+        <CommandDock key={session.activeWorkspaceId} workspaceId={session.activeWorkspaceId} intent={dockIntent(session.code, ctx.lang, session.mode)}
+          onSubmitPrompt={handleSubmitPrompt} isStreaming={session.isStreaming} onStop={session.stop} mode={session.mode} canRefine={surfaceReady}
           partial={surfaceReady && session.isStreaming && session.registry.get(session.activeWorkspaceId)?.kind === "create"}
-          patchCount={session.patchCount}
-          streamPhase={session.streamPhase}
-          onDropFiles={ctx.onAddFiles}
-          onAtTrigger={() => ctx.setMentionOpen(true)}
-          onPasteInput={(e) => handleContextPaste(ctx, e)}
+          patchCount={session.patchCount} streamPhase={session.streamPhase} onDropFiles={ctx.onAddFiles}
+          onAtTrigger={() => ctx.setMentionOpen(true)} onPasteInput={(e) => handleContextPaste(ctx, e)}
           sourceAttachButton={<SourceAttachButton lang={ctx.lang} isHome={false} onAddFiles={ctx.onAddFiles} onOpenPasteModal={() => ctx.setPasteModalOpen(true)} onOpenWorkspaceMention={() => ctx.setMentionOpen(true)} />}
           sourceTray={<SourceComposerBar {...sharedComposer} sources={[]} excerpts={[]} suggestedAction={null} isHome={false} onConvertPastedToSource={() => {
             const owner = session.activeWorkspaceId;
@@ -246,20 +238,16 @@ export function App() {
             if (next === null) { session.notify(ctx.lang === "fr" ? "Le texte a changé. Recolle le passage à joindre." : "The text changed. Paste the passage again to attach it."); return; }
             if (ctx.convertPastedOffer()) composerDrafts.setCorrection(owner, next);
           }}/>}
-          lang={ctx.lang} selectedCount={selection.items.length} onClearSelection={selection.clear}
-        />
+          lang={ctx.lang} selectedCount={selection.items.length} onClearSelection={selection.clear} />
         </FieldQuery>
       </div>
       ) : null}
 
       {connectMounted ? <Suspense fallback={null}>
-        <LiveConnectModal
-          lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"}
-          liveAvailable={session.liveStatus.available} startWithKeyForm={connectDirectKey}
-          onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
-          connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
-          onClose={closeConnect} onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
-          onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
+        <LiveConnectModal lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"} liveAvailable={session.liveStatus.available}
+          startWithKeyForm={connectDirectKey} onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
+          connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"} onClose={closeConnect}
+          onConnect={(config) => session.connectLiveKey(config, ctx.lang)} onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
           defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
           defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />
       </Suspense> : null}
@@ -271,16 +259,30 @@ export function App() {
         />
       </Suspense> : null}
 
+      {paletteMounted ? <Suspense fallback={null}>
+        <CommandPalette
+          open={paletteOpen} lang={ctx.lang} theme={theme} showHome={session.showHome} isStreaming={session.isStreaming}
+          inspectorOpen={inspectorOpen} workspaces={session.workspaces} activeWorkspaceId={session.activeWorkspaceId}
+          onClose={() => setPaletteOpen(false)}
+          onOpenSpace={(id) => { travel.open(id); session.selectWorkspace(id); }}
+          onCreateStarter={(id) => home.create(id)}
+          onBuildPrompt={(prompt) => { if (session.showHome) { travel.open(); ctx.submitPromptWithSources(prompt, false); } else void session.runSurface({ prompt, pushHistory: false }); }}
+          onFork={surfaceReady ? () => session.duplicateWorkspace(session.activeWorkspaceId) : undefined}
+          onCompare={canCompare ? () => { session.flushPendingSave(); setCompareOpen(true); } : undefined}
+          onToggleLock={active && !session.showHome ? () => session.toggleWorkspaceStatus(active.id) : undefined}
+          onToggleTheme={toggleTheme} onToggleLanguage={ctx.toggleLanguage}
+          onToggleInspector={!session.showHome ? () => setInspectorOpen((open) => !open) : undefined}
+        />
+      </Suspense> : null}
+
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
-      {session.toast && !compareOpen && !connectOpen ? (
+      {session.toast && !compareOpen && !connectOpen && !paletteOpen ? (
         <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[76px] z-40 flex justify-center px-4">
           <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
             className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]">
             <span className="truncate">{session.toast.message}</span>
-            {session.toast.undoable ? (
-              <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button>
-            ) : null}
+            {session.toast.undoable ? <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button> : null}
           </div>
         </div>
       ) : null}

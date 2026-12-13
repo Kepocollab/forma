@@ -1,11 +1,5 @@
 import { markerAt } from "./projectionSample";
-import {
-  PLOT_B,
-  PLOT_T,
-  type BreakEvenPoint,
-  type PlotPoint,
-  type ProjectionGeometry,
-} from "./projectionMath";
+import { PLOT_B, PLOT_T, type BreakEvenPoint, type PlotPoint, type ProjectionGeometry, type TargetHitPoint } from "./projectionMath";
 
 const PLOT_H = PLOT_B - PLOT_T;
 const REST_EPSILON_PX = 0.05;
@@ -13,88 +7,63 @@ const MAX_DT_MS = 50;
 
 /** Interpolatable rendered geometry: every numeric layer the SVG paints from. */
 export interface LiquidFrame {
-  primary: PlotPoint[];
-  basePts: PlotPoint[];
-  min: number;
-  max: number;
-  targetY: number | null;
-  zeroY: number | null;
+  primary: PlotPoint[]; basePts: PlotPoint[]; min: number; max: number;
+  targetY: number | null; targetHit: TargetHitPoint | null; zeroY: number | null;
   breakEven: BreakEvenPoint | null;
   /** Tick positions as 0..1 fractions of the plot height (labels = min + frac * span). */
   tickFracs: number[];
 }
 
 export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function frameFromGeometry(geometry: ProjectionGeometry): LiquidFrame {
-  const span = geometry.max - geometry.min || 1;
+export function frameFromGeometry(g: ProjectionGeometry): LiquidFrame {
+  const span = g.max - g.min || 1;
   return {
-    primary: geometry.primary.map((p) => ({ ...p })),
-    basePts: geometry.basePts.map((p) => ({ ...p })),
-    min: geometry.min,
-    max: geometry.max,
-    targetY: geometry.targetY,
-    zeroY: geometry.zeroY,
-    breakEven: geometry.breakEven ? { ...geometry.breakEven } : null,
-    tickFracs: geometry.yTicks.map((v) => (v - geometry.min) / span),
+    primary: g.primary.map((p) => ({ ...p })), basePts: g.basePts.map((p) => ({ ...p })),
+    min: g.min, max: g.max, targetY: g.targetY, zeroY: g.zeroY,
+    targetHit: g.targetHit ? { ...g.targetHit } : null,
+    breakEven: g.breakEven ? { ...g.breakEven } : null,
+    tickFracs: g.yTicks.map((v) => (v - g.min) / span),
   };
 }
 
-export function cloneFrame(frame: LiquidFrame): LiquidFrame {
+export function cloneFrame(f: LiquidFrame): LiquidFrame {
   return {
-    primary: frame.primary.map((p) => ({ ...p })),
-    basePts: frame.basePts.map((p) => ({ ...p })),
-    min: frame.min,
-    max: frame.max,
-    targetY: frame.targetY,
-    zeroY: frame.zeroY,
-    breakEven: frame.breakEven ? { ...frame.breakEven } : null,
-    tickFracs: [...frame.tickFracs],
+    primary: f.primary.map((p) => ({ ...p })), basePts: f.basePts.map((p) => ({ ...p })),
+    min: f.min, max: f.max, targetY: f.targetY, zeroY: f.zeroY,
+    targetHit: f.targetHit ? { ...f.targetHit } : null,
+    breakEven: f.breakEven ? { ...f.breakEven } : null,
+    tickFracs: [...f.tickFracs],
   };
 }
 
-/** Linear index-space resample. Point-count changes glide over the longer
- *  length instead of snapping, then settle onto the exact target frame. */
-function resamplePoints(points: readonly PlotPoint[], length: number): PlotPoint[] {
-  if (points.length === 0 || length <= 0) return [];
-  if (length === points.length) return points.map((p) => ({ ...p }));
-  if (length === 1 || points.length === 1) return [{ ...points[0]! }];
+/** Linear index-space resample so point-count changes glide instead of snapping. */
+function resampleSeries<T>(items: readonly T[], length: number, lerp: (a: T, b: T, t: number) => T, copy: (item: T) => T): T[] {
+  if (items.length === 0 || length <= 0) return [];
+  if (length === items.length) return items.map(copy);
+  if (length === 1 || items.length === 1) return [copy(items[0]!)];
   return Array.from({ length }, (_, i) => {
-    const pos = (i * (points.length - 1)) / (length - 1);
-    const lo = Math.floor(pos);
-    const hi = Math.min(points.length - 1, lo + 1);
-    const t = pos - lo;
-    const a = points[lo]!;
-    const b = points[hi]!;
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const pos = (i * (items.length - 1)) / (length - 1), lo = Math.floor(pos), hi = Math.min(items.length - 1, lo + 1);
+    return lerp(items[lo]!, items[hi]!, pos - lo);
   });
 }
 
-function resampleNumbers(values: readonly number[], length: number): number[] {
-  if (values.length === 0 || length <= 0) return [];
-  if (length === values.length) return [...values];
-  if (length === 1 || values.length === 1) return [values[0]!];
-  return Array.from({ length }, (_, i) => {
-    const pos = (i * (values.length - 1)) / (length - 1);
-    const lo = Math.floor(pos);
-    const hi = Math.min(values.length - 1, lo + 1);
-    const t = pos - lo;
-    return values[lo]! + (values[hi]! - values[lo]!) * t;
-  });
+const copyPt = (p: PlotPoint): PlotPoint => ({ ...p });
+const lerpPt = (a: PlotPoint, b: PlotPoint, t: number): PlotPoint => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const lerpNum = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+function scaleIndex<T extends { index: number }>(item: T | null, srcLen: number, dstLen: number): T | null {
+  if (!item) return null;
+  return srcLen <= 1 || dstLen <= 1 ? { ...item, index: 0 } : { ...item, index: (item.index * (dstLen - 1)) / (srcLen - 1) };
 }
 
 /** Largest remaining error of `a` vs `b`, expressed in plot pixels. */
 function frameDeltaPx(a: LiquidFrame, b: LiquidFrame): number {
   let max = 0;
   const scan = (pa: readonly PlotPoint[], pb: readonly PlotPoint[]) => {
-    const n = Math.min(pa.length, pb.length);
-    for (let i = 0; i < n; i += 1) {
+    for (let i = 0, n = Math.min(pa.length, pb.length); i < n; i += 1) {
       max = Math.max(max, Math.abs(pa[i]!.x - pb[i]!.x), Math.abs(pa[i]!.y - pb[i]!.y));
     }
   };
@@ -103,105 +72,64 @@ function frameDeltaPx(a: LiquidFrame, b: LiquidFrame): number {
   if (a.targetY !== null && b.targetY !== null) max = Math.max(max, Math.abs(a.targetY - b.targetY));
   if (a.zeroY !== null && b.zeroY !== null) max = Math.max(max, Math.abs(a.zeroY - b.zeroY));
   const range = Math.abs(b.max - b.min) || Math.abs(a.max - a.min) || 1;
-  max = Math.max(
-    max,
-    (Math.abs(a.min - b.min) / range) * PLOT_H,
-    (Math.abs(a.max - b.max) / range) * PLOT_H,
-  );
-  const tickN = Math.min(a.tickFracs.length, b.tickFracs.length);
-  for (let i = 0; i < tickN; i += 1) {
+  max = Math.max(max, (Math.abs(a.min - b.min) / range) * PLOT_H, (Math.abs(a.max - b.max) / range) * PLOT_H);
+  for (let i = 0, n = Math.min(a.tickFracs.length, b.tickFracs.length); i < n; i += 1) {
     max = Math.max(max, Math.abs(a.tickFracs[i]! - b.tickFracs[i]!) * PLOT_H);
   }
-  if (a.breakEven && b.breakEven) {
-    max = Math.max(max, Math.abs(a.breakEven.x - b.breakEven.x), Math.abs(a.breakEven.y - b.breakEven.y));
-  }
+  if (a.breakEven && b.breakEven) max = Math.max(max, Math.abs(a.breakEven.x - b.breakEven.x), Math.abs(a.breakEven.y - b.breakEven.y));
+  if (a.targetHit && b.targetHit) max = Math.max(max, Math.abs(a.targetHit.x - b.targetHit.x), Math.abs(a.targetHit.y - b.targetHit.y));
   return max;
 }
 
 /**
- * Build the from/to pair for one rAF glide. Presence changes snap (a baseline
- * or break-even appearing/disappearing cannot morph from nothing); everything
- * present on both sides glides. `done` when already at rest (< 0.05px).
+ * Build the from/to pair for one rAF glide. Presence changes snap (appearing or
+ * disappearing layers cannot morph from nothing); persistent layers glide.
  */
-export function prepareAnimation(
-  current: LiquidFrame,
-  target: LiquidFrame,
-): { from: LiquidFrame; to: LiquidFrame; done: boolean } {
+export function prepareAnimation(current: LiquidFrame, target: LiquidFrame): { from: LiquidFrame; to: LiquidFrame; done: boolean } {
   const pLen = Math.max(current.primary.length, target.primary.length);
   const bLen = Math.max(current.basePts.length, target.basePts.length);
   const tLen = Math.max(current.tickFracs.length, target.tickFracs.length);
   const baseSnap = current.basePts.length === 0 || target.basePts.length === 0;
-  const baseSrc =
-    baseSnap && target.basePts.length > 0 ? target.basePts : current.basePts;
+  const baseSrc = baseSnap && target.basePts.length > 0 ? target.basePts : current.basePts;
   const toBaseSrc = baseSnap ? baseSrc : target.basePts;
-  // Break-even index lives in its own series' point space; rescale it into the
-  // shared resampled length so the two-zone band split glides at the same x.
-  const scaledBe = (be: BreakEvenPoint | null, srcLen: number): BreakEvenPoint | null => {
-    if (!be) return null;
-    if (srcLen <= 1 || pLen <= 1) return { ...be, index: 0 };
-    return { ...be, index: (be.index * (pLen - 1)) / (srcLen - 1) };
-  };
-  const fromBe = current.breakEven ?? target.breakEven;
-  const toBe = target.breakEven ?? current.breakEven;
+  const fromBe = current.breakEven ?? target.breakEven, toBe = target.breakEven ?? current.breakEven;
+  const hitBoth = Boolean(current.targetHit && target.targetHit);
   const from: LiquidFrame = {
-    primary: resamplePoints(current.primary, pLen),
-    basePts: resamplePoints(baseSrc, bLen),
-    min: current.min,
-    max: current.max,
-    targetY: current.targetY ?? target.targetY,
-    zeroY: current.zeroY ?? target.zeroY,
-    breakEven: scaledBe(fromBe, current.breakEven ? current.primary.length : target.primary.length),
-    tickFracs: resampleNumbers(current.tickFracs, tLen),
+    primary: resampleSeries(current.primary, pLen, lerpPt, copyPt), basePts: resampleSeries(baseSrc, bLen, lerpPt, copyPt),
+    min: current.min, max: current.max, targetY: current.targetY ?? target.targetY, zeroY: current.zeroY ?? target.zeroY,
+    targetHit: scaleIndex(hitBoth ? current.targetHit : target.targetHit, hitBoth ? current.primary.length : target.primary.length, pLen),
+    breakEven: scaleIndex(fromBe, current.breakEven ? current.primary.length : target.primary.length, pLen),
+    tickFracs: resampleSeries(current.tickFracs, tLen, lerpNum, (n) => n),
   };
   const to: LiquidFrame = {
-    primary: resamplePoints(target.primary, pLen),
-    basePts: resamplePoints(toBaseSrc, bLen),
-    min: target.min,
-    max: target.max,
-    targetY: target.targetY ?? current.targetY,
-    zeroY: target.zeroY ?? current.zeroY,
-    breakEven: scaledBe(toBe, target.breakEven ? target.primary.length : current.primary.length),
-    tickFracs: resampleNumbers(target.tickFracs, tLen),
+    primary: resampleSeries(target.primary, pLen, lerpPt, copyPt), basePts: resampleSeries(toBaseSrc, bLen, lerpPt, copyPt),
+    min: target.min, max: target.max, targetY: target.targetY ?? current.targetY, zeroY: target.zeroY ?? current.zeroY,
+    targetHit: scaleIndex(target.targetHit, target.primary.length, pLen),
+    breakEven: scaleIndex(toBe, target.breakEven ? target.primary.length : current.primary.length, pLen),
+    tickFracs: resampleSeries(target.tickFracs, tLen, lerpNum, (n) => n),
   };
   return { from, to, done: frameDeltaPx(from, to) < REST_EPSILON_PX };
 }
 
-/**
- * Advance `current` toward `to` by one exponential-damping step
- * (factor = 1 - exp(-dt * 18), dt clamped to 50ms so tab-switches never jump).
- * Mutates `current`; returns true when every delta is below 0.05px (rest).
- */
+/** Advance `current` toward `to` by exponential damping (`1 - exp(-dt * 18)`). */
 export function stepFrame(current: LiquidFrame, to: LiquidFrame, dtMs: number): boolean {
-  const dtSec = Math.min(Math.max(dtMs, 0), MAX_DT_MS) / 1000;
-  const factor = 1 - Math.exp(-dtSec * 18);
-  const lerpPoints = (cur: PlotPoint[], dst: readonly PlotPoint[]) => {
-    const n = Math.min(cur.length, dst.length);
-    for (let i = 0; i < n; i += 1) {
-      cur[i]!.x += (dst[i]!.x - cur[i]!.x) * factor;
-      cur[i]!.y += (dst[i]!.y - cur[i]!.y) * factor;
-    }
-  };
-  lerpPoints(current.primary, to.primary);
-  lerpPoints(current.basePts, to.basePts);
-  current.min += (to.min - current.min) * factor;
-  current.max += (to.max - current.max) * factor;
-  if (current.targetY !== null && to.targetY !== null) {
-    current.targetY += (to.targetY - current.targetY) * factor;
+  const factor = 1 - Math.exp(-(Math.min(Math.max(dtMs, 0), MAX_DT_MS) / 1000) * 18);
+  const step = (a: number, b: number) => a + (b - a) * factor;
+  for (const [cur, dst] of [[current.primary, to.primary], [current.basePts, to.basePts]] as const) {
+    for (let i = 0, n = Math.min(cur.length, dst.length); i < n; i += 1) { cur[i]!.x = step(cur[i]!.x, dst[i]!.x); cur[i]!.y = step(cur[i]!.y, dst[i]!.y); }
   }
-  if (current.zeroY !== null && to.zeroY !== null) {
-    current.zeroY += (to.zeroY - current.zeroY) * factor;
-  }
+  current.min = step(current.min, to.min); current.max = step(current.max, to.max);
+  if (current.targetY !== null && to.targetY !== null) current.targetY = step(current.targetY, to.targetY);
+  if (current.zeroY !== null && to.zeroY !== null) current.zeroY = step(current.zeroY, to.zeroY);
   if (current.breakEven && to.breakEven) {
-    current.breakEven.x += (to.breakEven.x - current.breakEven.x) * factor;
-    current.breakEven.y += (to.breakEven.y - current.breakEven.y) * factor;
-    current.breakEven.value += (to.breakEven.value - current.breakEven.value) * factor;
-    current.breakEven.fraction += (to.breakEven.fraction - current.breakEven.fraction) * factor;
-    current.breakEven.index += (to.breakEven.index - current.breakEven.index) * factor;
+    const c = current.breakEven, d = to.breakEven;
+    c.x = step(c.x, d.x); c.y = step(c.y, d.y); c.value = step(c.value, d.value); c.fraction = step(c.fraction, d.fraction); c.index = step(c.index, d.index);
   }
-  const tickN = Math.min(current.tickFracs.length, to.tickFracs.length);
-  for (let i = 0; i < tickN; i += 1) {
-    current.tickFracs[i] = current.tickFracs[i]! + (to.tickFracs[i]! - current.tickFracs[i]!) * factor;
+  if (current.targetHit && to.targetHit) {
+    const c = current.targetHit, d = to.targetHit;
+    c.x = step(c.x, d.x); c.y = step(c.y, d.y); c.index = step(c.index, d.index);
   }
+  for (let i = 0, n = Math.min(current.tickFracs.length, to.tickFracs.length); i < n; i += 1) current.tickFracs[i] = step(current.tickFracs[i]!, to.tickFracs[i]!);
   return frameDeltaPx(current, to) < REST_EPSILON_PX;
 }
 
@@ -209,8 +137,7 @@ export function stepFrame(current: LiquidFrame, to: LiquidFrame, dtMs: number): 
 export function pointAtFraction(points: readonly PlotPoint[], fraction: number): PlotPoint | null {
   if (points.length === 0) return null;
   if (points.length === 1) return points[0]!;
-  const pos = Math.min(1, Math.max(0, fraction)) * (points.length - 1);
-  return markerAt(points, pos);
+  return markerAt(points, Math.min(1, Math.max(0, fraction)) * (points.length - 1));
 }
 
 const NICE_STEP_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
@@ -218,13 +145,10 @@ const NICE_STEP_FACTORS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
 /** Snap an interpolated tick value to the nearest nice step for the current span (kills `$239.9k` mid-morph labels). */
 export function niceTickValue(value: number, span: number, intervals: number): number {
   if (!Number.isFinite(value) || !Number.isFinite(span) || span <= 0 || intervals < 1) return value;
-  const rawStep = span / intervals;
-  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-  let step = magnitude;
-  let bestGap = Infinity;
+  const rawStep = span / intervals, magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  let step = magnitude, bestGap = Infinity;
   for (const factor of NICE_STEP_FACTORS) {
-    const candidate = factor * magnitude;
-    const gap = Math.abs(candidate - rawStep);
+    const candidate = factor * magnitude, gap = Math.abs(candidate - rawStep);
     if (gap < bestGap) { bestGap = gap; step = candidate; }
   }
   return Number((Math.round(value / step) * step).toPrecision(12));
