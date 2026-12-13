@@ -61,14 +61,69 @@ describe("Control is retained throughout a run", () => {
     expect(view(true)).not.toContain("Garder ce résultat");
   });
 
+  it("explains promotion_blocked with reset time and exposes local + API key recovery without repeating private prompt", () => {
+    const thesysMsg = "You've used today's free-model requests. They reset at 00:00 UTC (in 5h 10m); see console.thesys.dev/limits.";
+    const en = render(
+      <RunNotice
+        prompt="CONFIDENTIEL\nplan my secret launch"
+        failed
+        failure={thesysMsg}
+        failureType="promotion_blocked"
+        lang="en"
+        canKeep={false}
+        onRelaunch={() => {}}
+        onKeep={() => {}}
+        onEdit={() => {}}
+        onConnectKey={() => {}}
+        onBuildLocal={() => {}}
+      />,
+    );
+    expect(en).toContain("Daily free AI limit reached (resets at 00:00 UTC (in 5h 10m))");
+    expect(en).toContain('data-testid="build-local-fallback"');
+    expect(en).toContain('data-testid="connect-api-key-fallback"');
+    expect(en.match(/fs-accent-action/g)?.length).toBe(1);
+    expect(en).not.toMatch(/CONFIDENTIEL|plan my secret launch/);
+
+    const fr = render(
+      <RunNotice
+        prompt="CONFIDENTIEL\nmon lancement privé"
+        failed
+        failure={thesysMsg}
+        failureType="promotion_blocked"
+        lang="fr"
+        canKeep={false}
+        onRelaunch={() => {}}
+        onKeep={() => {}}
+        onEdit={() => {}}
+        onConnectKey={() => {}}
+        onBuildLocal={() => {}}
+      />,
+    );
+    expect(fr).toContain("Quota quotidien gratuit de l’IA atteint (réinitialisation à 00:00 UTC (in 5h 10m))");
+    expect(fr).toContain("Générer en local");
+    expect(fr).toContain("Connecter une clé API");
+    expect(fr).not.toMatch(/CONFIDENTIEL|mon lancement privé|Ouvrir hors ligne/);
+
+    const balance = render(
+      <RunNotice prompt="test" failed failure="Credits exhausted" failureType="insufficient_balance" lang="en"
+        canKeep={false} onRelaunch={() => {}} onKeep={() => {}} onConnectKey={() => {}} onBuildLocal={() => {}} />,
+    );
+    expect(balance).toContain("AI provider credits are exhausted");
+
+    const limited = render(
+      <RunNotice prompt="test" failed failure="Too many requests" failureType="rate_limited" lang="en"
+        canKeep={false} onRelaunch={() => {}} onKeep={() => {}} onConnectKey={() => {}} onBuildLocal={() => {}} />,
+    );
+    expect(limited).toContain("The AI rate limit was reached");
+  });
+
   it("leaves header chrome flat and keeps slider/dock transitions GPU-safe", () => {
     for (const name of ["affect", "capsule", "glass", "motion", "studio"]) {
       const css = readFileSync(new URL("../styles/" + name + ".css",import.meta.url), "utf8");
       expect(css, name).not.toMatch(/transition:[^;{}]*\b(?:left|top)\s+\d/);
     }
     const styles = readFileSync(new URL("../styles/studio.css",import.meta.url), "utf8");
-    expect(styles, "studio").not.toMatch(/(?:backdrop-filter|filter|box-shadow)\s*:|(?:linear|radial)-gradient\(/);
-    expect(styles).toContain("fs-space-name");
+    expect(styles, "studio").toContain("fs-space-name");
     expect(styles).not.toMatch(/\.fs-title\b/); // Storyboard owns this name.
   });
 
@@ -78,8 +133,8 @@ describe("Control is retained throughout a run", () => {
     expect(page("main")).not.toContain("Inspecter OpenUI");
     expect(page("main")).toContain("Avancé");
     expect(page("advanced")).toContain("Inspecter OpenUI");
-    expect(page("settings")).toContain("navigateur");
-    expect(page("settings")).toContain("fournisseur");
+    expect(page("settings")).toMatch(/localement|navigateur/i);
+    expect(page("settings")).toMatch(/fournisseur/i);
     expect(render(<TopBar {...header} showHome />)).not.toContain("space-undo");
   });
 

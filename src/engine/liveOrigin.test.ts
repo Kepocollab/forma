@@ -65,12 +65,15 @@ describe("Choose a route now to recognize only its own result tomorrow",()=>{
       await expect(streamLiveOpenUi(options(extra))).rejects.toMatchObject({info:{type:"reviewed_route_changed"}});
       expect(send).not.toHaveBeenCalled();
     });
-  it("does not send the first response back as a second, unapproved repair",async()=>{
-    const send=wire(result({program:'root = Surface([missing])\nhead = SurfaceHeader("Unfinished")'}));
+  it("performs one silent auto-repair when an approved creation has unresolved refs",async()=>{
+    const send=vi.fn<(url:string,init:RequestInit)=>Promise<Response>>()
+      .mockResolvedValueOnce(result({program:'root = Surface([missing])\nhead = SurfaceHeader("Unfinished")'}))
+      .mockResolvedValueOnce(result({program:code}));
+    vi.stubGlobal("fetch",send);
     const repair=vi.fn();
-    await expect(streamLiveOpenUi(options({onRepair:repair}))).rejects.toMatchObject({info:{type:"parse_error"}});
-    expect(repair).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledTimes(1);
+    await expect(streamLiveOpenUi(options({onRepair:repair}))).resolves.toMatchObject({code});
+    expect(repair).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(2);
   });
   it("a legacy, unpinned request isn't silently promoted, even if a header came back",async()=>{
     const send=wire(result());

@@ -14,7 +14,8 @@ import { changedBinding, editedBinding, hasGeneratedContent, preservesBindings, 
 import type { EngineSource, LiveErrorInfo, StreamMetrics, StreamMode } from "@/engine/types";
 import { createCustomWorkspaceId, isPrivateWorkspace, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { storyboardProgress } from "@/plan/storyboard";
-import { applyStateOverridesToCode, isAbortError, metricsAfterPatch, surfaceHeaderTitle, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
+import { extractVisibleToolTitle } from "@/engine/toolTitle";
+import { applyStateOverridesToCode, isAbortError, metricsAfterPatch, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 import { executeInstantSurface, executeLiveSurface } from "@/hooks/sessionStream";
 import type { RunRegistry, WorkspaceRun } from "@/hooks/runRegistry";
 import type { HistorySnapshot } from "@/hooks/useWorkspaceHistory";
@@ -51,10 +52,8 @@ export interface RunContext {
 
 const record = (ctx: RunContext, id: string) => ctx.workspaces.current.find((item) => item.id === id);
 const isActive = (ctx: RunContext, id: string) => ctx.activeId.current === id;
-
 function withoutRun(workspace: SavedWorkspace): SavedWorkspace {
-  const next = { ...workspace };
-  delete next.run;
+  const { run: _, ...next } = workspace;
   return next;
 }
 /** Drops a trailing statement cut mid-stream (unbalanced or not an assignment) so a stopped or failed run keeps a valid program. */
@@ -134,8 +133,11 @@ export function createRunActions(ctx: RunContext) {
         const ready = candidate && !conflict && (!isLive || hasGeneratedContent(candidate)) && !validateGestures(gestures, candidate, true).length &&
           preservesBindings(candidate, edits, base.code) ? candidate : run.lastRenderable;
         if (!ctx.registry.update(run, { code: fullCode, lastRenderable: ready, progress: storyboardProgress(fullCode) })) return;
-        if (!preserve && ready && ready !== base.code) ctx.stage({ ...base, code: ready, updatedAt: Date.now() });
+        const visibleTitle = !preserve && isLive && ready && !ctx.renamed.current.has(wsId) ? extractVisibleToolTitle(ready) : null;
+        const nextTitle = visibleTitle && visibleTitle !== base.title ? visibleTitle : base.title;
+        if (!preserve && ready && (ready !== base.code || nextTitle !== base.title)) ctx.stage({ ...base, title: nextTitle, code: ready, updatedAt: Date.now() });
         if (!isActive(ctx, wsId)) return;
+        if (!preserve && nextTitle !== base.title) ctx.setTitle(nextTitle);
         if (!preserve && ready && ready !== ctx.code.current) { ctx.code.current = ready; ctx.setCode(ready); }
         ctx.setMetrics((prev) => ({ ...prev, ...patch }));
       },
@@ -147,7 +149,7 @@ export function createRunActions(ctx: RunContext) {
         if (!preservesBindings(workspace.code, state, base.code) || (preserve && (base.code !== previous?.code || base.status !== previous.status))) {
           throw new Error("This regeneration would replace existing work. The previous tool was kept.");
         }
-        const title = ctx.renamed.current.has(wsId) ? base.title : workspace.title;
+        const title = ctx.renamed.current.has(wsId) ? base.title : (isLive ? (extractVisibleToolTitle(workspace.code) ?? workspace.title) : workspace.title);
         const nextCode = preserve ? applyStateOverridesToCode(workspace.code, state) : workspace.code;
         const done = withoutRun({ ...base, state, viaAi: isLive, scenarioId: workspace.scenarioId, title, code: nextCode, updatedAt: Date.now() });
         // Finalize in one local save. Flushing the queued preview first can
@@ -169,7 +171,7 @@ export function createRunActions(ctx: RunContext) {
     } catch (error) {
       if (!ctx.registry.isCurrent(run) || isAbortError(error) || run.signal.aborted) return;
       const message = error instanceof Error ? error.message : "Stream interrupted";
-      ctx.registry.finish(run, "error", message);
+      ctx.registry.finish(run, "error", message, error instanceof LiveStreamError ? error.info.type : null);
       const base = record(ctx, wsId);
       if (base && !preserve && !saveFailed) {
         const kept = { ...base, code: run.lastRenderable || base.code };
@@ -191,8 +193,8 @@ export function createRunActions(ctx: RunContext) {
     const beforeCode = active ? ctx.code.current : base.code;
     const beforeState = active ? ctx.liveState.current : base.state;
     const beforeCount = active ? ctx.patchCount.current : base.patchCount;
-    const headerAfter = surfaceHeaderTitle(patched.mergedCode);
-    const synced = !adding && headerAfter !== null && headerAfter !== surfaceHeaderTitle(beforeCode) && !ctx.renamed.current.has(wsId) ? headerAfter : null;
+    const titleAfter = extractVisibleToolTitle(patched.mergedCode);
+    const synced = !adding && titleAfter !== null && titleAfter !== extractVisibleToolTitle(beforeCode) && !ctx.renamed.current.has(wsId) ? titleAfter : null;
     const state = patched.stateChanges ? sanitizeStateSnapshot({ ...beforeState, ...patched.stateChanges }) : beforeState;
     const patchCount = beforeCount + 1;
     if (!ctx.persistNow(withoutRun({ ...base, title: synced ?? base.title, code: patched.mergedCode, state, patchCount, updatedAt: Date.now() }), true)) {
@@ -206,7 +208,7 @@ export function createRunActions(ctx: RunContext) {
     ctx.code.current = patched.mergedCode; ctx.setCode(patched.mergedCode); ctx.patchCount.current = patchCount; ctx.setPatchCount(patchCount);
     ctx.highlight(diff.symbols, diff.changedLines);
     ctx.setMetrics((prev) => metricsAfterPatch(prev, patched.mergedCode, patched.engine, patched.durationMs));
-    ctx.notify(globalThis.document?.documentElement.lang==="fr" || /"fr"|\\"fr\\"/.test(patched.mergedCode) ? "Modification appliquée" : `Updated · ${label}`, true);
+    ctx.notify(globalThis.document?.documentElement.lang === "fr" ? "Modification appliquée" : `Updated · ${label}`, true);
   }
 
   /** Refines the active workspace; the run stays bound to that workspace until it settles. */
@@ -222,9 +224,6 @@ export function createRunActions(ctx: RunContext) {
     if (accepted && (mode!=="live" || accepted.id!==wsId || accepted.code!==currentCode || currentCode!==base.code ||
         !accepted.unchanged() || accepted.patchCount!==base.patchCount || accepted.consent.kind==="edit" && isPrivateWorkspace(base))) {
       ctx.notify(changeProblem("changed",currentCode)); return;
-    }
-    if (!accepted && mode==="live") {
-      ctx.changes?.prepare(base, instruction ?? label, patchId==="extend-here"?"add":"edit"); return;
     }
     if (base.status === "locked") { ctx.notify("Locked decision — unlock it to edit."); return; }
     const localInstant = mode !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined;
@@ -257,7 +256,7 @@ export function createRunActions(ctx: RunContext) {
     } catch (error) {
       if (isAbortError(error) || signal.aborted || (run && !ctx.registry.isCurrent(run))) return;
       const message = accepted ? changeProblem(error,currentCode) : error instanceof Error && error.message ? error.message : "Could not apply live patch.";
-      if (run) ctx.registry.finish(run, "error", message);
+      if (run) ctx.registry.finish(run, "error", message, error instanceof LiveStreamError ? error.info.type : null);
       if (!isActive(ctx, wsId)) return;
       ctx.notify(message);
     }
@@ -280,7 +279,7 @@ export function createRunActions(ctx: RunContext) {
     const retrying = run?.kind === "create" || run?.phase === "error" ? run : undefined;
     const viaAi = retrying?.viaAi ?? saved.run?.viaAi ?? saved.viaAi;
     if (viaAi && ctx.mode.current !== "live") {
-      ctx.notify(/"fr"/.test(saved.code) || globalThis.navigator?.language?.startsWith("fr") ? "Choisis « Reprendre avec l’IA » pour réessayer." : "Choose Resume with AI to retry.");
+      ctx.notify(globalThis.document?.documentElement.lang === "fr" ? "Choisis « Reprendre avec l’IA » pour réessayer." : "Choose Resume with AI to retry.");
       return;
     }
     if (run?.phase === "error" && run.kind === "refine") {

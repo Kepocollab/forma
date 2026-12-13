@@ -32,5 +32,36 @@ export function ToolMark({ kind }: { kind: EverydayTool }) {
         <circle cx="54" cy="33" r="8" fill={ink}/><path d="m50.8 33 2.2 2.2 4.2-4.4" stroke={paper}/>
       </g>
     </>}
+    {kind === "map" && <>
+      <circle cx="37" cy="23" r="18" strokeOpacity=".35"/>
+      <ellipse cx="37" cy="23" rx="8" ry="18" strokeOpacity=".28"/>
+      <path d="M19 23h36M22 15h30M22 31h30" strokeOpacity=".24"/>
+      <circle cx="44" cy="18" r="4" fill={ink} stroke="none"/>
+      <circle cx="29" cy="27" r="3" fill={paper} strokeWidth="2"/>
+    </>}
+    {kind === "room" && <>
+      <rect x="8" y="6" width="58" height="34" rx="4" strokeOpacity=".42"/>
+      <rect x="14" y="12" width="20" height="12" rx="2.5" fill={ink} fillOpacity=".2"/>
+      <rect x="40" y="20" width="18" height="14" rx="2.5" strokeDasharray="3 2"/>
+    </>}
+    {kind === "review" && <>
+      <rect x="20" y="10" width="38" height="28" rx="5" opacity=".45"/>
+      <rect x="14" y="6" width="38" height="28" rx="5" fill={paper}/>
+      <path d="M23 17h20M23 23h13" strokeWidth="1.8"/>
+    </>}
+    {kind === "budget" && <>
+      <rect x="8" y="18" width="58" height="10" rx="5" strokeOpacity=".35"/>
+      <rect x="8" y="18" width="24" height="10" rx="4" fill={ink} stroke="none"/>
+      <rect x="35" y="18" width="16" height="10" rx="3" fill={ink} fillOpacity=".45" stroke="none"/>
+    </>}
+    {kind === "matrix" && <>
+      <polygon points="37,6 54,19 48,38 26,38 20,19" strokeOpacity=".32"/>
+      <polygon points="37,11 49,21 44,34 29,33 26,20" fill={ink} fillOpacity=".2"/>
+    </>}
+    {kind === "projection" && <>
+      <path d="M10 38h54" strokeOpacity=".28"/>
+      <path d="M12 34c14-1 22-11 32-16s14-8 18-10" strokeWidth="2.1"/>
+      <circle cx="62" cy="8" r="3.2" fill={ink} stroke="none"/>
+    </>}
   </svg>;
 }

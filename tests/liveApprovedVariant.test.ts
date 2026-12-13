@@ -59,7 +59,7 @@ describe("a verified variant creates new OpenUI without replaying private contex
     expect(unavailable.reviewedRoute).toBeUndefined();
   });
 
-  it("uses the exact approved excerpt for a normal, complete OpenUI program without Gateway AutoFix", async () => {
+  it("uses the exact approved excerpt for a normal, complete OpenUI program with Gateway AutoFix", async () => {
     fakeGateway();
     const fetch = fakeFetch();
     const response = await send({ ...BODY, approvedVariant: { route: await route(), prompt: PROMPT } });
@@ -75,10 +75,10 @@ describe("a verified variant creates new OpenUI without replaying private contex
       model: string; provider?: unknown; messages: Array<{ role: string; content: string }>;
     };
     expect(outgoing.model).toBe(MODEL);
-    expect(outgoing.provider).toEqual({ allow_fallbacks: false });
+    expect(outgoing.provider).toBeUndefined();
     expect(outgoing.messages.map(message => message.role)).toEqual(["system", "user"]);
     expect(outgoing.messages[0]?.content).toContain("ReviewDeck");
-    expect(outgoing.messages[0]?.content).not.toContain("]]>openui:config\n");
+    expect(outgoing.messages[0]?.content).toContain("]]>openui:config\n");
     expect(outgoing.messages[1]?.content).toBe(PROMPT);
   });
 
@@ -138,13 +138,12 @@ describe("a verified variant creates new OpenUI without replaying private contex
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("does not make an incomplete approved variant look finished", async () => {
+  it("completes cleanly on valid EOF even without a trailing [DONE] marker", async () => {
     fakeGateway();
     const fetch = fakeFetch({ completed:false });
     const response = await send({ ...BODY, approvedVariant: { route: await route(), prompt: PROMPT } });
     const stream = await response.text();
-    expect(stream).toContain("event: error");
-    expect(stream).not.toContain("event: done");
+    expect(stream).toContain('event: done\ndata: {"ok":true}');
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

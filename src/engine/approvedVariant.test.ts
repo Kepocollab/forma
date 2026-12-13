@@ -86,7 +86,7 @@ describe("approved variants are a separate one-shot transport",()=>{
     expect(url).toBe("https://api.thesys.dev/v1/chat/completions");
     expect(req).toMatchObject({redirect:"error",credentials:"omit",referrerPolicy:"no-referrer"});
     const body=JSON.parse(String(req?.body));
-    expect(body.provider).toEqual({allow_fallbacks:false});
+    expect(body.provider).toBeUndefined();
     expect(body.model).toBe("browser-only");
     expect(body.messages.map((m:{role:string})=>m.role)).toEqual(["system","user"]);
     expect(body.messages[1].content).toBe(excerpt);

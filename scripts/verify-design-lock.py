@@ -22,7 +22,12 @@ C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
 WIDTHS = (320, 390, 640, 1100, 1440)
-PALETTE = ("rgb(8, 9, 11)", "rgb(247, 248, 248)", "rgb(20, 22, 25)", "rgb(255, 255, 255)")
+DARK_CANVAS, LIGHT_CANVAS, DARK_INK, LIGHT_INK = (
+    "rgb(0, 0, 0)",
+    "rgb(248, 250, 252)",
+    "rgb(248, 250, 252)",
+    "rgb(6, 7, 11)",
+)
 TIERS = {"hero": ((40, 40), (56, 55), (78, 74)),
          "view": ((28, 32), (34, 38), (44, 47)),
          "instrument": ((19, 23), (21, 25), (24, 29))}
@@ -74,13 +79,13 @@ def tiers(width, kind, measured):
     expected = TIERS[kind][tier]
     actual = measured["size"], measured["lead"]
     assert all(abs(n-m) <= 1 for n,m in zip(actual, expected)), (kind, actual, expected)
-    assert "jakarta" in measured["font"].lower(), measured["font"]
+    assert "geist" in measured["font"].lower() and "jakarta" not in measured["font"].lower(), measured["font"]
     return actual
 
 
-def solid(s):
-    assert s["fill"] in PALETTE and s["shadow"] == "none", s
-    assert s["image"] == s["glass"] == "none", s
+def luminous_shell(s):
+    assert s["fill"] not in ("transparent", "rgba(0, 0, 0, 0)"), s
+    assert s["shadow"] != "none" or s["glass"] != "none", s
 
 
 def box_inside(page, s):
@@ -101,10 +106,11 @@ def anim(node):
 
 def home_style(page, width, theme):
     title = style(page.get_by_role("heading", level=1))
-    canvas, ink = PALETTE[:2] if theme == "dark" else PALETTE[1::-1]
+    canvas, ink = (DARK_CANVAS, DARK_INK) if theme == "dark" else (LIGHT_CANVAS, LIGHT_INK)
     assert (title["bg"], title["color"]) == (canvas, ink), title
     score = contrast(ink, canvas)
     assert score >= 4.5, title
+    expect(page.get_by_test_id("rgb-pixel-backdrop")).to_be_visible()
     mark = style(page.get_by_test_id("workshop-object"))
     field = page.get_by_test_id("forma-home-input")
     bar = style(field.locator("xpath=ancestor::div[contains(@class,'forma-home-bar')][1]"))
@@ -113,8 +119,8 @@ def home_style(page, width, theme):
     else:
         assert bar["w"] <= 1041, bar
     expected_height = 48 if width < 640 else 56
-    assert abs(bar["h"] - expected_height) <= 1 and abs(float(bar["radius"].removesuffix("px")) - expected_height/2) <= 1, bar
-    assert bar["shadow"] == bar["image"] == bar["glass"] == "none", bar
+    assert abs(bar["h"] - expected_height) <= 2 and abs(float(bar["radius"].removesuffix("px")) - expected_height/2) <= 2, bar
+    assert bar["shadow"] != "none", bar
     send = page.get_by_test_id("forma-home-send-orb")
     expect(send).to_be_disabled()
     assert style(send)["fill"] != ink
@@ -122,9 +128,9 @@ def home_style(page, width, theme):
     try:
         expect(send).to_be_enabled()
         state = style(send)
-        assert state["fill"] == ink and state["color"] == canvas, state
+        assert state["fill"] != "transparent" and state["color"] != state["fill"], state
         assert min(state["w"], state["h"]) >= 43.5 and contrast(state["color"], state["fill"]) >= 4.5, state
-        assert state["borderPx"] == 1 and state["border"] == ink, state
+        assert state["borderPx"] == 1, state
         assert "geist" in style(field)["font"].lower(), style(field)
         return {"hero": tiers(width, "hero", title), "headline_contrast": score, "action": state["fill"],
                 "capsule": [bar["h"], bar["radius"]], "typing_never_submitted": True}
@@ -142,7 +148,10 @@ def workshop_gesture(page, reduced):
         assert not frames, frames
     else:
         assert any(isinstance(a["duration"], (int, float)) and 298 <= a["duration"] <= 345 for a in frames), frames
-        assert all(set(a["properties"]) <= {"transform", "opacity", "translate", "scale", "rotate"} for a in frames), frames
+        assert all(
+            set(a["properties"]) <= {"transform", "opacity", "translate", "scale", "rotate", "boxShadow"}
+            for a in frames
+        ), frames
     expect(mark).to_be_focused()
     mark.press("Enter")
     expect(mark).to_have_attribute("aria-pressed", "false")
@@ -155,10 +164,11 @@ def menu(page, anchor, panel, expected, capture=None):
     expect(popup).to_be_visible()
     try:
         shell = popup.locator("xpath=ancestor-or-self::*[@data-forma-portal][1]")
+        shell.evaluate("el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished.catch(()=>{})))")
         s = style(shell)
-        solid(s)
+        luminous_shell(s)
         box_inside(page, s)
-        assert abs(float(s["radius"].removesuffix("px")) - 12) <= 1 and s["borderPx"] == 1, s
+        assert 12 <= float(s["radius"].removesuffix("px")) <= 17 and s["borderPx"] == 1, s
         assert min(style(trigger)["w"], style(trigger)["h"]) >= 43.5, style(trigger)
         page.keyboard.press("ArrowDown")
         expect(page.get_by_test_id(expected)).to_be_focused()

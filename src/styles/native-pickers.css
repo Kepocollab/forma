@@ -5,14 +5,24 @@ select:not([multiple]) {
   color-scheme: inherit;
   color: var(--fg);
   min-block-size: 44px;
+  padding: 9px 14px;
+  gap: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 12px;
 }
-select:not([multiple]):focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+select:not([multiple]):focus-visible { outline: none; border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 @supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]) { display: inline-flex; align-items: center; justify-content: space-between; }
   select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
+  select:not([multiple]) selectedcontent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   select:not([multiple])::picker-icon {
     content: "";
     box-sizing: border-box;
+    flex: none;
+    margin-inline-start: auto;
     inline-size: 7px; block-size: 7px;
     align-self: center;
     border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
@@ -26,16 +36,16 @@ select:not([multiple]):focus-visible { outline: 2px solid var(--fg); outline-off
     max-inline-size: calc(100vw - 20px);
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 5px;
+    padding: 6px;
     margin-block: 5px;
     border: 1px solid var(--line-strong);
-    border-radius: 12px;
+    border-radius: 14px;
     background: var(--surface-alt);
     color: var(--fg);
   }
   select:not([multiple]) option {
-    min-block-size: 44px; min-inline-size: 0; padding: 8px 11px;
-    border-radius: 10px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+    min-block-size: 44px; min-inline-size: 0; padding: 9px 12px;
+    border-radius: 8px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
   }
   select:not([multiple]) option:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
   select:not([multiple]) option:checked { background: var(--fg); color: var(--bg-canvas); }
@@ -52,7 +62,7 @@ select:not([multiple]):focus-visible { outline: 2px solid var(--fg); outline-off
   }
 }
 :where(details > summary) { cursor: pointer; }
-:where(details > summary):focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 8px; }
+:where(details > summary):focus-visible { outline: none; border-radius: 8px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 @supports selector(details::details-content) {
   @media (prefers-reduced-motion: no-preference) {
     details::details-content { opacity: 0; transition: opacity 165ms var(--ease-morph), content-visibility 165ms; transition-behavior: allow-discrete; }

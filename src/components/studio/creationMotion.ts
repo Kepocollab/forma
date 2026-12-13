@@ -10,6 +10,7 @@ const parts = {
   measure: [".fs-day-plot", ".fm-measure-plot"],
   day: [".fs-day-ruler", ".forma-day"],
   sheet: [".fs-sheet", '[data-testid="forma-data-table"]'],
+  preview: [".fs-live-thumb", ".forma-surface"],
   surface: [".fs-card", ".forma-surface"],
   prompt: [".forma-home-bar", ".fs-make"],
 } as const;
@@ -44,7 +45,7 @@ function origin(root:HTMLElement | null,id:string|undefined,home:boolean,role?:R
   if (!root) return;
   const scope=home && id ? findRow(root,id) : scopeOf(root,pin);
   if (!scope) return;
-  const roles:Role[]=role ? [role] : id ? ["cards","places","room","placement","measure","day","sheet","progress","surface"] : ["prompt"];
+  const roles:Role[]=role ? [role] : id ? ["cards","places","room","placement","measure","day","sheet","progress","preview","surface"] : ["prompt"];
   const viewport=root.getBoundingClientRect();
   for (const kind of roles) {
     const box=findPart(scope,home,kind)?.getBoundingClientRect();
@@ -58,10 +59,20 @@ function center(box:DOMRect) { return [box.x+box.width/2,box.y+box.height/2] as 
 /** Move the live object as one unit. A translated room cannot leave its objects behind. */
 function enter(element:Element,from:Origin,viewport:DOMRect):Animation|undefined {
   const to=element.getBoundingClientRect(), start=from.box;
-  if (!element.animate || !inSight(to,viewport) || to.height>viewport.height*1.9) return;
+  const heightLimit = from.kind==="preview" ? Infinity : viewport.height*1.9;
+  if (!element.animate || !inSight(to,viewport) || to.height>heightLimit) return;
   const [sx,sy]=center(start), [tx,ty]=center(to);
   const dx=sx-tx, dy=sy-ty;
   const size=Math.sqrt((start.width*start.height)/(to.width*to.height));
+  if (from.kind==="preview") {
+    const rawScale=start.width/Math.max(1,to.width);
+    const scale=clamp(rawScale, from.home ? .22 : 1.15, from.home ? .88 : 3.4);
+    const x=clamp(dx,-480,480), y=clamp(start.top-to.top,-260,260);
+    return element.animate([
+      {transformOrigin:"50% 0%",translate:x+"px "+y+"px",scale:String(scale),opacity:.68,borderRadius:from.home ? "16px" : "8px"},
+      {transformOrigin:"50% 0%",translate:"0px 0px",scale:"1",opacity:1,borderRadius:"0px"},
+    ],{duration:from.home ? 460 : 380,easing:"cubic-bezier(.22,1,.36,1)"});
+  }
   if (Math.abs(dx)+Math.abs(dy)<8 && Math.abs(1-size)<.03) return;
   if (from.kind==="prompt") {
     const scale=clamp(size,.35,1.7);

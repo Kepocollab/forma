@@ -75,4 +75,14 @@ describe("Spatial reserve, not a fictional arrangement", () => {
     expect(html.match(/<(?:button|input)\b[^>]*>/g)?.every(tag => tag.includes("disabled"))).toBe(true);
     expect(saved.pieces.a).toMatchObject({w:null,h:null,placed:true});
   });
+
+  it("renders editable X (m)/Y (m) position inputs, outer stage rulers, and zero verbose filler tips", () => {
+    const html = render({}, false, "en");
+    expect(html).toContain("X (m)");
+    expect(html).toContain("Y (m)");
+    expect(html).toContain("Width (m)");
+    expect(html).toContain("Depth (m)");
+    expect(html).toContain('class="fm-stage"');
+    expect(html).not.toMatch(/Drag an item|Only measured items|Dashed lines show/);
+  });
 });

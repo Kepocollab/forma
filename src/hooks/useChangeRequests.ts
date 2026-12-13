@@ -20,8 +20,8 @@ export interface EditBridge {
   prepare:(owner:SavedWorkspace,text:string,purpose:Purpose,fromControl?:boolean)=>void;
 }
 
-export function changeProblem(error:unknown,code:string) {
-  const fr=/"fr"/u.test(code) || globalThis.navigator?.language?.startsWith("fr");
+export function changeProblem(error:unknown,_code?:string) {
+  const fr=globalThis.document?.documentElement.lang==="fr";
   if (error==="changed") return fr ? "L’espace a changé. Vérifie la demande." : "The space changed. Review the request.";
   if (error instanceof LiveStreamError) {
     if (error.info.status===429 || error.info.type==="rate_limited") return fr ?
@@ -74,8 +74,8 @@ export function useChangeRequests({current,activeId,showHome,status,live,registr
     const {id,code,patchCount}=owner;
     if (!text.trim() || owner.status==="locked" || registry.get(id)?.phase==="streaming") return;
     if (!live || !variantDestination(status)) {
-      notify(globalThis.navigator?.language?.startsWith("fr") ? "Destination IA non vérifiable. Rien n’a été envoyé."
-        : "Cannot verify the AI destination. Nothing sent.");
+      notify(globalThis.document?.documentElement.lang==="fr" ? "Destination IA non vérifiable. Rien n’a été envoyé."
+        : "Cannot verify the AI destination. Nothing was sent.");
       return;
     }
     const ticket=++epoch.current;

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Pencil, Undo2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useFormaHost } from "@/openui/hostContext";
 import { categories, categoryName, displayLabel } from "./classify";
@@ -67,14 +67,14 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
         <span>{name}</span>
         <strong id={`${titleId}-${key}`}>{money(credit ? -group.net : group.net, view)}</strong>
         {showDelta && <span className="fl-delta">{money(group.delta!, view, true)}</span>}
-        {direct ? <Pencil size={14} className="fl-chevron" aria-hidden /> :
-          group.entries.length > 0 && <ChevronRight className="fl-chevron" size={14} aria-hidden />}
+        {group.entries.length > 0 && <ChevronRight className="fl-chevron" size={14} aria-hidden />}
       </button>
     );
   }
 
+  const groupCount = view.groups.length + view.excludedGroups.length;
   if (!detail) return (
-    <section className="fl-groups" ref={list} tabIndex={-1} aria-labelledby={titleId}>
+    <section className="fl-groups" data-count={groupCount} ref={list} tabIndex={-1} aria-labelledby={titleId}>
       <div className="fl-table-head">
         <h3 id={titleId}>{fr ? "Catégories" : "Categories"}</h3>
         {undo}
@@ -88,7 +88,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
   const latest = new Map([...view.groups, ...view.excludedGroups].flatMap(group => group.entries.map(row => [rowId(row), row] as const)));
   const entries = detail.rows.map(id => latest.get(id)).filter((row): row is LedgerRow => !!row);
   return (
-    <section className="fl-groups fl-drill" aria-labelledby={titleId}
+    <section className="fl-groups fl-drill" data-count={groupCount} aria-labelledby={titleId}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <div className="fl-table-head">
         <button type="button" className="fl-back forma-press" ref={back} onClick={close}
@@ -119,7 +119,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
               {readOnly ? <span>{label(entry.group)}</span> : manual && onEdit ? (
                 <button type="button" className="fl-action" onClick={() => { setDetail(null); onEdit(entry); }}
                   aria-label={`${fr ? "Modifier la dépense" : "Edit expense"} · ${day} · ${money(-entry.amount, view)}`}>
-                  <Pencil size={14} aria-hidden />{fr ? "Modifier" : "Edit"}
+                  {fr ? "Modifier" : "Edit"}
                 </button>
               ) : (
                 <label className="fl-pick">

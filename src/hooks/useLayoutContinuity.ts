@@ -1,17 +1,27 @@
 import { useEffect, type RefObject } from "react";
 
 const ACTIVE_DRAG = '[data-dragging="true"],[data-gesture="true"],[data-grab="true"],[data-turning]';
+const TEXT_MUTATION_CONTROL = 'input, textarea, select, [contenteditable], [role="radio"], [role="checkbox"], [role="switch"], [role="tab"]';
 
-function layoutTop(el: HTMLElement, ancestor: HTMLElement): number {
+function isInteractiveTextMutation(root: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof Element) || !root.contains(active)) return false;
+  if (active.matches(TEXT_MUTATION_CONTROL)) return true;
+  return Boolean(active.closest('[data-testid="review-deck"], .rd-deck'));
+}
+
+function offsetFromDocument(el: HTMLElement): number {
   let top = 0;
   let cur: HTMLElement | null = el;
-  while (cur && cur !== ancestor) {
+  while (cur) {
     top += cur.offsetTop;
-    const next = cur.offsetParent as HTMLElement | null;
-    if (!next || !ancestor.contains(next)) break;
-    cur = next;
+    cur = cur.offsetParent as HTMLElement | null;
   }
   return top;
+}
+
+function layoutTop(el: HTMLElement, ancestor: HTMLElement): number {
+  return offsetFromDocument(el) - offsetFromDocument(ancestor);
 }
 
 function reducedMotion(): boolean {
@@ -20,10 +30,9 @@ function reducedMotion(): boolean {
 }
 
 /**
- * Eliminates harsh vertical layout jumps whenever content grows, shrinks,
- * streams in, or expands inside a container. Tracks each child's pure layout
- * offset (immune to scroll and GPU transforms) and glides shifted siblings
- * smoothly into their new positions on the compositor thread.
+ * Eliminates harsh vertical layout jumps whenever structural blocks mount,
+ * reorder, or explicitly expand inside a container. Skips manual text-reflow
+ * edits and card/filter clicks so interactive copy updates never stutter.
  */
 export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey?: string): void {
   useEffect(() => {
@@ -33,6 +42,8 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
     const prevTops = new WeakMap<HTMLElement, number>();
     const flights = new WeakMap<HTMLElement, Animation>();
     const observed = new Set<HTMLElement>();
+    let prevKids: HTMLElement[] = [];
+    let expansionUntil = 0;
     let primed = false;
 
     const getKids = (): HTMLElement[] =>
@@ -40,6 +51,7 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
 
     const record = (kids: HTMLElement[]) => {
       for (const el of kids) prevTops.set(el, layoutTop(el, root));
+      prevKids = kids;
     };
 
     const syncObserved = (ro: ResizeObserver, kids: HTMLElement[]) => {
@@ -52,9 +64,11 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
       }
     };
 
-    const reconcile = () => {
+    const reconcile = (fromChildMutation = false) => {
       const kids = getKids();
-      if (!primed || reducedMotion() || root.querySelector(ACTIVE_DRAG)) {
+      const structureChanged = fromChildMutation || kids.length !== prevKids.length || kids.some((el, i) => el !== prevKids[i]);
+      const explicitExpansion = performance.now() <= expansionUntil;
+      if (!primed || reducedMotion() || root.querySelector(ACTIVE_DRAG) || isInteractiveTextMutation(root) || (!structureChanged && !explicitExpansion)) {
         record(kids);
         primed = true;
         return;
@@ -66,8 +80,9 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
         prevTops.set(el, nextTop);
         if (oldTop === undefined) continue;
         const dy = oldTop - nextTop;
-        if (Math.abs(dy) >= 2 && Math.abs(dy) <= 720) moves.push({ el, dy });
+        if (Math.abs(dy) >= 12 && Math.abs(dy) <= 720) moves.push({ el, dy });
       }
+      prevKids = kids;
       for (const { el, dy } of moves) {
         if (typeof el.animate !== "function") continue;
         flights.get(el)?.cancel();
@@ -85,18 +100,22 @@ export function useLayoutContinuity(ref: RefObject<HTMLElement | null>, resetKey
       }
     };
 
-    const ro = new ResizeObserver(reconcile);
-    const mo = new MutationObserver(() => {
+    const ro = new ResizeObserver(() => reconcile(false));
+    const mo = new MutationObserver((records) => {
+      const hasChildList = records.some((r) => r.type === "childList");
+      if (records.some((r) => r.type === "attributes") && !isInteractiveTextMutation(root)) {
+        expansionUntil = performance.now() + 140;
+      }
       const kids = getKids();
       syncObserved(ro, kids);
-      reconcile();
+      reconcile(hasChildList);
     });
 
     const initial = getKids();
     record(initial);
     syncObserved(ro, initial);
     ro.observe(root);
-    mo.observe(root, { childList: true });
+    mo.observe(root, { childList: true, attributes: true, attributeFilter: ["open", "aria-expanded"], subtree: true });
     const raf = window.requestAnimationFrame(() => { record(getKids()); primed = true; });
 
     return () => {

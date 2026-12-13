@@ -12,19 +12,30 @@
 @import "../openui/components/instruments/reviewDeck.css";
 @import "./releaseSeek.css";
 /* ============================================================
-   Forma — Calm Motion Primitives (LOT 12)
+   Forma — Luminous Kinetic Motion Primitives
    GPU-only (transform / opacity / clip-path), zero bounce,
    zero layout shift, full reduced-motion parity.
    Primary curve: --ease-morph cubic-bezier(0.45, 0, 0.15, 1).
    ============================================================ */
 
 :focus-visible {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
 }
 
-/* Let the workspace and form children shrink to the available content
-   width, including with the inspector open. Keep local table rails local. */
+.forma-focus-glow {
+  transition: box-shadow 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
+}
+.forma-focus-glow:focus-visible,
+.forma-focus-glow:has(:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
+.forma-focus-glow:has(:focus-visible) :is(input, select, textarea):is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
 .forma-arrive-stage, .forma-arrive-dock, .forma-main-stage, .forma-dock-shell,
 .forma-main-stage :is(article, fieldset) { min-inline-size: 0; }
 
@@ -34,24 +45,23 @@
   margin-top: 4px; max-block-size: min(28dvh, 12em); overflow: auto; overscroll-behavior: contain;
   font-size: 14px; line-height: 1.48; white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 2px;
 }
-.fm-request :focus-visible { outline-offset: 2px; border-radius: 6px; }
+.fm-request :focus-visible { border-radius: 6px; }
 @media (prefers-reduced-motion: no-preference) {
   .fm-request p:not([hidden]) { animation: forma-reveal 190ms var(--ease-morph) backwards; }
 }
 
-/* Streaming block emergence: choreographed domino crystallization (--slot-index). */
-.forma-reveal {
+/* Progressive block-by-block streaming crystallization (--slot-index). */
+.forma-reveal, .forma-stream-block {
   animation: forma-reveal 400ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards;
 }
-/* Anti double-animation: a reveal nested inside another reveal plays once. */
-.forma-reveal .forma-reveal { animation: none; }
+.forma-reveal .forma-reveal,
+.forma-stream-block .forma-stream-block,
+.forma-stream-block .forma-reveal { animation: none; }
 @keyframes forma-reveal {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); filter: blur(2px); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-/* Only fade on first paint. Moving the scrollport, even by a few pixels,
-   covers the dock if the system motion preference changes mid-session. */
 .forma-arrive-top { transition: opacity 260ms var(--ease-morph); }
 @media (prefers-reduced-motion: no-preference) {
   @starting-style {
@@ -59,45 +69,120 @@
   }
 }
 
-/* Modal backdrop: calm open, brisk close. */
-.forma-backdrop-scrim { animation: forma-backdrop-in 240ms var(--ease-morph) both; }
-.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 160ms var(--ease-tactile) both; }
+/* Modal backdrop: synced 240ms/200ms blur scrim. */
+.forma-backdrop-scrim {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: forma-backdrop-in 240ms var(--ease-morph) both;
+}
+.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 200ms var(--ease-tactile) both; }
 @keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* Tab entry and return use a grounded spatial glide. */
+/* Sub-page / tab morphs: smooth enter and exit without hard cut. */
 .forma-tab-enter { animation: forma-tab-in 280ms var(--ease-morph) backwards; }
-.forma-tab-enter[data-closing=true], .forma-tab-exit { animation: forma-tab-out 180ms var(--ease-tactile) both; pointer-events: none; }
-@keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.994); } }
-@keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.994); } }
+.forma-tab-enter[data-closing=true], .forma-tab-exit {
+  animation: forma-tab-out 200ms var(--ease-tactile) both;
+  pointer-events: none;
+}
+@keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.992); } }
+@keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.992); } }
 
-/* Home entrance (LOT 24B): one-shot GPU mount stagger. Backwards fill only —
-   resting state is the natural opacity 1 / transform none, so nothing stays
-   hidden if animation is disabled and no lingering transform hijacks press. */
-.forma-home-in {
-  animation: forma-home-in var(--home-dur, 440ms) var(--ease-morph) var(--home-delay, 0ms) backwards;
+/* Staged home mount choreography & smooth input unroll. */
+.forma-mask-clip { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.1em; margin-bottom: -0.1em; }
+@media (prefers-reduced-motion: no-preference) {
+  .forma-home-mask-roll {
+    display: inline-block;
+    animation: forma-mask-roll 680ms cubic-bezier(0.16, 1, 0.3, 1) 60ms backwards;
+  }
+  @keyframes forma-mask-roll {
+    from { opacity: 0; transform: translate3d(0, 112%, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .forma-home-sub-in,
+  .fs-home[data-returning=false] .fs-workshop-heading > p {
+    animation: forma-home-sub-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 200ms backwards;
+  }
+  @keyframes forma-home-sub-in {
+    from { opacity: 0; transform: translate3d(0, 18px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .forma-bar-unroll {
+    animation: forma-bar-unroll 720ms cubic-bezier(0.16, 1, 0.3, 1) 280ms backwards;
+  }
+  .forma-bar-unroll > :is(textarea, .fc-attach-btn) {
+    animation: forma-bar-content 440ms cubic-bezier(0.16, 1, 0.3, 1) 420ms backwards;
+  }
+  @keyframes forma-bar-unroll {
+    from { opacity: 0; clip-path: inset(0 68% 0 0 round 28px); transform: translate3d(-10px, 12px, 0); }
+    to { opacity: 1; clip-path: inset(0 0% 0 0 round 28px); transform: translate3d(0, 0, 0); }
+  }
+  @keyframes forma-bar-content {
+    from { opacity: 0; transform: translate3d(6px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .forma-orb-arrive {
+    animation: forma-orb-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) 500ms backwards;
+  }
+  @keyframes forma-orb-arrive {
+    from { opacity: 0; transform: scale(0.45) rotate(-90deg); }
+    to { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+  .forma-home-in, .forma-home-stagger {
+    animation: forma-home-in var(--home-dur, 560ms) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--stagger-index, 0) * 85ms + var(--home-delay, 280ms)) backwards;
+  }
+  .fs-home[data-returning=true] .forma-home-stagger {
+    --home-delay: 0ms;
+    --home-dur: 160ms;
+    animation-delay: 0ms;
+  }
+  @keyframes forma-home-in {
+    from { opacity: 0; transform: translate3d(0, 16px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .forma-home-mark { display: inline-flex; animation: forma-home-mark 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  @keyframes forma-home-mark {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
 }
-@keyframes forma-home-in {
-  from { opacity: 0; transform: translate3d(0, 6px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-.forma-home-mark { display: inline-flex; animation: forma-home-mark 420ms var(--ease-morph) backwards; }
-@keyframes forma-home-mark {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
-}
-.forma-home-mask-roll { animation: forma-mask-roll 420ms var(--ease-morph) 50ms both; }
 
-/* Bar mount sweep (SparkBar / BudgetSplit segments): scaleX origin-left from
-   0 to the element's own --bar-scale, then release (backwards only) so the
-   inline transform + value-change transition own the settled state. */
-.forma-bar-grow { animation: forma-bar-grow 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+/* Interactive Send 360deg spin-and-return & organic breathing Stop square. */
+.forma-send-spin svg { transition: transform 420ms var(--ease-morph); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .forma-send-spin:enabled:hover svg,
+  .forma-send-orb.forma-send-spin:enabled:hover svg {
+    animation: forma-send-spin 520ms var(--ease-morph) both;
+  }
+}
+@keyframes forma-send-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  55% { transform: rotate(360deg) scale(1.08); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+.forma-mark--streaming {
+  animation: forma-mark-breathe 2.8s var(--ease-morph) infinite alternate;
+}
+@keyframes forma-mark-breathe {
+  from { opacity: 0.72; transform: translate3d(0, 0.45px, 0); }
+  to { opacity: 1; transform: translate3d(0, -0.45px, 0); }
+}
+
+.forma-stop-breathe {
+  animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate;
+}
+@keyframes forma-stop-breathe {
+  from { transform: scale(0.9); opacity: 0.78; box-shadow: 0 0 0 0 var(--prism-warm-soft); }
+  to { transform: scale(1.08); opacity: 1; box-shadow: 0 0 0 5px var(--prism-warm-soft); }
+}
+
+/* Sculpted bar sweep & living SVG curve draw-in. */
+.forma-bar-grow { animation: forma-bar-grow 280ms var(--ease-morph) backwards; }
 @keyframes forma-bar-grow {
   from { transform: scaleX(0); }
   to { transform: scaleX(var(--bar-scale, 1)); }
 }
-
-/* Living SVG chart draw-in (GPU scaleX on clipPath rect), gliding break-even, endpoint bloom. */
 .forma-chart-stroke, .forma-chart-endpoint, .forma-chart-fade {
   animation: forma-chart-fade 340ms var(--ease-morph) backwards;
 }
@@ -114,7 +199,7 @@
 }
 @keyframes forma-dot-arrive { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
 
-/* Surgical in-place patch pulse: brief inner rim + subtle 3px settle. */
+/* Surgical in-place patch pulse: luminous coral rim + 3px settle. */
 .forma-patch-pulse, .forma-patch-pulse-b {
   position: relative;
   animation: forma-patch-settle-a 320ms var(--ease-morph) backwards;
@@ -122,36 +207,31 @@
 .forma-patch-pulse-b { animation-name: forma-patch-settle-b; }
 .forma-patch-pulse::after, .forma-patch-pulse-b::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  border: 1.5px solid var(--ink-data, var(--control-edge));
+  border: 1.5px solid var(--prism-warm);
+  box-shadow: inset 0 0 0 1px var(--prism-warm-soft);
   pointer-events: none; opacity: 0;
-  animation: forma-patch-in-a 420ms var(--ease-morph) backwards;
+  animation: forma-patch-in-a 520ms var(--ease-morph) backwards;
 }
 .forma-patch-pulse-b::after { animation-name: forma-patch-in-b; }
-@keyframes forma-patch-in-a { from { opacity: 0.9; } to { opacity: 0; } }
-@keyframes forma-patch-in-b { from { opacity: 0.9; } to { opacity: 0; } }
+@keyframes forma-patch-in-a { from { opacity: 0.95; } to { opacity: 0; } }
+@keyframes forma-patch-in-b { from { opacity: 0.95; } to { opacity: 0; } }
 @keyframes forma-patch-settle-a { from { transform: translate3d(0, 3px, 0); } to { transform: translate3d(0, 0, 0); } }
 @keyframes forma-patch-settle-b { from { transform: translate3d(0, 3px, 0); } to { transform: translate3d(0, 0, 0); } }
 
-/* Patched line inside the OpenUI Lang code stream. */
 .forma-line-patched {
   border-radius: 0 4px 4px 0;
-  background-color: var(--surface-alt);
-  border-inline-start: 1.5px solid var(--ink-data, var(--control-edge));
+  background-color: var(--prism-warm-soft);
+  border-inline-start: 2px solid var(--prism-warm);
 }
-
 
 .forma-press { touch-action: manipulation; transition: transform 150ms var(--ease-tactile); }
 .forma-press:not(:disabled):active { transform: scale(0.97); }
-
 .forma-ember, .forma-caret { opacity: 1; }
 
-/* Only move the drawer. Reflow the workspace once, not every frame of a 420px slide. */
 .forma-drawer-enter {
   opacity: 0; pointer-events: none;
   transform: translate3d(100%, 0, 0);
-  transition:
-    transform 320ms var(--ease-morph),
-    opacity 320ms var(--ease-morph);
+  transition: transform 320ms var(--ease-morph), opacity 280ms var(--ease-morph);
 }
 .forma-drawer-enter[data-open="true"] {
   opacity: 1; pointer-events: auto;
@@ -160,7 +240,6 @@
 
 .forma-arrive-stage { transition: opacity 260ms var(--ease-morph); scrollbar-gutter: stable; overflow-anchor: auto; }
 
-/* Smooth disclosure expansion so native <details> never teleports siblings. */
 @media (prefers-reduced-motion: no-preference) {
   details::details-content {
     block-size: 0; opacity: 0; overflow-y: clip;
@@ -177,37 +256,43 @@
   }
 }
 
-/* Hold-to-Lens custom range lives in glass.css (.forma-range-*). */
-
 @media (hover: hover) {
   .forma-ghost:not(:disabled):hover {
     background-color: var(--surface-hover); color: var(--fg);
   }
 }
 
+/* Circular clip-path ripple when toggling Dark <-> Light theme. */
+:root[data-theme-wave="true"]::view-transition-old(root),
+:root[data-theme-wave="true"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-wave="true"]::view-transition-old(root) { z-index: 1; }
+:root[data-theme-wave="true"]::view-transition-new(root) { z-index: 9999; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .forma-reveal, .forma-chart-stroke,
+  .forma-reveal, .forma-stream-block, .forma-chart-stroke,
   .forma-chart-endpoint, .forma-chart-fade, .forma-svg-draw-rect, .forma-chart-dot-arrive,
-  .forma-home-in, .forma-home-mark,
-  .forma-home-mask-roll, .forma-bar-grow,
-  .forma-arrive-dock,
-  .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit, .forma-backdrop-scrim,
-  .forma-backdrop-scrim[data-closing=true],
+  .forma-home-in, .forma-home-stagger, .forma-home-sub-in,
+  .fs-home[data-returning=false] .fs-workshop-heading > p, .forma-bar-unroll,
+  .forma-bar-unroll > :is(textarea, .fc-attach-btn), .forma-orb-arrive, .forma-home-mark,
+  .forma-home-mask-roll, .forma-bar-grow, .forma-arrive-dock,
+  .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit,
+  .forma-backdrop-scrim, .forma-backdrop-scrim[data-closing=true],
   .forma-patch-pulse, .forma-patch-pulse-b,
   .forma-patch-pulse::after, .forma-patch-pulse-b::after,
+  .forma-send-spin svg, .forma-stop-breathe, .forma-mark--streaming,
   .forma-ember, .forma-caret { animation: none; }
   .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
   .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
-  .forma-press, .forma-press:not(:disabled):active {
-    transform: none; transition: none;
-  }
-  .forma-drawer-enter,
+  .forma-press, .forma-press:not(:disabled):active { transform: none; transition: none; }
+  .forma-drawer-enter, .forma-focus-glow,
   .forma-arrive-top, .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor { transition: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    /* Even 0.01ms starts a transition on visibility and can reject focus after a save. */
     transition: none !important;
   }
 }

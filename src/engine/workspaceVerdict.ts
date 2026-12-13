@@ -1,3 +1,4 @@
+import type { ContextLang } from "@/context/types";
 import { progressVerdict } from "./boardProgress";
 import { subscriptionVerdict } from "./workspaceVerdictSubscriptions";
 import { laptopVerdict } from "./workspaceMatrixCandidates";
@@ -145,18 +146,19 @@ function liveSurfaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict | null 
   if (metric) { const value = metricValue(workspace, metric.expr); if (value) return { pill: value.text, headline: `${metric.label}: ${value.text}`, numericValue: value.numeric, unit: value.unit }; }
   return liveBudgetVerdict(workspace) ?? progressVerdict(workspace,"timeline");
 }
-export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerdict {
+export function deriveWorkspaceVerdict(workspace: SavedWorkspace, lang?: ContextLang): WorkspaceVerdict {
+  const fr = lang ? lang === "fr" : typeof document !== "undefined" && /^fr(?:-|$)/i.test(document.documentElement.lang);
   const utility = utilityVerdict(workspace); if (utility) return utility;
   const scenarioId = workspace.scenarioId.trim().toLowerCase(), code = workspace.code;
   const symbol = /(?:SliderControl|BudgetSplit)\([^\n]*?,\s*"([$€£])"/.exec(code)?.[1] ?? /[€£]/.exec(code)?.[0] ?? "$";
   if (scenarioId === "savings") {
     const monthly = Math.round(readNumber(workspace, ["income"], 5200) * readNumber(workspace, ["rate"], 24) / 100);
     const risk = readString(workspace, ["risk"], "Balanced").toLowerCase();
-    let annualYield = risk === "conservative" ? 4.5 : risk === "aggressive" ? 8.5 : 6.5;
+    let annualYield = /conserv|prudent/.test(risk) ? 4.5 : /aggress|ambiti/.test(risk) ? 8.5 : 6.5;
     if (code.includes("8.5% stress yield")) annualYield = 8.5;
     const months = Math.trunc(readNumber(workspace, ["months"], 36));
     const finalValue = compoundTotal(monthly, annualYield, months);
-    const headline = `${formatCurrency(finalValue, symbol)} in ${months} mo (${formatCurrency(monthly, symbol)}/mo)`;
+    const headline = fr ? `${formatCurrency(finalValue, symbol)} en ${months} mois (${formatCurrency(monthly, symbol)}/mois)` : `${formatCurrency(finalValue, symbol)} in ${months} mo (${formatCurrency(monthly, symbol)}/mo)`;
     return { pill: formatCompact(finalValue, symbol), headline, numericValue: finalValue, unit: symbol };
   }
   if (isRentScenario(scenarioId)) {
@@ -168,38 +170,49 @@ export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerd
     const buyRate = stressed || rateMode === "8.0%" ? 3.0 : rateMode === "5.5%" ? 6.0 : rateMode === "7.5%" ? 3.2 : 4.8;
     const buy = compoundTotal(Math.round(rent * 0.56), buyRate, years * 12) - Math.round(price * 0.05);
     const net = buy - compoundTotal(Math.round(rent * 0.42), 6.5, years * 12);
-    const lead = net >= 0 ? "Buy" : "Rent";
+    const lead = net >= 0 ? (fr ? "Achat" : "Buy") : (fr ? "Location" : "Rent");
     const unit = rentCurrency(code);
     const pill = `${lead} +${formatCompact(Math.abs(net), unit)}`;
-    const headline = `${lead} leads by +${formatCurrency(Math.abs(net), unit)} over ${years} yr`;
+    const headline = fr ? `${lead} en tête de +${formatCurrency(Math.abs(net), unit)} sur ${years} ans` : `${lead} leads by +${formatCurrency(Math.abs(net), unit)} over ${years} yr`;
     return { pill, headline, numericValue: net, unit };
   }
   if (scenarioId === "laptop") return laptopVerdict(workspace) ?? { pill: "", headline: workspace.title, numericValue: null, unit: "" };
   if (scenarioId === "sprint") {
     const focus = Math.round(readNumber(workspace, ["focus"], 22)); const mode = readString(workspace, ["mode"], "Maker");
-    return { pill: `${focus}/32h`, headline: `${focus}h deep work · ${mode} mode`, numericValue: focus, unit: "h" };
+    const modeLabel = fr && mode === "Maker" ? "Création" : mode;
+    return { pill: `${focus}/32h`, headline: fr ? `${focus} h de focus · mode ${modeLabel}` : `${focus}h deep work · ${mode} mode`, numericValue: focus, unit: "h" };
   }
   if (scenarioId === "travel") {
     const budget = Math.round(readNumber(workspace, ["budget"], 3600));
     const days = Math.trunc(readNumber(workspace, ["days"], 10)); const travelers = Math.trunc(readNumber(workspace, ["travelers"], 2));
     const perDay = days > 0 ? Math.round(budget / days) : budget;
-    return { pill: `${formatCurrency(perDay, symbol)}/day`, headline: `${formatCurrency(budget, symbol)} total · ${formatCurrency(perDay, symbol)}/day for ${travelers}`, numericValue: budget, unit: symbol };
+    return { pill: fr ? `${formatCurrency(perDay, symbol)}/j` : `${formatCurrency(perDay, symbol)}/day`, headline: fr ? `${formatCurrency(budget, symbol)} au total · ${formatCurrency(perDay, symbol)}/j pour ${travelers}` : `${formatCurrency(budget, symbol)} total · ${formatCurrency(perDay, symbol)}/day for ${travelers}`, numericValue: budget, unit: symbol };
   }
   if (scenarioId === "subscriptions" || scenarioId === "subscription") {
     if (!/\$(monthlyBurn|total|monthly|burn)\s*=/.test(code)) return { pill: "", headline: workspace.title, numericValue: null, unit: "" };
     const result = subscriptionVerdict(readString(workspace, ["cutScope"], "All"),
       (keys, fallback) => readNumber(workspace, keys, fallback), amount => formatCurrency(amount, symbol), symbol);
-    return { ...result, unit: symbol + "/mo" };
+    return { ...result, unit: symbol + (fr ? "/mois" : "/mo") };
   }
   if (scenarioId === "allocation") {
     const direct = finiteNumber(workspace.state.$monthly ?? workspace.state.$contribution ?? workspace.state.monthly ?? workspace.state.contribution);
     const income = finiteNumber(workspace.state.$income ?? workspace.state.income); const rate = finiteNumber(workspace.state.$rate ?? workspace.state.rate);
     const monthly = direct ?? (income !== null && rate !== null ? Math.round(income * rate / 100) : readNumber(workspace, ["monthly", "contribution"], 1248));
     const rounded = Math.round(monthly);
-    return { pill: `${formatCurrency(rounded, symbol)}/mo`, headline: `${formatCurrency(rounded, symbol)}/mo allocation plan`, numericValue: rounded, unit: `${symbol}/mo` };
+    return { pill: `${formatCurrency(rounded, symbol)}${fr ? "/mois" : "/mo"}`, headline: fr ? `Répartition de ${formatCurrency(rounded, symbol)}/mois` : `${formatCurrency(rounded, symbol)}/mo allocation plan`, numericValue: rounded, unit: `${symbol}${fr ? "/mois" : "/mo"}` };
   }
   if (scenarioId !== "laptop-checklist" && code.includes("MatrixCandidate(")) { const inferred = laptopVerdict(workspace); if (inferred) return inferred; }
   const checklist = progressVerdict(workspace,"checklist"); if (checklist) return checklist;
-  if (scenarioId === "live" || scenarioId === "running" || scenarioId === "income") { const live = liveSurfaceVerdict(workspace); if (live) return live; }
+  if (scenarioId === "projection-sim") {
+    const monthly = readNumber(workspace, ["monthly"], 600);
+    const horizon = readString(workspace, ["horizon"], "3 yr");
+    const months = horizon.includes("10") ? 120 : horizon.includes("5") ? 60 : horizon.includes("1") ? 12 : 36;
+    const profile = readString(workspace, ["profile"], "Balanced").toLowerCase();
+    const rate = /conserv|prudent/.test(profile) ? 2.5 : /ambiti/.test(profile) ? 8 : 5;
+    const finalValue = compoundTotal(monthly, rate, months);
+    const horizonText = fr ? horizon.replace(/\byr\b/i, "ans") : horizon;
+    return { pill: formatCurrency(finalValue, symbol), headline: `${formatCurrency(monthly, symbol)}${fr ? "/mois" : "/mo"} · ${horizonText}`, numericValue: finalValue, unit: symbol };
+  }
+  if (scenarioId === "live" || scenarioId === "running" || scenarioId === "income" || scenarioId === "budget-split") { const live = liveSurfaceVerdict(workspace); if (live) return live; }
   return { pill: "", headline: workspace.title, numericValue: null, unit: "" };
 }

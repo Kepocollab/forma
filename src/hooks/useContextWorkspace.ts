@@ -10,7 +10,7 @@ import type { ContextLang, LocalSource, NormalizedRect, ProvenanceEntry, Retenti
 import type { HostImpactBridge } from "@/openui/hostContext";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import {
-  applyCsvColsChange, applyPdfPagesChange, cloneRecord, detectContextLang, editExcerptTextInList,
+  applyCsvColsChange, applyPdfPagesChange, cloneRecord, editExcerptTextInList,
   forkRecord, mergeSourcesIntoRecord, setRetentionInSources,
   toMentionItems, toggleExcerptInList, updateImageRegionInLists,
 } from "./contextWorkspaceHelpers";
@@ -26,12 +26,12 @@ import { useComposerScope, useScopedPane } from "./useComposerScope";
 import { composerDrafts } from "@/engine/composerDrafts";
 type Session = ReturnType<typeof useFormaSession>;
 export function useContextWorkspace(session: Session) {
-  const [language, setLanguage] = useState<ContextLang | null>(() => {
+  const [language, setLanguage] = useState<ContextLang>(() => {
     try {
-      const value = localStorage.getItem("forma-language");
-      return value === "fr" || value === "en" ? value : null;
-    } catch { return null; }
+      return localStorage.getItem("forma-language") === "fr" ? "fr" : "en";
+    } catch { return "en"; }
   });
+  const lang: ContextLang = language;
   const activeWsId = session.showHome ? "" : session.activeWorkspaceId;
   const owner = session.showHome ? "home" : activeWsId;
   const composer = useComposerScope(owner);
@@ -56,8 +56,8 @@ export function useContextWorkspace(session: Session) {
   }, []);
   const saveRecord = useCallback((record: WorkspaceContextRecord) => {
     rememberRecord(record);
-    void saveWorkspaceContext(record).catch(() => session.notify("Stockage local plein — conservation en mémoire uniquement."));
-  }, [rememberRecord, session]);
+    void saveWorkspaceContext(record).catch(() => session.notify(language === "fr" ? "Stockage local plein — conservation en mémoire uniquement." : "Local storage full — keeping in memory only."));
+  }, [language, rememberRecord, session]);
   const impact = useContextImpact({ session, activeWsId, activeRecord, recordsRef, saveRecord });
   function appendHome({ source, excerpts }: ImportedSourceResult) {
     commands.clearIssue();
@@ -93,7 +93,7 @@ export function useContextWorkspace(session: Session) {
       },
       guardExport: (wsId, _kind, content) => {
         const rec = recordsRef.current[wsId];
-        if (!rec) return { allowed: false, notice: /"fr"/.test(session.code) ? "Sources en cours de lecture. Réessaie." : "Sources are loading. Try again." };
+        if (!rec) return { allowed: false, notice: language === "fr" ? "Sources en cours de lecture. Réessaie." : "Sources are loading. Try again." };
         const check = checkExportSafety({ content, record: rec, includeDerivedNotice: rec.hasPrivateSources });
         return { allowed: check.allowed, notice: check.allowed ? check.derivedValuesNotice : check.blockedReason };
       },
@@ -126,19 +126,19 @@ export function useContextWorkspace(session: Session) {
     attachments.addPrepared(createPastedImageSource({ ownerWorkspaceId: activeWsId || "draft", bytes, mimeType, title }));
   }, [activeWsId, attachments]);
   const onTrySampleBrief = useCallback(() => {
-    const res = createPastedTextSource({ ownerWorkspaceId: "draft", title: "Brief lancement (exemple)", rawText: SAMPLE_LAUNCH_BRIEF });
+    const res = createPastedTextSource({ ownerWorkspaceId: "draft", title: language === "fr" ? "Brief lancement (exemple)" : "Launch brief (sample)", rawText: SAMPLE_LAUNCH_BRIEF });
     setDraftSources([res.source]); setDraftExcerpts(res.excerpts);
-  }, []);
+  }, [language]);
   const onAttachSampleFollowUp = useCallback(() => {
-    const res = createPastedTextSource({ ownerWorkspaceId: activeWsId || "draft", title: "Message QA (exemple)", rawText: SAMPLE_LAUNCH_MESSAGE });
+    const res = createPastedTextSource({ ownerWorkspaceId: activeWsId || "draft", title: language === "fr" ? "Message QA (exemple)" : "QA message (sample)", rawText: SAMPLE_LAUNCH_MESSAGE });
     addImported(res.source, res.excerpts);
-  }, [activeWsId, addImported]);
+  }, [activeWsId, addImported, language]);
   function correctQuote(values: Record<string, number>, name?: string) {
     const base = recordsRef.current[activeWsId];
     if (!base) return false;
     const result = editOffer(session.code, session.liveState, values, base.provenance, name);
     if (!result) return false;
-    const label = name ? result.fr ? "Offre ajoutée" : "Offer added" : result.fr ? "Offre corrigée" : "Offer edited";
+    const label = name ? (lang === "fr" ? "Offre ajoutée" : "Offer added") : (lang === "fr" ? "Offre corrigée" : "Offer edited");
     if (!session.commitLocalPatch({ code: result.code, stateChanges: result.stateChanges, prevContextRevision: base.revision, label })) return false;
     saveRecord(mergeSourcesIntoRecord(base, [], [], {
       bumpRevision: true, provenance: Object.fromEntries(result.entries.map((p) => [p.refId, p])),
@@ -192,19 +192,6 @@ export function useContextWorkspace(session: Session) {
     const d = analyzeSourcesForWorkspace({ workspaceId: "draft", requestId: "preview", sources: draftSources, excerpts: draftExcerpts });
     return d.mode === "create" ? d.actionLabel : null;
   }, [draftExcerpts, draftSources]);
-  const content = draftExcerpts.map((e) => e.text).join(" ");
-  const draftLang = !content && typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("fr")
-    ? "fr" : detectContextLang(content);
-  const known = useMemo(() => {
-    const places = session.code.match(/(?:PlaceBoard\(\[.*\], "(fr|en)", \$[\w]+\)|DayMeasure\(.*?, "(fr|en)"\))/);
-    if (places?.[1] || places?.[2]) return places[1] ?? places[2];
-    const tag = session.code.match(/MonthlyLedger\("(fr|en)"|EvidenceGrid\(.*?, "(fr|en)", \$evidence\)|\$dayLang = "(fr|en)"/);
-    return tag?.[1] ?? tag?.[2] ?? tag?.[3] ?? session.code.match(/ProjectPlan\([^\n]+?, "(fr|en)", \d+, \$order/)?.[1] ?? readQuotes(session.code)?.book.lang;
-  }, [session.code]);
-  const inferred: ContextLang = session.showHome || !session.code ? draftLang : known === "fr" || known === "en" ? known
-    : !activeRecord?.briefQuote && (!session.title || session.title === "Forma") ? draftLang
-    : detectContextLang(`${activeRecord?.briefQuote ?? session.activePrompt ?? ""} ${session.title}`);
-  const lang = language ?? inferred;
   const mention=workspaceChoices({session,activeWsId,lang,isCurrent,revision:id=>recordsRef.current[id]?.revision,
     close:()=>setMentionOpen(false),attach:addImported});
   const toggleLanguage = () => {
@@ -285,7 +272,7 @@ export function useContextWorkspace(session: Session) {
       impact.clearForWorkspace(activeWsId);
       saveRecord(forgetSourceInRecord(current, id));
       setDrawerState(null);
-      session.notify("Source oubliée — valeurs validées conservées.");
+      session.notify(lang === "fr" ? "Source oubliée — valeurs validées conservées." : "Source forgotten — validated values kept.");
     },
     reattachSourceFile: attachments.reattach,
     onToggleExcerpt: (id: string, selected: boolean) => mutateDrawer((s, e) => ({ sources: s, excerpts: toggleExcerptInList(e, id, selected) })),

@@ -36,7 +36,7 @@ export const ActionButton = defineComponent({
         type="button"
         onClick={handlePress}
         disabled={isStreaming || readOnly || !press}
-        className={`forma-press inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-medium leading-5 disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${variantClass[props.variant]}`}
+        className={`forma-press forma-focus-glow inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-medium leading-5 disabled:cursor-default disabled:opacity-40 ${variantClass[props.variant]}`}
       >
         {props.label}
       </button>

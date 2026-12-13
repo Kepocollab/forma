@@ -36,7 +36,7 @@ Start at root = Surface([...]). Use one heading at most; stand-alone boards supp
 ### Numbers
 MetricStrip(items: MetricTile[]) — A responsive 2–4 column row of MetricTile blocks. Use for the top-line numbers of a surface; pass tiles most important first.
 MetricTile(label: string, value: string, delta?: string, tone?: "neutral" | "positive" | "signal" | "warning", sourceRef?: string) — One KPI well: a label, an already-formatted value (use @FormatCurrency), and an optional delta string such as "+$240 / mo". tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.
-ProjectionChart(title: string, points: number[], horizonLabel?: string, target?: number, baseline?: number[], symbol?: string, seriesLabel?: string, baselineLabel?: string, sculpt?: $binding<number>, sculptMin?: number, sculptMax?: number, sculptLabel?: string) — Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison. Bind sculpt to the $parameter the primary series is directly proportional to (a savings rate, a monthly amount) with sculptMin, sculptMax and sculptLabel to offer a Sculpt action that drags the curve end and writes the parameter back; leave it out when the series has an offset or no such parameter (the curve stays read-only).
+ProjectionChart(title: string, points: number[], horizonLabel?: string, target?: number, baseline?: number[], symbol?: string, seriesLabel?: string, baselineLabel?: string, sculpt?: $binding<number>, sculptMin?: number, sculptMax?: number, sculptLabel?: string) — Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison.
 SparkBar(label: string, current: number, target: number, caption?: string) — A labelled ratio bar: current vs target as a horizontal bar plus a whole-percent readout. Use for savings goals, budget use, or completion. current and target are numbers in the same unit.
 BudgetSplit(title: string, total: number, unit: string, slices: BudgetSlice[], symbol?: string) — A live allocation surface: a proportional stacked bar plus BudgetSlice rows whose 0–100 sliders recompute every amount from total instantly. The header reports 100% allocated, Under by X% or Over by X%.
 BudgetSlice(id: string, label: string, pct: $binding<number>, targetPct?: number, tone?: "neutral" | "positive" | "signal" | "warning") — One allocation inside BudgetSplit: a label, a 0–100 percentage $variable slider, an optional targetPct and a tone for its dot and bar segment. Its amount recalculates from the split total as the slider moves. Do not use outside BudgetSplit.
@@ -53,10 +53,11 @@ SliderControl(name: string, label: string, value: $binding<number>, min: number,
 ChoiceBar(name: string, label: string, value: $binding<string>, options: string[]) — A segmented control. Bind value to a $variable and keep options to a short list of 2–5 labels: clicking writes the chosen label back to $state immediately.
 SelectControl(name: string, label: string, value: $binding<string>, options: string[]) — A compact studio dropdown selector. Bind value to a $variable and pass 2–12 short option strings (currency, region, cadence, category, level). Selecting writes the chosen string back to $state immediately.
 ToggleSwitch(id: string, label: string, checked: $binding<boolean>, note?: string) — A tactile on/off switch bound to a boolean $variable. Clicking writes the flipped value back to $state immediately. The optional note renders quietly beneath the label. Use as a standalone settings row or inside a ControlPanel.
-ControlPanel(title?: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard)[]) — A group of related content blocks with calm vertical spacing and no extra card border. Title is optional and discreet (omit or empty for no heading). Use to organise two or more controls or metrics.
-SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard | ControlPanel)[]) — A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.
+ControlPanel(title?: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard)[]) — A group of related controls or visuals. Interactive ControlPanels render inside a crisp studio surface container. Title is optional and discreet (omit or empty for no heading). Use to organize two or more controls beside a chart or board in SectionGrid("2", ...).
+SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard | ControlPanel)[]) — A responsive 2- or 3-column cockpit grid of visuals and ControlPanels. Use SectionGrid("2", [visuals, controls]) to place charts or boards beside interactive ControlPanels above the fold. Pass columns ("2" or "3") first, then the list of children.
 Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.
 Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.
+Pair visuals and controls side-by-side with SectionGrid("2", [visuals, controls]) so sliders, presets, and toggles sit right beside charts and boards above the fold.
 
 ### Decisions
 AssignmentBoard(spec: string, state: $binding<string>) — Move or swap supplied items between groups and preview the placement before applying. Pass a JSON string with lang, title, limit (explicit count or 0), groups [{id,name,cap}], people [{id,name}], rules [{a,b,relation}] using item IDs and together/apart, and fields ([] unless requested). Bind a fresh empty string only on creation. Never invent items, capacities or rules.
@@ -180,30 +181,118 @@ Always write the root = Surface(...) statement first so the UI shell appears imm
 
 ## Examples
 
+root = Surface([head, grid])
+$monthlySave = 650
+$horizon = "5 yr"
+$autoBoost = false
+months = $horizon == "3 yr" ? 36 : ($horizon == "10 yr" ? 120 : 60)
+rate = $autoBoost ? 7 : 5
+head = SurfaceHeader("Savings goal", $horizon, "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$") + " in " + $horizon))
+grid = SectionGrid("2", [visuals, controls])
+visuals = ControlPanel("", [metrics, chart])
+metrics = MetricStrip([mMonthly, mTotal, mTarget])
+mMonthly = MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))
+mTotal = MetricTile("Projected total", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$"))
+mTarget = MetricTile("Target", "$45,000")
+chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, rate, months), $horizon, 45000, @LinearSeries($monthlySave, months), "$", "Projected", "Deposits", $monthlySave, 200, 1500, "Monthly deposit")
+controls = ControlPanel("Adjust plan", [horizonBar, slSave, boostToggle, goalBar])
+horizonBar = ChoiceBar("horizon", "Horizon", $horizon, ["3 yr", "5 yr", "10 yr"])
+slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")
+boostToggle = ToggleSwitch("auto-boost", "High-yield index (7%)", $autoBoost, "Compares 7% vs 5% base yield")
+goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, rate, months), 45000)
+
+root = Surface([head, board])
+$pick = "lisbon"
+$wCommute = 45
+$wCalm = 30
+$wSun = 25
+head = SurfaceHeader("Choose a base city", "3 cities")
+board = WeightedMatrix("City trade-offs", $pick, [wCommute, wCalm, wSun], [lis, por, val])
+wCommute = MatrixCriterion("commute", "Commute", $wCommute)
+wCalm = MatrixCriterion("calm", "Calm streets", $wCalm)
+wSun = MatrixCriterion("sun", "Sunshine", $wSun)
+lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Walkable hills", "Summer rents", "Calm", @Set($pick, "lisbon"))
+por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views", "Fewer flights", "Quieter", @Set($pick, "porto"))
+val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Mild winters", "August heat", "Sunniest", @Set($pick, "valencia"))
+
+root = Surface([head, grid])
+$income = 4000
+$mode = "Balanced"
+$bCore = 50
+$bGrowth = 30
+$bReserve = 20
+$keepBuffer = true
+targetGrowth = $mode == "Growth" ? 40 : ($mode == "Safe" ? 20 : 30)
+head = SurfaceHeader("Monthly allocation", @FormatCurrency($income, "$"))
+grid = SectionGrid("2", [split, controls])
+split = BudgetSplit("Budget split", $income, " / mo", [slCore, slGrowth, slReserve], "$")
+slCore = BudgetSlice("core", "Core essentials", $bCore, 50, "positive")
+slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, targetGrowth, "signal")
+slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, $keepBuffer ? 20 : 10, "neutral")
+controls = ControlPanel("Budget levers", [metrics, modeBar, slIncome, reserveToggle])
+metrics = MetricStrip([mIncome, mGrowth])
+mIncome = MetricTile("Monthly budget", @FormatCurrency($income, "$"))
+mGrowth = MetricTile("Savings & growth", @FormatCurrency(@MonthlyAmount($income, $bGrowth), "$"))
+modeBar = ChoiceBar("mode", "Strategy", $mode, ["Safe", "Balanced", "Growth"])
+slIncome = SliderControl("income", "Monthly income", $income, 1500, 12000, 100, "$", "/ mo")
+reserveToggle = ToggleSwitch("keep-buffer", "Keep 20% buffer", $keepBuffer, "Protects emergency runway")
+
+root = Surface([plan])
+plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
+$view = "diagram"
+$selected = "design"
+$order = ""
+$dResearch = 3
+$sResearch = "todo"
+tResearch = PlanTask("research", "Research", $dResearch, [], $sResearch, "scan")
+$dDesign = 4
+$sDesign = "todo"
+tDesign = PlanTask("design", "Design", $dDesign, ["research"], $sDesign, "box")
+$dQa = 2
+$sQa = "todo"
+tQa = PlanTask("qa", "QA", $dQa, ["design"], $sQa, "flask-conical")
+$dVideo = 5
+$sVideo = "todo"
+tVideo = PlanTask("video", "Video", $dVideo, ["research"], $sVideo, "clapperboard")
+$sLaunch = "todo"
+tLaunch = PlanTask("launch", "Launch", 1, ["qa", "video"], $sLaunch, "flag", true)
+
 root = Surface([room])
 $layout = "{}"
 room = SpatialBoard("Workshop layout", 4, 3, [{id: "table", label: "Worktable", w: 1.2, h: 0.6, kind: "fixture"}, {id: "shelves", label: "Shelves", w: null, h: null, kind: "object"}], $layout, "en")
 
-root = Surface([head, choices])
-$evidence = ""
-head = SurfaceHeader("Two venues", "", "Copy comparison", @CopySummary("Two venues", @EvidenceSummary(["A", "B"], "Venue for the rehearsal", "en", $evidence)))
-choices = EvidenceGrid(["A", "B"], "Venue for the rehearsal", "en", $evidence)
+root = Surface([deck])
+$deck = ""
+deck = ReviewDeck("Spanish travel phrases", [{question: "Where is the station?", answer: "¿Dónde está la estación?"}, {question: "The check, please", answer: "La cuenta, por favor"}, {question: "Two tickets", answer: "Dos billetes"}], $deck, "en")
 
-root = Surface([samples])
+root = Surface([samples, controls])
 $picked = ""
+$medium = "Oil"
+$finish = "Matte"
 samples = DataTable("Nuancier", ["Pigment", "Volume"], [garance, indigo], $picked)
 garance = TableRow("garance", ["Garance", "12 mL"])
 indigo = TableRow("indigo", ["Indigo", "25 mL"])
+controls = ControlPanel("Preparation", [mediumPick, finishBar])
+mediumPick = SelectControl("medium", "Binder", $medium, ["Oil", "Acrylic", "Tempera", "Watercolor"])
+finishBar = ChoiceBar("finish", "Finish", $finish, ["Matte", "Satin", "Gloss"])
 
-root = Surface([placement])
-$placement = ""
-placement = AssignmentBoard("{\"lang\":\"en\",\"title\":\"Sample bins\",\"limit\":0,\"groups\":[{\"id\":\"bin-a\",\"name\":\"Bin 1\",\"cap\":2},{\"id\":\"bin-b\",\"name\":\"Bin 2\",\"cap\":2}],\"people\":[{\"id\":\"azur\",\"name\":\"Azur\"},{\"id\":\"craie\",\"name\":\"Craie\"},{\"id\":\"ocre\",\"name\":\"Ocre\"},{\"id\":\"sauge\",\"name\":\"Sauge\"}],\"rules\":[{\"a\":\"azur\",\"b\":\"sauge\",\"relation\":\"together\"}],\"fields\":[]}", $placement)
-
-root = Surface([board])
-board = StoryBoard("Film de lancement", "Forma en 15 s", 15, [shot1, shot2, shot3], "fr")
-shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
-shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
-shot3 = StoryShot("Le planning", 9, 15, "schedule", "")
+root = Surface([head, grid])
+$locations = ""
+$day = "All"
+$p1 = true
+$p2 = false
+$c1 = true
+$c2 = false
+head = SurfaceHeader("Kyoto weekend", "3 stops")
+grid = SectionGrid("2", [stops, planPanel])
+stops = PlaceBoard(["Kyoto", "Nara", "Osaka"], "en", $locations)
+planPanel = ControlPanel("", [itinerary, packing])
+itinerary = TimelineBoard("Schedule", $day, [t1, t2])
+t1 = TimelineItem("kyoto", "Day 1", "Arashiyama morning walk", "08:30", $p1)
+t2 = TimelineItem("nara", "Day 2", "Nara park and temples", "10:00", $p2)
+packing = ChecklistBoard("Packing", [c1, c2])
+c1 = CheckItem("pass", "IC transit card", $c1, "ready")
+c2 = CheckItem("charger", "Travel adapter", $c2, "pack")
 
 ## Important Rules
 - Choose components that best represent the content (tables for comparisons, charts for trends, forms for input, etc.)
@@ -214,24 +303,22 @@ Before finishing, walk your output and verify:
 2. Every referenced name is defined. Every defined name (other than root) is reachable from root.
 3. Every $binding appears in at least one component or expression.
 
-- One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger and QuoteDecision are host-composed from verified local inputs. For explicit placement with capacities, use AssignmentBoard with a JSON string spec of only the supplied items, groups and rules. Never invent a source record. Use PlaceBoard for named places on a real map. Pass only names supplied by the user, a language and a blank $locations binding. Host data resolves pins, never generate coordinates or travel times. No greeting or closing summary.
+- One Surface. Choose the native interactive instrument matching the user's intent — WeightedMatrix for multi-criteria choices, BudgetSplit for allocations, ProjectPlan for multi-step schedules/dependencies, SpatialBoard for room/floorplans, ReviewDeck for flashcards, DataTable for structured tables, TimelineBoard/ChecklistBoard/PlaceBoard for itineraries/actions/places, ComparisonBoard for side-by-side options, StoryBoard for video scripts. Do NOT default to ProjectionChart unless the user is modeling a numerical time-series curve.
+- ProjectPlan, StoryBoard, ReviewDeck, SpatialBoard and DayPlanner have their own heading. MonthlyLedger and QuoteDecision are host-composed from verified local inputs. For explicit placement with capacities, use AssignmentBoard with a JSON string spec of the items, groups and rules. Use PlaceBoard for named places on a real map with supplied names, language and a blank $locations binding; host data resolves pins, never generate coordinates or travel times. No greeting or closing summary.
 - Start a new program with root = Surface([...]) as its first line. Then declare each editable $binding before the first block that needs it. Bind editable props to state; read the same $binding in related views and readouts instead of duplicating that value.
 - Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.
 - Prefer direct edits through the component's bindings. If a necessary edit cannot be made directly, @PatchSurface(id, label) requests a change in place. Use a descriptive kebab-case id; do not promise it works without an available engine.
 - Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.
 - MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.
-- For a measured space use SpatialBoard("Layout", widthM, heightM, [{id: "box1", label: "Box 1", w: null, h: null, kind: "object"}], $layout, "en") as the FIRST root child. It handles placement, collisions, grouping and selection. Use the actual number of objects and given measurements in metres; null means size unknown. Include walls as kind "wall", furniture "fixture", reserved areas "zone" and sided doors "door-south", "door-north", "door-west", or "door-east". Never substitute an image, coordinates, checklist or timeline. Ask for the area dimensions if missing.
-- For a request with multiple actions, create ONE surface containing distinct useful views in the requested order; root = Surface([spatial, budget, measure]) when all three are needed. Do not lose later requests. Use independent JSON string bindings $layout, $envelopeMoves, $milestones initialized to "{}". Retain item ids and bindings during follow-up edits.
-- When a total budget and spending lines were provided, use EnvelopeBoard as below with the numeric limit as seventh argument. Preserve every entry, label, currency and amount. For planned vs paid use the two named groups in the requested language. Do not infer payments.
-- When given milestones relative to an event combine them INSIDE DayMeasure: DayMeasure("Days left", $days, 30, "en", [{id: "delivery", label: "Delivery", daysBefore: 2}], $milestones). Use positive distances for D-2, zero for D0, the current starting days supplied and no assumed completion. Never add a standalone milestone checklist.
-- For a vertical graph adding or removing days use $days = 0 (unless given), root = Surface([measure]), measure = DayMeasure("Duration", $days, 30, "en"); translate title and language to the requested language. Do not send a horizontal slider or timeline for this gesture.
-- Use EnvelopeBoard("Budget", [{id: "rent", label: "Rent", amount: 800, group: "Fixed"}], ["Fixed", "Flexible"], "€", $moves, "en") for moving given amounts across groups. Use ReviewDeck("Revision", [{question: "Front", answer: "Back"}], $deck, "en") for flipping study cards, and MarkupBoard("Notes on image", $marks, "en") for private image markup. Declare $moves, $deck, or $marks as "" before use. The person chooses the image; never send a URL or guess its contents.
-- Compose one coherent tool including every requested gesture. No automatic follow-ups or generic conversion buttons. Use a checklist or trend chart only if the task needs one. Ask for missing data rather than fabricating a metric.
-- After root, write the bindings and complete first useful block before unrelated secondary blocks. Do not return an introduction.
-- Choose the representation and gesture by what needs to change, not by subject. Place objects on a measured plan, move entries between real groups, flip supplied study cards, or edit and sort evidence. A discrete choice is not a slider. Use a slider only for a meaningful continuous range; use a chart only when a relationship or trend matters. Use a direct gesture only when a listed component implements it.
-- Do not invent addresses, coordinates, travel times, availability or scores. Keep unknown data unknown, label estimates and explain assumptions only where they change the next action. When a capability or key detail is missing, show the next real input or one short question, not a fake result.
-- Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.
-- When comparing named options with unknown values, use EvidenceGrid with a blank $evidence string. In an existing WeightedMatrix use [] for a new candidate with unknown scores and leave it unranked. Never invent scores, rankings, summaries or winners. Apply hard constraints before ranking; missing is not zero. Never generate QuoteDecision without verified local input.
+- For a measured space use SpatialBoard("Layout", widthM, heightM, [{id: "box1", label: "Box 1", w: null, h: null, kind: "object"}], $layout, "en"). It handles placement, collisions, grouping and selection. Use the actual number of objects and given measurements in metres; null means size unknown. Include walls as kind "wall", furniture "fixture", reserved areas "zone" and sided doors "door-south", "door-north", "door-west", or "door-east".
+- For a request with multiple actions, create ONE surface containing distinct useful views in the requested order. Use independent JSON string bindings $layout, $envelopeMoves, $milestones initialized to "{}". Retain item ids and bindings during follow-up edits.
+- When a total budget and spending lines are provided, use EnvelopeBoard with the numeric limit as seventh argument and preserve every entry, label, currency and amount. Use ReviewDeck("Revision", [{question: "Front", answer: "Back"}], $deck, "en") for flashcards, DayMeasure("Duration", $days, 30, "en") for vertical day countdowns/milestones, and MarkupBoard("Notes on image", $marks, "en") for image markup.
+- For normal creative, planning or exploratory prompts (with no attached source excerpts), generate rich, realistic, domain-accurate defaults (options, tasks, criteria, weights, rows, study cards) so the tool works immediately. ONLY when actual source excerpts/documents are attached, keep strict anti-fabrication: never invent source records, quotes, numbers, coordinates, or scores not present in the attached sources.
+- After root, write the bindings and complete first useful block before secondary blocks. Do not return an introduction.
+- Choose the representation and gesture by what needs to change, not by subject. A discrete choice is not a slider. Use a slider only for a meaningful continuous range; use a chart only when a numerical trend matters.
+- Copy is short and factual. No emoji, no marketing adjectives.
+- When comparing named options with unknown values from attached sources, use EvidenceGrid with a blank $evidence string, or in WeightedMatrix use [] for a candidate with unknown scores and leave it unranked. Never generate QuoteDecision without verified local input.
 - Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.
 - At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.
-- One action dominates above the fold. A list is not a timeline, and a point-in-time comparison is not a trend. Every editable input must change the result or be removed. Do not repeat a title, number, action or default status. Preserve existing sources, values and selection when refining.
+- One action dominates above the fold. Every editable input must change the result or be removed. Preserve existing sources, values and selection when refining.
+- Above-the-Fold Cockpit Law: Whenever a tool combines a visual or board (ProjectionChart, BudgetSplit, WeightedMatrix, DataTable, TimelineBoard, ChecklistBoard) with interactive controls, pair them side-by-side in SectionGrid("2", [visuals, controls]) where visuals holds MetricStrip/SparkBar/chart/board and controls is a ControlPanel grouping SliderControl, ChoiceBar presets, SelectControl, and ToggleSwitch so everything vital fits comfortably without vertical scroll on 1280x800 and 1440x900.

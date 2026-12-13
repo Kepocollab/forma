@@ -1,139 +1,160 @@
-/* Atelier command: one contour, one action, in flow unless deliberately moved. */
+/* Luminous Kinetic CommandDock: optical rim-lit capsule, fluid open/close morph, radiant orb. */
 .forma-capsule-stage {
   --capsule-w: max-content;
   position: relative; width: var(--capsule-w); min-width: 0; max-width: 100%; isolation: isolate;
+  transition: transform 300ms var(--ease-morph);
 }
-.forma-capsule-stage[data-phase="expanded"] { --capsule-w: min(492px, calc(100vw - 24px), 100%); }
-.forma-capsule-stage[data-phase="streaming"]:has(.forma-capsule-status) { --capsule-w: min(250px, 100%); }
+.forma-capsule-stage[data-dragging="true"] { transition: none; }
+.forma-capsule-stage[data-phase="expanded"] { --capsule-w: min(508px, calc(100vw - 24px), 100%); }
+.forma-capsule-stage[data-phase="streaming"]:has(.forma-capsule-status) { --capsule-w: min(268px, 100%); }
 .forma-capsule-stage[data-floating="true"] { position: fixed; left: 0; top: 0; z-index: 60; }
 .forma-crisp-layer { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .forma-glass-bar {
-  position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 48px; align-items: center; gap: 2px;
-  padding: 1px 5px; background: var(--bg-canvas); color: var(--fg);
-  border: 1px solid var(--control-edge); border-radius: 999px;
+  position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 48px; align-items: center; gap: 4px;
+  padding: 3px 8px; background: var(--glass-capsule); color: var(--fg);
+  -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid var(--glass-capsule-border); border-radius: 999px;
+  box-shadow: var(--capsule-shadow);
+  transition: border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph), background-color 200ms var(--ease-morph);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .forma-glass-bar { background: var(--surface); }
 }
 .forma-dock input { width: 0; min-height: 44px; }
-.forma-dock.forma-glass-bar:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: 2px; }
-.forma-glass-bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.forma-dock.forma-glass-bar:has(input:focus-visible),
+.forma-dock.forma-glass-bar:has(input:focus) {
+  border-color: var(--signal);
+  box-shadow: var(--capsule-shadow), var(--focus-ring-glow);
+}
+.forma-glass-bar:focus-visible,
+.forma-glass-bar button:focus-visible,
+.forma-send-orb:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+}
 .forma-send-orb, .fs-accent-action {
-  border: 1px solid var(--control-edge);
-  color: var(--fg); background: var(--bg-canvas);
+  border: 1px solid var(--line-strong);
+  color: var(--fg-muted); background: var(--surface-alt);
 }
 .forma-send-orb {
   flex: 0 0 auto; width: 48px; height: 48px; border-radius: 999px;
   display: grid; place-items: center;
-  transition: transform 150ms var(--ease-tactile);
+  transition: transform 180ms var(--ease-morph), box-shadow 220ms var(--ease-morph), background-color 200ms var(--ease-morph), color 180ms var(--ease-morph);
 }
 .forma-send-orb:enabled:active { transform: scale(0.93); }
-.forma-send-orb:is([data-has-text=true],:enabled):not(:disabled),
+.forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
+  background: linear-gradient(135deg, var(--signal), var(--violet));
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow: var(--capsule-orb-shadow);
+}
+:root.dark .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled),
+[data-theme="dark"] .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
+  background: linear-gradient(135deg, var(--signal), var(--cyan));
+  color: var(--forma-graphite);
+  border-color: rgba(255, 255, 255, 0.34);
+}
 .fs-accent-action { background: var(--accent); color: var(--accent-fg); border-color: var(--accent-edge,var(--accent)); }
-.forma-send-orb:disabled { color: var(--fg-muted); }
-.forma-send-orb:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.forma-send-orb:disabled { color: var(--fg-muted); opacity: 0.72; cursor: not-allowed; }
 .forma-home-prompt-wrap { display: flex; align-items: center; gap: 8px; width: 100%; }
 
 .forma-dock-grip {
-  width: 44px; height: 44px; display: grid; place-items: center; flex: none;
+  width: 38px; height: 40px; display: grid; place-items: center; flex: none;
   border-radius: 999px; color: var(--fg-muted); cursor: grab; touch-action: none;
-  transition: opacity 180ms var(--ease-morph), color 160ms var(--ease-morph), transform 150ms var(--ease-tactile);
+  transition: color 160ms var(--ease-morph), transform 150ms var(--ease-tactile);
 }
 .forma-capsule-stage[data-dragging=true] .forma-dock-grip { cursor: grabbing; transform: scale(0.94); }
 .forma-grip-dots { display: grid; grid-template-columns: repeat(2, 3px); gap: 3px; pointer-events: none; }
 .forma-grip-dots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
-.forma-capsule-stage:is([data-phase=retracted], [data-phase=merging]) .forma-glass-bar { padding: 0; }
-.forma-capsule-stage:is([data-phase=retracted], [data-phase=merging]) .forma-dock-grip {
-  position: absolute; inset-inline-start: 1px; opacity: 0;
-}
-.forma-glass-bar:is(:hover, :focus-within) .forma-dock-grip { opacity: 1; }
-.forma-capsule-pill {
-  display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-width: 0; min-height: 46px;
-  padding: 0 14px; border-radius: 999px; color: var(--fg); font-size: 15px; font-weight: 560;
-  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
+@media (max-width: 519px) { .forma-dock-grip { display: none; } }
+
+.forma-capsule-pill.forma-glass-bar {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  flex: 0 1 auto; min-width: 0; min-height: 48px;
+  padding: 8px 18px; font-size: 14px; font-weight: 560; cursor: pointer;
+  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
 }
 .forma-capsule-pill:active { transform: scale(0.975); }
 .forma-capsule-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 520px) { .forma-capsule-pill { margin-inline: 46px 12px; padding: 0 4px; } }
-@media (max-width: 519px) { .forma-dock-grip { display: none; } }
+.forma-capsule-pill > svg:first-child { transition: transform 220ms var(--ease-morph); }
 
-.forma-capsule-stage[data-phase=streaming] .forma-glass-bar { justify-content: center; }
+.forma-capsule-stage[data-phase=streaming] .forma-glass-bar { justify-content: center; padding-inline: 12px 6px; }
+.forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px;
+  background: linear-gradient(110deg, transparent 18%, var(--signal) 40%, var(--violet) 52%, var(--cyan) 64%, transparent 84%);
+  background-size: 240% 100%;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+  animation: forma-stream-border 2.1s linear infinite;
+}
+@keyframes forma-stream-border { from { background-position: 140% 0; } to { background-position: -100% 0; } }
 .forma-capsule-status {
-  min-width: 0; flex: 1 1 auto; margin-inline-start: 8px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px;
+  min-width: 0; flex: 1 1 auto; margin-inline-start: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 520;
 }
 .forma-text-sheen { color: var(--fg-muted); }
 .forma-capsule-stop {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 13px; border-radius: 999px; color: var(--fg);
-  font-size: 15px; font-weight: 550;
+  min-height: 40px; padding: 8px 14px; border-radius: 999px; color: var(--fg);
+  font-size: 14px; font-weight: 560;
   transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
 }
 .forma-capsule-stop:active { transform: scale(0.95); }
 .forma-dock-snap-guide {
-  position: fixed; z-index: 59; border: 1px dashed var(--control-edge); border-radius: 999px; pointer-events: none;
+  position: fixed; z-index: 59; border: 1px dashed var(--signal); border-radius: 999px; pointer-events: none;
   transition: border-color 160ms var(--ease-morph), transform 180ms var(--ease-morph), opacity 160ms var(--ease-morph);
 }
-.forma-dock-snap-guide[data-active=true] { border-color: var(--accent); transform: scale(1.03); }
-.forma-capsule-pill > span { position: relative; padding-block-end: 2px; }
-.forma-capsule-pill > span::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.25px;
-  background: currentColor; pointer-events: none;
-  transform: scaleX(0); transform-origin: right center;
-  transition: transform 240ms var(--ease-morph);
-}
+.forma-dock-snap-guide[data-active=true] { border-color: var(--signal); transform: scale(1.03); }
+.forma-capsule-pill > span { position: relative; padding-block-end: 1px; }
 @media (hover: hover) {
-  .forma-capsule-pill:hover > span::after { transform: scaleX(1); transform-origin: left center; }
+  .forma-capsule-pill.forma-glass-bar:hover { background: var(--capsule-fill-hover); border-color: var(--line-strong); }
+  .forma-capsule-pill:hover > svg:first-child { transform: scale(1.06); }
   .forma-capsule-stop:hover { background: var(--surface-hover); }
-  .forma-send-orb:enabled:hover { transform: scale(1.04); }
-  .forma-dock-grip:hover { outline: 1px solid var(--control-edge); outline-offset: -4px; color: var(--fg); }
+  .forma-send-orb:enabled:hover {
+    transform: scale(1.06);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--signal) 45%, transparent), var(--capsule-orb-shadow);
+  }
+  .forma-dock-grip:hover { background: var(--surface-hover); color: var(--fg); }
 }
 
-.forma-liquid-filters-svg { position: absolute; width: 0; height: 0; pointer-events: none; overflow: hidden; }
 .forma-liquid-bridge {
-  position: absolute; inset: 0; pointer-events: none; z-index: -1;
-  display: flex; align-items: center; justify-content: center;
-  filter: url(#liquid-goo-light);
+  position: absolute; inset: -3px; border-radius: 999px; pointer-events: none; z-index: -1;
+  border: 1.5px solid color-mix(in srgb, var(--signal) 48%, transparent);
+  animation: fm-bridge-fade 300ms var(--ease-morph) forwards;
 }
-:root.dark .forma-liquid-bridge, [data-theme="dark"] .forma-liquid-bridge { filter: url(#liquid-goo-dark); }
-.forma-liquid-pill-ghost {
-  display: block; height: 48px; width: 100%; border-radius: 999px;
-  background: var(--fg); opacity: 0.14;
-  animation: fm-goo-pill 280ms var(--ease-morph) forwards;
-}
-.forma-liquid-orb-ghost {
-  position: absolute; right: 0; width: 44px; height: 44px; border-radius: 999px;
-  background: var(--fg); opacity: 0.22;
-  animation: fm-goo-orb 280ms var(--ease-morph) forwards;
-}
-@keyframes fm-goo-pill {
-  0% { transform: scaleX(1.18); opacity: 0.22; }
-  60% { transform: scaleX(1.03); opacity: 0.16; }
-  100% { transform: scaleX(1); opacity: 0; }
-}
-@keyframes fm-goo-orb {
-  0% { transform: translate3d(48px, 0, 0) scale(1); opacity: 0.3; }
-  55% { transform: translate3d(8px, 0, 0) scale(0.92); opacity: 0.24; }
-  100% { transform: translate3d(-12px, 0, 0) scale(0.6); opacity: 0; }
+@keyframes fm-bridge-fade {
+  0% { opacity: 0.72; transform: scaleX(1.14) scaleY(1.04); }
+  100% { opacity: 0; transform: scaleX(1) scaleY(1); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (background-clip: text) or (-webkit-background-clip: text) {
     .forma-capsule-stage[data-phase=streaming] .forma-text-sheen {
-      background-image: linear-gradient(110deg, var(--fg-muted) 36%, var(--fg) 50%, var(--fg-muted) 64%);
+      background-image: linear-gradient(110deg, var(--fg-muted) 34%, var(--fg) 50%, var(--fg-muted) 66%);
       background-size: 220% 100%;
       -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: forma-sheen-glide 1.8s linear infinite;
     }
     @keyframes forma-sheen-glide { from { background-position: 120% 0; } to { background-position: -120% 0; } }
   }
-  .forma-capsule-stage[data-phase=expanded] .forma-crisp-layer { animation: fm-open-field 320ms var(--ease-morph) backwards; }
-  .forma-capsule-stage[data-phase=merging] .forma-crisp-layer { animation: fm-return-field 280ms var(--ease-morph) backwards; }
+  .forma-capsule-stage[data-phase=expanded] .forma-crisp-layer { animation: fm-open-field 300ms var(--ease-morph) backwards; }
+  .forma-capsule-stage[data-phase=merging] .forma-crisp-layer { animation: fm-return-field 300ms var(--ease-morph) backwards; }
   .forma-capsule-stage:is([data-phase=streaming],[data-redocking=true]) .forma-crisp-layer,
-  .fm-history-step svg { animation: fm-return-field 260ms var(--ease-morph) backwards; }
+  .fm-history-step svg { animation: fm-return-field 280ms var(--ease-morph) backwards; }
+  .forma-capsule-stage[data-phase=streaming] .forma-glass-bar { animation: fm-submit-pulse 420ms var(--ease-morph) backwards; }
   .forma-capsule-stage[data-phase=expanded] .forma-send-orb { animation: fm-send-place 300ms var(--ease-morph) backwards; }
   .forma-capsule-stage[data-dragging=true] .forma-crisp-layer { animation: none; }
-  @keyframes fm-open-field { from { opacity: .62; transform: translate3d(0, 8px, 0) scale(.965); } }
-  @keyframes fm-return-field { from { opacity: .72; transform: translate3d(0, 3px, 0) scale(.97); } }
+  @keyframes fm-open-field { from { opacity: .68; transform: translate3d(0, 6px, 0) scale(.94); } }
+  @keyframes fm-return-field { from { opacity: .78; transform: translate3d(0, 2px, 0) scale(1.06); } }
   @keyframes fm-send-place { from { opacity: 0; transform: translate3d(-16px, 0, 0) scale(.76); } }
+  @keyframes fm-submit-pulse {
+    0% { box-shadow: var(--capsule-shadow), 0 0 0 0 color-mix(in srgb, var(--signal) 45%, transparent); }
+    60% { box-shadow: var(--capsule-shadow), 0 0 0 6px color-mix(in srgb, var(--signal) 18%, transparent); }
+    100% { box-shadow: var(--capsule-shadow); }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .forma-capsule-stage, .forma-glass-bar, .forma-send-orb, .forma-capsule-pill, .forma-capsule-pill.forma-glass-bar, .forma-capsule-stop { transition: none; }
+  .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before { animation: none; }
   .forma-liquid-bridge { display: none; }
 }

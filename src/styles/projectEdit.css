@@ -14,9 +14,11 @@
 }
 .fp .fp-project :is(.fp-project-form, .fp-project-tools) :is(button, input, select) { min-width: 0; }
 .fp .fp-project :is(button, input, select):focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
 }
+.fp .fp-project select { display: inline-flex; align-items: center; line-height: 1.2; }
 .fp .fp-project :where(.fp-project-form, .fp-project-tools) button {
   min-height: 38px;
   padding: 8px 12px;

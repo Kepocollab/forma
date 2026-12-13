@@ -20,7 +20,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
   transition: opacity 140ms var(--fp-tactile), background-color 160ms var(--fp-tactile), color 160ms var(--fp-tactile);
 }
 .fp button:disabled { opacity: .34; }
-.fp button:focus-visible, .fp input:focus-visible { outline: 2px solid var(--fp-fg); outline-offset: 3px; }
+.fp button:focus-visible, .fp input:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
 .fp-main { padding: 0 var(--fp-pad); }
 .fp-body { min-width: 0; padding: 0; margin: 0; border: 0; }
 .fp-body:disabled .fp-scene { pointer-events: none; }
@@ -38,10 +38,10 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 @keyframes fp-date-in { from { transform: translateY(6px); opacity: .52; } }
 .fp-delta { font-weight: 500; font-size: 13px; color: var(--fp-grey); white-space: nowrap; }
 .fp-options { gap: 8px; }
-.fp-switch { position: relative; isolation: isolate; background: var(--fp-pane); border-radius: 14px; padding: 4px; }
+.fp-switch { position: relative; isolation: isolate; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
 .fp-switch::before {
   content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 4px); border-radius: 11px; z-index: -1;
-  background: var(--fp-pop); border: 1px solid var(--fp-edge); box-shadow: var(--shadow-thumb);
+  background: var(--glass-lens); border: 1px solid var(--glass-capsule-border); box-shadow: var(--shadow-lens);
   transition: transform 260ms var(--fp-morph); transform: translateX(var(--pos, 0%));
 }
 .fp-switch button { min-width: 110px; padding: 9px 8px; color: var(--fp-grey); font-size: 13px; }
@@ -65,15 +65,20 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-base { display: none; }
 .fp-map { overflow: visible; }
 .fp-map path { stroke: var(--fp-hair); stroke-width: 1.45; fill: none; stroke-linecap: round; }
-.fp-map .fp-route { stroke: var(--fp-fg); stroke-width: 1.7; }
-.fp-map .fp-pulse { fill: none; stroke: var(--fp-fg); stroke-width: 2.6; stroke-dasharray: .18 1.15; stroke-dashoffset: .2; animation: fp-route-flow 2.4s linear infinite; }
+.fp-map .fp-route { stroke: var(--ink-data, var(--signal)); stroke-width: 1.9; }
+.fp-map .fp-pulse { fill: none; stroke: var(--ink-data, var(--signal)); stroke-width: 2.8; stroke-dasharray: .18 1.15; stroke-dashoffset: .2; animation: fp-route-flow 2.4s linear infinite; }
 @keyframes fp-route-flow { from { stroke-dashoffset: 1.33; } to { stroke-dashoffset: 0; } }
 .fp .fp-node {
   position: absolute; top: 0; left: 0; display: block; text-align: left; overflow: visible; border-radius: var(--fp-round);
-  box-shadow: inset 0 0 0 1px var(--fp-edge); background: var(--fp-pop);
-  transform-origin: 0 0; touch-action: none; will-change: transform; z-index: 1; padding: 0;
+  box-shadow: inset 0 0 0 1px var(--fp-edge), var(--shadow-card); background: var(--surface);
+  transform-origin: 0 0; touch-action: none; z-index: 1; padding: 0;
 }
-.fp .fp-node[aria-pressed="true"] { background: var(--fp-fg); color: var(--fp-bg); box-shadow: none; }
+.fp .fp-node[aria-pressed="true"] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink-data, var(--signal)) 85%, var(--violet, var(--signal))), var(--ink-data, var(--signal)));
+  color: var(--accent-fg);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ink-data, var(--signal)) 40%, transparent);
+  will-change: transform;
+}
 .fp .fp-node[aria-pressed] { cursor: ew-resize; }
 .fp-node-in { display: flex; flex-direction: column; justify-content: center; padding: 0 clamp(10px, 2cqw, 16px); height: 100%; white-space: nowrap; pointer-events: none; }
 .fp-node-in > svg { margin-bottom: 8px; width: 18px; height: 18px; }
@@ -94,8 +99,8 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-ticks span.fp-on { font-weight: 600; }
 .fp-time .fp-ticks { opacity: 1; }
 .fp-time .fp-node::after { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100%, 44px); height: max(100%, 44px); }
-.fp .fp-time .fp-node { border-radius: calc(var(--fp-round) * .55); background: var(--fp-faint); color: var(--fp-grey); box-shadow: inset 0 0 0 1px var(--fp-edge); cursor: ew-resize; }
-.fp .fp-time .fp-node[aria-pressed="true"] { background: var(--fp-fg); color: var(--fp-bg); }
+.fp .fp-time .fp-node { border-radius: calc(var(--fp-round) * .55); background: var(--surface-alt); color: var(--fg); box-shadow: inset 0 0 0 1px var(--fp-edge); cursor: ew-resize; }
+.fp .fp-time .fp-node[aria-pressed="true"] { background: linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 82%, var(--violet, var(--signal))), var(--ink-data, var(--signal))); color: var(--accent-fg); box-shadow: 0 0 14px color-mix(in srgb, var(--ink-data, var(--signal)) 38%, transparent); }
 .fp .fp-time .fp-node:not([aria-pressed]) { cursor: default; }
 .fp-time .fp-base, .fp-time .fp-map { opacity: 0; }
 .fp-time :is(.fp-port, .fp-node-in), .fp-graph:not(.fp-time) .fp-track { display: none; }

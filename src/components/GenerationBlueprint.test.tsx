@@ -16,7 +16,7 @@ describe("The request, not a fictional dashboard", () => {
     const first = markup(1);
     expect(first).toContain('data-stage="received"');
     expect(first).not.toContain("statement");
-    expect(first).toContain("Aucun outil prêt");
+    expect(first).toContain("Premiers éléments reçus");
     expect(first).toBe(markup(4));
   });
   it("does not repeat private excerpts during a repair", () => {
@@ -34,8 +34,9 @@ describe("The request, not a fictional dashboard", () => {
       <CommandDock workspaceId="test-dock" isStreaming={streaming} failed={failed} lang="fr" onSubmitPrompt={() => "stream"}
         onStop={() => {}} canRefine intent={dockIntent("a = ReviewDeck(...)", "fr", "live")} />);
     const idle = renderDock(false);
-    expect(idle).toContain("Modifier avec l’IA");
+    expect(idle).toContain("Ajuster");
     expect(idle).not.toContain("forma-capsule-prism");
+    expect(idle).not.toContain("lucide-sparkles");
     expect(renderDock(true)).toContain('aria-label="Arrêter"');
     expect(renderDock(false, true)).not.toContain("Prêt");
   });

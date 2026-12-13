@@ -1,49 +1,53 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/plus-jakarta-sans/wght.css";
 
-/* Encres: the instrument carries one data ink. Its controls, structure and text stay neutral. */
+/* Luminous Kinetic Studio: obsidian & porcelain stages + saturated vivid signal. */
 :root {
   color-scheme: light;
   interpolate-size: allow-keywords;
-  --forma-graphite: #08090B;
-  --forma-ink: #F7F8F8;
-  --forma-rule: #747982;
+  --forma-graphite: #06070B;
+  --forma-ink: #F8FAFC;
+  --forma-rule: #64748B;
 
   --bg-canvas: var(--forma-ink);
   --fg: var(--forma-graphite);
   --surface: #FFFFFF;
-  --surface-alt: #EFF1F2;
-  --surface-hover: #E6E9ED;
-  --fg-muted: #50565E;
-  --line: #D7DADD;
-  --line-strong: #BEC3C8;
-  --control-edge: #747982;
+  --surface-alt: #F1F5F9;
+  --surface-hover: #E2E8F0;
+  --fg-muted: #475569;
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --control-edge: #64748B;
   --accent: var(--fg);
   --accent-fg: var(--bg-canvas);
-  --accent-edge: var(--fg);
-  --signal: var(--fg);
-  --signal-ink: var(--fg);
-  --signal-soft: var(--surface-alt);
-  --positive: var(--fg);
-  --positive-soft: var(--surface-alt);
-  --warning: var(--fg);
-  --warning-soft: var(--surface-alt);
-  --prism-warm: var(--fg);
-  --prism-warm-soft: var(--surface-alt);
-  --scrim: color-mix(in srgb, var(--forma-graphite) 60%, transparent);
+  --accent-edge: rgba(15, 23, 42, 0.24);
 
-  --ink-amber: #BF5818;
-  --ink-steel: #35699C;
-  --ink-iris: #76559E;
-  --ink-teal: #246F67;
+  --signal: #0369A1;
+  --signal-ink: #0369A1;
+  --signal-soft: rgba(2, 132, 199, 0.12);
+  --positive: #047857;
+  --positive-soft: rgba(4, 120, 87, 0.10);
+  --warning: #B45309;
+  --warning-soft: rgba(217, 119, 6, 0.09);
+  --prism-warm: #BE123C;
+  --prism-warm-soft: rgba(225, 29, 72, 0.11);
+  --violet: #7C3AED;
+  --violet-soft: rgba(124, 58, 237, 0.12);
+  --cyan: #0891B2;
+  --scrim: rgba(6, 7, 11, 0.52);
+
+  --ink-amber: #B45309;
+  --ink-steel: #0369A1;
+  --ink-iris: #7C3AED;
+  --ink-teal: #047857;
+  --ink-coral: #BE123C;
   --allocation-secondary: var(--control-edge);
-  --chart-area-op: 0;
-  --chart-win-from: var(--bg-canvas);
+  --chart-area-op: 0.24;
+  --chart-win-from: var(--ink-data, var(--signal));
   --chart-win-to: var(--bg-canvas);
-  --chart-win-from-op: 0;
-  --chart-win-to-op: 0;
-  --chart-pre-op: 0;
+  --chart-win-from-op: 0.22;
+  --chart-win-to-op: 0.02;
+  --chart-pre-op: 0.12;
 
   --ease-morph: cubic-bezier(.45, 0, .15, 1);
   --ease-out: var(--ease-morph);
@@ -56,32 +60,32 @@
   --dur-surface: 300ms;
   --dur-reveal: 340ms;
 
-  /* Solid chrome stays flat; active handles and gliding lenses carry tactile optical depth. */
-  --glass-surface: var(--surface);
-  --glass-modal: var(--surface);
-  --glass-lens: rgba(255, 255, 255, .92);
-  --glass-capsule: rgba(255, 255, 255, .58);
-  --glass-capsule-border: rgba(8, 9, 11, .26);
+  --glass-surface: rgba(255, 255, 255, 0.82);
+  --glass-modal: rgba(255, 255, 255, 0.90);
+  --glass-lens: rgba(255, 255, 255, 0.92);
+  --glass-capsule: rgba(255, 255, 255, 0.72);
+  --glass-capsule-border: rgba(15, 23, 42, 0.16);
   --thumb-bg: var(--surface);
-  --thumb-border: var(--fg);
-  --shadow-thumb: 0 1px 3px rgba(8, 9, 11, .16), 0 0 0 1px rgba(8, 9, 11, .08);
-  --shadow-card: none;
-  --shadow-z2: 0 6px 18px rgba(8, 9, 11, .12), inset 0 1px 0 rgba(255, 255, 255, .85);
-  --shadow-z3: 0 12px 32px rgba(8, 9, 11, .16), inset 0 1px 0 rgba(255, 255, 255, .9);
-  --shadow-lens: 0 2px 8px rgba(8, 9, 11, .08), inset 0 1px 0 rgba(255, 255, 255, .75);
+  --thumb-border: var(--signal);
+  --shadow-thumb: 0 2px 6px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-z2: 0 10px 28px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-z3: 0 20px 48px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-lens: 0 3px 10px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --capsule-goo: var(--ease-morph);
-  --capsule-fill: var(--surface);
-  --capsule-fill-hover: var(--surface-hover);
-  --capsule-rim-top: var(--forma-rule);
-  --capsule-rim-mid: var(--forma-rule);
-  --capsule-rim-bot: var(--forma-rule);
-  --capsule-spec: none;
-  --capsule-shadow: none;
-  --capsule-orb-shadow: none;
+  --capsule-fill: rgba(255, 255, 255, 0.82);
+  --capsule-fill-hover: rgba(248, 250, 252, 0.94);
+  --capsule-rim-top: rgba(255, 255, 255, 0.92);
+  --capsule-rim-mid: rgba(15, 23, 42, 0.12);
+  --capsule-rim-bot: rgba(15, 23, 42, 0.08);
+  --capsule-spec: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --capsule-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --capsule-orb-shadow: 0 8px 20px rgba(2, 132, 199, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --focus-ring-glow: 0 0 0 3px rgba(2, 132, 199, 0.28);
 
-  --font-display: "Plus Jakarta Sans Variable", var(--font-sans);
+  --font-display: var(--font-sans);
   --font-sans: "Geist Variable", system-ui, sans-serif;
-  --font-mono: var(--font-sans);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --hero-size: 2.5rem;
   --hero-leading: 2.5rem;
   --view-size: 1.75rem;
@@ -102,28 +106,62 @@
 :root.dark,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: var(--forma-graphite);
+  --bg-canvas: #000000;
   --fg: var(--forma-ink);
-  --surface: #141619;
-  --surface-alt: #1B1E22;
-  --surface-hover: #23272B;
-  --fg-muted: #AEB4BD;
-  --line: #292D32;
-  --line-strong: #494F56;
-  --control-edge: #81878D;
-  --ink-amber: #FFAE73;
-  --ink-steel: #89B7EA;
-  --ink-iris: #B8A2DF;
-  --ink-teal: #81C5B7;
-  --glass-lens: rgba(255, 255, 255, .11);
-  --glass-capsule: rgba(255, 255, 255, .16);
-  --glass-capsule-border: rgba(255, 255, 255, .38);
+  --surface: #0B0C10;
+  --surface-alt: #12141A;
+  --surface-hover: #191C24;
+  --fg-muted: #94A3B8;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --control-edge: #7A8699;
+  --accent-edge: rgba(255, 255, 255, 0.22);
+
+  --signal: #38BDF8;
+  --signal-ink: #7DD3FC;
+  --signal-soft: rgba(56, 189, 248, 0.16);
+  --positive: #34D399;
+  --positive-soft: rgba(52, 211, 153, 0.16);
+  --warning: #FBBF24;
+  --warning-soft: rgba(251, 191, 36, 0.16);
+  --prism-warm: #FB7185;
+  --prism-warm-soft: rgba(251, 113, 133, 0.16);
+  --violet: #A855F7;
+  --violet-soft: rgba(168, 85, 247, 0.16);
+  --cyan: #22D3EE;
+  --scrim: rgba(0, 0, 0, 0.78);
+
+  --ink-amber: #FBBF24;
+  --ink-steel: #38BDF8;
+  --ink-iris: #C084FC;
+  --ink-teal: #2DD4BF;
+  --ink-coral: #FB7185;
+  --chart-area-op: 0.44;
+  --chart-win-from-op: 0.42;
+  --chart-win-to-op: 0.06;
+  --chart-pre-op: 0.18;
+
+  --glass-surface: rgba(9, 10, 14, 0.78);
+  --glass-modal: rgba(9, 10, 14, 0.88);
+  --glass-lens: rgba(255, 255, 255, 0.11);
+  --glass-capsule: rgba(16, 18, 24, 0.76);
+  --glass-capsule-border: rgba(255, 255, 255, 0.22);
   --thumb-bg: var(--fg);
-  --thumb-border: rgba(8, 9, 11, .65);
-  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .28);
-  --shadow-z2: 0 8px 24px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .24);
-  --shadow-z3: 0 16px 40px rgba(0, 0, 0, .66), inset 0 1px 0 rgba(255, 255, 255, .22);
-  --shadow-lens: 0 2px 10px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .18);
+  --thumb-border: rgba(0, 0, 0, 0.72);
+  --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-z2: 0 14px 36px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --shadow-z3: 0 24px 56px rgba(0, 0, 0, 0.86), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --shadow-lens: 0 4px 16px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --capsule-fill: rgba(9, 10, 14, 0.80);
+  --capsule-fill-hover: rgba(23, 26, 34, 0.88);
+  --capsule-rim-top: rgba(255, 255, 255, 0.22);
+  --capsule-rim-mid: rgba(255, 255, 255, 0.11);
+  --capsule-rim-bot: rgba(255, 255, 255, 0.05);
+  --capsule-spec: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --capsule-shadow: 0 16px 40px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --capsule-orb-shadow: 0 8px 24px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --focus-ring-glow: 0 0 0 3px rgba(56, 189, 248, 0.32);
 }
 
 @media (min-width: 640px) {
@@ -179,45 +217,22 @@
     text-rendering: optimizeLegibility;
   }
 
-  #root {
-    min-height: 100dvh;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    text-wrap: balance;
-  }
-
+  #root { min-height: 100dvh; }
+  h1, h2, h3, h4 { text-wrap: balance; }
   h1, h2 { font: 650 var(--view-size)/var(--view-leading) var(--font-display); letter-spacing: -.04em; }
   h3 { font: 650 var(--instrument-size)/var(--instrument-leading) var(--font-display); letter-spacing: -.025em; }
   p { text-wrap: pretty; }
+
   :where(button, input, textarea, select, summary, a):focus-visible {
-    outline: 2px solid var(--fg);
-    outline-offset: 2px;
+    outline: 2px solid transparent;
+    box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
   }
-  :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--fg); }
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--signal); }
   :where(input, textarea)::placeholder { color: var(--fg-muted); opacity: 1; }
-
-  button:not(:disabled) {
-    cursor: pointer;
-  }
-
-  ::selection {
-    background-color: var(--fg);
-    color: var(--bg-canvas);
-  }
-
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
+  button:not(:disabled) { cursor: pointer; }
+  ::selection { background-color: var(--signal); color: var(--bg-canvas); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
@@ -227,36 +242,16 @@
 }
 
 @layer utilities {
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .forma-mono {
-    font-family: var(--font-mono);
-    font-variant-ligatures: none;
-  }
-
-  .forma-scroll-x {
-    scrollbar-width: none;
-  }
-
-  .forma-scroll-x::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Backdrop for modals — semantic token only, dark in both themes. */
-  .forma-scrim {
-    background-color: var(--scrim);
-  }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .forma-mono { font-family: var(--font-mono); font-variant-ligatures: none; }
+  .forma-scroll-x { scrollbar-width: none; }
+  .forma-scroll-x::-webkit-scrollbar { display: none; }
+  .forma-scrim { background-color: var(--scrim); }
 }
 
-/* Primary actions reverse figure and ground. Focus remains a separate ring. */
 :where(button[class*="bg-[var(--accent)]"], .fc-btn-primary, .fl-confirm, .fq-btn.fq-main,
        .dy-trim, .fs-primary, .forma-send-orb[data-has-text="true"]) {
   border: 1px solid var(--accent-edge);
 }
 
-/* The pill owns the focus indicator (capsule.css). */
-.forma-dock input:focus-visible {
-  outline: none;
-}
+.forma-dock input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clamp } from "../../format";
 import { FormaRangeVisual } from "./FormaRangeVisual";
-import { createThumbStretch, rangeTouchBlocked, watchRangePointer } from "./formaRangePointer";
+import { createThumbStretch, watchRangePointer } from "./formaRangePointer";
 import type { RangeTransaction } from "./formaRangeTransaction";
 import { applyMagneticDetent, computeFineRatio, normalizeRangeMarks, snapRatioToDomain, type FormaRangeMark } from "./formaRangeMath";
 
@@ -19,7 +19,7 @@ export interface FormaRangeProps {
 const SETTLE_CLEAR_MS = 160;
 const TRANSACTION_SETTLE_MS = 280;
 interface HeldPointer {
-  transaction: RangeTransaction;
+  transaction: RangeTransaction | null;
   before: number;
   value: number;
   offset: number;
@@ -27,9 +27,9 @@ interface HeldPointer {
 }
 
 /**
- * Hold-to-Lens pro-instrument slider: 240Hz coalesced direct-DOM tracking (zero
- * setState/layout reads per move), Shift-drag 5x fine-tuning, double-click / Alt+click
- * baseline reset, and scented track detents (origin, target, tipping points).
+ * Hold-to-Lens pro-instrument slider: unified 120Hz pointer-capture engine for both
+ * transactional and direct sliders, Shift-drag 5x fine-tuning, double-click / Alt+click
+ * baseline reset, and zero-reset commit semantics on release/lostpointercapture/blur.
  */
 export const FormaRange = memo(function FormaRange({
   min, max, step, value, ariaLabel, ariaValuetext, disabled, defaultValue, marks, previewValue, marksDimmed = false, onChange, beginGesture,
@@ -61,7 +61,6 @@ export const FormaRange = memo(function FormaRange({
   const held = useRef<HeldPointer | null>(null);
   const settlingRef = useRef(false);
   const fineAnchorRef = useRef<{ clientX: number; ratio: number } | null>(null);
-  const suppressNativeRef = useRef(false);
   const stretchRef = useRef<ReturnType<typeof createThumbStretch> | null>(null);
   const stretch = (stretchRef.current ??= createThumbStretch());
   const lastEmittedRef = useRef(value);
@@ -70,6 +69,11 @@ export const FormaRange = memo(function FormaRange({
   const live = useRef({ min, max, step, ratio, disabled: disabled ?? false, defaultValue, marks: normalizedMarks, onChange });
   live.current = { min, max, step, ratio, disabled: disabled ?? false, defaultValue, marks: normalizedMarks, onChange };
 
+  const ratioForDomain = (domainValue: number | null): number => {
+    const { min: lo, max: hi, ratio: fallback } = live.current;
+    if (domainValue === null || !Number.isFinite(domainValue) || hi <= lo) return fallback;
+    return clamp((domainValue - lo) / (hi - lo), 0, 1);
+  };
   const writeVisual = (r: number) => {
     if (fillRef.current) fillRef.current.style.transform = `scaleX(${r})`;
     if (carrierRef.current) carrierRef.current.style.transform = `translate3d(${r * 100}%, 0, 0)`;
@@ -83,17 +87,11 @@ export const FormaRange = memo(function FormaRange({
     lastEmittedRef.current = next;
     if (held.current) {
       held.current.value = next;
-      held.current.transaction.preview(next);
-    } else live.current.onChange(next);
-  };
-
-  const snappedRatioFromInput = (): number => {
-    const { min: lo, max: hi, ratio: curRatio } = live.current;
-    if (hi <= lo) return 0;
-    if (suppressNativeRef.current) return clamp((lastEmittedRef.current - lo) / (hi - lo), 0, 1);
-    const raw = inputRef.current ? Number(inputRef.current.value) : Number.NaN;
-    const base = Number.isFinite(raw) ? raw : lo + curRatio * (hi - lo);
-    return clamp((base - lo) / (hi - lo), 0, 1);
+      if (held.current.transaction) held.current.transaction.preview(next);
+      else live.current.onChange(next);
+    } else {
+      live.current.onChange(next);
+    }
   };
 
   const endDrag = (target?: number) => {
@@ -103,8 +101,7 @@ export const FormaRange = memo(function FormaRange({
     fineAnchorRef.current = null;
     setFineActive(false);
     setDetentActive(false);
-    settleTargetRef.current = target ?? snappedRatioFromInput();
-    suppressNativeRef.current = false;
+    settleTargetRef.current = target ?? ratioForDomain(lastEmittedRef.current);
     enableSettling();
     setDragging(false);
   };
@@ -114,12 +111,17 @@ export const FormaRange = memo(function FormaRange({
     if (!active) return;
     held.current = null;
     active.stop();
-    if (kind === "release") active.transaction.commit();
-    else if (kind === "cancel") active.transaction.cancel();
-    const { min: lo, max: hi, ratio: current } = live.current;
+    if (kind === "release") {
+      active.transaction?.commit();
+    } else if (kind === "cancel") {
+      if (active.transaction) active.transaction.cancel();
+      else if (!Object.is(active.value, active.before)) {
+        lastEmittedRef.current = active.before;
+        live.current.onChange(active.before);
+      }
+    }
     const exact = kind === "release" ? active.value : kind === "cancel" ? active.before : replacement;
-    const next = exact !== null && hi > lo ? clamp((exact - lo) / (hi - lo), 0, 1) : current;
-    endDrag(next);
+    endDrag(ratioForDomain(exact));
   };
 
   const resetToDefault = () => {
@@ -128,7 +130,7 @@ export const FormaRange = memo(function FormaRange({
     const clamped = clamp(origin, lo, hi);
     clearSettleTimer();
     continuousRef.current = null;
-    settleTargetRef.current = hi > lo ? (clamped - lo) / (hi - lo) : 0;
+    settleTargetRef.current = ratioForDomain(clamped);
     enableSettling();
     emitDomain(clamped);
   };
@@ -142,7 +144,6 @@ export const FormaRange = memo(function FormaRange({
     if (shiftKey) {
       if (!fineAnchorRef.current) {
         fineAnchorRef.current = { clientX, ratio: continuousRef.current ?? curRatio };
-        suppressNativeRef.current = true;
         setFineActive(true);
       }
       const nextRatio = computeFineRatio(fineAnchorRef.current.ratio, fineAnchorRef.current.clientX, clientX, rect.width);
@@ -151,21 +152,15 @@ export const FormaRange = memo(function FormaRange({
       emitDomain(snapRatioToDomain(nextRatio, lo, hi, st, true));
       return;
     }
-    if (fineAnchorRef.current) { fineAnchorRef.current = null; suppressNativeRef.current = false; setFineActive(false); }
+    if (fineAnchorRef.current) { fineAnchorRef.current = null; setFineActive(false); }
     const rawRatio = clamp((clientX - (held.current?.offset ?? 0) - rect.left) / rect.width, 0, 1);
     const detented = applyMagneticDetent(rawRatio, activeMarks);
     continuousRef.current = detented.ratio;
     stretch.sample(carrierRef.current, clientX);
     writeVisual(detented.ratio);
-    if (detented.snappedMark) {
-      if (!detentActive) setDetentActive(true);
-      suppressNativeRef.current = true;
-      emitDomain(snapRatioToDomain(detented.ratio, lo, hi, st, false));
-    } else {
-      if (detentActive) setDetentActive(false);
-      suppressNativeRef.current = false;
-      if (held.current) emitDomain(snapRatioToDomain(detented.ratio, lo, hi, st));
-    }
+    if (detented.snappedMark && !detentActive) setDetentActive(true);
+    else if (!detented.snappedMark && detentActive) setDetentActive(false);
+    emitDomain(snapRatioToDomain(detented.ratio, lo, hi, st, false));
   };
 
   const handlePointerEvent = (event: PointerEvent | React.PointerEvent<HTMLInputElement>) => {
@@ -177,62 +172,55 @@ export const FormaRange = memo(function FormaRange({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLInputElement>) => {
     if (live.current.disabled) return;
-    if (beginGesture && (event.button !== 0 || held.current || event.pointerType === "touch" && (!event.isPrimary || rangeTouchBlocked(event.currentTarget)))) {
-      event.preventDefault(); return;
+    if (event.button !== 0 || held.current || (event.pointerType === "touch" && !event.isPrimary)) {
+      event.preventDefault();
+      return;
     }
-    if (event.altKey && live.current.defaultValue !== undefined) { event.preventDefault(); resetToDefault(); return; }
+    if (event.altKey && live.current.defaultValue !== undefined) {
+      event.preventDefault();
+      resetToDefault();
+      return;
+    }
     clearSettleTimer();
     const source = carrierRef.current?.parentElement ?? trackRef.current ?? inputRef.current;
-    if (source) { const rect = source.getBoundingClientRect(); rectRef.current = { left: rect.left, width: rect.width }; }
-    let jumpToTrack = false;
-    if (beginGesture) {
-      // Keep native keyboard input, but prevent a native drag from continuing after Escape.
-      event.preventDefault();
-      const rect = rectRef.current;
-      if (!rect || rect.width <= 0) return;
-      const token = beginGesture(next => finishPointer("external", next));
-      if (!token) return;
-      const before = lastEmittedRef.current;
-      const distance = event.clientX - (rect.left + rect.width * live.current.ratio);
-      jumpToTrack = Math.abs(distance) > 9;
-      held.current = {
-        transaction: token, before, value: before, offset: jumpToTrack ? 0 : distance,
-        stop: watchRangePointer(event.currentTarget, event.nativeEvent, handlePointerEvent, finishPointer),
-      };
-    }
-    continuousRef.current = null; settleTargetRef.current = null; fineAnchorRef.current = null; suppressNativeRef.current = false;
-    draggingRef.current = true; setDragging(true); enableSettling();
-    if (held.current) {
-      event.currentTarget.focus({ preventScroll: true });
-      if (jumpToTrack && held.current) handlePointerEvent(event);
-    }
+    if (!source) return;
+    const rect = source.getBoundingClientRect();
+    rectRef.current = { left: rect.left, width: rect.width };
+    if (rect.width <= 0) return;
+
+    event.preventDefault();
+    const transaction = beginGesture ? beginGesture((next) => finishPointer("external", next)) : null;
+    if (beginGesture && !transaction) return;
+
+    const before = lastEmittedRef.current;
+    const distance = event.clientX - (rect.left + rect.width * live.current.ratio);
+    const jumpToTrack = Math.abs(distance) > 9;
+    held.current = {
+      transaction,
+      before,
+      value: before,
+      offset: jumpToTrack ? 0 : distance,
+      stop: watchRangePointer(event.currentTarget, event.nativeEvent, handlePointerEvent, finishPointer),
+    };
+    continuousRef.current = null;
+    settleTargetRef.current = null;
+    fineAnchorRef.current = null;
+    draggingRef.current = true;
+    setDragging(true);
+    enableSettling();
+    event.currentTarget.focus({ preventScroll: true });
+    if (jumpToTrack && held.current) handlePointerEvent(event);
   };
 
   const handleKeyDown = (key: string) => {
     if (live.current.disabled) return;
     const isArrow = key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown";
     if (!isArrow && key !== "Home" && key !== "End" && key !== "PageUp" && key !== "PageDown") return;
-    if (held.current) finishPointer("cancel");
+    if (held.current) finishPointer("release");
     clearSettleTimer(); continuousRef.current = null; settleTargetRef.current = null;
     if (isArrow) { draggingRef.current = true; setDragging(true); }
     enableSettling();
   };
-
-  useEffect(() => {
-    if (!dragging || transactional) return;
-    const onMove = (event: PointerEvent) => handlePointerEvent(event);
-    window.addEventListener("pointermove", onMove);
-    const finish = () => endDrag();
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
-    window.addEventListener("blur", finish);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
-      window.removeEventListener("blur", finish);
-    };
-  }, [dragging, transactional]);
 
   useLayoutEffect(() => {
     if (dragging && !settlingRef.current && continuousRef.current !== null) writeVisual(continuousRef.current);
@@ -260,10 +248,10 @@ export const FormaRange = memo(function FormaRange({
     const active = held.current;
     held.current = null;
     active?.stop();
-    active?.transaction.cancel();
+    active?.transaction?.abandon();
   }, []);
 
-  useLayoutEffect(() => { if (held.current && (!beginGesture || disabled)) finishPointer("cancel"); });
+  useLayoutEffect(() => { if (held.current && disabled) finishPointer("release"); });
 
   return (
     <div
@@ -279,18 +267,15 @@ export const FormaRange = memo(function FormaRange({
         ref={inputRef}
         type="range" min={min} max={max} step={step} value={value} disabled={disabled}
         aria-label={ariaLabel} aria-valuetext={ariaValuetext}
-        onPointerDown={handlePointerDown} onPointerMove={beginGesture ? undefined : handlePointerEvent}
-        onPointerUp={beginGesture ? undefined : () => endDrag()} onPointerCancel={beginGesture ? undefined : () => endDrag()}
+        onPointerDown={handlePointerDown}
         onDoubleClick={resetToDefault}
         onKeyDown={(event) => handleKeyDown(event.key)}
         onKeyUp={() => { if (!held.current) endDrag(); }}
-        onBlur={() => { if (held.current) finishPointer("cancel"); else endDrag(); }}
+        onBlur={() => { if (held.current) finishPointer("release"); else endDrag(); }}
         onChange={(event) => {
-          if (transactional && rangeTouchBlocked(event.currentTarget)) {
-            event.currentTarget.value = String(lastEmittedRef.current);
-          } else if (!suppressNativeRef.current && !held.current) emitDomain(Number(event.currentTarget.value));
+          if (!held.current) emitDomain(Number(event.currentTarget.value));
         }}
-        style={beginGesture ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        style={{ touchAction: "none" }}
         className="forma-range-input"
       />
       <FormaRangeVisual ratio={ratio} preview={previewRatio} marks={normalizedMarks} dimmed={marksDimmed}

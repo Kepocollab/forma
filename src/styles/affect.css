@@ -1,15 +1,15 @@
-/* Atelier variants for selection, disclosure and run receipts. */
+/* Luminous Kinetic variants for selection, disclosure, modals, and run receipts. */
 
-/* Select menu: 200ms fluid open / brisk 140ms close; flips origin upward. */
+/* Select menu: 200ms fluid open / smooth 160ms close; flips origin upward. */
 .forma-select-menu {
   transform-origin: top center;
   animation: forma-select-menu 200ms var(--ease-morph) both;
 }
 .forma-select-menu[data-up="true"] { transform-origin: bottom center; }
-.forma-select-menu[data-closing=true] { pointer-events: none; animation: forma-select-out 140ms var(--ease-tactile) both; }
-@keyframes forma-select-out { to { opacity: 0; transform: scale(.975) translate3d(0, -2px, 0); } }
+.forma-select-menu[data-closing=true] { pointer-events: none; animation: forma-select-out 160ms var(--ease-tactile) both; }
+@keyframes forma-select-out { to { opacity: 0; transform: scale(.975) translate3d(0, -3px, 0); } }
 @keyframes forma-select-menu {
-  from { opacity: 0; transform: scale(0.975) translate3d(0, -4px, 0); }
+  from { opacity: 0; transform: scale(0.975) translate3d(0, -5px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
@@ -20,7 +20,6 @@
   background: var(--surface-hover);
   border: 1px solid var(--line-strong);
   transition: transform 180ms var(--ease-morph), height 180ms var(--ease-morph), opacity 140ms var(--ease-tactile);
-  will-change: transform;
 }
 
 /* Checkmark box settles tactilely while the SVG path self-draws smoothly. */
@@ -29,10 +28,7 @@
   0% { transform: scale(0.86); }
   100% { transform: scale(1); }
 }
-.forma-tick {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-}
+.forma-tick { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .forma-tick-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
@@ -65,33 +61,33 @@
 /* Blur-in label swap: subtle optical focus settle on status/title changes. */
 .forma-blur-swap { animation: forma-label-settle 240ms var(--ease-morph) both; }
 @keyframes forma-label-settle {
-  from { opacity: 0; transform: translate3d(0, -3px, 0); filter: blur(1.5px); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, -3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .forma-fade-rail { min-width: 0; }
-.forma-scroll-shadows { background-color: var(--bg-canvas); }
+.forma-scroll-shadows { background-color: var(--surface); }
 
-/* Dialog craft: calm 260ms entrance, brisker 160ms exit. */
+/* Dialog craft: synced 240ms entrance, smooth 200ms exit with optical glass depth. */
 .forma-modal-sheet {
   border-radius: 24px;
-  animation: forma-modal-sheet-in 260ms var(--ease-morph) both;
+  animation: forma-modal-sheet-in 240ms var(--ease-morph) both;
 }
 .forma-modal-sheet[data-closing="true"] {
-  animation: forma-modal-sheet-out 160ms var(--ease-tactile) both;
+  animation: forma-modal-sheet-out 200ms var(--ease-tactile) both;
 }
 @keyframes forma-modal-sheet-in {
-  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.975); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.972); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes forma-modal-sheet-out {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
+  to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.982); }
 }
 @media (max-width: 519px) {
   .forma-modal-sheet:not([data-modal-panel="live"]) { border-radius: 24px 24px 0 0; }
 }
 
-/* Switch thumb: 16px travel; subtle capsule stretch on press + crisp elevation. */
+/* Switch thumb: 16px travel; capsule stretch on press + crisp elevation. */
 .forma-switch-thumb {
   transform: translate3d(0, 0, 0);
   transform-origin: left center;
@@ -119,7 +115,6 @@
   .forma-tick-draw { stroke-dashoffset: 0; }
 }
 
-/* The same dial opens once at send and once when the first fragment actually arrives. */
 .forma-handoff.fs-make {
   min-inline-size:0; margin-inline:auto; min-block-size:clamp(220px,calc(83dvh - 84px),690px);
   display:grid; place-items:center; overflow-wrap:anywhere; color:var(--fg);
@@ -156,11 +151,13 @@
 .fs-recovery {
   display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin-bottom: 12px;
   padding: clamp(12px,2vw,18px); border: 1px solid var(--control-edge); border-radius: 15px;
-  background: var(--bg-canvas); color: var(--fg); font-size: 15px;
+  background: var(--surface); color: var(--fg); font-size: 15px; box-shadow: var(--shadow-card);
 }
 .fs-recovery[data-revisable] {
   max-width: 34rem; margin: clamp(22px,10dvh,116px) auto 24px;
-  padding: 18px 0 0; border: 0; border-top: 2px solid currentColor; border-radius: 0; background: none;
+  padding: clamp(18px,3vw,24px); border: 1px solid var(--line-strong); border-radius: 20px;
+  background: var(--glass-surface, var(--surface)); color: var(--fg); box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(12px) saturate(130%); backdrop-filter: blur(12px) saturate(130%);
 }
 .fs-recovery[data-revisable] .fs-recovery-copy { margin-bottom: 8px; }
 .fs-recovery[data-revisable] .fs-recovery-copy strong {
@@ -178,7 +175,7 @@
   font-size: clamp(16px,2.75vw,18px); line-height: 1.42; color: inherit; background: transparent;
   field-sizing: content; border: none; border-radius: 0; border-bottom: 2px solid var(--control-edge);
 }
-.fs-revision textarea:focus-visible { outline: none; border-color: currentColor; }
+.fs-revision textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--signal); }
 .fs-revision button:disabled { opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
   .fs-revision { animation: forma-assembled-block 180ms var(--ease-morph) backwards; }
@@ -191,14 +188,17 @@
 .fs-recovery-copy p { margin-block-start: 4px; color: var(--fg-muted); }
 .fs-inline-retry {
   display: inline-flex; gap: 7px; align-items: center; justify-content: center;
-  min-height: 44px; padding: 5px 10px; border-radius: 999px;
-  font-size: 14px; line-height: 1.2; text-align: center;
-  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
-  background-position: 100% calc(100% - 10px); background-size: 0% 1.25px;
-  transition: background-size 240ms var(--ease-morph), transform 140ms var(--ease-tactile);
+  min-height: 44px; padding: 8px 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 500; line-height: 1.2; text-align: center;
+  transition: background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph), transform 140ms var(--ease-tactile);
 }
 .fs-inline-retry svg { flex: none; }
-.fs-inline-retry:not(.fs-accent-action):hover { background-position: 0% calc(100% - 10px); background-size: 100% 1.25px; }
+.fs-inline-retry:not(.fs-accent-action) {
+  border: 1px solid var(--line-strong); background: var(--surface-alt); color: var(--fg);
+}
+.fs-inline-retry:not(.fs-accent-action):hover {
+  background: var(--surface-hover); border-color: var(--control-edge);
+}
 .forma-tool-block { min-inline-size: 0; }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes forma-assembled-block {
@@ -206,9 +206,6 @@
     to { opacity: 1; transform: none; }
   }
   .fs-make, .fs-recovery { animation: forma-assembled-block 320ms var(--ease-morph) backwards; }
-  /* The object is already live on its first frame. Drawing in its marks,
-     not moving the target, lets a pointer land before the stream ends.
-     Keep one animation identity across the final chunk. */
   @keyframes forma-paper-in { from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.988); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
   .forma-tool-block { animation: forma-paper-in 380ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards; }
   .forma-tool-block .forma-reveal:not([data-forma-patched]) { animation: none; }

@@ -29,7 +29,7 @@ export const matrixLabels = {
     addForm: "Add a decision option", name: "Option name", context: "Option price or meta", highlight: "Option highlight",
     note: (label: string) => label + " score",
     unscored: "Missing scores: not ranked.", noOptions: "Add another option to compare live.",
-    weights: "Weigh", balance: "Balanced", makeWinner: "Make #1", restore: "Restore",
+    weights: "Weights", balance: "Balanced", makeWinner: "Make #1", restore: "Restore",
     minimumShift: (label: string) => "Minimal weight shift emphasizing " + label,
     against: (delta: number, rival: string) => delta === 0 ? "Level with " + rival :
       Math.abs(delta) + (Math.abs(delta) === 1 ? " point " : " points ") + (delta > 0 ? "ahead of " : "behind ") + rival,

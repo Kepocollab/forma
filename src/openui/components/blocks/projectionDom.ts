@@ -4,6 +4,7 @@ import { compactAmount } from "./projectionFormat";
 
 export interface ProjectionDomRefs {
   primaryPath: SVGPathElement | null;
+  primaryGlowPath: SVGPathElement | null;
   basePath: SVGPathElement | null;
   areaPath: SVGPathElement | null;
   posBand: SVGPathElement | null;
@@ -13,8 +14,10 @@ export interface ProjectionDomRefs {
   breakEvenGroup: SVGGElement | null;
   breakEvenLine: SVGLineElement | null;
   endDot: SVGEllipseElement | null;
+  endHalo: SVGEllipseElement | null;
   cursorLine: SVGLineElement | null;
   cursorDot: SVGEllipseElement | null;
+  cursorHalo: SVGEllipseElement | null;
   baseCursorDot: SVGEllipseElement | null;
   walkedClipRect: SVGRectElement | null;
   tickLines: Array<SVGLineElement | null>;
@@ -32,6 +35,7 @@ export interface ProjectionPaintMeta {
 export function createEmptyProjectionDomRefs(): ProjectionDomRefs {
   return {
     primaryPath: null,
+    primaryGlowPath: null,
     basePath: null,
     areaPath: null,
     posBand: null,
@@ -41,8 +45,10 @@ export function createEmptyProjectionDomRefs(): ProjectionDomRefs {
     breakEvenGroup: null,
     breakEvenLine: null,
     endDot: null,
+    endHalo: null,
     cursorLine: null,
     cursorDot: null,
+    cursorHalo: null,
     baseCursorDot: null,
     walkedClipRect: null,
     tickLines: [],
@@ -60,6 +66,7 @@ export function paintLiquidFrame(
   meta: ProjectionPaintMeta,
 ): void {
   const paths = projectionPaths(frame.primary, frame.basePts);
+  if (refs.primaryGlowPath && paths.primaryPath) refs.primaryGlowPath.setAttribute("d", paths.primaryPath);
   if (refs.primaryPath && paths.primaryPath) refs.primaryPath.setAttribute("d", paths.primaryPath);
   if (refs.basePath && paths.basePath) refs.basePath.setAttribute("d", paths.basePath);
   if (refs.areaPath && paths.areaPath) refs.areaPath.setAttribute("d", paths.areaPath);
@@ -84,11 +91,9 @@ export function paintLiquidFrame(
     }
   }
 
-  if (frame.targetY !== null) {
-    if (refs.targetLine) {
-      refs.targetLine.setAttribute("y1", String(frame.targetY));
-      refs.targetLine.setAttribute("y2", String(frame.targetY));
-    }
+  if (frame.targetY !== null && refs.targetLine) {
+    refs.targetLine.setAttribute("y1", String(frame.targetY));
+    refs.targetLine.setAttribute("y2", String(frame.targetY));
   }
 
   if (frame.zeroY !== null && refs.zeroLine) {
@@ -108,6 +113,10 @@ export function paintLiquidFrame(
       refs.endDot.setAttribute("cx", String(end.x));
       refs.endDot.setAttribute("cy", String(end.y));
     }
+    if (refs.endHalo) {
+      refs.endHalo.setAttribute("cx", String(end.x));
+      refs.endHalo.setAttribute("cy", String(end.y));
+    }
   }
 
   if (meta.scrubFrac !== null) {
@@ -120,6 +129,10 @@ export function paintLiquidFrame(
       if (refs.cursorDot) {
         refs.cursorDot.setAttribute("cx", String(cur.x));
         refs.cursorDot.setAttribute("cy", String(cur.y));
+      }
+      if (refs.cursorHalo) {
+        refs.cursorHalo.setAttribute("cx", String(cur.x));
+        refs.cursorHalo.setAttribute("cy", String(cur.y));
       }
       if (refs.walkedClipRect) refs.walkedClipRect.setAttribute("width", String(cur.x));
     }

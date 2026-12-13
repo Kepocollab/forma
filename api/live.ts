@@ -13,7 +13,21 @@ const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
 export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
 const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
-export const DEFAULT_MODELS = ["google/gemini-4-neon-free", "openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-5", "openai/gpt-5-mini", "anthropic/claude-sonnet-4", "anthropic/claude-sonnet-5", "gpt-4.1-mini", "gpt-4.1"];
+export const DEFAULT_MODELS = [
+  "google/gemini-4-neon-free",
+  "google/gemini-3-flash",
+  "google/gemini-3-pro",
+  "openai/gpt-4.1-mini",
+  "openai/gpt-4.1",
+  "openai/gpt-5-mini",
+  "openai/gpt-5",
+  "anthropic/claude-haiku-4.5",
+  "anthropic/claude-sonnet-4",
+  "anthropic/claude-sonnet-4.5",
+  "anthropic/claude-sonnet-5",
+  "gpt-4.1-mini",
+  "gpt-4.1",
+];
 const MAX_HISTORY = 6;
 const MAX_CODE_CHARS = 8000;
 const MAX_PROMPT_CHARS = 16000;
@@ -97,14 +111,14 @@ export function buildLiveStatus(env: EnvLike): LiveStatusPayload {
   const reviewedRoute = config ? describeReviewedRoute(config) : undefined;
   return { ...status, supportsApprovedVariant: true, supportsApprovedField: true, supportsApprovedEdit: true, supportsCreationRevision: true, ...(reviewedRoute ? { reviewedRoute } : {}) };
 }
-type PromptKind = ChatProvider | "reviewed" | "approved-edit";
+type PromptKind = ChatProvider | "reviewed" | "approved-edit-direct" | "approved-edit-cloud";
 const promptCache = new Map<PromptKind, string>();
 function readSystemPrompt(provider: PromptKind): string {
   const cached = promptCache.get(provider);
   if (cached !== undefined) return cached;
   const file = provider === "reviewed" ? "reviewed-prompt.txt" : provider === "openui-gateway" ? "cloud-prompt.txt" : "direct-prompt.txt";
-  const text = provider === "approved-edit"
-    ? readSystemPrompt("openai-compatible") + "\n\n" + readFileSync(join(process.cwd(), "engine-rs/prompts", "approved-edit-prompt.txt"), "utf8")
+  const text = provider === "approved-edit-cloud" || provider === "approved-edit-direct"
+    ? readSystemPrompt(provider === "approved-edit-cloud" ? "openui-gateway" : "openai-compatible") + "\n\n" + readFileSync(join(process.cwd(), "engine-rs/prompts", "approved-edit-prompt.txt"), "utf8")
     : readFileSync(join(process.cwd(), "engine-rs/prompts", file), "utf8");
   promptCache.set(provider, text);
   return text;
@@ -158,8 +172,8 @@ async function upstreamErrorResponse(upstream: Response): Promise<Response> {
   const message = raw.length > 0 ? clip(`Upstream provider returned HTTP ${status}: ${raw}`, MAX_ERROR_CHARS) : `Upstream provider returned HTTP ${status} without a body.`;
   return errorResponse(status, "upstream_error", message);
 }
-const UPSTREAM_TIMEOUT_MS = 90_000;
-/** 90s upstream guard: AbortSignal.timeout(90_000) combined via AbortSignal.any, AbortController-timer fallback. */
+const UPSTREAM_TIMEOUT_MS = 58_000;
+/** 58s upstream guard aligned cleanly under vercel.json maxDuration: 60. */
 function upstreamSignal(requestSignal: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
@@ -229,29 +243,29 @@ export async function POST(request: Request): Promise<Response> {
     if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
   }
   let systemPrompt: string;
-  // Ordinary Thesys streams still use Gateway Autofix; a reviewed literal has a separate system prompt.
-  try { systemPrompt = readSystemPrompt(edit ? "approved-edit" : reviewed ? "reviewed" : variant ? "openai-compatible" : isThesysGatewayBase(resolved.baseUrl) ? "openui-gateway" : resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
+  const useCloudAutofix = isThesysGatewayBase(resolved.baseUrl) || resolved.provider === "openui-gateway";
+  const promptKind: PromptKind = reviewed ? "reviewed" : edit ? (useCloudAutofix ? "approved-edit-cloud" : "approved-edit-direct") : useCloudAutofix ? "openui-gateway" : resolved.provider;
+  try { systemPrompt = readSystemPrompt(promptKind); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
   const messages: ChatMessage[] = approved ? [
     { role: "system", content: systemPrompt },
     ...(edit ? [{ role: "assistant", content: edit.program }] : []),
     { role: "user", content: prompt },
   ] : buildMessages(record, prompt, systemPrompt);
-  const route = approved && resolved.provider === "openui-gateway" ? { provider: { allow_fallbacks: false } } : {};
   let upstream: Response;
   const timeout = upstreamSignal(request.signal);
   try {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
       method: "POST", redirect: "error", signal: timeout.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), ...route, messages }),
+      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
     });
-  } catch { timeout.cleanup(); return errorResponse(502, "upstream_error", "Cannot reach the upstream provider."); }
-  timeout.cleanup();
-  if (!upstream.ok) {
-    if (!approved) return upstreamErrorResponse(upstream);
-    await upstream.body?.cancel().catch(() => undefined);
-    return errorResponse(upstream.status, upstream.status === 429 ? "rate_limited" : "upstream_error", "The approved AI service did not accept the request.");
+  } catch (error) {
+    timeout.cleanup();
+    const detail = error instanceof Error && error.name === "AbortError" ? "Upstream provider timed out." : "Cannot reach the upstream provider.";
+    return errorResponse(502, "upstream_error", detail);
   }
+  timeout.cleanup();
+  if (!upstream.ok) return upstreamErrorResponse(upstream);
   if (approved && !/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) {
     await upstream.body?.cancel().catch(() => undefined);
     return errorResponse(502, "upstream_format", "The approved AI service did not return a stream.");
@@ -259,7 +273,7 @@ export async function POST(request: Request): Promise<Response> {
   if (upstream.body === null) return errorResponse(502, "upstream_error", "The upstream provider returned no stream.");
   const firstLine = edit ? "Approved edit" : reviewed ? "Text suggestion" : variant ? "Approved variant" : prompt.split("\n")[0] ?? "Live surface";
   const meta: StreamMeta = { scenarioId: edit ? "approved-edit" : clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
-  const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined);
+  const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined, Boolean(reviewed));
   return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store",
     ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}),
   } });

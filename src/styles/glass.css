@@ -1,18 +1,19 @@
 @import "./capsule.css";
 /* ============================================================
-   Forma — Tactile Motion & Hold-to-Lens Primitives
+   Forma — Tactile Optical Glass & Hold-to-Lens Primitives
    GPU-composited gestures (transform / opacity / grid 0fr->1fr).
    Zero `left` animation on slider thumbs, zero bounce, full
    prefers-reduced-motion parity.
    ============================================================ */
 
-/* Geste 1 — Asymmetric Liquid Travel Lens: leading edge arrives in 160ms,
-   trailing edge follows in 220ms (--lens-left/right-dur from useTravelLens). */
+/* Geste 1 — Asymmetric Liquid Travel Lens: 160ms lead / 220ms trail. */
 .forma-travel-lens {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
   background: var(--glass-lens);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-lens);
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+  backdrop-filter: blur(8px) saturate(130%);
   scale: 1;
   transition:
     transform var(--lens-left-dur, 220ms) cubic-bezier(.25, .9, .3, 1),
@@ -20,13 +21,10 @@
     height 200ms var(--ease-morph),
     opacity 160ms var(--ease-morph),
     scale 120ms var(--ease-tactile);
-  will-change: transform;
 }
 .forma-lens-group:active > .forma-travel-lens { scale: 0.97; }
 
-/* Geste 2 — Hold-to-Lens Slider: 44px hit target, 0ms pointer drag via
-   GPU translate3d on carrier, smooth morph into a 40x22px translucent
-   rim-lit glass capsule on hold so the track shines through the lens. */
+/* Geste 2 — Hold-to-Lens Slider: 44px hit target, 0ms pointer-capture drag. */
 .forma-range-wrap {
   position: relative; display: flex; align-items: center;
   width: 100%; height: 44px;
@@ -45,13 +43,13 @@
   overflow: clip; overflow-clip-margin: 22px;
 }
 .forma-range-track {
-  position: relative; height: 4px; width: 100%;
+  position: relative; height: 5px; width: 100%;
   overflow: hidden; border-radius: 999px; background: var(--line-strong);
   transition: transform 160ms var(--ease-tactile), background-color 180ms var(--ease-morph);
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-track,
 .forma-range-wrap:active .forma-range-track {
-  transform: scaleY(1.38);
+  transform: scaleY(1.36);
 }
 .forma-range-fill {
   height: 100%; width: 100%; transform-origin: left;
@@ -64,9 +62,9 @@
   transform: translate3d(-50%, 0, 0);
   transition: transform 180ms var(--ease-morph), opacity 180ms var(--ease-morph);
 }
-.forma-range-mark[data-range-mark="origin"] { background: var(--fg-muted); opacity: 0.45; }
-.forma-range-mark[data-range-mark="target"] { background: var(--fg-muted); opacity: 0.68; }
-.forma-range-mark[data-range-mark="tipping"] { background: var(--ink-data, var(--prism-warm)); opacity: 0.78; }
+.forma-range-mark[data-range-mark="origin"] { background: var(--fg-muted); opacity: 0.48; }
+.forma-range-mark[data-range-mark="target"] { background: var(--fg-muted); opacity: 0.72; }
+.forma-range-mark[data-range-mark="tipping"] { background: var(--ink-data, var(--prism-warm)); opacity: 0.85; }
 .forma-range-mark[data-dim="true"] { opacity: 0.24; }
 .forma-range-wrap[data-dragging="true"] .forma-range-mark:not([data-dim="true"]),
 .forma-range-wrap:hover .forma-range-mark:not([data-dim="true"]) {
@@ -82,8 +80,8 @@
 .forma-range-ghost-ring {
   position: absolute; left: 0; top: 50%; width: 14px; height: 14px;
   border-radius: 999px; border: 1.5px dashed var(--ink-data, var(--signal));
-  background: color-mix(in srgb, var(--ink-data, var(--signal)) 12%, transparent);
-  opacity: 0.85; transform: translate3d(-50%, -50%, 0);
+  background: color-mix(in srgb, var(--ink-data, var(--signal)) 16%, transparent);
+  opacity: 0.88; transform: translate3d(-50%, -50%, 0);
 }
 .forma-range-carrier { position: absolute; inset: 0; }
 .forma-range-wrap[data-settling="true"] .forma-range-fill,
@@ -108,16 +106,14 @@
     box-shadow 200ms var(--ease-morph);
 }
 .forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
-  outline: 2px solid var(--fg); outline-offset: 2px;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal), var(--shadow-thumb);
 }
 @media (hover: hover) {
   .forma-range-wrap:hover .forma-range-thumb {
     transform: translate3d(-50%, -50%, 0) scale(1.1);
-    border-color: var(--fg);
+    border-color: var(--signal);
   }
 }
-/* Active hold morphs the thumb into a translucent rim-lit glass capsule
-   that stretches dynamically with horizontal drag velocity (--thumb-sx/sy). */
 .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
 .forma-range-wrap:active .forma-range-thumb {
   width: 40px; height: 22px;
@@ -131,13 +127,13 @@
 .forma-range-wrap[data-fine="true"] .forma-range-thumb {
   width: 30px; height: 22px;
   background: var(--glass-capsule);
-  border-color: var(--fg);
+  border-color: var(--signal);
   box-shadow: var(--shadow-z2);
   -webkit-backdrop-filter: blur(5px) saturate(140%);
   backdrop-filter: blur(5px) saturate(140%);
 }
 .forma-range-wrap[data-detent="true"][data-dragging="true"] .forma-range-thumb {
-  border-color: var(--ink-data, var(--fg));
+  border-color: var(--ink-data, var(--signal));
 }
 
 /* Geste 3 — Liquid Expand (true CSS Grid 0fr <-> 1fr) & Lock/Merge confirms. */
@@ -189,13 +185,13 @@
   position: absolute; pointer-events: none; z-index: 20; border-radius: 999px;
   --wave-color: var(--ink-data, var(--signal));
   border: 1.5px solid var(--wave-color);
-  background: radial-gradient(circle, transparent 58%, color-mix(in srgb, var(--wave-color) 16%, transparent) 100%);
+  background: radial-gradient(circle, transparent 58%, color-mix(in srgb, var(--wave-color) 18%, transparent) 100%);
   transform: translate3d(-50%, -50%, 0) scale(0.2); opacity: 0.65;
   will-change: transform, opacity;
   animation: forma-optical-wave var(--wave-dur, 440ms) var(--ease-morph) forwards;
 }
 .forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--ink-data, var(--signal)); }
-.forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--fg); }
+.forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--positive); }
 .forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--prism-warm); }
 .forma-wave-on-accent .forma-optical-wave[data-wave-tone="signal"],
 .forma-wave-on-accent .forma-optical-wave[data-wave-tone="positive"],
@@ -205,13 +201,21 @@
   100% { transform: translate3d(-50%, -50%, 0) scale(var(--wave-scale, 2.8)); opacity: 0; }
 }
 
-/* Opaque surfaces keep panels crisp and legible over any content. */
-.forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip { background: var(--bg-canvas); }
+/* Rim-lit frosted optical glass overlays with crisp fallback. */
+.forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip {
+  background: var(--glass-modal);
+  box-shadow: var(--shadow-z3);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+}
+.forma-glass-popover { background: var(--glass-surface); box-shadow: var(--shadow-z2); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip { background: var(--surface); }
+}
 @media (hover: hover) {
-  .forma-travel-lens:empty { background: var(--glass-lens); outline: 1px solid var(--control-edge); outline-offset: -1px; }
+  .forma-travel-lens:empty { background: var(--glass-lens); border-color: var(--line-strong); }
 }
 
-/* Reduced motion: snap cleanly, keep resting visual state clear. */
 @media (prefers-reduced-motion: reduce) {
   .forma-travel-lens, .forma-range-thumb, .forma-range-track, .forma-liquid-expand,
   .forma-check-glyph, .forma-range-mark, .forma-range-ghost { transition: none; }

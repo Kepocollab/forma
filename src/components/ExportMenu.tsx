@@ -1,4 +1,3 @@
-import { Braces, Copy, Download, FileDown, Link2 } from "lucide-react";
 import { useId } from "react";
 import { getChromeCopy } from "@/components/chromeCopy";
 import type { ContextLang } from "@/context/types";
@@ -15,17 +14,17 @@ export function ExportMenu({ onExport, onBackup, summaryOnly, lang = "en", hasNo
   const id = useId();
   const note = hasNote && noteInBrief ? fr ? "note incluse" : "includes note" : fr ? "sans la note" : "no note";
   const items = [
-    { kind: "copy-share-link" as const, label: copy.copyShareLink, Icon: Link2 },
-    { kind: "copy" as const, label: copy.copyMarkdown, Icon: Copy },
-    { kind: "download-markdown" as const, label: copy.downloadMd, Icon: FileDown },
-    { kind: "download-openui" as const, label: copy.downloadOpenUi, Icon: Braces },
+    { kind: "copy-share-link" as const, label: copy.copyShareLink },
+    { kind: "copy" as const, label: copy.copyMarkdown },
+    { kind: "download-markdown" as const, label: copy.downloadMd },
+    { kind: "download-openui" as const, label: copy.downloadOpenUi },
   ].filter(({ kind }) => !summaryOnly || kind === "copy" || kind === "download-markdown");
   return <div data-testid="space-export-panel">
     {!summaryOnly && <p className="fs-caption" id={id+"link"}>
       {fr ? "Toute personne ayant ce lien peut lire l’outil et ses valeurs" : "Anyone with this link can see the tool and its values"}
       {hasNote ? fr ? ", note incluse." : ", including the note." : "."}
     </p>}
-    {items.map(({ kind, label, Icon }) => {
+    {items.map(({ kind, label }) => {
       const description = kind === "copy-share-link" ? "link" : kind === "download-openui" ? "code" : "summary";
       return <div key={kind} role="none">
         {kind === "copy" && <p className="fs-caption" id={id+"summary"}>
@@ -34,8 +33,8 @@ export function ExportMenu({ onExport, onBackup, summaryOnly, lang = "en", hasNo
         {kind === "download-openui" && <p className="fs-caption" id={id+"code"}>
           {fr ? "Code et valeurs, sans la note." : "Code and values only, no note."}
         </p>}
-        <button className="fs-item" role="menuitem" type="button" aria-describedby={id+description} onClick={() => onExport?.(kind)}>
-          <Icon size={16}/>{label}
+        <button className="fs-item text-[14px]" role="menuitem" type="button" aria-describedby={id+description} onClick={() => onExport?.(kind)}>
+          <span>{label}</span>
         </button>
       </div>;
     })}
@@ -45,8 +44,8 @@ export function ExportMenu({ onExport, onBackup, summaryOnly, lang = "en", hasNo
       {fr ? " contient valeurs, notes et brouillons en clair. Les pièces jointes restent ici." :
         " stores values, notes and drafts in plain text. Attachments stay here."}
     </p>
-    <button type="button" role="menuitem" className="fs-item" aria-describedby={id+"backup"} onClick={onBackup} data-testid="save-backup">
-      <Download size={16}/>{fr ? "Sauvegarder cet espace" : "Back up this space"}
+    <button type="button" role="menuitem" className="fs-item text-[14px]" aria-describedby={id+"backup"} onClick={onBackup} data-testid="save-backup">
+      <span>{fr ? "Sauvegarder cet espace" : "Back up this space"}</span>
     </button>
   </div>;
 }

@@ -1,6 +1,7 @@
-/* Atelier Forma: one column for work, one material object; no filter or auto-entry. */
+/* Luminous Kinetic Home: crisp contrast stage, glowing composer, sculpted orb. */
+.fs-home { position: relative; }
 .fs-home[data-returning] {
-  width:min(100%,1120px);
+  width: min(100%, 1160px);
   margin: clamp(24px, 6dvh, 68px) auto 48px;
   color: var(--fg);
   text-align: left;
@@ -11,12 +12,24 @@
 .fs-file-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fs-file-tools .fc-chip-strip { flex: 0 1 auto; min-width: min(138px, 100%); max-width: calc(100% - 145px); }
 .fs-file-tools .fc-source-chip { max-width: min(210px, 100%); }
-.fs-copy-table { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px;
-  color: var(--fg); font: 550 .8125rem/1.125rem var(--font-sans);
-  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
-  background-position: 100% calc(100% - 10px); background-size: 0% 1.25px;
-  transition: background-size 240ms var(--ease-morph); }
-.fs-copy-table:hover, .fs-copy-table:focus-visible { background-position: 0% calc(100% - 10px); background-size: 100% 1.25px; }
+.fs-copy-table {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--fg);
+  font: 550 .8125rem/1.125rem var(--font-sans);
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 100% calc(100% - 10px);
+  background-size: 0% 1.25px;
+  transition: background-size 240ms var(--ease-morph);
+}
+.fs-copy-table:hover, .fs-copy-table:focus-visible {
+  background-position: 0% calc(100% - 10px);
+  background-size: 100% 1.25px;
+}
 @media (prefers-reduced-motion: no-preference) {
   .fs-copy-table svg { transition: transform 150ms var(--ease-morph); }
   .fs-copy-table:active svg { transform: scale(.91); }
@@ -24,15 +37,15 @@
 .fs-workshop {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0,5fr) minmax(0,7fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   align-items: center;
-  gap: clamp(12px,4vw,48px);
+  gap: clamp(12px, 4vw, 48px);
 }
 .fs-home-inputs, .fs-workshop-heading, .fs-compose { min-width: 0; }
 .fs-home h1 {
   margin: 0;
   max-width: 13ch;
-  font: 700 2.5rem/1 var(--font-display,var(--font-sans));
+  font: 700 2.5rem/1 var(--font-display, var(--font-sans));
   letter-spacing: -.04em;
   text-wrap: balance;
   overflow-wrap: break-word;
@@ -41,45 +54,107 @@
   margin: 12px 0 0;
   max-width: 33ch;
   color: var(--fg-muted);
-  font-size: 1rem; line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.5;
 }
-.fs-home[data-returning=true] .fs-workshop { grid-template-columns: minmax(0,1fr); }
+.fs-home[data-returning=true] .fs-workshop { grid-template-columns: minmax(0, 1fr); }
 .fs-home[data-returning=true] h1 {
-  max-width: none; font-size: 1.75rem; line-height: 2rem;
-  font-weight: 650; letter-spacing: -.035em;
+  max-width: none;
+  font-size: 1.75rem;
+  line-height: 2rem;
+  font-weight: 650;
+  letter-spacing: -.035em;
 }
 .fs-workshop .fs-compose { margin-top: 20px; }
 .fs-workshop .forma-home-prompt-wrap {
-  --home-capsule: 48px; --home-inset: 1px;
-  align-items: end; gap: 8px;
+  --home-capsule: 48px;
+  --home-inset: 1px;
+  align-items: end;
+  gap: 10px;
 }
 .fs-home .forma-home-bar {
-  min-height: var(--home-capsule); padding: var(--home-inset) 12px var(--home-inset) var(--home-inset);
-  border: 1px solid var(--control-edge); border-radius: calc(var(--home-capsule) / 2);
-  background: var(--surface);
-  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  min-height: var(--home-capsule);
+  padding: var(--home-inset) 14px var(--home-inset) var(--home-inset);
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--home-capsule) / 2);
+  background: var(--glass-surface);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+  transition: border-color 240ms var(--ease-morph), box-shadow 240ms var(--ease-morph), background-color 240ms var(--ease-morph);
 }
+.fs-home .forma-home-bar:has(textarea:focus),
 .fs-home .forma-home-bar:has(textarea:focus-visible) {
-  outline: 2px solid var(--fg); outline-offset: 3px; box-shadow: none;
+  outline: none;
+  border-color: var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 26px -4px var(--signal-soft), var(--shadow-z2);
 }
 .fs-home .forma-home-bar .fc-attach-btn {
-  flex: 0 0 44px; width: 44px; height: 44px; margin-inline-end: 4px;
-  background: transparent; color: var(--fg); border-radius: 50%;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: 4px;
+  background: transparent;
+  color: var(--fg);
+  border-radius: 50%;
 }
 .fs-home .forma-home-prompt-wrap .forma-send-orb {
-  width: var(--home-capsule); height: var(--home-capsule); margin: 0; flex: none;
-  background: var(--bg-canvas); color: var(--fg-muted); border: 1px solid var(--control-edge);
-  border-radius: 50%; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  width: var(--home-capsule);
+  height: var(--home-capsule);
+  margin: 0;
+  flex: none;
+  background: var(--surface-alt);
+  color: var(--fg);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  box-shadow: var(--shadow-card);
+  opacity: 0.72;
+  transition:
+    transform 150ms var(--ease-tactile),
+    background-color 220ms var(--ease-morph),
+    color 220ms var(--ease-morph),
+    border-color 220ms var(--ease-morph),
+    box-shadow 240ms var(--ease-morph),
+    opacity 180ms var(--ease-morph);
 }
 .fs-home .forma-home-prompt-wrap .forma-send-orb[data-has-text=true]:enabled {
-  background: var(--accent); color: var(--accent-fg); border-color: var(--accent-edge,var(--accent));
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent-edge, var(--accent));
+  box-shadow: var(--capsule-orb-shadow);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .fs-home .forma-home-prompt-wrap .forma-send-orb[data-has-text=true]:enabled:hover {
+    background: var(--signal-ink);
+    color: var(--forma-ink);
+    border-color: var(--signal);
+    box-shadow: 0 0 22px var(--signal-soft), var(--capsule-orb-shadow);
+    transform: scale(1.05);
+  }
+  :is(:root.dark, [data-theme="dark"]) .fs-home .forma-home-prompt-wrap .forma-send-orb[data-has-text=true]:enabled:hover {
+    background: var(--signal);
+    color: var(--forma-graphite);
+    border-color: var(--cyan);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.48), var(--capsule-orb-shadow);
+  }
+}
+.fs-home .forma-home-prompt-wrap .forma-send-orb:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal), var(--capsule-orb-shadow);
 }
 .fs-blank-link, .fs-offline {
-  display: flex; align-items: center; gap: 8px;
-  color: var(--fg-muted); font: 500 .8125rem/1.125rem var(--font-sans);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-muted);
+  font: 500 .8125rem/1.125rem var(--font-sans);
 }
 .fs-blank-link, .fs-offline button {
-  min-height: 44px; min-width: 44px; padding-inline: 8px; border-radius: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 8px;
+  border-radius: 10px;
 }
 .fs-blank-link { margin-top: 4px; }
 .fs-blank-link[aria-expanded=true] { color: var(--fg); text-decoration: underline; text-underline-offset: .22em; }
@@ -95,26 +170,28 @@
 .fs-offline { flex-wrap: wrap; padding-inline: 8px; }
 .fs-offline button { color: var(--fg); }
 
-/* The header leaves the work above the fold, even with live recovery or attachments. */
-.fs-home[data-returning=true] .fs-home-inputs { display:grid; grid-template-columns:minmax(0,1fr) max-content; }
-.fs-home[data-returning=true] :is(.fs-workshop-heading,.fs-compose) { grid-column:1/-1; }
-.fs-home[data-returning=true] .fs-blank-link { justify-self:start; margin-inline-start:-6px; }
-.fs-home[data-returning=true] .fs-offline { gap:3px; justify-self:end; padding:0; }
-.fs-home[data-returning=true] .fs-offline > span { display:none; }
+.fs-home[data-returning=true] .fs-home-inputs { display: grid; grid-template-columns: minmax(0, 1fr) max-content; row-gap: 6px; align-items: center; }
+.fs-home[data-returning=true] :is(.fs-workshop-heading, .fs-compose) { grid-column: 1 / -1; }
+.fs-home[data-returning=true] .fs-blank-link { justify-self: start; margin-top: 0; padding-inline: 0; }
+.fs-home[data-returning=true] .fs-offline { gap: 3px; justify-self: end; padding: 0; }
+.fs-home[data-returning=true] .fs-offline > span { display: none; }
 @media (min-width:880px) {
-  .fs-home[data-returning=true] .fs-home-inputs { grid-template-columns:minmax(0,.84fr) minmax(0,1.08fr) max-content; }
-  .fs-home[data-returning=true] .fs-workshop-heading { grid-column:1; grid-row:1/3; margin-top:3px; }
-  .fs-home[data-returning=true] .fs-compose { grid-column:2/4; grid-row:1; margin:0; }
-  .fs-home[data-returning=true] .fs-offline { grid-column:3; grid-row:2; }
-  .fs-home[data-returning=true] .fs-offline > span { display:block; }
+  .fs-home[data-returning=true] .fs-home-inputs {
+    grid-template-columns: minmax(0, .78fr) minmax(0, 1.14fr) max-content;
+    column-gap: clamp(16px, 3vw, 36px); row-gap: 6px;
+  }
+  .fs-home[data-returning=true] .fs-workshop-heading { grid-column: 1; grid-row: 1; align-self: end; padding-bottom: 6px; }
+  .fs-home[data-returning=true] .fs-compose { grid-column: 2 / 4; grid-row: 1; margin: 0; }
+  .fs-home[data-returning=true] .fs-home-inputs .forma-home-stagger { grid-column: 2; grid-row: 2; justify-self: start; }
+  .fs-home[data-returning=true] .fs-offline { grid-column: 3; grid-row: 2; align-self: center; }
+  .fs-home[data-returning=true] .fs-offline > span { display: block; }
 }
 @media (max-width:380px) {
-  .fs-home[data-returning=true] .fs-home-inputs {grid-template-columns:minmax(0,1fr)}
-  .fs-home[data-returning=true] .fs-offline { justify-self:start; margin-inline-start:-6px; }
+  .fs-home[data-returning=true] .fs-home-inputs { grid-template-columns: minmax(0, 1fr); }
+  .fs-home[data-returning=true] .fs-offline { justify-self: start; margin-inline-start: -6px; }
 }
 @media (min-width:640px) {
-  /* Maintain the 5/7 balance while protecting the composer at the breakpoint. */
-  .fs-workshop { grid-template-columns: minmax(min(276px,50%),5fr) minmax(0,7fr); }
+  .fs-workshop { grid-template-columns: minmax(min(276px, 50%), 5fr) minmax(0, 7fr); }
   .fs-workshop .forma-home-prompt-wrap { --home-capsule: 56px; --home-inset: 5px; }
   .fs-home h1 { font-size: 3.5rem; line-height: 3.4375rem; }
   .fs-home[data-returning=true] h1 { font-size: 2.125rem; line-height: 2.375rem; }
@@ -124,7 +201,6 @@
   .fs-home[data-returning=true] h1 { font-size: 2.75rem; line-height: 2.9375rem; }
 }
 @media (max-width:639px) {
-  .fs-home[data-returning] { margin-top: clamp(16px,4dvh,36px); }
-  .fs-workshop { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .fs-home[data-returning] { margin-top: clamp(16px, 4dvh, 36px); }
+  .fs-workshop { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
-

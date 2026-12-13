@@ -1,65 +1,67 @@
 .forma-tool-block:has(> .fs-instrument-pin) { position: relative; scroll-margin-block-start: 10px; }
-.fs-instrument-pin { --fs-pin-height:34px; min-block-size:var(--fs-pin-height); display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; }
+.fs-instrument-pin { --fs-pin-height:36px; min-block-size:var(--fs-pin-height); display:flex; align-items:center; justify-content:flex-end; gap:6px; min-width:0; }
 .fs-instrument-pin > span { color:var(--warning); font-size:13px; overflow-wrap:anywhere; }
 .fs-instrument-pin > button {
-  display:flex; align-items:center; justify-content:center; gap:6px; min-height:var(--fs-pin-height);
-  padding-inline:11px; font-size:12.5px; font-weight:530; border-radius:18px;
-  flex:none; color:var(--fg-muted); cursor:pointer;
+  display:inline-grid; place-items:center;
+  inline-size:var(--fs-pin-height); block-size:var(--fs-pin-height); min-inline-size:var(--fs-pin-height);
+  padding:0; border-radius:999px; flex:none; color:var(--fg-muted); opacity:0.78; cursor:pointer;
 }
-.fs-instrument-pin > button[aria-pressed=true] { color:var(--fg); background:var(--surface-alt); }
-.fs-instrument-pin > button:focus-visible { outline:2px solid var(--fg); outline-offset:1px; }
+.fs-instrument-pin > button[aria-pressed=true] {
+  opacity:1; color:var(--signal-ink, var(--signal)); background:var(--signal-soft);
+}
+.fs-instrument-pin > button:focus-visible {
+  opacity:1; outline:2px solid transparent; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+}
 @media (hover:hover) {
-  .fs-instrument-pin > button:hover { color:var(--fg); background:var(--surface-hover); }
+  .fs-instrument-pin > button:hover { opacity:1; color:var(--fg); background:var(--surface-hover); }
+  .fs-instrument-pin > button[aria-pressed=true]:hover { color:var(--signal-ink, var(--signal)); background:var(--signal-soft); }
 }
 @media (pointer:coarse) {
   .fs-instrument-pin { --fs-pin-height:44px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .fs-instrument-pin > button { transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
-  .fs-instrument-pin > button:active { transform: scale(0.94); }
+  .fs-instrument-pin > button { transition: opacity 160ms var(--ease-morph), transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
+  .fs-instrument-pin > button:active { transform: scale(0.92); }
   .fs-instrument-pin > button svg { transition:transform 200ms var(--ease-morph); transform:rotate(25deg); }
   .fs-instrument-pin > button[aria-pressed=true] svg { transform:rotate(0); }
 }
 
 
-/* A pin belongs to the heading's edge, not to an entire row above the tool.
-   The same slot is reserved while generating, when InstrumentPin renders no button. */
-.forma-tool-block[data-tool-tranche] { --tranche-slot:48px; min-inline-size:0; }
-.forma-tool-block[data-tool-tranche="review"] { inline-size:min(100%,680px); }
+/* A pin belongs quietly to the heading's trailing edge without stealing header width. */
+.forma-tool-block[data-tool-tranche] { --tranche-slot:44px; min-inline-size:0; }
+.forma-tool-block[data-tool-tranche="review"] { inline-size:min(100%,680px); margin-inline:auto; }
 .forma-tool-block[data-tool-tranche="review"] .rd-deck { inline-size:100%; }
 .forma-tool-block[data-tool-tranche] > .fs-instrument-pin {
-  --fs-pin-height:44px;
-  position:absolute; inset-block-start:0; inset-inline-end:0; z-index:1;
-  inline-size:var(--tranche-slot); max-block-size:44px;
+  --fs-pin-height:36px;
+  position:absolute; inset-block-start:4px; inset-inline-end:0; z-index:1;
+  inline-size:var(--tranche-slot); block-size:36px; min-block-size:36px;
 }
-.forma-tool-block[data-tool-tranche] > .fs-instrument-pin > button {
-  min-inline-size:44px; max-inline-size:100%; padding-inline:8px; border-radius:9px;
-}
-.forma-tool-block[data-tool-tranche] > .fs-instrument-pin > button > span { display:none; }
 .forma-tool-block[data-tool-tranche] > .fs-instrument-pin > [role="alert"] {
   position:absolute; inset-block-start:100%; inset-inline-end:0; inline-size:max-content;
   max-inline-size:14rem; background:var(--bg-canvas); padding:4px 8px; z-index:1;
 }
-@media (min-width:47rem) {
-  .forma-tool-block[data-tool-tranche] { --tranche-slot:7.25rem; }
-  .forma-tool-block[data-tool-tranche] > .fs-instrument-pin > button > span { display:inline; white-space:nowrap; }
+@media (pointer:coarse) {
+  .forma-tool-block[data-tool-tranche] { --tranche-slot:48px; }
+  .forma-tool-block[data-tool-tranche] > .fs-instrument-pin {
+    --fs-pin-height:44px; inset-block-start:0; block-size:44px; min-block-size:44px;
+  }
 }
 
 .forma-tool-block[data-tool-tranche="review"] .rd-heading {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
-  column-gap:4px; min-block-size:44px;
+  display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:6px 12px; min-block-size:44px;
 }
 .forma-tool-block[data-tool-tranche="review"]:has(> .fs-instrument-pin) .rd-heading {
   padding-inline-end:var(--tranche-slot);
 }
 .forma-tool-block[data-tool-tranche="review"] .rd-heading h2 {
-  align-self:center; min-inline-size:0; margin:0; hyphens:auto; overflow-wrap:anywhere;
+  flex:1 1 auto; min-inline-size:0; margin:0; hyphens:auto; overflow-wrap:anywhere;
 }
 .forma-tool-block[data-tool-tranche="review"] .rd-heading > .rd-tools {
-  justify-content:end; flex-wrap:nowrap; gap:0; max-inline-size:min(8rem,40vw);
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:nowrap; gap:4px; flex:none;
 }
 .forma-tool-block[data-tool-tranche="review"] .rd-heading [data-testid="deck-review"] {
-  min-inline-size:0; text-wrap:balance;
+  white-space:nowrap;
 }
 .forma-tool-block[data-tool-tranche="review"] .rd-deck .rd-face {
   box-shadow:inset 0 0 0 1px var(--line-strong),0 7px 0 -4px color-mix(in srgb,var(--surface-alt) 76%,var(--fg-muted));
@@ -76,6 +78,36 @@
 }
 .forma-tool-block[data-tool-tranche="timeline"]:has(> .fs-instrument-pin) .fs-timeline-heading {
   padding-inline-end:var(--tranche-slot);
+}
+.forma-tool-block[data-tool-tranche="matrix"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="budget"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="places"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="comparison"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="instrument"] > .fs-instrument-pin {
+  inset-block-start:0;
+}
+.forma-tool-block[data-tool-tranche="matrix"]:has(> .fs-instrument-pin) > section > div:first-child,
+.forma-tool-block[data-tool-tranche="budget"]:has(> .fs-instrument-pin) > section > div:first-child,
+.forma-tool-block[data-tool-tranche="places"]:has(> .fs-instrument-pin) .geo-top,
+.forma-tool-block[data-tool-tranche="instrument"]:has(> .fs-instrument-pin) .fm-instrument-head {
+  padding-inline-end:var(--tranche-slot); min-block-size:36px;
+}
+.forma-tool-block[data-tool-tranche="comparison"]:has(> .fs-instrument-pin) > section > h3:first-child {
+  padding-inline-end:var(--tranche-slot); min-block-size:36px; display:flex; align-items:center;
+}
+.forma-tool-block[data-tool-tranche="spatial"]:has(> .fs-instrument-pin) .fm-spatial-head {
+  padding-inline-end:var(--tranche-slot); min-block-size:44px;
+}
+.forma-tool-block[data-tool-tranche="ledger"]:has(> .fs-instrument-pin) .fl-head,
+.forma-tool-block[data-tool-tranche="evidence"]:has(> .fs-instrument-pin) .ev-answer,
+.forma-tool-block[data-tool-tranche="story"]:has(> .fs-instrument-pin) .fs-head,
+.forma-tool-block[data-tool-tranche="project"]:has(> .fs-instrument-pin) .fp-head,
+.forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .dy-head {
+  padding-inline-end:var(--tranche-slot);
+}
+@media (min-width:820px) {
+  .forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .forma-day[data-empty="false"] .dy-head { padding-inline-end:0; }
+  .forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .forma-day[data-empty="false"] .dy-limits { padding-inline-end:var(--tranche-slot); }
 }
 .fs-timeline-heading {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;

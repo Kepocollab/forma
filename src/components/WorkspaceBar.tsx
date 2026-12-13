@@ -1,4 +1,4 @@
-import { Check, Lock, Pencil, Plus } from "lucide-react";
+import { Check, Lock, Plus } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
@@ -59,22 +59,23 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
       else title.current?.select();
     }}>
       <input ref={title} aria-label={fr ? "Nom de l’espace" : "Workspace title"} maxLength={70} value={text}
+        className="min-h-11 pr-2 text-[14px] max-sm:text-[16px]"
         onFocus={(event) => event.target.select()} onChange={(event) => setText(event.target.value)} />
-      <button type="submit" className="fs-icon" disabled={!text.trim()} data-testid="space-rename"
-        aria-label={changed ? fr ? "Enregistrer" : "Save" : fr ? "Renommer" : "Rename workspace"}>
-        {changed ? <Check size={16}/> : <Pencil size={14}/>}
-      </button>
+      {changed && <button type="submit" className="fs-icon" data-testid="space-rename"
+        aria-label={fr ? "Enregistrer" : "Save"}>
+        <Check size={16} aria-hidden="true" />
+      </button>}
     </form>}
     <div role="tablist" aria-orientation="vertical" aria-label={fr ? "Mes espaces" : "Saved workspaces"} className="fs-scroll">
       {spaces.map((item, index) => {
         const active = item.id === activeId;
         return <div key={item.id} className="fs-option">
-          <button type="button" className="fs-item" ref={(el) => { tabRefs.current[index] = el; }}
+          <button type="button" className="fs-item text-[14px]" ref={(el) => { tabRefs.current[index] = el; }}
             onKeyDown={(event) => move(event, index)} onClick={() => onSelect(item.id)} role="tab"
             tabIndex={active ? 0 : -1} aria-selected={active}>
             <span className="fs-item-name">{item.title}</span>
             {item.run && <TabRunIndicator run={item.run}/>}
-            {item.verdict && <small data-testid="workspace-verdict">{item.verdict}</small>}
+            {item.verdict && <small data-testid="workspace-verdict" className="text-[12px] tabular-nums">{item.verdict}</small>}
             {item.status === "locked" && <><Lock size={13}/><span className="sr-only">{fr ? "Verrouillé" : "Locked"}</span></>}
             {active && <Check size={15}/>}
           </button>
@@ -82,7 +83,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
         </div>;
       })}
     </div>
-    {onNew && <button type="button" onClick={onNew} className="fs-item fs-divider" aria-label={fr ? "Nouvel espace" : "+ New"}>
+    {onNew && <button type="button" onClick={onNew} className="fs-item fs-divider text-[14px]" aria-label={fr ? "Nouvel espace" : "+ New"}>
       <Plus size={16}/><span>{fr ? "Nouvel espace" : "New space"}</span>
     </button>}
   </div>;

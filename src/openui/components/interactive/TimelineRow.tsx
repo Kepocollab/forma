@@ -1,13 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { Pencil } from "lucide-react";
 import { z } from "zod";
 import { CheckGlyph } from "./CheckGlyph";
 import { InlineRename } from "./InlineRename";
 import { useTimeline, type TimelineEntry } from "./timelineContext";
 import { TimelineMeta } from "./TimelineEditor";
-import { renameTimelineClass, timelineCopy, useTimelineLanguage, useTimelineRename } from "./TimelineCopy";
+import { timelineCopy, useTimelineLanguage, useTimelineRename } from "./TimelineCopy";
 import { useFormaHost } from "../../hostContext";
 
 function shortNote(note: string | undefined): string | null {
@@ -36,7 +35,8 @@ export const TimelineItem = defineComponent({
     const noteText = shortNote(props.note);
     const readOnly = Boolean(useFormaHost()?.readOnly);
     const rename = useTimelineRename();
-    const renameLabel = timelineCopy[useTimelineLanguage()].rename + " " + title;
+    const lang = useTimelineLanguage();
+    const renameLabel = timelineCopy[lang].rename + " " + title;
     const latest = useRef<TimelineEntry>({ id: props.id, phase: props.phase, window: props.window, done });
     latest.current = { id: props.id, phase: props.phase, window: props.window, done };
     const register = ctx?.registerItem;
@@ -76,7 +76,7 @@ export const TimelineItem = defineComponent({
             disabled={readOnly}
             onPointerDown={wave.onPointerDown}
             onClick={(event) => { wave.trigger(event, !done ? "positive" : "signal"); field.setValue(!done); }}
-            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default"
           >
             <CheckGlyph checked={done} shape="circle" className="mt-0.5" />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -93,8 +93,9 @@ export const TimelineItem = defineComponent({
           </button>
         )}
         {!readOnly && <button ref={rename.button} type="button" aria-label={renameLabel}
-          onClick={rename.start} className={renameTimelineClass}>
-          <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
+          onClick={rename.start}
+          className="forma-press forma-focus-glow shrink-0 cursor-pointer self-center whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-medium text-[var(--fg-muted)] opacity-0 transition-[opacity,color,background-color] duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:opacity-100">
+          {timelineCopy[lang].rename}
         </button>}
       </div>
     );

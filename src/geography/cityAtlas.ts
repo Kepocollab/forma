@@ -113,3 +113,30 @@ export function resolveCity(place: Place, atlas: Atlas | null, choice?: Choice):
   if (matches.length>1 || (unqualified && (!only.city || !only.country))) return { status:"ambiguous", choices:matches };
   return { status:"approximate", point:only, choices:[] };
 }
+
+/** Fast client-side prefix + substring city search over the bundled 7,342-city atlas. */
+export function searchCities(atlas: Atlas | null, query: string, fr: boolean, limit = 8): string[] {
+  const q = key(query);
+  if (!atlas || q.length < 2) return [];
+  const prefix: string[] = [];
+  const sub: string[] = [];
+  const seen = new Set<string>();
+  for (const city of atlas.points as City[]) {
+    const names = city.names ?? [city.name, city.address];
+    let hit: 0 | 1 | 2 = 0;
+    for (const raw of names) {
+      if (!raw) continue;
+      const norm = key(raw);
+      if (norm.startsWith(q)) { hit = 2; break; }
+      if (norm.includes(q)) hit = 1;
+    }
+    if (!hit) continue;
+    const labelText = namedCity(city, fr);
+    if (seen.has(labelText)) continue;
+    seen.add(labelText);
+    if (hit === 2) prefix.push(labelText);
+    else sub.push(labelText);
+    if (prefix.length >= limit) break;
+  }
+  return [...prefix, ...sub].slice(0, limit);
+}

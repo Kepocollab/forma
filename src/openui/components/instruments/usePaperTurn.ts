@@ -41,7 +41,7 @@ export function usePaperTurn(identity: string | undefined, back:boolean, change:
   }
   return {
     onPointerDown:down,onPointerMove:move,onPointerUp:(e:FlipEvent)=>end(e,true),
-    onLostPointerCapture:(e:FlipEvent)=>end(e,false),onPointerCancel:(e:FlipEvent)=>end(e,false),
+    onLostPointerCapture:(e:FlipEvent)=>end(e,true),onPointerCancel:(e:FlipEvent)=>end(e,false),
     onClick:(e:{detail:number})=>{
       if (!swallowClick.current || !e.detail) change();
       swallowClick.current=false;

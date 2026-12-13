@@ -9,11 +9,19 @@ import { dayCalendar } from "./calendar";
 import { clock, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
 import { DayConstraints } from "./DayConstraints";
+import { DayFocusBar } from "./DayFocusBar";
 import { DayTasks } from "./DayTasks";
 import { DayWindow } from "./DayWindow";
 import { latestStart } from "./latestStart";
 import { busyText, dayProgress, readDay, tasksText, verdict } from "./program";
 import { scheduleDay, trimOption, type DayTask } from "./schedule";
+import { proposedTask, toggleDayCheck } from "./taskInput";
+
+const DURATION_PRESETS = [
+  { minutes: 15, label: "15m" },
+  { minutes: 30, label: "30m" },
+  { minutes: 60, label: "1h" },
+] as const;
 
 export const DayPlanner = defineComponent({
   name: "DayPlanner",
@@ -55,8 +63,21 @@ export const DayPlanner = defineComponent({
     const latest = option && option !== "impossible" && option.start !== day.start ? option : null;
     const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
       : result.ready && progress.count ? progress.summary : verdict(result, fr);
+    const draftMinutes = proposedTask(day.draft ?? { label: "", minutes: 30 }).minutes;
+    const nextTaskIdx = day.tasks.findIndex((task) => !task.completedOn?.includes(day.date));
+    const nextTask = nextTaskIdx >= 0 ? day.tasks[nextTaskIdx] : undefined;
+    const canMarkNextDone = !readOnly && Boolean(nextTask && day.date && nextTask.label.trim() && nextTask.minutes);
     function setTasks(next: DayTask[]) {
       if (!readOnly) tasks.setValue(tasksText(next, day.draft));
+    }
+    function markNextDone() {
+      if (!canMarkNextDone || nextTaskIdx < 0 || !nextTask) return;
+      setTasks(day.tasks.map((task, i) => (i === nextTaskIdx ? toggleDayCheck(task, day.date) : task)));
+    }
+    function applyPreset(minutes: number) {
+      if (readOnly) return;
+      const label = day.draft ? proposedTask(day.draft).label : "";
+      tasks.setValue(tasksText(day.tasks, { label, minutes }));
     }
     function download() {
       const file = dayCalendar(day, host?.workspaceId ?? "day");
@@ -72,58 +93,76 @@ export const DayPlanner = defineComponent({
       : "";
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
+        data-compact={day.tasks.length > 0 && day.tasks.length <= 2}
         className={`forma-day forma-reveal ${patchClass(isPatched, pulseKey)}`} lang={day.lang}>
-        <header className="dy-head">
-          <div aria-live="polite" aria-atomic="true">
-            <h2 className="dy-result">
-              <span className="dy-title" key={drag === null ? title : "editing"}>{title}</span>
-              {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish, fr)}</span>}
-            </h2>
-            {(details || latest) && <p>
-              {details}{details && latest ? " · " : ""}
-              {latest && <span data-testid="day-latest-start">
-                {fr ? "Début au plus tard : " : "Latest start: "}{clock(latest.start)}
-                {missingStart && ` · ${fr ? "Fin" : "Finish"} ${timeLabel(latest.finish, fr)}`}
-              </span>}
-            </p>}
-          </div>
-          {missingStart && latest && <button type="button" className="dy-trim forma-press" data-testid="day-use-latest"
-            onClick={() => {
-              startInput.current?.focus();
-              start.setValue(clock(latest.start));
+        <div className="dy-cockpit">
+          <header className="dy-head">
+            <div aria-live="polite" aria-atomic="true">
+              <h2 className="dy-result">
+                <span className="dy-title" key={drag === null ? title : "editing"}>{title}</span>
+                {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish, fr)}</span>}
+              </h2>
+              {(details || latest) && <p>
+                {details}{details && latest ? " · " : ""}
+                {latest && <span data-testid="day-latest-start">
+                  {fr ? "Début au plus tard : " : "Latest start: "}{clock(latest.start)}
+                  {missingStart && ` · ${fr ? "Fin" : "Finish"} ${timeLabel(latest.finish, fr)}`}
+                </span>}
+              </p>}
+            </div>
+            {missingStart && latest && <button type="button" className="dy-trim forma-press" data-testid="day-use-latest"
+              onClick={() => {
+                startInput.current?.focus();
+                start.setValue(clock(latest.start));
+              }}>
+              {fr ? `Fixer le début à ${clock(latest.start)}` : `Set start to ${clock(latest.start)}`}
+            </button>}
+            {!readOnly && undo && <button type="button" className="dy-undo forma-press" data-testid="day-restore" onClick={() => {
+              setTasks(day.tasks.map((t, i) => i === previous ? { ...t, minutes: t.previous ?? null, previous: undefined } : t));
             }}>
-            {fr ? `Fixer le début à ${clock(latest.start)}` : `Set start to ${clock(latest.start)}`}
-          </button>}
-          {!readOnly && undo && <button type="button" className="dy-undo forma-press" data-testid="day-restore" onClick={() => {
-            setTasks(day.tasks.map((t, i) => i === previous ? { ...t, minutes: t.previous ?? null, previous: undefined } : t));
-          }}>
-            <RotateCcw size={14} aria-hidden="true" />
-            {fr ? `Rétablir ${undo.label} à ${undo.previous} min` : `Restore ${undo.label} to ${undo.previous} min`}
-          </button>}
-          {trim && selected && <button type="button" className="dy-trim forma-press" data-testid="day-trim" onClick={() => {
-            setTasks(day.tasks.map((t, i) => i === trim.task ? { ...t, previous: t.minutes ?? undefined, minutes: trim.minutes } : t));
-          }}>
-            <Scissors size={15} aria-hidden="true" />
-            {fr ? `Réduire ${selected.label} à ${trim.minutes} min` : `Trim ${selected.label} to ${trim.minutes} min`}
-          </button>}
-        </header>
-        <fieldset disabled={readOnly}>
-          {!readOnly && day.tasks.length < 48 && <DayComposer fr={fr} empty={empty} draft={day.draft}
-            onDraft={(draft) => tasks.setValue(tasksText(day.tasks, draft))}
-            onAdd={(task) => tasks.setValue(tasksText([...day.tasks, task]))} />}
-          <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
-            startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
-          {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
-          <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
-            onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
-        </fieldset>
-        {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
-          <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
-            <CalendarArrowDown size={16} aria-hidden="true" />
-            {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
-              : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
-          </button>
-        </footer>}
+              <RotateCcw size={14} aria-hidden="true" />
+              {fr ? `Rétablir ${undo.label} à ${undo.previous} min` : `Restore ${undo.label} to ${undo.previous} min`}
+            </button>}
+            {trim && selected && <button type="button" className="dy-trim forma-press" data-testid="day-trim" onClick={() => {
+              setTasks(day.tasks.map((t, i) => i === trim.task ? { ...t, previous: t.minutes ?? undefined, minutes: trim.minutes } : t));
+            }}>
+              <Scissors size={15} aria-hidden="true" />
+              {fr ? `Réduire ${selected.label} à ${trim.minutes} min` : `Trim ${selected.label} to ${trim.minutes} min`}
+            </button>}
+          </header>
+          {!readOnly && day.tasks.length < 48 && (
+            <div className="dy-compose-group">
+              <DayComposer fr={fr} empty={empty} draft={day.draft}
+                onDraft={(draft) => tasks.setValue(tasksText(day.tasks, draft))}
+                onAdd={(task) => tasks.setValue(tasksText([...day.tasks, task]))} />
+              <div className="dy-presets" role="group" aria-label={fr ? "Durées rapides" : "Quick durations"}>
+                {DURATION_PRESETS.map((preset) => (
+                  <button key={preset.minutes} type="button" className="dy-preset forma-press"
+                    data-testid={`day-preset-${preset.label}`} aria-pressed={draftMinutes === preset.minutes}
+                    onClick={() => applyPreset(preset.minutes)}>
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <fieldset disabled={readOnly} className="dy-cockpit-main">
+            <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
+              startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
+            {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
+            <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
+              onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
+          </fieldset>
+          {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
+            <DayFocusBar fr={fr} workspaceId={host?.workspaceId} nextTaskLabel={nextTask?.label}
+              onMarkDone={canMarkNextDone ? markNextDone : undefined} />
+            <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
+              <CalendarArrowDown size={16} aria-hidden="true" />
+              {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
+                : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
+            </button>
+          </footer>}
+        </div>
       </section>
     );
   },

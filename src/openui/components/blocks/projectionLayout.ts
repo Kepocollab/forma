@@ -2,7 +2,7 @@ import { PLOT_B, PLOT_L, PLOT_R, PLOT_T, VIEW_H, VIEW_W } from "./projectionDoma
 import { preciseAmount } from "./projectionFormat";
 
 export function spreadLabel(delta: number, symbol: string): string {
-  const magnitude = preciseAmount(Math.abs(delta));
+  const magnitude = preciseAmount(Math.abs(delta), Boolean(symbol));
   const sign = magnitude === "0" ? "" : delta > 0 ? "+" : "-";
   return sign + symbol + magnitude;
 }

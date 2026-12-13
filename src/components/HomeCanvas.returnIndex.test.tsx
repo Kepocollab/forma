@@ -49,10 +49,10 @@ describe("return index separates new intent from resumable work", () => {
     expect(html).not.toContain(">Tissu</span>");
   });
 
-  it("describes a room preview as opening the plan, not moving an object from the index", () => {
+  it("describes a room preview uniformly by its tool kind, not moving an object from the index", () => {
     const another = { ...room, id: "second-room", title: "Salle du haut" };
     const html = show([room, another]);
-    expect(html.match(/>Ouvrir le plan<\/span>/g)).toHaveLength(1);
+    expect(html.match(/>Plan de salle<\/span>/g)).toHaveLength(2);
     expect(html).toContain('aria-label="Ouvrir Atelier"');
     expect(html).toContain("1/6 en place");
     expect(html).not.toMatch(/>Déplacer/);

@@ -7,11 +7,16 @@
   font-variant-numeric: tabular-nums;
 }
 .forma-ledger :is(button, select, input[type="checkbox"]):enabled { cursor: pointer; }
-.forma-ledger :is(button, select, input, [tabindex]):focus-visible,
-.fl-curve:has(input:focus-visible) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+.forma-ledger :is(button, select, input, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
 }
+.fl-curve:has(input:focus-visible) {
+  outline: none;
+  border-radius: 10px;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
+.forma-ledger .fl-curve input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .forma-ledger :is(h2,h3,strong) { font-weight: 560; }
 .fl-head, .fl-action, .fl-choice, .fl-budget label, .fl-budget label > span,
 .fl-legend, .fl-table-head, .fl-undo, .fl-back, .fl-entry, .fl-repeat, .fl-prior-key {
@@ -26,10 +31,10 @@
   color: var(--fg-muted);
 }
 .fl-action, .fl-pick select, .fl-choice select, .fl-budget label > span {
-  min-height: 36px;
+  min-height: 44px;
   border-radius: 999px;
   background: var(--surface-alt);
-  padding: 7px 13px;
+  padding: 8px 14px;
   color: var(--fg);
   font-weight: 500;
   transition: transform 140ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-tactile);
@@ -38,16 +43,22 @@
 .fl-head .fl-action { margin-inline-start: auto; }
 .fl-head .fl-action + .fl-action { margin-inline-start: 0; }
 .fl-pick { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
-.fl-pick select { max-width: 100%; padding-inline-end: 33px; appearance: none; }
+.fl-pick select { display: inline-flex; align-items: center; max-width: 100%; padding: 8px 34px 8px 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; appearance: none; }
 .fl-pick svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .fl-pick option, .fl-choice option { background: var(--surface); color: var(--fg); }
-.fl-choice { flex-wrap: wrap; margin-block-start: 16px; }
+.fl-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-block-start: 12px; }
+.fl-choice { flex-wrap: wrap; }
 .fl-body {
   display: grid;
   grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
-  gap: clamp(24px, 5cqi, 64px);
+  gap: clamp(20px, 4.5cqi, 52px);
   align-items: start;
-  margin-top: 26px;
+  margin-top: 18px;
+}
+.fl-body[data-sparse="true"]:not(.fl-personal):not(:has(.fl-drill)) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 44rem;
+  gap: 16px;
 }
 .fl-overview { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .fl-lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
@@ -62,17 +73,17 @@
 .fl-curve svg { width: 100%; height: 100%; overflow: visible; }
 .fl-curve path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .fl-base { stroke: var(--line-strong); }
-.fl-current { stroke: var(--fg); stroke-width: 2; }
+.fl-current { stroke: var(--ink-data, var(--signal)); stroke-width: 2.6; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ink-data, var(--signal)) 45%, transparent)); }
 .fl-prior { stroke: var(--fg-muted); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .fl-scrub { stroke: var(--fg-muted); stroke-dasharray: 2 3; }
 .fl-marker {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: var(--fg);
-  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--ink-data, var(--signal));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ink-data, var(--signal)) 55%, transparent), 0 0 0 2px var(--surface);
   pointer-events: none;
   transition: transform 150ms var(--ease-tactile);
 }
@@ -85,18 +96,20 @@
 .fl-budget label { flex-wrap: wrap; gap: 6px 12px; }
 .fl-budget strong, .fl-budget p { color: var(--fg); font-weight: 500; }
 .fl-budget p[data-over="true"], .fl-budget [role="alert"] { color: var(--prism-warm); }
-.fl-budget label > span { padding-block: 4px; font-size: 12px; }
+.fl-budget label > span { min-height: 44px; padding: 6px 12px; font-size: 12px; border: 1px solid var(--line); }
 .fl-budget input {
-  width: 9ch;
-  min-width: 0;
-  text-align: right;
+  width: 6.5ch;
+  min-width: 3.2ch;
+  max-width: 12ch;
+  field-sizing: content;
+  text-align: center;
   font-size: 14px;
   background: transparent;
   border-radius: 4px;
 }
 .fl-budget input::placeholder { color: var(--fg-muted); opacity: 1; }
 
-.fl-groups { min-width: 0; border-radius: 14px; }
+.fl-groups { min-width: 0; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 12px 14px; box-shadow: var(--shadow-card); }
 .fl-table-head, .fl-group { padding-inline: 10px; }
 .fl-table-head { min-height: 36px; margin-bottom: 4px; }
 .fl-table-head h3, .fl-back strong { font-size: 15px; letter-spacing: -.01em; }
@@ -120,7 +133,7 @@
 .fl-group[data-outside="true"] :is(strong,span) { font-weight: 450; font-size: 13px; }
 .fl-delta { text-align: right; }
 .fl-chevron { color: var(--fg-muted); transition: transform var(--dur-hover) var(--ease-morph); }
-.fl-back, .fl-undo { min-height: 36px; border-radius: 8px; }
+.fl-back, .fl-undo { min-height: 44px; padding-inline: 6px; border-radius: 8px; }
 .fl-back + .fl-undo { margin-inline-start: auto; }
 .fl-repeat, .fl-drill p { padding: 6px 10px; font-size: 12px; }
 .fl-repeat input { width: 15px; height: 15px; accent-color: var(--fg); }
@@ -177,27 +190,22 @@
 .fl-period { gap: 3px; max-width: 100%; color: var(--fg-muted); }
 .fl-period > span { min-width: 116px; text-align: center; }
 .fl-period button, .fl-purchase header button {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  justify-content: center;
-  color: var(--fg);
-  flex-shrink: 0;
+  width: 44px; height: 44px; border-radius: 50%; justify-content: center; color: var(--fg); flex-shrink: 0;
 }
 .fl-personal { align-items: start; gap: clamp(24px, 5cqi, 60px); }
 .fl-account, .fl-editor { min-width: 0; }
 .fl-account { display: flex; flex-direction: column; gap: 24px; }
 .fl-account .fl-budget { align-items: start; flex-direction: column; }
 .fl-account .fl-budget label { font-size: 14px; }
-.fl-account .fl-budget label > span { min-height: 40px; }
+.fl-account .fl-budget label > span { min-height: 44px; }
 .fl-account .fl-budget p { font-size: 14px; }
-.fl-account .fl-table-head, .fl-account .fl-group { padding-inline: 0; }
+.fl-account .fl-table-head, .fl-account .fl-group { padding-inline: 6px; }
 .fl-account .fl-group { min-height: 46px; }
 .fl-local { font-size: 13px; color: var(--fg-muted); }
 .fl-purchase, .fl-match {
   min-width: 0;
   display: grid;
-  padding: clamp(14px, 2cqi, 20px);
+  padding: clamp(16px, 2.4cqi, 22px);
   gap: 16px;
   background: var(--surface-alt);
   border-radius: 20px;
@@ -210,6 +218,7 @@
 .fl-inputs:has(.fl-amount) label:nth-child(2) { flex: 0 1 88px; }
 .fl-inputs :is(select, input[type="date"]), .fl-amount {
   border-radius: 12px;
+  border: 1px solid var(--line);
   background: var(--surface);
   color: var(--fg);
   font-size: 14px;
@@ -217,12 +226,19 @@
   width: 100%;
   min-width: 0;
   height: 44px;
-  padding-inline: 11px;
+  padding-inline: 14px;
+  transition: border-color 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
 }
+.fl-inputs select { display: flex; align-items: center; justify-content: space-between; gap: 10px; line-height: 1.3; padding: 9px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-inputs:has(.fl-amount) select, .fl-amount { height: 48px; }
-.fl-amount:has(input:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
+.fl-amount:has(input:focus-visible),
+.forma-ledger .fl-inputs :is(select, input[type="date"]):focus-visible {
+  outline: none;
+  border-color: var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
 .fl-amount > input { width: 100%; min-width: 0; font-size: 23px; letter-spacing: -.025em; }
-.forma-ledger .fl-amount input:focus-visible { outline: none; }
+.forma-ledger .fl-amount input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .fl-amount > span, .fl-remove, .fl-removed { color: var(--fg-muted); }
 .fl-purchase footer, .fl-match footer { flex-wrap: wrap; gap: 8px 14px; }
 .fl-confirm, .fl-remove, .fl-match .fl-action {
@@ -260,6 +276,22 @@
   .fl-period button:hover { background: var(--surface-alt); }
   .fl-purchase header button:hover { background: var(--surface-hover); }
   .fl-remove:hover { color: var(--fg); }
+}
+@media (min-width: 860px) {
+  @container ledger (min-width: 671px) {
+    .fl-body.fl-personal { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); grid-template-rows: auto 1fr; gap: 16px clamp(20px, 4cqi, 44px); margin-top: 16px; }
+    .fl-personal > .fl-account { display: contents; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-editor { grid-column: 1; grid-row: 1; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-overview { grid-column: 1; grid-row: 2; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-groups { grid-column: 2; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-editor { grid-column: 1; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; grid-column: 2; grid-row: 1 / span 2; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); padding: clamp(16px, 2.4cqi, 22px); box-shadow: var(--shadow-card); }
+    .fl-personal:not(:has(.fl-editor)) > .fl-account > .fl-overview { grid-column: 1; grid-row: 1; }
+    .fl-personal:not(:has(.fl-editor)) > .fl-account > :is(.fl-groups, .fl-local) { grid-column: 2; grid-row: 1; }
+    .fl-personal .fl-overview { gap: 12px; }
+    .fl-personal .fl-purchase { padding: 16px 18px; gap: 12px; }
+    .fl-personal .fl-entries { max-height: 360px; }
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fl-purchase, .fl-match, .fl-removed { animation: fl-enter 280ms var(--ease-morph) both; }

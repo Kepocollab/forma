@@ -80,7 +80,7 @@
   min-height:44px; align-self:stretch; padding-block:6px; overflow-wrap:anywhere;
 }
 [data-checklist] [role=checkbox]:focus-visible {
-  outline:2px solid var(--fg);outline-offset:-3px;border-radius:5px;
+  outline:none; border-radius:6px; box-shadow:inset 0 0 0 1.5px var(--signal), var(--focus-ring-glow);
 }
 [data-checklist] .check-add, [data-checklist] .check-rename {
   display:inline-flex; align-items:center; justify-content:center; gap:4px;
@@ -88,7 +88,7 @@
   background:none; border:0; border-radius:6px; color:var(--fg-muted);
 }
 [data-checklist] .check-add {font:550 .855rem/1.2 var(--font-sans);color:var(--fg);padding-inline:4px;}
-[data-checklist] :is(.check-add,.check-rename):focus-visible {outline:2px solid var(--fg);outline-offset:-3px;}
+[data-checklist] :is(.check-add,.check-rename):focus-visible { outline:none; box-shadow:inset 0 0 0 1.5px var(--signal), var(--focus-ring-glow); }
 [data-checklist] .forma-liquid-inner :is(button,input) {min-height:44px;}
 [data-checklist] .forma-wave-row:has([role=checkbox]:focus[aria-checked=false])::before {
   content:""; position:absolute; inset-inline-start:0; inset-block-start:calc(50% - 10px);

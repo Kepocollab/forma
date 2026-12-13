@@ -11,7 +11,7 @@ import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveKeyConfig } from "./types";
 
-const CONNECT_TIMEOUT_MS = 20000;
+const CONNECT_TIMEOUT_MS = 35_000;
 
 interface OpenAiFrame {
   delta: string;
@@ -80,7 +80,7 @@ export async function streamBrowserCompletion(
   const gateway = options.config.provider === "openui-gateway";
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
-  const basePrompt = gateway && !options.approved ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
+  const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
   const messages = [
     { role: "system", content: options.systemAddendum ? `${basePrompt}\n\n${options.systemAddendum}` : basePrompt },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
@@ -98,7 +98,7 @@ export async function streamBrowserCompletion(
           Accept: "text/event-stream",
           Authorization: `Bearer ${options.config.apiKey}`,
         },
-        body: JSON.stringify({ model, stream: true, ...(gateway && options.approved ? {provider:{allow_fallbacks:false}} : {}), ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
+        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
       },
       options.signal,
       CONNECT_TIMEOUT_MS,
@@ -123,6 +123,7 @@ export async function streamBrowserCompletion(
     await readSseStream(
       response.body,
       (frame) => {
+        if (frame.event === "ping") return;
         const payload = readOpenAiFrame(frame);
         if (payload.error) throw new LiveStreamError(payload.error);
         if (payload.done) { complete=true; return false; }

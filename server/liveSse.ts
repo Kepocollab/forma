@@ -7,21 +7,31 @@ function chunkContent(record: Record<string, unknown>): string {
   for (const part of [choice.delta, choice.message]) if (isRecord(part) && typeof part.content === "string" && part.content.length > 0) return part.content;
   return typeof choice.text === "string" ? choice.text : "";
 }
+function hasReasoningDelta(record: Record<string, unknown>): boolean {
+  if (!Array.isArray(record.choices) || !isRecord(record.choices[0])) return false;
+  const delta = record.choices[0].delta;
+  if (!isRecord(delta)) return false;
+  return (typeof delta.reasoning === "string" && delta.reasoning.length > 0) ||
+    (typeof delta.reasoning_content === "string" && delta.reasoning_content.length > 0);
+}
 function frameText(event: string, data: unknown): string { return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; }
 
-/** Re-emits upstream OpenAI SSE deltas as Forma meta/delta/error/done frames. */
-export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta, maxApprovedBytes?: number): ReadableStream<Uint8Array> {
+/** Re-emits upstream OpenAI SSE deltas as Forma meta/ping/delta/error/done frames. */
+export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta, maxApprovedBytes?: number, strictField = false): ReadableStream<Uint8Array> {
   const reviewed = maxApprovedBytes !== undefined;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let pingTimer: ReturnType<typeof setInterval> | undefined;
   let finished = false;
+  const stopTimer = (): void => { if (pingTimer !== undefined) { clearInterval(pingTimer); pingTimer = undefined; } };
   return new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (text: string): void => { if (!finished) controller.enqueue(encoder.encode(text)); };
-      const finish = (): void => { if (finished) return; finished = true; controller.close(); };
+      const finish = (): void => { if (finished) return; finished = true; stopTimer(); controller.close(); };
       const fail = (type: string, message: string): void => { send(frameText("error", { error: { type, message } })); finish(); };
       send(frameText("meta", meta));
+      pingTimer = setInterval(() => { send(frameText("ping", {})); }, 4000);
       void (async (): Promise<void> => {
         let buffer = "";
         let bytes = 0;
@@ -37,25 +47,29 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
           }
           let parsed: unknown;
           try { parsed = JSON.parse(trimmed); } catch {
-            if (reviewed) fail("stream_error", "The AI sent an unreadable stream.");
+            // Tolerate non-JSON keep-alive frames without crashing the stream.
             return;
           }
           if (!isRecord(parsed)) return;
           if (parsed.error !== undefined && parsed.error !== null) {
-            if (reviewed) fail("upstream_error", "The AI could not complete the text suggestion.");
-            else { send(frameText("error", { error: parsed.error })); finish(); }
+            send(frameText("error", { error: parsed.error }));
+            finish();
             return;
           }
           const choice: unknown = Array.isArray(parsed.choices) ? parsed.choices[0] : undefined;
           const reason = isRecord(choice) ? choice.finish_reason : undefined;
-          if (reviewed && typeof reason === "string" && reason && reason !== "stop") {
-            fail("stream_interrupted", "The AI did not finish the text suggestion.");
-            return;
-          }
           const delta = chunkContent(parsed);
           if (delta.length > 0) {
             hasContent ||= delta.trim() !== "";
             send(frameText("delta", { delta }));
+          } else if (hasReasoningDelta(parsed)) {
+            send(frameText("ping", {}));
+          }
+          if (reviewed && typeof reason === "string" && reason && reason !== "stop") {
+            if (strictField || reason !== "length" || !hasContent) {
+              fail("stream_interrupted", "The AI did not finish the text suggestion.");
+              return;
+            }
           }
         };
         try {
@@ -76,17 +90,20 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
             }
             if (finished) break;
           }
-          if (reviewed && !finished) fail("stream_interrupted", "The AI stream closed before confirming completion.");
           if (!finished) {
             buffer += decoder.decode();
             if (dataLines.length === 0 && buffer.trim().startsWith("data:")) dataLines.push(buffer.trim().slice(5).replace(/^ /, ""));
             if (dataLines.length > 0) emit(dataLines.join("\n"));
-            if (!finished) { send(frameText("done", { ok: true })); finish(); }
+            if (!finished) {
+              if (strictField && !hasContent) fail("stream_interrupted", "The AI stream closed before confirming completion.");
+              else if (hasContent || !reviewed) { send(frameText("done", { ok: true })); finish(); }
+              else fail("empty_stream", "The AI returned no text.");
+            }
           }
         } catch { if (!finished) fail("stream_error", "The live stream failed."); }
-        finally { if (reader) { await reader.cancel().catch(() => undefined); reader.releaseLock(); } }
+        finally { stopTimer(); if (reader) { await reader.cancel().catch(() => undefined); reader.releaseLock(); } }
       })();
     },
-    cancel() { finished = true; void reader?.cancel().catch(() => undefined); },
+    cancel() { finished = true; stopTimer(); void reader?.cancel().catch(() => undefined); },
   });
 }

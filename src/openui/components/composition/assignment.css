@@ -15,7 +15,7 @@
 }
 .fa-board :is(h2,h3,ul,p) { margin:0; padding:0; }
 .fa-board :is(button,input,summary) { min-block-size:44px; min-inline-size:0; }
-.fa-board :is(button,input,summary):focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
+.fa-board :is(button,input,summary):focus-visible { outline:none; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
 .fa-board :is(h2,p,span)[tabindex="-1"] { outline:none; scroll-margin:6rem; }
 .fa-head { display:flex; flex-wrap:wrap; gap:4px 16px; min-height:44px; align-items:baseline; padding-top:5px; }
 .fa-head h2 {
@@ -42,7 +42,7 @@
   color:var(--fg); line-height:1.18; font-weight:610;
 }
 .fa-rail .fa-main,.fa-board .fa-place,.fa-ticket[aria-pressed=true] {
-  background:var(--accent); color:var(--accent-fg);
+  background:var(--accent); color:var(--accent-fg); box-shadow:0 0 14px color-mix(in srgb, var(--signal) 28%, transparent);
 }
 .fa-board button:disabled:not(.fa-ticket) { color:var(--fg-muted); background:var(--surface-alt); }
 .fa-trays { display:grid; min-inline-size:0; gap:clamp(16px,3.2cqi,28px); margin-block:16px; }
@@ -117,7 +117,7 @@
 .fs-places-stamp small { color:var(--fg-muted); font-size:.82rem; }
 .fs-seat-marks { display:flex; gap:4px; flex-wrap:wrap; grid-column:1/-1; }
 .fs-seat-marks i { height:8px; min-width:5px; flex:1 0 5px; border:1px solid var(--control-edge); }
-.fs-seat-marks [data-assignment-place=filled] { background:var(--ink-data); border-color:var(--ink-data); }
+.fs-seat-marks [data-assignment-place=filled] { background:var(--ink-data, var(--signal)); border-color:var(--ink-data, var(--signal)); box-shadow:0 0 8px color-mix(in srgb, var(--ink-data, var(--signal)) 38%, transparent); }
 .fs-card[data-featured=false] .fs-places-stamp { grid-template-columns:minmax(0,1fr); gap:7px; }
 .fs-card[data-featured=false] .fs-places-stamp > span { padding-top:0; font-size:.82rem; border:0; }
 .fs-work-item[data-plot=placement] { --work-pad:clamp(16px,2.4vh,32px); }

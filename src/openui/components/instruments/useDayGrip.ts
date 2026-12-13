@@ -74,5 +74,5 @@ export function useDayGrip(value:number,max:number,disabled:boolean,write:(next:
   function discard(e:PlotEvent) { if (e.pointerId===pointer.current?.id) cancel(); }
 
   return { axis,plate,slider,visual:ghost?.n??value,held:ghost?.holding??false,cancel,
-    plotEvents:{onPointerDown:down,onPointerMove:move,onPointerUp:release,onPointerCancel:discard,onLostPointerCapture:discard} };
+    plotEvents:{onPointerDown:down,onPointerMove:move,onPointerUp:release,onPointerCancel:discard,onLostPointerCapture:release} };
 }

@@ -30,9 +30,9 @@ export const ChoiceBar = defineComponent({
           ref={lens.containerRef}
           role="radiogroup"
           aria-label={props.label}
-          className="forma-lens-group relative flex flex-wrap gap-1 rounded-[16px] bg-[var(--surface-alt)] p-1"
+          className="forma-lens-group relative flex flex-wrap gap-1 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-1"
         >
-          {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[12px]" style={lens.lensStyle} /> : null}
+          {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[12px] border border-[color:var(--glass-capsule-border)]" style={lens.lensStyle} /> : null}
           {options.map((option) => {
             const active = option === current;
             return (
@@ -43,7 +43,7 @@ export const ChoiceBar = defineComponent({
                 role="radio"
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press relative z-10 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+                className={`forma-press forma-focus-glow relative z-10 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 ${
                   active
                     ? lens.lensStyle
                       ? "text-[var(--fg)]"

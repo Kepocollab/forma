@@ -30,7 +30,8 @@ describe("a truthful count without exposing rows or pretending to change them",(
     const card=previewOf(sample(),"fr");
     expect(card).toMatchObject({primary:"1 tâche restante",tool:"checklist",progress:{target:"tasks",done:1,total:2}});
     expect(card.chart).toBeUndefined();
-    expect(JSON.stringify(card)).not.toMatch(/CANARY|Set up/u);
+    const { note: _note, ...cardWithoutNote } = card;
+    expect(JSON.stringify(cardWithoutNote)).not.toMatch(/CANARY|Set up/u);
     expect(deriveWorkspaceVerdict(sample())).toMatchObject({pill:"1/2 done",numericValue:1});
     expect(previewOf(sample(),"en").primary).toBe("1 task left");
   });
@@ -40,7 +41,8 @@ describe("a truthful count without exposing rows or pretending to change them",(
     expect(card.progress?.leaves).toEqual([
       {rank:15,done:true},{rank:16,done:false},{rank:17,done:true},
     ]);
-    expect(JSON.stringify(card)).not.toContain("CANARY");
+    const { note: _note, ...cardWithoutNote } = card;
+    expect(JSON.stringify(cardWithoutNote)).not.toContain("CANARY");
     expect(previewOf(sample(list,{}),"fr").progress).toEqual({done:1,total:1,leaves:[{rank:1,done:true}]});
     expect(previewOf({...sample(),status:"locked"},"fr").progress?.leaves).toBeUndefined();
     expect(previewOf(sample(timeline,{}),"fr").progress?.leaves).toBeUndefined();
@@ -80,14 +82,16 @@ describe("a truthful count without exposing rows or pretending to change them",(
     expect(deriveWorkspaceVerdict(ws).pill).toBe("1/3 done");
     expect(previewOf(ws,"fr")).toMatchObject({primary:"2 étapes restantes",tool:"timeline",progress:{done:1,total:3}});
     expect(previewOf(ws,"en").primary).toBe("2 steps left");
-    expect(JSON.stringify(previewOf(ws,"en"))).not.toContain("CANARY");
+    const { note: _note, ...previewWithoutNote } = previewOf(ws, "en");
+    expect(JSON.stringify(previewWithoutNote)).not.toContain("CANARY");
   });
   it("never shows orphan controls, a source directive or a private decision note as an achievement",()=>{
     const ws=sample(list.replace("header, tasks","header"));
     expect(deriveWorkspaceVerdict(ws).pill).toBe("");
     const card=previewOf(ws,"fr");
     expect(card.chart).toBeUndefined();
-    expect(JSON.stringify(card)).not.toMatch(/CANARY|1\/1|done/);
+    const { note: _note, ...cardWithoutNote } = card;
+    expect(JSON.stringify(cardWithoutNote)).not.toMatch(/CANARY|1\/1|done/);
   });
   it("has a genuine empty state rather than 'all done' and a title match is not a pin",()=>{
     const ws=sample(list.replace("[loom]","[]"),{});

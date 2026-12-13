@@ -1,3 +1,5 @@
+import { runThemeWave } from "@/components/studio/themeWave";
+import { SpacePulseBar } from "@/components/studio/SpacePulseBar";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useStudioHome } from "@/hooks/useStudioHome";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
@@ -7,12 +9,10 @@ import { dockIntent } from "@/components/dock/dockIntent";
 import { composerDrafts, stripPastedOffer, watchCorrection } from "@/engine/composerDrafts";
 import { FieldScope, FieldQuery } from "@/components/dock/FieldQuery";
 import { CommandDock } from "@/components/CommandDock";
-import { CompareModal } from "@/components/CompareModal";
 import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
 import { HomeCanvas } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
-import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceStage } from "@/components/SurfaceStage";
 import { TopBar } from "@/components/TopBar";
 import { hasRenderableSurface } from "@/engine/transport";
@@ -27,9 +27,9 @@ import "@/openui/encres.css";
 import "@/openui/components/geography/geography.css";
 import "@/components/studio/instrumentPin.css";
 
-const OpenUiInspector = lazy(() =>
-  import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
-);
+const OpenUiInspector = lazy(() => import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })));
+const CompareModal = lazy(() => import("@/components/CompareModal").then((m) => ({ default: m.CompareModal })));
+const LiveConnectModal = lazy(() => import("@/components/LiveConnectModal").then((m) => ({ default: m.LiveConnectModal })));
 
 type Theme = "light" | "dark";
 
@@ -43,21 +43,24 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [connectMounted, setConnectMounted] = useState(false);
+  const [connectDirectKey, setConnectDirectKey] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [compareMounted, setCompareMounted] = useState(false);
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
   useEffect(() => {
     document.documentElement.lang = ctx.lang;
-    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — My spaces";
+    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — Build Live Tools";
   }, [ctx.lang]);
   const selection = useSmartSelection(session.activeWorkspaceId);
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
-  useEffect(() => {
-    if (inspectorOpen) setInspectorMounted(true);
-  }, [inspectorOpen]);
+  useEffect(() => { if (inspectorOpen) setInspectorMounted(true); }, [inspectorOpen]);
+  useEffect(() => { if (connectOpen) setConnectMounted(true); }, [connectOpen]);
+  useEffect(() => { if (compareOpen) setCompareMounted(true); }, [compareOpen]);
   const clearToast = session.clearToast;
   useEffect(() => {
     if (compareOpen || connectOpen) clearToast();
@@ -92,7 +95,10 @@ export function App() {
     try { localStorage.setItem("forma-theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const toggleTheme = useCallback(() => setTheme((prev) => (prev === "dark" ? "light" : "dark")), []);
+  const toggleTheme = useCallback(() => {
+    const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    runThemeWave(next, () => setTheme(next));
+  }, []);
   // Sync only the inspector code prop with live $state (never Renderer hydratedState/initialState).
   const handleStateUpdate = useCallback((snapshot: Record<string, unknown>) => {
     session.handleStateUpdate(snapshot);
@@ -139,35 +145,22 @@ export function App() {
     <FieldScope session={session} lang={ctx.lang} allowReference={ctx.activeRecord?.hasPrivateSources===false}>
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <div className="forma-arrive-top shrink-0">
-        <TopBar key={session.showHome ? "home" : session.activeWorkspaceId}
+        <TopBar
           session={session} source={ctx.hostContext} spaces={{ items: workspaceItems, activeId: session.activeWorkspaceId,
             onSelect: session.selectWorkspace, onRename: session.renameWorkspace, onRetry: session.relaunchWorkspace }}
           onLanguage={ctx.toggleLanguage} onShowBefore={!ctx.activeProposal || ctx.activeProposal.status === "applied" ? () => setReview("before") : undefined}
           onChangeViews={ctx.activeProposal?.kind === "plan" && !(ctx.activeProposal.status === "applied" && isManualProject(session.code))
             ? () => setReview(review === "plan" ? null : "plan") : undefined}
-          showFullPlan={review === "plan"}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          inspectorOpen={inspectorOpen}
-          onToggleInspector={() => setInspectorOpen((open) => !open)}
-          isStreaming={session.isStreaming}
-          onReset={handleReset}
+          showFullPlan={review === "plan"} theme={theme} onToggleTheme={toggleTheme}
+          inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)}
+          isStreaming={session.isStreaming} onReset={handleReset}
           canReset={session.code.length > 0 && !session.showHome && !local && active?.status !== "locked"}
-          summaryOnly={local}
-          mode={session.mode}
-          liveAvailable={session.liveStatus.available}
-          canCompare={canCompare}
+          summaryOnly={local} mode={session.mode} liveAvailable={session.liveStatus.available} canCompare={canCompare}
           onFork={surfaceReady ? () => session.duplicateWorkspace(session.activeWorkspaceId) : undefined}
-          onOpenCompare={() => {
-            session.flushPendingSave();
-            setCompareOpen(true);
-          }}
-          onOpenConnectLive={() => setConnectOpen(true)}
-          onExport={session.exportActiveWorkspace}
-          onImportOpenUi={session.importOpenUiSnapshot}
-          showHome={session.showHome}
-          onLogoClick={()=>{ travel.back(); session.openNewHome(); }}
-          lang={ctx.lang}
+          onOpenCompare={() => { session.flushPendingSave(); setCompareOpen(true); }}
+          onOpenConnectLive={() => { setConnectDirectKey(false); setConnectOpen(true); }}
+          onExport={session.exportActiveWorkspace} onImportOpenUi={session.importOpenUiSnapshot}
+          showHome={session.showHome} onLogoClick={()=>{ travel.back(); session.openNewHome(); }} lang={ctx.lang}
         />
       </div>
 
@@ -180,7 +173,7 @@ export function App() {
             liveError={session.registry.get(session.activeWorkspaceId)?.phase === "error" ? null : session.liveError}
             onDismissError={session.clearLiveError}
             onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }}
-            onOpenConnectLive={() => setConnectOpen(true)}
+            onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
           />
 
           {session.showHome ? (
@@ -189,18 +182,25 @@ export function App() {
               isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
               offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
               onSelectRecent={id=>{ travel.open(id); session.selectWorkspace(id); }}
+              onRemoveRecent={session.removeWorkspace}
               onCreate={home.create} onCompareManual={ctx.compareManual}
               sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
                 onWorkingCopy: preserve => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
           ) : null}
 
+          {!session.showHome && surfaceReady && !session.isStreaming && active ? (
+            <SpacePulseBar workspace={active} workspaces={session.workspaces} note={session.decisionNote} lang={ctx.lang}
+              onSaveNote={session.updateWorkspaceNote} onFork={() => session.duplicateWorkspace(active.id)}
+              onCompare={() => { session.flushPendingSave(); setCompareOpen(true); }} onToggleLock={() => session.toggleWorkspaceStatus(active.id)} />
+          ) : null}
           {!session.showHome ? (
             <SurfaceStage
               session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
               onDropFiles={ctx.onAddFiles} onDropText={(text) => ctx.onPasteTextAsSource(text)} showFullPlanViews={review === "plan"}
               reviewing={review === "before"} onEndReview={() => setReview(null)}
               onClickCapture={selection.handleSurfaceClickCapture}
+              onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
             />
           ) : null}
         </main>
@@ -252,41 +252,31 @@ export function App() {
       </div>
       ) : null}
 
-      <LiveConnectModal
-        lang={ctx.lang}
-        open={connectOpen}
-        isLiveMode={session.mode === "live"}
-        liveAvailable={session.liveStatus.available}
-        onUseOfflineInstant={() => session.setMode("instant")}
-        onSwitchToLive={() => session.setMode("live")}
-        connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
-        onClose={closeConnect}
-        onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
-        onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
-        defaultProvider={
-          session.liveStatus.provider === "openai-compatible"
-            ? "openai-compatible"
-            : "openui-gateway"
-        }
-        defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined}
-      />
+      {connectMounted ? <Suspense fallback={null}>
+        <LiveConnectModal
+          lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"}
+          liveAvailable={session.liveStatus.available} startWithKeyForm={connectDirectKey}
+          onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
+          connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
+          onClose={closeConnect} onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
+          onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
+          defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
+          defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />
+      </Suspense> : null}
 
-      <CompareModal
-        open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
-        onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }}
-      />
+      {compareMounted ? <Suspense fallback={null}>
+        <CompareModal
+          open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
+          onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }} onCreateVariant={session.duplicateWorkspace}
+        />
+      </Suspense> : null}
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
       {session.toast && !compareOpen && !connectOpen ? (
         <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
-          <div
-            key={session.toast.id}
-            role="status"
-            aria-live="polite"
-            data-testid="forma-toast"
-            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]"
-          >
+          <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
+            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]">
             <span className="truncate">{session.toast.message}</span>
             {session.toast.undoable ? (
               <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button>

@@ -1,4 +1,5 @@
 import { ArrowUp, Square, X } from "lucide-react";
+import { FormaMark } from "@/components/FormaMark";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { composerDrafts } from "@/engine/composerDrafts";
 import { getChromeCopy } from "@/components/chromeCopy";
@@ -21,7 +22,7 @@ type BasePhase = "retracted" | "expanded" | "merging";
 interface DragState { pointerId: number; startX: number; startY: number; originX: number; originY: number; x: number; y: number; w: number; h: number; vw: number; vh: number; moved: boolean; }
 interface DragBox extends DockSize { vw: number; vh: number; }
 
-const MERGE_MS = 320;
+const MERGE_MS = 300;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -57,7 +58,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   const updating = /refin|chang|modif/i.test(streamPhase ?? "");
   const repairing = /repair|répar/i.test(streamPhase ?? "");
   const statusText = repairing ? (lang === "fr" ? "Correction…" : "Repairing…")
-    : updating ? copy.patching : partial ? lang === "fr" ? "Déjà modifiable" : "Ready to edit" : "";
+    : updating ? copy.patching : partial ? (lang === "fr" ? "Déjà modifiable" : "Ready to edit") : (lang === "fr" ? "Génération…" : "Building…");
   const changeBasePhase = useCallback((phase: BasePhase) => {
     if (mergeTimerRef.current !== null) window.clearTimeout(mergeTimerRef.current);
     mergeTimerRef.current = null;
@@ -71,10 +72,9 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   const retract = useCallback((outside = false) => {
     if (basePhaseRef.current !== "expanded") return;
     focusBack.current = !outside;
-    if (outside || prefersReducedMotion() || floatPosRef.current) changeBasePhase("retracted");
+    if (prefersReducedMotion()) changeBasePhase("retracted");
     else {
-      // The pill is interactive from the first frame of the merge. A second
-      // click reverses the transition and cancels its pending cleanup.
+      // Both inside and outside dismissals glide smoothly back into the pill.
       changeBasePhase("merging");
       mergeTimerRef.current = window.setTimeout(() => changeBasePhase("retracted"), MERGE_MS);
     }
@@ -246,34 +246,36 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
           <div className="forma-crisp-layer">
             {effectivePhase === "merging" ? <LiquidMergeOverlay /> : null}
             {effectivePhase === "retracted" || effectivePhase === "merging" ? (
-              <div className="forma-glass-bar">
-                <button ref={buttonRef} type="button" className="forma-capsule-pill forma-press whitespace-nowrap"
-                  onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
-                  <span>{intentLabel}</span>
-                </button>{grip}
-              </div>
+              <button ref={buttonRef} type="button" className="forma-glass-bar forma-capsule-pill forma-press whitespace-nowrap"
+                onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
+                <FormaMark size={14} />
+                <span>{intentLabel}</span>
+              </button>
             ) : null}
             {effectivePhase === "expanded" ? (
               <>
                 <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{floatPos && grip}
                   {sourceAttachButton}
                   {selectedCount > 0 && onClearSelection ? (
-                    <button type="button" data-testid="forma-selection-chip" aria-label={lang === "fr" ? "Effacer la sélection" : "Clear selection"} onClick={onClearSelection} className="forma-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
+                    <button type="button" data-testid="forma-selection-chip" aria-label={lang === "fr" ? "Effacer la sélection" : "Clear selection"} onClick={onClearSelection} className="forma-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium tabular-nums text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
                   ) : null}
                   <input ref={inputRef} value={prompt} onChange={(e) => { const v = e.target.value; composerDrafts.setCorrection(workspaceId, v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     placeholder={placeholder} data-testid="space-update" aria-label={intentLabel}
-                    className="h-11 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+                    className="h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] max-sm:text-[16px]" />
                   <button type="button" data-testid="forma-capsule-close" aria-label={copy.closePrompt} onClick={() => retract()} className="forma-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
-                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-press"><ArrowUp size={18} strokeWidth={2} aria-hidden="true" /></button>
+                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-send-spin forma-press"><ArrowUp size={18} strokeWidth={2.1} aria-hidden="true" /></button>
               </>
             ) : null}
             {effectivePhase === "streaming" ? (
               <div className="forma-glass-bar">{floatPos && grip}
-                {statusText && <span className="forma-capsule-status" role="status" data-testid={partial ? "stream-partial" : undefined}>{statusText}</span>}
+                <span className="forma-capsule-status forma-text-sheen" role="status" data-testid={partial ? "stream-partial" : undefined}>{statusText}</span>
                 <button ref={stopButton} type="button" onClick={handleStop} onFocus={() => { stopOwned.current = true; }}
                   onBlur={() => { stopOwned.current = false; }} aria-label={copy.stop} className="forma-capsule-stop forma-press">
-                  <Square size={10} strokeWidth={0} fill="currentColor" aria-hidden/>{copy.stop}
+                  <span className="forma-stop-breathe inline-flex h-4 w-4 items-center justify-center rounded-[5px] bg-[var(--prism-warm-soft)] text-[var(--prism-warm)]" aria-hidden="true">
+                    <Square size={9} strokeWidth={0} fill="currentColor" />
+                  </span>
+                  {copy.stop}
                 </button>
               </div>
             ) : null}

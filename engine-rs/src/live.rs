@@ -70,11 +70,6 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     let mut reader = BufReader::new(curl.child.stdout.take().expect("curl stdout is piped"));
     let (status, event_stream) = response::headers(&mut reader)?;
     if status != 200 {
-        if approved.is_some() {
-            let code = if (100..600).contains(&status) { status } else { 502 };
-            return reject(stream, code, if code == 429 { "rate_limited" } else { "upstream_error" },
-                "The approved AI service did not accept the request.", cors_origin);
-        }
         let mut rest = String::new();
         let _ = reader.read_to_string(&mut rest);
         return reject_upstream(stream, status, &rest, cors_origin);
@@ -125,14 +120,10 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         None => config.default_model.clone(),
     };
     let provider = provider_guard::locked_route(&payload, config, &model, patch_mode || edit.is_some(), std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
-    let provider = provider.or_else(|| {
-        (reviewed && config.provider == "openui-gateway").then(|| Json::Obj(vec![("allow_fallbacks".into(), Json::Bool(false))]))
-    });
     let base_system = match kind {
         Some(reviewed::Kind::Field) => reviewed::SYSTEM,
-        Some(reviewed::Kind::Variant | reviewed::Kind::Edit) => DIRECT_PROMPT,
-        Some(reviewed::Kind::Creation) | None if config.provider == "openui-gateway" => CLOUD_PROMPT,
-        Some(reviewed::Kind::Creation) | None => DIRECT_PROMPT,
+        Some(_) | None if config.provider == "openui-gateway" => CLOUD_PROMPT,
+        Some(_) | None => DIRECT_PROMPT,
     };
     let patched_system: String;
     let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
@@ -264,7 +255,7 @@ impl Curl {
         // user curlrc redirects, headers, or other destinations.
         if reviewed { command.args(["-q", "--proto", "=https", "--max-redirs", "0"]); }
         let child = command.args([
-                "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers", "--max-time", "90", "-X", "POST", endpoint, "-K",
+                "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers", "--max-time", "60", "-X", "POST", endpoint, "-K",
             ])
             .arg(&config.path)
             .args(["-H", "Content-Type: application/json", "--data-binary", "@-"])

@@ -4,6 +4,7 @@ export interface TabRun {
   phase: "streaming" | "done" | "error" | "interrupted";
   done?: number;
   total?: number;
+  errorType?: string | null;
   lang: "fr" | "en";
 }
 

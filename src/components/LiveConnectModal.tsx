@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, KeyRound, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { useWidthMorph } from "@/hooks/useWidthMorph";
@@ -20,7 +20,7 @@ export interface LiveConnectModalProps {
   onConnect?: (request: LiveConnectRequest) => Promise<void> | void;
   onDisconnect?: () => void;
   /** Current engine mode, so the modal offers the quiet one-click switch back. */
-  isLiveMode?: boolean; liveAvailable?: boolean; onUseOfflineInstant?: () => void; onSwitchToLive?: () => void;
+  isLiveMode?: boolean; liveAvailable?: boolean; startWithKeyForm?: boolean; onUseOfflineInstant?: () => void; onSwitchToLive?: () => void;
   defaultProvider?: LiveProviderId;
   defaultModel?: string;
   defaultBaseUrl?: string;
@@ -32,7 +32,7 @@ const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
   { id: "openai-compatible", label: "Other provider" },
 ];
 const FIELD =
-  "h-9 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
+  "forma-focus-glow h-10 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--signal)]";
 const MODE_BUTTON = "forma-press me-auto inline-flex h-9 items-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)]";
 const LABEL = "mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]";
 const FOCUSABLE_SELECTOR =
@@ -40,9 +40,9 @@ const FOCUSABLE_SELECTOR =
 function isInsecureRemoteHttp(value: string): boolean {
   try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
 }
-export function LiveConnectModal({ open, lang, connected, onClose, onConnect, onDisconnect, isLiveMode = false, liveAvailable = false, onUseOfflineInstant, onSwitchToLive, defaultProvider, defaultModel, defaultBaseUrl }: LiveConnectModalProps) {
+export function LiveConnectModal({ open, lang, connected, onClose, onConnect, onDisconnect, isLiveMode = false, liveAvailable = false, startWithKeyForm = false, onUseOfflineInstant, onSwitchToLive, defaultProvider, defaultModel, defaultBaseUrl }: LiveConnectModalProps) {
   const fr = lang === "fr";
-  const [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(startWithKeyForm);
   const editKey = !liveAvailable || custom;
   const [provider, setProvider] = useState<LiveProviderId>(defaultProvider ?? "openui-gateway");
   const [baseUrl, setBaseUrl] = useState(defaultBaseUrl ?? GATEWAY_BASE_URL);
@@ -67,26 +67,26 @@ export function LiveConnectModal({ open, lang, connected, onClose, onConnect, on
     el.animate([{ transform: "scale(1)" }, { transform: "scale(1.012)" }, { transform: "scale(1)" }], { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
   }
   function requestClose(): void { if (submittingRef.current) nudgeDialog(); else onClose(); }
-  // Sheet stays mounted for its 150ms ease-in exit after `open` flips false (0ms reduced motion).
+  // Sheet stays mounted for its 200ms exit after `open` flips false (0ms reduced motion).
   useLayoutEffect(() => {
     if (open) { wasOpenRef.current = true; setMounted(true); setClosing(false); return; }
     if (!wasOpenRef.current) return;
     wasOpenRef.current = false;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
     setClosing(true);
-    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 150);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 200);
     return () => window.clearTimeout(timer);
   }, [open]);
   useEffect(() => {
     if (!open) { setApiKey(""); return; }
-    setCustom(false); setProvider(defaultProvider ?? "openui-gateway");
+    setCustom(Boolean(startWithKeyForm)); setProvider(defaultProvider ?? "openui-gateway");
     setBaseUrl(defaultBaseUrl ?? (defaultProvider === "openai-compatible" ? "" : GATEWAY_BASE_URL)); setModel(defaultModel ?? GATEWAY_MODEL);
     setApiKey(""); setError(null); setSubmitting(false); submittingRef.current = false;
-  }, [open, defaultProvider, defaultModel, defaultBaseUrl]);
+  }, [open, startWithKeyForm, defaultProvider, defaultModel, defaultBaseUrl]);
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (liveAvailable) dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    if (liveAvailable && !startWithKeyForm) dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { requestClose(); return; }
       if (event.key !== "Tab" || !dialogRef.current) return;
@@ -176,17 +176,10 @@ export function LiveConnectModal({ open, lang, connected, onClose, onConnect, on
         style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
         className={`forma-modal-sheet forma-glass-modal relative flex max-h-[calc(100dvh-24px)] w-full max-w-[460px] flex-col overflow-y-auto overscroll-contain gap-3.5 rounded-[24px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-alt)] text-[var(--fg)]">
-              <KeyRound size={15} strokeWidth={1.8} />
-            </span>
-            <div className="min-w-0">
-              <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Connexion IA" : "Connect live OpenUI"}</h2>
-            </div>
-          </div>
-          <button type="button" onClick={requestClose} aria-label={fr ? "Fermer la connexion IA" : "Close connection settings"} className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
-            <X size={14} strokeWidth={1.8} aria-hidden="true" />
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="live-connect-title" className="min-w-0 text-[15px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Connexion IA" : "Connect live OpenUI"}</h2>
+          <button type="button" onClick={requestClose} aria-label={fr ? "Fermer la connexion IA" : "Close connection settings"} className="forma-press forma-ghost inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+            <X size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
         {!editKey && <div className="space-y-2 text-[13px] leading-relaxed">

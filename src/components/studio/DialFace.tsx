@@ -15,9 +15,9 @@ function radialTicks(n:number,from:number,size:number,skip=0):string {
   }).join("");
 }
 
-const grid=Array.from({length:21},(_,i)=>{
-  const p=i*20-200;
-  return "M-200 "+p+"h400 M"+p+" -200v400";
+const grid=Array.from({length:15},(_,i)=>{
+  const p=i*25-175;
+  return "M-175 "+p+"h350 M"+p+" -175v350";
 }).join("");
 // Twelve major lines, with a mark for each 6-degree detent.
 const major=radialTicks(12,128,17);
@@ -31,7 +31,7 @@ export const Plinth = memo(function Plinth() {
     <g className="fk-registration">
       <g transform={plane}>
         <path d={grid} stroke={coat(30)} strokeWidth={.75}/>
-        <path d="M-205 -184h40m-19-20v40M165 -184h40m-21-20v40M-205 184h40m-19-20v40M165 184h40m-21-20v40"
+        <path d="M-180 -165h30M-165 -180v30M150 -165h30M165 -180v30M-180 165h30M-165 150v30M150 165h30M165 150v30"
           stroke={coat(62)} strokeWidth={1.6}/>
       </g>
     </g>
@@ -55,7 +55,7 @@ export const Plinth = memo(function Plinth() {
 
 export const Wheel = memo(function Wheel() {
   return <g>
-    {Array.from({length:14},(_,i)=><g key={i} transform={"translate(0 "+(37-i*2.7)+")"}>
+    {Array.from({length:14},(_,i)=><g key={i} transform={"translate(0 "+(38-i*2.8)+")"}>
       <circle transform={axle} r="114" fill={coat(23+i)} stroke={coat(72)} strokeWidth={.84}/>
     </g>)}
     <g transform={axle}>
@@ -74,7 +74,7 @@ export const Wheel = memo(function Wheel() {
 
 export function DialFace({label}:{label?:string}) {
   const text=label?.trim() ?? "";
-  return <svg viewBox="0 0 480 390" fill="none" aria-hidden="true" focusable="false">
+  return <svg viewBox="-34 25 548 352" overflow="visible" fill="none" aria-hidden="true" focusable="false">
     <Plinth/>
     <g className="fk-ring">
       <Wheel/>

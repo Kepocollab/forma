@@ -9,8 +9,9 @@
 /* One content list with fixed consequences; no clipping of the reviewed payload. */
 .fc-review {
   position:relative;display:flex;flex-direction:column;max-height:calc(100dvh - 1rem);width:min(100%,29rem);
-  border:1px solid var(--line-strong);border-radius:20px;overflow:auto;overscroll-behavior:contain;
-  background:var(--bg-canvas);color:var(--fg);overflow-wrap:anywhere;--inset:clamp(14px,4vw,22px);
+  border:1px solid var(--glass-capsule-border);border-radius:20px;overflow:auto;overscroll-behavior:contain;
+  background:var(--glass-modal);color:var(--fg);overflow-wrap:anywhere;--inset:clamp(14px,4vw,22px);
+  backdrop-filter:blur(12px) saturate(135%);box-shadow:var(--shadow-z3);
 }
 .fc-review header,.fc-review footer {flex:none;padding-inline:var(--inset)}
 .fc-review header {padding-block:var(--inset) 14px}

@@ -11,6 +11,7 @@ import type {
   WorkspaceContextRecord,
 } from "@/context/types";
 import type { useFormaSession } from "@/hooks/useFormaSession";
+import { isFrenchLanguageSelected } from "./sessionHelpers";
 import {
   forkRecord,
   emptyContextRecord,
@@ -57,10 +58,11 @@ export function useContextImpact({
     if (!workspaceId || source.ownerWorkspaceId !== workspaceId) return false;
     const owner = session.currentWorkspace(workspaceId);
     if (!owner?.code || owner.status === "locked" || owner.run || session.registry.get(workspaceId)?.phase === "streaming") return false;
-    if (source.availability === "error") { session.notify(source.errorMessage || "Fichier illisible"); return false; }
+    const frUi = isFrenchLanguageSelected();
+    if (source.availability === "error") { session.notify(source.errorMessage || (frUi ? "Fichier illisible" : "Unreadable file")); return false; }
     const baseRec = recordsRef.current[workspaceId];
     if (!baseRec) {
-      if (!quiet) session.notify(/"fr"/.test(owner.code) ? "Sources en cours de lecture. Réessaie dans un instant." : "Sources are loading. Try again in a moment.");
+      if (!quiet) session.notify(frUi ? "Sources en cours de lecture. Réessaie dans un instant." : "Sources are loading. Try again in a moment.");
       return false;
     }
     const merged = mergeSourcesIntoRecord(baseRec, [source], excerpts);
@@ -77,7 +79,7 @@ export function useContextImpact({
     if (dispatch.mode === "attention") { session.notify(dispatch.actionLabel); return false; }
     if (dispatch.mode === "impact") {
       if (dispatch.proposal.status === "applied") {
-        session.notify(dispatch.lang === "fr" ? "Déjà pris en compte." : "Already included.");
+        session.notify(frUi ? "Déjà pris en compte." : "Already included.");
         return true;
       }
       merged.pending = pendingQuote(dispatch.proposal, owner.code, owner.state);
@@ -91,9 +93,8 @@ export function useContextImpact({
       return true;
     }
     if (!quiet) {
-      const fr = /(?:fr"|Offre|Meilleure offre|dépenses|Dépenses|Séances|Planning)/.test(owner.code);
-      if (owner.code.includes("QuoteDecision(")) session.notify(fr ? "Précisez une offre et son nouveau prix ou délai." : "Name one offer and its new price or arrival time.");
-      else session.notify(fr ? "Modification incertaine. Précisez la valeur à changer." : "Which value should change? Include the new value and unit.");
+      if (owner.code.includes("QuoteDecision(")) session.notify(frUi ? "Précisez une offre et son nouveau prix ou délai." : "Name one offer and its new price or arrival time.");
+      else session.notify(frUi ? "Modification incertaine. Précisez la valeur à changer." : "Which value should change? Include the new value and unit.");
     }
     return false;
   }, [recordsRef, saveRecord, session]);
@@ -122,18 +123,19 @@ export function useContextImpact({
 
   const applyImpact = useCallback(() => {
     if (!activeWsId || !activeProposal || applyingRef.current) return;
+    const frUi = isFrenchLanguageSelected();
     if (activeProposal.status !== "preview" || changed(activeWsId) || isProposalStale(activeProposal, recordsRef.current[activeWsId])) {
-      session.notify(activeProposal.lang === "fr" ? "L’espace a changé. Recalculez l’aperçu." : "Workspace changed. Refresh the preview.");
+      session.notify(frUi ? "L’espace a changé. Recalculez l’aperçu." : "Workspace changed. Refresh the preview.");
       return;
     }
     const ws = session.workspaces.find((w) => w.id === activeWsId);
     if (ws?.status === "locked") {
-      session.notify("Espace verrouillé — déverrouillez-le ou choisissez Garder en Plan B.");
+      session.notify(frUi ? "Espace verrouillé — déverrouillez-le ou choisissez Garder en Plan B." : "Workspace locked — unlock it or choose Save as Plan B.");
       return;
     }
     const baseRec = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
     if (activeProposal.kind !== "utility" && baseRec.appliedFingerprints.includes(activeProposal.sourceFingerprint)) {
-      session.notify("Cette mise à jour est déjà appliquée.");
+      session.notify(frUi ? "Cette mise à jour est déjà appliquée." : "This update has already been applied.");
       return;
     }
     applyingRef.current = true;
@@ -142,7 +144,7 @@ export function useContextImpact({
         code: activeProposal.nextCode,
         stateChanges: activeProposal.stateChanges,
         prevContextRevision: baseRec.revision,
-        label: activeProposal.lang === "fr" ? "Mise à jour appliquée" : "Update applied",
+        label: frUi ? "Mise à jour appliquée" : "Update applied",
         suppressToast: true,
       });
       if (!committed) return;
@@ -199,12 +201,12 @@ export function useContextImpact({
     const exc = activeRecord.excerpts.find((e) => e.id === activeProposal.excerptId);
     if (src && exc?.selected) evaluateIncomingForActive(src, [exc]);
     else if (src && exc) {
-      session.notify(activeProposal.lang === "fr" ? "Resélectionnez le passage pour recalculer l’aperçu." : "Select the passage again to refresh the preview.");
+      session.notify(isFrenchLanguageSelected() ? "Resélectionnez le passage pour recalculer l’aperçu." : "Select the passage again to refresh the preview.");
     }
     else {
       setProposals(prev => ({ ...prev, [activeWsId]: null }));
       saveRecord({ ...activeRecord, pending: undefined });
-      session.notify(activeProposal.lang === "fr" ? "Recollez le message pour actualiser ces chiffres." : "Paste the message again to refresh these figures.");
+      session.notify(isFrenchLanguageSelected() ? "Recollez le message pour actualiser ces chiffres." : "Paste the message again to refresh these figures.");
     }
   }, [activeProposal, activeRecord, activeWsId, evaluateIncomingForActive, saveRecord, session]);
 

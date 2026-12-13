@@ -27,9 +27,9 @@ function space(code: string): SavedWorkspace {
 }
 
 // Stop at Forma's real disclosure check: no clipboard, download or network.
-async function offered(code: string, kind: "copy-share-link" | "download-openui" | "download-markdown") {
+async function offered(code: string, kind: "copy-share-link" | "download-openui" | "download-markdown", extra?: Partial<SavedWorkspace>) {
   let payload: string | undefined;
-  await exportWorkspaceBundle(space(code), kind, (_id, _kind, content) => {
+  await exportWorkspaceBundle({ ...space(code), ...extra }, kind, (_id, _kind, content) => {
     payload = content;
     return { allowed: false };
   }, () => undefined);
@@ -93,6 +93,6 @@ describe("Reopening an export from a generated surface with unused blocks", () =
 
   it.each(["copy-share-link", "download-openui"] as const)("never releases a malformed or private tool via %s", async kind => {
     expect(await offered("root = Surface([missing])" + unused, kind)).toBeUndefined();
-    expect(await offered(mixed + unused, kind)).toBeUndefined();
+    expect(await offered(mixed + unused, kind, { localOnly: true })).toBeUndefined();
   });
 });

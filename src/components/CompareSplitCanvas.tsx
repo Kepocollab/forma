@@ -110,7 +110,6 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
   }
   function onDividerUp(e: ReactPointerEvent<HTMLButtonElement>): void {
     if (drag.current?.id !== e.pointerId) return;
-    if (e.type !== "pointerup") setSplit(drag.current.start);
     drag.current = null;
   }
   function onDividerKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void {
@@ -200,7 +199,7 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
             onPointerCancel={onDividerUp}
             onLostPointerCapture={onDividerUp}
             onKeyDown={onDividerKeyDown}
-            className="absolute inset-y-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)]"
+            className="forma-focus-glow absolute inset-y-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
             style={{ left: `${split}%` }}
           >
             <span aria-hidden="true" className="mx-auto mt-5 block h-[calc(100%-20px)] w-[1.5px] bg-[var(--fg)] opacity-60" />

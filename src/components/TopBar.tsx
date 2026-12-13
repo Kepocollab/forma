@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Clock3, Ellipsis, FilePenLine, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
+import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
 import { useContext, useRef, useState, useSyncExternalStore } from "react";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
@@ -91,26 +91,29 @@ export function TopBar(props: TopBarProps) {
       </>}
       <div className="fs-actions">
         {!showHome && current && (!props.session || props.session.code) && (status === "failed"
-          ? <button className="fs-unsaved" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
+          ? <button className="fs-unsaved text-[12px] tabular-nums" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
               <TriangleAlert size={14}/><span role="alert" className="max-[380px]:sr-only">{fr ? "Non enregistré" : "Not saved"}</span>
             </button>
-          : <span className="fs-saved" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
+          : <span className="fs-saved text-[12px] tabular-nums" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
                 role="status" aria-label={unsaved ? warning : undefined}
                 title={unsaved ? warning : status === "saved" && !draft ? fr ? "Enregistré dans ce navigateur" : "Saved in this browser" : undefined}>
-              {status === "pending" ? <Clock3 size={14} aria-hidden/> : draft ? <FilePenLine size={14} aria-hidden/> : <Check size={14} aria-hidden/>}
+              {status === "pending" || draft ? <Clock3 size={13} aria-hidden/> : <Check size={13} aria-hidden/>}
               <span>{unsaved ? fr ? "Brouillon non enregistré" : "Unsaved draft"
                 : status === "pending" ? fr ? "Enregistrement…" : "Saving…"
                 : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}</span>
             </span>)}
-        {editable && (editable.canUndo || editable.canRedo) &&
-          <button type="button" className="fs-icon forma-press fm-history-step"
-            data-testid={editable.canUndo ? "space-undo" : "space-redo"}
-            aria-keyshortcuts={editable.canUndo ? "Meta+Z Control+Z" : "Meta+Shift+Z Control+Shift+Z"}
-            aria-label={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
-            title={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
-            onClick={editable.canUndo ? editable.undo : editable.redo}>
-            {editable.canUndo ? <Undo2 size={17} aria-hidden/> : <Redo2 size={17} aria-hidden/>}
-          </button>}
+        {editable?.canUndo && (
+          <button type="button" className="fs-icon forma-press fm-history-step" data-testid="space-undo"
+            aria-keyshortcuts="Meta+Z Control+Z" aria-label={copy.undo} title={copy.undo} onClick={editable.undo}>
+            <Undo2 size={17} aria-hidden />
+          </button>
+        )}
+        {editable?.canRedo && (
+          <button type="button" className="fs-icon forma-press fm-history-step" data-testid="space-redo"
+            aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z" aria-label={fr ? "Rétablir" : "Redo"} title={fr ? "Rétablir" : "Redo"} onClick={editable.redo}>
+            <Redo2 size={17} aria-hidden />
+          </button>
+        )}
         <button ref={moreRef} type="button" className="fs-icon forma-press" data-testid="space-more"
           aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
           {showHome ? <Settings2 size={18}/> : <Ellipsis size={21}/>}

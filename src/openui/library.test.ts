@@ -144,12 +144,14 @@ describe("forma library contract", () => {
         createElement(Renderer, { response: example, library: formaLibrary, isStreaming: false }),
       );
       const examplesByInstrument = [
-        ["SpatialBoard(", ['data-testid="spatial-board"', 'data-testid="spatial-count"', "Workshop layout", "Worktable", "Shelves"]],
-        ["EvidenceGrid(", ['data-evidence-status="missing"', 'aria-label="A · Price"', 'aria-label="B · Price"']],
-        ["DataTable(", ['data-testid="forma-data-table"', 'aria-label="Nuancier"', "Garance", "12 mL", "Indigo", "25 mL"]],
-        ["AssignmentBoard(", ['data-testid="assignment-board"', "Sample bins", "Bin 1", "Bin 2", "Azur", "Sauge"]],
-        ["StoryBoard(", ["Storyboard prêt", "La demande", "Le diagramme", "Le planning"]],
+        ["Savings goal", ["Savings goal", 'aria-label="Monthly deposit"', "Projected balance"]],
+        ["WeightedMatrix(", ["City trade-offs", "Choose a base city", "Lisbon"]],
+        ["BudgetSplit(", ["Monthly allocation", "Budget split", "Core essentials"]],
         ["ProjectPlan(", ['data-view="diagram"', 'aria-label="Launch plan"']],
+        ["SpatialBoard(", ['data-testid="spatial-board"', 'data-testid="spatial-count"', "Workshop layout", "Worktable", "Shelves"]],
+        ["ReviewDeck(", ["Spanish travel phrases", "Where is the station?"]],
+        ["DataTable(", ['data-testid="forma-data-table"', 'aria-label="Nuancier"', "Garance", "12 mL", "Indigo", "25 mL"]],
+        ["PlaceBoard(", ["Kyoto weekend", "Kyoto", "Packing"]],
         ["ProjectionChart(", ["Savings over time", 'role="radiogroup"', 'aria-label="Monthly saving"']],
       ] as const;
       const expected = examplesByInstrument.find(([shape]) => example.includes(shape));

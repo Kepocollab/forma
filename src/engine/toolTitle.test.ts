@@ -11,12 +11,14 @@ const sheet = "root = Surface([table])\n" + rows;
 
 describe("title of the visible tool, not the opening words of a request", () => {
   it.each([
+    ["Savings goal", "Savings goal"],
+    ["WeightedMatrix", "Choose a base city"],
+    ["BudgetSplit", "Monthly allocation"],
+    ["ProjectPlan", "Launch plan"],
     ["SpatialBoard", "Workshop layout"],
-    ["DataTable","Nuancier"],
-    ["AssignmentBoard","Sample bins"],
-    ["StoryBoard","Forma en 15 s"],
+    ["PlaceBoard", "Kyoto weekend"],
   ])("takes a literal title from one visible %s", (name,expected) => {
-    const code = formaPromptExamples.find(item=>item.includes(name+"("));
+    const code = formaPromptExamples.find(item=>item.includes(name));
     expect(code).toBeDefined();
     expect(title(code!)).toBe(expected);
   });
@@ -48,5 +50,11 @@ describe("title of the visible tool, not the opening words of a request", () => 
   it("picks the same name on importing this generated file", () => {
     expect(parseImportedOpenUiSnapshot(sheet, "export.openui")).toMatchObject({ ok:true, title:"Nuancier" });
     expect(parseImportedOpenUiSnapshot('root = Surface([])', "export.openui")).toMatchObject({ok:true,title:"export"});
+  });
+
+  it("extracts literal titles from ReviewDeck and single mounted instruments inside SectionGrid", () => {
+    const deck = 'root = Surface([g])\ng = SectionGrid("1", [d])\nd = ReviewDeck("Tokyo street food", [], $deck, "en")\n$deck = "{}"';
+    expect(title(deck)).toBe("Tokyo street food");
+    expect(title('d = ReviewDeck("Japanese phrases", [], $deck, "en")')).toBe("Japanese phrases");
   });
 });

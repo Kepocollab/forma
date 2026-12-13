@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Pencil, Search } from "lucide-react";
+import { ArrowUp, Search } from "lucide-react";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
@@ -70,8 +70,8 @@ export const TableRow = defineComponent({
             host.context.inspectProvenance(props.sourceRef, e.currentTarget);
           }
         }}
-        className={`forma-row-hover relative grid w-full cursor-pointer items-stretch text-left transition-colors duration-[180ms] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-        {selected && !edit ? <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 w-[2px] bg-[var(--signal)]" /> : null}
+        className={`forma-row-hover forma-focus-glow relative grid w-full cursor-pointer items-stretch text-left transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+        {selected && !edit ? <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 w-[3px] bg-[var(--signal)] shadow-[0_0_8px_var(--signal)]" /> : null}
         {cells.map((cell, index) => index === 0 ? (
           <span key={index} data-table-column={index} data-picked={!!edit && selected && target===index || undefined} className="flex min-w-0 items-center gap-1.5 px-3 py-2">
             <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{cell}</span>
@@ -87,9 +87,11 @@ export const TableRow = defineComponent({
         ))}
       </button>
       {edit && !edit.busy && <button type="button" data-testid={selected ? "table-edit-open" : "table-edit-quick"}
-        className="table-row-pencil forma-press" aria-expanded={false} aria-label={label} title={label}
+        className="table-row-pencil forma-press forma-focus-glow" aria-expanded={false} aria-label={label} title={label}
         onClick={()=>edit.open(id,target)}>
-        <Pencil size={15} strokeWidth={1.7} aria-hidden="true" />
+        <span aria-hidden="true" className="text-[12px] font-medium opacity-0 transition-opacity duration-150 [[data-table-line]:hover_&]:opacity-100 [[data-table-line]:focus-within_&]:opacity-100 [[data-table-active]_&]:opacity-100 [@media(pointer:coarse)]:opacity-100">
+          {edit.fr ? "Éditer" : "Edit"}
+        </span>
       </button>}
       </div>
     );
@@ -238,14 +240,14 @@ export const DataTable = defineComponent({
             <Search size={14} strokeWidth={2} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
             <input type="text" value={query} aria-label={fr ? "Filtrer les lignes" : "Filter rows"} placeholder={fr ? "Filtrer les lignes…" : "Filter rows…"} data-testid="forma-data-table-filter"
               onChange={(event) => setQuery(event.currentTarget.value)}
-              className="h-8 w-full rounded-full bg-[var(--surface-alt)] pl-8 pr-3 text-[13px] leading-5 text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]" />
+              className="forma-focus-glow h-9 w-full rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] pl-8 pr-3 text-[13px] leading-5 text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
           </div>
         ) : null}
         {blocked && sort && <p role="status" className="text-[13px] leading-5 text-[var(--fg)]">
           {fr ? `${columns[sort.col]} : valeurs non comparables. Vérifie les unités et les décimales.`
               : `${columns[sort.col]}: values can’t be ranked. Check units and decimal marks.`}
         </p>}
-        <div data-row-editable={editable || undefined} className="table-data-scroller overflow-x-auto overscroll-contain"
+        <div data-row-editable={editable || undefined} className="table-data-scroller overflow-x-auto overscroll-contain rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
           role="region" aria-label={fr ? "Tableau : " + props.title : "Table: " + props.title} tabIndex={0}>
           <div style={{ minWidth: `${Math.min(columnCount * 102, 840) + (editable ? 44 : 0)}px` }}>
             <div role="row" style={{ gridTemplateColumns: editable ? template + " 44px" : template }} className="grid border-b border-[color:var(--line)] bg-[var(--surface-alt)]">
@@ -259,7 +261,7 @@ export const DataTable = defineComponent({
                 return (
                   <div key={`${column}-${index}`} role="columnheader" aria-sort={active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none"} className="min-w-0">
                     <button type="button" onClick={() => cycleSort(index)} aria-label={fr ? `Trier par ${column}` : `Sort by ${column}`}
-                      className={`flex w-full cursor-pointer items-center gap-1 px-3 py-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${index === 0 ? "justify-start" : "justify-end"}`}>
+                      className={`forma-focus-glow flex w-full cursor-pointer items-center gap-1 px-3 py-2 ${index === 0 ? "justify-start" : "justify-end"}`}>
                       <span className={`min-w-0 text-[12px] font-semibold leading-4 ${active ? "text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{column}</span>
                       {chevron}
                     </button>

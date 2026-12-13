@@ -180,7 +180,7 @@ export const SelectControl = defineComponent({
             else openMenu(selectedIndex >= 0 ? selectedIndex : 0);
           }}
           onKeyDown={onTriggerKeyDown}
-          className="forma-press flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press forma-focus-glow flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-2 text-left transition-[border-color,background-color] duration-150 hover:border-[color:var(--line-strong)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span id={valueId} className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
             {displayValue}
@@ -202,7 +202,7 @@ export const SelectControl = defineComponent({
             role="listbox"
             aria-labelledby={labelId}
             data-testid="forma-select-menu"
-            className="forma-select-menu forma-glass-popover fixed z-[80] max-h-[248px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5"
+            className="forma-select-menu forma-glass-popover fixed z-[80] max-h-[248px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--glass-capsule-border)] p-1.5 shadow-[var(--shadow-z3)]"
           >
             <div className="relative">
               <span
@@ -230,7 +230,7 @@ export const SelectControl = defineComponent({
                   >
                     <span className="min-w-0 flex-1 truncate">{option}</span>
                     {selected ? (
-                      <svg viewBox="0 0 14 14" className="h-3.5 w-3.5 shrink-0 text-[var(--fg)]" aria-hidden="true">
+                      <svg viewBox="0 0 14 14" className="h-3.5 w-3.5 shrink-0 text-[var(--signal)]" aria-hidden="true">
                         <path
                           d="M2.5 7.5L5.5 10.5L11.5 3.5"
                           fill="none"

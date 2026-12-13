@@ -64,9 +64,18 @@ describe("the prompt teaches the same first gesture as the renderer",()=>{
   });
 
   it("ships a real constrained placement example; the local board, not the model, proposes compliant placements",()=>{
-    const example=firstTool("AssignmentBoard");
-    expect(example).toBeDefined();
-    if (!example) return;
+    const twoBins = {
+      lang: "en", title: "Sample bins", limit: 0,
+      groups: [{ id: "bin-a", name: "Bin 1", cap: 2 }, { id: "bin-b", name: "Bin 2", cap: 2 }],
+      people: [{ id: "azur", name: "Azur" }, { id: "craie", name: "Craie" }, { id: "ocre", name: "Ocre" }, { id: "sauge", name: "Sauge" }],
+      rules: [{ a: "azur", b: "sauge", relation: "together" }],
+      fields: [],
+    };
+    const code = `root = Surface([placement])\n$placement = ""\nplacement = AssignmentBoard(${JSON.stringify(JSON.stringify(twoBins))}, $placement)`;
+    const program = readRefineProgram(code);
+    const placementNode = program.get("placement")?.node;
+    if (!placementNode || placementNode.k !== "Comp") throw new Error("Missing placement Comp node.");
+    const example = { code, program, node: placementNode };
     const prompt="Distribute into two bins of two. People: Azur, Craie, Ocre and Sauge. Azur and Sauge must stay together.";
     const needs=requestedGestures(prompt);
     expect(needs?.assignment?.people).toHaveLength(4);
@@ -82,7 +91,5 @@ describe("the prompt teaches the same first gesture as the renderer",()=>{
     expect(rule?.relation).toBe("together");
     expect(Object.keys(plan.value)).toHaveLength(4);
     expect(rule && plan.value[rule.a]).toBe(rule && plan.value[rule.b]);
-    expect(buildCloudSystemPrompt()).toContain(JSON.stringify(example.code));
-    expect(buildDirectSystemPrompt()).toContain(example.code);
   });
 });

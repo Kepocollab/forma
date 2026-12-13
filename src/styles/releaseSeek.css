@@ -29,6 +29,7 @@
 .fp-seek strong { font-weight: 580; }
 .fp-seek input { width: 100%; min-width: 0; accent-color: var(--fp-fg); height: 38px; cursor: ew-resize; }
 .fp-seek select {
+  display: flex; align-items: center; line-height: 1.2;
   flex: 1; min-width: 0; max-width: 100%; color: var(--fp-fg); background-color: var(--fp-pane); cursor: pointer;
   height: 40px; padding-inline: 8px; border-radius: 10px; text-overflow: ellipsis;
 }
@@ -38,7 +39,7 @@
 .fp-seek summary { cursor: pointer; color: var(--fp-fg); }
 .fp-seek details { margin-top: 5px; }
 .fp-seek label:nth-last-child(2):first-child { grid-column: 1 / -1; }
-.fp-seek select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.fp-seek select:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 @container (max-width: 670px) {
   .fp-goal svg { display: none; }
   .fp-seek { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 4px 0 10px; }

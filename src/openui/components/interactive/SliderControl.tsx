@@ -55,10 +55,10 @@ export const SliderControl = defineComponent({
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        data-measure-control="" className="forma-reveal fm-control"
+        data-measure-control="" className="forma-reveal fm-control py-1.5"
       >
-        <div data-measure-heading="">
-          <span>
+        <div data-measure-heading="" className="flex-nowrap gap-2" style={{ minBlockSize: 34 }}>
+          <span title={props.label} className="truncate">
             {props.label}
           </span>
           {editing ? (
@@ -72,7 +72,8 @@ export const SliderControl = defineComponent({
               onClick={()=>setEditing(true)}
               title={host?.lang==="fr"?"Saisir la valeur exacte":"Click to type exact value"}
               aria-label={label}
-              className="fm-readout"
+              style={{ minHeight: 30, backgroundImage: "none" }}
+              className="forma-focus-glow fm-readout inline-flex shrink-0 items-baseline justify-end rounded-[8px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-0.5 text-[15px] transition-colors duration-150 hover:border-[color:var(--line-strong)] hover:bg-[var(--surface-hover)]"
             >
               {readout}
               {props.unit ? (
@@ -82,7 +83,7 @@ export const SliderControl = defineComponent({
           )}
         </div>
         <FormaRange
-          key={direct ? host!.workspaceId + ":" + direct : "native"}
+          key={direct ? `${host!.workspaceId}:${direct}` : props.name}
           beginGesture={direct && host && Number.isFinite(field.value) ? invalidate => beginRangeTransaction({
             owner: host.workspaceId, key: direct, startValue: field.value, write: field.setValue, invalidate,
           }) : undefined}

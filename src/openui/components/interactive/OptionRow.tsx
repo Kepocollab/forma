@@ -41,12 +41,12 @@ export const OptionRow = defineComponent({
         aria-checked={selected}
         onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); handlePress(); }}
-        className={`forma-wave-row forma-row-hover relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`forma-wave-row forma-row-hover forma-focus-glow relative flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
         {selected ? (
-          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[2px] bg-[var(--signal)]" />
+          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-[var(--ink-data,var(--signal))] shadow-[0_0_10px_var(--ink-data,var(--signal))]" />
         ) : null}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-baseline justify-between gap-3">
@@ -64,9 +64,9 @@ export const OptionRow = defineComponent({
           </span>
           <span className="line-clamp-2 text-[12.5px] leading-5 text-[var(--fg-muted)]">{props.highlight}</span>
           <span className="mt-1 flex items-center gap-2">
-            <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+            <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
-                className="forma-bar-grow block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                className="forma-bar-grow block h-full w-full origin-left rounded-full bg-gradient-to-r from-[var(--violet,var(--signal))] to-[var(--ink-data,var(--signal))] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${score / 100})`, "--bar-scale": String(score / 100) } as CSSProperties}
               />
             </span>

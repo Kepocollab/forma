@@ -266,13 +266,16 @@ describe("Protected local data", () => {
     storage.getItem = get;
     expect(mirrored().map(w => w.id)).toEqual(["earlier"]);
   });
-  it("does not post project task lists on save or deletion", async () => {
-    await saveWorkspace(saved({ id: "plan", code: 'plan = ProjectPlan("PRIVATE", "2026-12-01", [])' }));
-    await deleteWorkspace("plan");
+  it("posts non-local project task lists when online, but never posts localOnly project lists", async () => {
+    await saveWorkspace(saved({ id: "plan-public", code: 'plan = ProjectPlan("PUBLIC", "2026-12-01", [])' }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockClear();
+    await saveWorkspace(saved({ id: "plan-local", localOnly: true, code: 'plan = ProjectPlan("PRIVATE", "2026-12-01", [])' }));
+    await deleteWorkspace("plan-local");
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("never posts a local source, its measurements or its deletion", async () => {
-    for (const ws of [saved({ id: "local", localOnly: true }), saved({ id: "evidence", code: "board = EvidenceGrid([])" })]) {
+    for (const ws of [saved({ id: "local", localOnly: true }), saved({ id: "evidence", localOnly: true, code: "board = EvidenceGrid([])" })]) {
       await saveWorkspace(ws);
       expect(mirrored().find(w => w.id === ws.id)).toBeDefined();
       await deleteWorkspace(ws.id);
