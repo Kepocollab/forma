@@ -1183,12 +1183,14 @@ def run_e2e() -> dict:
                 }).length
               ), 0);
               const miniReview = document.querySelector('[data-testid="home-review-card"], [data-testid="home-review-summary"]');
+              const livePreviews = document.querySelectorAll('[data-testid="home-live-preview"] .forma-surface').length;
               const miniReviewBg = miniReview ? getComputedStyle(miniReview).backgroundColor : '';
               const titleFontSizes = cards.map(c => parseFloat(getComputedStyle(c.querySelector('.fs-card-name') || c).fontSize));
               const readouts = [...document.querySelectorAll('.fs-card-fact strong')].map(el => parseFloat(getComputedStyle(el).fontSize));
               return {
                 cardCount: cards.length,
                 previewCount: previews,
+                livePreviews,
                 roomCount: rooms.length,
                 coloredRoomBlocks,
                 hasMiniReview: !!miniReview,
@@ -1199,6 +1201,9 @@ def run_e2e() -> dict:
             }""")
             assert recent_art["cardCount"] >= 4 and recent_art["previewCount"] >= 2, (
                 f"Home previews missing on returned tools: {recent_art}"
+            )
+            assert recent_art["livePreviews"] >= 1, (
+                f"Real scaled OpenUI surface previews missing on My spaces: {recent_art}"
             )
             assert recent_art["roomCount"] >= 1 and recent_art["coloredRoomBlocks"] >= 2, (
                 f"Returning Home missing colored isometric RoomThumbnail blocks: {recent_art}"
@@ -1267,6 +1272,25 @@ def run_e2e() -> dict:
             report["settings_menu"] = settings_info
             page.keyboard.press("Escape")
             settle_animations(page)
+
+            # (d2b) Complete World Map from Blank tools (7,342 bundled cities)
+            page.get_by_test_id("open-blank-tools").click()
+            page.get_by_test_id("start-map").click()
+            page.get_by_test_id("place-map").wait_for(state="visible", timeout=8000)
+            settle_animations(page)
+            page.locator('.geo-edit input').fill("Berlin")
+            page.locator('.geo-edit button[type="submit"]').click()
+            page.wait_for_function(
+                "() => (document.querySelector('[data-testid=\"place-board\"]')?.textContent || '').includes('5 / 5')",
+                timeout=6000,
+            )
+            geo_text = page.locator(".forma-geo").inner_text()
+            assert "km" in geo_text.lower(), f"Expected great-circle distance (km) in .forma-geo, got: {geo_text!r}"
+            worldmap_shot = KEY_SHOTS_DIR / "e2e-13-worldmap-1440.png"
+            page.screenshot(path=str(worldmap_shot), full_page=False)
+            report["key_screenshots"].append(str(worldmap_shot))
+            page.get_by_test_id("space-home").click()
+            page.get_by_test_id("forma-home-input").wait_for(state="visible", timeout=6000)
 
             # (e) MonthlyLedger single-contour focus ring & Currency <select> alignment
             ledger_shot = KEY_SHOTS_DIR / "e2e-11-ledger-focus-1440.png"

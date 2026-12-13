@@ -5,14 +5,22 @@ import type { ContextLang } from "@/context/types";
 import type { WorkspaceBarItem } from "@/components/WorkspaceBar";
 import { previewOf, type EverydayTool, type HomePreview } from "@/engine/homePreview";
 import { isPrivateWorkspace, type SavedWorkspace } from "@/engine/workspaceStore";
+import { hasRenderableSurface } from "@/engine/transport";
 import { localStatus } from "@/engine/storageStatus";
 import { hasTabDraft, tabViewRevision, watchTabDrafts } from "@/engine/tabDraft";
 import { buildEmptyDay } from "@/day/program";
 import { buildEmptyLedger } from "@/ledger/program";
 import { buildEmptyProject } from "@/plan/manualProject";
+import { buildStarterTool, isStarterToolId } from "@/engine/starterTools";
 import { useLocalDate } from "@/day/useLocalDate";
 import type { HomeAction } from "./sessionHomeDay";
 import type { useFormaSession } from "./useFormaSession";
+
+const BESPOKE_THUMB_PATTERN = /\b(?:MonthlyLedger|DayPlanner|ProjectPlan|QuoteDecision|PlaceBoard|SpatialBoard|ReviewDeck)\s*\(/;
+
+function supportsLiveSurfaceThumb(code: string): boolean {
+  return hasRenderableSurface(code) && !BESPOKE_THUMB_PATTERN.test(code);
+}
 
 const generators = {
   day: buildEmptyDay, ledger: buildEmptyLedger, project: buildEmptyProject,
@@ -73,6 +81,7 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
         lastChange.current=undefined; return true;
       } : undefined;
       return { ...card, onDayChange, onReview, onUndoHome, ink: workspaceInk(ws), run, failed: localStatus(ws.id) === "failed",
+        ...(supportsLiveSurfaceThumb(ws.code) ? { snapshot: { code: ws.code, state: ws.state } } : {}),
         ...(hasTabDraft(ws.id) ? { recovering:true, secondary: lang === "fr" ? "Reprendre le brouillon" : "Resume draft" } : {}) };
     });
   }, [showHome, workspaces, lang, today, items, pinStamp, viewStamp, session.homeActions]);
@@ -83,6 +92,11 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
 
   function create(id: EverydayTool) {
     if (id === "quotes") return;
+    if (isStarterToolId(id)) {
+      const tpl = buildStarterTool(id, lang);
+      session.openLocalSurface({ scenarioId: tpl.scenarioId, code: tpl.code, title: tpl.title, state: tpl.initialState, localOnly: false });
+      return;
+    }
     const template = generators[id](lang);
     const blank = workspaces.find(ws => isBlank(ws, template));
     if (blank) return session.selectWorkspace(blank.id);

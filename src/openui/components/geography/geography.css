@@ -42,13 +42,13 @@
 .geo-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin-top: 16px;
-  gap: 16px;
+  margin-top: 12px;
+  gap: 12px;
   align-items: start;
 }
 @container place (min-width: 660px) {
-  .geo-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
-  .geo-split[data-map="true"] { grid-template-columns: minmax(0, 1.25fr) minmax(252px, .75fr); row-gap: 12px; }
+  .geo-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .geo-split[data-map="true"] { grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.9fr); gap: 10px 18px; }
   .geo-split[data-map="true"] > .geo-side { grid-column: 1; grid-row: 1 / span 2; }
   .geo-split[data-map="true"] > .geo-list { grid-column: 2; }
   .geo-split[data-map="true"][data-active="true"] > .geo-side { grid-row: 1 / span 3; }
@@ -56,7 +56,7 @@
   .geo-split[data-map="true"] > .geo-source { grid-column: 2; }
   .geo-split[data-map="true"] > .geo-active { grid-column: 2; grid-row: 1; }
 }
-.geo-list, .geo-side, .geo-source { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.geo-list, .geo-side, .geo-source { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .geo-source {
   grid-column: 1 / -1;
   gap: 6px;
@@ -131,7 +131,7 @@ select.geo-order { display: inline-flex; align-items: center; justify-content: c
   min-width: 0;
   inline-size: 100%;
   position: relative;
-  height: clamp(248px, 39cqi, 440px);
+  height: clamp(248px, 38cqi, 410px);
   border: 1px solid var(--control-edge);
   border-radius: 12px;
   background-color: var(--surface-alt);
@@ -218,6 +218,22 @@ select.geo-order { display: inline-flex; align-items: center; justify-content: c
   fill: color-mix(in srgb, var(--fg) 10%, var(--surface-alt));
 }
 .geo-file-geometry { stroke: var(--ink-data, var(--fg)); }
+.geo-route-line {
+  stroke: var(--ink-data, var(--signal));
+  stroke-width: 1.75;
+  stroke-opacity: .62;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ink-data, var(--signal)) 42%, transparent));
+}
+.geo-route-active {
+  stroke: var(--ink-data, var(--signal));
+  stroke-width: 2.4;
+  stroke-opacity: .95;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--ink-data, var(--signal)) 65%, transparent));
+}
 @media (prefers-reduced-motion: no-preference) {
   .geo-map { animation: geo-appear 300ms var(--ease-morph) both; }
   .geo-active { animation: geo-appear 220ms var(--ease-morph) backwards; }

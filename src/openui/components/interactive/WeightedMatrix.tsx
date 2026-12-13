@@ -249,6 +249,11 @@ export const WeightedMatrix = defineComponent({
           <h3 className="min-w-0 [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[15px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">
             {props.title}
           </h3>
+          {leader && ranked.length > 1 ? (
+            <span className="min-w-0 truncate text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+              #1 {leader.name} · {leader.score}/100
+            </span>
+          ) : null}
         </div>
         <WeightedMatrixContext.Provider value={value}>
           <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>

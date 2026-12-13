@@ -439,7 +439,18 @@ def assert_min_font_size(page: Page, label: str) -> None:
         const style = getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden') return;
         if (parseFloat(style.opacity) === 0) return;
-        const size = parseFloat(style.fontSize);
+        let size = parseFloat(style.fontSize);
+        if (el.namespaceURI === 'http://www.w3.org/2000/svg') {
+          const tag = el.tagName.toLowerCase();
+          if (tag !== 'text' && tag !== 'tspan') return;
+          if (Number.isFinite(size) && typeof el.getScreenCTM === 'function') {
+            const ctm = el.getScreenCTM();
+            if (ctm) {
+              const ctmScale = Math.min(Math.hypot(ctm.a, ctm.b), Math.hypot(ctm.c, ctm.d));
+              if (Number.isFinite(ctmScale) && ctmScale > 0) size *= ctmScale;
+            }
+          }
+        }
         if (!Number.isFinite(size) || size >= 11.5) return;
         issues.push(`${el.tagName.toLowerCase()} "${text.slice(0, 40)}" at ${size.toFixed(1)}px`);
       };
@@ -1025,7 +1036,7 @@ def check_small_phone(page: Page, *, home: bool) -> None:
             page.get_by_test_id("open-blank-tools").press("Enter")
             menu_box = page.get_by_test_id("blank-tools")
             menu_box.wait_for(state="visible", timeout=4000)
-            assert menu_box.get_by_role("menuitem").count() == 4
+            assert menu_box.get_by_role("menuitem").count() == 10
             assert page.locator(".forma-arrive-stage").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             assert page.get_by_test_id("forma-home-input").evaluate(
                 """input => {
@@ -1828,7 +1839,7 @@ def run_verification() -> dict:
                 f"BudgetSplit work p95 {budget_stats['budget_work_p95_ms']}ms exceeds 120 Hz budget {RAF_WORK_BUDGET_120HZ_MS}ms: {budget_stats}"
             )
 
-            stocks_slider = page.get_by_label("Stocks")
+            stocks_slider = page.get_by_role("slider", name="Stocks")
             stocks_slider.fill("75")
             stocks_slider.dispatch_event("input")
             stocks_slider.dispatch_event("change")

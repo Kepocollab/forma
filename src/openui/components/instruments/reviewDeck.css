@@ -12,13 +12,12 @@
   min-inline-size: 0;
 }
 .rd-heading { flex-wrap: nowrap; }
-.rd-tools {
-  justify-content: flex-end;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
-  gap: 6px;
-}
+.rd-tools { justify-content: flex-end; flex-wrap: nowrap; flex-shrink: 0; gap: 6px; }
 .rd-heading h2 { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.rd-mastery { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.rd-mastery-label {
+  flex: none; color: var(--fg-muted); font-size: 12px; font-weight: 560; line-height: 1.25; white-space: nowrap;
+}
 .rd-sheet {
   display: grid;
   min-inline-size: 0;
@@ -132,35 +131,21 @@
   align-items: center;
   gap: 8px;
 }
-.rd-tally-wrap {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 6px;
-  margin-block-start: 4px;
-}
+.rd-tally-wrap { grid-column: 1 / -1; display: grid; gap: 3px; margin-block-start: 4px; }
 .rd-progress-track {
-  block-size: 3px;
-  inline-size: 100%;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--surface-alt);
+  block-size: 3px; inline-size: 100%; border-radius: 999px; overflow: hidden; background: var(--surface-alt);
 }
 .rd-progress-fill {
-  display: block;
-  block-size: 100%;
-  inline-size: 100%;
-  border-radius: inherit;
-  transform-origin: left center;
+  display: block; block-size: 100%; inline-size: 100%; border-radius: inherit; transform-origin: left center;
   background: linear-gradient(90deg, var(--signal), var(--positive));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--positive) 42%, transparent);
   transition: transform 240ms var(--ease-morph);
 }
-.rd-tally {
-  text-align: center;
-  color: var(--fg-muted);
-  font-size: var(--label-size);
-  line-height: var(--label-leading);
+.rd-tally, .rd-keys {
+  text-align: center; color: var(--fg-muted); font-size: var(--label-size); line-height: var(--label-leading);
   font-variant-numeric: tabular-nums;
 }
+.rd-keys { font-size: 12px; opacity: .78; }
 .rd-tool {
   min-block-size: 44px;
   min-inline-size: 44px;
@@ -190,13 +175,11 @@
   color: var(--signal-ink);
   border-color: color-mix(in srgb, var(--signal) 44%, transparent);
 }
-.rd-edit-trigger {
-  min-inline-size: 44px;
-  border-radius: 999px;
-  padding: 8px 14px;
-  color: var(--fg-muted);
-  white-space: nowrap;
+.rd-edit-trigger, .rd-add-trigger {
+  min-inline-size: 44px; block-size: 44px; border-radius: 999px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;
 }
+.rd-edit-trigger { color: var(--fg-muted); }
+.rd-add-trigger { border-color: var(--line); background: var(--surface-alt); color: var(--fg); }
 .rd-controls .rd-tool { min-inline-size: 0; text-align: center; border-color: var(--line); }
 .rd-controls .rd-tool:enabled { background: var(--surface-alt); color: var(--fg); }
 .rd-controls .rd-tool[data-testid="deck-missed"]:enabled[aria-pressed=true] {
@@ -243,6 +226,9 @@
 .rd-deck :is(button,textarea):focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+}
+@container review-deck (width < 440px) {
+  .rd-heading { flex-wrap: wrap; }
 }
 @container review-deck (width < 340px) {
   .rd-controls .rd-tool { padding-inline: 4px; }

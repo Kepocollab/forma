@@ -16,7 +16,7 @@ describe("The home is for free creation and the person's real work", () => {
     const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
       onCreate={()=>{}} onCompareManual={()=>{}}/>);
     expect(html).toContain('data-testid="workshop-object"');
-    expect(html).toContain("Outils vierges");
+    expect(html).toContain("Outils complets");
     expect(html).not.toContain("start-day");
     expect(html).not.toContain("start-ledger");
   });

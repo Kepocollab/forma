@@ -145,6 +145,10 @@ export const TimelineBoard = defineComponent({
     const period = scale && filter?.signature === scale.signature ? filter.period : null;
     const matching = useMemo(() => scale && period !== null ? timelineMatches(scale, period) : null, [scale, period]);
     const visible = phaseRows.filter(item => !matching || matching.has(item.id));
+    const filteredDone = visible.reduce((count, item) => count + (item.done ? 1 : 0), 0);
+    const filteredTotal = visible.length;
+    const pct = filteredTotal > 0 ? Math.round((filteredDone / filteredTotal) * 100) : 0;
+    const complete = filteredTotal > 0 && filteredDone === filteredTotal;
     const visibleCustom = customItems.filter(
       item => (activeFilter === "All" || item.phase === activeFilter) && (!matching || matching.has(item.id)),
     );
@@ -173,15 +177,18 @@ export const TimelineBoard = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex flex-col">
+        <div className="flex flex-col gap-2">
           <div className="fs-timeline-heading">
             <div>
               <h3>
                 {props.title}
               </h3>
               <CompletionCount done={doneCount} total={totalCount} lang={lang} />
+              <span data-progress-pill="" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--line)] px-2.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums transition-colors duration-200 motion-reduce:transition-none ${complete ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}>
+                <span className={complete ? "font-semibold" : "text-[var(--fg)]"}>{filteredDone}/{filteredTotal}</span><span>· {pct}%</span>
+              </span>
             </div>
             {!readOnly && <button
               ref={addButton}
@@ -189,10 +196,13 @@ export const TimelineBoard = defineComponent({
               aria-label={words.addMilestone}
               aria-expanded={editorOpen}
               onClick={() => adding ? closeEditor() : setAdding(true)}
-              className="forma-press forma-focus-glow min-h-11 shrink-0 cursor-pointer rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[13px] font-medium leading-4 text-[var(--fg)] sm:min-h-9"
+              className="forma-press forma-focus-glow min-h-11 shrink-0 cursor-pointer rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3.5 text-[13px] font-medium leading-4 text-[var(--fg)]"
             >
               {"+ " + words.add}
             </button>}
+          </div>
+          <div aria-hidden="true" className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--surface-alt)]">
+            <div className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none" style={{ width: `${pct}%`, background: complete ? "var(--positive)" : "linear-gradient(90deg, var(--signal), var(--cyan))", boxShadow: pct > 0 ? `0 0 8px color-mix(in srgb, ${complete ? "var(--positive)" : "var(--signal)"} 45%, transparent)` : "none" }} />
           </div>
           <div className="forma-liquid-expand" data-open={editorOpen ? "true" : "false"} aria-hidden={!editorOpen} inert={!editorOpen}>
             <div className={editorOpen ? "forma-liquid-inner mt-2" : "forma-liquid-inner"}>
@@ -225,7 +235,7 @@ export const TimelineBoard = defineComponent({
                 aria-checked={active}
                 aria-label={option === "All" ? words.allPhases : undefined}
                 onClick={() => choosePhase(option)}
-                className={`forma-press forma-focus-glow relative z-10 min-h-11 max-w-full min-w-0 cursor-pointer rounded-[18px] px-3 py-1 text-left text-[13px] font-medium leading-4 [overflow-wrap:anywhere] sm:min-h-9 ${active
+                className={`forma-press forma-focus-glow relative z-10 min-h-11 max-w-full min-w-0 cursor-pointer rounded-[18px] px-3.5 py-2 text-left text-[13px] font-medium leading-4 [overflow-wrap:anywhere] ${active
                   ? lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)]"
                   : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}
               >{label}</button>;
@@ -235,9 +245,9 @@ export const TimelineBoard = defineComponent({
         {scale && <TimelineBrush key={scale.signature} model={scale} period={period} onChange={next => {
           if (next !== period) setFilter(next === null ? null : { signature: scale.signature, period: next });
         }} />}
-        <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+        <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)] [&_.forma-wave-row]:py-2">
           <div className={`divide-y divide-[color:var(--line)]${rowsEntering ? " motion-safe:animate-[forma-chart-fade_140ms_var(--ease-tactile)]" : ""}`}>
-            {visible.length === 0 && (totalCount > 0 || !props.items?.length) && <p className="m-0 px-3.5 py-3 text-[13px] leading-5 text-[var(--fg-muted)]">
+            {visible.length === 0 && (totalCount > 0 || !props.items?.length) && <p className="m-0 px-3.5 py-2.5 text-[13px] leading-5 text-[var(--fg-muted)]">
               {totalCount === 0 ? words.empty : words.noMatch}
             </p>}
             <TimelineContext.Provider value={value}>

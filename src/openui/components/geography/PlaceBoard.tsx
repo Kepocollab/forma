@@ -1,6 +1,6 @@
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { Plus, RotateCcw } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { z } from "zod";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import {
@@ -10,9 +10,9 @@ import {
 import { useFormaHost } from "@/openui/hostContext";
 import { cityToConfirm, takeCityChoice } from "@/components/studio/cityChoice";
 import { LocalSource } from "./LocalSource";
-import { PlaceMap, type Pin } from "./PlaceMap";
+import { haversineKm, PlaceMap, routeDistanceKm, type Pin } from "./PlaceMap";
 import { LocationInfo, placeStatus, PlaceActions, PlaceEditor } from "./PlaceActive";
-import { getCachedCityAtlas, getCityAtlas, namedCity, resolveCity } from "@/geography/cityAtlas";
+import { getCachedCityAtlas, getCityAtlas, namedCity, resolveCity, searchCities } from "@/geography/cityAtlas";
 
 interface BoardProps {
   symbol?: string; space?: string;
@@ -29,7 +29,8 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
   const state = useMemo(() => readPlaces(names, value), [names, value]);
   const [source, setSource] = useState<GeoSource | null>(null);
   const [atlas, setAtlas] = useState(getCachedCityAtlas);
-  const wantAtlas = state.rows.length > 0;
+  const wantAtlas = true;
+  const suggestionsId = useId();
   useEffect(() => {
     if (!wantAtlas) return;
     let active = true;
@@ -68,6 +69,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
     }
     former.current = now;
   }, [rows.map(row => row.id).join(",")]);
+  const suggestions = useMemo(() => searchCities(atlas, draft, fr, 8), [atlas, draft, fr]);
   const [results, pins] = useMemo(() => {
     const matched = rows.map(row => source ? resolvePlace(row, source, choices[row.id]) : resolveCity(row, atlas, choices[row.id]));
     const pinned: Pin[] = [];
@@ -83,6 +85,9 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
   const activeRow = pins.length ? rows[selectedIndex] : undefined;
   const activeResult = activeRow ? results[selectedIndex] : undefined;
   const actionsByMap = origin === "map" && Boolean(activeRow && activeResult);
+  const totalRouteKm = useMemo(() => pins.length >= 2 ? Math.round(routeDistanceKm(pins)) : 0, [pins]);
+  const activePinIndex = activeRow ? pins.findIndex(pin => pin.id === activeRow.id) : -1;
+  const activeLegKm = activePinIndex > 0 ? Math.round(haversineKm(pins[activePinIndex - 1]!.point.xy, pins[activePinIndex]!.point.xy)) : null;
   // Focus the decision, not a candidate. A second Enter must not resolve an
   // ambiguity or change the current marker until a person chooses a city.
   useLayoutEffect(()=>{
@@ -193,6 +198,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
       <h2>{fr ? "Lieux" : "Places"}</h2>
       <span className="geo-text tabular-nums" aria-live="polite">
         {pins.length} / {rows.length} {fr ? pins.length===1 ? "localisé" : "localisés" : "located"}
+        {pins.length >= 2 && ` · ${totalRouteKm.toLocaleString(fr ? "fr-FR" : "en-US")} km`}
       </span>
     </div>
     <div className="geo-split" data-map={pins.length > 0} data-active={Boolean(activeRow && activeResult)}>
@@ -203,7 +209,10 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
           <div className="geo-active-heading">
             <div aria-live="polite" aria-atomic="true">
               <strong data-testid="place-active-name">{activeRow.label}</strong>
-              <span className="geo-text">{placeStatus(activeRow,activeResult,fr)}</span>
+              <span className="geo-text tabular-nums">
+                {placeStatus(activeRow, activeResult, fr)}
+                {activeLegKm !== null && ` · +${activeLegKm.toLocaleString(fr ? "fr-FR" : "en-US")} km ${fr ? "du précédent" : "from previous"}`}
+              </span>
             </div>
             {actionsByMap && !disabled && rowActions(activeRow,"map")}
           </div>}
@@ -211,6 +220,28 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
           fr={fr} result={activeResult} disabled={disabled} besideMap choose={(row,point)=>choose(row,point,"map")} />}
       </aside>}
       <div className="geo-list" ref={list} key="place-list">
+        {hasRoom && <form className="geo-edit" onSubmit={e => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          if (change(addPlace(state, draft))) setDraft("");
+          else setIssue(duplicate);
+        }}>
+          <input list={suggestionsId} value={draft} maxLength={256} onChange={e => setDraft(e.currentTarget.value)}
+            aria-label={fr ? "Ajouter un lieu" : "Add a place"} placeholder={fr ? "Ville, lieu ou adresse…" : "City, place or address…"} />
+          <datalist id={suggestionsId}>
+            {suggestions.map((option) => <option key={option} value={option} />)}
+          </datalist>
+          <button type="submit" disabled={!draft.trim()} className="geo-icon forma-press" aria-label={fr ? "Ajouter" : "Add"}><Plus size={18} aria-hidden /></button>
+        </form>}
+        {hasRoom && source && <select className="geo-choice" aria-label={fr ? "Ajouter depuis le fichier" : "Add from file"} value=""
+          onChange={e => {
+            const point = source.points.find(p => p.id === e.currentTarget.value);
+            if (point && !change(addPlace(state, fullName(point)))) setIssue(duplicate);
+          }}>
+          <option value="">{fr ? "Ajouter depuis le fichier…" : "Add from file…"}</option>
+          {source.points.map(p => <option key={p.id} value={p.id}>{fullName(p)} · #{p.index}</option>)}
+        </select>}
+        <p className="geo-text geo-command-status" role="status">{issue}</p>
         {rows.map((row, i) => {
           const result = results[i]!;
           const selected = row.id === active;
@@ -232,25 +263,6 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
               <LocationInfo row={row} fr={fr} result={result} choose={(place,point)=>choose(place,point,"list")} disabled={disabled} />}
           </div>;
         })}
-        {hasRoom && <form className="geo-edit" onSubmit={e => {
-          e.preventDefault();
-          if (!draft.trim()) return;
-          if (change(addPlace(state, draft))) setDraft("");
-          else setIssue(duplicate);
-        }}>
-          <input value={draft} maxLength={256} onChange={e => setDraft(e.currentTarget.value)}
-            aria-label={fr ? "Ajouter un lieu" : "Add a place"} placeholder={fr ? "Nom ou adresse complète" : "Name or full address"} />
-          <button type="submit" disabled={!draft.trim()} className="geo-icon forma-press" aria-label={fr ? "Ajouter" : "Add"}><Plus size={18} aria-hidden /></button>
-        </form>}
-        {hasRoom && source && <select className="geo-choice" aria-label={fr ? "Ajouter depuis le fichier" : "Add from file"} value=""
-          onChange={e => {
-            const point = source.points.find(p => p.id === e.currentTarget.value);
-            if (point && !change(addPlace(state, fullName(point)))) setIssue(duplicate);
-          }}>
-          <option value="">{fr ? "Ajouter depuis le fichier…" : "Add from file…"}</option>
-          {source.points.map(p => <option key={p.id} value={p.id}>{fullName(p)} · #{p.index}</option>)}
-        </select>}
-        <p className="geo-text geo-command-status" role="status">{issue}</p>
         {canUndo && !disabled && <button type="button" className="geo-action forma-press"
           onClick={() => { change({ ...undo.before, next: Math.max(state.next, undo.before.next) }, false); setUndo(null); }}>
           <RotateCcw size={14} aria-hidden />{fr ? "Annuler la modification" : "Undo edit"}

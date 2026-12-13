@@ -1,3 +1,4 @@
+import { runThemeWave } from "@/components/studio/themeWave";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useStudioHome } from "@/hooks/useStudioHome";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
@@ -92,7 +93,10 @@ export function App() {
     try { localStorage.setItem("forma-theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const toggleTheme = useCallback(() => setTheme((prev) => (prev === "dark" ? "light" : "dark")), []);
+  const toggleTheme = useCallback(() => {
+    const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    runThemeWave(next, () => setTheme(next));
+  }, []);
   // Sync only the inspector code prop with live $state (never Renderer hydratedState/initialState).
   const handleStateUpdate = useCallback((snapshot: Record<string, unknown>) => {
     session.handleStateUpdate(snapshot);
@@ -263,13 +267,8 @@ export function App() {
         onClose={closeConnect}
         onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
         onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
-        defaultProvider={
-          session.liveStatus.provider === "openai-compatible"
-            ? "openai-compatible"
-            : "openui-gateway"
-        }
-        defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined}
-      />
+        defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
+        defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />
 
       <CompareModal
         open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
@@ -280,13 +279,8 @@ export function App() {
 
       {session.toast && !compareOpen && !connectOpen ? (
         <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
-          <div
-            key={session.toast.id}
-            role="status"
-            aria-live="polite"
-            data-testid="forma-toast"
-            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]"
-          >
+          <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
+            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]">
             <span className="truncate">{session.toast.message}</span>
             {session.toast.undoable ? (
               <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button>

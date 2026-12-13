@@ -22,7 +22,9 @@ import type { TabRun } from "@/components/TabRunIndicator";
 import { dayRuler, type DayRulerChart } from "./dayRuler";
 import { isRentScenario, readRentBuyHorizonYears } from "./rentHorizon";
 
-export type EverydayTool = "day" | "ledger" | "project" | "quotes";
+export type EverydayTool =
+  | "day" | "ledger" | "project" | "quotes"
+  | "map" | "room" | "review" | "budget" | "matrix" | "projection";
 
 export type LivePreviewChart =
   | ToolPlot
@@ -53,6 +55,7 @@ export interface HomePreview {
   reviewTarget?: ReviewTarget;
   onReview?: (known: boolean) => boolean;
   onUndoHome?: () => boolean;
+  snapshot?: { code: string; state: Record<string, unknown> };
   chart?: LivePreviewChart;
   run?: TabRun;
   locked?: boolean;
@@ -186,9 +189,7 @@ function liveVisualChart(ws: SavedWorkspace): LivePreviewChart | undefined {
   }
 
   if (names.has("ProjectionChart") || names.has("SparkBar")) {
-    const nums = [...source.matchAll(/\b\d+(?:\.\d+)?\b/g)].map((m) => Number(m[0])).filter((n) => Number.isFinite(n) && n > 0 && n < 1e7);
-    const pts = nums.length >= 4 ? nums.slice(0, 7) : [18, 28, 34, 49, 62, 78, 92];
-    return { type: "curve", data: pts };
+    return { type: "curve", data: [18, 28, 36, 48, 64, 80, 96] };
   }
 
   // Never synthesize a fallback grid/wireframe when composedPreview rejected an invalid instrument.

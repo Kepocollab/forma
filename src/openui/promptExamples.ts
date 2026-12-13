@@ -90,38 +90,58 @@ compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows fo
 next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
 
-export const projectionExample = `root = Surface([head, chart, horizonPick, slSave])
+export const projectionExample = `root = Surface([head, grid])
 $monthlySave = 650
 $years = "5"
 months = $years == "10" ? 120 : ($years == "20" ? 240 : 60)
 head = SurfaceHeader("Savings over time", "No interest assumption", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 0, months), "$") + " over " + $years + " years"))
+grid = SectionGrid("2", [chart, controls])
 chart = ProjectionChart("Savings balance", @CompoundSeries($monthlySave, 0, months), $years + " years", null, null, "$")
+controls = ControlPanel("Inputs", [horizonPick, slSave])
 horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
 slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
 
-export const savingsGoalExample = `root = Surface([head, metrics, goalBar, chart, slSave])
+export const savingsGoalExample = `root = Surface([head, grid])
 $monthlySave = 650
-$months = 60
-head = SurfaceHeader("Savings goal", "5 years", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$") + " in 5 years"))
+$horizon = "5 yr"
+$autoBoost = false
+months = $horizon == "3 yr" ? 36 : ($horizon == "10 yr" ? 120 : 60)
+rate = $autoBoost ? 7 : 5
+head = SurfaceHeader("Savings goal", $horizon, "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$") + " in " + $horizon))
+grid = SectionGrid("2", [visuals, controls])
+visuals = ControlPanel("", [metrics, chart])
 metrics = MetricStrip([mMonthly, mTotal, mTarget])
 mMonthly = MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))
-mTotal = MetricTile("5-year total", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$"))
+mTotal = MetricTile("Projected total", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$"))
 mTarget = MetricTile("Target", "$45,000")
-goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, 5, $months), 45000)
-chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, 5, $months), "5 years", 45000, null, "$", "Projected", null, $monthlySave, 200, 1500, "Monthly deposit")
-slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
+chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, rate, months), $horizon, 45000, @LinearSeries($monthlySave, months), "$", "Projected", "Deposits", $monthlySave, 200, 1500, "Monthly deposit")
+controls = ControlPanel("Adjust plan", [horizonBar, slSave, boostToggle, goalBar])
+horizonBar = ChoiceBar("horizon", "Horizon", $horizon, ["3 yr", "5 yr", "10 yr"])
+slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")
+boostToggle = ToggleSwitch("auto-boost", "High-yield index (7%)", $autoBoost, "Compares 7% vs 5% base yield")
+goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, rate, months), 45000)`;
 
-export const allocationExample = `root = Surface([head, split, reserveToggle])
+export const allocationExample = `root = Surface([head, grid])
+$income = 4000
+$mode = "Balanced"
 $bCore = 50
 $bGrowth = 30
 $bReserve = 20
 $keepBuffer = true
-head = SurfaceHeader("Monthly allocation", "$4,000")
-split = BudgetSplit("Budget split", 4000, " / mo", [slCore, slGrowth, slReserve], "$")
+targetGrowth = $mode == "Growth" ? 40 : ($mode == "Safe" ? 20 : 30)
+head = SurfaceHeader("Monthly allocation", @FormatCurrency($income, "$"))
+grid = SectionGrid("2", [split, controls])
+split = BudgetSplit("Budget split", $income, " / mo", [slCore, slGrowth, slReserve], "$")
 slCore = BudgetSlice("core", "Core essentials", $bCore, 50, "positive")
-slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, 30, "signal")
-slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, 20, "neutral")
-reserveToggle = ToggleSwitch("keep-buffer", "Lock minimum 20% buffer", $keepBuffer, "Protects emergency runway")`;
+slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, targetGrowth, "signal")
+slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, $keepBuffer ? 20 : 10, "neutral")
+controls = ControlPanel("Budget levers", [metrics, modeBar, slIncome, reserveToggle])
+metrics = MetricStrip([mIncome, mGrowth])
+mIncome = MetricTile("Monthly budget", @FormatCurrency($income, "$"))
+mGrowth = MetricTile("Savings & growth", @FormatCurrency(@MonthlyAmount($income, $bGrowth), "$"))
+modeBar = ChoiceBar("mode", "Strategy", $mode, ["Safe", "Balanced", "Growth"])
+slIncome = SliderControl("income", "Monthly income", $income, 1500, 12000, 100, "$", "/ mo")
+reserveToggle = ToggleSwitch("keep-buffer", "Keep 20% buffer", $keepBuffer, "Protects emergency runway")`;
 
 export const launchPlanExample = `root = Surface([plan])
 plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
@@ -173,7 +193,7 @@ controls = ControlPanel("Preparation", [mediumPick, finishBar])
 mediumPick = SelectControl("medium", "Binder", $medium, ["Oil", "Acrylic", "Tempera", "Watercolor"])
 finishBar = ChoiceBar("finish", "Finish", $finish, ["Matte", "Satin", "Gloss"])`;
 
-const itineraryActionExample = `root = Surface([head, stops, itinerary, packing])
+const itineraryActionExample = `root = Surface([head, grid])
 $locations = ""
 $day = "All"
 $p1 = true
@@ -181,7 +201,9 @@ $p2 = false
 $c1 = true
 $c2 = false
 head = SurfaceHeader("Kyoto weekend", "3 stops")
+grid = SectionGrid("2", [stops, planPanel])
 stops = PlaceBoard(["Kyoto", "Nara", "Osaka"], "en", $locations)
+planPanel = ControlPanel("", [itinerary, packing])
 itinerary = TimelineBoard("Schedule", $day, [t1, t2])
 t1 = TimelineItem("kyoto", "Day 1", "Arashiyama morning walk", "08:30", $p1)
 t2 = TimelineItem("nara", "Day 2", "Nara park and temples", "10:00", $p2)

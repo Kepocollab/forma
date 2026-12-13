@@ -60,27 +60,53 @@ const contentBlocks = [
 
 const contentUnion = z.union(contentBlocks);
 
+const INTERACTIVE_CONTROL_TYPES = new Set([
+  "SliderControl",
+  "ChoiceBar",
+  "SelectControl",
+  "ToggleSwitch",
+  "DayMeasure",
+]);
+
+function hasInteractiveControl(items: readonly unknown[]): boolean {
+  return items.some((item) => isElementNode(item) && INTERACTIVE_CONTROL_TYPES.has(item.typeName));
+}
+
+function isInteractiveColumn(node: unknown): boolean {
+  if (!isElementNode(node)) return false;
+  if (INTERACTIVE_CONTROL_TYPES.has(node.typeName)) return true;
+  if (node.typeName !== "ControlPanel") return false;
+  const items = Array.isArray(node.props.items) ? node.props.items : [];
+  return hasInteractiveControl(items);
+}
+
 export const ControlPanel = defineComponent({
   name: "ControlPanel",
   description:
-    "A group of related content blocks with calm vertical spacing and no extra card border. Title is optional and discreet (omit or empty for no heading). Use to organise two or more controls or metrics.",
+    "A group of related controls or visuals. Interactive ControlPanels render inside a crisp studio surface container. Title is optional and discreet (omit or empty for no heading). Use to organize two or more controls beside a chart or board in SectionGrid(\"2\", ...).",
   props: z.object({ title: z.string().optional().default(""), items: z.array(contentUnion) }),
   component: ({ props, renderNode, bindSource }) => {
     const panelRef = useRef<HTMLElement>(null);
     useLayoutContinuity(panelRef);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const title = (props.title ?? "").trim();
+    const items = props.items ?? [];
+    const isMeasure = Boolean(items.length && items.every((item) => isElementNode(item) && item.typeName === "SliderControl"));
+    const isInteractive = hasInteractiveControl(items);
+    const surfaceClass = isInteractive
+      ? "rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]"
+      : "";
     return (
       <section
         ref={panelRef}
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
-        data-measure-panel={props.items?.length && props.items.every(item=>isElementNode(item) && item.typeName==="SliderControl") ? "" : undefined}
-        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
+        data-measure-panel={isMeasure ? "" : undefined}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 ${surfaceClass} ${patchClass(isPatched, pulseKey)}`}
       >
-        {title ? <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
-        {renderNode(props.items ?? [])}
+        {title ? <h3 className="px-0.5 pb-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
+        {renderNode(items)}
       </section>
     );
   },
@@ -91,7 +117,7 @@ const gridChildUnion = z.union([...contentBlocks, ControlPanel.ref]);
 export const SectionGrid = defineComponent({
   name: "SectionGrid",
   description:
-    'A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.',
+    'A responsive 2- or 3-column cockpit grid of visuals and ControlPanels. Use SectionGrid("2", [visuals, controls]) to place charts or boards beside interactive ControlPanels above the fold. Pass columns ("2" or "3") first, then the list of children.',
   props: z.object({
     columns: z.enum(["2", "3"]),
     children: z.array(gridChildUnion),
@@ -99,17 +125,30 @@ export const SectionGrid = defineComponent({
   component: ({ props, renderNode, bindSource }) => {
     const gridRef = useRef<HTMLDivElement>(null);
     useLayoutContinuity(gridRef);
-    const colClass =
-      props.columns === "3"
-        ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
-        : "grid-cols-1 lg:grid-cols-2 lg:items-start";
+    const children = props.children ?? [];
+    let colClass = "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
+    if (props.columns === "2") {
+      if (children.length === 2) {
+        const leftInteractive = isInteractiveColumn(children[0]);
+        const rightInteractive = isInteractiveColumn(children[1]);
+        if (!leftInteractive && rightInteractive) {
+          colClass = "grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(290px,0.85fr)] lg:items-start";
+        } else if (leftInteractive && !rightInteractive) {
+          colClass = "grid-cols-1 lg:grid-cols-[minmax(290px,0.85fr)_minmax(0,1.35fr)] lg:items-start";
+        } else {
+          colClass = "grid-cols-1 lg:grid-cols-2 lg:items-start";
+        }
+      } else {
+        colClass = "grid-cols-1 lg:grid-cols-2 lg:items-start";
+      }
+    }
     return (
       <div
         ref={gridRef}
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-5 sm:gap-6 ${colClass}`}
+        className={`forma-reveal grid gap-4 ${colClass}`}
       >
-        {renderNode(props.children ?? [])}
+        {renderNode(children)}
       </div>
     );
   },
@@ -184,7 +223,7 @@ export const Surface = defineComponent({
     return <article
       ref={surfaceRef}
       {...(bindSource ? bindSource() : {})}
-      className="forma-surface flex min-w-0 flex-col gap-9 sm:gap-12"
+      className="forma-surface flex min-w-0 flex-col gap-4 sm:gap-5"
     >
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;

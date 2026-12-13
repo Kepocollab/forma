@@ -4,6 +4,7 @@ import { DayRuler } from "./DayRuler";
 import { activeCentre, cityToConfirm, requestCityChoice } from "./cityChoice";
 import { PlaceThumbnail, useCityAtlas } from "@/openui/components/geography/PlaceThumbnail";
 import { AmountThumbnail, RoomThumbnail } from "./WorkspaceThumbnail";
+import { LiveSurfaceThumb } from "./LiveSurfaceThumb";
 import { ArrivalThumbnail } from "./ArrivalThumbnail";
 import { ListReturn } from "./ListReturn";
 import { CompletionCount } from "@/openui/components/interactive/CompletionCount";
@@ -17,6 +18,7 @@ import type { HomePreview } from "@/engine/homePreview";
 import { TabRunIndicator } from "../TabRunIndicator";
 
 const STACK_PALETTE = ["var(--signal)", "var(--violet)", "var(--positive)", "var(--warning)", "var(--prism-warm)"];
+const SPECIAL_CHARTS = new Set(["spatial", "places", "placement", "quotes", "day", "sheet", "amounts"]);
 
 function CurveSnapshot({ data, baseline }: { data: number[]; baseline?: number[] }) {
   const gradId = useId();
@@ -151,7 +153,8 @@ const toolNames: Record<NonNullable<HomePreview["tool"] | HomePreview["kind"]>, 
   review: ["Révision", "Review"], map: ["Carte", "Map"], assignments: ["Répartition", "Assignments"],
   checklist: ["Liste", "Checklist"], timeline: ["Frise", "Timeline"], table: ["Tableau", "Table"],
   annotation: ["Repères", "Annotations"], day: ["Journée", "Day plan"], ledger: ["Dépenses", "Spending"],
-  project: ["Projet", "Project"], quotes: ["Devis", "Quotes"], evidence: ["Données", "Data"], other: ["", ""],
+  project: ["Projet", "Project"], quotes: ["Devis", "Quotes"], evidence: ["Données", "Data"],
+  matrix: ["Matrice", "Matrix"], projection: ["Simulateur", "Simulator"], other: ["", ""],
 };
 const normalize = (label: string) => label.normalize("NFC").trim().toLocaleLowerCase().replace(/\s+/gu, " ");
 
@@ -217,7 +220,9 @@ function WorkspaceCard({ card, fr, onOpen, featured }: { card: Card; fr: boolean
   const count = chart?.type === "structure" && chart.style === "cards" ? chart.count : 0;
   const deck = !pending && Boolean(review || count);
   const leaves = progress?.leaves;
-  const hasArt = Boolean(leaves || (chart && !pending && !quick && !deck));
+  const liveSnap = !pending && !quick && !deck && !leaves && card.snapshot && (!chart || !SPECIAL_CHARTS.has(chart.type))
+    ? card.snapshot : undefined;
+  const hasArt = Boolean(leaves || liveSnap || (chart && !pending && !quick && !deck));
   const ready = canAnnounceArrival(phase, arrival, quick || !!review || hasArt, !!locked || !!failed);
   const readyLabel = quick || review ? (fr ? "Prêt à utiliser" : "Ready to use") : (fr ? "Prêt à ouvrir" : "Ready to open");
   function dismissArrival() { setArrival(false); }
@@ -263,7 +268,9 @@ function WorkspaceCard({ card, fr, onOpen, featured }: { card: Card; fr: boolean
             {failed && <small role="status">{fr ? "Non enregistré" : "Not saved"}</small>}
           </span>
           {leaves && <ListReturn leaves={leaves} fr={fr} />}
-          {chart && hasArt && <span className="fs-card-art"><Snapshot chart={chart} atlas={atlas} question={choice?.label} /></span>}
+          {hasArt && <span className="fs-card-art">
+            {liveSnap ? <LiveSurfaceThumb id={id} code={liveSnap.code} state={liveSnap.state} /> : chart ? <Snapshot chart={chart} atlas={atlas} question={choice?.label} /> : null}
+          </span>}
         </span>
       </button>
       {card.onUndoHome && <button type="button" className="fs-home-undo forma-press" data-testid="home-undo" aria-label={fr ? "Annuler" : "Undo"} title={fr ? "Annuler" : "Undo"}

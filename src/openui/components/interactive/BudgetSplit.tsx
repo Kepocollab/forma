@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { formatCentsValue } from "../../contextFunctions";
@@ -85,11 +85,11 @@ export const BudgetSlice = defineComponent({
         {...(bindSource ? bindSource() : {})}
         onPointerEnter={() => control?.setHovered(id)}
         onPointerLeave={() => { if (control?.getHovered() === id) control.setHovered(null); }}
-        className={`flex flex-col gap-1.5 px-4 py-2.5 transition-[background-color,opacity] duration-150 ${
+        className={`flex flex-col gap-1.5 px-4 py-2 transition-[background-color,opacity] duration-150 ${
           isHighlighted ? "bg-[var(--surface-hover)]" : ""
         } ${isDimmed ? "opacity-70" : ""}`}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
             className="h-3.5 w-1.5 shrink-0 rounded-full transition-transform duration-150"
@@ -103,27 +103,36 @@ export const BudgetSlice = defineComponent({
           {target !== null && Math.round(pct) !== Math.round(target) ? (
             <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">target {Math.round(target)}%</span>
           ) : null}
-          {editing ? (
-            <input
-              type="number" inputMode="decimal" min={0} max={100} step={1} value={draft} autoFocus
-              aria-label="Edit percentage"
-              onFocus={(event) => event.currentTarget.select()}
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              onBlur={commitEdit}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") { event.preventDefault(); commitEdit(); }
-                else if (event.key === "Escape") { cancelRef.current = true; setEditing(false); }
-              }}
-              className="forma-focus-glow w-[3.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none"
-            />
-          ) : (
-            <button type="button" onClick={beginEdit} title="Click to type exact percentage" aria-label="Edit percentage" className="forma-focus-glow min-w-[3.4ch] shrink-0 cursor-text rounded-[4px] text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)]">
-              {Math.round(pct)}%
-            </button>
-          )}
-          <span className="min-w-[5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{share}</span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums">
+            <span className="font-medium text-[var(--fg-muted)]">{share}</span>
+            <span aria-hidden="true" className="text-[var(--fg-muted)] opacity-55">·</span>
+            {editing ? (
+              <input
+                type="number" inputMode="decimal" min={0} max={100} step={1} value={draft} autoFocus
+                aria-label={`Edit ${props.label} percentage`}
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => setDraft(event.currentTarget.value)}
+                onBlur={commitEdit}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") { event.preventDefault(); commitEdit(); }
+                  else if (event.key === "Escape") { cancelRef.current = true; setEditing(false); }
+                }}
+                className="forma-focus-glow w-[3.6rem] shrink-0 rounded-[8px] border border-[color:var(--signal)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={beginEdit}
+                title="Click to type exact percentage"
+                aria-label={`Edit ${props.label} percentage`}
+                className="forma-focus-glow inline-flex min-h-[28px] min-w-[3.6ch] shrink-0 cursor-text items-center justify-end rounded-[8px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-right text-[13px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 hover:border-[color:var(--line-strong)] hover:bg-[var(--surface-hover)]"
+              >
+                {Math.round(pct)}%
+              </button>
+            )}
+          </span>
         </div>
-        <FormaRange min={0} max={100} step={5} value={pct} defaultValue={originRef.current ?? undefined} marks={targetMarks} ariaLabel={props.label} onChange={handleRangeChange} />
+        <FormaRange min={0} max={100} step={1} value={pct} defaultValue={originRef.current ?? undefined} marks={targetMarks} ariaLabel={props.label} onChange={handleRangeChange} />
       </div>
     );
   },
@@ -143,8 +152,6 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
   const sumPct = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
   const barTotal = Math.max(sumPct, 100);
   const status = allocationStatus(sumPct);
-  const [idle, setIdle] = useState(true);
-  useEffect(() => { setIdle(false); const timer = window.setTimeout(() => setIdle(true), 220); return () => window.clearTimeout(timer); }, [slices]);
 
   return (
     <>
@@ -154,14 +161,18 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
           <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${status.settled ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
             {status.label}
           </span>
-          {!status.settled && idle && slices.length > 0 && sumPct > 0 ? (
-            <button type="button" onClick={() => store.balance()} className="forma-press forma-focus-glow cursor-pointer rounded-full bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--accent-fg)]">
-              Balance 100%
+          {!status.settled && slices.length > 0 && sumPct > 0 ? (
+            <button
+              type="button"
+              onClick={() => store.balance()}
+              className="forma-press forma-focus-glow cursor-pointer rounded-full border border-[color:color-mix(in_srgb,var(--signal)_40%,transparent)] bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--signal-ink)] transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--signal)_20%,transparent)]"
+            >
+              Auto-balance 100%
             </button>
           ) : null}
         </span>
       </div>
-      <div style={{ contain: "layout style" }} className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-[var(--surface-alt)] p-[2px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)]">
+      <div style={{ contain: "layout style" }} className="flex h-3.5 w-full gap-[3px] overflow-hidden rounded-full bg-[var(--surface-alt)] p-[2px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)]">
         {slices.map((slice, index) => {
           const color = sliceColorForIndex(index);
           const pct = clamp(slice.pct, 0, 100);
@@ -173,13 +184,14 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
               title={`${slice.label}: ${Math.round(pct)}%`}
               onPointerEnter={() => store.setHovered(slice.id)}
               onPointerLeave={() => { if (store.getHovered() === slice.id) store.setHovered(null); }}
-              className="h-full rounded-full transition-[width,opacity,filter,transform] duration-150 ease-out motion-reduce:transition-none"
+              className="h-full rounded-full transition-[width,opacity,filter,transform] duration-[240ms] ease-[var(--ease-morph)] motion-reduce:transition-none"
               style={{
                 width: `${(pct / barTotal) * 100}%`,
+                minWidth: pct > 0 ? "4px" : undefined,
                 backgroundColor: color,
                 opacity: dimmed ? 0.42 : 1,
                 boxShadow: active ? `0 0 12px ${color}` : "inset 0 1px 0 rgba(255,255,255,0.22)",
-                transform: active ? "scaleY(1.12)" : undefined,
+                transform: active ? "scaleY(1.14)" : undefined,
               }}
             />
           );

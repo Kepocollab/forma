@@ -41,7 +41,7 @@ export const MonthlyLedger = defineComponent({
     }, data), [data, readOnly, review, month.value, budget.value, rules.value, direction.value, currency.value]);
     const fr = (view?.lang ?? props.lang) === "fr";
     if (!view) return batches.value === undefined ? null : (
-      <p className="text-sm">{fr ? "Ajoute ton relevé CSV." : "Attach your CSV statement in Forma."}</p>
+      <p className="text-sm text-[var(--fg-muted)]">{fr ? "Ajoute ton relevé CSV." : "Attach your CSV statement in Forma."}</p>
     );
     const periods = view.months;
     const add = host?.context?.onAddLedger;
@@ -50,7 +50,7 @@ export const MonthlyLedger = defineComponent({
         <header className="fl-head">
           <h2>{fr ? view.personal ? "Mes comptes du mois" : "Dépenses mensuelles" : "Monthly spending"}</h2>
           <div className="fl-period">
-          {view.personal && !readOnly && <button className="forma-press" type="button" aria-label={fr ? "Mois précédent" : "Previous month"}
+          {view.personal && !readOnly && <button className="forma-press forma-focus-glow" type="button" aria-label={fr ? "Mois précédent" : "Previous month"}
             onClick={() => month.setValue(changeMonth(view.month, -1))}><ChevronLeft size={16} aria-hidden /></button>}
           {periods.length > 1 ? (
             <label className="fl-pick">
@@ -61,39 +61,43 @@ export const MonthlyLedger = defineComponent({
               <ChevronDown size={14} aria-hidden />
             </label>
           ) : <span>{monthLabel(view.month, view.lang)}</span>}
-          {view.personal && !readOnly && <button className="forma-press" type="button" aria-label={fr ? "Mois suivant" : "Next month"}
+          {view.personal && !readOnly && <button className="forma-press forma-focus-glow" type="button" aria-label={fr ? "Mois suivant" : "Next month"}
             onClick={() => month.setValue(changeMonth(view.month, 1))}><ChevronRight size={16} aria-hidden /></button>}
           </div>
           {!view.personal && !readOnly && view.net !== null && (
-            <button type="button" className="fl-action forma-press" data-testid="ledger-start-manual"
+            <button type="button" className="fl-action forma-press forma-focus-glow" data-testid="ledger-start-manual"
               onClick={() => batches.setValue([...buildEmptyLedger(view.lang).initialState.$ledger, ...batches.value])}>
               <Plus size={15} aria-hidden />{fr ? "Saisir une dépense" : "Enter an expense"}
             </button>
           )}
           {add && !readOnly && (
-            <button type="button" className="fl-action forma-press" onClick={add}>
+            <button type="button" className="fl-action forma-press forma-focus-glow" onClick={add}>
               <Plus size={15} aria-hidden />{fr ? "Ajouter un relevé" : "Add statement"}
             </button>
           )}
         </header>
-        {view.hasUnknown && (
-          <label className="fl-choice">
-            {fr ? "Les montants positifs non identifiés sont des" : "Unlabelled positive amounts are"}
-            <select disabled={readOnly} value={String(direction.value ?? "")} onChange={e => direction.setValue(e.target.value)}>
-              <option value="" disabled>{fr ? "À préciser" : "Choose"}</option>
-              <option value="out">{fr ? "Dépenses" : "Expenses"}</option>
-              <option value="in">{fr ? "Entrées" : "Deposits"}</option>
-            </select>
-          </label>
-        )}
-        {!data?.currency && !view.personal && (
-          <label className="fl-choice">
-            {fr ? "Devise du relevé" : "Statement currency"}
-            <select disabled={readOnly} value={view.currency} onChange={e => currency.setValue(e.target.value)}>
-              <option value="">{fr ? "Non précisée" : "Unspecified"}</option>
-              {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => <option key={code}>{code}</option>)}
-            </select>
-          </label>
+        {(view.hasUnknown || (!data?.currency && !view.personal)) && (
+          <div className="fl-choices">
+            {view.hasUnknown && (
+              <label className="fl-choice">
+                {fr ? "Les montants positifs non identifiés sont des" : "Unlabelled positive amounts are"}
+                <select disabled={readOnly} value={String(direction.value ?? "")} onChange={e => direction.setValue(e.target.value)}>
+                  <option value="" disabled>{fr ? "À préciser" : "Choose"}</option>
+                  <option value="out">{fr ? "Dépenses" : "Expenses"}</option>
+                  <option value="in">{fr ? "Entrées" : "Deposits"}</option>
+                </select>
+              </label>
+            )}
+            {!data?.currency && !view.personal && (
+              <label className="fl-choice">
+                {fr ? "Devise du relevé" : "Statement currency"}
+                <select disabled={readOnly} value={view.currency} onChange={e => currency.setValue(e.target.value)}>
+                  <option value="">{fr ? "Non précisée" : "Unspecified"}</option>
+                  {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => <option key={code}>{code}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
         )}
         {view.personal ? (
           <PersonalLedger key={view.month} view={view} readOnly={readOnly} batches={batches.value}

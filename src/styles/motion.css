@@ -249,6 +249,15 @@
   }
 }
 
+/* Circular clip-path ripple when toggling Dark <-> Light theme. */
+:root[data-theme-wave="true"]::view-transition-old(root),
+:root[data-theme-wave="true"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-wave="true"]::view-transition-old(root) { z-index: 1; }
+:root[data-theme-wave="true"]::view-transition-new(root) { z-index: 9999; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .forma-reveal, .forma-stream-block, .forma-chart-stroke,

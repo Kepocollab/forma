@@ -24,30 +24,63 @@ function isLeaderTag(tag: string | undefined): boolean {
   return LEADER_TAG_TOKENS.has(normalized);
 }
 
+function computeLeadDelta(
+  ctx: ReturnType<typeof useWeightedMatrix>,
+  id: string,
+  score: number | null,
+  rank: number,
+): number | null {
+  if (!ctx || rank !== 1 || score === null) return null;
+  const weights = ctx.previewWeights ?? ctx.normalizedWeights;
+  let bestOther = -Infinity;
+  for (const entry of ctx.ranked) {
+    if (entry.id === id || !hasScores(entry.scores, ctx.criteria.length)) continue;
+    bestOther = Math.max(bestOther, weightedScore(entry.scores, weights));
+  }
+  return bestOther > -Infinity ? score - bestOther : null;
+}
+
+function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): string {
+  if (leadDelta !== null && leadDelta > 0) return `#1 · +${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
+  if (leadDelta === 0) return `#1 · ${lang === "fr" ? "Égalité" : "Tied"}`;
+  return "#1";
+}
+
 function CandidateRowBody({
-  name, rank, score, meta, badge, selected, lang,
-}: { name: string; rank: number; score: number | null; meta: string; badge: string | null; selected: boolean; lang: MatrixLanguage }) {
+  name, rank, score, leadDelta, meta, badge, selected, lang,
+}: { name: string; rank: number; score: number | null; leadDelta: number | null; meta: string; badge: string | null; selected: boolean; lang: MatrixLanguage }) {
   const labels = matrixLabels[lang];
+  const isLeader = rank === 1 && score !== null;
+  const showBadge = Boolean(badge && !meta.toLowerCase().startsWith(badge.toLowerCase()));
   return (
     <>
       {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--signal)] shadow-[0_0_10px_var(--signal)]" /> : null}
-      <span aria-hidden="true" className="shrink-0 text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
+      <span aria-hidden="true" className="w-6 shrink-0 pt-0.5 text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-2 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{name}</span>
-          {badge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
+          {isLeader ? (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-[color:color-mix(in_srgb,var(--positive)_35%,transparent)] bg-[var(--positive-soft)] px-2 py-0.5 text-[11px] font-semibold leading-4 tabular-nums text-[var(--positive)]">
+              {leadBadgeText(leadDelta, lang)}
+            </span>
+          ) : null}
+          {showBadge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
           {meta && <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">{meta}</span>}
         </span>
-        {score === null ? <span className="text-sm text-[var(--fg-muted)]">{labels.unranked}</span> : <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span aria-hidden="true" className="h-1.5 min-w-5 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+        {score === null ? <span className="text-sm text-[var(--fg-muted)]">{labels.unranked}</span> : <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span aria-hidden="true" className="h-2 min-w-5 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
             <span
-              className="block h-full w-full origin-left rounded-full bg-gradient-to-r from-[var(--violet,var(--signal))] to-[var(--ink-data,var(--signal))] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              className={`block h-full w-full origin-left rounded-full transition-transform duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${
+                isLeader
+                  ? "bg-gradient-to-r from-[var(--positive)] to-[var(--signal)] shadow-[0_0_8px_color-mix(in_srgb,var(--positive)_35%,transparent)]"
+                  : "bg-gradient-to-r from-[var(--violet,var(--signal))] to-[var(--ink-data,var(--signal))] opacity-80"
+              }`}
               style={{ transform: `scaleX(${score / 100})` }}
             />
           </span>
-          <span className="shrink-0 text-base font-semibold leading-snug tabular-nums text-[var(--fg)]">{score}/100</span>
+          <span className="shrink-0 text-sm font-semibold leading-snug tabular-nums text-[var(--fg)]">{score}/100</span>
         </span>}
       </span>
       <CheckGlyph checked={selected} shape="circle" className="mt-0.5 @max-[17rem]:col-start-2 @max-[17rem]:row-start-1" />
@@ -167,6 +200,7 @@ export const MatrixCandidate = defineComponent({
     const leader = ctx?.leader?.id === props.id;
     const rank = ctx ? ctx.rankedIds.indexOf(props.id) + 1 : 0;
     const score = ctx && hasScores(scores, ctx.criteria.length) ? weightedScore(scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
+    const leadDelta = computeLeadDelta(ctx, props.id, score, rank);
     const latest = useRef<WeightedCandidate>({
       id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag,
     });
@@ -198,7 +232,7 @@ export const MatrixCandidate = defineComponent({
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
-        <CandidateRowBody name={props.name} rank={rank} score={score} meta={metaText} badge={badge} selected={selected} lang={lang} />
+        <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} meta={metaText} badge={badge} selected={selected} lang={lang} />
       </button>
     );
   },
@@ -214,6 +248,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const leader = ctx.leader?.id === candidate.id;
   const rank = ctx.rankedIds.indexOf(candidate.id) + 1;
   const score = hasScores(candidate.scores, ctx.criteria.length) ? weightedScore(candidate.scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
+  const leadDelta = computeLeadDelta(ctx, candidate.id, score, rank);
   const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
   const tagText = candidate.tag?.trim() ?? "";
   const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
@@ -233,7 +268,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         onClick={(event) => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
         className="forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-3 pl-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]"
       >
-        <CandidateRowBody name={candidate.name} rank={rank} score={score} meta={metaText} badge={badge} selected={selected} lang={lang} />
+        <CandidateRowBody name={candidate.name} rank={rank} score={score} leadDelta={leadDelta} meta={metaText} badge={badge} selected={selected} lang={lang} />
       </button>
       <button
         type="button" aria-label={labels.remove(candidate.name)}

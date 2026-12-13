@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
-import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle } from "lucide-react";
+import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Plus } from "lucide-react";
 import { useFormaHost } from "../../hostContext";
 import { byKind, collisions, groupPieces, isFitting, movePiece, readLayout, siblings, size, staged, validId, type Piece, type Pieces } from "./spatialModel";
 import { SpatialFloor } from "./SpatialFloor";
@@ -48,18 +48,26 @@ export const SpatialBoard = defineComponent({
     const [link,setLink]=useState(false);
     const [preview,setPreview]=useState<{ pieces:Pieces; id:string }>();
     const [rename,setRename]=useState<string>();
+    const [newLabel,setNewLabel]=useState("");
     const width=size(props.widthM), height=size(props.heightM);
     const entries=Array.isArray(props.items) ? props.items.filter(item=>item && typeof item.kind==="string") : [];
     const door=entries.find(item => /^door-(north|south|east|west)$/.test(item.kind));
-    const items=entries.filter(item => !item.kind.startsWith("door-"))
-      .map(item=>({...item,w:item.w??null,h:item.h??null})).sort(byKind);
+    const propItems=entries.filter(item => !item.kind.startsWith("door-"))
+      .map(item=>({...item,w:item.w??null,h:item.h??null}));
+    const propIds=new Set(propItems.map(item=>item.id));
+    const saved=readLayout(field.value);
+    const customItems=width && height
+      ? Object.entries(saved.pieces)
+          .filter(([key,piece])=>!propIds.has(key) && Boolean(piece.name))
+          .map(([key,piece])=>({id:key,label:piece.name!,w:piece.w,h:piece.h,kind:"object"}))
+      : [];
+    const items=[...propItems,...customItems].sort(byKind);
     const ids=new Set(items.map(item=>item.id));
     if (!width || !height || !items.length || items.length>48 || ids.size!==items.length || items.some(item=>!validId(item.id))) {
       return <section className="fm-spatial" {...bindSource?.()}><h2>{props.title}</h2><p role="status">{fr ?
         "Indique la largeur, la profondeur et le nom des objets à placer." :
         "Enter the room dimensions and name the items to place."}</p></section>;
     }
-    const saved=readLayout(field.value);
     const fixed=staged(items,saved.pieces,width,height);
     const draft=preview && items.every(item=>Object.hasOwn(preview.pieces,item.id)) ? preview : undefined;
     const pieces=draft?.pieces ?? fixed;
@@ -94,9 +102,31 @@ export const SpatialBoard = defineComponent({
       ? name(pairs[0][0])+" / "+name(pairs[0][1])+(fr?" : chevauchement":" overlap")+(pairs.length>1 ? " +"+(pairs.length-1) : "")
       : outside ? name(outside.id)+(fr?" : dépasse les limites":" exceeds boundaries") : "";
     const selectedTint=String(Math.max(0, items.findIndex(item => item.id === id)) % 5);
+    const roomArea=width*height;
+    const placedArea=items.reduce((sum,item)=>{
+      const p=pieces[item.id];
+      return p?.placed && p.w && p.h ? sum+p.w*p.h : sum;
+    },0);
+    const usedPct=Math.min(100,Math.round((placedArea/roomArea)*100));
+    function addCustomItem() {
+      const label=newLabel.trim().slice(0,64);
+      if (!label || locked || items.length>=48) return;
+      let n=1;
+      while (ids.has(`c${n}`)) n++;
+      const newId=`c${n}`;
+      const nextPiece:Piece={
+        x:Math.round((width!/2)*100)/100, y:Math.round((height!/2)*100)/100,
+        placed:false, w:null, h:null, name:label,
+      };
+      save({...fixed,[newId]:nextPiece},newId);
+      setNewLabel("");
+    }
     return <section className="fm-spatial" data-testid="spatial-board" aria-labelledby={uid} {...bindSource?.()}>
       <div className="fm-spatial-head">
         <h2 id={uid}>{props.title}</h2>
+        <span className="fm-spatial-summary tabular-nums" data-testid="spatial-summary">
+          {fmt(roomArea,fr)} m² · {usedPct}% {fr?"placé":"placed"}
+        </span>
         <button type="button" className="forma-press" data-testid="spatial-undo" aria-label={fr?"Annuler dans le plan":"Undo on plan"}
           disabled={locked || undo===undefined} onClick={()=>{
             if (undo===undefined) return;
@@ -107,9 +137,18 @@ export const SpatialBoard = defineComponent({
         <SpatialFloor items={items} width={width} height={height} door={door} current={id} members={combined}
           pieces={pieces} base={fixed} clashes={pairs} fr={fr} locked={locked} link={link}
           select={select} onPreview={setPreview} save={save}>
-          <div className="fm-rack-label" aria-live="polite" aria-atomic="true">
-            <span data-testid="spatial-count">{fr?"Objets":"Items"} <b>{placed}/{countable.length}</b></span>
-            {fittings.length>0 && <span>{fr?"Équipements":"Fittings"} <b>{fitted}/{fittings.length}</b></span>}
+          <div className="fm-rack-label">
+            <span className="fm-rack-counts" aria-live="polite" aria-atomic="true">
+              <span data-testid="spatial-count">{fr?"Objets":"Items"} <b>{placed}/{countable.length}</b></span>
+              {fittings.length>0 && <span>{fr?"Équipements":"Fittings"} <b>{fitted}/{fittings.length}</b></span>}
+            </span>
+            {!locked && items.length<48 && <form className="fm-spatial-add" onSubmit={e=>{e.preventDefault();addCustomItem();}}>
+              <input type="text" maxLength={64} value={newLabel} onChange={e=>setNewLabel(e.currentTarget.value)}
+                aria-label={fr?"Nom du nouvel objet":"New item name"} placeholder={fr?"Ajouter un objet…":"Add item…"}/>
+              <button type="submit" className="forma-press" disabled={!newLabel.trim()} data-testid="spatial-add">
+                <Plus size={14} aria-hidden="true"/><span>{fr?"Ajouter":"Add"}</span>
+              </button>
+            </form>}
           </div>
         </SpatialFloor>
         <div className="fm-spatial-inspector" data-tint={selectedTint}>

@@ -76,7 +76,7 @@ export const SparkBar = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         data-overcap={isOverCap ? "true" : "false"}
-        className={`forma-reveal flex cursor-default flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex cursor-default flex-col gap-1.5 py-0.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">

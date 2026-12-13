@@ -1,0 +1,67 @@
+/* Live scaled miniature preview of real OpenUI workspaces on My spaces. */
+.fs-live-thumb {
+  position: relative;
+  width: min(100%, 360px);
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  justify-self: end;
+  transition:
+    transform 240ms var(--ease-morph),
+    border-color 220ms var(--ease-morph),
+    box-shadow 240ms var(--ease-morph);
+}
+.fs-card[data-featured="true"] .fs-live-thumb {
+  width: min(100%, 420px);
+  border-radius: 16px;
+}
+.fs-live-thumb-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 760px;
+  padding: 16px 20px 28px;
+  transform-origin: top left;
+  pointer-events: none;
+  user-select: none;
+  color: var(--fg);
+}
+.fs-live-thumb-stage *,
+.fs-live-thumb-stage *::before,
+.fs-live-thumb-stage *::after {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
+.fs-live-thumb-stage .fs-instrument-pin {
+  display: none !important;
+}
+.fs-live-thumb-veil {
+  position: absolute;
+  inset: auto 0 0;
+  height: 28%;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--bg-canvas) 0%,
+    color-mix(in srgb, var(--bg-canvas) 65%, transparent) 45%,
+    transparent 100%
+  );
+}
+@media (hover: hover) {
+  .fs-card:hover .fs-live-thumb {
+    transform: scale(1.018);
+    border-color: color-mix(in srgb, var(--ink-data, var(--signal)) 55%, var(--line-strong));
+    box-shadow: var(--shadow-z2);
+  }
+}
+@media (max-width: 700px) {
+  .fs-live-thumb,
+  .fs-card[data-featured="true"] .fs-live-thumb {
+    width: 100%;
+    justify-self: stretch;
+  }
+}

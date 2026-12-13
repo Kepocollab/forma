@@ -6,6 +6,21 @@ import { usePlaceViewport, type MapOwner } from "./usePlaceViewport";
 import type { Atlas } from "@/geography/cityAtlas";
 
 export interface Pin { id: string; label: string; index: number; point: PointFeature }
+
+/** Great-circle distance in kilometres between two [lon, lat] points. */
+export function haversineKm([lon1, lat1]: [number, number], [lon2, lat2]: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+export function routeDistanceKm(pins: readonly Pin[]): number {
+  let total = 0;
+  for (let i = 1; i < pins.length; i++) total += haversineKm(pins[i - 1]!.point.xy, pins[i]!.point.xy);
+  return total;
+}
 interface MapProps {
   source: GeoSource;
   pins: Pin[];
@@ -59,9 +74,15 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const positions = useMemo(() => pins.map(pin => pin.point.xy), [pins]);
   const atlas = "atlas" in source ? source as Atlas : null;
   const projection = useMemo(() => project(positions, source.lines, size.width, size.height, atlas?.land, 96, atlas?.borders), [positions, source, size, atlas]);
-  const active = projection.points[pins.findIndex(pin => pin.id === selected)];
+  const activeIdx = pins.findIndex(pin => pin.id === selected);
+  const active = projection.points[activeIdx];
   const viewport=usePlaceViewport(owner,size,focusRequest,active);
   const {zoom,offset}=viewport;
+  const routePath = useMemo(() => projection.points.length < 2 ? ""
+    : projection.points.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(""), [projection.points]);
+  const activeLegPath = activeIdx > 0 && projection.points[activeIdx - 1] && projection.points[activeIdx]
+    ? `M${projection.points[activeIdx - 1]!.x.toFixed(2)} ${projection.points[activeIdx - 1]!.y.toFixed(2)}L${projection.points[activeIdx]!.x.toFixed(2)} ${projection.points[activeIdx]!.y.toFixed(2)}`
+    : "";
   const labels=useMemo(()=>placeLabels(projection.points.map(p=>({x:p.x*zoom-offset.x,y:p.y*zoom-offset.y})),
     pins,selected,size),[projection,zoom,offset,pins,selected,size]);
 
@@ -135,6 +156,10 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
           </g>)}
           {projection.path && <path d={projection.path} transform={"scale(" + zoom + ")"}
             className="geo-file-geometry" fill="none" strokeWidth={1.35} vectorEffect="non-scaling-stroke" />}
+          {routePath && <path d={routePath} transform={"scale(" + zoom + ")"}
+            className="geo-route-line" fill="none" vectorEffect="non-scaling-stroke" />}
+          {activeLegPath && <path d={activeLegPath} transform={"scale(" + zoom + ")"}
+            className="geo-route-active" fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>
         {pins.map((pin, index) => {
           const position = projection.points[index]!;

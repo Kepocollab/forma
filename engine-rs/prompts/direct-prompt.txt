@@ -53,10 +53,11 @@ SliderControl(name: string, label: string, value: $binding<number>, min: number,
 ChoiceBar(name: string, label: string, value: $binding<string>, options: string[]) — A segmented control. Bind value to a $variable and keep options to a short list of 2–5 labels: clicking writes the chosen label back to $state immediately.
 SelectControl(name: string, label: string, value: $binding<string>, options: string[]) — A compact studio dropdown selector. Bind value to a $variable and pass 2–12 short option strings (currency, region, cadence, category, level). Selecting writes the chosen string back to $state immediately.
 ToggleSwitch(id: string, label: string, checked: $binding<boolean>, note?: string) — A tactile on/off switch bound to a boolean $variable. Clicking writes the flipped value back to $state immediately. The optional note renders quietly beneath the label. Use as a standalone settings row or inside a ControlPanel.
-ControlPanel(title?: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard)[]) — A group of related content blocks with calm vertical spacing and no extra card border. Title is optional and discreet (omit or empty for no heading). Use to organise two or more controls or metrics.
-SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard | ControlPanel)[]) — A responsive 2- or 3-column grid of content blocks or ControlPanels. Pass columns ("2" or "3") first, then the list of children.
+ControlPanel(title?: string, items: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard)[]) — A group of related controls or visuals. Interactive ControlPanels render inside a crisp studio surface container. Title is optional and discreet (omit or empty for no heading). Use to organize two or more controls beside a chart or board in SectionGrid("2", ...).
+SectionGrid(columns: "2" | "3", children: (MetricStrip | ProjectionChart | SparkBar | SliderControl | ChoiceBar | SelectControl | ComparisonBoard | ChecklistBoard | ActionStrip | WeightedMatrix | BudgetSplit | TimelineBoard | ToggleSwitch | DataTable | DayMeasure | EnvelopeBoard | ReviewDeck | MarkupBoard | ControlPanel)[]) — A responsive 2- or 3-column cockpit grid of visuals and ControlPanels. Use SectionGrid("2", [visuals, controls]) to place charts or boards beside interactive ControlPanels above the fold. Pass columns ("2" or "3") first, then the list of children.
 Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.
 Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.
+Pair visuals and controls side-by-side with SectionGrid("2", [visuals, controls]) so sliders, presets, and toggles sit right beside charts and boards above the fold.
 
 ### Decisions
 AssignmentBoard(spec: string, state: $binding<string>) — Move or swap supplied items between groups and preview the placement before applying. Pass a JSON string with lang, title, limit (explicit count or 0), groups [{id,name,cap}], people [{id,name}], rules [{a,b,relation}] using item IDs and together/apart, and fields ([] unless requested). Bind a fresh empty string only on creation. Never invent items, capacities or rules.
@@ -180,17 +181,25 @@ Always write the root = Surface(...) statement first so the UI shell appears imm
 
 ## Examples
 
-root = Surface([head, metrics, goalBar, chart, slSave])
+root = Surface([head, grid])
 $monthlySave = 650
-$months = 60
-head = SurfaceHeader("Savings goal", "5 years", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$") + " in 5 years"))
+$horizon = "5 yr"
+$autoBoost = false
+months = $horizon == "3 yr" ? 36 : ($horizon == "10 yr" ? 120 : 60)
+rate = $autoBoost ? 7 : 5
+head = SurfaceHeader("Savings goal", $horizon, "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$") + " in " + $horizon))
+grid = SectionGrid("2", [visuals, controls])
+visuals = ControlPanel("", [metrics, chart])
 metrics = MetricStrip([mMonthly, mTotal, mTarget])
 mMonthly = MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))
-mTotal = MetricTile("5-year total", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$"))
+mTotal = MetricTile("Projected total", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$"))
 mTarget = MetricTile("Target", "$45,000")
-goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, 5, $months), 45000)
-chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, 5, $months), "5 years", 45000, null, "$", "Projected", null, $monthlySave, 200, 1500, "Monthly deposit")
+chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, rate, months), $horizon, 45000, @LinearSeries($monthlySave, months), "$", "Projected", "Deposits", $monthlySave, 200, 1500, "Monthly deposit")
+controls = ControlPanel("Adjust plan", [horizonBar, slSave, boostToggle, goalBar])
+horizonBar = ChoiceBar("horizon", "Horizon", $horizon, ["3 yr", "5 yr", "10 yr"])
 slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")
+boostToggle = ToggleSwitch("auto-boost", "High-yield index (7%)", $autoBoost, "Compares 7% vs 5% base yield")
+goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, rate, months), 45000)
 
 root = Surface([head, board])
 $pick = "lisbon"
@@ -206,17 +215,27 @@ lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Walka
 por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views", "Fewer flights", "Quieter", @Set($pick, "porto"))
 val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Mild winters", "August heat", "Sunniest", @Set($pick, "valencia"))
 
-root = Surface([head, split, reserveToggle])
+root = Surface([head, grid])
+$income = 4000
+$mode = "Balanced"
 $bCore = 50
 $bGrowth = 30
 $bReserve = 20
 $keepBuffer = true
-head = SurfaceHeader("Monthly allocation", "$4,000")
-split = BudgetSplit("Budget split", 4000, " / mo", [slCore, slGrowth, slReserve], "$")
+targetGrowth = $mode == "Growth" ? 40 : ($mode == "Safe" ? 20 : 30)
+head = SurfaceHeader("Monthly allocation", @FormatCurrency($income, "$"))
+grid = SectionGrid("2", [split, controls])
+split = BudgetSplit("Budget split", $income, " / mo", [slCore, slGrowth, slReserve], "$")
 slCore = BudgetSlice("core", "Core essentials", $bCore, 50, "positive")
-slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, 30, "signal")
-slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, 20, "neutral")
-reserveToggle = ToggleSwitch("keep-buffer", "Lock minimum 20% buffer", $keepBuffer, "Protects emergency runway")
+slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, targetGrowth, "signal")
+slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, $keepBuffer ? 20 : 10, "neutral")
+controls = ControlPanel("Budget levers", [metrics, modeBar, slIncome, reserveToggle])
+metrics = MetricStrip([mIncome, mGrowth])
+mIncome = MetricTile("Monthly budget", @FormatCurrency($income, "$"))
+mGrowth = MetricTile("Savings & growth", @FormatCurrency(@MonthlyAmount($income, $bGrowth), "$"))
+modeBar = ChoiceBar("mode", "Strategy", $mode, ["Safe", "Balanced", "Growth"])
+slIncome = SliderControl("income", "Monthly income", $income, 1500, 12000, 100, "$", "/ mo")
+reserveToggle = ToggleSwitch("keep-buffer", "Keep 20% buffer", $keepBuffer, "Protects emergency runway")
 
 root = Surface([plan])
 plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
@@ -257,7 +276,7 @@ controls = ControlPanel("Preparation", [mediumPick, finishBar])
 mediumPick = SelectControl("medium", "Binder", $medium, ["Oil", "Acrylic", "Tempera", "Watercolor"])
 finishBar = ChoiceBar("finish", "Finish", $finish, ["Matte", "Satin", "Gloss"])
 
-root = Surface([head, stops, itinerary, packing])
+root = Surface([head, grid])
 $locations = ""
 $day = "All"
 $p1 = true
@@ -265,7 +284,9 @@ $p2 = false
 $c1 = true
 $c2 = false
 head = SurfaceHeader("Kyoto weekend", "3 stops")
+grid = SectionGrid("2", [stops, planPanel])
 stops = PlaceBoard(["Kyoto", "Nara", "Osaka"], "en", $locations)
+planPanel = ControlPanel("", [itinerary, packing])
 itinerary = TimelineBoard("Schedule", $day, [t1, t2])
 t1 = TimelineItem("kyoto", "Day 1", "Arashiyama morning walk", "08:30", $p1)
 t2 = TimelineItem("nara", "Day 2", "Nara park and temples", "10:00", $p2)
@@ -300,3 +321,4 @@ Before finishing, walk your output and verify:
 - Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.
 - At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.
 - One action dominates above the fold. Every editable input must change the result or be removed. Preserve existing sources, values and selection when refining.
+- Above-the-Fold Cockpit Law: Whenever a tool combines a visual or board (ProjectionChart, BudgetSplit, WeightedMatrix, DataTable, TimelineBoard, ChecklistBoard) with interactive controls, pair them side-by-side in SectionGrid("2", [visuals, controls]) where visuals holds MetricStrip/SparkBar/chart/board and controls is a ControlPanel grouping SliderControl, ChoiceBar presets, SelectControl, and ToggleSwitch so everything vital fits comfortably without vertical scroll on 1280x800 and 1440x900.

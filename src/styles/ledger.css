@@ -46,13 +46,14 @@
 .fl-pick select { display: inline-flex; align-items: center; max-width: 100%; padding: 8px 34px 8px 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; appearance: none; }
 .fl-pick svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .fl-pick option, .fl-choice option { background: var(--surface); color: var(--fg); }
-.fl-choice { flex-wrap: wrap; margin-block-start: 16px; }
+.fl-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-block-start: 12px; }
+.fl-choice { flex-wrap: wrap; }
 .fl-body {
   display: grid;
   grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
-  gap: clamp(24px, 5cqi, 64px);
+  gap: clamp(20px, 4.5cqi, 52px);
   align-items: start;
-  margin-top: 26px;
+  margin-top: 18px;
 }
 .fl-overview { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .fl-lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
@@ -273,6 +274,23 @@
   .fl-period button:hover { background: var(--surface-alt); }
   .fl-purchase header button:hover { background: var(--surface-hover); }
   .fl-remove:hover { color: var(--fg); }
+}
+@media (min-width: 860px) {
+  @container ledger (min-width: 671px) {
+    .fl-body.fl-personal { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); grid-template-rows: auto 1fr; gap: 16px clamp(20px, 4cqi, 44px); margin-top: 16px; }
+    .fl-personal > .fl-account { display: contents; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-editor { grid-column: 1; grid-row: 1; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-overview { grid-column: 1; grid-row: 2; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-groups { grid-column: 2; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-editor { grid-column: 1; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account > .fl-overview { grid-column: 2; grid-row: 1; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account > .fl-local { grid-column: 2; grid-row: 2; }
+    .fl-personal:not(:has(.fl-editor)) > .fl-account > .fl-overview { grid-column: 1; grid-row: 1; }
+    .fl-personal:not(:has(.fl-editor)) > .fl-account > :is(.fl-groups, .fl-local) { grid-column: 2; grid-row: 1; }
+    .fl-personal .fl-overview { gap: 12px; }
+    .fl-personal .fl-purchase { padding: 16px 18px; gap: 12px; }
+    .fl-personal .fl-entries { max-height: 360px; }
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fl-purchase, .fl-match, .fl-removed { animation: fl-enter 280ms var(--ease-morph) both; }

@@ -143,6 +143,7 @@ export const formaLibrary = createLibrary({
       notes: [
         "Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.",
         "Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.",
+        'Pair visuals and controls side-by-side with SectionGrid("2", [visuals, controls]) so sliders, presets, and toggles sit right beside charts and boards above the fold.',
       ],
     },
     {
@@ -235,6 +236,7 @@ export const formaPromptOptions: PromptOptions = {
     "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
     "At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.",
     "One action dominates above the fold. Every editable input must change the result or be removed. Preserve existing sources, values and selection when refining.",
+    'Above-the-Fold Cockpit Law: Whenever a tool combines a visual or board (ProjectionChart, BudgetSplit, WeightedMatrix, DataTable, TimelineBoard, ChecklistBoard) with interactive controls, pair them side-by-side in SectionGrid("2", [visuals, controls]) where visuals holds MetricStrip/SparkBar/chart/board and controls is a ControlPanel grouping SliderControl, ChoiceBar presets, SelectControl, and ToggleSwitch so everything vital fits comfortably without vertical scroll on 1280x800 and 1440x900.',
   ],
   examples: formaPromptExamples,
 };
