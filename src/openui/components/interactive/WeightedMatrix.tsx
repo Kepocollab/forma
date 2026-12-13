@@ -253,7 +253,9 @@ export const WeightedMatrix = defineComponent({
         <WeightedMatrixContext.Provider value={value}>
           <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>
             <div className="flex min-w-0 flex-col gap-3">
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+              <div className={criterionCount === 2 || criterionCount === 4
+                ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2"}>
                 {renderNode(props.criteria ?? [])}
               </div>
               <div
