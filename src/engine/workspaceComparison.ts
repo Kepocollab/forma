@@ -24,7 +24,7 @@ function formatValue(value: unknown, fr: boolean): string {
 
 function flattenState(state: Record<string, unknown>, fr: boolean, prefix = "", out = new Map<string, string>()): Map<string, string> {
   for (const [key, value] of Object.entries(state)) {
-    if (key.startsWith("__openui_")) continue;
+    if (key.startsWith("__openui_") || /^\$?__pinnedBaseline/.test(key)) continue;
     const label = `${prefix}${key.replace(/^\$/, "")}`;
     const nested = value !== null && typeof value === "object" && !Array.isArray(value);
     if (nested && prefix.length === 0) flattenState(value as Record<string, unknown>, fr, `${label}.`, out);
@@ -47,7 +47,7 @@ function baseTitle(title: string): string {
 function stateKeySet(workspace: SavedWorkspace): Set<string> {
   const keys = new Set<string>();
   for (const key of Object.keys(workspace.state)) {
-    if (!key.startsWith("__openui_")) keys.add(key.replace(/^\$/, ""));
+    if (!key.startsWith("__openui_") && !/^\$?__pinnedBaseline/.test(key)) keys.add(key.replace(/^\$/, ""));
   }
   for (const match of workspace.code.matchAll(/^\$([A-Za-z_]\w*)\s*=/gm)) {
     if (match[1]) keys.add(match[1]);

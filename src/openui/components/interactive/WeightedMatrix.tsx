@@ -93,6 +93,9 @@ export const WeightedMatrix = defineComponent({
     const addCandidate = useCallback((candidate: WeightedCandidate) => {
       edit(list => list.some(entry => entry.id === candidate.id) ? list : [...list, candidate]);
     }, [edit]);
+    const updateCustomCandidate = useCallback((candidate: WeightedCandidate) => {
+      edit(list => list.some(entry => entry.id === candidate.id) ? list.map(entry => entry.id === candidate.id ? candidate : entry) : list);
+    }, [edit]);
 
     const candidates = useMemo(
       () => [...registered, ...customCandidates],
@@ -177,6 +180,7 @@ export const WeightedMatrix = defineComponent({
         setPreviewRawWeights,
         select,
         addCandidate,
+        updateCustomCandidate,
         removeCustomCandidate,
         applyPreset,
         registerCriterion,
@@ -187,7 +191,7 @@ export const WeightedMatrix = defineComponent({
       [
         lang, criterionCount, criteria, candidates, ranked, rankedIds, customCandidates, normalizedWeights, leader, selected,
         tippingByCriterion, selectedDominated, hoveredCriterionIndex, previewWeights, previewRawWeights,
-        select, addCandidate, removeCustomCandidate, applyPreset,
+        select, addCandidate, updateCustomCandidate, removeCustomCandidate, applyPreset,
         registerCriterion, removeCriterion, registerCandidate, removeCandidate,
       ],
     );

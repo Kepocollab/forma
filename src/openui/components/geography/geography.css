@@ -79,8 +79,12 @@
 .geo-active-tools, .geo-place-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .geo-active .geo-proof > summary { font-weight: 550; color: var(--fg); }
 .geo-coordinates { scroll-margin-block-end: 12px; }
-.geo-row { min-width: 0; padding: 6px 8px; border-radius: 12px; transition: background 160ms var(--ease-tactile); }
-.geo-row[data-selected="true"] { background: var(--surface-alt); box-shadow: inset 2px 0 0 var(--signal); }
+.geo-row { position: relative; min-width: 0; padding: 6px 8px; border-radius: 12px; transition: background 160ms var(--ease-tactile); }
+.geo-row[data-selected="true"] { background: var(--surface-alt); }
+.geo-row[data-selected="true"]::before {
+  content: ""; position: absolute; inset-block: 10px; inset-inline-start: 4px;
+  width: 2.5px; border-radius: 999px; background: var(--ink-data, var(--signal)); pointer-events: none;
+}
 .geo-row[data-selected="true"] .geo-choose { font-weight: 680; }
 .geo-order {
   width: 44px;

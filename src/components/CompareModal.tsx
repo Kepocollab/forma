@@ -52,7 +52,7 @@ function VerdictCell({ label, verdict, status, lang, slot }: { label: string; ve
   const caption = verdict.headline.endsWith(": " + verdict.pill)
     ? verdict.headline.slice(0, -verdict.pill.length - 2) : verdict.headline;
   return (
-    <div style={slotStyle(slot)} className="forma-reveal min-w-0 rounded-[14px] bg-[var(--surface-alt)] px-3.5 py-3 transition-colors duration-200 sm:px-4">
+    <div style={slotStyle(slot)} className="min-w-0 rounded-[14px] bg-[var(--surface-alt)] px-3.5 py-3 transition-colors duration-200 sm:px-4">
       <p className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] font-medium text-[var(--fg-muted)]">
         <span className="truncate font-semibold text-[var(--fg)]" title={label}>{label}</span>
         {locked && <span className="shrink-0 text-[var(--positive)]">{lang === "fr" ? "Verrouillé" : "Locked"}</span>}

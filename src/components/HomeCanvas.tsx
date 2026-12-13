@@ -263,7 +263,7 @@ export function HomeCanvas({
                 {(fr ? DIAL_CHIPS_FR : DIAL_CHIPS_EN).map((chip, i) => (
                   <button key={chip} type="button" data-testid={`home-dial-chip-${i}`}
                     onClick={() => { updatePrompt(chip); setCaret(chip.length); sourceSlot?.clearIssue?.(); inputRef.current?.focus({ preventScroll: true }); }}
-                    className="forma-press forma-focus-glow min-h-9 cursor-pointer rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] [@media(pointer:coarse)]:min-h-11">
+                    className="forma-press forma-focus-glow min-h-10 cursor-pointer rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] [@media(pointer:coarse)]:min-h-11">
                     {chip}
                   </button>
                 ))}

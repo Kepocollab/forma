@@ -48,6 +48,7 @@ export interface WeightedMatrixState {
   setPreviewRawWeights: (weights: readonly number[] | null) => void;
   select: (id: string, action?: ActionValue) => void;
   addCandidate: (candidate: WeightedCandidate) => void;
+  updateCustomCandidate: (candidate: WeightedCandidate) => void;
   removeCustomCandidate: (id: string) => void;
   /** Push one weight per criterion into its registered `$state` setter. */
   applyPreset: (weights: number[]) => void;
