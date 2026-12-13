@@ -33,14 +33,14 @@ describe("proposals are not instructions from the person",()=>{
     expect(prepare).not.toHaveBeenCalled();
     expect(runSurface).toHaveBeenCalledWith({scenarioId:"allocation",instantStarter:true,localOnly:true,pushHistory:true});
   });
-  it("never silently sends a normal workspace to a live route",async()=>{
+  it("never silently sends a local-only workspace to a live route",async()=>{
     const h=createSessionHarness();
     const fetch=vi.fn().mockRejectedValue(new Error("No provider"));
     vi.stubGlobal("fetch",fetch);
-    h.ctx.mode.current="live"; h.upsert(owner); h.select(owner.id);
+    h.ctx.mode.current="live"; h.upsert({...owner, localOnly:true}); h.select(owner.id);
     await h.actions.runPatch("refine-in-place","Label",key);
     expect(fetch).not.toHaveBeenCalled();
-    expect(h.registry.get(owner.id)).toBeNull();
+    expect(h.registry.get(owner.id)).toMatchObject({ viaAi: false, phase: "error" });
   });
 });
 

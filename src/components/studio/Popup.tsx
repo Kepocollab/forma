@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 const focusable = 'button:not(:disabled),input:not(:disabled):not([type=hidden]),textarea:not(:disabled),a[href],select:not(:disabled)';
 
-export function usePanelPresence(open: boolean, delay = 180) {
+export function usePanelPresence(open: boolean, delay = 200) {
   const [present, setPresent] = useState(open);
   useLayoutEffect(() => {
     if (open) { setPresent(true); return; }
@@ -35,7 +35,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   const heightAnimRef = useRef<Animation | null>(null);
   const dismiss = useRef(close);
   dismiss.current = close;
-  const present = usePanelPresence(open);
+  const present = usePanelPresence(open, 200);
   useLayoutEffect(() => {
     const root = ref.current;
     const trigger = anchor.current;

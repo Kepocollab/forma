@@ -10,8 +10,8 @@
   letter-spacing: -.025em;
 }
 .forma-geo :is(input, select, button, summary, .geo-viewport):focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: -2px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .forma-geo :is(input, select, button) { color: inherit; }
 .forma-geo :is(button, summary, select):not(:disabled) { cursor: pointer; }
@@ -169,8 +169,8 @@ select.geo-order { background: var(--surface); border: 1px solid var(--control-e
 }
 .geo-pin:is([aria-pressed="true"], :focus-visible) { z-index: 1; }
 .geo-pin[aria-pressed="true"] > span {
-  border: 3px solid var(--ink-data, var(--fg));
-  box-shadow: var(--shadow-lens);
+  border: 3px solid var(--ink-data, var(--signal));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--ink-data, var(--signal)) 45%, transparent), var(--shadow-lens);
   transform: scale(1.12);
 }
 @media (hover: hover) {

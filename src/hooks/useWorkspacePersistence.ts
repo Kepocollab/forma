@@ -2,6 +2,7 @@ import { sameContent } from "./sessionMatch";
 import { resolveAssignment, type AssignmentReview } from "./sessionAssignmentConflict";
 import { resolveNumber, type NumberReview } from "./sessionNumberConflict";
 import { PeerDrafts } from "./peerDrafts";
+import { hasActiveRangeGesture } from "@/openui/components/interactive/formaRangeTransaction";
 import { clearOrigin } from "@/engine/originKey";
 import { workspaceInk } from '@/openui/workspaceInk';
 import { localStatus, recordWrite } from "@/engine/storageStatus";
@@ -143,9 +144,10 @@ export function useWorkspacePersistence(
     const disk = readCheckedMirror();
     if (!disk) return;
     const next = new Map(disk.map(ws => [ws.id, ws]));
+    const pendingIds = new Set(queue.pendingIds());
     const updates: Array<[string, SavedWorkspace | undefined]> = [];
     for (const ws of workspacesRef.current) {
-      if (localStatus(ws.id) !== "saved" || isBusy.current?.(ws.id)) {
+      if (localStatus(ws.id) !== "saved" || isBusy.current?.(ws.id) || pendingIds.has(ws.id) || hasActiveRangeGesture(ws.id)) {
         next.set(ws.id, ws);
         continue;
       }
@@ -197,9 +199,21 @@ export function useWorkspacePersistence(
   async function loadInto(signal: AbortSignal, opts?: LoadIntoOptions): Promise<WorkspaceLoadResult> {
     const loaded = await loadWorkspaces(signal);
     if (!signal.aborted) {
+      const pendingIds = new Set(queue.pendingIds());
+      const isActiveLocal = (id: string) => localStatus(id) !== "saved" || pendingIds.has(id) || hasActiveRangeGesture(id);
       const list = opts?.merge === true ? mergeWorkspaceLists(workspacesRef.current, loaded.workspaces, getProtectedIds()) : loaded.workspaces;
-      for (const ws of loaded.workspaces) if (localStatus(ws.id) === "saved" && list.includes(ws)) baseline.set(ws.id, ws);
-      replaceList(list);
+      for (const ws of loaded.workspaces) {
+        if (isActiveLocal(ws.id)) {
+          if (loaded.source === "rust-sse") baseline.set(ws.id, ws);
+        } else if (list.includes(ws)) {
+          baseline.set(ws.id, ws);
+        }
+      }
+      const nextList = opts?.merge === true ? list.map((item) => {
+        const local = workspacesRef.current.find((w) => w.id === item.id);
+        return local && isActiveLocal(local.id) ? local : item;
+      }) : list;
+      replaceList(nextList);
     }
     return loaded;
   }

@@ -30,8 +30,8 @@
 }
 .forma-evidence button:enabled:active { transform: scale(0.96); }
 .forma-evidence :is(button, input):focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .forma-evidence [aria-invalid=true],
 .ev-cell[data-excluded=true] :is(.ev-failure, .ev-amount) {
@@ -137,17 +137,18 @@
 .ev-amount span { max-width: 40%; }
 .ev-cell .ev-amount input:focus-visible { outline: none; }
 .ev-cell:has(.ev-amount input:focus-visible) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .ev-candidate, .ev-amount, .ev-cell { cursor: text; }
 fieldset:disabled .ev-cell,
 fieldset:disabled .ev-cell * { cursor: default; }
 .ev-track {
-  height: 3px;
-  border-radius: 10px;
+  height: 8px;
+  border-radius: 999px;
   overflow: hidden;
-  background: var(--line);
+  border: 1px solid var(--line);
+  background: var(--surface-hover);
   margin-top: 5px;
 }
 .ev-track > span {
@@ -158,7 +159,10 @@ fieldset:disabled .ev-cell * { cursor: default; }
   transform-origin: left center;
   transition: transform 280ms var(--ease-morph);
 }
-.ev-cell[data-leading=true] .ev-track > span { background: var(--fg); }
+.ev-cell[data-leading=true] .ev-track > span {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 75%, var(--violet, var(--signal))), var(--ink-data, var(--signal)));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ink-data, var(--signal)) 40%, transparent);
+}
 .ev-failure { font-size: 12px; }
 .ev-actions { justify-content: space-between; }
 .ev-actions button:first-child { margin-left: -6px; }

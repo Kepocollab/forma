@@ -45,7 +45,7 @@ export function ProjectionTip({
     <div
       aria-hidden="true"
       data-chart-readout="true"
-      className="pointer-events-none relative z-10 flex min-h-8 w-max max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-[10px] bg-[var(--surface)] px-2 py-1 text-[13px] leading-4 tabular-nums [overflow-wrap:anywhere] shadow-[var(--shadow-z2)]"
+      className="pointer-events-none relative z-10 flex min-h-8 w-max max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-[12px] border border-[color:var(--glass-capsule-border)] bg-[var(--glass-surface)] px-2.5 py-1 text-[13px] leading-4 tabular-nums [overflow-wrap:anywhere] backdrop-blur-md shadow-[var(--shadow-z2)]"
       style={{ transform: `translateX(clamp(0px, ${x}px - 50%, ${boxWidth}px - 100%))` }}
     >
       <span className="text-[var(--fg-muted)]">{when}</span>

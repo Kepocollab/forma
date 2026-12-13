@@ -10,9 +10,9 @@
 .fq button, .fq select, .fq-dialog button { cursor: pointer; }
 .fq button:disabled, .fq select:disabled, .fq-dialog button:disabled { cursor: default; }
 .fq :focus-visible, .fq-dialog :focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
-  border-radius: 6px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  border-radius: 8px;
 }
 .fq-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 35%); gap: 24px; align-items: start; }
 .fq-summary { min-width: 0; align-self: center; }
@@ -132,8 +132,9 @@
     transition: transform 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph);
   }
   [data-selected="true"] .fq-track span {
-    transform: translate(-50%, -50%) scale(1.28);
-    box-shadow: 0 0 0 3px var(--surface-alt), 0 0 0 4px var(--fg-muted);
+    background: var(--ink-data, var(--signal));
+    transform: translate(-50%, -50%) scale(1.3);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--ink-data, var(--signal)) 45%, transparent), 0 0 0 3px var(--surface-alt), 0 0 0 4px var(--ink-data, var(--signal));
   }
   [data-excluded="true"] .fq-track span {
     background: var(--surface);
@@ -206,14 +207,15 @@
 .fq-dialog {
   width: min(460px, calc(100vw - 28px));
   padding: 18px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid var(--glass-capsule-border);
+  background: var(--glass-modal);
   color: var(--fg);
   margin: auto;
   border-radius: 24px;
   max-height: 86dvh;
   overflow: auto;
-  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--shadow-z3);
 }
 .fq-dialog[open] { animation: fq-settle 240ms cubic-bezier(.45,0,.15,1); }
 .fq-dialog::backdrop { background: var(--scrim); }

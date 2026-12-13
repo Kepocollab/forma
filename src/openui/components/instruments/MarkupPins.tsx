@@ -180,7 +180,7 @@ export function MarkupPins({ img, marks, active, locked, fr, select, add, update
           aria-describedby={group === open && !locked ? id + "-move" : undefined}
           onClick={() => select(i)} onFocus={() => select(i)}
           onPointerDown={e => begin(e, i)} onPointerUp={e => move(e, true)} onPointerMove={e => move(e)}
-          onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={e => key(e, i)}
+          onPointerCancel={cancel} onLostPointerCapture={e => move(e, true)} onKeyDown={e => key(e, i)}
           title={(fr ? "Flèches : déplacer" : "Arrow keys: move") + " · " + point.x + "%, " + point.y + "%"}>{i+1}</button>;
       })}
     </div>

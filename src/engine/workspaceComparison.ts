@@ -33,11 +33,11 @@ export function comparisonPair(items: SavedWorkspace[], activeId?: string) {
   const active = sorted.find(w => w.id === activeId) ?? sorted[0];
   if (!active) return [];
   const others = sorted.filter(w => w.id !== active.id);
-  const base = (title: string) => title.replace(/\s*\(Plan [A-Z]\)$/, "");
+  const base = (title: string) => title.trim().replace(/(?:\s*\((?:Plan\s+[A-Za-z0-9]+|Copy)\)|\s*·\s*\d+)+$/i, "").trim();
   const peers = others.filter(w => w.scenarioId === active.scenarioId);
   const title = base(active.title);
-  const fork = title !== active.title;
-  const peer = peers.find(w => fork ? w.title === title : w.title === title + " (Plan B)")
+  const fork = title !== active.title.trim();
+  const peer = peers.find(w => fork ? w.title.trim() === title : w.title.trim() === `${title} (Plan B)`)
     ?? peers.find(w => base(w.title) === title) ?? peers[0] ?? others[0];
   return fork && peer ? [peer, active] : [active, peer];
 }

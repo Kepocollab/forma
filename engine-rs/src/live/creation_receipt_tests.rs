@@ -48,7 +48,7 @@ fn creation_receipt_binds_exact_effective_route_and_preserves_creation_prompt() 
         assert_eq!(kind, Some(reviewed::Kind::Creation));
         let outgoing = Json::parse(&raw).expect("provider request");
         assert_eq!(outgoing.get("model").and_then(Json::as_str), Some(cfg.default_model.as_str()));
-        assert_eq!(outgoing.get("provider").and_then(|value| value.get("allow_fallbacks")), if gateway {Some(&Json::Bool(false))} else {None});
+        assert!(outgoing.get("provider").is_none());
         let Some(Json::Arr(messages)) = outgoing.get("messages") else { panic!("messages"); };
         assert_eq!(messages.len(),2);
         assert_eq!(messages[0].get("content").and_then(Json::as_str).unwrap().starts_with("]]>openui:config"), gateway);

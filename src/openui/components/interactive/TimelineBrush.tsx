@@ -58,7 +58,8 @@ export function TimelineBrush({ model, period, onChange }: Props) {
         drag.current = { id: event.pointerId, before: period };
         scrub(event);
       }}
-      onPointerMove={scrub} onPointerCancel={cancel} onLostPointerCapture={cancel}
+      onPointerMove={scrub} onPointerCancel={cancel}
+      onLostPointerCapture={event => { if (drag.current?.id === event.pointerId) drag.current = null; }}
       onPointerUp={event => { if (drag.current?.id === event.pointerId) drag.current = null; }}>
       {spans.map(s => <span key={s.id} aria-hidden="true"
         data-active={period === null || (s.start <= period && period <= s.end)}

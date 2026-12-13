@@ -1,8 +1,7 @@
 /**
- * Few-shot OpenUI Lang programs for the Forma system prompt: two finance
- * surfaces and four non-finance surfaces proving the library speaks every
- * domain (kilometres, minutes, hours) without forcing currency formatting.
- * Every program here parses with zero errors against `formaLibrary`.
+ * Few-shot OpenUI Lang programs for the Forma system prompt: 8 distinct tool
+ * archetypes unlocking the full Forma component library. Every example starts
+ * with `root = Surface(...)` and parses with zero errors against `formaLibrary`.
  */
 
 export const runwayExample = `$monthly = 9800
@@ -41,21 +40,19 @@ t4 = TimelineItem("taper", "Taper", "Short shakeout runs, fresh legs", "Race wee
 next = ActionStrip([aAdd])
 aAdd = ActionButton("Add threshold session", "secondary", @PatchSurface("add-train-option", "Add threshold session"))`;
 
-export const cityChoiceExample = `$pick = "lisbon"
+export const cityChoiceExample = `root = Surface([head, board])
+$pick = "lisbon"
 $wCommute = 45
 $wCalm = 30
 $wSun = 25
-root = Surface([head, board, next])
-head = SurfaceHeader("Choose your base city", "3 cities", "Copy shortlist", @CopySummary("City shortlist", "Lisbon leads on calm and short commutes."))
+head = SurfaceHeader("Choose a base city", "3 cities")
 board = WeightedMatrix("City trade-offs", $pick, [wCommute, wCalm, wSun], [lis, por, val])
 wCommute = MatrixCriterion("commute", "Commute", $wCommute)
 wCalm = MatrixCriterion("calm", "Calm streets", $wCalm)
 wSun = MatrixCriterion("sun", "Sunshine", $wSun)
-lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Ocean light and walkable hills", "Summer rents move fast", "Calm", @Set($pick, "lisbon"))
-por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views, quieter evenings", "Fewer direct flights", "Quieter", @Set($pick, "porto"))
-val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Beach mornings, mild winters", "Midday heat in August", "Sunniest", @Set($pick, "valencia"))
-next = ActionStrip([aAdd])
-aAdd = ActionButton("Add a city", "secondary", @PatchSurface("add-city-option", "Add a city"))`;
+lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Walkable hills", "Summer rents", "Calm", @Set($pick, "lisbon"))
+por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views", "Fewer flights", "Quieter", @Set($pick, "porto"))
+val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Mild winters", "August heat", "Sunniest", @Set($pick, "valencia"))`;
 
 export const incidentExample = `$cadence = "Weekly"
 $b1 = 30
@@ -102,6 +99,30 @@ chart = ProjectionChart("Savings balance", @CompoundSeries($monthlySave, 0, mont
 horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
 slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
 
+export const savingsGoalExample = `root = Surface([head, metrics, goalBar, chart, slSave])
+$monthlySave = 650
+$months = 60
+head = SurfaceHeader("Savings goal", "5 years", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$") + " in 5 years"))
+metrics = MetricStrip([mMonthly, mTotal, mTarget])
+mMonthly = MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))
+mTotal = MetricTile("5-year total", @FormatCurrency(@CompoundTotal($monthlySave, 5, $months), "$"))
+mTarget = MetricTile("Target", "$45,000")
+goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, 5, $months), 45000)
+chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, 5, $months), "5 years", 45000, null, "$", "Projected", null, $monthlySave, 200, 1500, "Monthly deposit")
+slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
+
+export const allocationExample = `root = Surface([head, split, reserveToggle])
+$bCore = 50
+$bGrowth = 30
+$bReserve = 20
+$keepBuffer = true
+head = SurfaceHeader("Monthly allocation", "$4,000")
+split = BudgetSplit("Budget split", 4000, " / mo", [slCore, slGrowth, slReserve], "$")
+slCore = BudgetSlice("core", "Core essentials", $bCore, 50, "positive")
+slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, 30, "signal")
+slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, 20, "neutral")
+reserveToggle = ToggleSwitch("keep-buffer", "Lock minimum 20% buffer", $keepBuffer, "Protects emergency runway")`;
+
 export const launchPlanExample = `root = Surface([plan])
 plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
 $view = "diagram"
@@ -137,23 +158,45 @@ export const spatialExample = `root = Surface([room])
 $layout = "{}"
 room = SpatialBoard("Workshop layout", 4, 3, [{id: "table", label: "Worktable", w: 1.2, h: 0.6, kind: "fixture"}, {id: "shelves", label: "Shelves", w: null, h: null, kind: "object"}], $layout, "en")`;
 
-const editableTableExample = `root = Surface([samples])
+const reviewDeckExample = `root = Surface([deck])
+$deck = ""
+deck = ReviewDeck("Spanish travel phrases", [{question: "Where is the station?", answer: "¿Dónde está la estación?"}, {question: "The check, please", answer: "La cuenta, por favor"}, {question: "Two tickets", answer: "Dos billetes"}], $deck, "en")`;
+
+const editableTableExample = `root = Surface([samples, controls])
 $picked = ""
+$medium = "Oil"
+$finish = "Matte"
 samples = DataTable("Nuancier", ["Pigment", "Volume"], [garance, indigo], $picked)
 garance = TableRow("garance", ["Garance", "12 mL"])
-indigo = TableRow("indigo", ["Indigo", "25 mL"])`;
+indigo = TableRow("indigo", ["Indigo", "25 mL"])
+controls = ControlPanel("Preparation", [mediumPick, finishBar])
+mediumPick = SelectControl("medium", "Binder", $medium, ["Oil", "Acrylic", "Tempera", "Watercolor"])
+finishBar = ChoiceBar("finish", "Finish", $finish, ["Matte", "Satin", "Gloss"])`;
 
-const twoBins = {
-  lang: "en", title: "Sample bins", limit: 0,
-  groups: [{ id: "bin-a", name: "Bin 1", cap: 2 }, { id: "bin-b", name: "Bin 2", cap: 2 }],
-  people: [{ id: "azur", name: "Azur" }, { id: "craie", name: "Craie" },
-    { id: "ocre", name: "Ocre" }, { id: "sauge", name: "Sauge" }],
-  rules: [{ a: "azur", b: "sauge", relation: "together" }],
-  fields: [],
-};
-const assignmentExample = `root = Surface([placement])
-$placement = ""
-placement = AssignmentBoard(${JSON.stringify(JSON.stringify(twoBins))}, $placement)`;
+const itineraryActionExample = `root = Surface([head, stops, itinerary, packing])
+$locations = ""
+$day = "All"
+$p1 = true
+$p2 = false
+$c1 = true
+$c2 = false
+head = SurfaceHeader("Kyoto weekend", "3 stops")
+stops = PlaceBoard(["Kyoto", "Nara", "Osaka"], "en", $locations)
+itinerary = TimelineBoard("Schedule", $day, [t1, t2])
+t1 = TimelineItem("kyoto", "Day 1", "Arashiyama morning walk", "08:30", $p1)
+t2 = TimelineItem("nara", "Day 2", "Nara park and temples", "10:00", $p2)
+packing = ChecklistBoard("Packing", [c1, c2])
+c1 = CheckItem("pass", "IC transit card", $c1, "ready")
+c2 = CheckItem("charger", "Travel adapter", $c2, "pack")`;
 
-/** One real first gesture per example. The finance and launch fixtures remain available outside the prompt. */
-export const formaPromptExamples = [spatialExample, evidenceChoiceExample, editableTableExample, assignmentExample, storyboardExample];
+/** 8 distinct tool archetypes unlocking the full Forma OpenUI component library. */
+export const formaPromptExamples = [
+  savingsGoalExample,
+  cityChoiceExample,
+  allocationExample,
+  launchPlanExample,
+  spatialExample,
+  reviewDeckExample,
+  editableTableExample,
+  itineraryActionExample,
+];

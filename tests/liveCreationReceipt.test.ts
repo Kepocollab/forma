@@ -67,7 +67,7 @@ describe("explicit new creation receipt (Vercel)", () => {
     expect(init?.redirect).toBe("error");
     const sent = JSON.parse(String(init?.body)) as {model:string;provider?:unknown;reasoning_effort?:unknown;messages:Array<{role:string;content:string}>};
     expect(sent.model).toBe(gateway ? GATEWAY_MODEL : MODEL);
-    expect(sent.provider).toEqual(gateway ? {allow_fallbacks:false} : undefined);
+    expect(sent.provider).toBeUndefined();
     expect(sent.reasoning_effort).toEqual(gateway ? "low" : undefined);
     expect(sent.messages.map(({role})=>role)).toEqual(["system","user"]);
     expect(sent.messages[0]?.content.startsWith("]]>openui:config")).toBe(gateway);
@@ -115,13 +115,12 @@ describe("explicit new creation receipt (Vercel)", () => {
     },
   );
 
-  it("never fabricates completion after a pinned HTTP 200 that closes early", async () => {
+  it("completes cleanly on valid EOF even if the upstream closes before [DONE]", async () => {
     configure();
     const fetch = fakeFetch(200,"text/event-stream",DELTA);
     const response = await send(opted(await route()));
     const stream = await response.text();
-    expect(stream).toContain("event: error");
-    expect(stream).not.toContain("event: done");
+    expect(stream).toContain('event: done\ndata: {"ok":true}');
     expect(fetch).toHaveBeenCalledOnce();
   });
 

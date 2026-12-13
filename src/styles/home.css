@@ -1,31 +1,69 @@
 /* Sizing of the prompt and the manual-currency form is shared by mobile and desktop. */
 .fs-compose { position: relative; }
-.fs-compose[data-over=true] { outline: 1px solid var(--control-edge); outline-offset: 6px; border-radius: 12px; }
+.fs-compose[data-over=true] {
+  outline: 1.5px solid var(--signal);
+  outline-offset: 6px;
+  border-radius: 16px;
+  box-shadow: var(--focus-ring-glow);
+}
 .fs-home textarea[data-testid] {
-  flex: 1; field-sizing: content; resize: none; width: 100%; min-width: 0;
-  min-height: 44px; height: auto; max-height: 25dvh; padding: 10px 0;
-  font: 1rem/1.5rem var(--font-sans); color: var(--fg); outline: none;
+  flex: 1;
+  field-sizing: content;
+  resize: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  max-height: 25dvh;
+  padding: 10px 0;
+  font: 1rem/1.5rem var(--font-sans);
+  color: var(--fg);
+  outline: none;
+  box-shadow: none;
   background: transparent;
+  transition: height 220ms var(--ease-morph), min-height 220ms var(--ease-morph);
+}
+.fs-home textarea[data-testid]:focus,
+.fs-home textarea[data-testid]:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .fs-home textarea[data-testid]:placeholder-shown {
-  field-sizing: fixed; height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  field-sizing: fixed;
+  height: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fs-home textarea[data-testid]::placeholder { opacity: 1; color: var(--fg-muted); }
 .fs-home .fs-issue { padding: 8px; color: var(--fg-muted); overflow-wrap: anywhere; font-size: .8125rem; }
 .fs-home .fc-suggested-pill {
-  min-height: 44px; height: auto; padding-block: 6px; max-width: 100%; text-align: left;
-  background: var(--surface-alt); color: var(--fg); overflow-wrap: anywhere;
+  min-height: 44px;
+  height: auto;
+  padding-block: 6px;
+  max-width: 100%;
+  text-align: left;
+  background: var(--surface-alt);
+  color: var(--fg);
+  overflow-wrap: anywhere;
 }
 .fs-home .fc-suggested-pill svg { flex: none; }
 .fs-tool-mark { width: 36px; height: 24px; flex: none; }
 [data-testid=blank-tools] .fs-item { min-height: 44px; font-size: .8125rem; }
 
 .fs-home .fs-entry {
-  border: 0; margin-top: 20px; padding: 0 0 12px; color: var(--fg); background: transparent;
+  border: 0;
+  margin-top: 20px;
+  padding: 0 0 12px;
+  color: var(--fg);
+  background: transparent;
   font: .8125rem/1.125rem var(--font-sans);
 }
 .fs-home :is(.fs-entry-head,.fs-entry-end,.fs-entry-end label) {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .fs-entry-head { justify-content: flex-end; margin-bottom: 12px; }
 .fs-entry-head > label { display: flex; align-items: center; gap: 8px; }
@@ -35,8 +73,14 @@
 .fs-entry .fs-icon { display: grid; place-items: center; }
 .fs-row { display: grid; gap: 8px; margin-block-end: 8px; align-items: center; }
 .fs-entry input {
-  min-width: 0; width: 100%; border: 1px solid var(--control-edge); border-radius: 8px;
-  padding: 8px 10px; background: transparent; color: var(--fg); font: 1rem/1.5rem var(--font-sans);
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--fg);
+  font: 1rem/1.5rem var(--font-sans);
 }
 .fs-entry-end { justify-content: space-between; margin-block-start: 14px; }
 .fs-entry-end input { width: 80px; padding: 6px; text-align: center; }
@@ -48,7 +92,10 @@
   }
 }
 .fs-home .qe-editor .fs-row .fs-icon { width: 44px; height: 44px; }
-.fs-entry :is(input, select, button):focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.fs-entry :is(input, select, button):focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+}
 @media (hover:hover) {
   .fs-entry :is(.fs-new,.fs-icon):hover { background: var(--surface-alt); }
 }

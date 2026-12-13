@@ -206,7 +206,7 @@ export function createRunActions(ctx: RunContext) {
     ctx.code.current = patched.mergedCode; ctx.setCode(patched.mergedCode); ctx.patchCount.current = patchCount; ctx.setPatchCount(patchCount);
     ctx.highlight(diff.symbols, diff.changedLines);
     ctx.setMetrics((prev) => metricsAfterPatch(prev, patched.mergedCode, patched.engine, patched.durationMs));
-    ctx.notify(globalThis.document?.documentElement.lang==="fr" || /"fr"|\\"fr\\"/.test(patched.mergedCode) ? "Modification appliquée" : `Updated · ${label}`, true);
+    ctx.notify(globalThis.document?.documentElement.lang === "fr" ? "Modification appliquée" : `Updated · ${label}`, true);
   }
 
   /** Refines the active workspace; the run stays bound to that workspace until it settles. */
@@ -222,9 +222,6 @@ export function createRunActions(ctx: RunContext) {
     if (accepted && (mode!=="live" || accepted.id!==wsId || accepted.code!==currentCode || currentCode!==base.code ||
         !accepted.unchanged() || accepted.patchCount!==base.patchCount || accepted.consent.kind==="edit" && isPrivateWorkspace(base))) {
       ctx.notify(changeProblem("changed",currentCode)); return;
-    }
-    if (!accepted && mode==="live") {
-      ctx.changes?.prepare(base, instruction ?? label, patchId==="extend-here"?"add":"edit"); return;
     }
     if (base.status === "locked") { ctx.notify("Locked decision — unlock it to edit."); return; }
     const localInstant = mode !== "live" && !instruction && LOCAL_PATCHES[patchId] !== undefined;
@@ -280,7 +277,7 @@ export function createRunActions(ctx: RunContext) {
     const retrying = run?.kind === "create" || run?.phase === "error" ? run : undefined;
     const viaAi = retrying?.viaAi ?? saved.run?.viaAi ?? saved.viaAi;
     if (viaAi && ctx.mode.current !== "live") {
-      ctx.notify(/"fr"/.test(saved.code) || globalThis.navigator?.language?.startsWith("fr") ? "Choisis « Reprendre avec l’IA » pour réessayer." : "Choose Resume with AI to retry.");
+      ctx.notify(globalThis.document?.documentElement.lang === "fr" ? "Choisis « Reprendre avec l’IA » pour réessayer." : "Choose Resume with AI to retry.");
       return;
     }
     if (run?.phase === "error" && run.kind === "refine") {

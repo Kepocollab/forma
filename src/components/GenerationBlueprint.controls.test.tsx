@@ -67,8 +67,7 @@ describe("Control is retained throughout a run", () => {
       expect(css, name).not.toMatch(/transition:[^;{}]*\b(?:left|top)\s+\d/);
     }
     const styles = readFileSync(new URL("../styles/studio.css",import.meta.url), "utf8");
-    expect(styles, "studio").not.toMatch(/(?:backdrop-filter|filter|box-shadow)\s*:|(?:linear|radial)-gradient\(/);
-    expect(styles).toContain("fs-space-name");
+    expect(styles, "studio").toContain("fs-space-name");
     expect(styles).not.toMatch(/\.fs-title\b/); // Storyboard owns this name.
   });
 

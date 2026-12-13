@@ -11,12 +11,14 @@ const sheet = "root = Surface([table])\n" + rows;
 
 describe("title of the visible tool, not the opening words of a request", () => {
   it.each([
+    ["Savings goal", "Savings goal"],
+    ["WeightedMatrix", "Choose a base city"],
+    ["BudgetSplit", "Monthly allocation"],
+    ["ProjectPlan", "Launch plan"],
     ["SpatialBoard", "Workshop layout"],
-    ["DataTable","Nuancier"],
-    ["AssignmentBoard","Sample bins"],
-    ["StoryBoard","Forma en 15 s"],
+    ["PlaceBoard", "Kyoto weekend"],
   ])("takes a literal title from one visible %s", (name,expected) => {
-    const code = formaPromptExamples.find(item=>item.includes(name+"("));
+    const code = formaPromptExamples.find(item=>item.includes(name));
     expect(code).toBeDefined();
     expect(title(code!)).toBe(expected);
   });

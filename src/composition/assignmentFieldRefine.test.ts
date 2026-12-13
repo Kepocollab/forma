@@ -1,7 +1,6 @@
 import { parseExpression, split, tokenize } from "@openuidev/lang-core";
 import { describe, expect, it } from "vitest";
 import { applyInstantRefine } from "@/engine/patchClient";
-import { formaPromptExamples } from "@/openui/promptExamples";
 import { readSpec, type AssignmentSpec } from "./assignments";
 import { assignmentRefine, parseAssignmentIntent } from "./program";
 
@@ -65,8 +64,8 @@ describe("appending a column with a new identity", () => {
 });
 
 describe("refining the sole editable placement created by the prompt", () => {
-  const promptExample = formaPromptExamples.find(code => code.includes("placement = AssignmentBoard("));
-  if (!promptExample) throw new Error("Missing published placement example");
+  const twoBins = readSpec(JSON.stringify({ ...base!, title: "Sample bins", fields: [] }))!;
+  const promptExample = `root = Surface([placement])\n$placement = ""\nplacement = AssignmentBoard(${JSON.stringify(JSON.stringify(twoBins))}, $placement)`;
 
   it("adds a fresh field to the actual taught program, under its own original binding", () => {
     const spec=namedSpec(promptExample,"placement");

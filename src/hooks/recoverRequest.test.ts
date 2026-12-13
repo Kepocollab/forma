@@ -43,7 +43,7 @@ describe("a retry after reopening never silently changes engine or shares privat
     h.upsert(fromStorage(saved));
     await h.actions.relaunch(plain.id);
     expect(local).not.toHaveBeenCalled();
-    expect(h.notes.at(-1)).toMatch(/IA/);
+    expect(h.notes.at(-1)).toMatch(/Resume with AI|IA/);
     expect(h.find(plain.id)?.state).toEqual(plain.state);
   });
 

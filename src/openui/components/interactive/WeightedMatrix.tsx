@@ -260,7 +260,7 @@ export const WeightedMatrix = defineComponent({
                 ref={listRef}
                 role="radiogroup"
                 aria-label={props.title}
-                className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)]"
+                className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)]"
               >
                 {renderNode(props.items ?? [])}
                 {customCandidates.map((candidate) => (

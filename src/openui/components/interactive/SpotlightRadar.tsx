@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { MatrixLanguage } from "./matrixLabels";
 
 interface SpotlightRadarProps {
@@ -93,6 +93,7 @@ export function SpotlightRadar({
   onHoverAxis,
   onClickAxis,
 }: SpotlightRadarProps) {
+  const uid = `radar-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const count = labels.length;
   const leaderTarget = radarReady(count, currentScores) ? currentScores.slice(0, count) : [];
   const runnerTarget = runnerUpScores && radarReady(count, runnerUpScores) ? runnerUpScores.slice(0, count) : null;
@@ -216,40 +217,34 @@ export function SpotlightRadar({
       <div className="forma-radar-plane mx-auto w-full" data-axis-flow={flow || undefined}>
       <div className="relative mx-auto w-full max-w-[302px]" style={{ aspectRatio: VIEW_W / VIEW_H }}>
       <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="forma-radar absolute inset-0 h-full w-full" role="img" aria-label={radarLabel}>
+        <defs>
+          <radialGradient id={`${uid}-fill`} cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stopColor={INK} stopOpacity={0.34} />
+            <stop offset="100%" stopColor="var(--violet, var(--signal))" stopOpacity={0.12} />
+          </radialGradient>
+          <filter id={`${uid}-glow`} x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
+            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.5 0" result="softGlow" />
+            <feMerge><feMergeNode in="softGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
         {labels.map((_, index) => {
           const end = axisPoint(index, count, 1);
           const active = axis === index;
-          return (
-            <line
-              key={index}
-              x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y}
-              strokeWidth={active ? 1.5 : 1}
-              vectorEffect="non-scaling-stroke" style={{ stroke: active ? INK : "var(--line)" }}
-            />
-          );
+          return <line key={index} x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y} strokeWidth={active ? 1.75 : 1} vectorEffect="non-scaling-stroke" style={{ stroke: active ? INK : "var(--line)" }} />;
         })}
         {runnerTarget && runnerTarget.length === count && renderedRunner && renderedRunner.length === count ? (
-          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--fg-muted)" fillOpacity={0.05} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
+          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--violet, var(--fg-muted))" fillOpacity={0.08} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
         ) : null}
         {leaderTarget.length === count ? (
           <>
-            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={INK} fillOpacity={0.08} vectorEffect="non-scaling-stroke" strokeWidth={2} stroke={INK} />
-            {leaderVertices.map((point, index) => {
-              const active = axis === index;
-              return (
-                <circle
-                  key={index}
-                  ref={(node) => { vertexRefs.current[index] = node; }}
-                  cx={point.x} cy={point.y}
-                  r={active ? 5 : 3.5}
-                  strokeWidth={1}
-                  style={{ fill: INK, stroke: "var(--surface)" }}
-                />
-              );
-            })}
+            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={`url(#${uid}-fill)`} filter={`url(#${uid}-glow)`} vectorEffect="non-scaling-stroke" strokeWidth={2.4} stroke={INK} />
+            {leaderVertices.map((point, index) => (
+              <circle key={index} ref={(node) => { vertexRefs.current[index] = node; }} cx={point.x} cy={point.y} r={axis === index ? 5.5 : 3.8} strokeWidth={1.5} style={{ fill: INK, stroke: "var(--surface)" }} />
+            ))}
           </>
         ) : null}
       </svg>

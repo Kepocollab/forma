@@ -32,7 +32,7 @@ const PROVIDERS: ReadonlyArray<{ id: LiveProviderId; label: string }> = [
   { id: "openai-compatible", label: "Other provider" },
 ];
 const FIELD =
-  "h-9 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-1";
+  "forma-focus-glow h-10 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--signal)]";
 const MODE_BUTTON = "forma-press me-auto inline-flex h-9 items-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)]";
 const LABEL = "mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]";
 const FOCUSABLE_SELECTOR =
@@ -67,14 +67,14 @@ export function LiveConnectModal({ open, lang, connected, onClose, onConnect, on
     el.animate([{ transform: "scale(1)" }, { transform: "scale(1.012)" }, { transform: "scale(1)" }], { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
   }
   function requestClose(): void { if (submittingRef.current) nudgeDialog(); else onClose(); }
-  // Sheet stays mounted for its 150ms ease-in exit after `open` flips false (0ms reduced motion).
+  // Sheet stays mounted for its 200ms exit after `open` flips false (0ms reduced motion).
   useLayoutEffect(() => {
     if (open) { wasOpenRef.current = true; setMounted(true); setClosing(false); return; }
     if (!wasOpenRef.current) return;
     wasOpenRef.current = false;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
     setClosing(true);
-    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 150);
+    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 200);
     return () => window.clearTimeout(timer);
   }, [open]);
   useEffect(() => {

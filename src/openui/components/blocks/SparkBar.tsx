@@ -5,6 +5,7 @@ import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 
 const CAPTION_STOPWORDS = new Set(["vs", "the", "a", "an", "of", "per", "to", "for", "and", "at", "on", "in", "is", "as"]);
+const QUARTILES = [25, 50, 75] as const;
 
 function normalizeForCompare(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -50,20 +51,32 @@ export const SparkBar = defineComponent({
     const target = Number.isFinite(props.target) ? props.target : 0;
     const rawRatio = target > 0 ? current / target : 0;
     const ratio = clamp(rawRatio, 0, 1);
-    const isCapBar = /\b(cap|limit|ceiling|burn|budget)\b/i.test(`${props.label} ${props.caption ?? ""}`);
+    const labelText = typeof props.label === "string" ? props.label : String(props.label ?? "");
+    const captionRaw = typeof props.caption === "string" ? props.caption.trim() : "";
+    const isCapBar = /\b(cap|limit|ceiling|burn|budget)\b/i.test(`${labelText} ${captionRaw}`);
     const isOverCap = isCapBar && rawRatio > 1.001;
     const pct = isOverCap ? Math.round(rawRatio * 100) : Math.round(ratio * 100);
-    const fillTone = isOverCap ? "bg-[var(--prism-warm)]" : "bg-[var(--ink-data,var(--fg-muted))]";
-    const captionRaw = props.caption?.trim() ?? "";
-    const captionText = captionRaw && !isRedundantCaption(props.label, captionRaw) ? captionRaw : null;
+    const captionText = captionRaw && !isRedundantCaption(labelText, captionRaw) ? captionRaw : null;
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
+
+    const fillStyle = isOverCap
+      ? {
+          transform: `scaleX(${ratio})`,
+          background: "linear-gradient(90deg, var(--warning) 0%, var(--prism-warm) 100%)",
+          boxShadow: "0 0 14px color-mix(in srgb, var(--prism-warm) 55%, transparent), inset 0 1px 0 rgba(255,255,255,0.28)",
+        }
+      : {
+          transform: `scaleX(${ratio})`,
+          background: "linear-gradient(90deg, color-mix(in srgb, var(--ink-data, var(--signal)) 74%, var(--violet, var(--signal))), var(--ink-data, var(--signal)))",
+          boxShadow: "0 0 12px color-mix(in srgb, var(--ink-data, var(--signal)) 42%, transparent), inset 0 1px 0 rgba(255,255,255,0.26)",
+        };
 
     return (
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         data-overcap={isOverCap ? "true" : "false"}
-        className={`forma-reveal flex flex-col gap-1.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex cursor-default flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">
@@ -80,13 +93,34 @@ export const SparkBar = defineComponent({
           aria-valuemax={100}
           aria-valuenow={Math.min(100, pct)}
           aria-valuetext={`${pct}%`}
-          className="relative h-[3px] w-full rounded-full bg-[var(--line)]"
+          className="relative h-3 w-full overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-hover)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.18)]"
         >
+          {QUARTILES.map((q) => (
+            <span
+              key={q}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 z-10 w-px bg-[var(--line-strong)] opacity-35"
+              style={{ left: `${q}%` }}
+            />
+          ))}
           <div
-            className={`h-full w-full origin-left rounded-full ${fillTone}`}
-            style={{ transform: `scaleX(${ratio})`, transitionProperty:"none" }}
+            className="h-full w-full origin-left rounded-full transition-transform duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
+            style={fillStyle}
           />
-          <RatioTrace ratio={ratio}/>
+          {ratio > 0.03 ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 z-20 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[left] duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
+              style={{
+                left: `calc(${ratio * 100}% - 4px)`,
+                background: isOverCap ? "var(--prism-warm)" : "var(--ink-data, var(--signal))",
+                boxShadow: isOverCap
+                  ? "0 0 10px var(--prism-warm), 0 0 3px #fff"
+                  : "0 0 10px var(--ink-data, var(--signal)), 0 0 3px #fff",
+              }}
+            />
+          ) : null}
+          <RatioTrace ratio={ratio} />
         </div>
         {captionText ? (
           <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{captionText}</span>

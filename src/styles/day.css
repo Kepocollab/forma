@@ -13,7 +13,7 @@
 .forma-day fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .forma-day :is(input, button) { color: inherit; border: 0; }
 .forma-day :is(input, button, [role=slider]):focus-visible {
-  outline: 2px solid var(--signal); outline-offset: 2px;
+  outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .forma-day button {
   display: inline-flex; gap: 6px; justify-content: center; align-items: center;
@@ -117,7 +117,7 @@
   content: ""; position: absolute; inset: calc(50% - .5px) 0 auto; height: 1px; background: var(--line);
 }
 .dy-track > .dy-busy { background: var(--dy-hatch); }
-.dy-track > .dy-interval { background: var(--fg-muted); top: 10px; bottom: 10px; }
+.dy-track > .dy-interval { background: var(--ink-data, var(--signal)); top: 10px; bottom: 10px; border-radius: 4px; }
 .dy-track > .dy-interval[data-late=true] { background: var(--warning); }
 .dy-track > .dy-pin { left: -1px; right: 1px; border-left: 1px dashed var(--fg-muted); }
 .dy-grip::before {
@@ -131,7 +131,7 @@
 .dy-add { margin: 4px 0 0 -7px; }
 .dy-foot { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); justify-content: flex-end; }
 .forma-day :disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
-.dy-row:focus-within .dy-interval:not([data-late=true]) { background: var(--fg); }
+.dy-row:focus-within .dy-interval:not([data-late=true]) { background: var(--signal); box-shadow: 0 0 10px color-mix(in srgb, var(--signal) 40%, transparent); }
 
 /* The next entry stays anchored while submitted tasks fill the work surface. */
 .dy-composer {

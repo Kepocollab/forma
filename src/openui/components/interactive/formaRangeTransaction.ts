@@ -20,22 +20,44 @@ interface Gesture {
   readonly options: RangeTransactionOptions;
   phase: "idle" | "preview" | "cancel";
   value: number;
+  pending: Set<number>;
   latest?: { snapshot: Snapshot; publish: Publish };
 }
 
 const gestures = new Map<string, Gesture>();
 
+function readNumericField(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (raw && typeof raw === "object" && "value" in raw) {
+    const inner = (raw as { value?: unknown }).value;
+    if (typeof inner === "number" && Number.isFinite(inner)) return inner;
+  }
+  return null;
+}
+
+function consumePendingEcho(pending: Set<number>, num: number): void {
+  for (const item of pending) {
+    pending.delete(item);
+    if (Object.is(item, num)) break;
+  }
+}
+
+export function hasActiveRangeGesture(owner: string): boolean {
+  return Boolean(owner && gestures.has(owner));
+}
+
 /** One active pointer gesture per real workspace; the SDK sees drafts, storage never does. */
 export function beginRangeTransaction(options: RangeTransactionOptions): RangeTransaction | null {
   const { owner, key, startValue, write } = options;
   if (!owner || !/^\$[A-Za-z_]\w*$/u.test(key) || !Number.isFinite(startValue) || gestures.has(owner)) return null;
-  const gesture: Gesture = { options, phase: "idle", value: startValue };
+  const gesture: Gesture = { options, phase: "idle", value: startValue, pending: new Set() };
   gestures.set(owner, gesture);
   const owns = () => gestures.get(owner) === gesture;
   const remove = () => { if (owns()) gestures.delete(owner); };
   return {
     preview(value) {
       if (!owns() || Object.is(gesture.value, value) || !Number.isFinite(value)) return;
+      gesture.pending.add(value);
       gesture.phase = "preview";
       try { write(value); }
       finally { gesture.phase = "idle"; }
@@ -59,25 +81,35 @@ export function beginRangeTransaction(options: RangeTransactionOptions): RangeTr
 
 /**
  * Projection used only at the persistence boundary, after verifying the owning workspace.
- * Restoring a preview must not restore an entire old snapshot (which could erase other edits).
+ * Async React onStateUpdate echoes from our own preview() writes stay isolated in the active
+ * gesture and never trigger invalidate().
  */
 export function projectRangeSnapshot(owner: string, snapshot: Snapshot, committed: Snapshot, publish: Publish): Snapshot | null {
   const active = gestures.get(owner);
   if (!active) return snapshot;
   const { key, invalidate } = active.options;
-  const value = snapshot[key];
+  const raw = snapshot[key];
+  const num = readNumericField(raw);
   if (active.phase === "cancel") return null;
   if (active.phase === "preview") {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      active.value = value;
+    if (num !== null) {
+      active.value = num;
+      consumePendingEcho(active.pending, num);
       active.latest = { snapshot, publish };
     }
     return null;
   }
-  if (!Object.is(value, active.value)) {
+  if (num !== null && active.pending.has(num)) {
+    active.value = num;
+    consumePendingEcho(active.pending, num);
+    active.latest = { snapshot, publish };
+    return null;
+  }
+  if (!Object.is(num, active.value)) {
     // An actual update of the same binding outside this control invalidates the draft.
+    active.pending.clear();
     gestures.delete(owner);
-    invalidate(typeof value === "number" && Number.isFinite(value) ? value : null);
+    invalidate(num);
     return snapshot;
   }
   if (!active.latest) return snapshot;
@@ -87,4 +119,3 @@ export function projectRangeSnapshot(owner: string, snapshot: Snapshot, committe
   else delete projected[key];
   return projected;
 }
-

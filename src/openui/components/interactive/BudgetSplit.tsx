@@ -1,81 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { formatCentsValue } from "../../contextFunctions";
 import { clamp, formatNumber } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
-import { BudgetContext, budgetToneDot, formatShare, useBudget, type BudgetSliceEntry, type BudgetState, type BudgetTone } from "./budgetContext";
+import {
+  BudgetContext,
+  BudgetControlContext,
+  createSliceStore,
+  formatShare,
+  sliceColorForIndex,
+  useBudget,
+  type BudgetSliceEntry,
+  type BudgetState,
+  type BudgetTone,
+  type SliceStore,
+} from "./budgetContext";
 import { FormaRange } from "./FormaRange";
-
-function upsertSlice(list: BudgetSliceEntry[], entry: BudgetSliceEntry): BudgetSliceEntry[] {
-  const index = list.findIndex((item) => item.id === entry.id);
-  const current = list[index];
-  if (index < 0) return [...list, entry];
-  if (current && current.label === entry.label && current.pct === entry.pct && current.tone === entry.tone) return list;
-  const next = list.slice();
-  next[index] = entry;
-  return next;
-}
-
-const EMPTY_SLICES: BudgetSliceEntry[] = [];
-
-/** Tiny slice store: only BudgetStatusBar subscribes, so a drag re-renders that slice + the bar — never BudgetSplit or siblings. */
-interface SliceStore {
-  getSnapshot: () => BudgetSliceEntry[];
-  getServerSnapshot: () => BudgetSliceEntry[];
-  subscribe: (listener: () => void) => () => void;
-  upsert: (entry: BudgetSliceEntry) => void;
-  remove: (id: string) => void;
-  registerSetter: (id: string, setter: (pct: number) => void) => void;
-  removeSetter: (id: string) => void;
-  balance: () => void;
-}
-
-const BudgetControlContext = createContext<SliceStore | null>(null);
-
-function createSliceStore(): SliceStore {
-  let slices: BudgetSliceEntry[] = EMPTY_SLICES;
-  const setters = new Map<string, (pct: number) => void>();
-  const listeners = new Set<() => void>();
-  const notify = (): void => { listeners.forEach((listener) => listener()); };
-  return {
-    getSnapshot: () => slices,
-    getServerSnapshot: () => EMPTY_SLICES,
-    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    upsert: (entry) => {
-      const next = upsertSlice(slices, entry);
-      if (next === slices) return;
-      slices = next;
-      notify();
-    },
-    remove: (id) => {
-      if (!slices.some((entry) => entry.id === id)) return;
-      slices = slices.filter((entry) => entry.id !== id);
-      notify();
-    },
-    registerSetter: (id, setter) => { setters.set(id, setter); },
-    removeSetter: (id) => { setters.delete(id); },
-    // Discrete 1-click renormalize (idle only, never per drag tick): scale
-    // every slice proportionally to 100, largest-remainder so it sums exact.
-    balance: () => {
-      const total = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
-      if (total < 0.01 || Math.abs(total - 100) < 0.01) return;
-      const current = slices;
-      const raw = current.map((slice) => (clamp(slice.pct, 0, 100) * 100) / total);
-      const next = raw.map((value) => Math.floor(value));
-      const byRemainder = raw.map((_, index) => index).sort((a, b) => (raw[b] ?? 0) - Math.floor(raw[b] ?? 0) - ((raw[a] ?? 0) - Math.floor(raw[a] ?? 0)) || a - b);
-      // Deficit computed ONCE: the previous loop re-read the mutating sum every
-      // iteration, so it stopped after roughly half the deficit was handed out
-      // and Balance never reached exactly 100 in one click.
-      const deficit = 100 - next.reduce((sum, value) => sum + value, 0);
-      for (let k = 0; k < deficit; k += 1) {
-        const idx = byRemainder[k % Math.max(byRemainder.length, 1)];
-        if (idx !== undefined) next[idx] = (next[idx] ?? 0) + 1;
-      }
-      current.forEach((slice, index) => { const value = next[index]; if (value !== undefined) setters.get(slice.id)?.(value); });
-    },
-  };
-}
 
 export const BudgetSlice = defineComponent({
   name: "BudgetSlice",
@@ -92,6 +33,11 @@ export const BudgetSlice = defineComponent({
     const field = useStateField(props.id, props.pct);
     const ctx = useBudget();
     const control = useContext(BudgetControlContext);
+    const hoveredId = useSyncExternalStore(
+      control ? control.subscribeHover : () => () => undefined,
+      control ? control.getHovered : () => null,
+      () => null,
+    );
     const pct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const originRef = useRef<number | null>(null);
     if (originRef.current === null && Number.isFinite(field.value)) originRef.current = pct;
@@ -125,16 +71,34 @@ export const BudgetSlice = defineComponent({
     };
 
     const amount = ((ctx?.total ?? 0) * pct) / 100;
-    const share = ctx?.symbol && ctx.unit.trim() === "/ mo" && !Number.isInteger(amount)
+    const share = ctx?.symbol && ctx?.unit?.trim() === "/ mo" && !Number.isInteger(amount)
       ? formatCentsValue(Math.round(Math.round(ctx.total * 100) * pct / 100), ctx.symbol)
       : formatShare(amount, ctx?.symbol ?? "", ctx?.unit ?? "");
     const target = typeof props.targetPct === "number" && Number.isFinite(props.targetPct) ? props.targetPct : null;
     const targetMarks = useMemo(() => (target !== null ? [{ value: target, kind: "target" as const }] : undefined), [target]);
+    const sliceColor = control?.colorForId(id) ?? sliceColorForIndex(0);
+    const isHighlighted = hoveredId === id;
+    const isDimmed = hoveredId !== null && hoveredId !== id;
 
     return (
-      <div {...(bindSource ? bindSource() : {})} className="flex flex-col gap-1.5 px-4 py-2.5">
+      <div
+        {...(bindSource ? bindSource() : {})}
+        onPointerEnter={() => control?.setHovered(id)}
+        onPointerLeave={() => { if (control?.getHovered() === id) control.setHovered(null); }}
+        className={`flex flex-col gap-1.5 px-4 py-2.5 transition-[background-color,opacity] duration-150 ${
+          isHighlighted ? "bg-[var(--surface-hover)]" : ""
+        } ${isDimmed ? "opacity-70" : ""}`}
+      >
         <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className={`h-3 w-1 shrink-0 rounded-full ${budgetToneDot[tone]}`} />
+          <span
+            aria-hidden="true"
+            className="h-3.5 w-1.5 shrink-0 rounded-full transition-transform duration-150"
+            style={{
+              backgroundColor: sliceColor,
+              boxShadow: isHighlighted ? `0 0 10px ${sliceColor}` : undefined,
+              transform: isHighlighted ? "scaleY(1.18)" : undefined,
+            }}
+          />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.label}</span>
           {target !== null && Math.round(pct) !== Math.round(target) ? (
             <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">target {Math.round(target)}%</span>
@@ -150,10 +114,10 @@ export const BudgetSlice = defineComponent({
                 if (event.key === "Enter") { event.preventDefault(); commitEdit(); }
                 else if (event.key === "Escape") { cancelRef.current = true; setEditing(false); }
               }}
-              className="w-[3.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-focus-glow w-[3.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none"
             />
           ) : (
-            <button type="button" onClick={beginEdit} title="Click to type exact percentage" aria-label="Edit percentage" className="shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]">
+            <button type="button" onClick={beginEdit} title="Click to type exact percentage" aria-label="Edit percentage" className="forma-focus-glow shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)]">
               {Math.round(pct)}%
             </button>
           )}
@@ -172,29 +136,16 @@ function allocationStatus(sumPct: number): { label: string; settled: boolean } {
   return { label: `${sumPct < 100 ? "Under" : "Over"} by ${amount}%`, settled: false };
 }
 
-/** The only subscriber to the slice store: status pill + stacked bar. */
+/** The only subscriber to the slice store: status pill + luminous stacked bar. */
 function BudgetStatusBar({ store }: { store: SliceStore }) {
   const slices = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const hoveredId = useSyncExternalStore(store.subscribeHover, store.getHovered, () => null);
   const sumPct = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
   const barTotal = Math.max(sumPct, 100);
   const status = allocationStatus(sumPct);
-  // Idle-only: hide Balance while values flow (drag) so it never mounts mid-tick.
   const [idle, setIdle] = useState(true);
   useEffect(() => { setIdle(false); const timer = window.setTimeout(() => setIdle(true), 220); return () => window.clearTimeout(timer); }, [slices]);
-  // Balance click is a discrete jump: segments glide their width for this one
-  // move only. Every other update (drag ticks included) keeps transition-none.
-  const [balancing, setBalancing] = useState(false);
-  const balanceTimerRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (balanceTimerRef.current !== null) { window.clearTimeout(balanceTimerRef.current); balanceTimerRef.current = null; }
-    setBalancing(false);
-  }, []);
-  const handleBalance = (): void => {
-    setBalancing(true);
-    if (balanceTimerRef.current !== null) window.clearTimeout(balanceTimerRef.current);
-    balanceTimerRef.current = window.setTimeout(() => { balanceTimerRef.current = null; setBalancing(false); }, 300);
-    store.balance();
-  };
+
   return (
     <>
       <div className="flex items-center justify-between gap-3">
@@ -204,16 +155,35 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
             {status.label}
           </span>
           {!status.settled && idle && slices.length > 0 && sumPct > 0 ? (
-            <button type="button" onClick={handleBalance} className="forma-press cursor-pointer rounded-full bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--accent-fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]">
+            <button type="button" onClick={() => store.balance()} className="forma-press forma-focus-glow cursor-pointer rounded-full bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums text-[var(--accent-fg)]">
               Balance 100%
             </button>
           ) : null}
         </span>
       </div>
-      <div aria-hidden="true" style={{ contain: "layout style" }} className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--surface-alt)]">
-        {slices.map((slice) => (
-          <span key={slice.id} className={`h-full rounded-[2px] ${balancing ? "transition-[width] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" : "transition-none"} ${budgetToneDot[slice.tone]}`} style={{ width: `${(clamp(slice.pct, 0, 100) / barTotal) * 100}%` }} />
-        ))}
+      <div style={{ contain: "layout style" }} className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] p-[2px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)]">
+        {slices.map((slice, index) => {
+          const color = sliceColorForIndex(index);
+          const pct = clamp(slice.pct, 0, 100);
+          const active = hoveredId === slice.id;
+          const dimmed = hoveredId !== null && hoveredId !== slice.id;
+          return (
+            <span
+              key={slice.id}
+              title={`${slice.label}: ${Math.round(pct)}%`}
+              onPointerEnter={() => store.setHovered(slice.id)}
+              onPointerLeave={() => { if (store.getHovered() === slice.id) store.setHovered(null); }}
+              className="h-full rounded-full transition-[width,opacity,filter,transform] duration-150 ease-out motion-reduce:transition-none"
+              style={{
+                width: `${(pct / barTotal) * 100}%`,
+                backgroundColor: color,
+                opacity: dimmed ? 0.42 : 1,
+                boxShadow: active ? `0 0 12px ${color}` : "inset 0 1px 0 rgba(255,255,255,0.22)",
+                transform: active ? "scaleY(1.12)" : undefined,
+              }}
+            />
+          );
+        })}
       </div>
     </>
   );
@@ -237,31 +207,28 @@ export const BudgetSplit = defineComponent({
     const store = storeRef.current;
     const registerSlice = useCallback((entry: BudgetSliceEntry) => { storeRef.current?.upsert(entry); }, []);
     const removeSlice = useCallback((id: string) => { storeRef.current?.remove(id); }, []);
+    const setHoveredId = useCallback((id: string | null) => { storeRef.current?.setHovered(id); }, []);
+    const colorForId = useCallback((id: string) => storeRef.current?.colorForId(id) ?? sliceColorForIndex(0), []);
 
     const total = Number.isFinite(props.total) ? props.total : 0;
-    const unit = props.unit ?? "";
-    const symbol = props.symbol ?? "";
+    const unit = typeof props.unit === "string" ? props.unit : "";
+    const symbol = typeof props.symbol === "string" ? props.symbol : "";
     const display = symbol && !Number.isInteger(total)
       ? formatCentsValue(Math.round(total * 100), symbol)
       : symbol + formatNumber(total);
-    // Context depends only on scalars + stable store writers — never slices.
-    const value: BudgetState = useMemo(() => ({ total, unit, symbol, registerSlice, removeSlice }), [total, unit, symbol, registerSlice, removeSlice]);
+    const value: BudgetState = useMemo(
+      () => ({ total, unit, symbol, registerSlice, removeSlice, hoveredId: null, setHoveredId, colorForId }),
+      [total, unit, symbol, registerSlice, removeSlice, setHoveredId, colorForId],
+    );
 
     return (
-      <section
-        {...bind}
-        {...patchAttrs(isPatched, pulseKey)}
-        aria-label={props.title}
-        className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
-      >
+      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5">
           <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{props.title}</h3>
           <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
         </div>
-        <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)]">
-          <div className="flex flex-col gap-3 px-4 py-3">
-            <BudgetStatusBar store={store} />
-          </div>
+        <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+          <div className="flex flex-col gap-3 px-4 py-3"><BudgetStatusBar store={store} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}>
               <BudgetControlContext.Provider value={store}>

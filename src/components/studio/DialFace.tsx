@@ -74,7 +74,7 @@ export const Wheel = memo(function Wheel() {
 
 export function DialFace({label}:{label?:string}) {
   const text=label?.trim() ?? "";
-  return <svg viewBox="0 0 480 390" fill="none" aria-hidden="true" focusable="false">
+  return <svg viewBox="-64 -28 608 446" overflow="visible" fill="none" aria-hidden="true" focusable="false">
     <Plinth/>
     <g className="fk-ring">
       <Wheel/>

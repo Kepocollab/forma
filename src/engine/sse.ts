@@ -100,7 +100,7 @@ export async function readSseStream(
   body: ReadableStream<Uint8Array>,
   onFrame: (frame: SseFrame) => void | false,
   signal?: AbortSignal,
-  idleMs = 20_000,
+  idleMs = 35_000,
   limit?: { bytes: number; lineChars: number; frameChars: number },
 ): Promise<void> {
   const reader = body.getReader();
@@ -125,9 +125,13 @@ export async function readSseStream(
   const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => { timedOut = true; cancel(); }, idleMs);
   timer = arm();
   const flush = (): void => {
-    if (dataLines.length > 0 && !timedOut && !finished) {
+    if (!timedOut && !finished && (dataLines.length > 0 || event === "ping")) {
       clearTimeout(timer);
-      finished = onFrame({ event, data: dataLines.join("\n") }) === false;
+      if (event === "ping") {
+        if (dataLines.length > 0) finished = onFrame({ event, data: dataLines.join("\n") }) === false;
+      } else {
+        finished = onFrame({ event, data: dataLines.join("\n") }) === false;
+      }
       if (!finished) timer = arm();
     }
     event = "message";

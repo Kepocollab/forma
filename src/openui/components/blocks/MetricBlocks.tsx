@@ -13,6 +13,13 @@ const toneClass: Record<Tone, string> = {
   warning: "text-[var(--warning)]",
 };
 
+const hairlineAccent: Record<Tone, string> = {
+  neutral: "via-[var(--line-strong)] opacity-60",
+  positive: "via-[var(--positive)] opacity-75",
+  signal: "via-[var(--signal)] opacity-80",
+  warning: "via-[var(--warning)] opacity-80",
+};
+
 export const MetricTile = defineComponent({
   name: "MetricTile",
   description:
@@ -26,7 +33,10 @@ export const MetricTile = defineComponent({
   }),
   component: ({ props, bindSource }) => {
     const tone = props.tone ?? "neutral";
-    const deltaText = props.delta?.trim() ?? "";
+    const valueText = typeof props.value === "string" ? props.value.trim() : props.value == null ? "" : String(props.value).trim();
+    const labelText = typeof props.label === "string" ? props.label.trim() : props.label == null ? "" : String(props.label).trim();
+    const rawDelta = typeof props.delta === "string" ? props.delta.trim() : props.delta == null ? "" : String(props.delta).trim();
+    const deltaText = rawDelta && rawDelta !== valueText && rawDelta !== labelText ? rawDelta : "";
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const host = useFormaHost();
     const sourceRef = typeof props.sourceRef === "string" && props.sourceRef.trim().length > 0 ? props.sourceRef.trim() : "";
@@ -39,27 +49,37 @@ export const MetricTile = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        data-source-ref={sourceRef || undefined} data-metric-tile=""
-        className={`flex min-w-0 flex-col gap-1 rounded-[16px] bg-[var(--surface-alt)] px-2.5 py-2.5 sm:px-3 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 transition-transform duration-200 hover:-translate-y-[1.5px] ${patchClass(isPatched, pulseKey)}`}
+        data-source-ref={sourceRef || undefined}
+        data-metric-tile=""
+        data-interactive={interactive ? "true" : "false"}
+        className={`relative flex min-w-0 cursor-default flex-col gap-1.5 overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-3 sm:px-3.5 sm:py-3.5 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 ${
+          interactive
+            ? "transition-[border-color,box-shadow] duration-200 hover:border-[color-mix(in_srgb,var(--signal)_45%,var(--line))] hover:shadow-[var(--shadow-card)]"
+            : ""
+        } ${patchClass(isPatched, pulseKey)}`}
       >
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-3 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent to-transparent ${hairlineAccent[tone]}`}
+        />
         <div className="flex items-center justify-between gap-1.5">
           <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
-            {props.label}
+            {labelText}
           </span>
           {interactive ? (
             <button
               type="button"
               onClick={(e) => openProv(e.currentTarget)}
-              aria-label={`Source: ${props.label}`}
+              aria-label={`Source: ${labelText}`}
               data-testid={`provenance-trigger-${sourceRef}`}
-              className="forma-press shrink-0 cursor-pointer rounded-full px-1 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press forma-focus-glow shrink-0 cursor-pointer rounded-full px-1.5 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"
             >
               ↗
             </button>
           ) : null}
         </div>
-        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(0.9rem,3.6vw,1.05rem)] font-semibold leading-[1.35] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
-          <AnimatedValue text={props.value} />
+        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(0.95rem,3.6vw,1.08rem)] font-semibold leading-[1.32] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
+          <AnimatedValue text={valueText} />
         </span>
         {deltaText ? (
           <span className={`line-clamp-2 text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
@@ -72,10 +92,10 @@ export const MetricTile = defineComponent({
 });
 
 function gridClass(count: number): string {
-  if (count <= 1) return "grid grid-cols-1 gap-1.5 sm:gap-2";
-  if (count === 2) return "grid grid-cols-2 gap-1.5 sm:gap-2";
-  if (count === 3) return "grid grid-cols-3 gap-1.5 sm:grid-cols-3 sm:gap-2";
-  return "grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2";
+  if (count <= 1) return "grid grid-cols-1 gap-2 sm:gap-2.5";
+  if (count === 2) return "grid grid-cols-2 gap-2 sm:gap-2.5";
+  if (count === 3) return "grid grid-cols-3 gap-1.5 sm:grid-cols-3 sm:gap-2.5";
+  return "grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5";
 }
 
 export const MetricStrip = defineComponent({

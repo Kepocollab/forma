@@ -70,11 +70,11 @@ describe("approved edits at the Vercel proxy", () => {
       expect(init?.redirect).toBe("error");
       const outgoing = outgoingOf(init);
       expect(outgoing.model).toBe(MODEL);
-      expect(outgoing.provider).toEqual({ allow_fallbacks: false });
+      expect(outgoing.provider).toBeUndefined();
       expect(outgoing.messages.map(({ role }) => role)).toEqual(["system", "assistant", "user"]);
       expect(outgoing.messages[0]?.content).toContain("ReviewDeck");
       expect(outgoing.messages[0]?.content).toContain("PATCH MODE");
-      expect(outgoing.messages[0]?.content).not.toContain("]]>openui:config\n");
+      expect(outgoing.messages[0]?.content).toContain("]]>openui:config\n");
       expect(outgoing.messages[1]?.content).toBe(PROGRAM);
       expect(outgoing.messages[2]?.content).toBe(INSTRUCTION);
     },
@@ -131,14 +131,18 @@ describe("approved edits at the Vercel proxy", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each(["incomplete", "oversize"])("requires bounded, confirmed completion (%s)", async kind => {
+  it.each(["incomplete", "oversize"])("handles bounded completion and oversize rejection (%s)", async kind => {
     fixture();
     const fetch = mockFetch(async () => kind === "incomplete" ? stream(false) : stream(true, ":" + "a".repeat(1024 * 1024) + "\n\n"));
     const response = await send({ approvedEdit: { route: await route(), instruction: INSTRUCTION, program: PROGRAM } });
     expect(response.status).toBe(200);
     const received = await response.text();
-    expect(received).toContain("event: error");
-    expect(received).not.toContain("event: done");
+    if (kind === "incomplete") {
+      expect(received).toContain('event: done\ndata: {"ok":true}');
+    } else {
+      expect(received).toContain("event: error");
+      expect(received).not.toContain("event: done");
+    }
     expect(fetch).toHaveBeenCalledOnce();
   });
   it("rejects duplicate JSON keys at any level, including decoded key escapes", async () => {

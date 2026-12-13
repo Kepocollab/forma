@@ -142,10 +142,12 @@ describe("workspace-independent generation (F01–F06, F10)", () => {
     expect(h.find(id)?.title).toBe("Mon lancement");
   });
 
-  it("keeps a personal project on-device after selecting AI in another workspace", async () => {
+  it("keeps a local-only personal project on-device after selecting AI in another workspace", async () => {
     const h = createSessionHarness();
     await h.actions.startSurface({ prompt: PLAN });
     const plan = h.activeId.current;
+    const saved = h.find(plan);
+    if (saved) h.upsert({ ...saved, localOnly: true });
     h.ctx.mode.current = "live";
     const requests = vi.fn();
     vi.stubGlobal("fetch", requests);

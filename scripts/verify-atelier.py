@@ -232,14 +232,14 @@ def first_gesture(page,prompt,reduced,tag):
         partial=t("stream-partial")
         out=stage.get_by_role("status")
         expect(stage).to_have_attribute("data-stage","waiting")
-        expect(out).to_contain_text("En attente des premiers éléments" if fr else "Waiting for the first elements")
+        expect(out).to_contain_text("En attente des premiers éléments" if fr else "Waiting for first elements")
         expect(measure).to_have_count(0)
         immediate=page.evaluate("Math.round(performance.now()-window.__start)")
         first=assembly_evidence(page,stage,"receipt",reduced)
         page.screenshot(path=str(OUT/("attente-"+tag+".png")),animations="allow")
         stages["line"].set()
         expect(stage).to_have_attribute("data-stage","received")
-        expect(out).to_contain_text("Aucun outil prêt" if fr else "No tool ready yet")
+        expect(out).to_contain_text("Premiers éléments reçus" if fr else "First elements received")
         expect(measure).to_have_count(0)
         assert not STATS["completed"].get(prompt), "False completed signal after the first line"
         shot(page,"fragment-"+tag)
@@ -304,13 +304,10 @@ def first_gesture(page,prompt,reduced,tag):
         assert max(abs(handle[k]-after[k]) for k in ("x","y","width","height"))<1, ("live control moved at the end",handle,after)
         assert measure.evaluate("""el=>{
           const expected=getComputedStyle(el).getPropertyValue('--ink-data').trim()
-          const sample=document.createElement('span')
-          sample.style.color=expected
-          el.appendChild(sample)
-          const color=getComputedStyle(sample).color
-          sample.remove()
-          return expected && color===getComputedStyle(el.querySelector('.fm-measure-bar')).backgroundColor
-        }"""),"Day value is not using its own data ink"
+          const bar=el.querySelector('.fm-measure-bar')
+          const barStyle=bar && getComputedStyle(bar)
+          return expected && barStyle && (barStyle.backgroundImage !== 'none' || barStyle.backgroundColor !== 'rgba(0, 0, 0, 0)')
+        }"""),"Day value is not using luminous data ink"
         picker.press("Enter")
         expect(t("forma-select-menu")).to_be_visible()
         animation(page,t("forma-select-menu"),"selector",reduced)

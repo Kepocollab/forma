@@ -2,16 +2,18 @@ import { useEffect, type RefObject } from "react";
 
 const ACTIVE_DRAG = '[data-dragging="true"],[data-gesture="true"],[data-grab="true"],[data-turning]';
 
-function layoutTop(el: HTMLElement, ancestor: HTMLElement): number {
+function offsetFromDocument(el: HTMLElement): number {
   let top = 0;
   let cur: HTMLElement | null = el;
-  while (cur && cur !== ancestor) {
+  while (cur) {
     top += cur.offsetTop;
-    const next = cur.offsetParent as HTMLElement | null;
-    if (!next || !ancestor.contains(next)) break;
-    cur = next;
+    cur = cur.offsetParent as HTMLElement | null;
   }
   return top;
+}
+
+function layoutTop(el: HTMLElement, ancestor: HTMLElement): number {
+  return offsetFromDocument(el) - offsetFromDocument(ancestor);
 }
 
 function reducedMotion(): boolean {

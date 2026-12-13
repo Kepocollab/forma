@@ -128,7 +128,7 @@
   .fs-home-undo span { display:inline; }
 }
 .fs-home-undo:hover, .fs-leaf-actions button:hover { background:var(--surface-hover); }
-.fs-home-undo:focus-visible, .fs-leaf-actions button:focus-visible { outline:2px solid var(--fg); outline-offset:1px; }
+.fs-home-undo:focus-visible, .fs-leaf-actions button:focus-visible { outline:2px solid transparent; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
 .fs-quick-day {
   margin: 0 8px 8px; font: 500 1rem/1.5 var(--font-sans); min-width: 0;
 }
@@ -159,7 +159,7 @@
   border-radius: 8px; font-size: .8125rem; display: grid; place-items: center;
 }
 .fs-day-knob i { width: 20px; height: 6px; border-block: 1px solid var(--control-edge); }
-.fs-day-plot:has(input:focus-visible) .fs-day-knob { outline: 2px solid var(--fg); outline-offset: 3px; }
+.fs-day-plot:has(input:focus-visible) .fs-day-knob { outline: 2px solid transparent; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
 .fs-day-plot input[type=range] {
   display: block; position: absolute; inset: 0; opacity: 0; margin: 0;
   width: 100%; height: 100%; writing-mode: vertical-lr; direction: rtl; cursor: ns-resize; touch-action: none;
@@ -206,7 +206,7 @@
 .fs-work-item[data-featured=true] .fs-leaf-face { font:650 clamp(1.55rem,3vw,2.4rem)/1.15 var(--font-display); letter-spacing:-.035em; }
 .fs-home .fs-quick-card[data-long=true] .fs-leaf-face { font:500 1rem/1.36 var(--font-sans); letter-spacing:-.01em; text-wrap:pretty; white-space:pre-wrap; }
 .fs-home :is(.fs-card,.fs-offline button,.fs-quick-day button,.fs-quick-card,.fs-blank-link,.fs-workshop-mark,.fc-attach-btn,.forma-send-orb):focus-visible {
-  outline:2px solid var(--fg); outline-offset:3px;
+  outline:2px solid transparent; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .fs-home :is(.fs-card .fs-card-name span, .fs-offline button, .fs-blank-link > span) {
   background-image: linear-gradient(currentColor, currentColor);
@@ -221,7 +221,7 @@
     background-position: 0% 100%;
     background-size: 100% 1.25px;
   }
-  .fs-home :is(.fc-attach-btn,.fs-quick-day button:enabled,.fs-quick-card):hover { outline:1px solid var(--fg); outline-offset:-1px; }
+  .fs-home :is(.fc-attach-btn,.fs-quick-day button:enabled,.fs-quick-card):hover { border-color:var(--signal); }
   .fs-card:hover .fs-card-name svg:last-child { transform:translate(3px,-3px); color:var(--fg); }
 }
 @media (max-width:700px) {

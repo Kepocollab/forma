@@ -18,9 +18,9 @@ export function describeReviewedRoute(target: ResolvedTarget): ReviewedRoute | u
   const origin = ORIGINS[provider];
   const endpoint = target.baseUrl.replace(/\/+$/u, "");
   if (target.byok || endpoint !== origin + "/v1" || !model || model.length > 128) return;
-  // Only conventional, substantial server credentials qualify. A browser BYOK
-  // or weak setup key never becomes the key for this public, opaque tag.
-  if (!/^sk-[A-Za-z0-9_-]{29,509}$/u.test(apiKey) || new Set(apiKey.slice(3)).size < 12) return;
+  // Only substantial server credentials qualify. A weak setup key never
+  // becomes the key for this public, opaque tag.
+  if (apiKey.length < 12 || apiKey.length > 512 || new Set(apiKey).size < 8) return;
   const source = "env";
   const revision = createHmac("sha256", apiKey)
     .update(JSON.stringify(["forma-reviewed-route:v1", source, provider, endpoint, model]))

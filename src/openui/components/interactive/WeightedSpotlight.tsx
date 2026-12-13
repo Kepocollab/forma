@@ -93,7 +93,7 @@ export function WeightedSpotlight() {
       ? topIndex
       : -1;
   const pillClass = (active: boolean): string =>
-    `forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--surface-hover)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
+    `forma-press forma-focus-glow min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug ${active ? "bg-[var(--signal-soft)] text-[var(--signal-ink)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
 
   const applyAndClear = (weights: number[], keepRestore = false) => {
     ctx.setPreviewRawWeights(null);
@@ -123,7 +123,7 @@ export function WeightedSpotlight() {
 
   return (
     <aside className={`flex min-w-0 flex-col gap-2.5 ${canWeigh
-      ? "h-full rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3 py-3"
+      ? "h-full rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3.5 py-3.5 shadow-[var(--shadow-card)]"
       : "border-t border-[color:var(--line)] px-0.5 py-3"}`}>
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -225,7 +225,7 @@ export function WeightedSpotlight() {
               title={labels.minimumShift(winAnalysis.keyCriterionLabel)}
               onPointerEnter={() => ctx.setPreviewRawWeights(winAnalysis.rawWeights)}
               onClick={handleMakeWinner}
-              className="forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press forma-focus-glow min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)]"
             >
               {labels.makeWinner}
             </button>
@@ -237,7 +237,7 @@ export function WeightedSpotlight() {
               data-testid="forma-restore-weights"
               onPointerEnter={() => ctx.setPreviewRawWeights(restoreWeights)}
               onClick={handleRestore}
-              className="forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press forma-focus-glow min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)]"
             >
               {labels.restore}
             </button>

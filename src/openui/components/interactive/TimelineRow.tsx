@@ -76,7 +76,7 @@ export const TimelineItem = defineComponent({
             disabled={readOnly}
             onPointerDown={wave.onPointerDown}
             onClick={(event) => { wave.trigger(event, !done ? "positive" : "signal"); field.setValue(!done); }}
-            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default"
           >
             <CheckGlyph checked={done} shape="circle" className="mt-0.5" />
             <span className="flex min-w-0 flex-1 flex-col gap-1">

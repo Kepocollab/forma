@@ -51,7 +51,7 @@ describe("a manually edited row stays local; only the chosen fact is reviewable"
     {...revised,code:revised.code.replace("Indigo","Another pigment")},
     {...revised,code:revised.code.replace("Test swatches","Another study")},
     {...revised,code:revised.code.replace("Volume","Strength")},
-    {...revised,code:revised.code+"\nprivate = PlaceBoard()"},
+    {...revised,code:revised.code.replace("Surface([sheet])","Surface([sheet, hidden])")+'\n$ev = ""\nhidden = EvidenceGrid(["A", "B"], "Comparison", "en", $ev)'},
     {...revised,code:revised.code.replace("Surface([sheet])","Surface([])")},
     {...revised,viaAi:false}, {...revised,patchCount:0},
   ])("does not substitute a different subject or a protected source",workspace=>{

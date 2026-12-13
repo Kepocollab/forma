@@ -92,7 +92,7 @@ export const CheckItem = defineComponent({
             aria-checked={checked}
             onPointerDown={wave.onPointerDown}
             onClick={(event) => { wave.trigger(event, !checked ? "positive" : "signal"); field.setValue(!checked); }}
-            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+            className="forma-focus-glow flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
           >
             <CheckGlyph checked={checked} />
             <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
@@ -227,7 +227,7 @@ export const ChecklistBoard = defineComponent({
               onClick={() => setAdding((prev) => !prev)}
               aria-expanded={adding}
               aria-label={adding ? lang==="fr"?"Fermer":"Close" : lang==="fr"?"+ Ajouter":"+ Add"}
-              className="forma-press check-add"
+              className="forma-press forma-focus-glow check-add"
             >
               {adding ? <X aria-hidden="true" size={16}/> : <Plus aria-hidden="true" size={16}/>}
               {adding ? lang==="fr"?"Fermer":"Close" : lang==="fr"?"Ajouter":"Add"}
@@ -246,7 +246,7 @@ export const ChecklistBoard = defineComponent({
         </div>
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
-          <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
+          <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
             <div className="divide-y divide-[color:var(--line)]">
               {renderNode(props.items ?? [])}
               {customItems.map((item) => (

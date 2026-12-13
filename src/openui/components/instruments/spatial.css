@@ -11,7 +11,7 @@
   overflow-wrap: anywhere;
 }
 :is(.fm-spatial,.fm-measure,.fm-envelope,.fm-deck,.fm-markup) :is(button,input,summary):focus-visible {
-  outline: 2px solid var(--fg); outline-offset: 3px;
+  outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions) button {
   min-inline-size: 44px; min-block-size: 44px; display: inline-flex; align-items: center; justify-content: center;
@@ -37,7 +37,7 @@
 .fm-plane, .fm-plot { grid-area: 1 / 1 / 2 / -1; }
 .fm-plane {
   position: relative; justify-self: center; width: var(--room-span); min-inline-size: 0;
-  background: var(--surface); outline: 1px solid var(--control-edge); cursor: crosshair;
+  background: var(--surface); outline: 1px solid var(--control-edge); cursor: crosshair; box-shadow: var(--shadow-card);
 }
 .fm-plane::before {
   content: ""; position: absolute; inset: 100% -1px auto; height: 5px;
@@ -85,7 +85,7 @@
 }
 .fm-plot[data-position=proposal] { outline: 2px dashed var(--plan-ink); background: var(--surface); }
 .fm-plot[data-member=true] { outline-color: var(--plan-ink); outline-width: 2px; z-index: 3; }
-.fm-plot[aria-pressed=true] { z-index: 4; }
+.fm-plot[aria-pressed=true] { z-index: 4; outline-color: var(--signal); box-shadow: 0 0 14px color-mix(in srgb, var(--signal) 35%, transparent); }
 .fm-plot[data-hit=true] { outline: 3px double var(--fg); outline-offset: 2px; }
 .fm-plot::after {
   content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%;
@@ -150,7 +150,7 @@
 .fm-spatial-actions button[data-primary=true]:not(:disabled) {
   color: var(--accent-fg); background: var(--accent); border-color: var(--accent-edge,var(--fg));
 }
-.fm-spatial-actions button[aria-pressed=true] { border: 2px solid var(--fg); }
+.fm-spatial-actions button[aria-pressed=true] { border: 1.5px solid var(--signal); box-shadow: var(--focus-ring-glow); }
 .fm-spatial-actions button svg,.fm-spatial-status svg { flex: none; }
 .fm-spatial-inspector p { font: 440 var(--label-size)/var(--label-leading) var(--font-sans); overflow-wrap: anywhere; }
 .fm-spatial-status { display: flex; align-items: center; gap: 6px; min-block-size: 22px; color: var(--fg-muted); }

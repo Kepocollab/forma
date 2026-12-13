@@ -13,8 +13,10 @@ export interface ProjectionDomRefs {
   breakEvenGroup: SVGGElement | null;
   breakEvenLine: SVGLineElement | null;
   endDot: SVGEllipseElement | null;
+  endHalo: SVGEllipseElement | null;
   cursorLine: SVGLineElement | null;
   cursorDot: SVGEllipseElement | null;
+  cursorHalo: SVGEllipseElement | null;
   baseCursorDot: SVGEllipseElement | null;
   walkedClipRect: SVGRectElement | null;
   tickLines: Array<SVGLineElement | null>;
@@ -41,8 +43,10 @@ export function createEmptyProjectionDomRefs(): ProjectionDomRefs {
     breakEvenGroup: null,
     breakEvenLine: null,
     endDot: null,
+    endHalo: null,
     cursorLine: null,
     cursorDot: null,
+    cursorHalo: null,
     baseCursorDot: null,
     walkedClipRect: null,
     tickLines: [],
@@ -84,11 +88,9 @@ export function paintLiquidFrame(
     }
   }
 
-  if (frame.targetY !== null) {
-    if (refs.targetLine) {
-      refs.targetLine.setAttribute("y1", String(frame.targetY));
-      refs.targetLine.setAttribute("y2", String(frame.targetY));
-    }
+  if (frame.targetY !== null && refs.targetLine) {
+    refs.targetLine.setAttribute("y1", String(frame.targetY));
+    refs.targetLine.setAttribute("y2", String(frame.targetY));
   }
 
   if (frame.zeroY !== null && refs.zeroLine) {
@@ -108,6 +110,10 @@ export function paintLiquidFrame(
       refs.endDot.setAttribute("cx", String(end.x));
       refs.endDot.setAttribute("cy", String(end.y));
     }
+    if (refs.endHalo) {
+      refs.endHalo.setAttribute("cx", String(end.x));
+      refs.endHalo.setAttribute("cy", String(end.y));
+    }
   }
 
   if (meta.scrubFrac !== null) {
@@ -120,6 +126,10 @@ export function paintLiquidFrame(
       if (refs.cursorDot) {
         refs.cursorDot.setAttribute("cx", String(cur.x));
         refs.cursorDot.setAttribute("cy", String(cur.y));
+      }
+      if (refs.cursorHalo) {
+        refs.cursorHalo.setAttribute("cx", String(cur.x));
+        refs.cursorHalo.setAttribute("cy", String(cur.y));
       }
       if (refs.walkedClipRect) refs.walkedClipRect.setAttribute("width", String(cur.x));
     }

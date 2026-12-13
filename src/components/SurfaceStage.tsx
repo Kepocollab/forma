@@ -4,6 +4,7 @@ import { Renderer } from "@openuidev/react-lang";
 import { isManualProject } from "@/plan/manualProject";
 import { ImpactGenericCard, ImpactPlanBar } from "@/components/context";
 import { GenerationBlueprint } from "@/components/GenerationBlueprint";
+import { ToolThemeBackdrop } from "@/components/studio/ToolThemeBackdrop";
 import { RunNotice } from "@/components/RunNotice";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
 import type { ContextLang } from "@/context/types";
@@ -196,14 +197,21 @@ export function SurfaceStage({
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
         className={`relative min-w-0 ${dragOver ? "outline-2 outline-offset-2 outline-[var(--fg)]" : ""}`}
       >
-        {showBefore && <div className="fs-before">
+        {surfaceReady ? (
+          <ToolThemeBackdrop
+            title={saved?.title}
+            code={effectiveCode || saved?.code || session.code}
+            scenarioId={saved?.scenarioId}
+          />
+        ) : null}
+        {showBefore && <div className="fs-before relative z-[1]">
           <span>{lang === "fr" ? "Version précédente" : "Previous version"}</span>
           {reviewing && <button type="button" className="fs-return forma-press" data-testid="space-return-current" onClick={onEndReview}>
             <ArrowLeft size={14}/>{lang === "fr" ? "Revenir à maintenant" : "Back to current"}
           </button>}
         </div>}
         {showImpactCard && proposal && hostContext && !showBefore ? (
-          <div className={hideDuplicatePlan ? "p-3 sm:p-5" : "border-b border-[var(--line)] p-3 sm:p-4"}>
+          <div className={`relative z-[1] ${hideDuplicatePlan ? "p-3 sm:p-5" : "border-b border-[var(--line)] p-3 sm:p-4"}`}>
             {proposal.kind === "plan" && !appliedManual ? (
               <ImpactPlanBar
                 proposal={proposal}
@@ -245,7 +253,7 @@ export function SurfaceStage({
         {surfaceReady ? (
           <>
             {showBefore && prevSnap ? (
-              <fieldset disabled={staticSurface(beforeCode)} className="relative min-w-0" data-testid="hold-before-surface">
+              <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
                 <FormaHostContext.Provider value={beforeHost}>
                   <Renderer
                     key={`${session.renderKey}:hold-before`}
@@ -261,14 +269,14 @@ export function SurfaceStage({
               </fieldset>
             ) : null}
             <fieldset disabled={((simulatingInPlace && !inlineQuoteImpact) || host.readOnly) && staticSurface(effectiveCode)}
-              className={hideDuplicatePlan || showBefore ? "hidden" : "relative min-w-0"}>
+              className={hideDuplicatePlan || showBefore ? "hidden" : "relative z-[1] min-w-0"}>
               <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
                 <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
                   <Renderer
                     key={effectiveRenderKey}
                     response={withoutRetiredPromotion(effectiveCode)}
                     library={formaLibrary}
-                    isStreaming={false}
+                    isStreaming={Boolean(creating || session.isStreaming)}
                     initialState={previewState}
                     publishObservability={false}
                     onAction={simulatingInPlace || host.readOnly || creating ? () => undefined : session.handleAction}

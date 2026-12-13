@@ -103,8 +103,8 @@ export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<stri
   return clean;
 }
 
-export function isPrivateWorkspace(item: Pick<SavedWorkspace, "code" | "localOnly">) {
-  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard|MarkupBoard)\s*\(/.test(item.code);
+export function isPrivateWorkspace(item: { localOnly?: boolean; code?: string }) {
+  return item.localOnly === true;
 }
 
 function isRecoverableWork(item: SavedWorkspace): boolean {

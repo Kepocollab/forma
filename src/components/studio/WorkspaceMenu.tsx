@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, Check, ChevronRight, Code2, Columns2, Download, FileText, GitFork, History, Languages,
+  ArrowLeft, ArrowRight, Check, ChevronRight, Code2, Columns2, Cpu, Download, FileText, GitFork, History, Languages,
   LayoutGrid, Lock, MessageSquarePlus, MonitorOff, Moon, RotateCcw, Settings2, SlidersHorizontal, StickyNote, Sun, Trash2, Unlock,
   Upload, type LucideIcon,
 } from "lucide-react";
@@ -10,7 +10,8 @@ import { ExportMenu } from "../ExportMenu";
 import type { TopBarProps } from "../TopBar";
 import { briefContent, downloadTextFile } from "@/engine/exportSurface";
 import { MAX_BACKUP_BYTES, readBackup, writeBackup } from "@/engine/localBackup";
-import { slugifyFilename } from "@/hooks/sessionHelpers";
+import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
+import { nextForkLabel, slugifyFilename } from "@/hooks/sessionHelpers";
 import { localStatus } from "@/engine/storageStatus";
 import { setTabDraft, tabDrafts } from "@/engine/tabDraft";
 
@@ -19,6 +20,19 @@ type Props = {
   header: TopBarProps; page: MenuPage; go: (next: MenuPage) => void; close: () => void;
   status: "saved" | "pending" | "failed";
 };
+
+function formatModelOption(id: string): string {
+  const short = id.includes("/") ? id.split("/")[1] ?? id : id;
+  const tier = /(?:pro|sonnet|gpt-4\.1$|gpt-5$|opus)/i.test(short) ? "Pro"
+    : /(?:flash|mini|nano|haiku|neon)/i.test(short) ? "Fast" : "";
+  const pretty = short
+    .replace(/^gemini-/, "Gemini ")
+    .replace(/^gpt-/, "GPT-")
+    .replace(/^claude-/, "Claude ")
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return tier ? `${pretty} · ${tier}` : pretty;
+}
 
 function Item({ icon: Icon, children, onClick, arrow, test, label, disabled, live }: {
   icon: LucideIcon; children: ReactNode; onClick: () => void; arrow?: boolean; test?: string;
@@ -79,7 +93,12 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
   };
   const homeSettings = page === "main" && showHome;
   const parent = page === "reset" || page === "delete" ? "settings" : "main";
+  const forkLabel = item ? nextForkLabel(item.title, (s?.workspaces ?? []).map((w) => w.title)) : c.planBShort;
+  const baseModels = s?.liveStatus.models.length ? s.liveStatus.models : DEFAULT_GATEWAY_MODELS;
+  const currentModel = s?.liveStatus.model || baseModels[0] || "";
+  const modelOptions = currentModel && !baseModels.includes(currentModel) ? [currentModel, ...baseModels] : baseModels;
   return <div data-testid="space-menu" className="fs-menu" role={page === "note" ? "group" : "menu"} aria-label={names[page]} data-page={page}>
+    <div key={page} className="fs-menu-page">
     {page !== "main" && <button type="button" className="fs-item fs-back" role={page === "note" ? undefined : "menuitem"}
       aria-label={(fr ? "Retour : " : "Back to ") + names[parent]} onClick={() => go(parent)}>
       <ArrowLeft size={16}/>{names[page]}
@@ -92,7 +111,7 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.showFullPlan ? c.impactView : c.diagramViews}
       </Item>}
       {h.onSampleFollowUp && <Item icon={MessageSquarePlus} test="surface-sample-followup" onClick={act(h.onSampleFollowUp)}>{c.simulateMessage}</Item>}
-      {h.onFork && !h.isStreaming && <Item icon={GitFork} onClick={act(h.onFork)} test="space-fork">{c.createPlanB}</Item>}
+      {h.onFork && !h.isStreaming && <Item icon={GitFork} onClick={act(h.onFork)} test="space-fork">{fr ? `Créer ${forkLabel}` : `Create ${forkLabel}`}</Item>}
       {h.canCompare && <Item icon={Columns2} test="space-compare" label={c.compareAria} onClick={act(h.onOpenCompare)}>{c.compare}</Item>}
       {s && <Item icon={StickyNote} test="forma-note-toggle" arrow onClick={() => go("note")}>{s.decisionNote ? fr ? "Modifier ma note" : "Edit note" : fr ? "Ajouter une note" : "Add a note"}</Item>}
       {s && (s.canUndo || s.canRedo || s.history.length > 0) && !locked && !h.isStreaming &&
@@ -132,6 +151,23 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.theme === "dark" ? c.switchLight : c.switchDark}
       </Item>
       {h.onLanguage && <Item icon={Languages} onClick={act(h.onLanguage)} test="toggle-language">{fr ? "English" : "Français"}</Item>}
+      {s && (
+        <label className="fs-model-row">
+          <Cpu size={16} aria-hidden />
+          <span className="fs-model-label">{fr ? "Modèle IA" : "AI model"}</span>
+          <select
+            data-testid="space-model-select"
+            aria-label={fr ? "Modèle IA" : "AI model"}
+            className="fs-model-select forma-focus-glow"
+            value={currentModel}
+            onChange={(event) => s.selectLiveModel(event.target.value)}
+          >
+            {modelOptions.map((modelId) => (
+              <option key={modelId} value={modelId}>{formatModelOption(modelId)}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <Item icon={SlidersHorizontal} test="forma-connection-settings" label={c.connectionSettings}
         live={h.mode === "live" && h.liveAvailable ? "live" : "offline"} onClick={act(h.onOpenConnectLive)}>
         {fr ? "Connexion IA" : "AI connection"}
@@ -164,5 +200,6 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
           : fr ? "Rétablir les valeurs" : "Restore values"}
       </Item>
     </>}
+    </div>
   </div>;
 }

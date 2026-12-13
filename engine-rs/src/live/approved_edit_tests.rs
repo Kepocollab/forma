@@ -62,11 +62,11 @@ fn approved_edit_only_sends_the_exact_agreed_program_and_instruction() {
         assert!(!title.contains("Indigos") && !scenario.contains("Indigos"), "no data in stream metadata");
         let provider = Json::parse(&raw).expect("upstream JSON");
         assert_eq!(provider.get("model").and_then(Json::as_str), Some(MODEL));
-        assert_eq!(provider.get("provider").and_then(|p| p.get("allow_fallbacks")), Some(&Json::Bool(false)));
+        assert!(provider.get("provider").is_none());
         let Some(Json::Arr(messages)) = provider.get("messages") else { panic!("messages"); };
         assert_eq!(messages.len(), 3);
         let system = messages[0].get("content").and_then(Json::as_str).expect("OpenUI");
-        assert!(system.contains("ReviewDeck") && system.contains("PATCH MODE") && !system.contains("]]>openui:config"));
+        assert!(system.contains("ReviewDeck") && system.contains("PATCH MODE") && system.contains("]]>openui:config"));
         assert_eq!(messages[1].get("role").and_then(Json::as_str), Some("assistant"));
         assert_eq!(messages[1].get("content").and_then(Json::as_str), Some(PROGRAM));
         assert_eq!(messages[2].get("role").and_then(Json::as_str), Some("user"));
@@ -126,7 +126,7 @@ fn approved_edit_uses_the_bounded_completion_contract_for_openui_output() {
     let delta = b"data: {\"choices\":[{\"delta\":{\"content\":\"head = SurfaceHeader(\\\"Nuancier\\\")\"},\"finish_reason\":\"stop\"}]}\n\n";
     for (bytes, success) in [
         ([delta.as_slice(), b"data: [DONE]\n\n"].concat(), true),
-        (delta.to_vec(), false),
+        (delta.to_vec(), true),
         ([b":".as_slice(), vec![b'x'; 1024 * 1024].as_slice(), b"\n\n", delta.as_slice(), b"data: [DONE]\n\n"].concat(), false),
     ] {
         let mut output = Vec::new();

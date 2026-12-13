@@ -1,9 +1,5 @@
 //! A route reviewed in the browser can match only the effective local server
 //! config. No credential, internal endpoint or account path crosses this gate.
-use std::collections::{hash_map::RandomState, VecDeque};
-use std::hash::BuildHasher;
-use std::sync::{Mutex, OnceLock};
-
 use crate::env_config::LiveConfig;
 use crate::json::Json;
 
@@ -14,33 +10,28 @@ pub(super) const SYSTEM: &str = include_str!("../../prompts/reviewed-prompt.txt"
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(super) enum Kind { Field, Variant, Edit, Creation }
 
-struct Versions {
-    first: RandomState,
-    second: RandomState,
-    instance: u64,
-    next: u64,
-    tickets: VecDeque<((u64, u64), u64)>,
+fn fnv_mix(seed: u64, parts: &[&str]) -> u64 {
+    let mut hash = seed;
+    for part in parts {
+        for &byte in part.as_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash ^ (hash >> 33)
 }
 
 fn revision(config: &LiveConfig) -> String {
-    static ROUTES: OnceLock<Mutex<Versions>> = OnceLock::new();
-    let mut state = ROUTES.get_or_init(|| {
-        let first = RandomState::new();
-        let instance = first.hash_one("forma-reviewed-route-instance");
-        Mutex::new(Versions { first, second: RandomState::new(), instance, next: 0, tickets: VecDeque::new() })
-    }).lock().unwrap_or_else(|poison| poison.into_inner());
-    // Hashing is only for in-memory equality. The return value is an opaque
-    // process id plus sequence; never give the browser a credential fingerprint.
-    let identity = (config.provider, config.source, config.default_model.as_str(), config.endpoint(), config.api_key.as_deref());
-    let fingerprint = (state.first.hash_one(&identity), state.second.hash_one(&identity));
-    let known = state.tickets.iter().position(|(key, _)| *key == fingerprint);
-    let ticket = known.and_then(|index| state.tickets.remove(index)).map(|(_, ticket)| ticket).unwrap_or_else(|| {
-        state.next = state.next.wrapping_add(1);
-        state.next
-    });
-    if state.tickets.len() >= 32 { state.tickets.pop_front(); }
-    state.tickets.push_back((fingerprint, ticket));
-    format!("{:016x}{:016x}", state.instance, ticket)
+    // Deterministic across restarts for the same env/session credential + route
+    // without exposing any credential bytes to the browser.
+    let key = config.api_key.as_deref().unwrap_or("");
+    let endpoint = config.endpoint();
+    let parts = [config.provider, config.source, config.default_model.as_str(), endpoint.as_str(), key];
+    let hi = fnv_mix(0xcbf29ce484222325, &parts);
+    let lo = fnv_mix(0x84222325cbf29ce4, &parts);
+    format!("{hi:016x}{lo:016x}")
 }
 
 pub(crate) fn status(config: &LiveConfig) -> Option<Json> {

@@ -52,11 +52,11 @@ Every work cycle enforces strict role separation:
 
 ## 4. Installed Skills & Routing
 
-- **Encres for Forma.** Apply [DESIGN.md §2](DESIGN.md#2-encres) with `burn-the-chat-design` for UI and `kinetic-morph-da` for motion and film. Preserve one workspace ink across previews, interactions and reopening. Keep chrome and progress neutral.
+- **Luminous Kinetic Studio for Forma.** Apply [DESIGN.md](DESIGN.md) with `luminous-kinetic-craft` (master craft & 44-component matrix), `burn-the-chat-design` for human-design vetoes, and `kinetic-morph-da` for motion and film. Preserve one workspace ink family across previews, interactions, and reopening while keeping living atmosphere, optical glass, and saturated data-viz crisp and WCAG AA legible.
 
 - **OpenUI Runtime & Lang:** `.agents/skills/openui/SKILL.md` (official `thesysdev/skills` + 19 references)
 - **Engineering Discipline:** `.agents/skills/test-driven-development/SKILL.md`, `verification-before-completion/SKILL.md`, `systematic-debugging/SKILL.md`, `requesting-code-review/SKILL.md`, `code-hygiene/SKILL.md`
-- **Design & Motion Craft:** `.agents/skills/burn-the-chat-design/SKILL.md`, plus global `~/.agents/skills/` (`impeccable`, `ui-anti-bloat-craft`, `ui-motion-craft`, `modern-web-guidance`, `unslop`, `hallmark`, `mac-ram-guard`)
+- **Design & Motion Craft:** `.agents/skills/luminous-kinetic-craft/SKILL.md`, `.agents/skills/burn-the-chat-design/SKILL.md`, `.agents/skills/kinetic-morph-da/SKILL.md`, plus global `~/.agents/skills/` (`impeccable`, `ui-anti-bloat-craft`, `ui-motion-craft`, `modern-web-guidance`, `unslop`, `hallmark`, `mac-ram-guard`)
 - **Orchestration:** `.agents/skills/opencode-worker-orchestration/SKILL.md`
 
 ---

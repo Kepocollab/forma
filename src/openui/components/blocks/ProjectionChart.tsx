@@ -1,8 +1,8 @@
 import { chartLayout, spreadLabel } from "./projectionLayout";
 import { projectionScrub } from "./projectionScrub";
 import { readHorizon } from "./projectionSample";
-import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { defineComponent, reactive } from "@openuidev/react-lang";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -11,15 +11,16 @@ import { useFactTrace } from "./useFactTrace";
 import { placeProjectionTrace, type ProjectionSnapshot } from "./projectionTrace";
 import { breakEvenLabel, compactAmount, preciseAmount } from "./projectionFormat";
 import { ProjectionAxis, ProjectionHead, ProjectionTip } from "./ProjectionReadout";
-import { SculptBar, SculptLayer, useSculpt } from "./projectionSculpt";
+import { cloneFrame, frameFromGeometry, prefersReducedMotion, prepareAnimation, stepFrame, type LiquidFrame } from "./projectionLiquid";
+import { createEmptyProjectionDomRefs, paintLiquidFrame, type ProjectionDomRefs, type ProjectionPaintMeta } from "./projectionDom";
 
 const INK = "var(--ink-data, var(--signal))";
-const GEOMETRY = { transitionProperty:"none" } as const;
+const GEOMETRY = { transitionProperty: "none" } as const;
 
 export const ProjectionChart = defineComponent({
   name: "ProjectionChart",
   description:
-    "Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison. Bind sculpt to the $parameter the primary series is directly proportional to (a savings rate, a monthly amount) with sculptMin, sculptMax and sculptLabel to offer a Sculpt action that drags the curve end and writes the parameter back; leave it out when the series has an offset or no such parameter (the curve stays read-only).",
+    "Interactive reactive SVG projection curve from numeric points. Supports optional horizonLabel, target threshold line, baseline comparison curve, currency symbol, and the names of both series (seriesLabel, baselineLabel) shown in the legend and the comparison.",
   props: z.object({
     title: z.string(),
     points: z.array(z.number()),
@@ -41,19 +42,12 @@ export const ProjectionChart = defineComponent({
     const chartBoxRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState(0);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
-    const rawPoints = props.points ?? [];
-    const sculptField = useStateField("sculpt", props.sculpt);
-    const sculptLabel = props.sculptLabel ?? "Parameter";
-    const sculpt = useSculpt({ field: props.sculpt === undefined ? null : sculptField, min: props.sculptMin, max: props.sculptMax }, rawPoints, props.baseline ?? null, props.target ?? null);
-    const frozen = sculpt.session?.domain ?? null;
 
     const geometry = useMemo(
-      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: props.baseline, rawTarget: props.target, rawSymbol: props.symbol, rawDomain: frozen }),
-      [props.points, props.baseline, props.target, props.symbol, frozen],
+      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: props.baseline, rawTarget: props.target, rawSymbol: props.symbol }),
+      [props.points, props.baseline, props.target, props.symbol],
     );
-    const refPath = useMemo(() => (sculpt.session ? buildProjectionGeometry({ rawPoints: sculpt.session.values, rawDomain: sculpt.session.domain }).primaryPath : null), [sculpt.session]);
-    const reading = sculpt.session ? null : active;
-    const m = useMemo(() => resolveProjectionModel(geometry, reading), [geometry, reading]);
+    const m = useMemo(() => resolveProjectionModel(geometry, active), [geometry, active]);
     const populated = geometry.count > 0;
     useLayoutEffect(() => {
       const box = chartBoxRef.current;
@@ -65,13 +59,11 @@ export const ProjectionChart = defineComponent({
       return () => observer?.disconnect();
     }, [populated]);
 
-    // Geometry, its readouts, and accessible values come from this one
-    // committed frame. Only a previous endpoint may leave a brief trace.
-    const endFact=useMemo<ProjectionSnapshot|null>(()=>reading!==null || frozen || !geometry.end ? null : ({
-      label:props.seriesLabel??props.title, horizon:props.horizonLabel??"", symbol:geometry.symbol, count:geometry.count,
-      value:geometry.values.at(-1)!, min:geometry.min, max:geometry.max,
-    }),[geometry,reading,frozen,props.title,props.seriesLabel,props.horizonLabel]);
-    const oldEnd=useFactTrace<SVGEllipseElement,ProjectionSnapshot|null>(endFact,placeProjectionTrace);
+    const endFact = useMemo<ProjectionSnapshot | null>(() => active !== null || !geometry.end ? null : ({
+      label: props.seriesLabel ?? props.title, horizon: props.horizonLabel ?? "", symbol: geometry.symbol, count: geometry.count,
+      value: geometry.values.at(-1)!, min: geometry.min, max: geometry.max,
+    }), [geometry, active, props.title, props.seriesLabel, props.horizonLabel]);
+    const oldEnd = useFactTrace<SVGEllipseElement, ProjectionSnapshot | null>(endFact, placeProjectionTrace);
     const tick = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${compactAmount(v, 1)}`;
     const layout = chartLayout(width, m.yTicks.length, Math.max(...m.yTicks.map(v => tick(v).length)));
     const { scale, size: textSize, ratio, radii } = layout;
@@ -79,16 +71,67 @@ export const ProjectionChart = defineComponent({
     const beLabel = be ? breakEvenLabel(props.horizonLabel ?? "", be.fraction, m.crossingCount) : null;
     const scrubFrac = m.index === null ? 0 : m.last === 0 ? 0 : m.index / m.last;
 
+    const domRefs = useRef<ProjectionDomRefs>(createEmptyProjectionDomRefs());
+    const animRef = useRef<{ current: LiquidFrame; to: LiquidFrame; rafId: number | null; lastTs: number } | null>(null);
+    const metaRef = useRef<ProjectionPaintMeta>({ symbol: m.symbol, textSize, ratio, scrubFrac: active !== null ? scrubFrac : null, hasBaseline: m.hasBaseline });
+    metaRef.current = { symbol: m.symbol, textSize, ratio, scrubFrac: active !== null ? scrubFrac : null, hasBaseline: m.hasBaseline };
+
+    useLayoutEffect(() => {
+      if (!populated) return;
+      const target = frameFromGeometry(geometry);
+      const prev = animRef.current;
+      if (!prev) {
+        animRef.current = { current: cloneFrame(target), to: target, rafId: null, lastTs: 0 };
+        return;
+      }
+      if (prev.rafId !== null) { cancelAnimationFrame(prev.rafId); prev.rafId = null; }
+      if (prefersReducedMotion() || (active !== null && dragging.current)) {
+        animRef.current = { current: cloneFrame(target), to: target, rafId: null, lastTs: 0 };
+        paintLiquidFrame(domRefs.current, animRef.current.current, metaRef.current);
+        return;
+      }
+      const { from, to, done } = prepareAnimation(prev.current, target);
+      if (done) {
+        animRef.current = { current: to, to, rafId: null, lastTs: 0 };
+        paintLiquidFrame(domRefs.current, to, metaRef.current);
+        return;
+      }
+      const state = { current: from, to, rafId: 0 as number | null, lastTs: 0 };
+      animRef.current = state;
+      paintLiquidFrame(domRefs.current, state.current, metaRef.current);
+      const tickFrame = (ts: number) => {
+        if (animRef.current !== state) return;
+        const dt = state.lastTs === 0 ? 16.7 : ts - state.lastTs;
+        state.lastTs = ts;
+        const settled = stepFrame(state.current, state.to, dt);
+        paintLiquidFrame(domRefs.current, state.current, metaRef.current);
+        if (settled) { state.rafId = null; return; }
+        state.rafId = requestAnimationFrame(tickFrame);
+      };
+      state.rafId = requestAnimationFrame(tickFrame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [geometry, populated]);
+
+    useLayoutEffect(() => {
+      if (animRef.current?.rafId !== null && animRef.current) {
+        paintLiquidFrame(domRefs.current, animRef.current.current, metaRef.current);
+      }
+    });
+
+    useEffect(() => () => {
+      if (animRef.current?.rafId !== null && animRef.current?.rafId !== undefined) cancelAnimationFrame(animRef.current.rafId);
+    }, []);
+
     if (!populated) {
       return (
-        <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
+        <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
           <span className="truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
           <div className="flex h-[112px] items-center justify-center"><span className="text-[12px] leading-4 text-[var(--fg-muted)]">No projection points yet</span></div>
         </div>
       );
     }
 
-    const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(v))}`;
+    const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(v), Boolean(m.symbol))}`;
     const versus = m.hasBaseline ? `vs ${(props.baselineLabel ?? "base").toLowerCase()}` : "vs start";
     const tone = m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
     const spreadTone = m.delta > 0 ? "positive" : m.delta < 0 ? "warning" : "muted";
@@ -102,16 +145,14 @@ export const ProjectionChart = defineComponent({
     const when = readHorizon(props.horizonLabel ?? "", scrubFrac);
     const primary0 = geometry.values[0] ?? 0, base0 = geometry.baseline?.[0];
     const showNoBreakEven = m.hasBaseline && be === null && base0 !== undefined && primary0 < base0;
+    const scrubbable = m.last > 0;
 
-    const scrubbable = m.last > 0 && !sculpt.session;
     return (
-      <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
+      <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
-          <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? props.baselineLabel ?? "Base" : null} target={m.target === null ? null : `Target ${money(m.target)}`} hideLegend={Boolean(sculpt.session)} /></div>
-          {!sculpt.session ? <SculptBar sculpt={sculpt} label={sculptLabel} symbol={m.symbol} /> : null}
+          <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? props.baselineLabel ?? "Base" : null} target={m.target === null ? null : `Target ${money(m.target)}`} /></div>
           {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full border border-[color:var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
         </div>
-        {sculpt.session ? <SculptBar sculpt={sculpt} label={sculptLabel} symbol={m.symbol} /> : null}
 
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
@@ -127,7 +168,7 @@ export const ProjectionChart = defineComponent({
         <div ref={chartBoxRef} className="relative min-w-0">
           <div className="flex min-h-[44px] items-center">
             {beLabel ? <span data-testid="forma-breakeven" hidden={!!cursor} className="text-[12px] font-medium text-[var(--fg)]">
-              <span className="mr-1.5 inline-block size-2 rounded-full bg-[var(--positive)]" />{beLabel}
+              <span className="mr-1.5 inline-block size-2 rounded-full bg-[var(--positive)] shadow-[0_0_8px_var(--positive)]" />{beLabel}
             </span> : null}
             {cursor ? <ProjectionTip x={pillX} boxWidth={width} when={when} value={money(m.value)}
               reference={reference} spread={reference ? spread : null} spreadTone={spreadTone} /> : null}
@@ -140,69 +181,78 @@ export const ProjectionChart = defineComponent({
               "aria-valuemin": 0, "aria-valuemax": m.last, "aria-valuenow": m.index ?? m.last,
               "aria-valuetext": `${m.index === null ? "Final" : Number.isInteger(m.index) ? `Point ${m.index + 1} of ${m.count}, ${when}` : when}: ${money(m.value)}`
                 + (reference ? `, ${props.baselineLabel ?? "Base"}: ${reference}, Δ ${spread}` : ""),
-            } : { role: sculpt.session ? "group" : "img" })}
-            className="w-full overflow-visible aria-[orientation=horizontal]:cursor-crosshair touch-pan-y select-none rounded-[6px] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--fg)]"
+            } : { role: "img" })}
+            className="forma-focus-glow w-full overflow-visible aria-[orientation=horizontal]:cursor-crosshair touch-pan-y select-none rounded-[8px] outline-none"
             {...(scrubbable ? projectionScrub(m.index, m.last, dragging, setActive) : {})}
           >
             <defs>
-              <clipPath id={clipId + "-walked"}><rect style={GEOMETRY} x={0} y={0} width={cursor ? cursor.x : VIEW_W} height={VIEW_H} /></clipPath>
+              <clipPath id={clipId + "-walked"}><rect ref={el => { domRefs.current.walkedClipRect = el; }} style={GEOMETRY} x={0} y={0} width={cursor ? cursor.x : VIEW_W} height={VIEW_H} /></clipPath>
               <clipPath id={clipId + "-draw"}><rect className="forma-svg-draw-rect" x={0} y={0} width={VIEW_W} height={VIEW_H} /></clipPath>
+              <linearGradient id={clipId + "-area-grad"} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={INK} stopOpacity={0.38} />
+                <stop offset="58%" stopColor={INK} stopOpacity={0.14} />
+                <stop offset="100%" stopColor={INK} stopOpacity={0.02} />
+              </linearGradient>
+              <filter id={clipId + "-glow"} x="-10%" y="-30%" width="120%" height="160%">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="blur" />
+                <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.55 0" result="softGlow" />
+                <feMerge><feMergeNode in="softGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
             </defs>
 
             {geometry.yTicks.map((value, tickIndex) => {
-              const gy = PLOT_T + (1 - (value - geometry.min)/(geometry.max - geometry.min || 1)) * (PLOT_B - PLOT_T);
+              const gy = PLOT_T + (1 - (value - geometry.min) / (geometry.max - geometry.min || 1)) * (PLOT_B - PLOT_T);
               return (
                 <g key={tickIndex}>
-                  <line x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeWidth={1} vectorEffect="non-scaling-stroke" style={{ ...GEOMETRY, stroke: "var(--line)" }} />
-                  <text x={PLOT_L - 8 / scale} transform={`scale(1 ${ratio})`} y={gy / ratio + textSize / 3} textAnchor="end" fontSize={textSize} className="tabular-nums" style={{ ...GEOMETRY, fill: "var(--fg-muted)" }}>{tick(value)}</text>
+                  <line ref={el => { domRefs.current.tickLines[tickIndex] = el; }} x1={PLOT_L} x2={PLOT_R} y1={gy} y2={gy} strokeWidth={1} vectorEffect="non-scaling-stroke" style={{ ...GEOMETRY, stroke: "var(--line)" }} />
+                  <text ref={el => { domRefs.current.tickTexts[tickIndex] = el; }} x={PLOT_L - 8 / scale} transform={`scale(1 ${ratio})`} y={gy / ratio + textSize / 3} textAnchor="end" fontSize={textSize} className="tabular-nums" style={{ ...GEOMETRY, fill: "var(--fg-muted)" }}>{tick(value)}</text>
                 </g>
               );
             })}
 
-            {geometry.negativeBandPath && !cursor ? <path d={geometry.negativeBandPath} style={{ ...GEOMETRY, fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
-            {geometry.positiveBandPath && !cursor ? <path style={GEOMETRY} d={geometry.positiveBandPath} fill={INK} fillOpacity={0.10} /> : null}
-            {geometry.areaPath ? <path style={GEOMETRY} d={geometry.areaPath}
-              clipPath={`url(#${clipId}-walked)`} fill={INK} fillOpacity={cursor ? 0.12 : 0.07} /> : null}
+            {geometry.negativeBandPath && !cursor ? <path ref={el => { domRefs.current.negBand = el; }} d={geometry.negativeBandPath} style={{ ...GEOMETRY, fill: "var(--prism-warm)", fillOpacity: "var(--chart-pre-op)" }} /> : null}
+            {geometry.positiveBandPath && !cursor ? <path ref={el => { domRefs.current.posBand = el; }} style={GEOMETRY} d={geometry.positiveBandPath} fill={`url(#${clipId}-area-grad)`} /> : null}
+            {geometry.areaPath ? <path ref={el => { domRefs.current.areaPath = el; }} style={GEOMETRY} d={geometry.areaPath}
+              clipPath={`url(#${clipId}-walked)`} fill={`url(#${clipId}-area-grad)`} /> : null}
             {geometry.basePath ? (
-              <path d={geometry.basePath} fill="none" strokeDasharray="4 5" strokeWidth={1.6} vectorEffect="non-scaling-stroke" strokeLinecap="round" style={{ ...GEOMETRY, stroke: "var(--fg-muted)" }} />
+              <path ref={el => { domRefs.current.basePath = el; }} d={geometry.basePath} fill="none" strokeDasharray="4 5" strokeWidth={1.6} vectorEffect="non-scaling-stroke" strokeLinecap="round" style={{ ...GEOMETRY, stroke: "var(--fg-muted)" }} />
             ) : null}
 
             {m.target !== null && m.targetY !== null ? (
-              <g>
-                <line x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="1 4" strokeWidth={1.8} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ ...GEOMETRY, stroke: "var(--fg-muted)" }} />
-              </g>
+              <line ref={el => { domRefs.current.targetLine = el; }} x1={PLOT_L} x2={PLOT_R} y1={m.targetY} y2={m.targetY} strokeDasharray="2 4" strokeWidth={1.6} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ ...GEOMETRY, stroke: "var(--fg-muted)" }} />
             ) : null}
 
             {m.zeroY !== null ? (
-              <line x1={PLOT_L} x2={PLOT_R} y1={m.zeroY} y2={m.zeroY} strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.5 }} />
+              <line ref={el => { domRefs.current.zeroLine = el; }} x1={PLOT_L} x2={PLOT_R} y1={m.zeroY} y2={m.zeroY} strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {geometry.primaryPath ? (
-              <path d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} fill="none" style={GEOMETRY} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
+              <path ref={el => { domRefs.current.primaryPath = el; }} d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} filter={`url(#${clipId}-glow)`} fill="none" style={GEOMETRY} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
             ) : null}
 
             {be && beLabel ? (
-              <g className="forma-be-glide" style={{ transform: `translate(${be.x}px, ${be.y}px)` }}>
-                <line x1={0} x2={0} y1={0} y2={PLOT_B - be.y} strokeDasharray="2 3" strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.65 }} />
-                <ellipse cx={0} cy={0} {...radii(4)} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
+              <g ref={el => { domRefs.current.breakEvenGroup = el; }} className="forma-be-glide" style={{ transform: `translate(${be.x}px, ${be.y}px)` }}>
+                <line ref={el => { domRefs.current.breakEvenLine = el; }} x1={0} x2={0} y1={0} y2={PLOT_B - be.y} strokeDasharray="2 3" strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--positive)", opacity: 0.65 }} />
+                <ellipse cx={0} cy={0} {...radii(4.5)} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
               </g>
             ) : null}
 
             {cursor ? (
               <g>
-                <line x1={cursor.x} x2={cursor.x} y1={0} y2={PLOT_B} strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: .5 }} />
-                {m.hasBaseline && baseCursorR ? <ellipse data-chart-secondary="true" cx={baseCursorR.x} cy={baseCursorR.y} {...radii(3.2)} style={{ ...GEOMETRY, fill: "var(--fg-muted)" }} /> : null}
-                <ellipse style={GEOMETRY} data-chart-marker="true" cx={cursor.x} cy={cursor.y}
-                  {...radii(5)} vectorEffect="non-scaling-stroke" strokeWidth={2.5} fill="var(--surface)" stroke={INK} />
+                <line ref={el => { domRefs.current.cursorLine = el; }} x1={cursor.x} x2={cursor.x} y1={0} y2={PLOT_B} strokeWidth={1} style={{ ...GEOMETRY, stroke: INK, opacity: 0.48 }} />
+                {m.hasBaseline && baseCursorR ? <ellipse ref={el => { domRefs.current.baseCursorDot = el; }} data-chart-secondary="true" cx={baseCursorR.x} cy={baseCursorR.y} {...radii(3.4)} style={{ ...GEOMETRY, fill: "var(--fg-muted)" }} /> : null}
+                <ellipse ref={el => { domRefs.current.cursorHalo = el; }} cx={cursor.x} cy={cursor.y} {...radii(11)} fill={INK} fillOpacity={0.22} style={GEOMETRY} />
+                <ellipse ref={el => { domRefs.current.cursorDot = el; }} style={GEOMETRY} data-chart-marker="true" cx={cursor.x} cy={cursor.y}
+                  {...radii(5.2)} vectorEffect="non-scaling-stroke" strokeWidth={2.5} fill="var(--surface)" stroke={INK} />
               </g>
-            ) : endR && !sculpt.session ? (
+            ) : endR ? (
               <g>
                 <ellipse ref={oldEnd} cx={endR.x} cy={endR.y} {...radii(5)} vectorEffect="non-scaling-stroke"
-                  strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY}/>
-                <ellipse className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y}
-                  {...radii(4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface-alt)" />
+                  strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY} />
+                <ellipse ref={el => { domRefs.current.endHalo = el; }} cx={endR.x} cy={endR.y} {...radii(9.5)} fill={INK} fillOpacity={0.18} style={GEOMETRY} />
+                <ellipse ref={el => { domRefs.current.endDot = el; }} className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y}
+                  {...radii(4.4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface-alt)" />
               </g>
             ) : null}
-            <SculptLayer radii={radii} sculpt={sculpt} refPath={refPath} end={endR} label={sculptLabel} />
           </svg>
         </div>
 

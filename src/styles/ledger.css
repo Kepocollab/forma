@@ -9,8 +9,8 @@
 .forma-ledger :is(button, select, input[type="checkbox"]):enabled { cursor: pointer; }
 .forma-ledger :is(button, select, input, [tabindex]):focus-visible,
 .fl-curve:has(input:focus-visible) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
 }
 .forma-ledger :is(h2,h3,strong) { font-weight: 560; }
 .fl-head, .fl-action, .fl-choice, .fl-budget label, .fl-budget label > span,
@@ -62,17 +62,17 @@
 .fl-curve svg { width: 100%; height: 100%; overflow: visible; }
 .fl-curve path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .fl-base { stroke: var(--line-strong); }
-.fl-current { stroke: var(--fg); stroke-width: 2; }
+.fl-current { stroke: var(--ink-data, var(--signal)); stroke-width: 2.6; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ink-data, var(--signal)) 45%, transparent)); }
 .fl-prior { stroke: var(--fg-muted); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .fl-scrub { stroke: var(--fg-muted); stroke-dasharray: 2 3; }
 .fl-marker {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: var(--fg);
-  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--ink-data, var(--signal));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ink-data, var(--signal)) 55%, transparent), 0 0 0 2px var(--surface);
   pointer-events: none;
   transition: transform 150ms var(--ease-tactile);
 }

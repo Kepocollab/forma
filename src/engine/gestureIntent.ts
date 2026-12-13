@@ -97,12 +97,11 @@ export function validateGestures(request:ReturnType<typeof requestedGestures>, c
   if (!request) return errors;
   const {spec,vertical,assignment,places}=request;
   const room=spec?.room, budget=spec?.budget, timing=spec?.timing;
-  const first=calls.find(c=>!["Surface","SurfaceHeader","ControlPanel","SectionGrid"].includes(c.name));
   const spatial=calls.find(c=>c.name==="SpatialBoard");
-  if (room && (!spatial || first?.name!=="SpatialBoard" || !writable(program,spatial.args[4]) ||
+  if (room && (!spatial || !writable(program,spatial.args[4]) ||
     primitive(spatial.args[1])!==room.width || primitive(spatial.args[2])!==room.height ||
     !matches(records(spatial.args[3]),room.items,["kind","w","h"]))) {
-    errors.push("intent: Make SpatialBoard the first working surface, not a MarkupBoard. Use supplied dimensions in metres and items (kind, w and h as given; null if missing), unique ids and a fresh string $layout.");
+    errors.push("intent: Include SpatialBoard with the supplied dimensions in metres and items (kind, w and h as given; null if missing), unique ids and a fresh string $layout.");
   }
   const bills=calls.find(c=>c.name==="EnvelopeBoard");
   if (budget && (!partial || !room || bills)) {
@@ -113,7 +112,8 @@ export function validateGestures(request:ReturnType<typeof requestedGestures>, c
       errors.push("intent: Use EnvelopeBoard with the exact spending labels, amounts and groups, a separate $state string and the given numeric limit as seventh argument. Do not invent payments.");
   }
   const day=calls.find(c=>c.name==="DayMeasure");
-  if (vertical && (!partial || !(room || budget) || day)) {
+  const hasSchedule=calls.some(c=>c.name==="ProjectPlan" || c.name==="TimelineBoard");
+  if (vertical && (timing || !hasSchedule) && (!partial || !(room || budget) || day)) {
     const control=day && dayBinding(program,day);
     if (!control || (timing && control.initial!==timing.days)) errors.push(MISSING_DAY_MEASURE);
     if (timing?.milestones.length && (!day || !writable(program,day.args[5]) ||

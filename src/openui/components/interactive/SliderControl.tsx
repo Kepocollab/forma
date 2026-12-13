@@ -72,7 +72,7 @@ export const SliderControl = defineComponent({
               onClick={()=>setEditing(true)}
               title={host?.lang==="fr"?"Saisir la valeur exacte":"Click to type exact value"}
               aria-label={label}
-              className="fm-readout"
+              className="forma-focus-glow fm-readout"
             >
               {readout}
               {props.unit ? (
@@ -82,7 +82,7 @@ export const SliderControl = defineComponent({
           )}
         </div>
         <FormaRange
-          key={direct ? host!.workspaceId + ":" + direct : "native"}
+          key={direct ? `${host!.workspaceId}:${direct}` : props.name}
           beginGesture={direct && host && Number.isFinite(field.value) ? invalidate => beginRangeTransaction({
             owner: host.workspaceId, key: direct, startValue: field.value, write: field.setValue, invalidate,
           }) : undefined}

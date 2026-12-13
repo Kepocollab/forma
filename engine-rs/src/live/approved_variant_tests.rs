@@ -54,14 +54,14 @@ fn approved_variant_creates_a_full_openui_program_from_only_the_approved_text() 
     let (_, raw, title, _, strict, _) = prepare(&body(route(&config), None), &config).expect("approved variant");
     let outbound = Json::parse(&raw).expect("provider request");
     assert_eq!(outbound.get("model").and_then(Json::as_str), Some(MODEL));
-    assert_eq!(outbound.get("provider").and_then(|policy| policy.get("allow_fallbacks")), Some(&Json::Bool(false)));
+    assert!(outbound.get("provider").is_none());
     assert_eq!(strict, Some(reviewed::Kind::Variant), "require verified stream completion");
     assert!(!title.contains("Indigo"), "Do not repeat an excerpt in response metadata");
     let Some(Json::Arr(messages)) = outbound.get("messages") else { panic!("messages"); };
     assert_eq!(messages.len(), 2);
     let system = messages[0].get("content").and_then(Json::as_str).expect("OpenUI system");
     assert!(system.contains("ReviewDeck"));
-    assert!(!system.starts_with("]]>openui:config\n"));
+    assert!(system.starts_with("]]>openui:config\n"));
     assert_eq!(messages[1].get("content").and_then(Json::as_str), Some(PROMPT));
 }
 

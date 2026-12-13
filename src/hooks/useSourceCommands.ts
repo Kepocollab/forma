@@ -89,7 +89,7 @@ export function useSourceCommands(args: Args) {
 
   function compareManual(rawText: string, goal: string) {
     const { source, excerpts } = readCsvSource({ ownerWorkspaceId: "draft", title: goal, rawText, sizeBytes: new Blob([rawText]).size });
-    if (!executeLocalCreation(goal, [source], excerpts, true)) setSourceIssue("Vérifiez les deux offres et leurs montants.");
+    if (!executeLocalCreation(goal, [source], excerpts, true)) setSourceIssue(frUI() ? "Vérifiez les deux offres et leurs montants." : "Check both offers and their amounts.");
   }
 
   function consent(prompt: string, refine: boolean, retry?: string) {
@@ -103,7 +103,7 @@ export function useSourceCommands(args: Args) {
     const request = buildRemoteConsentRequest({
       workspaceId: retry ?? (refine ? activeWsId : "draft"), prompt,
       destination: destinationLabel(route,frUI()),
-      actionLabel: refine ? "Créer une variante" : "Créer l’interface",
+      actionLabel: refine ? (frUI() ? "Créer une variante" : "Create a variant") : (frUI() ? "Créer l’interface" : "Create interface"),
       sources: retry ? [] : refine ? activeRecord?.sources ?? [] : draftSources,
       excerpts: retry ? [] : refine ? activeRecord?.excerpts ?? [] : draftExcerpts,
     });
@@ -126,12 +126,12 @@ export function useSourceCommands(args: Args) {
       const workspace = session.workspaces.find((w) => w.id === activeWsId);
       const local = workspace && isPrivateWorkspace(workspace);
       if (workspace?.status === "locked") {
-        session.notify(/"fr"|Planning/.test(session.code) ? "Déverrouillez cet espace pour le modifier." : "Unlock this space to edit.");
+        session.notify(frUI() ? "Déverrouillez cet espace pour le modifier." : "Unlock this space to edit.");
         return "preserve";
       }
       if (session.code.includes("AssignmentBoard(")) {
         if (!assignmentRefine(session.code, clean, session.liveState)) {
-          session.notify(/\bAjoute|\bchamp\b/i.test(clean) || navigator.language.startsWith("fr")
+          session.notify(frUI()
             ? "Nomme le champ à ajouter, ou modifie les groupes dans l’espace." : "Name the field to add, or edit the groups on the board.");
           return "preserve";
         }
@@ -140,7 +140,7 @@ export function useSourceCommands(args: Args) {
       }
       if (/^[ \t]*[\w$]+[ \t]*=[ \t]*PlaceBoard\s*\(/mu.test(session.code)) {
         const change=refinePlaceBoard(session.code, session.liveState, clean);
-        const fr=/"fr"/.test(session.code);
+        const fr=frUI();
         if (change?.kind === "apply") {
           if (session.commitLocalPatch({ stateChanges:change.stateChanges, label:fr?"Lieux mis à jour":"Places updated" })) return "local";
           session.notify(fr?"Modification non enregistrée. Ta demande reste ici.":"Change not saved. Your request is still here.");
@@ -200,7 +200,7 @@ export function useSourceCommands(args: Args) {
     if (session.mode === "live") {
       if (draftSources.length) {
         if (draftExcerpts.some(e => e.selected)) consent(clean, false);
-        else setSourceIssue(navigator.language.startsWith("fr")
+        else setSourceIssue(frUI()
           ? "Sélectionne les passages à envoyer, ou détache le fichier."
           : "Select the passages to send, or detach the file.");
         return "preserve";

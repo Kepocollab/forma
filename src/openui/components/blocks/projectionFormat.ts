@@ -21,11 +21,13 @@ export function compactAmount(value: number, decimals = 1): string {
   return text.replace(/\.0+(?=[kM]?$)/, "");
 }
 
-/** Exact integer grouping or trimmed 2-decimal precision for hero readouts. */
-export function preciseAmount(value: number): string {
+/** Exact integer grouping or trimmed 2-decimal precision; rounds >=100 currency figures to clean whole units. */
+export function preciseAmount(value: number, currency = false): string {
   const abs = Math.abs(value);
   const text = Number.isInteger(abs)
     ? formatNumber(abs)
-    : formatNumber(abs, 2).replace(/0+$/, "").replace(/\.$/, "");
+    : currency && abs >= 100
+      ? formatNumber(Math.round(abs))
+      : formatNumber(abs, 2).replace(/0+$/, "").replace(/\.$/, "");
   return `${value < 0 ? "-" : ""}${text}`;
 }

@@ -1,6 +1,8 @@
 //! Inspect real upstream headers before opening Forma's SSE response.
 
 use std::io::{self, BufRead, Read, Write};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 use crate::json::{quote, Json};
 
@@ -31,30 +33,63 @@ pub(super) fn headers(reader: &mut impl BufRead) -> io::Result<(u16, bool)> {
     }
 }
 
-pub(super) fn relay(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
-    relay_inner(reader, stream, false)
+pub(super) fn relay(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
+    relay_inner(reader, stream, false, false)
 }
 
-pub(super) fn relay_reviewed(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
-    relay_inner(&mut reader.take(192 * 1024), stream, true)
+pub(super) fn relay_reviewed(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
+    relay_inner(&mut reader.take(192 * 1024), stream, true, true)
 }
 
-pub(super) fn relay_approved_program(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
-    relay_inner(&mut reader.take(1024 * 1024), stream, true)
+pub(super) fn relay_approved_program(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
+    relay_inner(&mut reader.take(1024 * 1024), stream, true, false)
 }
 
-fn relay_inner(reader: &mut impl BufRead, stream: &mut impl Write, reviewed: bool) -> io::Result<()> {
+fn write_ping(sink: &Mutex<&mut (impl Write + Send)>) {
+    if let Ok(mut guard) = sink.lock() {
+        let _ = guard.write_all(b"event: ping\ndata: {}\n\n");
+        let _ = guard.flush();
+    }
+}
+
+fn relay_inner(reader: &mut impl BufRead, stream: &mut (impl Write + Send), reviewed: bool, strict_field: bool) -> io::Result<()> {
+    let sink = Mutex::new(stream);
+    let state = Mutex::new(false);
+    let signal = Condvar::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut finished = state.lock().unwrap_or_else(|poison| poison.into_inner());
+            while !*finished {
+                let (next, timed_out) = signal.wait_timeout(finished, Duration::from_secs(4)).unwrap_or_else(|poison| poison.into_inner());
+                finished = next;
+                if *finished { break; }
+                if timed_out.timed_out() { write_ping(&sink); }
+            }
+        });
+        let result = relay_loop(reader, &sink, reviewed, strict_field);
+        if let Ok(mut finished) = state.lock() { *finished = true; }
+        signal.notify_all();
+        result
+    })
+}
+
+fn relay_loop(reader: &mut impl BufRead, sink: &Mutex<&mut (impl Write + Send)>, reviewed: bool, strict_field: bool) -> io::Result<()> {
     let (mut data, mut line, mut has_content) = (String::new(), String::new(), false);
     loop {
         line.clear();
         if reader.read_line(&mut line)? == 0 {
-            if reviewed { return reviewed_error(stream); }
-            if !data.is_empty() && emit(stream, &data, &mut has_content, false)? { return Ok(()); }
-            return if has_content { Ok(()) } else { empty_error(stream) };
+            if !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? { return Ok(()); }
+            let mut stream = sink.lock().unwrap_or_else(|poison| poison.into_inner());
+            if strict_field && !has_content { return reviewed_error(&mut *stream); }
+            if has_content {
+                stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
+                return stream.flush();
+            }
+            return empty_error(&mut *stream);
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
-            if !data.is_empty() && emit(stream, &data, &mut has_content, reviewed)? { return Ok(()); }
+            if !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? { return Ok(()); }
             data.clear();
         } else if let Some(rest) = trimmed.strip_prefix("data:") {
             if !data.is_empty() { data.push('\n'); }
@@ -78,35 +113,39 @@ fn stop_with_error(stream: &mut impl Write) -> io::Result<bool> {
     Ok(true)
 }
 
-fn emit(stream: &mut impl Write, data: &str, has_content: &mut bool, reviewed: bool) -> io::Result<bool> {
+fn emit(sink: &Mutex<&mut (impl Write + Send)>, data: &str, has_content: &mut bool, reviewed: bool, strict_field: bool) -> io::Result<bool> {
+    let mut stream = sink.lock().unwrap_or_else(|poison| poison.into_inner());
     if data == "[DONE]" {
         if *has_content {
             stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
             stream.flush()?;
         } else {
-            empty_error(stream)?;
+            empty_error(&mut *stream)?;
         }
         return Ok(true);
     }
     let Ok(parsed) = Json::parse(data) else {
-        return if reviewed { stop_with_error(stream) } else { Ok(false) };
+        // Ignore non-JSON keep-alive data lines without failing the stream.
+        return Ok(false);
     };
     if let Some(error) = parsed.get("error").filter(|value| !reviewed || **value != Json::Null) {
-        if reviewed { return stop_with_error(stream); }
         let frame = format!("event: error\ndata: {{\"error\":{}}}\n\n", error.to_json_string());
         stream.write_all(frame.as_bytes())?;
         stream.flush()?;
         return Ok(true);
-    }
-    if reviewed && first_choice(&parsed).and_then(|choice| choice.get("finish_reason")).and_then(Json::as_str)
-        .is_some_and(|reason| !reason.is_empty() && reason != "stop") {
-        return stop_with_error(stream);
     }
     if let Some(content) = chunk_content(&parsed) {
         let frame = format!("event: delta\ndata: {{\"delta\":{}}}\n\n", quote(content));
         stream.write_all(frame.as_bytes())?;
         stream.flush()?;
         *has_content |= !content.trim().is_empty();
+    } else if has_reasoning_delta(&parsed) {
+        stream.write_all(b"event: ping\ndata: {}\n\n")?;
+        stream.flush()?;
+    }
+    if reviewed && first_choice(&parsed).and_then(|choice| choice.get("finish_reason")).and_then(Json::as_str)
+        .is_some_and(|reason| !reason.is_empty() && reason != "stop" && (strict_field || reason != "length" || !*has_content)) {
+        return stop_with_error(&mut *stream);
     }
     Ok(false)
 }
@@ -123,6 +162,14 @@ fn chunk_content(parsed: &Json) -> Option<&str> {
         .or_else(|| choice.get("message").and_then(|message| message.get("content")))
         .and_then(Json::as_str)
         .filter(|content| !content.is_empty())
+}
+
+fn has_reasoning_delta(parsed: &Json) -> bool {
+    let Some(choice) = first_choice(parsed) else { return false };
+    let Some(delta) = choice.get("delta") else { return false };
+    delta.get("reasoning").or_else(|| delta.get("reasoning_content"))
+        .and_then(Json::as_str)
+        .is_some_and(|text| !text.is_empty())
 }
 
 #[cfg(test)]

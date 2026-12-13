@@ -164,19 +164,46 @@ export function upsertWorkspaceList(list: SavedWorkspace[], next: SavedWorkspace
   return capWorkspaces([next, ...list.filter((item) => item.id !== next.id)], keep);
 }
 
+export function readSavedLiveModel(): string | null {
+  try { return typeof localStorage !== "undefined" ? localStorage.getItem("forma-live-model") : null; } catch { return null; }
+}
+
+export function saveLiveModelChoice(model: string): void {
+  try { localStorage.setItem("forma-live-model", model); } catch { /* ignore */ }
+}
+
+export function isFrenchLanguageSelected(): boolean {
+  try { return typeof localStorage !== "undefined" && localStorage.getItem("forma-language") === "fr"; } catch { return false; }
+}
+
+/** Strips trailing `(Plan X)`, `(Copy)`, or `· 2` suffixes after trimming whitespace. */
+function stripForkSuffix(title: string): string {
+  const trimmed = title.trim();
+  const stripped = trimmed
+    .replace(/(?:\s*\((?:Plan\s+[A-Za-z0-9]+|Copy)\)|\s*·\s*\d+)+$/i, "")
+    .trim();
+  return stripped || trimmed || "Workspace";
+}
+
+/** Picks the next free plan label (`Plan B`, `Plan C`, `Plan D`...) against existing titles. */
+export function nextForkLabel(baseTitle: string, existingTitles: readonly string[]): string {
+  const base = stripForkSuffix(baseTitle);
+  const taken = new Set(existingTitles.map((title) => title.trim()));
+  for (let code = "B".charCodeAt(0); code <= "Z".charCodeAt(0); code += 1) {
+    const label = `Plan ${String.fromCharCode(code)}`;
+    if (!taken.has(`${base} (${label})`)) return label;
+  }
+  return `Plan ${existingTitles.length + 1}`;
+}
+
 /**
  * Next fork title for a duplicated workspace: strips any existing
- * `(Plan X)` / `(Copy)` suffix, then picks the first free
+ * `(Plan X)` / `(Copy)` / `· N` suffix, then picks the first free
  * `(Plan B)`, `(Plan C)`, … letter against the taken titles.
  */
 export function nextForkTitle(baseTitle: string, existingTitles: string[]): string {
-  const base = baseTitle.replace(/(?:\s*\((?:Plan [A-Za-z0-9]+|Copy)\))+$/i, "").trim() || baseTitle.trim() || "Workspace";
-  const taken = new Set(existingTitles);
-  for (let code = "B".charCodeAt(0); code <= "Z".charCodeAt(0); code += 1) {
-    const candidate = `${base} (Plan ${String.fromCharCode(code)})`;
-    if (!taken.has(candidate)) return candidate;
-  }
-  return `${base} (Plan ${existingTitles.length + 1})`;
+  const base = stripForkSuffix(baseTitle);
+  return `${base} (${nextForkLabel(base, existingTitles)})`;
 }
 
 /** Preserve a locked decision when a chained action brings new inputs. */
@@ -200,6 +227,9 @@ export function resumeWorkspace(
     title: nextForkTitle(saved.title, workspaces.map(({ title }) => title)),
   };
 }
+
+const isTrustedCatalog = (owner?: SavedWorkspace): boolean =>
+  Boolean(owner && (owner.id === workspaceIdForScenario(owner.scenarioId) || (!owner.viaAi && Boolean(owner.localOnly))));
 
 /** Routes one OpenUI `@Action` event to the session handlers. */
 export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers): void {
@@ -225,20 +255,20 @@ export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers
   if (event.type === "PatchSurface") {
     const patchId = readStringParam(params, "patchId");
     const label = readStringParam(params, "label") || "Updated";
-    const owner=handlers.workspace;
-    if (owner && Object.hasOwn(PATCH_TARGETS,patchId) && PATCH_TARGETS[patchId]===owner.scenarioId &&
-        owner.id===workspaceIdForScenario(owner.scenarioId)) handlers.applyPatch(patchId,label);
-    else if (label!=="Updated") handlers.prepare(label,"edit");
+    const owner = handlers.workspace;
+    if (owner && Object.hasOwn(PATCH_TARGETS, patchId) && PATCH_TARGETS[patchId] === owner.scenarioId && isTrustedCatalog(owner)) {
+      handlers.applyPatch(patchId, label);
+    } else if (label !== "Updated") handlers.prepare(label, "edit");
     return;
   }
   if (event.type === "continue_conversation") {
     const prompt = event.humanFriendlyMessage || "";
-    const scenarioId=readScenarioFromContext(params);
-    const owner=handlers.workspace;
-    if (owner && owner.id===workspaceIdForScenario(owner.scenarioId) && Object.hasOwn(LOCAL_PROGRAMS,owner.scenarioId) &&
-        scenarioId && Object.hasOwn(LOCAL_PROGRAMS,scenarioId)) {
-      void handlers.runSurface({scenarioId,instantStarter:true,localOnly:true,pushHistory:true});
-    } else if (prompt.trim()) handlers.prepare(prompt,"new");
+    const scenarioId = readScenarioFromContext(params);
+    const owner = handlers.workspace;
+    if (owner && isTrustedCatalog(owner) && Object.hasOwn(LOCAL_PROGRAMS, owner.scenarioId) &&
+        scenarioId && Object.hasOwn(LOCAL_PROGRAMS, scenarioId)) {
+      void handlers.runSurface({ scenarioId, instantStarter: true, localOnly: true, pushHistory: true });
+    } else if (prompt.trim()) handlers.prepare(prompt, "new");
     return;
   }
   if (event.type === "open_url") {

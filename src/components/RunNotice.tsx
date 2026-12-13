@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
 import { setVolatileTabDraft, tabDrafts } from "@/engine/tabDraft";
 import { RotateCcw } from "lucide-react";
-import { detectLang } from "@/plan/planPrompt";
-import { tokenize } from "@/plan/planTokens";
 
 const COPY = {
   fr: { text: "La création s’est interrompue au rechargement.", relaunch: "Relancer", keep: "Garder ce résultat" },
@@ -77,7 +75,7 @@ export function RunNotice({ prompt, lang, owner, onRelaunch, onKeep, canKeep, fa
   onRelaunch: () => void; onKeep: () => void; canKeep: boolean; failed?: boolean; failure?: string | null;
   stopped?: boolean; preserved?: boolean;
 }) {
-  const copy = COPY[lang ?? detectLang(tokenize(prompt))];
+  const copy = COPY[lang ?? "en"];
   const fr = copy === COPY.fr;
   const status = failed ? failureLabel(fr,failure) : stopped ? fr ? "Génération arrêtée." : "Generation stopped." : copy.text;
   return (

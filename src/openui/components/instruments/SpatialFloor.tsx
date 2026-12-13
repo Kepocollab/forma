@@ -90,7 +90,7 @@ export function SpatialFloor({width,height,items,current,members,fr,pieces,base,
         skipClick.current=false;
       },
       onPointerDown:e=>begin(e,id,rack), onPointerMove:e=>move(e), onPointerUp:e=>move(e,true),
-      onLostPointerCapture:e=>stop(e.pointerId), onPointerCancel:e=>stop(e.pointerId),
+      onLostPointerCapture:e=>move(e,true), onPointerCancel:e=>stop(e.pointerId),
       onBlur:e=>{ if (drag.current?.target===e.currentTarget) stop(); },
       onKeyDown:e=>{
         if (e.key==="Escape" && drag.current) { e.preventDefault(); e.stopPropagation(); stop(); return; }

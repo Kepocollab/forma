@@ -10,15 +10,16 @@ import { deriveChainedState } from "@/engine/chainState";
 import { useSessionConnection } from "./useSessionConnection";
 import { useSessionBoot } from "./useSessionBoot";
 import { localStatus } from "@/engine/storageStatus";
-import type { EngineSource, LiveErrorInfo, StreamMetrics, StreamMode } from "@/engine/types";
+import type { EngineSource, LiveErrorInfo, LiveStatus, StreamMetrics, StreamMode } from "@/engine/types";
 import {
-  createCustomWorkspaceId, isPrivateWorkspace, readLocalWorkspaceMirror, sanitizeDecisionNote, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace,
+  createCustomWorkspaceId, isPrivateWorkspace, readLocalWorkspaceMirror, sanitizeDecisionNote, sanitizeStateSnapshot,
+  workspaceIdForScenario, type SavedWorkspace,
 } from "@/engine/workspaceStore";
 import { parseImportedOpenUiSnapshot } from "@/engine/openuiImport";
 import { migrateLegacyRentWorkspace } from "@/engine/rentHorizonMigration";
 import {
-  INITIAL_METRICS, streamPhaseLabel, applyStateOverridesToCode, dispatchAction, formatEngineLabel, resetSnapshot,
-  metricsForRestoredWorkspace, nextForkTitle, resumeWorkspace, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions,
+  INITIAL_METRICS, streamPhaseLabel, applyStateOverridesToCode, dispatchAction, formatEngineLabel, resetSnapshot, isFrenchLanguageSelected, readSavedLiveModel, saveLiveModelChoice,
+  metricsForRestoredWorkspace, nextForkLabel, nextForkTitle, resumeWorkspace, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions,
 } from "@/hooks/sessionHelpers";
 import { RunRegistry } from "@/hooks/runRegistry";
 import { createRunActions } from "@/hooks/sessionRuns";
@@ -40,16 +41,20 @@ export function useFormaSession() {
   const [showHome, setShowHome] = useState<boolean>(() => shouldBootHome({ restoring: Boolean(reloadingWorkspace(readLocalWorkspaceMirror())), hasShareHash: typeof window !== "undefined" && window.location.hash.includes("forma=") }));
   const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
   const { liveStatus, setLiveStatus, connection } = useSessionConnection(notify, () => setMode("live"), () => setLiveError(null));
+  const savedModelRef = useRef<string | null>(readSavedLiveModel());
+  const applyLiveStatus = (next: LiveStatus) => setLiveStatus(savedModelRef.current && next.available && next.models.includes(savedModelRef.current) ? { ...next, model: savedModelRef.current } : next);
+  function selectLiveModel(nextModel: string): void {
+    const clean = nextModel.trim(); if (!clean) return;
+    savedModelRef.current = clean; saveLiveModelChoice(clean);
+    setLiveStatus((prev) => ({ ...prev, model: clean })); notify(isFrenchLanguageSelected() ? `Modèle · ${clean}` : `Model · ${clean}`);
+  }
   const [registry] = useState(() => new RunRegistry()); useSyncExternalStore(registry.subscribe, registry.getVersion);
   const { workspaces, workspacesRef, persistNow, stageWorkspace, scheduleSave, settlePendingSave, replaceList, removePersisted, loadInto, peerDrafts, refreshFromDisk, acceptNumber, acceptAssignment } =
-    useWorkspacePersistence(() => new Set([activeIdRef.current, ...registry.streamingIds()]), onPeer,
-      id => registry.get(id)?.phase === "streaming");
+    useWorkspacePersistence(() => new Set([activeIdRef.current, ...registry.streamingIds()]), onPeer, id => registry.get(id)?.phase === "streaming");
   const undoHistory = useWorkspaceHistory(); const patchCountRef = useRef(0);
-  const revisionRef = useRef<((id: string) => number | undefined) | undefined>(undefined);
-  const forkRef = useRef<((id: string, dest: string) => void) | undefined>(undefined);
+  const revisionRef = useRef<((id: string) => number | undefined) | undefined>(undefined); const forkRef = useRef<((id: string, dest: string) => void) | undefined>(undefined);
   const historyListenerRef = useRef<((wsId: string, contextRevision: number | undefined) => void) | null>(null);
-  const exportGuardRef = useRef<ExportGuard | null>(null);
-  const removeListenerRef = useRef<((wsId: string) => void) | null>(null);
+  const exportGuardRef = useRef<ExportGuard | null>(null); const removeListenerRef = useRef<((wsId: string) => void) | null>(null);
   const codeRef = useRef(""); const toastTimerRef = useRef<number | null>(null);
   const liveStateRef = useRef<Record<string, unknown>>({}); const modeRef = useRef<StreamMode>(mode);
   const userActedRef = useRef(false); const selectedMode = useRef<StreamMode | null>(savedMode()); const activeIdRef = useRef<string>(activeWorkspaceId); const scenarioIdRef = useRef<string>(scenarioId); const manuallyRenamedRef = useRef(new Set<string>());
@@ -66,11 +71,11 @@ export function useFormaSession() {
     if (!showHome && activeIdRef.current === id) { if (next) restoreWorkspace(next); else openNewHome(); }
     if (copy) notify(french() ? "Deux modifications simultanées. Ta copie est séparée." : "Concurrent edits saved in separate copies.");
   }
-  function french() { return /"fr"/.test(codeRef.current) || navigator.language.startsWith("fr"); }
-  function currentSnapshot(): HistorySnapshot { return { title, contextRevision: revisionRef.current?.(activeIdRef.current), code: codeRef.current, state: liveStateRef.current, patchCount: patchCountRef.current }; }
-  function setMode(next: StreamMode): void { selectedMode.current = next; rememberMode(next); setModeState(next); if (next === "instant") setLiveError(null); }
-  const activeStreaming = (): boolean => registry.get(activeIdRef.current)?.phase === "streaming";
-  function clearPatchHighlights(): void { setPatchedSymbols(EMPTY_SYMBOLS); setHighlightedLines(EMPTY_LINES); }
+  const french = isFrenchLanguageSelected;
+  const clearPatchHighlights = () => { setPatchedSymbols(EMPTY_SYMBOLS); setHighlightedLines(EMPTY_LINES); };
+  const activeStreaming = () => registry.get(activeIdRef.current)?.phase === "streaming";
+  const currentSnapshot = (): HistorySnapshot => ({ title, contextRevision: revisionRef.current?.(activeIdRef.current), code: codeRef.current, state: liveStateRef.current, patchCount: patchCountRef.current });
+  const setMode = (next: StreamMode) => { selectedMode.current = next; rememberMode(next); setModeState(next); if (next === "instant") setLiveError(null); };
   /** Shows a workspace; never aborts, resets or restarts any generation (its own keeps streaming). */
   function restoreWorkspace(workspace: SavedWorkspace, engine: EngineSource = metrics.engine): void {
     setLiveError(null); clearPatchHighlights(); setShowHome(false); setToast(null); rememberWorkspace(workspace.id);
@@ -160,8 +165,7 @@ export function useFormaSession() {
     const fr = french();
     userActedRef.current = true; applyHistorySnapshot(target); notify(kind === "undo" ? (fr ? "Mise à jour annulée" : "Undid change") : (fr ? "Modification rétablie" : "Redid change"));
   }
-  function undo(): void { stepHistory("undo"); }
-  function redo(): void { stepHistory("redo"); }
+  const undo = () => stepHistory("undo"); const redo = () => stepHistory("redo");
   function updateWorkspaceNote(note: string): void {
     const clean = sanitizeDecisionNote(note);
     settlePendingSave("flush");
@@ -184,12 +188,16 @@ export function useFormaSession() {
     if (!saved || saved.title === clean) return;
     userActedRef.current = true; manuallyRenamedRef.current.add(id); if (id === activeIdRef.current) setTitle(clean); persistNow({ ...saved, title: clean, updatedAt: Date.now() });
   }
+  function commitFork(base: SavedWorkspace, extra: Partial<SavedWorkspace>): string {
+    const titles = workspacesRef.current.map((item) => item.title); const label = nextForkLabel(base.title, titles);
+    const copy: SavedWorkspace = { ...base, id: createCustomWorkspaceId(), status: "exploring", title: nextForkTitle(base.title, titles), updatedAt: Date.now(), ...extra };
+    manuallyRenamedRef.current.add(copy.id); restoreWorkspace(copy, metrics.engine); persistNow(copy);
+    notify(french() ? `${label} créé · ${copy.title}` : `Created ${label} · ${copy.title}`); return copy.id;
+  }
   function duplicateWorkspace(id: string): void {
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
     userActedRef.current = true; settlePendingSave("flush");
-    const copy: SavedWorkspace = { ...saved, id: createCustomWorkspaceId(), status: "exploring", title: nextForkTitle(saved.title, workspacesRef.current.map((item) => item.title)), state: id === activeIdRef.current ? sanitizeStateSnapshot(liveStateRef.current) : saved.state, updatedAt: Date.now() };
-    forkRef.current?.(id, copy.id);
-    restoreWorkspace(copy, metrics.engine); persistNow(copy); notify(`Plan B · ${copy.title}`);
+    forkRef.current?.(id, commitFork(saved, { state: id === activeIdRef.current ? sanitizeStateSnapshot(liveStateRef.current) : saved.state }));
   }
   function toggleWorkspaceStatus(id: string): void {
     userActedRef.current = true; settlePendingSave("flush");
@@ -228,9 +236,8 @@ export function useFormaSession() {
   function forkWithChanges(opts: { code?: string; stateChanges?: Record<string, unknown>; localOnly?: boolean }): string | null {
     const base = workspacesRef.current.find((item) => item.id === activeIdRef.current); if (!base) return null;
     userActedRef.current = true; settlePendingSave("flush");
-    const nextState = sanitizeStateSnapshot({ ...liveStateRef.current, ...(opts.stateChanges ?? {}) });
-    const copy: SavedWorkspace = { ...base, id: createCustomWorkspaceId(), status: "exploring", title: nextForkTitle(base.title, workspacesRef.current.map((item) => item.title)), code: applyStateOverridesToCode(opts.code ?? codeRef.current, nextState), state: nextState, patchCount: base.patchCount + 1, updatedAt: Date.now(), ...(opts.localOnly || base.localOnly ? { localOnly: true } : {}) };
-    restoreWorkspace(copy, metrics.engine); persistNow(copy); notify(`Plan B · ${copy.title}`); return copy.id;
+    const state = sanitizeStateSnapshot({ ...liveStateRef.current, ...(opts.stateChanges ?? {}) });
+    return commitFork(base, { code: applyStateOverridesToCode(opts.code ?? codeRef.current, state), state, patchCount: base.patchCount + 1, ...(opts.localOnly || base.localOnly ? { localOnly: true } : {}) });
   }
   function removeWorkspace(id: string): void {
     const remaining = removePersisted(id);
@@ -250,26 +257,20 @@ export function useFormaSession() {
     const previous = history[history.length - 1]; if (!previous) return;
     userActedRef.current = true; const saved = workspacesRef.current.find((item) => item.id === previous.workspaceId && item.code.length > 0);
     settlePendingSave("flush"); setHistory((prev) => prev.slice(0, -1));
-    if (saved) restoreWorkspace(saved, metrics.engine);
-    else void runSurface({ scenarioId: previous.scenarioId, pushHistory: false });
+    if (saved) restoreWorkspace(saved, metrics.engine); else void runSurface({ scenarioId: previous.scenarioId, pushHistory: false });
   }
   function exportActiveWorkspace(kind: ExportKind): void {
-    const base = workspacesRef.current.find((item) => item.id === activeIdRef.current);
-    if (!base) return;
-    void exportWorkspaceBundle({ ...base, title, code: codeRef.current, state: liveStateRef.current, updatedAt: Date.now() },
-      kind, exportGuardRef.current, notify);
+    const base = workspacesRef.current.find((item) => item.id === activeIdRef.current); if (!base) return;
+    void exportWorkspaceBundle({ ...base, title, code: codeRef.current, state: liveStateRef.current, updatedAt: Date.now() }, kind, exportGuardRef.current, notify);
   }
   function handleAction(event: FormaActionEvent): void {
-    dispatchAction(event, { applyPatch, prepare:change.propose, notify, workspace: workspacesRef.current.find(w => w.id === activeIdRef.current), runSurface: (opts) => {
-      if (!opts.scenarioId) return runSurface(opts);
-      return runSurface({ ...opts, inheritedState: deriveChainedState(scenarioIdRef.current, opts.scenarioId, liveStateRef.current, codeRef.current) });
-    } });
+    dispatchAction(event, { applyPatch, prepare:change.propose, notify, workspace: workspacesRef.current.find(w => w.id === activeIdRef.current),
+      runSurface: (opts) => runSurface(opts.scenarioId ? { ...opts, inheritedState: deriveChainedState(scenarioIdRef.current, opts.scenarioId, liveStateRef.current, codeRef.current) } : opts) });
   }
   function applyErrors(messages: string[]): void { setParseErrors(messages); setMetrics((prev) => ({ ...prev, errorCount: messages.length })); }
   function handleParseResult(result: ParseResult | null): void { if (result) applyErrors(result.meta.errors.map((e) => `${e.code}: ${e.message}`)); }
   function handleErrors(errors: OpenUIError[]): void { applyErrors(errors.filter((e) => e.severity !== "warning").map((e) => `${e.code}: ${e.message}`)); }
-  useSessionBoot({ registry, userActedRef, selectedMode, toastTimerRef, restoreWorkspace, persistNow,
-    loadInto, notify, setShowHome, setLiveStatus, setModeState });
+  useSessionBoot({ registry, userActedRef, selectedMode, toastTimerRef, restoreWorkspace, persistNow, loadInto, notify, setShowHome, setLiveStatus: applyLiveStatus, setModeState });
   const decisionNote = sanitizeDecisionNote(workspaces.find((item) => item.id === activeWorkspaceId)?.note); const activeRun = registry.get(activeWorkspaceId);
   return {
     decisionNote, updateWorkspaceNote, undo, redo, canUndo: undoHistory.canUndo(activeWorkspaceId), canRedo: undoHistory.canRedo(activeWorkspaceId), previousSnapshot: undoHistory.peekPrevious(activeWorkspaceId),
@@ -279,20 +280,16 @@ export function useFormaSession() {
     history, toast, renderKey, workspaces, activeWorkspaceId, hydratedState, get liveState() { return liveStateRef.current; }, mode, setMode, liveStatus, liveError,
     clearLiveError: () => setLiveError(null), engineLabel: formatEngineLabel(metrics.engine),
     change, runSurface, goBack, handleAction, handleParseResult, handleErrors, selectWorkspace, renameWorkspace, duplicateWorkspace,
-    toggleWorkspaceStatus, importOpenUiSnapshot, removeWorkspace, resetSurface, handleStateUpdate, ...connection,
+    toggleWorkspaceStatus, importOpenUiSnapshot, removeWorkspace, resetSurface, handleStateUpdate, selectLiveModel, ...connection,
     exportActiveWorkspace, flushPendingSave: () => settlePendingSave("flush"),
     stop: () => stopWorkspace(activeIdRef.current), stopWorkspace, relaunchWorkspace, keepWorkspace, registry, runVersion: registry.getVersion(),
     openLocalSurface, commitLocalPatch, forkWithChanges, notify, peerDrafts, refreshFromDisk, acceptNumber, acceptAssignment,
     homeActions: homeCommands({ showHome, current: id => workspacesRef.current.find(w => w.id === id), busy: id => registry.get(id)?.phase === "streaming",
       save: next => persistNow({ ...next, updatedAt:Date.now() },true), revision: revisionRef.current },undoHistory),
     currentWorkspace: (id: string) => workspacesRef.current.find(w => w.id === id),
-    restoreCopy: (item: SavedWorkspace) => {
-      userActedRef.current = true; settlePendingSave("flush"); setHistory([]); restoreWorkspace(item, "local-fallback"); persistNow(item);
-    },
-    registerContextHooks: (hooks: { reapprove?: (id: string, text: string) => void; getRevision?: (id: string) => number | undefined; onFork?: (id: string, dest: string) => void;
-      onHistory?: (wsId: string, rev: number | undefined) => void; guardExport?: ExportGuard; onRemove?: (wsId: string) => void }) => {
-      revisionRef.current = hooks.getRevision; forkRef.current = hooks.onFork;
-      reapprove.current = hooks.reapprove;
+    restoreCopy: (item: SavedWorkspace) => { userActedRef.current = true; settlePendingSave("flush"); setHistory([]); restoreWorkspace(item, "local-fallback"); persistNow(item); },
+    registerContextHooks: (hooks: { reapprove?: (id: string, text: string) => void; getRevision?: (id: string) => number | undefined; onFork?: (id: string, dest: string) => void; onHistory?: (wsId: string, rev: number | undefined) => void; guardExport?: ExportGuard; onRemove?: (wsId: string) => void }) => {
+      revisionRef.current = hooks.getRevision; forkRef.current = hooks.onFork; reapprove.current = hooks.reapprove;
       historyListenerRef.current = hooks.onHistory ?? null; exportGuardRef.current = hooks.guardExport ?? null; removeListenerRef.current = hooks.onRemove ?? null;
     },
   };

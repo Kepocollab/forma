@@ -49,7 +49,7 @@ export function App() {
   const ctx = useContextWorkspace(session);
   useEffect(() => {
     document.documentElement.lang = ctx.lang;
-    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — My spaces";
+    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — Build Live Tools";
   }, [ctx.lang]);
   const selection = useSmartSelection(session.activeWorkspaceId);
   const [, setInspectorStateTick] = useState(0);
@@ -139,7 +139,7 @@ export function App() {
     <FieldScope session={session} lang={ctx.lang} allowReference={ctx.activeRecord?.hasPrivateSources===false}>
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <div className="forma-arrive-top shrink-0">
-        <TopBar key={session.showHome ? "home" : session.activeWorkspaceId}
+        <TopBar
           session={session} source={ctx.hostContext} spaces={{ items: workspaceItems, activeId: session.activeWorkspaceId,
             onSelect: session.selectWorkspace, onRename: session.renameWorkspace, onRetry: session.relaunchWorkspace }}
           onLanguage={ctx.toggleLanguage} onShowBefore={!ctx.activeProposal || ctx.activeProposal.status === "applied" ? () => setReview("before") : undefined}

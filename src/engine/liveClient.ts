@@ -4,7 +4,7 @@ import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
 import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
-import { creationCheck, afterUnsuccessfulRepair, afterInvalidCreation } from "./creationCheck";
+import { creationCheck, afterUnsuccessfulRepair } from "./creationCheck";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, extractTitleFromOpenUi, browserRoute, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
 import { appendPayload, type StreamedProgram } from "./streamClient";
@@ -119,6 +119,7 @@ async function consumeLiveSse(response: Response, options: LiveStreamOptions, st
   const announce = (title: string): void => { if (metaTitle === title) return; metaTitle = title; options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title, engine: "live-gateway" }); };
   try {
     await readSseStream(body, (frame) => {
+      if (frame.event === "ping") return;
       if (isDoneFrame(frame)) {
         const end=strict ? parseJson(frame.data) : undefined;
         confirmed=frame.event==="done" && !!end && typeof end==="object" && Object.keys(end).length===1 && "ok" in end && end.ok===true;
@@ -203,12 +204,11 @@ export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<Stre
   const check = creationCheck(options.prompt, options.reviewedSelection);
   const validation = check(first.code);
   if (options.signal.aborted || !hasBlockingErrors(validation)) return first;
-  if (options.approvedCreation) throw afterInvalidCreation(validation.errors);
   if (options.reviewedSelection) throw new LiveStreamError({ type: "parse_error", message: "The response is incomplete. Review the selection before retrying." });
   options.onRepair?.();
   let repaired: StreamedProgram;
   try {
-    repaired = await streamLiveOnce({ ...options, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code, onChunk: () => undefined, onMeta: () => undefined });
+    repaired = await streamLiveOnce({ ...options, approvedCreation: undefined, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code, onChunk: () => undefined, onMeta: () => undefined });
   } catch {
     if (options.signal.aborted) throw abortError();
     throw afterUnsuccessfulRepair(validation.errors);

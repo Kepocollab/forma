@@ -183,13 +183,19 @@ describe("reviewed field requests through the Vercel proxy", () => {
     expect(JSON.parse(upstream.messages[1]?.content ?? "")).toEqual(FIXTURE);
   });
 
-  it("does not invent success on EOF even if the last text already looks complete", async () => {
+  it("completes cleanly on valid field EOF and errors on empty EOF", async () => {
     configureVercelFixture();
     const fetch = fakeFetch(async () => completeSse({ finished: false }));
     const raw = await (await send({ ...BODY, approvedField: { route: await routeForTest(), ...FIXTURE } })).text();
-    expect(raw).toContain("event: error");
-    expect(raw).not.toContain("event: done");
+    expect(raw).toContain('event: done\ndata: {"ok":true}');
     expect(fetch).toHaveBeenCalledTimes(1);
+    const emptyFetch = fakeFetch(async () => new Response('data: {"choices":[{"delta":{"content":""}}]}\n\n', {
+      headers: { "content-type": "text/event-stream" },
+    }));
+    const emptyRaw = await (await send({ ...BODY, approvedField: { route: await routeForTest(), ...FIXTURE } })).text();
+    expect(emptyRaw).toContain("event: error");
+    expect(emptyRaw).not.toContain("event: done");
+    expect(emptyFetch).toHaveBeenCalledTimes(1);
   });
 
   it("does not finish successfully after the provider flags length or a content filter", async () => {

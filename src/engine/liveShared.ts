@@ -16,6 +16,21 @@ export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
 export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
 export const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
+export const DEFAULT_GATEWAY_MODELS = [
+  "google/gemini-4-neon-free",
+  "google/gemini-3-flash",
+  "google/gemini-3-pro",
+  "openai/gpt-4.1-mini",
+  "openai/gpt-4.1",
+  "openai/gpt-5-mini",
+  "openai/gpt-5",
+  "anthropic/claude-haiku-4.5",
+  "anthropic/claude-sonnet-4",
+  "anthropic/claude-sonnet-4.5",
+  "anthropic/claude-sonnet-5",
+  "gpt-4.1-mini",
+  "gpt-4.1",
+];
 
 /** Visible SurfaceHeader or single mounted instrument title, else a trimmed slice of the prompt. */
 export function extractTitleFromOpenUi(code: string, fallbackPrompt: string): string {
@@ -168,9 +183,29 @@ export function stripOpenUiEnvelope(raw: string): string {
     .replace(/^\s*"(?=\$?[A-Za-z_][\w]*\s*=)/gm, "");
 }
 
+function updateScanState(text: string, state: { paren: number; bracket: number; brace: number; inString: boolean; escaped: boolean }): void {
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (state.inString) {
+      if (state.escaped) { state.escaped = false; continue; }
+      if (ch === "\\") { state.escaped = true; continue; }
+      if (ch === '"') state.inString = false;
+      continue;
+    }
+    if (ch === '"') state.inString = true;
+    else if (ch === "(") state.paren += 1;
+    else if (ch === ")" && state.paren > 0) state.paren -= 1;
+    else if (ch === "[") state.bracket += 1;
+    else if (ch === "]" && state.bracket > 0) state.bracket -= 1;
+    else if (ch === "{") state.brace += 1;
+    else if (ch === "}" && state.brace > 0) state.brace -= 1;
+  }
+}
+
 /**
  * Extracts pure OpenUI Lang statements from a live model stream, stripping
- * Markdown code fences and any accidental prose before or after the program.
+ * Markdown code fences and any accidental prose before or after the program,
+ * while joining multi-line statements cleanly onto single lines.
  */
 export function extractOpenUiProgram(raw: string): string {
   const normalized = stripOpenUiEnvelope(raw);
@@ -187,13 +222,21 @@ export function extractOpenUiProgram(raw: string): string {
   const start = lines.findIndex((line) => STATEMENT_LINE.test(line));
   if (start < 0) return "";
   const kept: string[] = [];
+  const state = { paren: 0, bracket: 0, brace: 0, inString: false, escaped: false };
+  const isOpen = () => state.inString || state.paren > 0 || state.bracket > 0 || state.brace > 0;
   for (let i = start; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
     const trimmed = line.trim();
     if (trimmed.length === 0) continue;
     if (trimmed.startsWith("```")) break;
-    if (STATEMENT_LINE.test(line)) {
+    if (!state.inString && STATEMENT_LINE.test(line)) {
+      state.paren = 0; state.bracket = 0; state.brace = 0; state.escaped = false;
       kept.push(line);
+      updateScanState(line, state);
+    } else if (kept.length > 0 && isOpen()) {
+      const joiner = state.inString ? "\\n" : " ";
+      kept[kept.length - 1] = `${kept[kept.length - 1]}${joiner}${trimmed}`;
+      updateScanState(trimmed, state);
     } else if (i === lines.length - 1 && /^\$?[A-Za-z_][\w]*$/.test(trimmed)) {
       // Partial identifier still streaming on the final line.
       kept.push(line);
