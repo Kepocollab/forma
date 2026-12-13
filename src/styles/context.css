@@ -22,8 +22,9 @@
   display: inline-flex; align-items: center; gap: 2px; max-width: 210px; min-height: 44px;
   padding: 4px 6px 4px 5px; border-radius: 14px; border: 1px solid var(--line);
   background: var(--surface); box-shadow: var(--shadow-thumb);
-  transition: border-color 180ms var(--ease-morph), background-color 180ms var(--ease-morph);
+  transition: transform 150ms var(--ease-tactile), border-color 180ms var(--ease-morph), background-color 180ms var(--ease-morph);
 }
+.fc-source-chip:active { transform: scale(0.975); }
 .fc-source-chip[data-availability="error"] { border-color: var(--warning); }
 .fc-source-chip-main {
   display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto;
@@ -93,7 +94,9 @@
 .fc-btn-primary, .fc-btn-secondary, .fc-btn-revert {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph);
 }
+.fc-btn-primary:enabled:active, .fc-btn-secondary:enabled:active, .fc-choice-chip:enabled:active { transform: scale(0.965); }
 .fc-btn-primary { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .fc-btn-primary:disabled { opacity: 0.45; }
 .fc-btn-secondary { border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); }
@@ -227,7 +230,7 @@
   transition: transform var(--dur-drop) var(--ease-morph);
 }
 .fc-milestone-draggable { cursor: grab; touch-action: none; border: 0; }
-.fc-milestone-draggable[data-dragging="true"] { cursor: grabbing; transition: none; transform: translate3d(-50%, -50%, 0) scale(1.06); }
+.fc-milestone-draggable[data-dragging="true"] { cursor: grabbing; transition: none; transform: translate3d(-50%, -50%, 0) scale(1.08); box-shadow: var(--shadow-z2); }
 .fc-milestone-draggable[data-infeasible="true"] { background: var(--surface); color: var(--warning); border: 1.5px dashed var(--warning); }
 .fc-gantt-tick-btn { padding: 1px 5px; border-radius: 999px; cursor: pointer; transition: background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
 .fc-gantt-tick-btn[data-selected="true"] { background: var(--surface-alt); color: var(--fg); font-weight: 600; }
@@ -261,7 +264,9 @@
   .fc-reader-drawer {
     top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-width: 100%; height: min(86dvh, 720px);
     border-left: 0; border-top: 1px solid var(--line-strong); border-radius: 22px 22px 0 0;
+    animation: fc-drawer-up 280ms var(--ease-morph) backwards;
   }
+  @keyframes fc-drawer-up { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 0, 0); } }
   .fc-drawer-handle, .fc-drawer-close { display: none; }
   .fc-drawer-back { display: inline-flex; }
 }

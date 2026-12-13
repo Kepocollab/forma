@@ -39,16 +39,15 @@
   .fm-request p:not([hidden]) { animation: forma-reveal 190ms var(--ease-morph) backwards; }
 }
 
-/* Streaming block emergence: calm grounded settle over --dur-reveal. */
+/* Streaming block emergence: choreographed domino crystallization (--slot-index). */
 .forma-reveal {
-  animation: forma-reveal 340ms var(--ease-morph) backwards;
+  animation: forma-reveal 400ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards;
 }
-/* Anti double-animation: a reveal nested inside another reveal (legacy
-   MetricBlocks/SparkBar/etc. wrappers) plays once, at the outer level only. */
+/* Anti double-animation: a reveal nested inside another reveal plays once. */
 .forma-reveal .forma-reveal { animation: none; }
 @keyframes forma-reveal {
-  from { opacity: .6; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); filter: blur(2px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
 }
 
 /* Only fade on first paint. Moving the scrollport, even by a few pixels,
@@ -60,17 +59,17 @@
   }
 }
 
-/* Modal backdrop follows the same open and return duration. */
-.forma-backdrop-scrim { animation: forma-backdrop-in 320ms var(--ease-morph) both; }
-.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 320ms var(--ease-morph) both; }
+/* Modal backdrop: calm open, brisk close. */
+.forma-backdrop-scrim { animation: forma-backdrop-in 240ms var(--ease-morph) both; }
+.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 160ms var(--ease-tactile) both; }
 @keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* Tab entry and return use the same path. */
-.forma-tab-enter { animation: forma-tab-in 320ms var(--ease-morph) backwards; }
-.forma-tab-enter[data-closing=true], .forma-tab-exit { animation: forma-tab-out 320ms var(--ease-morph) both; pointer-events: none; }
-@keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0,4px,0); } }
-@keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0,4px,0); } }
+/* Tab entry and return use a grounded spatial glide. */
+.forma-tab-enter { animation: forma-tab-in 280ms var(--ease-morph) backwards; }
+.forma-tab-enter[data-closing=true], .forma-tab-exit { animation: forma-tab-out 180ms var(--ease-tactile) both; pointer-events: none; }
+@keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.994); } }
+@keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.994); } }
 
 /* Home entrance (LOT 24B): one-shot GPU mount stagger. Backwards fill only —
    resting state is the natural opacity 1 / transform none, so nothing stays
@@ -98,35 +97,51 @@
   to { transform: scaleX(var(--bar-scale, 1)); }
 }
 
-/* The full real line is present from the first frame; animate visibility only. */
+/* Living SVG chart draw-in (GPU scaleX on clipPath rect), gliding break-even, endpoint bloom. */
 .forma-chart-stroke, .forma-chart-endpoint, .forma-chart-fade {
   animation: forma-chart-fade 340ms var(--ease-morph) backwards;
 }
 @keyframes forma-chart-fade { from { opacity: 0; } }
+.forma-svg-draw-rect {
+  transform-box: fill-box; transform-origin: left center;
+  animation: forma-svg-draw 580ms var(--ease-morph) backwards;
+}
+@keyframes forma-svg-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.forma-be-glide { transition: transform 260ms var(--ease-morph); }
+.forma-chart-dot-arrive {
+  transform-box: fill-box; transform-origin: center;
+  animation: forma-dot-arrive 280ms var(--ease-tactile) 400ms backwards;
+}
+@keyframes forma-dot-arrive { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
 
-/* A local update gets one brief inner edge. No glow, whole-panel movement
-   or second contour, and nothing sits above an active pointer target. */
-.forma-patch-pulse, .forma-patch-pulse-b { position: relative; }
+/* Surgical in-place patch pulse: brief inner rim + subtle 3px settle. */
+.forma-patch-pulse, .forma-patch-pulse-b {
+  position: relative;
+  animation: forma-patch-settle-a 320ms var(--ease-morph) backwards;
+}
+.forma-patch-pulse-b { animation-name: forma-patch-settle-b; }
 .forma-patch-pulse::after, .forma-patch-pulse-b::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  border: 1px solid var(--control-edge);
+  border: 1.5px solid var(--ink-data, var(--control-edge));
   pointer-events: none; opacity: 0;
-  animation: forma-patch-in-a 280ms var(--ease-morph) backwards;
+  animation: forma-patch-in-a 420ms var(--ease-morph) backwards;
 }
 .forma-patch-pulse-b::after { animation-name: forma-patch-in-b; }
-@keyframes forma-patch-in-a { from { opacity: 1; } }
-@keyframes forma-patch-in-b { from { opacity: 1; } }
+@keyframes forma-patch-in-a { from { opacity: 0.9; } to { opacity: 0; } }
+@keyframes forma-patch-in-b { from { opacity: 0.9; } to { opacity: 0; } }
+@keyframes forma-patch-settle-a { from { transform: translate3d(0, 3px, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes forma-patch-settle-b { from { transform: translate3d(0, 3px, 0); } to { transform: translate3d(0, 0, 0); } }
 
 /* Patched line inside the OpenUI Lang code stream. */
 .forma-line-patched {
   border-radius: 0 4px 4px 0;
   background-color: var(--surface-alt);
-  border-inline-start: 1px solid var(--control-edge);
+  border-inline-start: 1.5px solid var(--ink-data, var(--control-edge));
 }
 
 
-.forma-press { touch-action: manipulation; transition: transform 150ms var(--ease-morph); }
-.forma-press:not(:disabled):active { transform: scale(0.985); }
+.forma-press { touch-action: manipulation; transition: transform 150ms var(--ease-tactile); }
+.forma-press:not(:disabled):active { transform: scale(0.97); }
 
 .forma-ember, .forma-caret { opacity: 1; }
 
@@ -164,7 +179,8 @@
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .forma-reveal, .forma-chart-stroke,
-  .forma-chart-endpoint, .forma-chart-fade, .forma-home-in, .forma-home-mark,
+  .forma-chart-endpoint, .forma-chart-fade, .forma-svg-draw-rect, .forma-chart-dot-arrive,
+  .forma-home-in, .forma-home-mark,
   .forma-home-mask-roll, .forma-bar-grow,
   .forma-arrive-dock,
   .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit, .forma-backdrop-scrim,

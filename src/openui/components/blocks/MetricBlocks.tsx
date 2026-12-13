@@ -40,7 +40,7 @@ export const MetricTile = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         data-source-ref={sourceRef || undefined} data-metric-tile=""
-        className={`flex min-w-0 flex-col gap-1 rounded-[16px] bg-[var(--surface-alt)] px-2.5 py-2.5 sm:px-3 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`flex min-w-0 flex-col gap-1 rounded-[16px] bg-[var(--surface-alt)] px-2.5 py-2.5 sm:px-3 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 transition-transform duration-200 hover:-translate-y-[1.5px] ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-center justify-between gap-1.5">
           <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">

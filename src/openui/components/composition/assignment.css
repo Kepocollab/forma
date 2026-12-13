@@ -131,7 +131,20 @@
   }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .fa-ticket { transition:background-color 135ms ease,color 135ms ease; }
+  .fa-ticket {
+    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
+  }
+  .fa-ticket:not(:disabled):hover { transform: translate3d(0, -1px, 0); }
+  .fa-ticket:not(:disabled):active { transform: scale(0.975); }
+  .fa-ticket[aria-pressed=true] { box-shadow: var(--shadow-lens); }
+  .fa-rail button, .fa-place, .fa-withdraw, .fa-board form button {
+    transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
+  }
+  .fa-rail button:enabled:active, .fa-place:enabled:active, .fa-withdraw:enabled:active, .fa-board form button:enabled:active {
+    transform: scale(0.96);
+  }
+  .fa-rack { transition: border-color 180ms var(--ease-morph); }
+  .fs-seat-marks i { transition: background-color 220ms var(--ease-morph), border-color 220ms var(--ease-morph); }
   .fa-item[data-preview] .fa-index { animation:fa-impression 225ms var(--ease-tactile); }
 }
 @keyframes fa-impression { from {opacity:.3; transform:translateY(-4px);} to {opacity:1; transform:none;} }

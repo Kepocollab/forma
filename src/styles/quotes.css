@@ -91,6 +91,7 @@
   background: var(--surface-alt);
   transition: background-color 140ms ease, color 140ms ease, transform 150ms var(--ease-press);
 }
+.fq-btn:enabled:active, .fq-step button:enabled:active, .fq-icon:enabled:active { transform: scale(0.96); }
 .fq-btn svg { flex-shrink: 0; }
 .fq-btn.fq-main { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .fq-btn:disabled { opacity: .56; }
@@ -128,8 +129,10 @@
     background: currentColor;
     border-radius: 50%;
     transform: translate(-50%, -50%);
+    transition: transform 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph);
   }
   [data-selected="true"] .fq-track span {
+    transform: translate(-50%, -50%) scale(1.28);
     box-shadow: 0 0 0 3px var(--surface-alt), 0 0 0 4px var(--fg-muted);
   }
   [data-excluded="true"] .fq-track span {
@@ -183,7 +186,7 @@
 .fq-cols { padding-block: 0 7px; }
 .fq-cols button { display: inline-flex; white-space: nowrap; justify-content: flex-end; gap: 4px; align-items: center; }
 .fq-cols button:first-child { justify-content: flex-start; }
-.fq-row { min-height: 61px; border-radius: 13px; font-size: 14px; font-weight: 480; }
+.fq-row { min-height: 61px; border-radius: 13px; font-size: 14px; font-weight: 480; transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph); }
 .fq-row + .fq-row { margin-top: 2px; }
 .fq-row[data-selected="true"] { background: var(--surface-alt); font-weight: 590; }
 .fq-row[data-excluded="true"] { color: var(--fg-muted); }

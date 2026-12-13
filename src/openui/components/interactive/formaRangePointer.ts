@@ -64,6 +64,35 @@ export function rangeTouchBlocked(input: HTMLInputElement): boolean {
   return Boolean(owner && touchBlocks.has(owner));
 }
 
+/** Direct-DOM velocity stretch for the held liquid-glass slider capsule (0 React re-renders). */
+export function createThumbStretch() {
+  let prevX: number | null = null;
+  let prevT = 0;
+  let timer: number | null = null;
+  const reset = (el: HTMLElement | null) => {
+    if (timer !== null) { window.clearTimeout(timer); timer = null; }
+    prevX = null;
+    if (!el) return;
+    el.style.setProperty("--thumb-sx", "1");
+    el.style.setProperty("--thumb-sy", "1");
+  };
+  const sample = (el: HTMLElement | null, clientX: number) => {
+    if (!el) return;
+    const now = performance.now();
+    if (prevX !== null) {
+      const dt = Math.max(4, now - prevT);
+      const speed = Math.min(1, Math.abs(clientX - prevX) / dt / 1.8);
+      el.style.setProperty("--thumb-sx", (1 + speed * 0.16).toFixed(3));
+      el.style.setProperty("--thumb-sy", (1 - speed * 0.08).toFixed(3));
+    }
+    prevX = clientX;
+    prevT = now;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => reset(el), 90);
+  };
+  return { sample, reset };
+}
+
 /** A canceled two-finger group must not bounce back into the native input on its final release. */
 function blockTouchGroup(win: Window, ids: number[]) {
   const existing = touchBlocks.get(win);

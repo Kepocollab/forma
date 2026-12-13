@@ -41,8 +41,8 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-switch { position: relative; isolation: isolate; background: var(--fp-pane); border-radius: 14px; padding: 4px; }
 .fp-switch::before {
   content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 4px); border-radius: 11px; z-index: -1;
-  background: var(--fp-pop); border: 1px solid var(--fp-edge);
-  transition: transform 270ms var(--fp-morph); transform: translateX(var(--pos, 0%));
+  background: var(--fp-pop); border: 1px solid var(--fp-edge); box-shadow: var(--shadow-thumb);
+  transition: transform 260ms var(--fp-morph); transform: translateX(var(--pos, 0%));
 }
 .fp-switch button { min-width: 110px; padding: 9px 8px; color: var(--fp-grey); font-size: 13px; }
 .fp-switch button[aria-pressed="true"] { color: var(--fp-fg); }
@@ -66,7 +66,8 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-map { overflow: visible; }
 .fp-map path { stroke: var(--fp-hair); stroke-width: 1.45; fill: none; stroke-linecap: round; }
 .fp-map .fp-route { stroke: var(--fp-fg); stroke-width: 1.7; }
-.fp-map .fp-pulse { fill: none; stroke: var(--fp-fg); stroke-width: 2.6; stroke-dasharray: .18 1.15; stroke-dashoffset: .2; }
+.fp-map .fp-pulse { fill: none; stroke: var(--fp-fg); stroke-width: 2.6; stroke-dasharray: .18 1.15; stroke-dashoffset: .2; animation: fp-route-flow 2.4s linear infinite; }
+@keyframes fp-route-flow { from { stroke-dashoffset: 1.33; } to { stroke-dashoffset: 0; } }
 .fp .fp-node {
   position: absolute; top: 0; left: 0; display: block; text-align: left; overflow: visible; border-radius: var(--fp-round);
   box-shadow: inset 0 0 0 1px var(--fp-edge); background: var(--fp-pop);
@@ -86,7 +87,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-node[aria-pressed="true"] .fp-port { background: var(--fp-fg); }
 .fp-track { position: absolute; top: 0; left: 0; display: flex; align-items: center; justify-content: flex-end; height: 100%; width: 100%; padding-right: 6px; pointer-events: none; }
 .fp-track::after { content: ""; width: 3px; height: 13px; border-radius: 3px; background: currentColor; opacity: .65; }
-.fp-ticks { opacity: 0; }
+.fp-ticks { opacity: 0; transition: opacity 240ms var(--fp-morph); }
 .fp-ticks div { position: absolute; top: 0; bottom: 15px; font-size: var(--label-size); color: var(--fp-grey); padding-left: 6px; }
 .fp-ticks div::before { content: ""; position: absolute; left: 0; top: 24px; bottom: 0; background: var(--fp-rule); width: 1px; }
 .fp-ticks span { position: absolute; left: 0; font-size: 13px; letter-spacing: -.025em; transform: translateY(-50%); white-space: nowrap; }

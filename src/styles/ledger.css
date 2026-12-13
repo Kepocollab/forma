@@ -32,8 +32,9 @@
   padding: 7px 13px;
   color: var(--fg);
   font-weight: 500;
-  transition: background-color var(--dur-hover) var(--ease-tactile);
+  transition: transform 140ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-tactile);
 }
+.fl-action:enabled:active, .fl-confirm:enabled:active { transform: scale(0.96); }
 .fl-head .fl-action { margin-inline-start: auto; }
 .fl-head .fl-action + .fl-action { margin-inline-start: 0; }
 .fl-pick { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
@@ -73,7 +74,9 @@
   background: var(--fg);
   box-shadow: 0 0 0 2px var(--surface);
   pointer-events: none;
+  transition: transform 150ms var(--ease-tactile);
 }
+.fl-curve:hover .fl-marker, .fl-curve:focus-within .fl-marker { transform: translate(-50%, -50%) scale(1.3); }
 .fl-curve input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: crosshair; }
 .fl-legend { position: absolute; top: calc(100% + 6px); width: 100%; justify-content: space-between; font-size: 12px; }
 .fl-prior-key::before { content: ""; width: 18px; border-top: 1px dashed currentColor; }
@@ -107,8 +110,9 @@
   min-height: 52px;
   text-align: left;
   border-radius: 12px;
-  transition: background-color var(--dur-hover) var(--ease-tactile);
+  transition: transform 140ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-tactile);
 }
+.fl-group:enabled:active { transform: scale(0.992); }
 .fl-group:has(.fl-delta) { grid-template-columns: minmax(0, 1fr) auto minmax(7ch, 22%) 15px; }
 .fl-group > :first-child { font-size: 14px; font-weight: 500; }
 .fl-group strong { font-size: 15px; text-align: right; }

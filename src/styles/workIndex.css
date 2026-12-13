@@ -242,20 +242,46 @@
   .fs-home .fs-quick-day { margin-block-start:0; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .fs-card-tool[data-index-arrival=true] { animation:fs-leaf-controls 165ms var(--ease-out); }
-  .fs-day-plot[data-grab=false] .fs-day-fill { transition:transform 155ms var(--ease-tactile); }
-  .fs-leaf-paper { transition:transform 295ms var(--ease-morph); transform-origin:50% 50%; }
+  .fs-work-item { animation: fs-work-arrive 360ms var(--ease-morph) backwards; }
+  .fs-work-item:nth-child(2) { animation-delay: 42ms; }
+  .fs-work-item:nth-child(3) { animation-delay: 84ms; }
+  .fs-work-item:nth-child(4) { animation-delay: 126ms; }
+  .fs-work-item:nth-child(5) { animation-delay: 168ms; }
+  .fs-work-item:nth-child(n+6) { animation-delay: 210ms; }
+  @keyframes fs-work-arrive { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+  .fs-card { transition: transform 160ms var(--ease-tactile), opacity 160ms var(--ease-morph); }
+  .fs-card:active { transform: scale(0.992); }
+  .fs-sheet > span { transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
+  .fs-card-tool[data-index-arrival=true] { animation:fs-leaf-controls 180ms var(--ease-out); }
+  .fs-day-plot[data-grab=false] .fs-day-fill { transition:transform 165ms var(--ease-tactile); }
+  .fs-day-knob {
+    transition: transform 180ms var(--ease-morph), background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
+  }
+  .fs-day-plot[data-grab=true] .fs-day-knob {
+    transform: scale(1.07);
+    background: var(--glass-capsule);
+    border-color: var(--glass-capsule-border);
+    box-shadow: var(--shadow-z2);
+    -webkit-backdrop-filter: blur(5px) saturate(140%);
+    backdrop-filter: blur(5px) saturate(140%);
+  }
+  .fs-quick-day button, .fs-home-undo, .fs-leaf-actions button {
+    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph);
+  }
+  .fs-quick-day button:enabled:active, .fs-home-undo:active, .fs-leaf-actions button:active { transform: scale(0.95); }
+  .fs-leaf-paper { transition:transform 300ms var(--ease-morph), box-shadow 220ms var(--ease-morph); transform-origin:50% 50%; }
   .fs-quick-card[aria-pressed=true] .fs-leaf-paper { transform:rotateY(180deg); }
-  .fs-leaf-actions, .fs-home-undo { animation:fs-leaf-controls 150ms var(--ease-tactile); }
-  @keyframes fs-leaf-controls { from { opacity:0; } }
-  .fs-quick-card[aria-pressed=true] .fs-leaf-face {animation:fs-leaf-turn 220ms var(--ease-out) both;}
+  .fs-quick-card:active:not([data-turning]) { transform: scale(0.985); }
+  .fs-leaf-actions, .fs-home-undo { animation:fs-leaf-controls 180ms var(--ease-tactile); }
+  @keyframes fs-leaf-controls { from { opacity:0; transform: translate3d(0, 3px, 0) scale(0.96); } }
+  .fs-quick-card[aria-pressed=true] .fs-leaf-face {animation:fs-leaf-turn 240ms var(--ease-out) both;}
   /* Use the full deck's hinge. No reverse content reaches the DOM during a cancelled drag. */
   .fs-quick-card[data-turning] .fs-leaf-paper { transform:rotateY(var(--paper-angle)); transition:none; }
   .fs-quick-card[data-turning] :is(.fs-leaf-face,.fs-leaf-turn) {
     animation:none; transform:rotateY(calc(var(--paper-angle) - var(--start-angle,0deg))); backface-visibility:hidden;
   }
   .fs-quick-card[data-turning][aria-pressed=true] { --start-angle:180deg; }
-  .fs-card-name svg:last-child {transition:transform 160ms var(--ease-out),color 140ms;}
+  .fs-card-name svg:last-child {transition:transform 180ms var(--ease-out),color 140ms;}
   .fs-leaf-turn svg {transition:transform 240ms var(--ease-morph);}
   @keyframes fs-leaf-turn {from { opacity:.25; transform:translateY(4px) rotateY(-27deg); }}
 }

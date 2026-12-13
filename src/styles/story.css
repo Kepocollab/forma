@@ -15,8 +15,11 @@ article:has(> .fs) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fs .fs-title { display: block; font: 650 var(--view-size)/var(--view-leading) var(--font-display); letter-spacing: -.045em; overflow-wrap: anywhere; }
 .fs-part, .fs-status { color: var(--fp-grey); font-size: 13px; }
 .fs-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: center; min-height: 288px; }
-.fs-shot { display: grid; gap: 3px; grid-template-columns: 1fr;  }
-.fs-art { display: grid; place-items: center; height: 152px; background: var(--fp-pane); border: 1px solid var(--fp-edge); border-radius: 12px; margin-bottom: 9px; overflow: hidden; position: relative; }
+.fs-shot { display: grid; gap: 3px; grid-template-columns: 1fr; animation: fs-shot-in 300ms var(--ease-morph) backwards; }
+.fs-shot:nth-child(2) { animation-delay: 45ms; }
+.fs-shot:nth-child(3) { animation-delay: 90ms; }
+@keyframes fs-shot-in { from { opacity: 0; transform: translate3d(0, 7px, 0) scale(0.99); } }
+.fs-art { display: grid; place-items: center; height: 152px; background: var(--fp-pane); border: 1px solid var(--fp-edge); border-radius: 12px; margin-bottom: 9px; overflow: hidden; position: relative; transition: border-color 180ms var(--ease-morph), transform 180ms var(--ease-morph); }
 .fs-shot b { font-size: 14px; font-weight: 550; }
 .fs-shot > span { font-size: var(--label-size); color: var(--fp-grey); }
 .fs-shot:not(.fs-drawn) b { color: var(--fp-grey); }
@@ -43,7 +46,7 @@ article:has(> .fs) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fs-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 86px; border-top: 1px solid var(--fp-rule); margin-top: 12px; }
 .fs .fs-action {
   appearance: none; border: 0; background: var(--fp-fg); color: var(--fp-bg); border-radius: 40px; padding: 12px 18px; min-height: 42px;
-  font: inherit; font-size: 14px; font-weight: 500; transition: opacity 140ms cubic-bezier(.22, .61, .36, 1);
+  font: inherit; font-size: 14px; font-weight: 500; transition: transform 140ms var(--ease-tactile), opacity 140ms cubic-bezier(.22, .61, .36, 1);
 }
 .fs .fs-action:active { transform: scale(.96); }
 .fs .fs-action:disabled { opacity: .34; }

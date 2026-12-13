@@ -15,7 +15,9 @@
   .fs-instrument-pin { --fs-pin-height:44px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .fs-instrument-pin > button svg { transition:transform 180ms var(--ease-tactile); transform:rotate(25deg); }
+  .fs-instrument-pin > button { transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
+  .fs-instrument-pin > button:active { transform: scale(0.94); }
+  .fs-instrument-pin > button svg { transition:transform 200ms var(--ease-morph); transform:rotate(25deg); }
   .fs-instrument-pin > button[aria-pressed=true] svg { transform:rotate(0); }
 }
 

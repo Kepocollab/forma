@@ -1,5 +1,5 @@
 import { isElementNode } from "@openuidev/lang-core";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
@@ -179,7 +179,7 @@ export const Surface = defineComponent({
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;
         const tranche=type==="ReviewDeck" ? "review" : type==="DataTable" ? "table" : type==="ChecklistBoard" ? "list" : type==="TimelineBoard" ? "timeline" : type==="AssignmentBoard" ? "assignment" : undefined;
-        return <div className="forma-tool-block" data-tool-tranche={tranche} key={blockKey(node,i)}>
+        return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={blockKey(node,i)}>
           {pinFor(node)}{renderNode(node)}
         </div>;
       })}

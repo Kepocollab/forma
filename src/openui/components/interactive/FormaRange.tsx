@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clamp } from "../../format";
 import { FormaRangeVisual } from "./FormaRangeVisual";
-import { rangeTouchBlocked, watchRangePointer } from "./formaRangePointer";
+import { createThumbStretch, rangeTouchBlocked, watchRangePointer } from "./formaRangePointer";
 import type { RangeTransaction } from "./formaRangeTransaction";
 import { applyMagneticDetent, computeFineRatio, normalizeRangeMarks, snapRatioToDomain, type FormaRangeMark } from "./formaRangeMath";
 
@@ -62,6 +62,8 @@ export const FormaRange = memo(function FormaRange({
   const settlingRef = useRef(false);
   const fineAnchorRef = useRef<{ clientX: number; ratio: number } | null>(null);
   const suppressNativeRef = useRef(false);
+  const stretchRef = useRef<ReturnType<typeof createThumbStretch> | null>(null);
+  const stretch = (stretchRef.current ??= createThumbStretch());
   const lastEmittedRef = useRef(value);
   lastEmittedRef.current = value;
 
@@ -97,6 +99,7 @@ export const FormaRange = memo(function FormaRange({
   const endDrag = (target?: number) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
+    stretch.reset(carrierRef.current);
     fineAnchorRef.current = null;
     setFineActive(false);
     setDetentActive(false);
@@ -152,6 +155,7 @@ export const FormaRange = memo(function FormaRange({
     const rawRatio = clamp((clientX - (held.current?.offset ?? 0) - rect.left) / rect.width, 0, 1);
     const detented = applyMagneticDetent(rawRatio, activeMarks);
     continuousRef.current = detented.ratio;
+    stretch.sample(carrierRef.current, clientX);
     writeVisual(detented.ratio);
     if (detented.snappedMark) {
       if (!detentActive) setDetentActive(true);
