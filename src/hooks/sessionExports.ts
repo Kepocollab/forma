@@ -1,5 +1,6 @@
 import { buildMarkdownExport, downloadTextFile } from "@/engine/exportSurface";
-import { buildShareUrl } from "@/engine/shareLink";
+import { prepareOpenUiExport } from "@/engine/openuiImport";
+import { buildShareUrl, ShareLinkOwnershipError, ShareLinkSizeError } from "@/engine/shareLink";
 import { isPrivateWorkspace, type SavedWorkspace } from "@/engine/workspaceStore";
 import { applyStateOverridesToCode, slugifyFilename, type ExportKind } from "./sessionHelpers";
 
@@ -21,10 +22,21 @@ export async function exportWorkspaceBundle(
   let content: string;
   try {
     if (share) content = await buildShareUrl({ title, scenarioId, code: workspace.code, state, ...(note ? { note } : {}) });
-    else if (code) content = applyStateOverridesToCode(workspace.code, state);
-    else content = buildMarkdownExport(workspace);
-  } catch {
-    notify(share ? "This workspace is too large for a share link." : "Unable to prepare the export.");
+    else if (code) {
+      const file = prepareOpenUiExport(applyStateOverridesToCode(workspace.code, state));
+      if (!file) throw new Error("Cannot reopen this workspace.");
+      content = file;
+    } else content = buildMarkdownExport(workspace);
+  } catch (error) {
+    if (share && error instanceof ShareLinkSizeError) {
+      notify(fr ? "Lien trop volumineux pour inclure toutes tes modifications. Ton espace est intact."
+        : "A complete link would be too large. Your workspace is unchanged.");
+    } else if (share && error instanceof ShareLinkOwnershipError) {
+      notify(fr ? "Lien non créé : certaines modifications ne sont pas rattachées à un outil visible. Ton espace est intact."
+        : "No link created: some edits do not belong to a visible tool. Your workspace is unchanged.");
+    } else {
+      notify(fr ? "Impossible de préparer l’export." : "Unable to prepare the export.");
+    }
     return;
   }
   const check = guard?.(id, kind, content);
@@ -36,7 +48,7 @@ export async function exportWorkspaceBundle(
   if (kind === "copy" || share) {
     try {
       await navigator.clipboard.writeText(content);
-      notify(share ? "Copied share link" : fr ? "Résumé copié" : "Copied Markdown brief");
+      notify(share ? fr ? "Lien copié" : "Copied share link" : fr ? "Résumé copié" : "Copied Markdown brief");
       if (derivedNotice) notify(derivedNotice);
     } catch {
       notify(fr ? "Copie impossible. Téléchargez le résumé." : "Could not copy. Download the brief instead.");

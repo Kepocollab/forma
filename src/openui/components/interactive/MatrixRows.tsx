@@ -6,59 +6,51 @@ import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
 import {
+  hasScores,
   useWeightedMatrix,
   weightedScore,
   type WeightedCandidate,
   type WeightedCriterion,
 } from "./weightedContext";
 import { FormaRange } from "./FormaRange";
+import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { CheckGlyph } from "./CheckGlyph";
 
-const rankLabel = (rank: number): string => `#${rank > 0 ? rank : 1}`;
+const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
 const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
-const LEADER_TAG_TOKENS = new Set(["leader", "front runner", "#1"]);
+const LEADER_TAG_TOKENS = new Set(["leader", "front runner", "#1", "en tête", "en tete"]);
 function isLeaderTag(tag: string | undefined): boolean {
   const normalized = tag?.trim().toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
   return LEADER_TAG_TOKENS.has(normalized);
 }
 
 function CandidateRowBody({
-  name, rank, score, meta, leader, badge, selected,
-}: { name: string; rank: number; score: number; meta: string; leader: boolean; badge: string | null; selected: boolean }) {
+  name, rank, score, meta, badge, selected, lang,
+}: { name: string; rank: number; score: number | null; meta: string; badge: string | null; selected: boolean; lang: MatrixLanguage }) {
+  const labels = matrixLabels[lang];
   return (
     <>
       {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[2.5px] rounded-full bg-[var(--signal)]" /> : null}
-      <span className="mt-px flex h-5 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-hover)] text-[12px] font-semibold leading-none tabular-nums text-[var(--fg-muted)]">
+      <span aria-hidden="true" className="shrink-0 text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[14px] font-medium leading-6 text-[var(--fg)]">{name}</span>
-            {!leader && badge ? (
-              <span className="hidden shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] sm:inline">
-                {badge}
-              </span>
-            ) : null}
-            {leader ? (
-              <span className="shrink-0 rounded-full bg-[var(--signal-soft)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--signal-ink)]">
-                Leader
-              </span>
-            ) : null}
-          </span>
-          <span className="shrink-0 text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{meta || null}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-2 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{name}</span>
+          {badge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
+          {meta && <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">{meta}</span>}
         </span>
-        <span className="mt-2 flex items-center gap-2">
-          <span aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
+        {score === null ? <span className="text-sm text-[var(--fg-muted)]">{labels.unranked}</span> : <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span aria-hidden="true" className="h-1 min-w-5 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
             <span
-              className="block h-full w-full origin-left rounded-full bg-[var(--signal)] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              className="block h-full w-full origin-left rounded-full bg-[var(--ink-data,var(--fg))] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
               style={{ transform: `scaleX(${score / 100})` }}
             />
           </span>
-          <span className="shrink-0 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">{score}/100</span>
-        </span>
+          <span className="shrink-0 text-base font-semibold leading-snug tabular-nums text-[var(--fg)]">{score}/100</span>
+        </span>}
       </span>
-      <CheckGlyph checked={selected} shape="circle" className="mt-0.5" />
+      <CheckGlyph checked={selected} shape="circle" className="mt-0.5 @max-[17rem]:col-start-2 @max-[17rem]:row-start-1" />
     </>
   );
 }
@@ -75,6 +67,7 @@ export const MatrixCriterion = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.id, props.weight);
     const ctx = useWeightedMatrix();
+    const labels = matrixLabels[ctx?.lang ?? "en"];
     const weight = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const originRef = useRef<number | null>(null);
     if (originRef.current === null && Number.isFinite(field.value)) originRef.current = weight;
@@ -103,13 +96,20 @@ export const MatrixCriterion = defineComponent({
           ? tips.map((tip) => ({
               value: tip.weight,
               kind: "tipping" as const,
-              label: `${tip.challengerName} leads ${tip.direction === "up" ? "above" : "below"} ${tip.weight}`,
+              label: labels.tip(tip.challengerName, tip.direction, tip.weight),
             }))
           : undefined,
-      [tips],
+      [tips, labels],
     );
     const tipTitle = tipMarks?.[0]?.label;
     const isLinked = index >= 0 && ctx?.hoveredCriterionIndex === index;
+
+    if (ctx?.criterionCount === 1) return (
+      <div {...(bindSource ? bindSource() : {})} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5">
+        <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{props.label}</span>
+        <span className="text-sm leading-snug text-[var(--fg-muted)]">{labels.sole}</span>
+      </div>
+    );
 
     return (
       <div
@@ -117,26 +117,26 @@ export const MatrixCriterion = defineComponent({
         title={tipTitle}
         onPointerEnter={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
         onPointerLeave={() => { if (ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
-        className={`flex flex-col gap-1.5 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2.5 transition-shadow duration-[180ms] ${
+        className={`flex min-w-0 flex-col gap-1.5 rounded-xl bg-[var(--surface-alt)] px-3 py-2.5 transition-shadow duration-[180ms] ${
           isLinked ? "ring-1 ring-[var(--line-strong)]" : ""
         }`}
       >
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg-muted)]">{props.label}</span>
+        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg-muted)]">{props.label}</span>
           <span
-            className={`shrink-0 text-[12px] font-semibold leading-4 tabular-nums transition-colors duration-[160ms] ${
+            className={`shrink-0 text-base font-semibold leading-snug tabular-nums transition-colors duration-[160ms] ${
               previewShare !== null && previewShare !== share ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"
             }`}
           >
-            {previewShare !== null ? `${previewShare}%` : `${share}%`}
+            {previewShare !== null ? labels.share(previewShare) : labels.share(share)}
           </span>
         </div>
         <FormaRange
           min={0} max={100} step={5} value={weight} defaultValue={originRef.current ?? undefined} marks={tipMarks}
           previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null}
           marksDimmed={ctx?.selectedDominated ?? false}
-          ariaLabel={`${props.label} weight`}
-          ariaValuetext={tipTitle ? `${share}%, ${tipTitle}` : `${share}%`}
+          ariaLabel={labels.weight(props.label)}
+          ariaValuetext={tipTitle ? `${labels.share(share)}, ${tipTitle}` : labels.share(share)}
           onChange={handleRangeChange}
         />
       </div>
@@ -166,7 +166,7 @@ export const MatrixCandidate = defineComponent({
     const selected = ctx ? ctx.selected === props.id : false;
     const leader = ctx?.leader?.id === props.id;
     const rank = ctx ? ctx.rankedIds.indexOf(props.id) + 1 : 0;
-    const score = ctx ? weightedScore(scores, ctx.previewWeights ?? ctx.normalizedWeights) : 0;
+    const score = ctx && hasScores(scores, ctx.criteria.length) ? weightedScore(scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
     const latest = useRef<WeightedCandidate>({
       id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag,
     });
@@ -181,23 +181,24 @@ export const MatrixCandidate = defineComponent({
       register?.(latest.current);
     }, [register, id, props.name, props.meta, props.highlight, props.tradeoff, props.tag, scoresKey]);
     const press = (actionValue?: ActionValue) => ctx?.select(props.id, actionValue);
+    const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
     const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim();
     const tagText = props.tag?.trim() ?? "";
     const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
-    const ariaLabel = [props.name, metaText, leader ? "Leader" : badge ?? "", `${score} out of 100`].filter(Boolean).join(", ");
+    const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
 
     return (
       <button
         {...(bindSource ? bindSource() : {})}
         type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} data-candidate-id={props.id}
-        style={{ order: Math.max(0, rank - 1) }}
+        style={{ order: rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0) }}
         onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
-        className={`forma-wave-row forma-row-hover relative flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-3 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
+        className={`forma-wave-row forma-row-hover relative flex min-h-11 w-full cursor-pointer items-start gap-2 px-3 py-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
           selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
         }`}
       >
-        <CandidateRowBody name={props.name} rank={rank} score={score} meta={metaText} leader={leader} badge={badge} selected={selected} />
+        <CandidateRowBody name={props.name} rank={rank} score={score} meta={metaText} badge={badge} selected={selected} lang={lang} />
       </button>
     );
   },
@@ -208,20 +209,21 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const ctx = useWeightedMatrix();
   const wave = useOpticalWave("signal");
   if (!ctx) return null;
+  const lang = ctx.lang, labels = matrixLabels[lang];
   const selected = ctx.selected === candidate.id;
   const leader = ctx.leader?.id === candidate.id;
   const rank = ctx.rankedIds.indexOf(candidate.id) + 1;
-  const score = weightedScore(candidate.scores, ctx.previewWeights ?? ctx.normalizedWeights);
+  const score = hasScores(candidate.scores, ctx.criteria.length) ? weightedScore(candidate.scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
   const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
   const tagText = candidate.tag?.trim() ?? "";
-  const badge = !leader ? (tagText.length > 0 && !isLeaderTag(tagText) ? tagText : "Custom") : null;
-  const ariaLabel = [candidate.name, metaText, leader ? "Leader" : badge ?? "Custom", `${score} out of 100`].filter(Boolean).join(", ");
+  const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
+  const ariaLabel = [candidate.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", badge ?? labels.personal, score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
 
   return (
     <div
       data-candidate-id={candidate.id}
-      style={{ order: Math.max(0, rank - 1) }}
-      className={`forma-row-hover group relative flex w-full items-start transition-colors duration-[180ms] ${
+      style={{ order: rank > 0 ? rank - 1 : ctx.candidates.length }}
+      className={`forma-row-hover relative flex w-full min-w-0 items-center transition-colors duration-[180ms] ${
         selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"
       }`}
     >
@@ -229,16 +231,16 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
         type="button" role="radio" aria-label={ariaLabel} aria-checked={selected}
         onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
-        className="forma-wave-row relative flex w-full min-w-0 cursor-pointer items-start gap-2.5 py-3 pl-3.5 pr-10 text-left transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+        className="forma-wave-row relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-3 pl-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
-        <CandidateRowBody name={candidate.name} rank={rank} score={score} meta={metaText} leader={leader} badge={badge} selected={selected} />
+        <CandidateRowBody name={candidate.name} rank={rank} score={score} meta={metaText} badge={badge} selected={selected} lang={lang} />
       </button>
       <button
-        type="button" aria-label={`Remove ${candidate.name}`}
+        type="button" aria-label={labels.remove(candidate.name)}
         onClick={(event) => { event.stopPropagation(); ctx.removeCustomCandidate(candidate.id); }}
-        className="absolute bottom-1.5 right-2 z-10 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] group-hover:opacity-100"
+        className="forma-press flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
       >
-        <X className="h-3 w-3" strokeWidth={2} />
+        <X aria-hidden className="size-4" strokeWidth={2} />
       </button>
     </div>
   );

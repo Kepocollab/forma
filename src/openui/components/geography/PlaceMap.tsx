@@ -2,6 +2,8 @@ import { Minus, Plus, Scan } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import { project } from "@/geography/projection";
+import { usePlaceViewport, type MapOwner } from "./usePlaceViewport";
+import type { Atlas } from "@/geography/cityAtlas";
 
 export interface Pin { id: string; label: string; index: number; point: PointFeature }
 interface MapProps {
@@ -10,21 +12,58 @@ interface MapProps {
   selected: string;
   select: (id: string) => void;
   fr: boolean;
+  owner?: MapOwner;
+  focusRequest?: number;
 }
 
 function clipOffset(zoom: number, size: { width: number; height: number }, x: number, y: number) {
   return { x: Math.max(0, Math.min(size.width * (zoom - 1), x)), y: Math.max(0, Math.min(size.height * (zoom - 1), y)) };
 }
 
-export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
+type Position = {x:number;y:number};
+
+/** Reveal a focused 44px target and its outline without changing map scale. */
+export function revealMapPin(point:Position,zoom:number,size:{width:number;height:number},offset:Position):Position {
+  const reveal=(at:number,origin:number,span:number)=>{
+    const pad=Math.min(24,span/2);
+    return Math.min(Math.max(origin,at*zoom-span+pad),at*zoom-pad);
+  };
+  const next=clipOffset(zoom,size,reveal(point.x,offset.x,size.width),reveal(point.y,offset.y,size.height));
+  return next.x===offset.x && next.y===offset.y ? offset : next;
+}
+function placeLabels(points:Position[],pins:Pin[],selected:string, size:{width:number;height:number}) {
+  type Box={x:number;y:number;w:number;h:number};
+  const visible=(p:Position)=>p.x>=0 && p.y>=0 && p.x<=size.width && p.y<=size.height;
+  const occupied:Box[]=points.filter(visible).map(p=>({x:p.x-21,y:p.y-21,w:42,h:42}));
+  const labels=new Map<string,Box>();
+  const order=pins.map((pin,i)=>({pin,point:points[i]!})).sort((a,b)=>Number(b.pin.id===selected)-Number(a.pin.id===selected));
+  for (const {pin,point} of order) {
+    if(!visible(point)) continue;
+    const w=Math.min(size.width-12,Math.min(150,Math.max(52,10+pin.label.length*8))), h=23;
+    const centre=Math.max(4,Math.min(size.width-w-4,point.x-w/2));
+    const candidates=[{x:point.x+23,y:point.y-h/2},{x:point.x-w-23,y:point.y-h/2},
+      {x:centre,y:point.y+24},{x:centre,y:point.y-h-24}];
+    const label=candidates.find(({x,y})=>x>=3 && y>=3 && x+w<=size.width-3 && y+h<=size.height-3 &&
+      occupied.every(b=>b.x>=x+w || b.x+b.w<=x || b.y>=y+h || b.y+b.h<=y));
+    if(!label) continue;
+    const box={...label,w,h};
+    labels.set(pin.id,box);occupied.push(box);
+  }
+  return labels;
+}
+
+export function PlaceMap({ source, pins, selected, select, fr, owner, focusRequest=0 }: MapProps) {
   const view = useRef<HTMLDivElement>(null);
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
   const [size, setSize] = useState({ width: 400, height: 300 });
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
   const positions = useMemo(() => pins.map(pin => pin.point.xy), [pins]);
-  const projection = useMemo(() => project(positions, source.lines, size.width, size.height), [positions, source, size]);
+  const atlas = "atlas" in source ? source as Atlas : null;
+  const projection = useMemo(() => project(positions, source.lines, size.width, size.height, atlas?.land, 96, atlas?.borders), [positions, source, size, atlas]);
   const active = projection.points[pins.findIndex(pin => pin.id === selected)];
+  const viewport=usePlaceViewport(owner,size,focusRequest,active);
+  const {zoom,offset}=viewport;
+  const labels=useMemo(()=>placeLabels(projection.points.map(p=>({x:p.x*zoom-offset.x,y:p.y*zoom-offset.y})),
+    pins,selected,size),[projection,zoom,offset,pins,selected,size]);
 
   useLayoutEffect(() => {
     const node = view.current;
@@ -38,10 +77,6 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  useLayoutEffect(() => {
-    setOffset(clipOffset(zoom, size, zoom * (active?.x ?? size.width / 2) - size.width / 2,
-      zoom * (active?.y ?? size.height / 2) - size.height / 2));
-  }, [zoom, size.width, size.height, selected, active?.x, active?.y]);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !e.isPrimary || zoom === 1 ||
@@ -52,35 +87,44 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     const origin = pan.current;
     if (!origin || origin.id !== e.pointerId) return;
-    setOffset(clipOffset(zoom, size, origin.left + origin.x - e.clientX, origin.top + origin.y - e.clientY));
+    viewport.pan({x:origin.left + origin.x - e.clientX, y:origin.top + origin.y - e.clientY},false);
+  };
+  const finish = (event: PointerEvent<HTMLDivElement>) => {
+    const start=pan.current;
+    if (!start || start.id!==event.pointerId) return;
+    pan.current=null;
+    if (event.type==="pointerup") viewport.pan({x:start.left+start.x-event.clientX,y:start.top+start.y-event.clientY});
+    else viewport.pan({x:start.left,y:start.top},false);
   };
 
   return <section className="geo-map" data-testid="place-map">
     <div className="geo-top">
-      <span>{fr ? "Couche du fichier" : "File layer"}</span>
+      <span>{atlas ? fr ? "Carte des villes" : "City map" : fr ? "Couche du fichier" : "File layer"}</span>
       <div className="geo-buttons">
         <button type="button" className="geo-icon forma-press" disabled={zoom === 1} aria-label={fr ? "Dézoomer" : "Zoom out"}
-          onClick={() => setZoom(value => Math.max(1, value / 2))}><Minus size={16} aria-hidden /></button>
+          onClick={viewport.farther}><Minus size={16} aria-hidden /></button>
         <button type="button" className="geo-icon forma-press" aria-label={fr ? "Tout cadrer" : "Fit all"}
-          disabled={zoom === 1} onClick={() => setZoom(1)}><Scan size={16} aria-hidden /></button>
+          disabled={zoom === 1} onClick={viewport.fit}><Scan size={16} aria-hidden /></button>
         <button type="button" className="geo-icon forma-press" disabled={zoom === 16} aria-label={fr ? "Zoomer" : "Zoom in"}
-          onClick={() => setZoom(value => Math.min(16, 2 * value))}><Plus size={16} aria-hidden /></button>
+          onClick={viewport.closer}><Plus size={16} aria-hidden /></button>
       </div>
     </div>
     <div className="geo-viewport" ref={view} tabIndex={0} role="region" data-zoom={zoom}
-      aria-label={fr ? "Carte hors ligne, flèches pour naviguer" : "Offline map, pan with arrow keys"}
+      aria-label={fr ? "Carte, flèches pour naviguer" : "Map, pan with arrow keys"}
       data-pan-x={Math.round(offset.x)} data-pan-y={Math.round(offset.y)}
-      onPointerDown={down} onPointerMove={drag} onLostPointerCapture={() => { pan.current = null; }}
+      onPointerDown={down} onPointerMove={drag} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
       onKeyDown={event => {
         if (event.target !== event.currentTarget || zoom === 1) return;
         const directions: Record<string, [number, number]> = { ArrowRight: [36, 0], ArrowLeft: [-36, 0], ArrowUp: [0, -36], ArrowDown: [0, 36] };
         const distance = directions[event.key];
         if (!distance) return;
         event.preventDefault();
-        setOffset(current => clipOffset(zoom, size, current.x + distance[0], current.y + distance[1]));
+        viewport.pan({x:offset.x+distance[0],y:offset.y+distance[1]});
       }}>
       <div className="geo-layer" style={{ width: zoom * size.width, height: zoom * size.height, transform: `translate3d(${-offset.x}px, ${-offset.y}px, 0)` }}>
         <svg width="100%" height="100%" aria-hidden>
+          {projection.backdrop && <path d={projection.backdrop} transform={"scale(" + zoom + ")"} className="geo-atlas-land" vectorEffect="non-scaling-stroke" />}
+          {projection.references && <path d={projection.references} transform={"scale(" + zoom + ")"} className="geo-atlas-lines" vectorEffect="non-scaling-stroke" />}
           {projection.longitude.map(({ at, text }) => <g key={text}>
             <line x1={at * zoom} x2={at * zoom} y1={0} y2="100%" />
             <text x={at * zoom} y={17} textAnchor="middle">{text}</text>
@@ -90,17 +134,30 @@ export function PlaceMap({ source, pins, selected, select, fr }: MapProps) {
             <text x={8} y={at * zoom - 5}>{text}</text>
           </g>)}
           {projection.path && <path d={projection.path} transform={"scale(" + zoom + ")"}
-            fill="none" stroke="var(--fg-muted)" strokeWidth={1.35} vectorEffect="non-scaling-stroke" />}
+            className="geo-file-geometry" fill="none" strokeWidth={1.35} vectorEffect="non-scaling-stroke" />}
         </svg>
         {pins.map((pin, index) => {
           const position = projection.points[index]!;
           return <button key={pin.id} type="button" data-testid="place-pin" aria-label={pin.label}
             className="geo-pin" aria-pressed={selected === pin.id} onClick={() => select(pin.id)}
+            onFocus={event=>{
+              // A pointer press must keep its own target. Keyboard focus may
+              // reveal a pin without selecting it or editing the workspace.
+              if (zoom>1 && event.currentTarget.matches(":focus-visible")) {
+                viewport.pan(revealMapPin(position,zoom,size,offset));
+              }
+            }}
             style={{ left: position.x * zoom, top: position.y * zoom }}>
             <span>{pin.index}</span>
           </button>;
         })}
       </div>
+      {pins.map(pin=>{
+        const box=labels.get(pin.id);
+        return box ? <span key={pin.id} aria-hidden="true" className="geo-pin-label" data-testid="place-label"
+          style={{left:box.x,top:box.y,maxWidth:box.w}}>{pin.label}</span>:null;
+      })}
     </div>
+    {atlas && <small className="geo-atlas-credit">Natural Earth · {fr ? "Centre indicatif" : "Approximate centre"}</small>}
   </section>;
 }

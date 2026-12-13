@@ -3,6 +3,7 @@ import { RotateCcw } from "lucide-react";
 
 export interface SurfaceErrorBoundaryProps {
   children: ReactNode;
+  lang?: "en" | "fr";
   onRetry?: () => void;
   resetKey?: string | number;
 }
@@ -37,25 +38,26 @@ export class SurfaceErrorBoundary extends Component<
 
   render(): ReactNode {
     if (this.state.hasError) {
+      const fr = this.props.lang === "fr";
       return (
         <div
           role="alert"
-          className="mx-auto w-full max-w-[560px] rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]"
+          className="fs-recovery fs-render-error"
         >
           <h2 className="text-[15px] font-medium tracking-[-0.015em] text-[var(--fg)]">
-            This surface hit a snag
+            {fr ? "Cet outil ne peut pas s’afficher." : "This tool could not be displayed."}
           </h2>
           <p className="mt-1.5 max-w-[52ch] text-[13px] leading-relaxed text-[var(--fg-muted)]">
-            The last OpenUI statement could not be rendered. Your workspace is
-            intact — retry to rebuild this surface from the stream.
+            {fr ? "Réessaie l’affichage ou reviens à tes espaces depuis le logo Forma."
+              : "Retry the display or select the Forma logo to return to your spaces."}
           </p>
           <button
             type="button"
             onClick={this.handleRetry}
-            className="forma-press mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)]"
+            className="forma-press fs-inline-retry fs-accent-action"
           >
             <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
-            Retry
+            {fr ? "Réessayer" : "Retry"}
           </button>
         </div>
       );

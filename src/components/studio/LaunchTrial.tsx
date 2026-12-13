@@ -7,7 +7,6 @@ import type { ManualProject } from "@/plan/manualProject";
 import type { PlanLang } from "@/plan/planTypes";
 import { SurfaceErrorBoundary } from "../SurfaceErrorBoundary";
 import "@/styles/launchTrial.css";
-import "@/styles/releaseSeek.css";
 
 interface Props {
   lang: PlanLang;

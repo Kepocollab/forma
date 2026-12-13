@@ -101,9 +101,13 @@ export async function readSseStream(
   onFrame: (frame: SseFrame) => void | false,
   signal?: AbortSignal,
   idleMs = 20_000,
+  limit?: { bytes: number; lineChars: number; frameChars: number },
 ): Promise<void> {
   const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: Boolean(limit) });
+  let bytes=0;
+  let frameChars=0;
+  const tooLarge = () => new RangeError("The stream exceeded its approved size.");
   let buffer = "";
   let event = "message";
   let dataLines: string[] = [];
@@ -128,6 +132,7 @@ export async function readSseStream(
     }
     event = "message";
     dataLines = [];
+    frameChars=0;
   };
 
   const consume = (line: string): void => {
@@ -139,7 +144,11 @@ export async function readSseStream(
       event = line.slice(6).trim();
       return;
     }
-    if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
+    if (line.startsWith("data:")) {
+      frameChars += line.length;
+      if (limit && frameChars > limit.frameChars) throw tooLarge();
+      dataLines.push(line.slice(5).replace(/^ /, ""));
+    }
   };
 
   const onAbort = cancel;
@@ -149,13 +158,17 @@ export async function readSseStream(
     while (!finished && !signal?.aborted) {
       const { value, done } = await reader.read();
       if (done || timedOut) break;
+      bytes += value.byteLength;
+      if (limit && bytes > limit.bytes) throw tooLarge();
       buffer += decoder.decode(value, { stream: true });
       let newline = buffer.indexOf("\n");
       while (newline >= 0 && !finished && !signal?.aborted) {
+        if (limit && newline > limit.lineChars) throw tooLarge();
         consume(buffer.slice(0, newline).replace(/\r$/, ""));
         buffer = buffer.slice(newline + 1);
         newline = buffer.indexOf("\n");
       }
+      if (limit && !finished && buffer.length > limit.lineChars) throw tooLarge();
     }
     if (signal?.aborted) throw abortError();
     if (timedOut) throw new SseIdleTimeout();

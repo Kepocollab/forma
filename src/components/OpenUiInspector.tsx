@@ -1,7 +1,7 @@
 import { Check, Copy, Download, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { useWidthMorph } from "@/hooks/useWidthMorph";
+import { usePanelPresence } from "./studio/Popup";
 import { CodeStream } from "./inspector/CodeStream";
 
 export interface InspectorMetrics {
@@ -14,6 +14,8 @@ export interface InspectorMetrics {
 
 export interface OpenUiInspectorProps {
   open: boolean;
+  lang?: "en" | "fr";
+  summaryOnly?: boolean;
   onClose: () => void;
   code: string;
   isStreaming: boolean;
@@ -71,6 +73,8 @@ function Stat({
 
 export function OpenUiInspector({
   open,
+  lang = "en",
+  summaryOnly = false,
   onClose,
   code,
   isStreaming,
@@ -78,22 +82,37 @@ export function OpenUiInspector({
   parseErrors,
   highlightedLines,
 }: OpenUiInspectorProps) {
-  const [copied, setCopied] = useState(false);
+  const fr = lang === "fr";
+  const [copiedCode, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copied = copiedCode === code;
+  const copyLabel = copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy");
+  const downloadLabel = fr ? "Télécharger .openui" : "Download .openui";
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const close = useEffectEvent(onClose);
   const copyTimer = useRef<number | null>(null);
   const copyWave = useOpticalWave("positive");
-  const copyRef = useRef<HTMLButtonElement | null>(null);
-  useWidthMorph(copyRef, copied ? "Copied" : "Copy");
+  const visible = usePanelPresence(open,300);
 
   const errorCount = Math.max(metrics.errorCount, parseErrors.length);
 
   useEffect(() => {
     if (!open) return;
+    const previous = document.activeElement;
+    const pane = closeRef.current?.closest("aside");
+    closeRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector('[role="dialog"][aria-modal="true"]')) onClose();
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (!document.querySelector('[role="dialog"][aria-modal="true"]')) close();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (previous instanceof HTMLElement && (document.activeElement === document.body || pane?.contains(document.activeElement))) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     return () => {
@@ -102,14 +121,16 @@ export function OpenUiInspector({
   }, []);
 
   async function handleCopy(): Promise<void> {
-    if (!code) return;
+    if (!code || summaryOnly) return;
     try {
+      setCopyFailed(false);
       await navigator.clipboard.writeText(code);
-      setCopied(true);
+      setCopied(code);
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
+      copyTimer.current = window.setTimeout(() => setCopied(null), 1600);
     } catch {
-      setCopied(false);
+      setCopied(null);
+      setCopyFailed(true);
     }
   }
 
@@ -117,7 +138,7 @@ export function OpenUiInspector({
     <aside
       id="forma-inspector"
       role="complementary"
-      aria-label="OpenUI Lang Inspector"
+      aria-label={fr ? "Inspecteur OpenUI Lang" : "OpenUI Lang Inspector"}
       aria-hidden={!open}
       inert={!open}
       data-open={open}
@@ -138,7 +159,8 @@ export function OpenUiInspector({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close inspector"
+          ref={closeRef}
+          aria-label={fr ? "Fermer l’inspecteur" : "Close inspector"}
           className="forma-press forma-ghost inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--fg-muted)]"
         >
           <X size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -148,16 +170,17 @@ export function OpenUiInspector({
       <dl className="mx-4 mt-3 grid shrink-0 grid-cols-3 divide-x divide-[var(--line)] rounded-[16px] bg-[var(--surface-alt)] py-2.5">
         <Stat
           label="TTFC"
+          hint={fr ? "Délai avant le premier composant" : "Time to first component"}
           value={metrics.ttfcMs === null ? "—" : formatMs(metrics.ttfcMs)}
         />
         <Stat
-          label="Characters"
-          value={Array.from(code).length.toLocaleString("en-US")}
-          hint="Length of this OpenUI Lang program"
+          label={fr ? "Caractères" : "Characters"}
+          value={open ? Array.from(code).length.toLocaleString(fr ? "fr-FR" : "en-US") : "—"}
+          hint={fr ? "Longueur du programme OpenUI Lang" : "Length of this OpenUI Lang program"}
         />
         <Stat
-          label="Parser"
-          value={`${errorCount} ${errorCount === 1 ? "error" : "errors"}`}
+          label={fr ? "Analyse" : "Parser"}
+          value={errorCount + " " + (fr ? (errorCount < 2 ? "erreur" : "erreurs") : (errorCount === 1 ? "error" : "errors"))}
           tone={errorCount === 0 ? "positive" : "warning"}
         />
       </dl>
@@ -165,29 +188,30 @@ export function OpenUiInspector({
       {parseErrors.length > 0 ? (
         <p
           role="status"
-          className="mx-4 mt-2 shrink-0 rounded-[12px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
+          className="mx-4 mt-2 max-h-24 shrink-0 overflow-auto [overflow-wrap:anywhere] rounded-[12px] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--warning)]"
         >
-          {parseErrors[0] ?? "Parser reported an issue."}
+          {parseErrors[0] ?? (fr ? "Erreur d’analyse." : "Parser reported an issue.")}
         </p>
       ) : null}
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-4">
-        <div className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--fg-muted)]">
-            <span className={isStreaming ? "forma-text-sheen" : undefined}>{isStreaming ? "Streaming" : "Stream"}</span>
+        <div className="mb-2 flex flex-wrap shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--fg-muted)]">
+            <span className={isStreaming ? "forma-text-sheen" : undefined}>{isStreaming ? (fr ? "En cours" : "Streaming") : (fr ? "Flux" : "Stream")}</span>
             <span aria-hidden="true" className="text-[var(--line-strong)]">
               ·
             </span>
-            <span className="tabular-nums">{metrics.linesReceived} lines</span>
+            <span className="tabular-nums">{metrics.linesReceived} {fr ? "ligne" : "line"}{metrics.linesReceived === 1 ? "" : "s"}</span>
             {highlightedLines && highlightedLines.size > 0 ? (
               <span className="rounded-full bg-[var(--prism-warm-soft)] px-2 py-0.5 text-[12px] font-medium tabular-nums text-[var(--prism-warm)]">
-                {highlightedLines.size} patched
+                {highlightedLines.size} {fr ? (highlightedLines.size > 1 ? "modifiées" : "modifiée") : "patched"}
               </span>
             ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          {summaryOnly ? <span className="text-[12px] text-[var(--fg-muted)]">
+            {fr ? "Espace privé · résumé exportable uniquement" : "Private space · summary export only"}
+          </span> : <div className="flex shrink-0 items-center gap-1">
             <button
-              ref={copyRef}
               type="button"
               onPointerDown={copyWave.onPointerDown}
               onClick={(event) => { copyWave.trigger(event, "positive"); void handleCopy(); }}
@@ -201,34 +225,39 @@ export function OpenUiInspector({
               ) : (
                 <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
               )}
-              {copied ? "Copied" : "Copy"}
+              <span aria-live="polite">{copyLabel}</span>
             </button>
             <button
               type="button"
               onClick={() => downloadOpenUi(code)}
               disabled={!code}
-              aria-label="Download .openui"
-              title="Download .openui"
+              aria-label={downloadLabel}
+              title={downloadLabel}
               className="forma-press forma-ghost inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-[var(--fg-muted)] disabled:pointer-events-none disabled:opacity-40"
             >
               <Download size={12} strokeWidth={1.75} aria-hidden="true" />
               .openui
             </button>
-          </div>
+          </div>}
         </div>
 
-        <CodeStream
+        {copyFailed && !summaryOnly && <p role="alert" className="mb-1 text-[12px] text-[var(--warning)]">
+          {fr ? "Copie impossible. Télécharge le fichier .openui." : "Could not copy. Download the .openui file instead."}
+        </p>}
+        {visible && (!code.trim() && fr
+          ? <p className="flex-1 text-[13px] text-[var(--fg-muted)]">{isStreaming ? "En attente de la première ligne…" : "Aucune ligne à afficher."}</p>
+          : <CodeStream
           code={code}
           isStreaming={isStreaming}
           highlightedLines={highlightedLines}
-        />
+        />)}
       </div>
 
       <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-[var(--line)] px-4 py-2.5 text-[12px] text-[var(--fg-muted)]">
         <span className="truncate tabular-nums">
           OpenUI Lang 1.0
         </span>
-        <span className="shrink-0 tabular-nums">
+        <span className="min-w-0 truncate tabular-nums" title={metrics.engine}>
           {metrics.engine}
           {" · "}
           {metrics.totalMs === null ? "—" : formatMs(metrics.totalMs)}

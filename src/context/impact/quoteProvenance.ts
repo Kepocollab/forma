@@ -16,6 +16,14 @@ export function totalEntry(offer: ParsedQuoteOffer, symbol: string): ProvenanceE
 
 export function rankingEntries({ limits, table, book }: QuoteModel): ProvenanceEntry[] {
   const fr = book.lang === "fr";
+  const single = table.offers.length === 1 ? table.offers[0] : undefined;
+  if (single) {
+    const total = totalEntry(single, book.currency);
+    return [{
+      refId: "quotes:winner", label: fr ? "Offre reçue" : "Offer received", valueDisplay: single.name, origin: "observed",
+      inputs: [{ label: single.name, value: total.valueDisplay, refId: total.refId }],
+    }, { ...total, refId: "quotes:best", label: fr ? "Total de l’offre" : "Offer total" }];
+  }
   const { winner, gapCents, tied } = rankQuotes(table.offers, limits);
   const none = tied.length ? fr ? "À égalité" : "Tied" : fr ? "Aucun" : "None";
   const money = (n: number | null | undefined) => n == null ? "—" : formatCentsValue(n, book.currency);

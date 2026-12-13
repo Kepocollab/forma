@@ -93,10 +93,10 @@ compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows fo
 next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
 
-export const projectionExample = `$monthlySave = 650
+export const projectionExample = `root = Surface([head, chart, horizonPick, slSave])
+$monthlySave = 650
 $years = "5"
 months = $years == "10" ? 120 : ($years == "20" ? 240 : 60)
-root = Surface([head, chart, horizonPick, slSave])
 head = SurfaceHeader("Savings over time", "No interest assumption", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 0, months), "$") + " over " + $years + " years"))
 chart = ProjectionChart("Savings balance", @CompoundSeries($monthlySave, 0, months), $years + " years", null, null, "$")
 horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
@@ -133,5 +133,27 @@ $evidence = ""
 head = SurfaceHeader("Two venues", "", "Copy comparison", @CopySummary("Two venues", @EvidenceSummary(["A", "B"], "Venue for the rehearsal", "en", $evidence)))
 choices = EvidenceGrid(["A", "B"], "Venue for the rehearsal", "en", $evidence)`;
 
-/** Distinct tasks, not a catalogue identity or a default dashboard. */
-export const formaPromptExamples = [launchPlanExample, evidenceChoiceExample, storyboardExample, projectionExample];
+export const spatialExample = `root = Surface([room])
+$layout = "{}"
+room = SpatialBoard("Workshop layout", 4, 3, [{id: "table", label: "Worktable", w: 1.2, h: 0.6, kind: "fixture"}, {id: "shelves", label: "Shelves", w: null, h: null, kind: "object"}], $layout, "en")`;
+
+const editableTableExample = `root = Surface([samples])
+$picked = ""
+samples = DataTable("Nuancier", ["Pigment", "Volume"], [garance, indigo], $picked)
+garance = TableRow("garance", ["Garance", "12 mL"])
+indigo = TableRow("indigo", ["Indigo", "25 mL"])`;
+
+const twoBins = {
+  lang: "en", title: "Sample bins", limit: 0,
+  groups: [{ id: "bin-a", name: "Bin 1", cap: 2 }, { id: "bin-b", name: "Bin 2", cap: 2 }],
+  people: [{ id: "azur", name: "Azur" }, { id: "craie", name: "Craie" },
+    { id: "ocre", name: "Ocre" }, { id: "sauge", name: "Sauge" }],
+  rules: [{ a: "azur", b: "sauge", relation: "together" }],
+  fields: [],
+};
+const assignmentExample = `root = Surface([placement])
+$placement = ""
+placement = AssignmentBoard(${JSON.stringify(JSON.stringify(twoBins))}, $placement)`;
+
+/** One real first gesture per example. The finance and launch fixtures remain available outside the prompt. */
+export const formaPromptExamples = [spatialExample, evidenceChoiceExample, editableTableExample, assignmentExample, storyboardExample];

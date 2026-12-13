@@ -1,4 +1,8 @@
 import { createContext, useContext } from "react";
+import type { NumericPickup } from "./components/interactive/numericReceipt";
+import type { RedundantHeaderProof } from "./components/blocks/surfaceHeaderPolicy";
+import type { MatrixBadgeSource, ResolveBoardAddress } from "@/engine/boardFields";
+import type { TableEditIntent } from "./components/interactive/tableLiteralEdits";
 import type { ImpactProposal, ProvenanceEntry } from "@/context/types";
 
 /** Run state of the workspace that hosts the rendered surface (never another workspace's). */
@@ -34,12 +38,33 @@ export interface HostImpactBridge {
   provenanceByRef: Record<string, ProvenanceEntry>;
 }
 
+export interface NumberTransfer {
+  key:string;
+  display:string;
+  project:(source:string)=>NumericPickup;
+  compare?:(draft:string)=>{ mine:number; incoming:number; apply:()=>boolean }|undefined;
+  preview?:(source:string)=>readonly {id:string; label:string; before:string; after:string}[];
+  commit:(value:number)=>boolean;
+}
+
 export interface FormaHost {
+  numericEdit?:(statementId:string,field:string,before:number,unit:string)=>NumberTransfer|undefined;
+  inlineQuoteImpact?: boolean;
+  reviewEdit?: (statementId:string|undefined)=>((before:string,next:string)=>boolean)|undefined;
+  assignmentEdit?: FormaHost["reviewEdit"];
+  assignmentCompare?:(tool:string,person:string,key:string,before:string,draft:string)=>
+    {incoming:string;mine:string;move?:string;apply:()=>boolean}|undefined;
+  tableEdit?: { code: string; commit: (intent: TableEditIntent) => boolean };
   manualProject?: {
     title: string;
     commit: (next: { code: string; title: string; initialState: Record<string, unknown> }) => boolean;
   };
   workspaceId: string;
+  lang?: "fr" | "en";
+  /** Exact program displayed by this renderer; not another space or comparison pane. */
+  boardAddress?: ResolveBoardAddress;
+  matrixBadge?: MatrixBadgeSource;
+  headerProof?: RedundantHeaderProof;
   run: HostRun | null;
   /** Shots (or steps) declared vs. actually present in the program, known even after a reload. */
   progress: { done: number; total: number } | null;

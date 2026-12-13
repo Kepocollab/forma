@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkServerRateLimit, extractClientIp } from "./rateLimit.js";
+import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
+import { describeReviewedRoute, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
 
 /**
  * Stateless live proxy for static deployments (Vercel Node.js runtime).
@@ -19,11 +21,10 @@ const MAX_TITLE_CHARS = 160;
 const MAX_ERROR_CHARS = 400;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
-export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true }
+export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
 interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 interface ChatMessage { role: string; content: string }
-interface StreamMeta { scenarioId: string; title: string; engine: "live-gateway"; totalLines: number }
 
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
@@ -91,13 +92,20 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
   return { status, config: null };
 }
 /** Public status payload for `GET /api/live` — never contains a key. */
-export function buildLiveStatus(env: EnvLike): LiveStatusPayload { return resolveFromEnv(env).status; }
-const promptCache = new Map<ChatProvider, string>();
-function readSystemPrompt(provider: ChatProvider): string {
+export function buildLiveStatus(env: EnvLike): LiveStatusPayload {
+  const { status, config } = resolveFromEnv(env);
+  const reviewedRoute = config ? describeReviewedRoute(config) : undefined;
+  return { ...status, supportsApprovedVariant: true, supportsApprovedField: true, supportsApprovedEdit: true, supportsCreationRevision: true, ...(reviewedRoute ? { reviewedRoute } : {}) };
+}
+type PromptKind = ChatProvider | "reviewed" | "approved-edit";
+const promptCache = new Map<PromptKind, string>();
+function readSystemPrompt(provider: PromptKind): string {
   const cached = promptCache.get(provider);
   if (cached !== undefined) return cached;
-  const file = provider === "openui-gateway" ? "cloud-prompt.txt" : "direct-prompt.txt";
-  const text = readFileSync(join(process.cwd(), "engine-rs/prompts", file), "utf8");
+  const file = provider === "reviewed" ? "reviewed-prompt.txt" : provider === "openui-gateway" ? "cloud-prompt.txt" : "direct-prompt.txt";
+  const text = provider === "approved-edit"
+    ? readSystemPrompt("openai-compatible") + "\n\n" + readFileSync(join(process.cwd(), "engine-rs/prompts", "approved-edit-prompt.txt"), "utf8")
+    : readFileSync(join(process.cwd(), "engine-rs/prompts", file), "utf8");
   promptCache.set(provider, text);
   return text;
 }
@@ -139,69 +147,6 @@ function buildMessages(record: Record<string, unknown>, prompt: string, system: 
   if (currentCode.length > 0) messages.push({ role: "assistant", content: clip(currentCode, MAX_CODE_CHARS) });
   messages.push({ role: "user", content: patch ? patchUserMessage(record, prompt) : prompt });
   return messages;
-}
-function chunkContent(record: Record<string, unknown>): string {
-  if (!Array.isArray(record.choices) || !isRecord(record.choices[0])) return "";
-  const choice = record.choices[0];
-  for (const part of [choice.delta, choice.message]) if (isRecord(part) && typeof part.content === "string" && part.content.length > 0) return part.content;
-  return typeof choice.text === "string" ? choice.text : "";
-}
-function frameText(event: string, data: unknown): string { return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; }
-
-/** Re-emits upstream OpenAI SSE deltas as Forma meta/delta/error/done frames. */
-function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  let finished = false;
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      const send = (text: string): void => { if (!finished) controller.enqueue(encoder.encode(text)); };
-      const finish = (): void => { if (finished) return; finished = true; controller.close(); };
-      const fail = (type: string, message: string): void => { send(frameText("error", { error: { type, message } })); finish(); };
-      send(frameText("meta", meta));
-      void (async (): Promise<void> => {
-        let buffer = "";
-        let dataLines: string[] = [];
-        const emit = (data: string): void => {
-          const trimmed = data.trim();
-          if (trimmed.length === 0 || finished) return;
-          if (trimmed === "[DONE]") { send(frameText("done", { ok: true })); finish(); return; }
-          let parsed: unknown;
-          try { parsed = JSON.parse(trimmed); } catch { return; }
-          if (!isRecord(parsed)) return;
-          if (parsed.error !== undefined && parsed.error !== null) { send(frameText("error", { error: parsed.error })); finish(); return; }
-          const delta = chunkContent(parsed);
-          if (delta.length > 0) send(frameText("delta", { delta }));
-        };
-        try {
-          reader = body.getReader();
-          for (;;) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            let newline = buffer.indexOf("\n");
-            while (newline >= 0 && !finished) {
-              const line = buffer.slice(0, newline).replace(/\r$/, "");
-              buffer = buffer.slice(newline + 1);
-              if (line.length === 0 && dataLines.length > 0) { emit(dataLines.join("\n")); dataLines = []; }
-              else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
-              newline = buffer.indexOf("\n");
-            }
-            if (finished) break;
-          }
-          if (!finished) {
-            buffer += decoder.decode();
-            if (dataLines.length === 0 && buffer.trim().startsWith("data:")) dataLines.push(buffer.trim().slice(5).replace(/^ /, ""));
-            if (dataLines.length > 0) emit(dataLines.join("\n"));
-            if (!finished) { send(frameText("done", { ok: true })); finish(); }
-          }
-        } catch { if (!finished) fail("stream_error", "The live stream failed."); }
-        finally { if (reader) { await reader.cancel().catch(() => undefined); reader.releaseLock(); } }
-      })();
-    },
-    cancel() { finished = true; void reader?.cancel().catch(() => undefined); },
-  });
 }
 async function upstreamErrorResponse(upstream: Response): Promise<Response> {
   const status = upstream.status >= 100 && upstream.status < 600 ? upstream.status : 502;
@@ -255,35 +200,67 @@ export async function OPTIONS(): Promise<Response> { return new Response(null, {
 
 /** `POST /api/live` — streams one OpenUI program through the stateless proxy. */
 export async function POST(request: Request): Promise<Response> {
-  let parsedBody: unknown;
-  try { parsedBody = await request.json(); } catch { return errorResponse(400, "invalid_json", "Request body must be valid JSON."); }
+  let rawBody: string, parsedBody: unknown;
+  try { rawBody = await request.text(); parsedBody = JSON.parse(rawBody); } catch { return errorResponse(400, "invalid_json", "Request body must be valid JSON."); }
   const record: Record<string, unknown> = isRecord(parsedBody) ? parsedBody : {};
-  const prompt = cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : "");
+  const requestedCreation = Object.hasOwn(record, "approvedCreation");
+  const creation = requestedCreation && Object.keys(record).length === 3 && record.currentCode === null && record.model === null &&
+    !hasDuplicateKeys(rawBody) ? parseApprovedVariant({approvedVariant:record.approvedCreation,currentCode:null,model:null}) : undefined;
+  if (requestedCreation && (!creation || creation.route.source !== "env")) {
+    return errorResponse(409, "reviewed_route_changed", "The creation route or request cannot be verified.");
+  }
+  const edit = creation ? undefined : parseApprovedEdit(record, rawBody);
+  if (edit === null) return errorResponse(400, "approved_edit_invalid", "Only the approved reference program and instruction can be sent.");
+  const variant = creation || edit ? undefined : parseApprovedVariant(record);
+  if (variant === null) return errorResponse(400, "approved_variant_invalid", "Only the approved text can be sent to create this variant.");
+  const reviewed = creation || edit || variant ? undefined : parseReviewedRequest(record);
+  if (reviewed === null) return errorResponse(400, "reviewed_request_invalid", "Only the approved value and instruction can be sent.");
+  const approved = creation ?? edit ?? variant ?? reviewed;
+  const prompt = approved?.input ?? (cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : ""));
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
-  const resolved = resolveRequestConfig(record);
+  const resolved = approved ? resolveFromEnv(process.env).config : resolveRequestConfig(record);
   if (resolved instanceof Response) return resolved;
+  if (resolved === null || approved && !sameReviewedRoute(approved.route, describeReviewedRoute(resolved))) {
+    return errorResponse(409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.");
+  }
   if (!resolved.byok) {
     const limit = checkServerRateLimit(extractClientIp(request.headers));
     if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
   }
   let systemPrompt: string;
-  // Thesys Gateway bases always load cloud-prompt.txt (cloud:true) so Gateway Autofix runs while streaming.
-  try { systemPrompt = readSystemPrompt(isThesysGatewayBase(resolved.baseUrl) ? "openui-gateway" : resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
+  // Ordinary Thesys streams still use Gateway Autofix; a reviewed literal has a separate system prompt.
+  try { systemPrompt = readSystemPrompt(edit ? "approved-edit" : reviewed ? "reviewed" : variant ? "openai-compatible" : isThesysGatewayBase(resolved.baseUrl) ? "openui-gateway" : resolved.provider); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
+  const messages: ChatMessage[] = approved ? [
+    { role: "system", content: systemPrompt },
+    ...(edit ? [{ role: "assistant", content: edit.program }] : []),
+    { role: "user", content: prompt },
+  ] : buildMessages(record, prompt, systemPrompt);
+  const route = approved && resolved.provider === "openui-gateway" ? { provider: { allow_fallbacks: false } } : {};
   let upstream: Response;
   const timeout = upstreamSignal(request.signal);
   try {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
       method: "POST", redirect: "error", signal: timeout.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages: buildMessages(record, prompt, systemPrompt) }),
+      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), ...route, messages }),
     });
   } catch { timeout.cleanup(); return errorResponse(502, "upstream_error", "Cannot reach the upstream provider."); }
   timeout.cleanup();
-  if (!upstream.ok) return upstreamErrorResponse(upstream);
+  if (!upstream.ok) {
+    if (!approved) return upstreamErrorResponse(upstream);
+    await upstream.body?.cancel().catch(() => undefined);
+    return errorResponse(upstream.status, upstream.status === 429 ? "rate_limited" : "upstream_error", "The approved AI service did not accept the request.");
+  }
+  if (approved && !/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) {
+    await upstream.body?.cancel().catch(() => undefined);
+    return errorResponse(502, "upstream_format", "The approved AI service did not return a stream.");
+  }
   if (upstream.body === null) return errorResponse(502, "upstream_error", "The upstream provider returned no stream.");
-  const firstLine = prompt.split("\n")[0] ?? "Live surface";
-  const meta: StreamMeta = { scenarioId: clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
-  const stream = streamUpstream(upstream.body, meta);
-  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" } });
+  const firstLine = edit ? "Approved edit" : reviewed ? "Text suggestion" : variant ? "Approved variant" : prompt.split("\n")[0] ?? "Live surface";
+  const meta: StreamMeta = { scenarioId: edit ? "approved-edit" : clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
+  const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined);
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store",
+    ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}),
+  } });
 }

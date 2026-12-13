@@ -1,3 +1,5 @@
+mod continuity;
+
 use super::{WorkspaceStore, MAX_WORKSPACES};
 use crate::json::Json;
 use std::fs;
@@ -129,14 +131,15 @@ fn upsert_replaces_same_id_and_sorts_newest_first() {
 }
 
 #[test]
-fn caps_the_store_and_evicts_the_oldest() {
+fn caps_only_the_empty_history_and_evicts_its_oldest_entry() {
     let dir = TempDir::new("cap");
     let store = dir.store();
     for step in 1..=MAX_WORKSPACES + 1 {
         let id = format!("w{step}");
-        store
-            .upsert_from_body(&body(&id, step as u64))
-            .expect("upsert within cap");
+        let empty = format!(
+            r#"{{"id":"{id}","scenarioId":"savings","title":"Exemple","code":"root = Surface([])","updatedAt":{step}}}"#
+        );
+        store.upsert_from_body(&empty).expect("save empty history");
     }
     let ids = list_ids(&store);
     assert_eq!(ids.len(), MAX_WORKSPACES);

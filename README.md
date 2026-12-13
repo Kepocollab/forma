@@ -6,6 +6,17 @@ Can I finish by six? Which quote still fits my deadline? How much is left this m
 
 Forma turns questions, files and manual entries into editable workspaces. Change a duration, tick a task or add an offer. The result updates as you work. Come back in the same browser to see the latest numbers on your home screen.
 
+## Try the launch date in both directions
+
+Open the app in a fresh browser profile, in **On this device** mode. The launch example is an editable OpenUI project, not a saved workspace.
+
+1. Select **Film**, then press **+**. The film takes seven days. The launch stays on **May 25**: the parallel work still has one day to spare.
+2. Select **Prototype**, then press **+** twice. Testing now starts on May 24 instead of May 22. Launch moves to **May 27**.
+3. Select the underlined **May 27**. Forma previews ways to get back to **May 25**. Change the task in the dropdown to compare the trade-offs. Use **Cancel** or Escape to leave the schedule untouched.
+4. Choose **Open project** to keep your version in this browser. You can rename the project, edit its dependencies and see the same dates in the other views.
+
+Drag a tower vertically or use its arrow keys instead of the buttons. The date control looks for changes to **one unstarted task**, never moves work already underway or done, and rechecks the dependencies. It cannot tell whether your team can actually cut the work. **Apply** only if the new estimate makes sense.
+
 ## Can we still ship on May 25?
 
 Try this in **On this device** mode with an empty home field and no attachments. The built-in example uses a fictional French brief with fixed dates in May 2027. No typing, file or API key needed.
@@ -98,6 +109,7 @@ cargo test --manifest-path engine-rs/Cargo.toml -j 1
 Browser checks use the production build, Python 3, Playwright and Chrome. The full streaming check also needs Cargo. Use synthetic data for verification.
 
 ```sh
+python3 scripts/verify-launch.py
 python3 scripts/verify-utility.py
 python3 scripts/verify-context-impact.py
 python3 scripts/verify-live.py

@@ -1,7 +1,9 @@
 import { ArrowLeft, Check, Paperclip, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, RetentionMode, SourceExcerpt } from "@/context/types";
 import { formatBytes, formatSourceKindLabel, getSourceCopy } from "./contextLabels";
+import { useReaderPresence } from "./useReaderPresence";
 import { SourceReaderContent } from "./SourceReaderContent";
 
 export interface SourceReaderDrawerProps {
@@ -13,6 +15,7 @@ export interface SourceReaderDrawerProps {
   lang: ContextLang;
   triggerEl?: HTMLElement | null;
   workspaceHasUpdates?: boolean;
+  draftReview?: DraftReview;
   onClose: () => void;
   onChangeRetention: (sourceId: string, retention: RetentionMode) => void;
   onRemoveSource: (sourceId: string) => void;
@@ -30,15 +33,15 @@ const DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 640;
 
-export function SourceReaderDrawer({
-  open,
+export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
+  const {open,closing,
   source,
   excerpts,
   highlightedExcerptId,
   mode,
   lang,
   triggerEl,
-  workspaceHasUpdates,
+  workspaceHasUpdates, draftReview,
   onClose,
   onChangeRetention,
   onRemoveSource,
@@ -50,22 +53,39 @@ export function SourceReaderDrawer({
   onUpdateExcerptText,
   onUpdateImageRegion,
   onViewWorkspaceChanges,
-}: SourceReaderDrawerProps) {
+  }=useReaderPresence(props);
   const copy = getSourceCopy(lang);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopCloseRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
   const reattachInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const prevFocused = triggerEl ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    const raf = window.requestAnimationFrame(() => closeBtnRef.current?.focus({ preventScroll: true }));
+    const raf = window.requestAnimationFrame(() => {
+      const button = closeBtnRef.current?.getClientRects().length ? closeBtnRef.current : desktopCloseRef.current;
+      button?.focus({ preventScroll: true });
+    });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        closeRef.current();
+      }
+      if (event.key !== "Tab" || !drawerRef.current) return;
+      const items = [...drawerRef.current.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]")]
+        .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && Boolean(el.getClientRects().length));
+      const first = items[0], last = items.at(-1);
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !drawerRef.current.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -74,14 +94,15 @@ export function SourceReaderDrawer({
       window.removeEventListener("keydown", onKeyDown);
       prevFocused?.focus({ preventScroll: true });
     };
-  }, [open, onClose, triggerEl]);
+  }, [open, triggerEl]);
 
-  if (!open || !source) return null;
+  if (!source || (!open && !closing)) return null;
 
   const isDeviceRetained = source.retention === "device";
   const isDetached = source.availability === "detached";
   const kindLabel = formatSourceKindLabel(source.kind, lang);
-  const metaLine = source.sizeBytes > 0 ? `${kindLabel} · ${formatBytes(source.sizeBytes)}` : kindLabel;
+  const fr=lang==="fr";
+  const metaLine = draftReview ? (fr ? "Dans ta demande" : "In your request") : source.sizeBytes > 0 ? `${kindLabel} · ${formatBytes(source.sizeBytes)}` : kindLabel;
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) return;
@@ -119,19 +140,20 @@ export function SourceReaderDrawer({
   }
 
   return (
-    <div className="fc-drawer-layer" data-open="true">
+    <div className="fc-drawer-layer" data-open={open} inert={closing} aria-hidden={closing||undefined}>
       <button
         type="button"
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
-        className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
+        data-closing={closing} className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
       />
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="fc-reader-title"
-        data-testid="source-reader-drawer"
+        data-testid={open ? "source-reader-drawer" : undefined} data-compact={Boolean(draftReview)}
         data-resizing={resizing}
         style={{ "--fc-drawer-w": `${width}px` } as React.CSSProperties}
         className="fc-reader-drawer"
@@ -173,6 +195,7 @@ export function SourceReaderDrawer({
 
           <button
             type="button"
+            ref={desktopCloseRef}
             data-testid="reader-close-btn"
             onClick={onClose}
             aria-label={copy.close}
@@ -213,7 +236,7 @@ export function SourceReaderDrawer({
               excerpts={excerpts}
               highlightedExcerptId={highlightedExcerptId}
               lang={lang}
-              workspaceHasUpdates={workspaceHasUpdates}
+              workspaceHasUpdates={workspaceHasUpdates} draftReview={draftReview}
               onChangeIncludedPages={onChangeIncludedPages}
               onChangeIncludedColumns={onChangeIncludedColumns}
               onToggleExcerpt={onToggleExcerpt}
@@ -237,8 +260,8 @@ export function SourceReaderDrawer({
               {isDeviceRetained ? <Check size={11} strokeWidth={2.5} /> : null}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[12.5px] font-medium text-[var(--fg)]">{copy.keepOnDevice}</span>
-              <span className="mt-0.5 block text-[12px] leading-snug text-[var(--fg-muted)]">{copy.keepOnDeviceNote}</span>
+              <span className="block text-[12.5px] font-medium text-[var(--fg)]">{draftReview ? fr ? "Garder l’extrait après l’envoi" : "Keep the excerpt after sending" : copy.keepOnDevice}</span>
+              <span className="mt-0.5 block text-[12px] leading-snug text-[var(--fg-muted)]">{draftReview ? fr ? "Sur cet appareil, dans le nouvel espace." : "On this device, in the new workspace." : copy.keepOnDeviceNote}</span>
             </span>
           </label>
 

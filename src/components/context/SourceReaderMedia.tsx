@@ -1,10 +1,12 @@
+import { DraftFactList } from "./DraftFactList";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, SourceExcerpt } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 
 const REGION_PRESETS: ReadonlyArray<{ id: string; fr: string; en: string; rect: NormalizedRect }> = [
-  { id: "full", fr: "Tout", en: "Full", rect: [0.04, 0.04, 0.92, 0.92] },
+  { id: "full", fr: "Tout", en: "Full", rect: [0, 0, 1, 1] },
   { id: "top", fr: "Haut", en: "Top", rect: [0.05, 0.05, 0.9, 0.44] },
   { id: "center", fr: "Centre", en: "Center", rect: [0.1, 0.25, 0.8, 0.5] },
 ];
@@ -69,10 +71,10 @@ export function ImageInspector({ source, excerpts, lang, onUpdateImageRegion }: 
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="relative cursor-crosshair select-none overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface-alt)] touch-none"
+        className="relative w-fit max-w-full cursor-crosshair select-none overflow-hidden rounded-[12px] outline outline-1 outline-[var(--line)] bg-[var(--surface)] touch-none"
       >
         {source.previewDataUrl ? (
-          <img src={source.previewDataUrl} alt={source.title} draggable={false} className="max-h-[240px] w-full object-contain" />
+          <img src={source.previewDataUrl} alt={source.title} draggable={false} className="block h-auto max-h-[240px] max-w-full w-auto" />
         ) : (
           <div className="grid h-[180px] place-items-center text-[12px] text-[var(--fg-muted)]">{source.title}</div>
         )}
@@ -101,6 +103,7 @@ export function ImageInspector({ source, excerpts, lang, onUpdateImageRegion }: 
 
       <textarea
         data-testid="reader-image-text"
+        aria-label={lang === "fr" ? "Texte de la zone sélectionnée" : "Text for the selected area"}
         rows={3}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -125,6 +128,7 @@ export interface WorkspaceInspectorProps {
   excerpts: ReadonlyArray<SourceExcerpt>;
   lang: ContextLang;
   workspaceHasUpdates?: boolean;
+  draftReview?: DraftReview;
   onViewWorkspaceChanges?: (workspaceId: string) => void;
 }
 
@@ -132,11 +136,12 @@ export function WorkspaceInspector({
   source,
   excerpts,
   lang,
-  workspaceHasUpdates,
+  workspaceHasUpdates, draftReview,
   onViewWorkspaceChanges,
 }: WorkspaceInspectorProps) {
   const copy = getSourceCopy(lang);
   const sourceExcerpts = excerpts.filter((e) => e.sourceId === source.id);
+  if (draftReview) return <DraftFactList key={source.id} review={draftReview} lang={lang} />;
 
   return (
     <div className="space-y-3">
@@ -159,17 +164,10 @@ export function WorkspaceInspector({
         </div>
       ) : null}
 
-      {source.referencedRevision !== undefined ? (
-        <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">
-          {lang === "fr" ? `Instantané v${source.referencedRevision}` : `Snapshot v${source.referencedRevision}`}
-        </p>
-      ) : null}
-
       <div className="space-y-2">
         {sourceExcerpts.length > 0 ? (
           sourceExcerpts.map((ex) => (
             <div key={ex.id} className="rounded-[14px] bg-[var(--surface-alt)] px-3 py-2.5">
-              <p className="text-[12px] font-medium text-[var(--fg-muted)]">{ex.label}</p>
               <p className="mt-1 text-[13px] tabular-nums text-[var(--fg)]">{ex.text}</p>
             </div>
           ))

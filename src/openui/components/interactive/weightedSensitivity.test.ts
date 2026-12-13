@@ -21,6 +21,16 @@ const CANDIDATES: WeightedCandidate[] = [
 ];
 
 describe("weightedSensitivity", () => {
+  it("does not rank unpublished scores or replace them with zero", () => {
+    const option = (scores: number[]) => ({...CANDIDATES[0]!, id:"new", name:"New", scores});
+    const weights = normalizeWeights(CRITERIA);
+    for (const scores of [[], [90], [90,100,101], [90,100,Number.NaN]]) {
+      const candidates = [...CANDIDATES, option(scores)];
+      expect(rankCandidates(candidates,weights)).toEqual(rankCandidates(CANDIDATES,weights));
+      expect(computeCriterionTippingPoints(0,CRITERIA,candidates,"c")).toEqual(computeCriterionTippingPoints(0,CRITERIA,CANDIDATES,"c"));
+    }
+    expect(rankCandidates([option([0,0,0])], weights)).toHaveLength(1);
+  });
   it("projects vectors accurately onto the probability simplex", () => {
     const projected = projectSimplex([0.8, 0.5, -0.3]);
     expect(projected.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);

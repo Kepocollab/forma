@@ -91,6 +91,7 @@ describe("plan program", () => {
     expect(planRefine(code, "Montre le kanban")).toEqual({ kind: "state", changes: { $view: "kanban" } });
     expect(planRefine(code, "Marque le prototype comme terminé")).toEqual({ kind: "state", changes: { $sPrototype: "done" } });
     expect(planRefine(code, "Ajoute 2 jours à la sortie")?.kind).toBe("error");
+    expect(planRefine(code, "Ajoute une tâche Revue de 2 jours après le vernissage")).toMatchObject({ kind: "error" });
     const added = planRefine(code, "Ajoute une tâche Revue de 2 jours après les tests");
     expect(added?.kind).toBe("code");
     if (added?.kind === "code") {
@@ -123,6 +124,10 @@ describe("storyboard", () => {
     expect(story.title).toBe("Pocket Chef in 30 s");
     expect(story.shots.length).toBe(4);
     expect(shotBoundaries(30, 4)).toEqual([0, 6, 14, 22, 30]);
+    const short = shotBoundaries(3, 6);
+    expect(short).toHaveLength(7);
+    expect(short.at(-1)).toBe(3);
+    expect(short.slice(1).every((time, i) => time > short[i]!)).toBe(true);
     expect(story.shots[0]?.caption).toBe("Introduce Pocket Chef");
   });
 });

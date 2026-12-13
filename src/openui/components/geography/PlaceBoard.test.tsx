@@ -59,7 +59,15 @@ describe("PlaceBoard in the real renderer", () => {
     const pins = geo.points.map((point, i) => ({ index: i + 1, id: "p" + i, label: point.name, point }));
     const html = renderToStaticMarkup(<PlaceMap source={geo} pins={pins} selected="p1" select={() => {}} fr={false} />);
     expect(html).toContain('aria-label="Zoom in"');
+    expect(html).toContain("File layer");
+    const atlas = { ...geo, atlas: true, land: [] };
+    const city = renderToStaticMarkup(<PlaceMap source={atlas} pins={pins} selected="p1" select={() => {}} fr={true} />);
+    expect(city).toContain("Carte des villes");
+    expect(city).toContain("Natural Earth");
+    expect(city).not.toContain("Couche du fichier");
     expect(html.match(/data-testid="place-pin"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="place-label"/g)).toHaveLength(2);
+    expect(html).toMatch(/data-testid="place-label"[^>]*>Alpha<\/span>/);
     expect(html).toContain('aria-pressed="true"');
     expect(html).not.toMatch(/<(?:image|img|iframe|a)\b/);
   });

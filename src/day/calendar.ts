@@ -1,5 +1,5 @@
-import { parseIsoDay } from "@/plan/planDates";
-import { atMinute } from "./clock";
+import { addDays, parseIsoDay } from "@/plan/planDates";
+import { atMinute, DAY_MINUTES } from "./clock";
 import { scheduleDay, type DayPlan } from "./schedule";
 
 function escapeText(label: string): string {
@@ -31,7 +31,8 @@ function calendarKey(id: string) {
 /** Floating local times. Export task fragments only, leaving existing appointments untouched. */
 export function dayCalendar(day: DayPlan, workspaceId: string, now = new Date()): string | null {
   const plan = scheduleDay(day);
-  if (!plan.ready || !parseIsoDay(day.date) || day.tasks.every((t) => t.completedOn?.includes(day.date))) return null;
+  if (!plan.ready || !parseIsoDay(day.date) || !parseIsoDay(addDays(day.date, Math.floor(plan.finish / DAY_MINUTES))) ||
+    day.tasks.every((t) => t.completedOn?.includes(day.date))) return null;
   const stamp = now.toISOString().replace(/[-:]|\.\d+/g, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Forma//Day Planner//EN", "CALSCALE:GREGORIAN"];
   const key = calendarKey(workspaceId);

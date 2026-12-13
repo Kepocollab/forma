@@ -1,10 +1,11 @@
 //! File-backed living-workspace persistence (std only, zero crates).
 //!
-//! Workspaces are capped, sorted newest-first and written through a temporary
-//! file plus `rename` so a crash can never leave a truncated store behind.
+//! Real workspaces are kept newest-first. Only empty history is trimmed.
+//! Writes use a byte budget and atomic rename, never evicting tools to make room.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod disk;
+use self::disk::{load, persist, serialize_workspaces};
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -17,8 +18,6 @@ const MAX_TITLE_CHARS: usize = 160;
 const MAX_NOTE_CHARS: usize = 240;
 const MAX_CODE_BYTES: usize = 200_000;
 const MAX_PROMPT_CHARS: usize = 4_000;
-const STORE_FILE: &str = "workspaces.json";
-const STORE_TEMP: &str = "workspaces.json.tmp";
 const INVALID: &str = "invalid_workspace";
 const STORAGE: &str = "storage_unavailable";
 
@@ -37,6 +36,8 @@ pub struct SavedWorkspace {
     pub prompt: Option<String>,
     /// Marker of a generation that had not finished when this was saved.
     pub run: Option<Json>,
+    /// Engine selected when the workspace's originating request ran, even after it finished.
+    pub via_ai: Option<bool>,
 }
 
 impl SavedWorkspace {
@@ -58,6 +59,7 @@ impl SavedWorkspace {
             return Err(INVALID);
         }
         let run = run_field(value)?;
+        let via_ai = optional_bool(value.get("viaAi"))?;
         let code = text_field(value, "code")?;
         // An unfinished generation may not have a single renderable line yet.
         if (code.is_empty() && run.is_none()) || code.len() > MAX_CODE_BYTES {
@@ -92,7 +94,7 @@ impl SavedWorkspace {
         };
         Ok(SavedWorkspace {
             id: id.to_string(), scenario_id: scenario_id.to_string(), title: title.to_string(),
-            code: code.to_string(), state, patch_count, updated_at, status, note, prompt, run,
+            code: code.to_string(), state, patch_count, updated_at, status, note, prompt, run, via_ai,
         })
     }
 
@@ -114,8 +116,33 @@ impl SavedWorkspace {
         if let Some(run) = &self.run {
             fields.push(("run".to_string(), run.clone()));
         }
+        if let Some(via_ai) = self.via_ai {
+            fields.push(("viaAi".to_string(), Json::Bool(via_ai)));
+        }
         Json::Obj(fields)
     }
+
+    fn has_work(&self) -> bool {
+        let code = self.code.trim();
+        let empty = code.is_empty() || (code.len() < 128 && code.chars()
+            .filter(|ch| !ch.is_whitespace()).collect::<String>().trim_end_matches(';') == "root=Surface([])");
+        !empty || self.id.starts_with("ws-custom-") || self.status == "locked"
+            || self.run.is_some() || self.prompt.is_some() || self.via_ai.is_some()
+            || !self.note.is_empty() || self.patch_count > 0
+            || matches!(&self.state, Json::Obj(entries) if !entries.is_empty())
+    }
+}
+
+fn retain_recent(workspaces: &mut Vec<SavedWorkspace>) {
+    workspaces.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    let protected = workspaces.iter().filter(|workspace| workspace.has_work()).count();
+    let mut empty_slots = MAX_WORKSPACES.saturating_sub(protected).max(1);
+    workspaces.retain(|workspace| workspace.has_work() || if empty_slots > 0 {
+        empty_slots -= 1;
+        true
+    } else {
+        false
+    });
 }
 
 /// Thread-safe, file-backed store shared by every HTTP worker thread.
@@ -136,19 +163,18 @@ impl WorkspaceStore {
 
     pub fn list_json(&self) -> String {
         let workspaces = self.lock();
-        Json::Obj(vec![
-            ("ok".to_string(), Json::Bool(true)),
-            (
-                "workspaces".to_string(),
-                Json::Arr(workspaces.iter().map(SavedWorkspace::to_json).collect()),
-            ),
-        ])
-        .to_json_string()
+        match serialize_workspaces(&workspaces, None) {
+            Ok(rows) => format!(r#"{{"ok":true,"workspaces":{rows}}}"#),
+            Err(_) => r#"{"ok":false,"error":"storage_unavailable"}"#.to_string(),
+        }
     }
 
     pub fn upsert_from_body(&self, body: &str) -> Result<String, &'static str> {
         let now = now_millis();
         let parsed = Json::parse(body).map_err(|_| INVALID)?;
+        if optional_bool(parsed.get("localOnly"))? == Some(true) {
+            return Err(INVALID);
+        }
         let workspace = SavedWorkspace::from_body(&parsed, now)?;
 
         let mut workspaces = self.lock();
@@ -157,8 +183,7 @@ impl WorkspaceStore {
             Some(index) => workspaces[index] = workspace.clone(),
             None => workspaces.push(workspace.clone()),
         }
-        workspaces.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-        workspaces.truncate(MAX_WORKSPACES);
+        retain_recent(&mut workspaces);
         if let Err(error) = persist(&self.dir, &workspaces) {
             *workspaces = snapshot;
             return Err(error);
@@ -199,33 +224,6 @@ impl WorkspaceStore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
-}
-
-fn load(dir: &Path) -> Vec<SavedWorkspace> {
-    let Ok(text) = fs::read_to_string(dir.join(STORE_FILE)) else {
-        return Vec::new();
-    };
-    let Ok(Json::Arr(rows)) = Json::parse(&text) else {
-        return Vec::new();
-    };
-    let now = now_millis();
-    let mut workspaces: Vec<SavedWorkspace> = rows
-        .iter()
-        .filter_map(|row| SavedWorkspace::from_body(row, now).ok())
-        .collect();
-    workspaces.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    workspaces.truncate(MAX_WORKSPACES);
-    workspaces
-}
-
-fn persist(dir: &Path, workspaces: &[SavedWorkspace]) -> Result<(), &'static str> {
-    fs::create_dir_all(dir).map_err(|_| STORAGE)?;
-    let payload =
-        Json::Arr(workspaces.iter().map(SavedWorkspace::to_json).collect()).to_json_string();
-    let temp = dir.join(STORE_TEMP);
-    let target = dir.join(STORE_FILE);
-    fs::write(&temp, payload.as_bytes()).map_err(|_| STORAGE)?;
-    fs::rename(&temp, &target).map_err(|_| STORAGE)
 }
 
 fn text_field<'a>(value: &'a Json, key: &str) -> Result<&'a str, &'static str> {
@@ -269,7 +267,15 @@ fn optional_prompt(value: Option<&Json>) -> Result<Option<String>, &'static str>
     }
 }
 
-/// `run` is `{prompt, kind: "create" | "refine", startedAt}`; anything else is refused.
+fn optional_bool(value: Option<&Json>) -> Result<Option<bool>, &'static str> {
+    match value {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Bool(flag)) => Ok(Some(*flag)),
+        Some(_) => Err(INVALID),
+    }
+}
+
+/// A pending request must carry its kind, start time, and optional engine.
 fn run_field(value: &Json) -> Result<Option<Json>, &'static str> {
     let run = match value.get("run") {
         None | Some(Json::Null) => return Ok(None),
@@ -282,9 +288,13 @@ fn run_field(value: &Json) -> Result<Option<Json>, &'static str> {
         _ => return Err(INVALID),
     };
     let started_at = run.get("startedAt").and_then(whole_number).ok_or(INVALID)?;
-    Ok(Some(Json::Obj(vec![
+    let mut fields = vec![
         ("prompt".to_string(), Json::Str(prompt)),
         ("kind".to_string(), Json::Str(kind)),
         ("startedAt".to_string(), Json::Num(started_at as f64)),
-    ])))
+    ];
+    if let Some(via_ai) = optional_bool(run.get("viaAi"))? {
+        fields.push(("viaAi".to_string(), Json::Bool(via_ai)));
+    }
+    Ok(Some(Json::Obj(fields)))
 }

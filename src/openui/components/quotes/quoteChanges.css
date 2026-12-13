@@ -1,0 +1,52 @@
+/* The changed value is part of its offer, not another result header. */
+.fq .fq-preview-verdict { animation:none; }
+.fq .fq-before {
+  display:block; max-width:100%; margin-block-end:3px; font-size:.75rem;
+  color:var(--fg-muted); white-space:normal; overflow-wrap:anywhere;
+}
+.fq-before del { text-decoration-thickness:1px; }
+.fq .fq-value-changed { font-weight:650; }
+.fq .fq-row[data-late="true"] .fq-amount:has(.fq-value-changed) { text-decoration:none; }
+.fq .fq-row[data-change] { border-inline-start:2px solid var(--control-edge); border-radius:0; }
+.fq .fq-row[data-change][data-selected=true] { border-inline-start-color:var(--ink-data,var(--fg)); }
+.fq .fq-row .fq-track span.fq-former-mark {
+  background:var(--bg-canvas); border:1px solid var(--fg-muted); border-radius:2px; box-shadow:none;
+}
+.fq .fq-row .fq-hint-before { color:var(--fg-muted); font-size:.75rem; }
+.fq .fq-changes-removed {
+  display:flex; flex-wrap:wrap; grid-column:1/-1; gap:4px 15px;
+  color:var(--fg-muted); border-block-start:1px solid var(--line); padding:8px 14px;
+  overflow-wrap:anywhere;
+}
+.fq-change-inline {
+  grid-column:1/-1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:4px 12px; margin-block:1px 7px; padding:6px 12px 6px 14px;
+  border-inline-start:2px solid var(--control-edge); border-block-end:1px solid var(--line);
+}
+.fq-change-context,.fq-change-actions {
+  min-width:0; display:flex; align-items:center; flex-wrap:wrap; gap:0 6px;
+  overflow-wrap:anywhere;
+}
+.fq-change-context {color:var(--fg-muted);}
+.fq-change-context strong { color:var(--fg); margin-inline-end:4px; }
+.fq-change-actions {justify-content:flex-end;}
+.fq button.fq-change-text,.fq button.fq-change-main,.fq-change-more summary {
+  display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:4px 6px;
+  border-radius:5px; text-align:start; color:var(--fg); font-size:.8125rem;
+}
+.fq button.fq-change-main { background:var(--fg); color:var(--bg-canvas); padding-inline:12px; }
+.fq button.fq-change-text {text-decoration:underline;text-underline-offset:3px;}
+.fq-change-text svg,.fq-change-main svg { flex:none; }
+.fq-change-more { position:relative; }
+.fq-change-more summary {cursor:pointer;}
+.fq-change-more[open] { align-self:stretch; }
+.fq-change-context strong { font-size:.875rem; font-weight:620; }
+.fq-change-caution {grid-column:1/-1; padding:4px 12px;}
+@media(hover:hover) {
+  .fq-change-text:hover,.fq-change-more summary:hover { background:var(--surface-hover); }
+}
+@container decision (width<470px) {
+  .fq-change-inline { padding-inline:6px; }
+  .fq-change-actions { justify-content:flex-start; }
+  .fq .fq-amount:has(.fq-before) { white-space:normal; overflow-wrap:anywhere; }
+}

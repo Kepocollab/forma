@@ -1,29 +1,27 @@
+import { DAY_MINUTES } from "./clock";
 import { scheduleDay, type DayPlan } from "./schedule";
 
 type Latest = { start: number; finish: number } | "impossible" | null;
-const DAY = 1440;
 
-// Reflect [a,b) to [DAY-b,DAY-a). The clock encodes both day boundaries as 00:00.
-function mirror(minute: number | null): number | null {
-  return minute === null || minute === 0 ? minute : DAY - minute;
-}
-
-/**
- * For a fixed task order, the earliest finish in a mirrored day is the latest
- * start in the original. Reuse the same split, overlap and validation rules.
- * Replaying forward proves feasibility and gives the actual finish, which
- * can precede the deadline when a whole task must fit before a meeting.
- */
+/** Find the last feasible minute on the chosen start date. Starting later cannot make
+ * these ordered tasks finish earlier, even when a whole task must jump past a block. */
 export function latestStart(day: DayPlan): Latest {
-  if (!day.date || !day.tasks.length || day.tasks.some(task => task.completedOn?.includes(day.date))) return null;
-  const backward = scheduleDay({
-    ...day, start: mirror(day.deadline), deadline: 0,
-    tasks: [...day.tasks].reverse(),
-    busy: day.busy.map(({ label, start, end }) => ({ label, start: mirror(end), end: mirror(start) })),
-  });
-  if (!backward.ready) return null;
-  const start = DAY - backward.finish;
-  if (start < 0) return "impossible";
-  const forward = scheduleDay({ ...day, start });
-  return forward.ready && forward.finish <= forward.deadline ? { start, finish: forward.finish } : null;
+  if (day.deadline === null || !day.date || !day.tasks.length ||
+    day.tasks.some(task => task.completedOn?.includes(day.date))) return null;
+  const earliest = scheduleDay({ ...day, start: 0 });
+  if (!earliest.ready || earliest.deadline === null) return null;
+  const deadline = earliest.deadline;
+  if (earliest.finish > deadline) return "impossible";
+  let low = 1;
+  let high = Math.min(deadline - 1, DAY_MINUTES - 1);
+  let best = { start: 0, finish: earliest.finish };
+  while (low <= high) {
+    const start = Math.floor((low + high) / 2);
+    const candidate = scheduleDay({ ...day, start });
+    if (candidate.ready && candidate.finish <= deadline) {
+      best = { start, finish: candidate.finish };
+      low = start + 1;
+    } else high = start - 1;
+  }
+  return best;
 }

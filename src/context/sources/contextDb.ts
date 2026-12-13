@@ -1,3 +1,4 @@
+import { clearOrigin, freshContext } from "@/engine/originKey";
 import type { LocalSource, ProvenanceEntry, WorkspaceContextRecord } from "../types";
 
 export const DB_NAME = "forma-context-db";
@@ -43,6 +44,7 @@ function stripMemorySource(source: LocalSource): LocalSource {
     ...(source.timestamp ? { timestamp: source.timestamp } : {}),
     ...(source.pageCount !== undefined ? { pageCount: source.pageCount } : {}),
     ...(source.rowCount !== undefined ? { rowCount: source.rowCount } : {}),
+    ...(source.csvTruncated ? { csvTruncated: true } : {}),
     ...(source.columnCount !== undefined ? { columnCount: source.columnCount } : {}),
     ...(source.width !== undefined ? { width: source.width } : {}),
     ...(source.height !== undefined ? { height: source.height } : {}),
@@ -95,9 +97,11 @@ function revokeSourceBlobUrls(source: LocalSource): void {
   }
 }
 
-function openContextDb(): Promise<IDBDatabase | null> {
+function openContextDb(requireReadable = false): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    let blocked = false;
+    const failure = () => requireReadable ? reject(new Error("Local source storage is unavailable.")) : resolve(null);
     try {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
@@ -106,43 +110,51 @@ function openContextDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME, { keyPath: "workspaceId" });
         }
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
+      request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
+      request.onerror = failure;
+      if (requireReadable) request.onblocked = () => { blocked = true; failure(); };
     } catch {
-      resolve(null);
+      failure();
     }
   });
 }
 
 export async function loadWorkspaceContext(
   workspaceId: string,
+  options?: { requireReadable?: boolean },
 ): Promise<WorkspaceContextRecord | null> {
   if (!workspaceId) return null;
-  const db = await openContextDb();
+  const db = await openContextDb(options?.requireReadable);
   if (!db) {
     const item = memoryFallbackStore.get(workspaceId);
     return item ? cloneRecord(item) : null;
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const failure = () => {
+      db.close();
+      if (options?.requireReadable) reject(new Error("Could not read the previous source record."));
+      else resolve(null);
+    };
     try {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).get(workspaceId);
+      let result: WorkspaceContextRecord | null = null;
       req.onsuccess = () => {
-        const result = req.result as WorkspaceContextRecord | undefined;
-        resolve(result ? cloneRecord(result) : null);
+        try {
+          const loaded = req.result as WorkspaceContextRecord | undefined;
+          result = loaded ? cloneRecord(loaded) : null;
+        } catch { failure(); }
       };
-      req.onerror = () => resolve(null);
-      tx.oncomplete = () => db.close();
-      tx.onabort = () => db.close();
-    } catch {
-      db.close();
-      resolve(null);
-    }
+      req.onerror = failure;
+      tx.onabort = failure;
+      tx.oncomplete = () => { db.close(); resolve(result); };
+    } catch { failure(); }
   });
 }
 
 export async function saveWorkspaceContext(record: WorkspaceContextRecord): Promise<void> {
+  if (!freshContext(record.workspaceId,record)) clearOrigin(record.workspaceId);
   const sanitized = sanitizeRecordForStorage(record);
   const db = await openContextDb();
   if (!db) {

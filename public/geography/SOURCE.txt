@@ -1,0 +1,20 @@
+Natural Earth 1:110m vector data, v5.1.2 (public domain).
+https://www.naturalearthdata.com/about/terms-of-use/
+https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson
+Land polygons and a reduced set of named city points.
+These are approximate city centres, not addresses or routing data.
+
+Expanded city index and orientation lines, Natural Earth v5.1.2 (public domain).
+https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/
+https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places.geojson
+https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_boundary_lines_land.geojson
+
+Reproduce offline using these two files in order:
+node scripts/build-reference-map.mjs ne_10m_populated_places.geojson ne_50m_admin_0_boundary_lines_land.geojson
+
+7,342 Natural Earth city centres at 1:10m with the original, English, French and ASCII names,
+their dataset regions and countries. One omitted or homonymous place is not proof of uniqueness.
+Coordinates rounded to 4 decimals for display; this does not imply street-level accuracy.
+Lightweight orientation lines at 1:50m exclude segments marked disputed or indefinite.
+Coastline: the separate 1:110m file above. Lines are cartographic references, not legal boundaries.
+The browser loads these static files without sending a place name or requesting remote map tiles.

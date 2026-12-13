@@ -21,7 +21,6 @@ export function LocalSource({ fr, onSource, source }: SourceProps) {
   }
   async function load(file: File) {
     const token = ++request.current;
-    onSource(null);
     if (file.size > MAX_FILE_BYTES) { setStatus("large"); return; }
     setStatus("opening");
     try {
@@ -46,10 +45,10 @@ export function LocalSource({ fr, onSource, source }: SourceProps) {
         }} />
       <button type="button" className="geo-action forma-press" onClick={() => input.current?.click()}>
         <FileUp size={16} aria-hidden />
-        {source ? (fr ? "Remplacer" : "Replace") : (fr ? "Ouvrir un GeoJSON" : "Open GeoJSON")}
+        {source ? (fr ? "Remplacer" : "Replace") : (fr ? "Importer mes lieux (.geojson)" : "Import places (.geojson)")}
       </button>
-      {(source || status === "opening") && <button type="button" className="geo-action forma-press" onClick={detach}>
-        <X size={15} aria-hidden />{fr ? "Détacher" : "Detach"}
+      {(source || status === "opening") && <button type="button" className="geo-action forma-press" onClick={status === "opening" ? () => { ++request.current; setStatus("idle"); } : detach}>
+        <X size={15} aria-hidden />{status === "opening" ? (fr ? "Annuler la lecture" : "Cancel reading") : (fr ? "Retirer le fichier" : "Remove file")}
       </button>}
     </div>
     <div role="status" className="geo-text">

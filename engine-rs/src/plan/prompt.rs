@@ -59,17 +59,18 @@ fn iso_pattern(window: &[u8]) -> bool {
 
 /// "1er mai 2027", "May 1, 2027", "1 May" or "2027-05-01"; marks the tokens it used.
 pub(super) fn find_start_date(text: &str, tokens: &[Token], today: &str, used: &mut Vec<usize>) -> Option<String> {
-    for window in text.as_bytes().windows(10) {
+    for (position, window) in text.as_bytes().windows(10).enumerate() {
         if !iso_pattern(window) {
             continue;
         }
         let slice = std::str::from_utf8(window).unwrap_or("");
         if parse_iso_day(slice).is_some() {
-            for (index, token) in tokens.iter().enumerate() {
-                if token.num.is_some() && slice.contains(token.raw.as_str()) {
-                    used.push(index);
-                }
+            let Some(prefix) = text.get(..position) else { continue };
+            let at = tokenize(prefix).len();
+            if !slice.split('-').enumerate().all(|(offset, raw)| tokens.get(at + offset).is_some_and(|token| token.raw == raw)) {
+                continue;
             }
+            used.extend(at..at + 3);
             return Some(slice.to_string());
         }
     }

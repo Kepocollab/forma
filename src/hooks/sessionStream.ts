@@ -1,13 +1,14 @@
 import { streamLiveOpenUi } from "@/engine/liveClient";
 import { LOCAL_PROGRAMS, SCENARIO_CATALOG } from "@/engine/scenarios";
 import { streamOpenUiProgram } from "@/engine/streamClient";
-import type { EngineSource, StreamMetrics } from "@/engine/types";
+import type { EngineSource, StreamMetrics, ReviewedRoute } from "@/engine/types";
 import { workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { applyStateOverridesToCode, streamMetrics, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 
 export interface StreamCallbacks {
   signal: AbortSignal;
   initialId: string;
+  creation?: ReviewedRoute;
   currentCode: string;
   inherited?: Record<string, unknown>;
   onFirstLiveCommit: (id: string) => void;
@@ -29,7 +30,10 @@ export async function executeLiveSurface(
 
   const live = await streamLiveOpenUi({
     prompt: livePrompt,
-    currentCode: opts.pushHistory ? cb.currentCode : undefined,
+    reviewedSelection: opts.localOnly,
+    approvedVariant:opts.approvedVariant,
+    approvedCreation:cb.creation,
+    // Starting a tool, including a follow-up, never attaches another program.
     signal: cb.signal,
     onRepair: cb.onRepair,
     onMeta: (meta) => cb.onMeta(requestScenario, meta.title, meta.engine),

@@ -12,9 +12,17 @@ describe("Board completion", () => {
       expect(html).toContain('role="status"');
       expect(html).toMatch(/<svg [^>]*aria-hidden="true"/);
       expect(html).toContain(`stroke-dashoffset="${offset}"`);
+      expect(html).not.toContain("transition-[stroke-dashoffset]");
       expect(html).not.toContain("--positive");
     },
   );
+
+  it("shows a compact exact count with a French live reading",()=>{
+    const html=renderToStaticMarkup(<CompletionCount done={3} total={4} lang="fr"/>);
+    expect(html).toContain('aria-hidden="true"><span class="text-[var(--fg)]">3</span> / 4</span>');
+    expect(html).toContain('class="sr-only">3 sur 4 terminés</span>');
+    expect(html).not.toContain("done");
+  });
 
   it("uses shape and contrast for completed items", () => {
     const checked = renderToStaticMarkup(<CheckGlyph checked shape="circle" />);

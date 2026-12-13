@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { z } from "zod";
 import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -15,11 +15,18 @@ import {
 import { ChecklistAddForm } from "./ChecklistAddForm";
 import { CheckGlyph } from "./CheckGlyph";
 import { InlineRename } from "./InlineRename";
+import { useFormaHost } from "../../hostContext";
+import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
 
 type ChecklistProgressRegistration = { registerChecked: (id: string, checked: boolean) => void; removeChecked: (id: string) => void };
 
 /** Built-in CheckItem states feed the board header progress (same-file registry). */
 const ChecklistProgressContext = createContext<ChecklistProgressRegistration | null>(null);
+
+function useChecklistLanguage() {
+  return useFormaHost()?.lang ?? (typeof document !== "undefined" && /^fr(?:-|$)/i.test(document.documentElement.lang) ? "fr" : "en");
+}
+const labelForRename = (lang: "fr" | "en", label: string) => lang === "fr" ? "Renommer " + label : "Rename " + label;
 
 function RenameButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -27,9 +34,9 @@ function RenameButton({ label, onClick }: { label: string; onClick: () => void }
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="shrink-0 cursor-pointer rounded-full p-1 text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] group-hover:opacity-100"
+      className="check-rename shrink-0 cursor-pointer text-[var(--fg-muted)] hover:text-[var(--fg)]"
     >
-      <Pencil className="h-3 w-3" strokeWidth={2} />
+      <Pencil aria-hidden="true" size={15} strokeWidth={1.8} />
     </button>
   );
 }
@@ -50,6 +57,7 @@ export const CheckItem = defineComponent({
     const wave = useOpticalWave("positive");
     const checked = field.value === true;
     const label = ctx?.renamed[props.id] ?? props.label;
+    const renameLabel = labelForRename(useChecklistLanguage(), label);
     const [editing, setEditing] = useState(false);
     const progress = useContext(ChecklistProgressContext);
     const registerChecked = progress?.registerChecked;
@@ -69,7 +77,7 @@ export const CheckItem = defineComponent({
             <CheckGlyph checked={checked} />
             <InlineRename
               initial={label}
-              ariaLabel={`Rename ${label}`}
+              ariaLabel={renameLabel}
               onCommit={(next) => {
                 ctx?.rename(props.id, next);
                 setEditing(false);
@@ -95,7 +103,7 @@ export const CheckItem = defineComponent({
         {shortMeta(props.meta) ? (
           <span title={shortMeta(props.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(props.meta)}</span>
         ) : null}
-        <RenameButton label={`Rename ${label}`} onClick={() => setEditing(true)} />
+        <RenameButton label={renameLabel} onClick={() => setEditing(true)} />
       </div>
     );
   },
@@ -105,13 +113,17 @@ function CustomCheckRow({
   item,
   onToggle,
   onRename,
+  lang,
 }: {
   item: CustomCheckItem;
+  lang: "fr" | "en";
   onToggle: () => void;
   onRename: (label: string) => void;
 }) {
   const wave = useOpticalWave("positive");
   const [editing, setEditing] = useState(false);
+  const renameLabel = labelForRename(lang, item.label);
+  const meta = item.meta === "you" ? null : shortMeta(item.meta);
   return (
     <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
@@ -119,7 +131,7 @@ function CustomCheckRow({
           <CheckGlyph checked={item.checked} />
           <InlineRename
             initial={item.label}
-            ariaLabel={`Rename ${item.label}`}
+            ariaLabel={renameLabel}
             onCommit={(next) => {
               onRename(next);
               setEditing(false);
@@ -142,8 +154,8 @@ function CustomCheckRow({
           </span>
         </button>
       )}
-      {shortMeta(item.meta) ? <span title={shortMeta(item.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(item.meta)}</span> : null}
-      <RenameButton label={`Rename ${item.label}`} onClick={() => setEditing(true)} />
+      {meta ? <span title={meta} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{meta}</span> : null}
+      <RenameButton label={renameLabel} onClick={() => setEditing(true)} />
     </div>
   );
 }
@@ -154,67 +166,35 @@ export const ChecklistBoard = defineComponent({
     "A single-contour checklist panel of CheckItem rows separated by hairlines. Use for action plans and onboarding; each item toggles independently and stays live through $state.",
   props: z.object({ title: z.string(), items: z.array(CheckItem.ref) }),
   component: ({ props, renderNode, bindSource }) => {
-    const getField = useGetFieldValue();
-    const setFieldValue = useSetFieldValue();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
-    const [customItems, setCustomItems] = useState<CustomCheckItem[]>([]);
     const [checkedById, setCheckedById] = useState<Record<string, boolean>>({});
-    const [renamed, setRenamed] = useState<Record<string, string>>({});
-    const [ready, setReady] = useState(false);
     const [adding, setAdding] = useState(false);
     const [draft, setDraft] = useState("");
-    const storageKey = `checklist:${props.title}`;
-    const hydratedKey = useRef("");
-    const dirty = useRef(false);
-
-    // Render-time read: <Renderer> fills initialState in a parent effect
-    // (child effects run first) and getField never changes identity.
-    const storedRaw = getField(undefined, storageKey);
-    useEffect(() => {
-      if (hydratedKey.current !== storageKey) {
-        dirty.current = false;
-        hydratedKey.current = storageKey;
-      }
-      if (dirty.current) return;
-      const stored = parseChecklistStored(storedRaw);
-      setCustomItems(stored.customItems);
-      setRenamed(stored.renamed);
-      setReady(true);
-    }, [storedRaw, storageKey]);
-    useEffect(() => {
-      if (!ready || !dirty.current || hydratedKey.current !== storageKey) return;
-      setFieldValue(undefined, "ChecklistBoard", storageKey, { customItems, renamed }, true);
-    }, [customItems, renamed, ready, setFieldValue, storageKey]);
+    const lang = useChecklistLanguage();
+    const { value: { customItems, renamed }, edit } =
+      useImmediateInstrumentField("ChecklistBoard", `checklist:${props.title}`, bind["data-openui-source"], parseChecklistStored);
 
     const addItem = useCallback((label: string) => {
       const clean = label.trim();
       if (!clean) return;
-      dirty.current = true;
-      setCustomItems((prev) => [
-        ...prev,
-        {
-          id: `custom-${Date.now().toString(36)}-${prev.length}`,
-          label: clean,
-          meta: "you",
-          checked: false,
-        },
-      ]);
-    }, []);
+      edit((stored) => ({ ...stored, customItems: [
+        ...stored.customItems,
+        { id: `custom-${Date.now().toString(36)}-${stored.customItems.length}`, label: clean, meta: "you", checked: false },
+      ] }));
+    }, [edit]);
     const toggleCustom = useCallback((id: string) => {
-      dirty.current = true;
-      setCustomItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, checked: !item.checked } : item)),
-      );
-    }, []);
+      edit((stored) => stored.customItems.some((item) => item.id === id)
+        ? { ...stored, customItems: stored.customItems.map((item) => item.id === id ? { ...item, checked: !item.checked } : item) }
+        : stored);
+    }, [edit]);
     const rename = useCallback((id: string, label: string) => {
       const clean = label.trim();
       if (!clean) return;
-      dirty.current = true;
-      setCustomItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, label: clean } : item)),
-      );
-      setRenamed((prev) => ({ ...prev, [id]: clean }));
-    }, []);
+      edit((stored) => ({
+        customItems: stored.customItems.map((item) => item.id === id ? { ...item, label: clean } : item),
+        renamed: { ...stored.renamed, [id]: clean },
+      }));
+    }, [edit]);
     const value = useMemo<ChecklistState>(
       () => ({ customItems, renamed, addItem, toggleCustom, rename }),
       [customItems, renamed, addItem, toggleCustom, rename],
@@ -235,27 +215,27 @@ export const ChecklistBoard = defineComponent({
       <section
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        aria-label={props.title}
+        aria-label={props.title} data-checklist=""
         className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-col">
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
-                {props.title}
-              </h3>
-              <CompletionCount done={doneCount} total={totalCount} />
-            </div>
+          <div className="fs-check-header">
+            <h3>{props.title}</h3>
+            <CompletionCount done={doneCount} total={totalCount} lang={lang} />
             <button
               type="button"
               onClick={() => setAdding((prev) => !prev)}
-              className="forma-press h-6 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              aria-expanded={adding}
+              aria-label={adding ? lang==="fr"?"Fermer":"Close" : lang==="fr"?"+ Ajouter":"+ Add"}
+              className="forma-press check-add"
             >
-              + Add
+              {adding ? <X aria-hidden="true" size={16}/> : <Plus aria-hidden="true" size={16}/>}
+              {adding ? lang==="fr"?"Fermer":"Close" : lang==="fr"?"Ajouter":"Add"}
             </button>
           </div>
           <div className={adding ? "mt-1.5" : ""}>
             <ChecklistAddForm
+              lang={lang}
               open={adding}
               draft={draft}
               onDraftChange={setDraft}
@@ -273,6 +253,7 @@ export const ChecklistBoard = defineComponent({
                 <CustomCheckRow
                   key={item.id}
                   item={item}
+                  lang={lang}
                   onToggle={() => toggleCustom(item.id)}
                   onRename={(label) => rename(item.id, label)}
                 />

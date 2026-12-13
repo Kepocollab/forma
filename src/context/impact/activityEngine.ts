@@ -7,6 +7,7 @@ export interface ParsedActivity {
   id: string;
   name: string;
   minutes: number;
+  durationKnown?: boolean;
   done: boolean;
   rowIndex: number;
   anchor?: SourceAnchor;
@@ -66,14 +67,15 @@ export function parseActivitiesTable(
   rows.forEach((row, rowIndex) => {
     const name = (row[nameCol] ?? "").trim();
     if (!name) return;
-    const rawMin = minCol !== undefined ? (row[minCol] ?? "").trim() : "0";
-    const minutes = Math.max(0, parseDurationMinutes(rawMin) ?? 0);
+    const rawMin = minCol !== undefined ? (row[minCol] ?? "").trim() : "";
+    const knownMinutes = parseDurationMinutes(rawMin);
+    const minutes = knownMinutes ?? 0;
     const rawStatus = statusCol !== undefined ? (row[statusCol] ?? "").trim() : "";
     const done = rawStatus ? DONE_VALUE_RE.test(foldKey(rawStatus)) : false;
     const id = slugId(name, taken);
     taken.add(id);
     out.push({
-      id, name, minutes, done, rowIndex, rawStatus,
+      id, name, minutes, durationKnown: knownMinutes !== null, done, rowIndex, rawStatus,
       anchor: { kind: "csv", row: rowIndex, col: minCol ?? nameCol, header: headers[minCol ?? nameCol] ?? "", rawValue: rawMin || name },
     });
   });
@@ -115,14 +117,21 @@ export function buildActivitySurface(params: {
   lang: ContextLang;
   sourceId: string;
   sourceTitle: string;
+  goalMinutes?: number;
 }): ActivitySurfaceResult {
   const { activities, lang, sourceId, sourceTitle } = params;
   const totalMinutes = activities.reduce((sum, a) => sum + a.minutes, 0);
   const doneMinutes = activities.reduce((sum, a) => sum + (a.done ? a.minutes : 0), 0);
   const remainingMinutes = Math.max(0, totalMinutes - doneMinutes);
+  const known = activities.filter(a => a.durationKnown !== false);
+  const missing = activities.length - known.length;
+  const reportMinutes = (a: ParsedActivity) => a.durationKnown === false
+    ? (lang === "fr" ? "Durée non renseignée" : "Duration not supplied")
+    : `${a.minutes} min`;
 
-  const lines: string[] = [`$goalMin = ${Math.max(10, totalMinutes)}`];
-  const initialState: Record<string, unknown> = { $goalMin: Math.max(10, totalMinutes) };
+  const goalMinutes = params.goalMinutes ?? Math.max(10, totalMinutes);
+  const lines: string[] = [`$goalMin = ${goalMinutes}`];
+  const initialState: Record<string, unknown> = { $goalMin: goalMinutes };
   activities.forEach((a, i) => {
     lines.push(`$a${i} = ${a.done ? "true" : "false"}`);
     initialState[`$a${i}`] = a.done;
@@ -132,21 +141,27 @@ export function buildActivitySurface(params: {
   const flagsExpr = `[${activities.map((_, i) => `$a${i}`).join(", ")}]`;
   const title = lang === "fr" ? "Suivi des séances" : "Activity tracker";
   const badge = lang === "fr" ? `${activities.length} activités` : `${activities.length} activities`;
-  const maxGoal = Math.max(60, Math.ceil((totalMinutes * 1.5) / 10) * 10);
+  const maxGoal = Math.max(60, goalMinutes, Math.ceil((totalMinutes * 1.5) / 10) * 10);
   const doneSumExpr = `@SumMinutes(${durationsExpr}, ${flagsExpr})`;
   const remExpr = `@RemainingMinutes(${durationsExpr}, ${flagsExpr})`;
+  const goalGap = `@FormatMinutes($goalMin - ${doneSumExpr})`;
+  const until = q(lang === "fr" ? " jusqu’à l’objectif · " : " to goal · ");
+  const planned = q(lang === "fr" ? " de séances à faire" : " of sessions left");
 
   lines.push("root = Surface([head, metrics, progress, goal, board, actions])");
-  lines.push(`head = SurfaceHeader(${q(title)}, ${q(badge)})`);
+  const overview = missing > 0
+    ? (lang === "fr" ? `${missing} sans durée · calcul sur les durées connues` : `${missing} without a duration · known durations only`)
+    : badge;
+  lines.push(`head = SurfaceHeader(${q(title)}, ${q(overview)})`);
   lines.push("metrics = MetricStrip([mSummary])");
-  lines.push(`mSummary = MetricTile(${q(lang === "fr" ? "Progression" : "Progress")}, ${doneSumExpr} + " / " + $goalMin + " min", @FormatMinutes(${remExpr}) + ${q(lang === "fr" ? " restant" : " left")}, "positive", "activity:done")`);
+  lines.push(`mSummary = MetricTile(${q(lang === "fr" ? "Progression" : "Progress")}, ${doneSumExpr} + " / " + $goalMin + " min", ${goalGap} + ${until} + @FormatMinutes(${remExpr}) + ${planned}, "positive", "activity:done")`);
   lines.push(`progress = SparkBar(${q(lang === "fr" ? "Objectif" : "Goal")}, ${doneSumExpr}, $goalMin)`);
   lines.push(`goal = SliderControl("goal-min", ${q(lang === "fr" ? "Objectif" : "Target")}, $goalMin, 10, ${maxGoal}, 5, null, "min")`);
 
   const itemRefs = activities.map((_, i) => `c${i}`);
   lines.push(`board = ChecklistBoard(${q(lang === "fr" ? "Séances" : "Sessions")}, [${itemRefs.join(", ")}])`);
   activities.forEach((a, i) => {
-    lines.push(`c${i} = CheckItem(${q(a.id)}, ${q(a.name)}, $a${i}, ${q(`${a.minutes} min`)})`);
+    lines.push(`c${i} = CheckItem(${q(a.id)}, ${q(a.name)}, $a${i}, ${q(reportMinutes(a))})`);
   });
   lines.push("actions = ActionStrip([aCopy])");
   lines.push(`aCopy = ActionButton(${q(lang === "fr" ? "Copier le suivi" : "Copy progress")}, "secondary", @CopySummary(${q(title)}, ${doneSumExpr} + " / " + $goalMin + " min"))`);
@@ -155,18 +170,18 @@ export function buildActivitySurface(params: {
   const check = validateOpenUiProgram(code);
   if (!check.ok) throw new Error(`Generated activity program invalid: ${check.errors.join("; ")}`);
 
-  const facts: VerifiedFact[] = activities.map((a) => ({
+  const facts: VerifiedFact[] = known.map((a) => ({
     id: `fact:activity:${a.id}`, key: `activity:${a.id}:minutes`, label: a.name,
     rawValue: `${a.minutes} min`, normalizedValue: a.minutes, unit: "min", origin: "observed", excerptIds: [sourceId],
   }));
-  const inputs = activities.map((a) => ({ label: a.name, value: `${a.minutes} min`, refId: `activity:item:${a.id}` }));
+  const inputs = known.map((a) => ({ label: a.name, value: `${a.minutes} min`, refId: `activity:item:${a.id}` }));
   const provenance: ProvenanceEntry[] = [
-    ...activities.map((a): ProvenanceEntry => ({
+    ...known.map((a): ProvenanceEntry => ({
       refId: `activity:item:${a.id}`, label: a.name, valueDisplay: `${a.minutes} min`, origin: "observed",
       sourceId, sourceTitle, ...(a.anchor ? { anchor: a.anchor } : {}), quote: `${a.name} · ${a.minutes} min${a.rawStatus ? ` (${a.rawStatus})` : ""}`,
     })),
     { refId: "activity:done", label: lang === "fr" ? "Fait" : "Done", valueDisplay: `${doneMinutes} min`, origin: "calculated", formula: "Σ minutes (cochées)", inputs },
-    { refId: "activity:remaining", label: lang === "fr" ? "Restant" : "Remaining", valueDisplay: `${remainingMinutes} min`, origin: "calculated", formula: "Σ minutes (non cochées)", inputs },
+    { refId: "activity:remaining", label: lang === "fr" ? "Séances à faire" : "Sessions left", valueDisplay: `${remainingMinutes} min`, origin: "calculated", formula: "Σ minutes (non cochées)", inputs },
     { refId: "activity:total", label: "Total", valueDisplay: `${totalMinutes} min`, origin: "calculated", formula: "Σ minutes", inputs },
   ];
 

@@ -219,7 +219,6 @@
   .fp-project-date { flex-direction: column; align-items: stretch; }
   .fp-project-date label, .fp-project-date > span { justify-content: space-between; }
   .fp-project .fp-ticks span { max-width: 78px; }
-  .fp-project .fp-options .fp-view-menu { right: 0; left: auto; min-width: 168px; }
   .fp .fp-project .fp-view:only-child .fp-view-trigger { width: auto; padding: 0 8px; }
   .fp .fp-project .fp-view:only-child .fp-view-trigger span,
   .fp .fp-project .fp-view:only-child .fp-view-chevron { display: inline; }
@@ -227,10 +226,6 @@
 @container (max-width: 450px) {
   .fp-project .fp-head { position: relative; }
   .fp-project .fp-view { position: static; }
-  .fp-project .fp-options .fp-view-menu {
-    inset: calc(100% - 12px) auto auto 0;
-    transform-origin: top left;
-  }
   .fp .fp-project .fp-view-trigger { width: auto; padding: 0 8px; }
   .fp .fp-project .fp-view-trigger span, .fp .fp-project .fp-view-chevron { display: inline; }
   .fp-project-tools { display: grid; grid-template-columns: minmax(0, 1fr); }

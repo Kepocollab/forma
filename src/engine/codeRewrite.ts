@@ -1,4 +1,6 @@
 import type { PromptCurrency } from "./promptNumbers";
+import { currencyRelabelRequest, unitKey } from "./measurementUnits";
+const CURRENCY_SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CAD: "CA$", JPY: "¥", CHF: "CHF" };
 
 export interface NumberUpdate {
   name: string;
@@ -117,8 +119,8 @@ export function applyNumbers(code: string, updates: NumberUpdate[]): string {
   return next;
 }
 
-function addCurrencySymbol(code: string, symbol: PromptCurrency): string {
-  const marker = "@FormatCurrency(";
+function addCurrencySymbol(code: string, symbol: string, formatter = "FormatCurrency"): string {
+  const marker = "@" + formatter + "(";
   let result = code;
   let index = result.indexOf(marker);
   while (index >= 0) {
@@ -154,7 +156,7 @@ function addCurrencySymbol(code: string, symbol: PromptCurrency): string {
     }
     if (end < 0) break;
     if (commas === 0) {
-      const insertion = `, "${symbol}"`;
+      const insertion = ", " + JSON.stringify(symbol);
       result = `${result.slice(0, end)}${insertion}${result.slice(end)}`;
       index = result.indexOf(marker, end + insertion.length);
     } else {
@@ -172,13 +174,22 @@ export function adaptCurrency(code: string, symbol: PromptCurrency): string {
   return addCurrencySymbol(next, symbol);
 }
 
-export function currencyRefine(code: string, instruction: string): string | null {
-  const lower = instruction.toLowerCase();
-  const wantsEuro = lower.includes("€") || /\beuros?\b/.test(lower);
-  const wantsDollar = lower.includes("dollar") || /\busd\b/.test(lower) || /(^|\s)\$(?![A-Za-z_])/.test(instruction);
-  if (wantsEuro === wantsDollar) return null;
-  if (wantsEuro) {
-    return code.replace(/\$(?![A-Za-z_])/g, "€").replace(/\bdollars?\b/gi, "euros");
-  }
-  return code.replace(/€/g, "$").replace(/\beuros?\b/gi, "dollars");
+
+const CURRENCY_CLARIFY = "Keep the current amounts: supply an exchange rate for a conversion, or say to relabel the amounts without converting.";
+export function needsCurrencyClarification(instruction: string): boolean {
+  return /^(?:please\s+|stp\s+)?(?:switch|convert|change|passe|convertis|convertir|changez)\b/iu.test(instruction.trim()) &&
+    /[€£¥]|\$(?![\w])|\b(?:eur|usd|gbp|jpy|cad|chf|euros?|dollars?|pounds? sterling|yens?)\b/iu.test(instruction) &&
+    !/\d/.test(instruction);
 }
+
+export function currencyRefine(code: string, instruction: string): string | null {
+  const requested = currencyRelabelRequest(instruction);
+  if (!requested) return null;
+  const symbol = CURRENCY_SYMBOLS[requested];
+  if (symbol === undefined) return null;
+  const replaced = code.replace(/"(?:€|£|¥|\$|CA\$|CHF|EUR|USD|GBP|CAD|JPY)"|[€£¥](?=\d)|\$(?=\d)/g,
+    (raw) => raw.startsWith('"') ? JSON.stringify(symbol) : symbol);
+  return addCurrencySymbol(addCurrencySymbol(replaced, symbol), symbol, "FormatCents");
+}
+export { CURRENCY_CLARIFY };
+export function currencyDisplaySymbol(unit: string) { return CURRENCY_SYMBOLS[unitKey(unit)]; }

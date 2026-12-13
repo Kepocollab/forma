@@ -32,12 +32,22 @@ export function PasteExcerptModal({
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = window.requestAnimationFrame(() => bodyRef.current?.focus({ preventScroll: true }));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRef.current();
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
+      const root = bodyRef.current?.form;
+      if (event.key !== "Tab" || !root) return;
+      const fields = root.querySelectorAll<HTMLElement>("button:enabled,input:enabled,textarea:enabled");
+      const first = fields[0], last = fields[fields.length-1];
+      if (!root.contains(document.activeElement) ||
+          (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       prev?.focus({ preventScroll: true });
     };
   }, [open, initialText]);
@@ -58,7 +68,7 @@ export function PasteExcerptModal({
   }
 
   function handleBodyKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && body.trim()) {
+    if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === "Enter" && body.trim()) {
       event.preventDefault();
       commit();
     }
@@ -79,7 +89,7 @@ export function PasteExcerptModal({
         aria-modal="true"
         aria-labelledby="fc-paste-modal-title"
         data-testid="paste-excerpt-modal"
-        className="fc-modal forma-glass-modal relative flex w-full max-w-[460px] flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
+        className="fc-modal forma-glass-modal relative flex max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overscroll-contain flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="fc-paste-modal-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--fg)]">
@@ -125,7 +135,7 @@ export function PasteExcerptModal({
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="fc-btn-secondary forma-press">
             {copy.cancel}
           </button>

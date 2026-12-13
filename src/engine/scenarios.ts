@@ -1,3 +1,4 @@
+import { instrumentRequest } from "@/composition/instruments";
 import incomeCode from "./programs/income.openui?raw";
 import citiesCode from "./programs/cities.openui?raw";
 import runningCode from "./programs/running.openui?raw";
@@ -21,6 +22,7 @@ import { subscriptionsProgram } from "./programs/subscriptions";
 import { travelProgram } from "./programs/travel";
 import type { ScenarioMeta } from "./types";
 import { universalInstant } from "./universalInstant";
+import { asksForPlan, preciseTemplate } from "./offlineScope";
 import { assignmentProgram } from "@/composition/program";
 import { placeProgramFromPrompt } from "@/geography/program";
 
@@ -191,8 +193,12 @@ const TYPED_STARTERS = new Map([
 /** The home form can ask for more detail instead of showing the generic fallback. */
 export function supportsLocalPrompt(prompt: string): boolean {
   const clean = prompt.trim();
-  return Boolean(TYPED_STARTERS.has(clean.toLowerCase().replace(/[.!?]+$/, "")) || matchProgramId(clean) ||
-    runningPlan(clean) || assignmentProgram(clean) || placeProgramFromPrompt(clean) || resolvePlanScenario(clean) || universalInstant(clean));
+  if (TYPED_STARTERS.has(clean.toLowerCase().replace(/[.!?]+$/, "")) ||
+    instrumentRequest(clean) || runningPlan(clean) || assignmentProgram(clean) || placeProgramFromPrompt(clean) || resolvePlanScenario(clean)) return true;
+  const universal = universalInstant(clean);
+  if (universal) return universal.id === "universal-compare" || asksForPlan(clean);
+  const id = matchProgramId(clean);
+  return !!id && preciseTemplate(id, normalizeForMatch(clean));
 }
 
 /**
@@ -213,7 +219,11 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
   if (prompt.length > 0) {
     const starter = TYPED_STARTERS.get(prompt.toLowerCase().replace(/[.!?]+$/, ""));
     if (starter && !requested) return toScenario(starter, "");
-    const composed = !requested && (assignmentProgram(prompt) ?? placeProgramFromPrompt(prompt));
+    const tools = !requested && instrumentRequest(prompt);
+    if (tools) return "issue" in tools ? {
+      id: "instruments", title: tools.issue, code: 'root = Surface([header])\nheader = SurfaceHeader(' + JSON.stringify(tools.issue) + ')',
+    } : tools;
+    const composed = !requested && (assignmentProgram(prompt)  ?? placeProgramFromPrompt(prompt));
     if (composed) return composed;
     const training = !requested && runningPlan(prompt);
     if (training) return training;

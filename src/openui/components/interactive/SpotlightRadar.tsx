@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import type { MatrixLanguage } from "./matrixLabels";
 
 interface SpotlightRadarProps {
+  lang?: MatrixLanguage;
   labels: readonly string[];
   currentScores: readonly number[];
   runnerUpScores: readonly number[] | null;
@@ -80,6 +82,7 @@ function ringPoints(count: number, fraction: number): string {
  * (zero React re-renders per animation frame) and interactive axis brushing.
  */
 export function SpotlightRadar({
+  lang = "en",
   labels,
   currentScores,
   runnerUpScores,
@@ -200,18 +203,25 @@ export function SpotlightRadar({
   const renderedRunner = renderedRunnerRef.current;
   const leaderVertices = renderedLeader.map((score, index) => axisPoint(index, count, clampScore(score) / 100));
 
-  const axis = highlightedAxis !== null && labels[highlightedAxis] ? highlightedAxis : null;
+  const focus = highlightedAxis ?? prioritizedAxis;
+  const axis = focus >= 0 && labels[focus] ? focus : null;
+  const flow = labels.length >= 5 || labels.some(label => label.length > 18);
+  const fr = lang === "fr";
+  const radarLabel = fr
+    ? `Notes par critère : ${primaryLabel}${runnerTarget ? " et " + secondaryLabel : ""}`
+    : `Radar comparing ${primaryLabel}${runnerTarget ? " versus " + secondaryLabel : ""} scores across criteria`;
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
+      <div className="forma-radar-plane mx-auto w-full" data-axis-flow={flow || undefined}>
       <div className="relative mx-auto w-full max-w-[302px]" style={{ aspectRatio: VIEW_W / VIEW_H }}>
-      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="forma-radar absolute inset-0 h-full w-full" role="img" aria-label={runnerTarget ? `Radar comparing ${primaryLabel} versus ${secondaryLabel} scores across criteria` : `Radar comparing ${primaryLabel} scores across criteria`}>
+      <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="forma-radar absolute inset-0 h-full w-full" role="img" aria-label={radarLabel}>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
         {labels.map((_, index) => {
           const end = axisPoint(index, count, 1);
-          const active = highlightedAxis === index;
+          const active = axis === index;
           return (
             <line
               key={index}
@@ -228,7 +238,7 @@ export function SpotlightRadar({
           <>
             <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={INK} fillOpacity={0.08} vectorEffect="non-scaling-stroke" strokeWidth={2} stroke={INK} />
             {leaderVertices.map((point, index) => {
-              const active = highlightedAxis === index;
+              const active = axis === index;
               return (
                 <circle
                   key={index}
@@ -243,33 +253,37 @@ export function SpotlightRadar({
           </>
         ) : null}
       </svg>
+      </div>
+      <div className="forma-radar-axes">
         {labels.map((label, index) => {
           const angle = 2 * Math.PI * index / count - Math.PI / 2;
           const cos = Math.cos(angle), sin = Math.sin(angle);
           const align = cos > .35 ? 0 : cos < -.35 ? -100 : -50;
           const style = {
-            left: 50 + cos * 24 + "%", top: 50 + sin * 39 + "%",
-            transform: `translate(${align}%, -50%)`,
-          };
+            "--radar-left": 50 + cos * 24 + "%",
+            "--radar-top": 50 + sin * 39 + "%",
+            "--radar-align": align + "%",
+          } as CSSProperties;
           const scores = `${primaryLabel} ${leaderTarget[index]}` + (runnerTarget ? `, ${secondaryLabel} ${runnerTarget[index]}` : "");
           return onClickAxis ? (
             <button type="button" className="forma-radar-label" key={index} style={style}
               data-active={axis === index} aria-pressed={prioritizedAxis === index}
-              aria-label={`Prioritize ${label}. ${scores}`} title={`${label} · ${scores}`}
+              aria-label={`${fr ? "Favoriser" : "Prioritize"} ${label}. ${scores}`} title={`${label} · ${scores}`}
               onPointerEnter={() => onHoverAxis?.(index)} onPointerLeave={() => onHoverAxis?.(null)}
               onFocus={() => onHoverAxis?.(index)} onBlur={() => onHoverAxis?.(null)}
               onClick={() => onClickAxis(index)}>{label}</button>
           ) : <span className="forma-radar-label" key={index} style={style}>{label}</span>;
         })}
       </div>
-      <div className="flex min-w-0 items-center justify-center gap-3 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm leading-snug tabular-nums text-[var(--fg-muted)]">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="h-[2.5px] w-3 shrink-0 rounded-full" style={{ background: INK }} />
-          <span className="truncate">{primaryLabel}</span>{axis !== null && <b>{leaderTarget[axis]}</b>}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{primaryLabel}</span>{axis !== null && <b>{leaderTarget[axis]}</b>}
         </span>
         {runnerTarget && <span className="inline-flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="h-0 w-4 shrink-0 border-t border-dashed border-[var(--fg-muted)]" />
-          <span className="truncate">{secondaryLabel}</span>{axis !== null && <b>{runnerTarget[axis]}</b>}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{secondaryLabel}</span>{axis !== null && <b>{runnerTarget[axis]}</b>}
         </span>}
       </div>
     </div>

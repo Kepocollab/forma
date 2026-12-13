@@ -14,22 +14,33 @@ function luminance(css: string, token: string) {
   return .2126 * channel(0) + .7152 * channel(2) + .0722 * channel(4);
 }
 
-describe("Legibility on the canvas, elevated panels, wells and hover", () => {
+describe("Encres: distinguish the working surfaces from the data", () => {
   const [light, dark] = tokens.split(":root.dark,");
-  for (const [theme, css] of [["light", light], ["dark", dark]] as const) {
-    it(theme + ": text clears 4.5:1; control edges and ink marks clear 3:1", () => {
-      if (!css) throw new Error("Missing theme: " + theme);
-      const roles = [
-        ["fg", 4.5], ["fg-muted", 4.5], ["control-edge", 3],
-        ["ink-amber", 3], ["ink-iris", 3], ["ink-steel", 3], ["ink-teal", 3],
-      ] as const;
-      for (const bg of ["bg-canvas", "surface", "surface-alt", "surface-hover"]) {
-        for (const [fg, min] of roles) {
-          const a = luminance(css, fg), b = luminance(css, bg);
-          const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
-          expect(ratio, fg + " on " + bg).toBeGreaterThanOrEqual(min);
+  it("uses opaque, contrasted neutrals for the controls in either theme", () => {
+    expect(light).toContain("--bg-canvas: var(--forma-ink)");
+    expect(light).toContain("--fg: var(--forma-graphite)");
+    expect(dark).toContain("--bg-canvas: var(--forma-graphite)");
+    expect(dark).toContain("--fg: var(--forma-ink)");
+    expect(light).toContain("--accent: var(--fg);");
+    expect(light).toContain("--accent-fg: var(--bg-canvas);");
+    expect(tokens).not.toMatch(/--(?:accent|signal|fg|positive|warning|surface)[\w-]*:\s*var\(--(?:forma-amber|ink-)/);
+  });
+
+  it.each([["light", light!, "forma-ink", "forma-graphite"], ["dark", dark!, "forma-graphite", "forma-ink"]] as const)(
+    "%s keeps text at 4.5:1 and control edges and ink silhouettes at 3:1 on every surface",
+    (_theme, rule, canvas, foreground) => {
+      const table = new Map<string, number>([
+        [canvas, luminance(tokens, canvas)], [foreground, luminance(tokens, foreground)],
+      ] as const);
+      const lum = (name:string) => table.get(name) ?? luminance(rule, name);
+      for (const plane of [canvas, "surface", "surface-alt", "surface-hover"]) {
+        for (const name of [foreground, "fg-muted", "control-edge", "ink-steel", "ink-amber", "ink-iris", "ink-teal"]) {
+          const a = lum(plane), b = lum(name);
+          const ratio = (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+          expect(ratio, name+" on "+plane).toBeGreaterThanOrEqual(name === foreground || name === "fg-muted" ? 4.5 : 3);
         }
       }
-    });
-  }
+      expect(new Set([canvas, "surface", "surface-alt", "surface-hover"].map(lum)).size).toBe(4);
+    },
+  );
 });

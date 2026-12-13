@@ -1,6 +1,6 @@
 //! Inspect real upstream headers before opening Forma's SSE response.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use crate::json::{quote, Json};
 
@@ -32,18 +32,29 @@ pub(super) fn headers(reader: &mut impl BufRead) -> io::Result<(u16, bool)> {
 }
 
 pub(super) fn relay(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
+    relay_inner(reader, stream, false)
+}
+
+pub(super) fn relay_reviewed(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
+    relay_inner(&mut reader.take(192 * 1024), stream, true)
+}
+
+pub(super) fn relay_approved_program(reader: &mut impl BufRead, stream: &mut impl Write) -> io::Result<()> {
+    relay_inner(&mut reader.take(1024 * 1024), stream, true)
+}
+
+fn relay_inner(reader: &mut impl BufRead, stream: &mut impl Write, reviewed: bool) -> io::Result<()> {
     let (mut data, mut line, mut has_content) = (String::new(), String::new(), false);
     loop {
         line.clear();
         if reader.read_line(&mut line)? == 0 {
-            if !data.is_empty() && emit(stream, &data, &mut has_content)? {
-                return Ok(());
-            }
+            if reviewed { return reviewed_error(stream); }
+            if !data.is_empty() && emit(stream, &data, &mut has_content, false)? { return Ok(()); }
             return if has_content { Ok(()) } else { empty_error(stream) };
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
-            if !data.is_empty() && emit(stream, &data, &mut has_content)? { return Ok(()); }
+            if !data.is_empty() && emit(stream, &data, &mut has_content, reviewed)? { return Ok(()); }
             data.clear();
         } else if let Some(rest) = trimmed.strip_prefix("data:") {
             if !data.is_empty() { data.push('\n'); }
@@ -57,7 +68,17 @@ fn empty_error(stream: &mut impl Write) -> io::Result<()> {
     stream.flush()
 }
 
-fn emit(stream: &mut impl Write, data: &str, has_content: &mut bool) -> io::Result<bool> {
+fn reviewed_error(stream: &mut impl Write) -> io::Result<()> {
+    stream.write_all(b"event: error\ndata: {\"error\":{\"type\":\"stream_interrupted\",\"message\":\"The AI did not finish the text suggestion.\"}}\n\n")?;
+    stream.flush()
+}
+
+fn stop_with_error(stream: &mut impl Write) -> io::Result<bool> {
+    reviewed_error(stream)?;
+    Ok(true)
+}
+
+fn emit(stream: &mut impl Write, data: &str, has_content: &mut bool, reviewed: bool) -> io::Result<bool> {
     if data == "[DONE]" {
         if *has_content {
             stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
@@ -67,12 +88,19 @@ fn emit(stream: &mut impl Write, data: &str, has_content: &mut bool) -> io::Resu
         }
         return Ok(true);
     }
-    let Ok(parsed) = Json::parse(data) else { return Ok(false) };
-    if let Some(error) = parsed.get("error") {
+    let Ok(parsed) = Json::parse(data) else {
+        return if reviewed { stop_with_error(stream) } else { Ok(false) };
+    };
+    if let Some(error) = parsed.get("error").filter(|value| !reviewed || **value != Json::Null) {
+        if reviewed { return stop_with_error(stream); }
         let frame = format!("event: error\ndata: {{\"error\":{}}}\n\n", error.to_json_string());
         stream.write_all(frame.as_bytes())?;
         stream.flush()?;
         return Ok(true);
+    }
+    if reviewed && first_choice(&parsed).and_then(|choice| choice.get("finish_reason")).and_then(Json::as_str)
+        .is_some_and(|reason| !reason.is_empty() && reason != "stop") {
+        return stop_with_error(stream);
     }
     if let Some(content) = chunk_content(&parsed) {
         let frame = format!("event: delta\ndata: {{\"delta\":{}}}\n\n", quote(content));
@@ -83,9 +111,13 @@ fn emit(stream: &mut impl Write, data: &str, has_content: &mut bool) -> io::Resu
     Ok(false)
 }
 
-fn chunk_content(parsed: &Json) -> Option<&str> {
+fn first_choice(parsed: &Json) -> Option<&Json> {
     let Some(Json::Arr(choices)) = parsed.get("choices") else { return None };
-    let choice = choices.first()?;
+    choices.first()
+}
+
+fn chunk_content(parsed: &Json) -> Option<&str> {
+    let choice = first_choice(parsed)?;
     choice
         .get("delta").and_then(|delta| delta.get("content"))
         .or_else(|| choice.get("message").and_then(|message| message.get("content")))

@@ -220,3 +220,19 @@ describe("A published site keeps Instant input on device", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("On this device keeps bundled refinement input local", () => {
+  it("never posts the workspace OpenUI to /api/patch, including when backend health is known", async () => {
+    vi.stubGlobal("location", { hostname: "localhost", protocol: "http:" });
+    const network = vi.fn(async () => new Response("OK", { status: 200 }));
+    vi.stubGlobal("fetch", network);
+    await expect(checkRustHealth()).resolves.toBe(true);
+    network.mockClear();
+    const result = await streamOpenUiPatch({ currentCode: programFor("savings").code,
+      patchId: "savings-stress", onDeviceOnly: true, mode: "instant", delayMs: 0,
+      signal: new AbortController().signal });
+    expect(result.engine).toBe("local-fallback");
+    expect(result.patchCode).toContain("MetricTile");
+    expect(network).not.toHaveBeenCalled();
+  });
+});

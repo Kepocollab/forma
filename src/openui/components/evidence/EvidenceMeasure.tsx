@@ -119,9 +119,9 @@ export function EvidenceMeasure({
                   }} />
                 {row.unit && <span>{row.unit}</span>}
               </span>
-              <span className="ev-track" aria-hidden>
+              {n != null && <span className="ev-track" aria-hidden>
                 <span style={{ transform: `translateX(${-100 * measured.min / span}%) scaleX(${fraction})` }} />
-              </span>
+              </span>}
               {failed && <span className="ev-failure">{fr ? "Hors limite" : "Outside limit"}</span>}
             </label>
           );

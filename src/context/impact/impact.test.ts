@@ -235,11 +235,18 @@ describe("Activity engine, Privacy gate & Source dispatcher", () => {
     expect(before.errors).toEqual([]);
     const tile = (nodes: ElementNode[], label: string) => nodes.find((n) => n.typeName === "MetricTile" && n.props.label === label)?.props.value;
     expect(tile(before.nodes, "Progression")).toBe("50 / 100 min");
-    expect(before.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("50 min restant");
+    expect(before.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("50 min jusqu’à l’objectif · 50 min de séances à faire");
 
     const after = parseAndEval(surface.code, { ...surface.initialState, $a2: true });
     expect(tile(after.nodes, "Progression")).toBe("100 / 100 min");
-    expect(after.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("0 min restant");
+    expect(after.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta).toBe("0 min jusqu’à l’objectif · 0 min de séances à faire");
+    const find = (state:Record<string,unknown>) => {
+      const viewed = parseAndEval(surface.code,{...surface.initialState,...state});
+      expect(viewed.errors).toEqual([]);
+      return viewed.nodes.find((n) => n.typeName === "MetricTile" && n.props.label === "Progression")?.props.delta;
+    };
+    expect(find({$a2:true,$goalMin:120})).toBe("20 min jusqu’à l’objectif · 0 min de séances à faire");
+    expect(find({$goalMin:40})).toBe("0 min jusqu’à l’objectif · 50 min de séances à faire");
     expect(surface.initialState.$a3).toBe(false);
   });
 

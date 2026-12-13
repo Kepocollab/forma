@@ -50,9 +50,10 @@ describe("Instant numeric refinements after dragging a slider", () => {
 
   it("does not mistake an incompatible amount for a currency conversion", () => {
     expect(applyInstantRefine(income, "Set hourly rate to €150", { $rate: 125 })).toBeNull();
-    const euros = applyInstantRefine(income, "Switch to euros", { $rate: 125 });
+    const euros = applyInstantRefine(income, "Relabel all amounts in euros without converting", { $rate: 125 });
     expect(euros?.mergedCode).toContain('5, "€", null)');
     expect(euros?.mergedCode).toContain("$rate = 125");
+    expect(euros?.mergedCode).toContain('@FormatCurrency($billable * $rate * $weeks * $taxReserve / 100, "€")');
   });
 
   it("uses the bound variable rather than the display name for a fractional slider", () => {
@@ -78,4 +79,23 @@ sl = SliderControl("scale", "Scale factor", $factor, 0.1, 0.9, 0.2)`;
 it("does not turn a six-figure amount into a three-digit rate", () => {
   const { code } = resolveLocalScenario({ scenarioId: "income" });
   expect(applyInstantRefine(code, "Set my hourly rate to 150k")).toBeNull();
+});
+
+describe("Instant patches respect the unit the user actually wrote", () => {
+  const scale = 'root = Surface([sl])\n$weight = 2\nsl = SliderControl("weight", "Supply weight", $weight, 0, 48, 0.1, "", "kg")';
+  it("converts an absolute value in another compatible unit, without relabelling the control", async () => {
+    const result = await refine(scale, "Set Supply weight to 1500 g.", { $weight: 3 });
+    expect(result.stateChanges).toEqual({ $weight: 1.5 });
+    expect(result.mergedCode).toContain('0.1, "", "kg"');
+  });
+  it("refuses a different dimension or an unknown suffix rather than discarding it", async () => {
+    for (const amount of ["10 min", "10 bananas"]) {
+      await expect(refine(scale, "Set Supply weight to " + amount, { $weight: 3 })).rejects.toThrow(/kg/i);
+    }
+  });
+  it("keeps amounts in their existing currency until the user supplies a rate or explicitly relabels", async () => {
+    for (const request of ["Switch to euros", "Convert all amounts to euros"]) {
+      await expect(refine(income, request, { $rate: 125 })).rejects.toThrow(/exchange rate.*without converting/i);
+    }
+  });
 });

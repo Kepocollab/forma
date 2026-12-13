@@ -23,6 +23,11 @@ describe("local place routing", () => {
     ["Affiche une carte des Pyrénées", "fr", ["Pyrénées"]],
     ["Où se trouvent Paris et Marseille ?", "fr", ["Paris", "Marseille"]],
     ["Place 14 rue des Lilas, Lyon sur une carte", "fr", ["14 rue des Lilas, Lyon"]],
+    ["Situe Victoria, Seychelles sur une carte", "fr", ["Victoria, Seychelles"]],
+    ["Map Paris, France and London, United Kingdom", "en", ["Paris, France", "London, United Kingdom"]],
+    ["Map Paris, France; London, United Kingdom", "en", ["Paris, France", "London, United Kingdom"]],
+    ['Place "12 With a View Lane, Bristol" and "12 Blue Lane, London" on a map.', "en",
+      ["12 With a View Lane, Bristol", "12 Blue Lane, London"]],
   ] as const)("extracts labels only: %s", (text, lang, names) => {
     const program = placeProgramFromPrompt(text);
     expect(program?.code).toContain('PlaceBoard(' + JSON.stringify(names) + ', "' + lang + '", $locations)');

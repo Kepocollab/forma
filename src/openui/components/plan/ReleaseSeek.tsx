@@ -85,7 +85,11 @@ export function SeekPanel({ seek, lang }: { seek: Seek; lang: PlanLang }) {
         value={option.id} onChange={event => set({ ...active, choice: event.target.value })}>
         {options.map(o => <option key={o.id} value={o.id}>{o.name}{colon}{o.from} → {o.to} {unit}</option>)}
       </select>
-    </label> : feasible && <button className="fp-alternate" type="button" onClick={() => set({ ...active, day: feasible })}>
+    </label> : feasible && <button className="fp-alternate" type="button" onClick={() => {
+      // This button disappears when the alternative is selected; keep the date operable by keyboard.
+      slider.current?.focus({ preventScroll: true });
+      set({ ...active, day: feasible });
+    }}>
       {fr ? "Viser le " : "Try "}{date(isoForDay(source.start, feasible))}
     </button>}
     <div role="status" data-testid="seek-effects">

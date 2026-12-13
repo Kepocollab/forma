@@ -1,76 +1,29 @@
-/* ============================================================
-   Forma — AffectUI primitives (LOT 13, zero-dependency)
-   Imported at line 2 of motion.css (right under glass.css).
-   GPU-only motion; full reduced-motion disablement at the end.
-   ============================================================ */
+/* Atelier variants for selection, disclosure and run receipts. */
 
-@property --fade-l {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-r {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-/* The handoff is tied to actual run events. No pretend chart or timer. */
-.forma-handoff {
-  position: relative; isolation: isolate;
-  display: grid; place-content: center; justify-items: center;
-  gap: 12px; min-height: clamp(180px, 42dvh, 390px); padding: 24px;
-  min-width: 0; border-radius: 22px; background: var(--surface);
-  text-align: center; overflow-wrap: anywhere;
-}
-.forma-handoff[data-compact="true"] { min-height: 120px; padding: 16px; }
-.forma-blueprint-grid {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  border-radius: inherit; opacity: .12;
-  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-.forma-handoff-request {
-  max-width: 34ch; color: var(--fg);
-  font-size: clamp(20px, 3.2vw, 28px); font-weight: 540;
-  line-height: 1.25; letter-spacing: -.035em; text-wrap: balance;
-}
-.forma-handoff-state { font-size: 14px; color: var(--fg-muted); }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports (background-clip: text) or (-webkit-background-clip: text) {
-    .forma-text-sheen-once {
-      background-image: linear-gradient(110deg, var(--fg-muted) 40%, var(--fg) 50%, var(--fg-muted) 60%);
-      background-size: 200% 100%; background-position: 0% 0;
-      -webkit-background-clip: text; background-clip: text;
-      color: transparent;
-      animation: forma-text-sheen-once 620ms var(--ease-morph) backwards;
-    }
-  }
-  @keyframes forma-text-sheen-once { from { background-position: 100% 0; } }
-}
-
-/* Select menu: 220ms settle; flips origin when opened upward. */
+/* Select menu: 180ms settle; flips origin when opened upward. */
 .forma-select-menu {
   transform-origin: top center;
-  animation: forma-select-menu 220ms var(--ease-morph) both;
+  animation: forma-select-menu 180ms var(--ease-morph) both;
 }
 .forma-select-menu[data-up="true"] { transform-origin: bottom center; }
+.forma-select-menu[data-closing=true] { pointer-events: none; animation: forma-select-out 180ms var(--ease-morph) both; }
+@keyframes forma-select-out { to { opacity: 0; transform: scale(.985); } }
 @keyframes forma-select-menu {
   from { opacity: 0; transform: scale(0.985) translate3d(0, -2px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
-/* Menu highlight pill: glides (`transform`) and resizes (`height`). */
+/* Menu highlight keeps one contour. Only its position moves. */
 .forma-menu-highlight {
   pointer-events: none;
   border-radius: 10px;
-  background: var(--surface-hover);
-  transition: transform 220ms var(--ease-morph), height 220ms var(--ease-morph);
+  border: 1px solid var(--control-edge);
+  transition: transform 180ms var(--ease-morph);
   will-change: transform;
 }
 
-/* Check beats: zero-bounce box settle (240ms), then the check draws. */
-.forma-tick-pop { animation: forma-tick-pop 240ms var(--ease-morph) both; }
+/* Checkmark settles in place without tracing synthetic progress. */
+.forma-tick-pop { animation: forma-tick-pop 280ms var(--ease-morph) both; }
 @keyframes forma-tick-pop {
   0% { transform: scale(0.94); }
   100% { transform: scale(1); }
@@ -81,71 +34,30 @@
 }
 .forma-tick-draw {
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: forma-tick-draw 260ms var(--ease-morph) 40ms both;
+  stroke-dashoffset: 0;
+  animation: forma-tick-draw 280ms var(--ease-morph) both;
 }
-@keyframes forma-tick-draw {
-  to { stroke-dashoffset: 0; }
-}
+@keyframes forma-tick-draw { from { opacity: 0; } }
 
-/* Zero-reflow strikethrough: the line paints (420ms) after a 140ms beat. */
-.forma-strike-text {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 55%;
-  background-size: 0% 1px;
-  transition: color 200ms var(--ease-morph), background-size 420ms var(--ease-morph) 140ms;
-}
-.forma-strike-text[data-done="true"] { background-size: 100% 1px; }
+/* Keep completed labels readable without painted gradients. */
+.forma-strike-text[data-done=true] { text-decoration: line-through; }
 
-/* Row hover: calm 200ms arrival, gentler 240ms departure. */
-.forma-row-hover { transition: background-color 240ms var(--ease-morph); }
-@media (hover: hover) {
-  .forma-row-hover:hover { transition-duration: 200ms; }
-}
+/* A type cue remains visible when neutral surfaces share one fill. */
+@media (hover: hover) { .forma-row-hover:hover { text-decoration: underline; text-underline-offset: .2em; } }
 
-/* Micro-blur swap for confirming labels (e.g. Copy -> check morph). The
-   departure state is deliberately soft (0.55 / 2.5px, not a hard 0.35 / 4px
-   flash) and, under a .forma-reveal ancestor, the swap waits out the tail of
-   the parent entrance so first paint reads as one calm arrival. Keyed remounts
-   (WeightedSpotlight candidate change) keep the full morph. */
-.forma-blur-swap { animation: forma-blur-swap 220ms var(--ease-morph) both; }
-.forma-reveal .forma-blur-swap { animation-delay: 120ms; }
-@keyframes forma-blur-swap {
-  from { opacity: 0.55; filter: blur(2.5px); }
-  to { opacity: 1; filter: blur(0); }
-}
+/* Existing labels settle once. Overflow remains scrollable, not masked. */
+.forma-blur-swap { animation: forma-label-settle 280ms var(--ease-morph) both; }
+@keyframes forma-label-settle { from { opacity: .7; transform: translate3d(0,2px,0); } }
+.forma-fade-rail { min-width: 0; }
+.forma-scroll-shadows { background-color: var(--bg-canvas); }
 
-/* Edge fade rail: @property lengths so the mask itself can transition. */
-.forma-fade-rail {
-  --fade-l: 0px;
-  --fade-r: 0px;
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
-  transition: --fade-l 160ms ease, --fade-r 160ms ease;
-}
-
-/* Zero-JS scroll shadows: `local` fades under hairlines pinned by `scroll`. */
-.forma-scroll-shadows {
-  background-color: var(--surface);
-  background-image:
-    linear-gradient(to bottom, var(--surface), transparent),
-    linear-gradient(to top, var(--surface), transparent),
-    linear-gradient(to bottom, var(--line-strong), transparent),
-    linear-gradient(to top, var(--line-strong), transparent);
-  background-position: top, bottom, top, bottom;
-  background-repeat: no-repeat;
-  background-size: 100% 28px, 100% 28px, 100% 8px, 100% 8px;
-  background-attachment: local, local, scroll, scroll;
-}
-
-/* Modal sheet: 280ms morph in, 180ms morph out, bottom-sheet on small. */
+/* Open and return take 320ms; the final geometry is stable. */
 .forma-modal-sheet {
   border-radius: 24px;
-  animation: forma-modal-sheet-in 280ms var(--ease-morph) both;
+  animation: forma-modal-sheet-in 320ms var(--ease-morph) both;
 }
 .forma-modal-sheet[data-closing="true"] {
-  animation: forma-modal-sheet-out 180ms var(--ease-morph) both;
+  animation: forma-modal-sheet-out 320ms var(--ease-morph) both;
 }
 @keyframes forma-modal-sheet-in {
   from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
@@ -163,8 +75,7 @@
 .forma-switch-thumb {
   transform: translate3d(0, 0, 0);
   transform-origin: left center;
-  transition: transform 220ms var(--ease-morph);
-  will-change: transform;
+  transition: transform 280ms var(--ease-morph);
 }
 .forma-switch[data-checked="true"] .forma-switch-thumb {
   transform: translate3d(16px, 0, 0);
@@ -175,9 +86,9 @@
 
 /* Reduced motion: every AffectUI primitive snaps to its resting state. */
 @media (prefers-reduced-motion: reduce) {
-  .forma-select-menu, .forma-menu-highlight, .forma-tick-pop,
+  .forma-select-menu, .forma-select-menu[data-closing=true], .forma-menu-highlight, .forma-tick-pop,
   .forma-tick-draw, .forma-strike-text, .forma-row-hover, .forma-blur-swap,
-  .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet, .forma-switch-thumb {
+  .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet, .forma-modal-sheet[data-closing=true], .forma-switch-thumb {
     animation: none;
     transition: none;
   }
@@ -185,4 +96,96 @@
   .forma-switch[data-checked="true"] .forma-switch-thumb,
   .forma-switch[data-checked="true"]:active .forma-switch-thumb { transform: translate3d(16px, 0, 0); }
   .forma-tick-draw { stroke-dashoffset: 0; }
+}
+
+/* The same dial opens once at send and once when the first fragment actually arrives. */
+.forma-handoff.fs-make {
+  min-inline-size:0; margin-inline:auto; min-block-size:clamp(220px,calc(83dvh - 84px),690px);
+  display:grid; place-items:center; overflow-wrap:anywhere; color:var(--fg);
+}
+.fs-make-receipt {
+  width:min(100%,600px); min-width:0; display:flex; align-items:center;
+  flex-direction:column; text-align:center; padding-block:12px;
+}
+.fs-spindle {
+  order:-2; width:clamp(185px,42dvh,356px); max-width:90%; height:auto; aspect-ratio:360/236;
+  margin-bottom:clamp(8px,2dvh,18px); contain:paint; pointer-events:none;
+}
+.forma-handoff-state {
+  min-block-size:2.8em; max-width:35ch; font-size:15px; font-weight:480;
+  color:var(--fg-muted); line-height:1.35; text-wrap:balance;
+}
+.forma-handoff-request {
+  order:-1; max-width:min(100%,30ch); font-size:clamp(19px,3vw,28px);
+  margin-bottom:14px; text-wrap:balance; white-space:pre-line;
+  font:560 clamp(19px,3vw,28px)/1.24 var(--font-display,var(--font-sans)); letter-spacing:-.025em;
+}
+.fs-make-receipt .fm-request { order:-1; width:100%; margin:0 0 6px; }
+.fs-make-receipt .fm-request p { text-align:start; }
+.fs-away {
+  min-block-size:44px; padding:5px 8px; font-size:14px; font-weight:540; color:var(--fg);
+  text-decoration:underline; text-underline-offset:.25em; text-decoration-color:var(--control-edge);
+}
+.fs-away:is(:hover,:focus-visible) { text-decoration-color:currentColor; }
+@media (max-height:540px) {
+  .fs-spindle { width:min(30dvh,155px); }
+  .fs-make-receipt { padding:0; }
+}
+@media (max-width:350px) { .forma-handoff-state { max-width:26ch; } }
+.fs-recovery {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin-bottom: 12px;
+  padding: clamp(12px,2vw,18px); border: 1px solid var(--control-edge); border-radius: 15px;
+  background: var(--bg-canvas); color: var(--fg); font-size: 15px;
+}
+.fs-recovery[data-revisable] {
+  max-width: 34rem; margin: clamp(22px,10dvh,116px) auto 24px;
+  padding: 18px 0 0; border: 0; border-top: 2px solid currentColor; border-radius: 0; background: none;
+}
+.fs-recovery[data-revisable] .fs-recovery-copy { margin-bottom: 8px; }
+.fs-recovery[data-revisable] .fs-recovery-copy strong {
+  display: block; font: 620 clamp(21px,4vw,30px)/1.2 var(--font-display);
+  letter-spacing: -.038em; text-wrap: balance; margin-bottom: 6px;
+}
+.fs-recovery[data-revisable] .fs-recovery-copy span {
+  color: var(--fg-muted); font-size: clamp(15px,2.4vw,16px); line-height: 1.4;
+}
+.fs-recovery[data-revisable] .fs-accent-action { padding-inline: 16px; }
+.fs-revision { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.fs-revision textarea {
+  display: block; width: 100%; min-width: 0; min-height: 4.25em; max-height: 34dvh;
+  padding: 8px 2px 12px; margin-bottom: 8px; resize: none;
+  font-size: clamp(16px,2.75vw,18px); line-height: 1.42; color: inherit; background: transparent;
+  field-sizing: content; border: none; border-radius: 0; border-bottom: 2px solid var(--control-edge);
+}
+.fs-revision textarea:focus-visible { outline: none; border-color: currentColor; }
+.fs-revision button:disabled { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .fs-revision { animation: forma-assembled-block 180ms var(--ease-morph) backwards; }
+}
+@media (max-height: 540px) { .fs-recovery[data-revisable] { margin-top: 10px; } }
+.fs-render-error { display: block; margin-inline: auto; max-width: 560px; }
+.fs-render-error h2 { font-family: var(--font-display,var(--font-sans)); }
+.fs-render-error p { margin-block: 4px 12px; }
+.fs-recovery-copy { min-width: 0; flex: 1 1 100%; }
+.fs-recovery-copy p { margin-block-start: 4px; color: var(--fg-muted); }
+.fs-inline-retry {
+  display: inline-flex; gap: 7px; align-items: center; justify-content: center;
+  min-height: 44px; padding: 5px 10px; border-radius: 999px;
+  font-size: 14px; line-height: 1.2; text-align: center;
+}
+.fs-inline-retry svg { flex: none; }
+.fs-inline-retry:not(.fs-accent-action):hover { text-decoration: underline; text-underline-offset: .22em; }
+.forma-tool-block { min-inline-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes forma-assembled-block {
+    from { opacity: 0; transform: translate3d(0,7px,0); }
+    to { opacity: 1; transform: none; }
+  }
+  .fs-make, .fs-recovery { animation: forma-assembled-block 320ms var(--ease-morph) backwards; }
+  /* The object is already live on its first frame. Drawing in its marks,
+     not moving the target, lets a pointer land before the stream ends.
+     Keep one animation identity across the final chunk. */
+  @keyframes forma-paper-in { from { opacity: .67; } to { opacity: 1; } }
+  .forma-tool-block { animation: forma-paper-in 220ms var(--ease-morph) backwards; }
+  .forma-tool-block .forma-reveal:not([data-forma-patched]) { animation: none; }
 }

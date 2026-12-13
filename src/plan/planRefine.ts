@@ -1,7 +1,9 @@
 import { readCall, readPlanFromCode, type CodePlan } from "./planCode";
 import { iconForName, pascal, slugId } from "./planNames";
 import { statementName } from "./planProgram";
-import { durationAt, foldKey, hasKey, hasPair, splitClauses, splitSentences, tokenize, type Token } from "./planTokens";
+import { foldKey, hasKey, hasPair, splitClauses, splitSentences, tokenize, type Token } from "./planTokens";
+import { classifyPlanCommand, TASK_MARKERS } from "./planCommand";
+export { classifyPlanCommand } from "./planCommand";
 import type { PlanView, TaskStatus } from "./planTypes";
 import { expandIdeas, wantsIdeas } from "./planIdeas";
 
@@ -18,9 +20,6 @@ const VIEW_WORDS: ReadonlyArray<readonly [PlanView, readonly string[]]> = [
   ["calendar", ["calendrier", "calendar", "agenda"]],
   ["mindmap", ["mindmap", "mentale", "mind"]],
 ];
-const ADD = ["ajoute", "ajouter", "rajoute", "allonge", "allonger", "prolonge", "prolonger", "add", "extend", "lengthen", "plus", "augmente", "increase"];
-const SUB = ["retire", "retirer", "enleve", "enlever", "raccourcis", "raccourcir", "reduis", "reduire", "reduce", "shorten", "remove", "minus", "moins", "cut", "trim", "diminue"];
-const NEW_TASK = ["tache", "task", "etape", "step", "phase"];
 const SKIP = new Set(["a", "au", "aux", "de", "des", "du", "d", "l", "la", "le", "les", "un", "une", "to", "the", "a", "of", "from", "by", "for", "on", "en", "as", "mark", "marque", "passe", "met", "mets", "move", "set", "make", "jour", "jours", "day", "days", "j", "d", "comme", "est", "sont", "is", "are"]);
 
 function viewIn(tokens: readonly Token[]): PlanView | null {
@@ -41,40 +40,49 @@ function stem(key: string): string {
 }
 
 function findTask(tokens: readonly Token[], plan: CodePlan, skip: ReadonlySet<number> = new Set()) {
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i];
-    if (!token || skip.has(i) || token.num !== null || SKIP.has(token.key) || token.key.length < 2) continue;
-    const wanted = stem(token.key);
-    const hit = plan.tasks.find((task) => foldKey(task.name).split(/\s+/).some((word) => {
-      const k = stem(word);
-      return k === wanted || (wanted.length >= 4 && k.startsWith(wanted)) || (k.length >= 4 && wanted.startsWith(k));
-    }) || task.id === token.key);
-    if (hit) return hit;
-  }
-  return undefined;
+  const query = tokens.flatMap((token, i) => skip.has(i) || token.num !== null || SKIP.has(token.key) || token.key.length < 2 ? [] : [stem(token.key)]);
+  const best = plan.tasks.map(task => {
+    const words = foldKey(task.name).split(/\s+/).filter(word => !SKIP.has(word)).map(stem);
+    const exactName = words.length > 0 && query.some((_, index) => words.every((word, j) => query[index + j] === word));
+    const exactId = tokens.some((token, i) => !skip.has(i) && task.id === token.key);
+    const exactWords = new Set(query.filter(word => words.includes(word))).size;
+    const prefix = query.some(q => q.length >= 4 && words.some(w => w.length >= 4 && (q.startsWith(w) || w.startsWith(q))));
+    const score = exactId ? 200 : exactName ? 100 + words.length : exactWords > 0 ? 10 + exactWords : prefix ? 1 : 0;
+    return { task, score };
+  }).sort((a, b) => b.score - a.score);
+  const first = best[0];
+  return first && first.score > 0 && first.score !== best[1]?.score ? first.task : undefined;
 }
 
 function addTask(code: string, plan: CodePlan, tokens: readonly Token[], at: number, days: number): PlanRefineResult | null {
-  const nameTokens: Token[] = [];
-  const keyAt = tokens.findIndex((token) => NEW_TASK.includes(token.key));
-  for (let k = keyAt + 1; k < tokens.length && k < at; k += 1) {
-    const token = tokens[k];
-    if (!token || SKIP.has(token.key) || token.num !== null) {
-      if (nameTokens.length > 0) break;
-      continue;
-    }
-    nameTokens.push(token);
-  }
-  if (nameTokens.length === 0) return null;
-  const raw = nameTokens.map((token) => token.raw).join(" ");
+  const relationAt = tokens.findIndex((token, i) => i > at + 1 && ["apres", "after", "entre", "between", "avant", "before"].includes(token.key));
+  const relation = tokens[relationAt]?.key ?? "";
+  const anchor = relationAt === -1 ? [] : tokens.slice(relationAt + 1);
+  const title = (words: readonly Token[]) => words.filter(token =>
+    token.sep === "" && !SKIP.has(token.key) && !TASK_MARKERS.includes(token.key) && !["named", "nommee", "appelee", "called"].includes(token.key));
+  const before = title(tokens.slice(1, at));
+  const nameTokens = before.length ? before : title(tokens.slice(at + 2, relationAt === -1 ? undefined : relationAt));
+  const raw = nameTokens.map(token => token.raw).join(" ").trim();
+  const unavailable = { kind: "error" as const, message: plan.lang === "fr"
+    ? "Précise le nom et la durée de la tâche, ainsi que les étapes entre lesquelles l’ajouter."
+    : "Give the task name, duration, and the exact steps it belongs between." };
+  if (!raw || raw.length > 72 || /^(?:avant|apres|before|after)\b/iu.test(raw)) return unavailable;
   const name = raw.charAt(0).toUpperCase() + raw.slice(1);
-  const id = slugId(name, new Set(plan.tasks.map((task) => task.id)));
-  const afterAt = tokens.findIndex((token) => ["apres", "after"].includes(token.key));
-  const ref = afterAt >= 0 ? findTask(tokens.slice(afterAt + 1), plan) : undefined;
-  const milestone = plan.tasks.find((task) => task.fixed);
-  const body = plan.tasks.filter((task) => !task.fixed);
-  const predecessor = ref ?? body[body.length - 1];
+  const id = slugId(name, new Set(plan.tasks.map(task => task.id)));
+
+  const between = ["entre", "between"].includes(relation);
+  const cross = between ? anchor.findIndex(token => ["and", "et"].includes(token.key)) : -1;
+  if (between && cross < 1) return unavailable;
+  if (["avant", "before"].includes(relation)) return unavailable;
+  const ref = relationAt < 0 ? undefined : findTask(between ? anchor.slice(0, cross) : anchor, plan);
+  const right = between ? findTask(anchor.slice(cross + 1), plan) : undefined;
+  if (relationAt >= 0 && (!ref || ref.fixed)) return unavailable;
+  if (between && (!ref || !right || !right.after.includes(ref.id) || right.overlaps?.[ref.id])) return unavailable;
+  const milestone = plan.tasks.find(task => task.fixed);
+  const body = plan.tasks.filter(task => !task.fixed);
+  const predecessor = ref ?? body.at(-1);
   const after = predecessor ? [predecessor.id] : [];
+  const nextTask = right ?? milestone;
   const key = pascal(id);
   const lines = code.split("\n");
   const statement = statementName(id);
@@ -84,7 +92,7 @@ function addTask(code: string, plan: CodePlan, tokens: readonly Token[], at: num
     const planCall = readCall(line, "ProjectPlan");
     if (planCall) {
       const refs = plan.tasks.map((task) => task.statement);
-      const insertAt = milestone ? refs.indexOf(milestone.statement) : refs.length;
+      const insertAt = nextTask ? refs.indexOf(nextTask.statement) : refs.length;
       refs.splice(insertAt < 0 ? refs.length : insertAt, 0, statement);
       // Display names can contain arbitrary brackets. Only change the actual task-list argument.
       planCall.args[2] = `[${refs.join(", ")}]`;
@@ -92,16 +100,16 @@ function addTask(code: string, plan: CodePlan, tokens: readonly Token[], at: num
       continue;
     }
     const taskCall = readCall(line, "PlanTask");
-    if (milestone && taskCall?.name === milestone.statement) {
+    if (nextTask && taskCall?.name === nextTask.statement) {
       out.push(...block);
-      const deps = milestone.after.includes(predecessor?.id ?? "") ? milestone.after.map((dep) => (dep === predecessor?.id ? id : dep)) : milestone.after;
+      const deps = nextTask.after.map(dep => dep === predecessor?.id ? id : dep);
       taskCall.args[3] = `[${deps.map((dep) => JSON.stringify(dep)).join(", ")}]`;
       out.push(`${taskCall.name} = PlanTask(${taskCall.args.join(", ")})`);
       continue;
     }
     out.push(line);
   }
-  if (!milestone) out.push(...block);
+  if (!nextTask) out.push(...block);
   return { kind: "code", code: out.join("\n"), changes: { [`$d${key}`]: days, [`$s${key}`]: "todo" } };
 }
 
@@ -112,6 +120,8 @@ function statusChanges(tokens: readonly Token[], plan: CodePlan): Record<string,
     for (const clause of splitClauses(sentence)) {
       const status = statusIn(clause.tokens);
       if (!status) continue;
+      const whole = findTask(clause.tokens, plan);
+      if (whole?.statusVar) changes[whole.statusVar] = status;
       clause.tokens.forEach((_token, index) => {
         const task = findTask(clause.tokens.slice(index, index + 1), plan);
         if (task?.statusVar) changes[task.statusVar] = status;
@@ -129,17 +139,26 @@ export function planRefine(code: string, instruction: string, live: Record<strin
   const plan = readPlanFromCode(code, live);
   if (!plan) return null;
   const tokens = tokenize(instruction);
-  const at = tokens.findIndex((_token, index) => durationAt(tokens, index) !== null);
-  if (at >= 0) {
-    const amount = durationAt(tokens, at) ?? 0;
-    if (hasKey(tokens, NEW_TASK) && hasKey(tokens, ADD)) return addTask(code, plan, tokens, at, amount);
-    const task = findTask(tokens, plan, new Set([at, at + 1]));
-    if (!task) return null;
-    if (task.fixed || !task.daysVar) {
-      return { kind: "error", message: plan.lang === "fr" ? `${task.name} est un jalon fixe d’un jour.` : `${task.name} is a fixed one-day milestone.` };
+  const command = classifyPlanCommand(instruction);
+  if (command.kind === "question") return null;
+  if (command.kind === "ambiguous") return { kind: "error", message: plan.lang === "fr"
+    ? "Précise une seule modification et une durée exacte en jours."
+    : "Give one intended edit and an exact number of days." };
+  if (command.kind === "add-task") return addTask(code, plan, command.tokens, command.at, command.days);
+  if (command.kind === "duration") {
+    const task = findTask(command.tokens, plan, new Set(command.skip));
+    if (!task || (command.previous !== undefined && task.days !== command.previous)) {
+      return { kind: "error", message: plan.lang === "fr"
+        ? "Donne le nom exact de la tâche et vérifie sa durée actuelle."
+        : "Give the exact task name and check its current duration." };
     }
-    const sign = hasKey(tokens, SUB) ? -1 : hasKey(tokens, ADD) ? 1 : 0;
-    const next = Math.max(1, Math.min(365, sign === 0 ? amount : task.days + sign * amount));
+    if (task.fixed || !task.daysVar) {
+      return { kind: "error", message: task.name + (plan.lang === "fr" ? " est un jalon fixe d’un jour." : " is a fixed one-day milestone.") };
+    }
+    const next = command.op === "set" ? command.days : task.days + (command.op === "add" ? command.days : -command.days);
+    if (next < 1 || next > 365) return { kind: "error", message: plan.lang === "fr"
+      ? "La durée doit rester entre 1 et 365 jours."
+      : "Duration must stay between 1 and 365 days." };
     return { kind: "state", changes: { [task.daysVar]: next, ...(plan.selectedVar ? { [plan.selectedVar]: task.id } : {}) } };
   }
   if (wantsIdeas(tokens)) {

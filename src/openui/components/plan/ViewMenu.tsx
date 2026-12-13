@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Popup } from "@/components/studio/Popup";
 import { ChevronDown } from "lucide-react";
 import { PLAN_VIEWS, type PlanView } from "@/plan/planTypes";
 import { VIEW_ICONS } from "./planIcons";
@@ -10,68 +11,43 @@ export function ViewMenu({ view, setView, labels, currentLabel }: {
 }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const Current = VIEW_ICONS[view];
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    listRef.current?.querySelector<HTMLButtonElement>("[aria-checked=true]")?.focus();
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
 
   const choose = (next: PlanView) => {
     setOpen(false);
     if (next !== view) setView(next);
-    rootRef.current?.querySelector<HTMLButtonElement>(".fp-view-trigger")?.focus();
-  };
-
-  const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setOpen(false);
-      rootRef.current?.querySelector<HTMLButtonElement>(".fp-view-trigger")?.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const next = items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
-      next?.focus();
-    }
+    trigger.current?.focus({ preventScroll: true });
   };
 
   return (
-    <div className="fp-view" ref={rootRef}>
+    <div className="fp-view">
       <button
-        type="button"
+        type="button" ref={trigger}
         className="fp-view-trigger"
         aria-label={currentLabel ? `${labels.view} · ${labels.views[view]}` : labels.view}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={menuId}
+        aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         <Current aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
         <span>{currentLabel ? labels.views[view] : labels.view}</span>
         <ChevronDown aria-hidden="true" width={14} height={14} strokeWidth={1.75} className="fp-view-chevron" />
       </button>
-      {open ? (
-        <div id={menuId} ref={listRef} role="menu" aria-label={labels.view} className="fp-view-menu" onKeyDown={onKey}>
+      <Popup anchor={trigger} close={() => setOpen(false)} open={open} id={menuId} label={labels.view} kind="menu" variant="plan">
           {PLAN_VIEWS.map((choice) => {
             const Icon = VIEW_ICONS[choice];
             return (
-              <button key={choice} type="button" role="menuitemradio" aria-checked={choice === view} onClick={() => choose(choice)}>
+              <button className="fs-item forma-press" key={choice} type="button" role="menuitemradio" aria-label={labels.views[choice]}
+                aria-description={labels.purposes[choice]} aria-checked={choice === view} onClick={() => choose(choice)}>
                 <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
-                {labels.views[choice]}
+                <span>{labels.views[choice]}</span>
+                <small aria-hidden="true">{labels.purposes[choice]}</small>
               </button>
             );
           })}
-        </div>
-      ) : null}
+      </Popup>
     </div>
   );
 }

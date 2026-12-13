@@ -23,6 +23,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("restores both visible titles when undoing and redoing a heading change",()=>{
+  const history=setup();
+  const before={...snapshot(4),title:"Workshop"};
+  const after={...snapshot(4),title:"Evening",patchCount:1};
+  history.recordBeforeChange("atelier",before);
+  expect(history.undo("atelier",after)).toEqual(before);
+  expect(history.redo("atelier",before)).toEqual(after);
+});
+
 it("does not redo a superseded branch after a new edit, even before debounce", () => {
   const history = setup();
   const before = snapshot(8);

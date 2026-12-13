@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, X } from "lucide-react";
 import { CompareSplitCanvas } from "@/components/CompareSplitCanvas";
 import type { ContextLang } from "@/context/types";
-import { comparisonPair, compareWorkspaces } from "@/engine/workspaceComparison";
+import { comparisonPair } from "@/engine/workspaceComparison";
+import { compareForDisplay } from "./CompareInstruments";
+import { usePanelPresence } from "./studio/Popup";
 import { formatSignedDelta, type WorkspaceVerdict } from "@/engine/workspaceVerdict";
 import type { SavedWorkspace, WorkspaceStatus } from "@/engine/workspaceStore";
 
@@ -26,13 +28,13 @@ function VerdictCell({ label, verdict, status, lang }: { label: string; verdict:
     ? verdict.headline.slice(0, -verdict.pill.length - 2) : verdict.headline;
   return (
     <div className="min-w-0 rounded-[12px] bg-[var(--surface-alt)] px-3 py-2">
-      <p className="flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--fg-muted)]">
+      <p className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-[var(--fg-muted)]">
         <span className="truncate">{label}</span>
         <span className={locked ? "text-[var(--positive)]" : undefined}>{locked ? (lang === "fr" ? "Verrouillé" : "Locked") : (lang === "fr" ? "En cours" : "Exploring")}</span>
       </p>
       <p className="mt-1 flex flex-col gap-0.5">
-        {verdict.pill && <span className="truncate text-[23px] font-semibold tracking-tight tabular-nums text-[var(--fg)] sm:text-[30px]">{verdict.pill}</span>}
-        <span className="truncate text-[12px] text-[var(--fg-muted)]" title={caption}>{caption}</span>
+        {verdict.pill && <span className="text-[20px] font-semibold tracking-tight tabular-nums text-[var(--fg)] sm:text-[30px]">{verdict.pill}</span>}
+        <span className="text-[12px] text-[var(--fg-muted)]" title={caption}>{caption}</span>
       </p>
     </div>
   );
@@ -42,53 +44,50 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
   const [leftId, setLeftId] = useState("");
   const [rightId, setRightId] = useState("");
   const [diffOnly, setDiffOnly] = useState(true);
-  const [closing, setClosing] = useState(false);
-  const [mounted, setMounted] = useState(open);
-  const wasOpenRef = useRef(open);
+  const mounted = usePanelPresence(open, 150);
+  const closing = !open;
+  const close = useEffectEvent(onClose);
+  const wasOpenRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  // Keep the sheet mounted for its 150ms ease-in exit after `open` flips
-  // false (0ms under reduced motion), then unmount cleanly.
+  // Autosave updates workspaces too. Keep the two choices until one really disappears.
   useLayoutEffect(() => {
-    if (open) { wasOpenRef.current = true; setMounted(true); setClosing(false); return; }
-    if (!wasOpenRef.current) return;
-    wasOpenRef.current = false;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
-    setClosing(true);
-    const timer = window.setTimeout(() => { setMounted(false); setClosing(false); }, 150);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
+    if (!open) { wasOpenRef.current = false; return; }
+    if (wasOpenRef.current && workspaces.some(w => w.id === leftId)
+      && workspaces.some(w => w.id === rightId) && leftId !== rightId) return;
+    wasOpenRef.current = true;
     setDiffOnly(true);
     const [original, variant] = comparisonPair(workspaces, activeId);
     setLeftId(original?.id ?? "");
     setRightId(variant?.id ?? "");
-  }, [open, workspaces, activeId]);
+  }, [open, workspaces, activeId, leftId, rightId]);
 
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.querySelector<HTMLElement>("select")?.focus({ preventScroll: true });
+    const pane = dialogRef.current;
+    (pane?.querySelector("select") ?? pane?.querySelector("button"))?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { onClose(); return; }
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.key === "Escape") { event.preventDefault(); close(); return; }
       if (event.key !== "Tab" || !dialogRef.current) return;
       const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter((el) => el.getClientRects().length > 0);
       if (focusable.length === 0) return;
       const first = focusable[0]; const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
+      if (!dialogRef.current.contains(document.activeElement)) {
+        event.preventDefault(); (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => { window.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus({ preventScroll: true }); };
-  }, [open, onClose]);
+  }, [open]);
 
   const left = workspaces.find((item) => item.id === leftId) ?? workspaces[0];
-  const right = workspaces.find((item) => item.id === rightId) ?? workspaces.find((item) => item.id !== left?.id);
+  const right = workspaces.find((item) => item.id === rightId && item.id !== left?.id) ?? workspaces.find((item) => item.id !== left?.id);
   const comparison = useMemo(
-    () => mounted && left && right ? compareWorkspaces(left, right) : null,
-    [mounted, left, right],
+    () => mounted && left && right ? compareForDisplay(left, right, lang === "fr") : null,
+    [mounted, left, right, lang],
   );
   if (!mounted) return null;
 
@@ -99,10 +98,10 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
 
   const fr = lang === "fr";
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
+    <div inert={closing} className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={fr ? "Comparer les espaces enregistrés" : "Compare saved workspaces"} data-closing={closing ? "true" : "false"} className={`forma-modal-sheet forma-glass-modal relative flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)] ${closing ? "pointer-events-none" : ""}`}>
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={fr ? "Comparer les espaces enregistrés" : "Compare saved workspaces"} data-closing={closing ? "true" : "false"} className={`forma-modal-sheet forma-glass-modal relative flex max-h-[90dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-[20px] border border-[var(--line-strong)] ${closing ? "pointer-events-none" : ""}`}>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Comparer les espaces" : "Compare workspaces"}</h2>
           </div>
@@ -110,13 +109,19 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
         </header>
 
         {left && right ? (
-          <>
+          <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
             <div className="grid shrink-0 gap-2 px-4 py-3 sm:grid-cols-2">
               <label className="min-w-0 text-[13px] font-medium text-[var(--fg-muted)]">{fr ? "Espace A" : "Workspace A"}<select value={left.id} onChange={(event) => { const next = event.target.value; setLeftId(next); if (workspaces.length >= 2 && next === rightId) setRightId(left.id); }} className={SELECT}>{workspaces.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>))}</select></label>
               <label className="min-w-0 text-[13px] font-medium text-[var(--fg-muted)]">{fr ? "Espace B" : "Workspace B"}<select value={right.id} onChange={(event) => { const next = event.target.value; setRightId(next); if (workspaces.length >= 2 && next === leftId) setLeftId(right.id); }} className={SELECT}>{workspaces.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>))}</select></label>
             </div>
 
-            {leftVerdict && rightVerdict ? (
+            {comparison?.summary && (
+              <p role="status" data-testid="compare-impact"
+                className="mx-4 mb-3 rounded-[14px] bg-[var(--signal-soft)] px-3 py-2 text-[15px] font-medium tabular-nums text-[var(--signal-ink)]">
+                <span className="me-2 text-[12px]">A → B</span>{comparison.summary}
+              </p>
+            )}
+            {!comparison?.tools && leftVerdict && rightVerdict ? (
               <div className="grid shrink-0 grid-cols-2 gap-2 px-4 pb-3">
                 <VerdictCell label="Plan A" verdict={leftVerdict} status={left.status} lang={lang} />
                 <VerdictCell label="Plan B" verdict={rightVerdict} status={right.status} lang={lang} />
@@ -126,9 +131,9 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
               </div>
             ) : null}
 
-            <CompareSplitCanvas left={left} right={right} lang={lang} />
+            <CompareSplitCanvas key={left.id + ":" + right.id} left={left} right={right} lang={lang} />
 
-            <div className="forma-scroll-shadows min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-3">
+            <div className="px-4 pb-3">
               <table className="w-full table-fixed border-collapse text-[13px]">
                 <thead>
                   <tr className="text-left text-[12px] font-medium text-[var(--fg-muted)]">
@@ -146,14 +151,16 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                     </tr>
                   ))}
                   {visibleRows.length === 0 ? (
-                    <tr><td colSpan={3} className="border-t border-[var(--line)] py-3 text-center text-[var(--fg-muted)]">{fr ? "Aucune différence — les deux plans sont identiques." : "No differences — both plans match."}</td></tr>
+                    <tr><td colSpan={3} className="border-t border-[var(--line)] py-3 text-center text-[var(--fg-muted)]">{!comparison || !rows.length
+                      ? (fr ? "Aucune valeur comparable." : "No comparable values.")
+                      : (fr ? "Aucun écart parmi les valeurs comparées." : "No differences in the values compared.")}</td></tr>
                   ) : null}
                 </tbody>
               </table>
             </div>
 
             <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-4 py-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{differences} {fr ? (differences === 1 ? "différence" : "différences") : (differences === 1 ? "difference" : "differences")}</span>
                 <button type="button" aria-pressed={diffOnly} onClick={() => setDiffOnly((value) => !value)} className={`forma-press forma-ghost inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-medium ${diffOnly ? "bg-[var(--surface-alt)] text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{fr ? "Différences uniquement" : "Changes only"}</button>
               </div>
@@ -162,7 +169,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                 <button type="button" onClick={() => openWorkspace(right.id)} className="forma-press forma-ghost inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-[var(--fg)]">{fr ? "Ouvrir B" : "Open B"}<ArrowRight size={11} strokeWidth={1.8} aria-hidden="true" /></button>
               </div>
             </footer>
-          </>
+          </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
             <p className="text-[13px] font-medium text-[var(--fg)]">{fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}</p>

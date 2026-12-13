@@ -15,7 +15,6 @@ import {
 } from "@/context/sources";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import type { MentionWorkspaceItem } from "@/components/context/SourceAttachMenu";
-import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
 
 export function emptyContextRecord(workspaceId: string): WorkspaceContextRecord {
   return {
@@ -166,15 +165,7 @@ export function toMentionItems(
 ): MentionWorkspaceItem[] {
   return workspaces
     .filter((w) => w.id !== excludeId && w.code.length > 0)
-    .map((w) => {
-      const verdict = deriveWorkspaceVerdict(w).pill;
-      return {
-        id: w.id,
-        title: w.title,
-        updatedAt: w.updatedAt,
-        ...(verdict ? { summary: verdict } : {}),
-      };
-    });
+    .map(w => ({id:w.id, title:w.title, updatedAt:w.updatedAt}));
 }
 
 export function detectContextLang(text: string): ContextLang {
@@ -208,22 +199,6 @@ export function applyCsvColsChange(
       ? updateCsvSelectedColumns(src, exc, cols)
       : exc,
   );
-}
-
-export function extractMentionFields(target: SavedWorkspace): Record<string, string> {
-  const fields: Record<string, string> = { Titre: target.title };
-  if (target.localOnly || /(?:MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision)\(/.test(target.code)) {
-    const { headline } = deriveWorkspaceVerdict(target);
-    if (headline && headline !== target.title) fields.Résultat = headline;
-    return fields;
-  }
-  if (target.note) fields.Note = target.note;
-  for (const [k, v] of Object.entries(target.state)) {
-    if (k.startsWith("$") && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) {
-      fields[k] = String(v);
-    }
-  }
-  return fields;
 }
 
 export function isProposalStale(

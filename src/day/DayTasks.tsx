@@ -20,7 +20,7 @@ interface TaskProps {
 export function DayTasks({ day, result, readOnly, dragging, onDrag, onChange, onSplit }: TaskProps) {
   const { tasks } = day;
   const fr = day.lang === "fr";
-  const span = dragging ?? (result.ready ? Math.max(result.finish, result.deadline) - result.start : 1);
+  const span = dragging ?? (result.ready ? Math.max(result.finish, result.deadline ?? result.finish) - result.start : 1);
   const wave = useOpticalWave();
   const done = tasks.filter((task) => task.completedOn?.includes(day.date)).length;
   const [removed, setRemoved] = useState<{ index: number; task: DayTask } | null>(null);

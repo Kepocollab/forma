@@ -89,27 +89,43 @@
   .forma-period-plot > span { transition: background-color 140ms var(--ease-tactile); }
 }
 
-/* Unlike scaled SVG text, these native targets keep a readable size and focus ring. */
+/* Real axis controls stay readable and operable without being scaled as SVG text. */
+.forma-radar-plane { position: relative; max-inline-size: 302px; }
+.forma-radar-axes { position: absolute; inset: 0; pointer-events: none; }
 .forma-radar-label {
   position: absolute;
-  min-height: 36px;
-  max-width: 26%;
-  padding: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+  left: var(--radar-left);
+  top: var(--radar-top);
+  transform: translate(var(--radar-align), -50%);
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 26%;
+  padding: 4px;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  line-height: 1.25;
   font-weight: 500;
   color: var(--fg-muted);
   border-radius: 6px;
+  pointer-events: auto;
 }
-button.forma-radar-label { cursor: pointer; }
 .forma-radar-label:is([data-active="true"], [aria-pressed="true"], :focus-visible) {
   color: var(--fg); text-decoration: underline; text-underline-offset: 3px;
 }
 .forma-radar-label:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.forma-radar-plane[data-axis-flow] { max-inline-size: 100%; }
+.forma-radar-plane[data-axis-flow] .forma-radar-axes {
+  position: static; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; pointer-events: auto;
+}
+.forma-radar-plane[data-axis-flow] .forma-radar-label {
+  position: static; transform: none; max-inline-size: 100%; padding-inline: .5rem;
+}
+@container (max-width: 38em) {
+  .forma-radar-plane { max-inline-size: 100%; }
+  .forma-radar-axes { position: static; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; pointer-events: auto; }
+  .forma-radar-label { position: static; transform: none; max-inline-size: 100%; padding-inline: .5rem; }
+}
 @media (pointer: coarse) {
-  .forma-radar-label { min-height: 44px; }
   .forma-period-key button { height: 44px; width: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {

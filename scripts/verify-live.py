@@ -1720,7 +1720,7 @@ def run_verification() -> dict:
             assert patched_dom_count >= 1, f"Veto #8 failed after undo/redo re-patch: expected patched block pulse, found {patched_dom_count}"
 
             # 3. Open OpenUI Lang Inspector & verify 0 errors + patched lines highlighted + clean shift
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 """() => {
                   const el = document.querySelector('#forma-inspector');
@@ -1990,20 +1990,48 @@ def run_verification() -> dict:
             timeline_lens_before = assert_travel_lens_visible(
                 page, "1440x900-sprint-timeline", timeline_lens_selector
             )
-            page.get_by_role("radio", name="Wed–Thu").click()
+            phase_radio = page.get_by_role("radio", name="Wed–Thu")
+            checkboxes = board_list.get_by_role("checkbox")
+            def row_states():
+                return checkboxes.evaluate_all("""buttons => buttons.map(button => [
+                  button.innerText.trim(), button.getAttribute("aria-checked")
+                ])""")
+            def phase_target():
+                return phase_radio.evaluate("""button => {
+                  const box = button.getBoundingClientRect();
+                  const front = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                  return [box.left, box.top, !!front && button.contains(front)];
+                }""")
+            source_rows = row_states()
+            assert len(source_rows) == 4, source_rows
+            phase_radio.scroll_into_view_if_needed()
+            before_filter = phase_target()
+            phase_radio.click()
+            at_click = phase_target()
             wait_travel_lens_transform_changed(
                 page, "1440x900-sprint-timeline", timeline_lens_selector, timeline_lens_before
             )
             page.get_by_role("checkbox", name="Block two 90-minute maker mornings").wait_for(
                 state="detached", timeout=4000
             )
-            # LOT 20 (Worker 20C): filtering 4 rows -> 1 must not brutally collapse
-            # the card (list zone keeps its coherent min-height floor).
-            filtered_card_h = board_list.evaluate("list => list.getBoundingClientRect().height")
-            assert filtered_card_h >= 160, (
-                f"LOT20 timeline collapse veto failed: filtered list card is only {filtered_card_h:.1f}px tall (floor ~168px)"
-            )
+            settle_animations(page)
+            # A single row should fit its text; protect the actual target rather than
+            # reserving an empty rectangle equivalent to several invisible rows.
+            assert phase_radio.get_attribute("aria-checked") == "true"
+            for x, y, unobstructed in [at_click, phase_target()]:
+                assert before_filter[2] and unobstructed and abs(x-before_filter[0])<=1 and abs(y-before_filter[1])<=1, (
+                    "The phase control moved under the pointer", before_filter, x, y
+                )
+            assert checkboxes.count() == 1 and row_states()[0] in source_rows
+            gap = board_list.evaluate("""list => {
+              const row = list.querySelector('[role="checkbox"]')?.closest('.forma-wave-row');
+              return row ? list.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom : -100;
+            }""")
+            assert -1 <= gap <= 12, f"Empty or clipped space after the visible milestone: {gap:.1f}px"
+            wait_article_text(page, "1 / 4 done", timeout=4000)
             page.get_by_role("radio", name="All").click()
+            checkboxes.nth(3).wait_for(state="visible",timeout=4000)
+            assert row_states() == source_rows, "Filtering changed a milestone, its order or its checkmark"
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
             cb.wait_for(state="visible", timeout=4000)
             before_checked = cb.get_attribute("aria-checked")
@@ -2410,7 +2438,7 @@ def run_verification() -> dict:
                 polling="raf",
             )
             assert page.evaluate("window.location.hash") == "", "Share hash must be cleaned cleanly after hydration"
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2608,7 +2636,7 @@ def run_verification() -> dict:
                 page.locator(f'[data-candidate-id="{city.lower()}"]').wait_for(state="visible", timeout=6000)
             assert not console_errors, f"Console errors during universal instant compare: {console_errors}"
             assert not page_errors, f"Page errors during universal instant compare: {page_errors}"
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2851,7 +2879,7 @@ def run_verification() -> dict:
                 assert not console_errors, f"Console errors during live gateway e2e: {console_errors}"
                 assert not page_errors, f"Page errors during live gateway e2e: {page_errors}"
 
-                more(live_page, "space-inspector")
+                more(live_page, "space-advanced", "space-inspector")
                 live_page.wait_for_function(
                     "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                     timeout=4000,

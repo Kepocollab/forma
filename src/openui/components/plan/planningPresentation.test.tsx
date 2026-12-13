@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { schedulePlan } from "@/plan/planSchedule";
 import type { PlanTaskSpec } from "@/plan/planTypes";
 import { dependencyMoved, planningDates, PlanningTicks } from "./diagramParts";
-import { planningBoxes, planningGrid } from "./planLayout";
+import { graphLayout, planningBoxes, planningGrid, stageHeight } from "./planLayout";
 
 function project(days: number) {
   const task = (id: string, days: number, after: string[] = []): PlanTaskSpec =>
@@ -14,6 +14,14 @@ function project(days: number) {
 }
 
 describe("planning consequences", () => {
+  it("uses a compact stage for a short schedule without squeezing mobile controls", () => {
+    const plan = project(3), layout = graphLayout(plan);
+    const height = stageHeight("planning",layout,3,true);
+    expect(height).toBeLessThan(250);
+    expect(planningGrid(plan.releaseDay,320,height,3).row).toBeGreaterThanOrEqual(52);
+    expect(stageHeight("planning",layout,10,true)).toBeGreaterThanOrEqual(560);
+    expect(stageHeight("diagram",layout,3,true)).toBeGreaterThanOrEqual(84 + layout.depth * 80);
+  });
   it("only signals a moved dependency, never a delay absorbed by slack", () => {
     const start = project(2), same = project(4), moved = project(7);
     expect(dependencyMoved(start, same, "Copy", "Print")).toBe(false);

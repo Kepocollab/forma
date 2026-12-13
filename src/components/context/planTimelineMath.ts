@@ -55,7 +55,7 @@ export function computeTimelineBounds(
 
 export function computeVisibleTickIndices(totalDays: number, trackWidth: number): number[] {
   const pxPerDay = (trackWidth > 0 ? trackWidth : 220) / totalDays;
-  const stride = Math.max(1, Math.ceil(MIN_TICK_CENTER_PX / Math.max(1, pxPerDay)));
+  const stride = Math.max(1, Math.ceil(MIN_TICK_CENTER_PX / Math.max(Number.EPSILON, pxPerDay)));
   const out: number[] = [];
   for (let i = 0; i < totalDays; i += stride) out.push(i);
   return out;

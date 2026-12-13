@@ -227,6 +227,11 @@ def exercise(browser, case, lang, width, assets, shots):
             if shots:
                 page.screenshot(path=shots / f"{name}-{stage}.png", animations="disabled")
 
+        page.get_by_test_id("space-more").click()
+        mode = page.get_by_test_id("forma-offline-setting")
+        expect(mode).to_have_text(re.compile("Travailler hors ligne|Work offline"))
+        mode.click()
+        expect(page.get_by_test_id("forma-home-canvas")).to_contain_text(re.compile("hors ligne|offline", re.I))
         case(page, lang, shot)
         assert not errors, errors
         print("PASS", name, flush=True)

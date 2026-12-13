@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   defineComponent,
+  isReactiveAssign,
   reactive,
   useFormName,
   useGetFieldValue,
-  useSetFieldValue,
   useStateField,
   useTriggerAction,
 } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
+import { useFormaHost } from "../../hostContext";
 import { CustomCandidateRow, MatrixCandidate, MatrixCriterion } from "./MatrixRows";
 import { WeightedAddForm } from "./WeightedAddForm";
 import { WeightedSpotlight } from "./WeightedSpotlight";
+import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
 import {
+  hasScores,
   normalizeWeights,
   parseStoredCandidates,
   rankCandidates,
@@ -43,34 +46,19 @@ export const WeightedMatrix = defineComponent({
     items: z.array(MatrixCandidate.ref),
   }),
   component: ({ props, renderNode, bindSource }) => {
+    const lang = useFormaHost()?.lang ?? (typeof document !== "undefined" && /^fr(?:-|$)/i.test(document.documentElement.lang) ? "fr" : "en");
+    const criterionCount = props.criteria?.length ?? 0;
     const field = useStateField("selected", props.selected);
     const triggerAction = useTriggerAction();
     const formName = useFormName();
     const getField = useGetFieldValue();
-    const setFieldValue = useSetFieldValue();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const [criteria, setCriteria] = useState<WeightedCriterion[]>([]);
     const [registered, setRegistered] = useState<WeightedCandidate[]>([]);
-    const [customCandidates, setCustomCandidates] = useState<WeightedCandidate[]>([]);
     const [hoveredCriterionIndex, setHoveredCriterionIndex] = useState<number | null>(null);
     const [previewRawWeights, setPreviewRawWeights] = useState<readonly number[] | null>(null);
-    const [ready, setReady] = useState(false);
-    const dirty = useRef(false);
-
-    // Custom options live in OpenUI form state, so they survive workspace switches.
-    // Read during render: <Renderer> hydrates initialState in its own parent
-    // effect (child effects run first), and getField's identity never changes,
-    // so a [getField] effect would miss the populated store on single-mount.
-    const storedRaw = getField(undefined, STORAGE_KEY);
-    useEffect(() => {
-      if (dirty.current) return;
-      setCustomCandidates(parseStoredCandidates(storedRaw));
-      setReady(true);
-    }, [storedRaw]);
-    useEffect(() => {
-      if (!ready || !dirty.current) return;
-      setFieldValue(undefined, "WeightedMatrix", STORAGE_KEY, customCandidates, true);
-    }, [customCandidates, ready, setFieldValue]);
+    const { value: customCandidates, edit, canEdit } =
+      useImmediateInstrumentField("WeightedMatrix", STORAGE_KEY, bind["data-openui-source"], parseStoredCandidates);
 
     const registerCriterion = useCallback((entry: WeightedCriterion) => {
       setCriteria((prev) =>
@@ -103,20 +91,13 @@ export const WeightedMatrix = defineComponent({
       );
     }, []);
     const addCandidate = useCallback((candidate: WeightedCandidate) => {
-      dirty.current = true;
-      setCustomCandidates((prev) =>
-        prev.some((entry) => entry.id === candidate.id) ? prev : [...prev, candidate],
-      );
-    }, []);
+      edit(list => list.some(entry => entry.id === candidate.id) ? list : [...list, candidate]);
+    }, [edit]);
 
     const candidates = useMemo(
       () => [...registered, ...customCandidates],
       [registered, customCandidates],
     );
-    useEffect(() => {
-      if (candidates.length === 0 || typeof window === "undefined") return;
-      window.dispatchEvent(new CustomEvent("forma:matrix-count", { detail: { count: candidates.length } }));
-    }, [candidates.length]);
     const normalizedWeights = useMemo(() => normalizeWeights(criteria), [criteria]);
     const ranked = useMemo(
       () => rankCandidates(candidates, normalizedWeights),
@@ -130,48 +111,52 @@ export const WeightedMatrix = defineComponent({
         : null;
     }, [ranked, normalizedWeights]);
     const tippingByCriterion = useMemo(
-      () => criteria.map((_, index) => computeCriterionTippingPoints(index, criteria, candidates, leader?.id ?? null)),
-      [criteria, candidates, leader?.id],
+      () => criterionCount > 1 ? criteria.map((_, index) => computeCriterionTippingPoints(index, criteria, candidates, leader?.id ?? null)) : [],
+      [criterionCount, criteria, candidates, leader?.id],
     );
     const applyPreset = useCallback(
       (weights: number[]) => {
+        if (criterionCount <= 1 || !canEdit()) return;
         criteria.forEach((criterion, index) => {
           const next = weights[index];
           if (typeof next === "number" && Number.isFinite(next)) criterion.setWeight?.(next);
         });
       },
-      [criteria],
+      [criterionCount, criteria, canEdit],
     );
 
     const selected = typeof field.value === "string" ? field.value : "";
     const activeTargetId = candidates.some((c) => c.id === selected) ? selected : (leader?.id ?? "");
     const selectedDominated = useMemo(
-      () => (activeTargetId ? solveWinningWeights(activeTargetId, criteria, candidates).status === "dominated" : false),
-      [activeTargetId, criteria, candidates],
+      () => (criterionCount > 1 && activeTargetId && candidates.some(c => c.id === activeTargetId && hasScores(c.scores, criteria.length))
+        ? solveWinningWeights(activeTargetId, criteria, candidates).status === "dominated" : false),
+      [criterionCount, activeTargetId, criteria, candidates],
     );
     const previewWeights = useMemo(() => {
-      if (!previewRawWeights || previewRawWeights.length === 0) return null;
+      if (criterionCount <= 1 || !previewRawWeights || previewRawWeights.length === 0) return null;
       const sum = previewRawWeights.reduce((acc, w) => acc + Math.max(0, w), 0);
       return sum <= 0 ? previewRawWeights.map(() => 1 / previewRawWeights.length) : previewRawWeights.map((w) => Math.max(0, w) / sum);
-    }, [previewRawWeights]);
-    const setField = useRef(field.setValue);
-    useLayoutEffect(() => { setField.current = field.setValue; }, [field.setValue]);
+    }, [criterionCount, previewRawWeights]);
+    useLayoutEffect(() => { if (criterionCount <= 1) setPreviewRawWeights(null); }, [criterionCount]);
+    const target = isReactiveAssign(props.selected) ? props.selected.target : null;
+    const setSelected = field.setValue;
     const removeCustomCandidate = useCallback((id: string) => {
-      if (id === selected) setField.current(ranked.find((candidate) => candidate.id !== id)?.id ?? "");
-      dirty.current = true;
-      setCustomCandidates((prev) => prev.filter((entry) => entry.id !== id));
-    }, [ranked, selected]);
+      const liveSelected = target ? getField(undefined, target) : getField(formName, field.name) ?? field.value;
+      const removed = edit(list => list.some(entry => entry.id === id) ? list.filter(entry => entry.id !== id) : list);
+      if (removed && liveSelected === id && canEdit()) setSelected(ranked.find(candidate => candidate.id !== id)?.id ?? "");
+    }, [target, getField, formName, field.name, field.value, edit, canEdit, ranked, setSelected]);
     const select = useCallback(
       (id: string, actionValue?: ActionValue) => {
-        setField.current(id);
+        if (!canEdit()) return;
+        setSelected(id);
         if (actionValue) void triggerAction(`Selected ${id}`, formName, actionValue);
       },
-      [triggerAction, formName],
+      [canEdit, setSelected, triggerAction, formName],
     );
 
     const value: WeightedMatrixState = useMemo(
       () => ({
-        criteria,
+        lang, criterionCount, criteria,
         candidates,
         ranked,
         rankedIds,
@@ -196,7 +181,7 @@ export const WeightedMatrix = defineComponent({
         removeCandidate,
       }),
       [
-        criteria, candidates, ranked, rankedIds, customCandidates, normalizedWeights, leader, selected,
+        lang, criterionCount, criteria, candidates, ranked, rankedIds, customCandidates, normalizedWeights, leader, selected,
         tippingByCriterion, selectedDominated, hoveredCriterionIndex, previewWeights, previewRawWeights,
         select, addCandidate, removeCustomCandidate, applyPreset,
         registerCriterion, removeCriterion, registerCandidate, removeCandidate,
@@ -258,24 +243,24 @@ export const WeightedMatrix = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal @container flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal @container flex min-w-0 flex-col gap-4 px-1 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-0.5">
-          <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+          <h3 className="min-w-0 [overflow-wrap:anywhere] text-[var(--fg)]">
             {props.title}
           </h3>
         </div>
         <WeightedMatrixContext.Provider value={value}>
-          <div className="grid grid-cols-1 gap-3.5 @min-[560px]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] @min-[560px]:items-stretch">
-            <div className="flex min-w-0 flex-col gap-2.5">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
                 {renderNode(props.criteria ?? [])}
               </div>
               <div
                 ref={listRef}
                 role="radiogroup"
                 aria-label={props.title}
-                className="relative flex flex-col gap-px overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--line)]"
+                className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)]"
               >
                 {renderNode(props.items ?? [])}
                 {customCandidates.map((candidate) => (

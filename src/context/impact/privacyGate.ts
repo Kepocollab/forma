@@ -8,14 +8,7 @@ import type {
 } from "@/context/types";
 import { inflateRawBytes } from "./inflateRaw";
 
-function renderSelectedCsvExcerpt(source: LocalSource, includedColumns: readonly number[]): string {
-  const headers = source.csvHeaders ?? [];
-  const rows = source.csvRows ?? [];
-  const cols = includedColumns.filter((c) => c >= 0 && c < headers.length);
-  const headLine = cols.map((c) => headers[c] ?? "").join(", ");
-  const bodyLines = rows.map((row) => cols.map((c) => row[c] ?? "").join(", "));
-  return [headLine, ...bodyLines].join("\n");
-}
+import { serializeCsvColumns } from "../sources/csvReader";
 
 /** Builds a remote consent manifest containing ONLY selected excerpts (never excluded pages/columns/lines or detached sources). */
 export function buildRemoteConsentRequest(params: {
@@ -39,11 +32,16 @@ export function buildRemoteConsentRequest(params: {
     const source = byId.get(excerpt.sourceId);
     if (!source || source.availability !== "ready") continue;
     let preview = excerpt.text;
-    if (source.kind === "csv" && excerpt.includedColumns) {
-      preview = renderSelectedCsvExcerpt(source, excerpt.includedColumns);
+    if (source.kind === "csv") {
+      // Regenerate from the current approved columns. Never fall back to stale
+      // preview text or split a quoted label / decimal into several cells.
+      preview = serializeCsvColumns(source.csvHeaders ?? [], source.csvRows ?? [], excerpt.includedColumns ?? [], ",");
     }
-    const label = `${source.title} · ${excerpt.label}`;
-    items.push({ id: excerpt.id, label, kind: "excerpt", preview, included: true });
+    if (!preview.trim()) continue;
+    // Page numbers identify a passage. An old excerpt label may contain text since removed.
+    const label = excerpt.anchor.kind === "pdf" ? source.title + " · p. " + excerpt.anchor.page : source.title;
+    const columns = source.kind === "csv" ? excerpt.includedColumns?.length : undefined;
+    items.push({ id: excerpt.id, label, kind: "excerpt", preview, included: true, columns });
   }
 
   if (params.stateSummary && Object.keys(params.stateSummary).length > 0) {
@@ -113,6 +111,13 @@ function extractForbiddenTokensFromText(text: string, into: Set<string>): void {
   }
 }
 
+/** With no selected columns, ordinary labels and amounts are not evidence of a leak. */
+function extractDistinctCsvTokens(cell: string, into: Set<string>): void {
+  for (const match of cell.matchAll(/\b[A-Z][A-Z0-9_-]{5,}\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
+    if (/[@\d_-]/.test(match[0])) into.add(match[0]);
+  }
+}
+
 function collectForbiddenTokens(record: WorkspaceContextRecord): string[] {
   const forbidden = new Set<string>();
   const allowedText = record.excerpts.filter((e) => e.selected).map((e) => e.text).join("\n");
@@ -140,6 +145,8 @@ function collectForbiddenTokens(record: WorkspaceContextRecord): string[] {
             if (!selectedCols.has(col)) extractForbiddenTokensFromText(cell, forbidden);
           });
         }
+      } else {
+        for (const row of source.csvRows) for (const cell of row) extractDistinctCsvTokens(cell, forbidden);
       }
     }
     if (source.kind === "pdf" && source.pdfPages) {

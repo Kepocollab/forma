@@ -1,0 +1,85 @@
+.field-retouch-anchor, .field-retouch {
+  margin-inline: auto; color: var(--fg);
+  padding-block-end: max(10px, env(safe-area-inset-bottom));
+}
+.field-retouch-anchor {
+  display: flex;
+  justify-content: center;
+  padding-inline: 14px;
+  padding-block-start: 6px;
+}
+.field-retouch-open, .field-retouch button, .field-retouch textarea {
+  min-block-size: 44px; min-inline-size: 0; font-size: .875rem; line-height: 1.3;
+}
+.field-retouch-open {
+  display: flex; align-items: center; gap: .3em;
+  border: 1px solid var(--line-strong); border-radius: 24px; padding: 8px 16px;
+  font-weight: 550; background: var(--surface);
+}
+.field-retouch-open span { flex: none; }
+.field-retouch-open bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.field-retouch-open bdi::before {content:" · ";}
+[data-field-rail]:empty {display:none;}
+[data-field-rail] {
+  flex:1 1 0; min-inline-size:3.65rem;
+  container:field-rail / inline-size;
+}
+[data-field-rail] .field-retouch-anchor {
+  justify-content:start; margin:0; padding:0;
+}
+[data-field-rail] .field-retouch-open {
+  padding:4px; border:0; border-radius:6px;
+  text-align:start; color:var(--fg-muted); background:transparent;
+  font-size:.8125rem; font-weight:580;
+}
+@container field-rail (max-width:16rem) {
+  .field-retouch-open bdi {display:none;}
+}
+:is(.table-editor-actions,.rd-editor-actions):has([data-field-rail] .field-retouch)>button {
+  display:none;
+}
+[data-field-rail]:has(.field-retouch) {flex-basis:100%;}
+[data-field-rail] .field-retouch {
+  inline-size:100%; max-inline-size:none; margin:0;
+  padding:10px 0 0; background:none; max-block-size:none; overflow:visible;
+  scroll-margin-block:12px;
+}
+[data-field-rail] .field-retouch-value strong {
+  color:var(--fg); text-decoration:underline 2px var(--ink-data,var(--fg)); text-underline-offset:.2em;
+}
+[data-field-rail] .field-retouch-line {gap:6px;}
+[data-field-rail] .field-retouch textarea {background:var(--surface);}
+@container field-rail (max-width:24rem) {
+  .field-retouch-line textarea { flex-basis:100%; }
+}
+.field-retouch {
+  display: grid; gap: 8px; max-width: 640px;
+  max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding-inline: 16px; padding-block-start: 12px; border-block-start: 1px solid var(--line-strong);
+  background: var(--bg-canvas); overflow-wrap: anywhere;
+}
+.field-retouch-words { display: grid; gap: 3px; }
+.field-retouch-identity, .field-retouch-status { color: var(--fg-muted); font-size: .8125rem; line-height: 1.4; }
+.field-retouch-value { white-space: pre-wrap; font-size: 1rem; line-height: 1.4; }
+.field-retouch-value strong { font-weight: 680; }
+.field-retouch-line { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.field-retouch textarea {
+  resize: none; max-height: min(6.2rem,20dvh); field-sizing: content;
+  flex: 1 0 min(12rem, 100%); padding: 6px 10px; border: 1px solid var(--line-strong);
+  border-radius: 7px; font-size: 1rem; background: var(--surface); color: var(--fg);
+}
+@media (max-width: 520px) {
+  .field-retouch .field-retouch-line > textarea { flex-basis: 100%; }
+}
+.field-retouch button { min-width: 44px; padding: 8px 12px; border-radius: 7px; font-weight: 600; }
+.field-retouch-primary { background: var(--fg); color: var(--surface); }
+.field-retouch-primary:disabled { background: var(--surface-alt); color: var(--fg-muted); }
+.field-retouch-open:focus-visible, .field-retouch :is(textarea, button):focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (hover: hover) {
+  .field-retouch-open:hover, .field-retouch-cancel:hover { background: var(--surface-hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .field-retouch, .field-retouch-value strong { animation: field-retouch-show 145ms ease-out; }
+  .field-retouch-open, .field-retouch button { transition: background-color 120ms, color 120ms, transform 120ms; }
+}
+@keyframes field-retouch-show { from { opacity: .52; } to { opacity: 1; } }

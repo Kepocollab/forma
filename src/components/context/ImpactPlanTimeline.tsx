@@ -63,10 +63,12 @@ export function ImpactPlanTimeline({
   const monthHeading = axisMonthHeading(bounds.minIso, bounds.maxIso, lang);
   const nonFixed = activePlan.tasks.filter((t) => !t.fixed);
   const fixedTasks = activePlan.tasks.filter((t) => t.fixed);
-  const milestoneRows = fixedTasks.length > 0
+  const releaseTaskId = fixedTasks.filter((task) => task.end === activePlan.release).at(-1)?.id ?? "__release__";
+  const milestoneRows = releaseTaskId !== "__release__"
     ? [...nonFixed, ...fixedTasks]
     : [
         ...nonFixed,
+        ...fixedTasks,
         {
           id: "__release__",
           name: lang === "fr" ? "Sortie" : "Release",
@@ -177,13 +179,15 @@ export function ImpactPlanTimeline({
           const delayMs = dragging ? 0 : Math.min(45, idx * 20);
 
           if (isMilestone) {
+            const isRelease = task.id === releaseTaskId;
+            const markerDate = isRelease ? displayedRelease : task.end;
             const minVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.infeasibleMinIso) : 0;
             const maxVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.latestIso) : 0;
             const curVal = goalSeek ? dayDiff(bounds.minIso, goalSeek.selectedIso) : 0;
             return (
               <div key={task.id} className="fc-gantt-row">
                 <span className="fc-gantt-label">{task.name}</span>
-                <div ref={milestoneTrackRef} className="fc-gantt-track">
+                <div ref={isRelease ? milestoneTrackRef : undefined} className="fc-gantt-track">
                   {bounds.days.map((d, ti) => (
                     <span
                       key={d}
@@ -193,7 +197,7 @@ export function ImpactPlanTimeline({
                     />
                   ))}
 
-                  {releaseShifted ? (
+                  {isRelease && releaseShifted ? (
                     <span
                       data-testid="impact-ghost-goal"
                       aria-label={
@@ -206,7 +210,7 @@ export function ImpactPlanTimeline({
                     />
                   ) : null}
 
-                  {goalSeek ? (
+                  {isRelease && goalSeek ? (
                     <button
                       type="button"
                       role="slider"
@@ -231,9 +235,10 @@ export function ImpactPlanTimeline({
                     </button>
                   ) : (
                     <span
-                      data-testid="impact-release-flag"
+                      data-testid={isRelease ? "impact-release-flag" : `impact-milestone-${task.id}`}
+                      aria-label={`${task.name} · ${markerDate}`}
                       className="fc-milestone-flag"
-                      style={{ ...dayCenterStyle(displayedRelease), transitionDelay: `${delayMs}ms` }}
+                      style={dayCenterStyle(markerDate)}
                     >
                       <Flag size={11} strokeWidth={2.2} aria-hidden="true" />
                     </span>

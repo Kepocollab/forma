@@ -59,9 +59,13 @@ function shotCount(tokens: readonly Token[]): number {
 /** Boundaries: a short hook (20 %) then equal parts, so 15 s → 0–3, 3–9, 9–15. */
 export function shotBoundaries(total: number, count: number): number[] {
   if (count <= 1) return [0, total];
-  const first = Math.max(1, Math.round(total * 0.2));
-  const out = [0, first];
-  for (let k = 1; k < count; k += 1) out.push(first + Math.round(((total - first) * k) / (count - 1)));
+  // Short prompts may ask for more shots than seconds. Allocate in 100 ms
+  // ticks only in that case, with strict bounds and the same final time.
+  const scale = count > total ? 10 : 1;
+  const end = Math.round(total * scale);
+  const first = Math.min(end - count + 1, Math.max(1, Math.round(end * 0.2)));
+  const out = [0, first / scale];
+  for (let k = 1; k < count; k += 1) out.push((first + Math.round(((end - first) * k) / (count - 1))) / scale);
   return out;
 }
 

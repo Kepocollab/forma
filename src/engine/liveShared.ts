@@ -1,4 +1,5 @@
-import type { LiveErrorInfo, LiveKeyConfig, LiveKeySource, LiveStatus } from "./types";
+import type { LiveErrorInfo, LiveKeyConfig, LiveKeySource, LiveStatus, ReviewedRoute, BrowserRoute, ApprovedDestination } from "./types";
+import { extractVisibleToolTitle } from "./toolTitle";
 
 export const DEFAULT_LIVE_STATUS: LiveStatus = {
   available: false,
@@ -16,6 +17,14 @@ export const OPENAI_BASE_URL = "https://api.openai.com/v1";
 export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
 export const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
 
+/** Visible SurfaceHeader or single mounted instrument title, else a trimmed slice of the prompt. */
+export function extractTitleFromOpenUi(code: string, fallbackPrompt: string): string {
+  const title = extractVisibleToolTitle(code);
+  if (title) return title;
+  const fallback = fallbackPrompt.trim().replace(/\s+/g, " ");
+  if (fallback.length === 0) return "Live surface";
+  return fallback.length <= 48 ? fallback : `${fallback.slice(0, 47).trimEnd()}…`;
+}
 /** A live gateway failure that keeps its machine-readable shape. */
 export class LiveStreamError extends Error {
   readonly info: LiveErrorInfo;
@@ -52,9 +61,22 @@ function isSource(value: unknown): value is LiveKeySource {
   return value === "env" || value === "session" || value === "browser" || value === "none";
 }
 
+const routeKeys = ["origin","provider","model","source","revision"] as const;
+export function readReviewedRoute(raw:unknown, status?:LiveStatus):ReviewedRoute|undefined {
+  if (!raw || typeof raw!=="object" || Array.isArray(raw) || Object.keys(raw).length!==routeKeys.length ||
+      routeKeys.some(key=>!Object.hasOwn(raw,key))) return;
+  const {origin,provider,model,source,revision}=raw as Record<string, unknown>;
+  if ((provider!=="openui-gateway" && provider!=="openai-compatible") || (source!=="env" && source!=="session") ||
+      typeof model!=="string" || !model.trim() || model.length>128 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(model) ||
+      typeof revision!=="string" || !/^[A-Za-z0-9_-]{20,128}$/u.test(revision)) return;
+  if (typeof origin!=="string" || origin+"/v1"!==(provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL)) return;
+  if (status && (!status.available || status.source!==source || status.model!==model || status.provider!==provider)) return;
+  return Object.freeze({origin,provider,model,source,revision});
+}
+
 export function toLiveStatus(value: unknown): LiveStatusInfo | null {
   if (typeof value !== "object" || value === null) return null;
-  const { available, provider, model, models, source, statelessProxy } = value as Record<string, unknown>;
+  const { available, provider, model, models, source, statelessProxy, reviewedRoute, supportsApprovedVariant, supportsApprovedField, supportsApprovedEdit, supportsCreationRevision } = value as Record<string, unknown>;
   if (typeof available !== "boolean" || typeof model !== "string") return null;
   if (provider !== "openui-gateway" && provider !== "openai-compatible" && provider !== "none") return null;
   if (!Array.isArray(models) || !models.every((item) => typeof item === "string")) return null;
@@ -64,6 +86,12 @@ export function toLiveStatus(value: unknown): LiveStatusInfo | null {
       ? "env"
       : "none";
   const status: LiveStatusInfo = { available, provider, model, models, source: resolved };
+  const approved = isSource(source) && readReviewedRoute(reviewedRoute,status);
+  if (approved) status.reviewedRoute=approved;
+  if (supportsApprovedVariant===true) status.supportsApprovedVariant=true;
+  if (supportsApprovedField===true) status.supportsApprovedField=true;
+  if (supportsApprovedEdit===true) status.supportsApprovedEdit=true;
+  if (supportsCreationRevision===true) status.supportsCreationRevision=true;
   if (statelessProxy === true) status.statelessProxy = true;
   return status;
 }
@@ -72,10 +100,44 @@ export function defaultModelFor(provider: LiveKeyConfig["provider"]): string {
   return provider === "openui-gateway" ? GATEWAY_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL;
 }
 
+const byKey=new WeakMap<LiveKeyConfig,BrowserRoute>();
+const byStatus=new WeakMap<LiveStatus,BrowserRoute>();
+/** Only a verified HTTPS endpoint is eligible for sending a private selection.
+ * Its identity changes even on reconnecting to the very same service. */
+export function browserRoute(config:LiveKeyConfig) {
+  const prior=byKey.get(config);
+  if (prior) return prior;
+  const {provider}=config;
+  const allowed=provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
+  const model=config.model?.trim() || defaultModelFor(provider);
+  if ((config.baseUrl?.trim() || allowed).replace(/\/+$/u,"")!==allowed ||
+      model.length>128 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(model)) return;
+  const route=Object.freeze({source:"browser" as const,provider,model,origin:new URL(allowed).origin});
+  byKey.set(config,route);
+  return route;
+}
+export function variantDestination(status:LiveStatus):ApprovedDestination|undefined {
+  if (!status.available) return;
+  if (status.source==="browser") {
+    const verified=byStatus.get(status);
+    return verified && verified.provider===status.provider && verified.model===status.model ? verified : undefined;
+  }
+  if (status.supportsApprovedVariant===true) return readReviewedRoute(status.reviewedRoute,status);
+}
+
+export function destinationLabel(route:ApprovedDestination,fr:boolean) {
+  const scope=route.source==="browser" ? fr ? "Clé personnelle, envoi direct" : "Personal key, sent directly"
+    : route.source==="session" ? fr ? "Clé de la session" : "Session key" : fr ? "Connexion du site" : "Site connection";
+  return scope+" · "+route.origin.replace(/^https:\/\//u,"")+" · "+route.model;
+}
+
 /** Public status for a RAM-only browser key (never includes the key itself). */
 export function browserLiveStatus(config: LiveKeyConfig, source: LiveKeySource): LiveStatus {
   const model = config.model?.trim() || defaultModelFor(config.provider);
-  return { available: true, provider: config.provider, model, models: [model], source };
+  const status:LiveStatus={ available: true, provider: config.provider, model, models: [model], source };
+  const route=source==="browser" && browserRoute(config);
+  if (route) byStatus.set(status,route);
+  return status;
 }
 
 export async function readHttpError(response: Response): Promise<LiveStreamError> {

@@ -126,14 +126,20 @@ impl LiveConfig {
     /// Public status payload: never contains the API key or any part of it.
     pub fn status_json(&self) -> String {
         let models = self.models.iter().map(|model| Json::Str(model.clone())).collect();
-        Json::Obj(vec![
+        let mut status = vec![
             ("ok".to_string(), Json::Bool(true)),
             ("available".to_string(), Json::Bool(self.api_key.is_some())),
             ("provider".to_string(), Json::Str(self.provider.to_string())),
             ("model".to_string(), Json::Str(self.default_model.clone())),
             ("models".to_string(), Json::Arr(models)),
             ("source".to_string(), Json::Str(self.source.to_string())),
-        ]).to_json_string()
+            ("supportsApprovedVariant".into(), Json::Bool(true)),
+            ("supportsApprovedField".into(), Json::Bool(true)),
+            ("supportsApprovedEdit".into(), Json::Bool(true)),
+            ("supportsCreationRevision".into(), Json::Bool(true)),
+        ];
+        if let Some(route) = crate::live::reviewed::status(self) { status.push(("reviewedRoute".into(), route)); }
+        Json::Obj(status).to_json_string()
     }
 }
 

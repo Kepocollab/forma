@@ -9,7 +9,7 @@ function label(text: unknown) {
   return typeof text === "string" ? text.slice(0, MAX_LENGTH) : "";
 }
 
-export function readPlaces(names: unknown, raw: unknown): PlaceState {
+export function parsePlaceState(raw: unknown): PlaceState | null {
   if (typeof raw === "string" && raw.length <= 64_000 && raw) {
     try {
       const data: unknown = JSON.parse(raw);
@@ -32,6 +32,12 @@ export function readPlaces(names: unknown, raw: unknown): PlaceState {
       }
     } catch { /* Malformed state cannot confer a geographic claim. */ }
   }
+  return null;
+}
+
+export function readPlaces(names: unknown, raw: unknown): PlaceState {
+  const saved = parsePlaceState(raw);
+  if (saved) return saved;
   const clean = Array.isArray(names) ? names.slice(0, MAX_PLACES).map(label).filter(Boolean) : [];
   const rows = clean.map((text, i) => ({ id: "p" + (i + 1), label: text, revision: 0 }));
   return { rows, selected: rows[0]?.id ?? "", next: rows.length + 1 };
@@ -39,20 +45,24 @@ export function readPlaces(names: unknown, raw: unknown): PlaceState {
 
 export function addPlace(state: PlaceState, value: string): PlaceState {
   const clean = label(value).trim();
-  if (!clean || state.rows.length >= MAX_PLACES) return state;
+  if (!clean || state.rows.length >= MAX_PLACES || state.next >= 100_000_000 ||
+    state.rows.some(place => placeLabelKey(place.label) === placeLabelKey(clean))) return state;
   const place = { id: "p" + state.next, label: clean, revision: 0 };
   return { rows: [...state.rows, place], selected: place.id, next: state.next + 1 };
 }
 
 export function editPlace(state: PlaceState, id: string, value: string): PlaceState {
-  if (!label(value).trim()) return state;
-  return { ...state, rows: state.rows.map(p => p.id === id && p.label !== value
-    ? { id, label: label(value).trim(), revision: p.revision + 1 } : p) };
+  const clean = label(value).trim();
+  const row = state.rows.find(place => place.id === id);
+  if (!row || !clean || clean === row.label || row.revision >= Number.MAX_SAFE_INTEGER - 1 ||
+    state.rows.some(place => place.id !== id && placeLabelKey(place.label) === placeLabelKey(clean))) return state;
+  return { ...state, rows: state.rows.map(place => place.id === id
+    ? { id, label: clean, revision: place.revision + 1 } : place) };
 }
 
 export function deletePlace(state: PlaceState, id: string): PlaceState {
   const rows = state.rows.filter(p => p.id !== id);
-  return { ...state, rows, selected: state.selected === id ? rows[0]?.id ?? "" : state.selected };
+  return rows.length === state.rows.length ? state : { ...state, rows, selected: state.selected === id ? rows[0]?.id ?? "" : state.selected };
 }
 
 export function movePlace(state: PlaceState, id: string, index: number): PlaceState {
@@ -63,6 +73,10 @@ export function movePlace(state: PlaceState, id: string, index: number): PlaceSt
   return { ...state, rows, selected: id };
 }
 
+export function placeLabelKey(s: string) {
+  return s.trim().normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[’‘]/gu, "'").replace(/[\s,]+/gu, " ");
+}
 function key(s: string) {
   return s.trim().normalize("NFC").toLowerCase().replace(/[\s,]+/gu, " ");
 }

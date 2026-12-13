@@ -1,0 +1,45 @@
+/* The @ belongs to a focused input. It never grows an editor or a toolbar. */
+[data-pickup-row] { position:relative; min-inline-size:0; }
+[data-pickup-seat]:empty { display:none; }
+[data-pickup-seat] { position:absolute; inset-inline-end:1px; inset-block-end:0; }
+.rd-editor [data-pickup-seat] { inset-block-end:10px; }
+.table-editor-field[data-pickup-row] input { min-block-size:44px; }
+@media (pointer:coarse) {
+  .table-editor-field[data-pickup-row] input { min-block-size:48px; }
+  .table-editor-field [data-pickup-seat] { inset-block-end:2px; }
+}
+[data-pickup-row]:has(.field-pickup) :is(input,textarea) { padding-inline-end:47px; }
+.field-pickup {
+  display:grid; place-items:center; width:44px; height:44px; border-radius:8px;
+  background:transparent; color:var(--fg-muted);
+}
+.field-pickup svg { transition:color 120ms, transform 160ms var(--ease-morph); }
+.field-pickup:focus-visible { outline:2px solid var(--signal); outline-offset:-4px; }
+.field-pickup[aria-expanded=true],.field-pickup:focus-visible { color:var(--fg); }
+@media (hover:hover) {
+  .field-pickup:hover svg { color:var(--fg); transform:scale(1.13); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .field-pickup svg { transform:none!important; transition:none; }
+}
+
+/* A single short stroke between the reviewed result and its real destination.
+   The transfer is already complete; this geometry cannot take a click or focus. */
+.field-pickup-trace {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:66;
+  pointer-events:none;
+  color:var(--fg-muted);
+}
+.field-pickup-trace path {
+  /* Neither the factory stroke nor its last frame may flash at the origin. */
+  opacity:0;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.5px;
+  stroke-linecap:round;
+}
+@media (prefers-reduced-motion:reduce) { .field-pickup-trace { display:none; } }

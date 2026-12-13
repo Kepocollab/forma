@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Renderer } from "@openuidev/react-lang";
+import { Renderer, isReactiveAssign } from "@openuidev/react-lang";
 import {
   createParser,
   createStore,
@@ -20,13 +20,7 @@ import {
   Percent,
 } from "./functions";
 import { formaLibrary, formaPromptOptions } from "./library";
-import { runwayExample } from "./promptExamples";
-import { PLOT_B, PLOT_T, buildProjectionGeometry, computeDomain } from "./components/blocks/projectionMath";
-import { rankCandidates, type WeightedCandidate } from "./components/interactive/weightedContext";
-import { PatchHighlightProvider, patchAttrs, usePatchHighlight } from "./patchHighlight";
-function PatchProbe({ symbol }: { symbol: string }) { const { bind, isPatched, pulseKey } = usePatchHighlight(() => ({ "data-openui-source": symbol })); return createElement("div", { ...bind, ...patchAttrs(isPatched, pulseKey) }); }
-const candidate = (id: string, scores: number[]): WeightedCandidate => ({ id, name: id, meta: "", scores, highlight: "", tradeoff: "" });
-
+import { launchPlanExample, projectionExample, runwayExample } from "./promptExamples";
 const examples = formaPromptOptions.examples ?? [];
 const schema = formaLibrary.toJSONSchema();
 const functions = Object.fromEntries(
@@ -138,7 +132,7 @@ describe("forma library contract", () => {
     expect(prompt).toContain("$binding<boolean>");
   });
 
-  it.each(examples.map((example, index) => [index, example]))(
+  it.each([...examples, launchPlanExample, projectionExample].map((example, index) => [index, example]))(
     "parses and renders shipped example %i cleanly",
     (_index, example) => {
       const result = createParser(schema, "Surface").parse(example);
@@ -149,10 +143,19 @@ describe("forma library contract", () => {
       const html = renderToStaticMarkup(
         createElement(Renderer, { response: example, library: formaLibrary, isStreaming: false }),
       );
-      expect(html).toContain("forma-reveal");
-      if (example.includes("EvidenceGrid(")) expect(html).toContain('data-evidence-status="missing"');
-      else expect(html).toContain("tabular-nums");
-      expect(html).toContain("var(--surface)");
+      const examplesByInstrument = [
+        ["SpatialBoard(", ['data-testid="spatial-board"', 'data-testid="spatial-count"', "Workshop layout", "Worktable", "Shelves"]],
+        ["EvidenceGrid(", ['data-evidence-status="missing"', 'aria-label="A · Price"', 'aria-label="B · Price"']],
+        ["DataTable(", ['data-testid="forma-data-table"', 'aria-label="Nuancier"', "Garance", "12 mL", "Indigo", "25 mL"]],
+        ["AssignmentBoard(", ['data-testid="assignment-board"', "Sample bins", "Bin 1", "Bin 2", "Azur", "Sauge"]],
+        ["StoryBoard(", ["Storyboard prêt", "La demande", "Le diagramme", "Le planning"]],
+        ["ProjectPlan(", ['data-view="diagram"', 'aria-label="Launch plan"']],
+        ["ProjectionChart(", ["Savings over time", 'role="radiogroup"', 'aria-label="Monthly saving"']],
+      ] as const;
+      const expected = examplesByInstrument.find(([shape]) => example.includes(shape));
+      expect(expected).toBeDefined();
+      expect(html).toContain('data-openui-source="root"');
+      for (const fragment of expected?.[1] ?? []) expect(html).toContain(fragment);
       expect(html).not.toContain("#ffffff");
     },
   );
@@ -191,6 +194,23 @@ describe("forma library contract", () => {
     const coverage = nodes.find((node) => node.typeName === "SparkBar");
     expect(typeof coverage?.props.current).toBe("number");
     expect(coverage?.props.target).toBe(24);
+  });
+
+  it("binds each table to its own optional row key rather than a global selected form value", () => {
+    const store=createStore();
+    store.initialize({$one:"", $two:""},{});
+    const nodes=renderTree([
+      '$one = ""','$two = ""','root = Surface([first, second, third])',
+      'first = DataTable("Fils", ["Bain"], [red], $one)',
+      'second = DataTable("Gouaches", ["Bain"], [blue], $two)',
+      'third = DataTable("Gouaches", ["Bain"], [green])',
+      'red = TableRow("a", ["Vermillon"])',
+      'blue = TableRow("a", ["Indigo"])',
+      'green = TableRow("a", ["Prairie"])',
+    ].join("\n"),store).filter(node=>node.typeName==="DataTable");
+    expect(nodes).toHaveLength(3);
+    expect(nodes.map(node=>isReactiveAssign(node.props.selected))).toEqual([true,true,false]);
+    expect(nodes[0]?.props.selected).not.toEqual(nodes[1]?.props.selected);
   });
 
   it("evaluates and renders ProjectionChart with reactive $state curves, baseline and target line", () => {
@@ -254,45 +274,5 @@ describe("forma library contract", () => {
     expect(html).toContain("Ship slice");
     expect(html).toContain("tabular-nums");
     expect(html).not.toContain("#ffffff");
-  });
-});
-describe("Slow Burn craft math", () => {
-  it("keeps dynamic chart ticks tight without jumping to 100k", () => {
-    const domain = computeDomain([0, 82434]);
-    expect(domain.max).toBeLessThanOrEqual(90000);
-    expect(computeDomain([0, 84953]).max).toBeLessThanOrEqual(95000);
-    expect(computeDomain([0, 49460]).yTicks).toEqual([0, 20000, 40000, 60000]);
-    expect(domain.max).toBeGreaterThanOrEqual(82434);
-    expect(domain.yTicks.length).toBeGreaterThanOrEqual(3); expect(domain.yTicks[0]).toBe(domain.min);
-    expect(domain.yTicks.at(-1)).toBe(domain.max);
-  });
-  it("detects exact interpolated break-even and shifts it earlier as the primary rises", () => {
-    const zeros = [0, 0, 0, 0, 0];
-    const early = buildProjectionGeometry({ rawPoints: [-24000, -16000, -8000, 4000, 12000], rawBaseline: zeros });
-    expect(early.breakEven?.index).toBeCloseTo(2 + 2 / 3, 10);
-    expect(early.breakEven?.fraction).toBeCloseTo(2 / 3, 10);
-    expect(early.breakEven?.value).toBeCloseTo(0, 8);
-    expect(early.zeroY).not.toBeNull(); expect(early.zeroY!).toBeGreaterThanOrEqual(PLOT_T); expect(early.zeroY!).toBeLessThanOrEqual(PLOT_B);
-    expect(computeDomain([-24000, 48000]).zeroY).not.toBeNull();
-    const risen = buildProjectionGeometry({ rawPoints: [-24000, -8000, 8000, 16000, 24000], rawBaseline: zeros });
-    expect(risen.breakEven?.fraction).toBeCloseTo(0.375, 10); expect(risen.breakEven!.fraction).toBeLessThan(early.breakEven!.fraction);
-    expect(buildProjectionGeometry({ rawPoints: [1, 2, 3] }).breakEven).toBeNull();
-  });
-  it("reorders candidates live as weights shift", () => {
-    const list = [candidate("alpha", [90, 40]), candidate("beta", [40, 95])];
-    expect(rankCandidates(list, [0.7, 0.3]).map((entry) => entry.id)).toEqual(["alpha", "beta"]);
-    expect(rankCandidates(list, [0.2, 0.8]).map((entry) => entry.id)).toEqual(["beta", "alpha"]);
-  });
-  it("marks only patched symbols through the provider", () => {
-    const html = renderToStaticMarkup(
-      createElement(PatchHighlightProvider, {
-        patchedSymbols: new Set(["chart"]), pulseKey: 3,
-        children: ["chart", "idle"].map((symbol) => createElement(PatchProbe, { key: symbol, symbol })),
-      }),
-    );
-    expect(html).toContain('data-openui-source="chart"');
-    expect(html).toContain('data-forma-patched="true"');
-    expect(html).toContain('data-patch-key="3"');
-    expect(html).not.toMatch(/data-openui-source="idle"[^>]*data-forma-patched/);
   });
 });

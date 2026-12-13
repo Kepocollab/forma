@@ -103,6 +103,24 @@ export function durationAt(tokens: readonly Token[], index: number): number | nu
   return value * factor;
 }
 
+/** A whole-day duration must not be picked from a range or a decimal. */
+export function hasUnresolvedDays(text: string): boolean {
+  const marked = tokenize(text.replace(/[‐‑‒–—−-]/g, " formaxrange "));
+  const tokens = marked.filter((token, i) => token.key !== "formaxrange" ||
+    numberAt(marked, i - 1) === null || !Object.hasOwn(DAY_UNITS, marked[i + 1]?.key ?? ""));
+  const ranges = ["a", "to", "ou", "or", "formaxrange"];
+  return tokens.some((_token, i) => {
+    if (durationAt(tokens, i) === null) return false;
+    const between = tokens[i - 1];
+    const left = numberAt(tokens, i - 2) !== null;
+    const leftDuration = durationAt(tokens, i - 3) !== null;
+    const markedPair = ["et", "and"].includes(between?.key ?? "") &&
+      ["entre", "between"].includes(tokens[i - 3]?.key ?? "");
+    return ((ranges.includes(between?.key ?? "") || markedPair) && (left || leftDuration)) ||
+      (left && (between?.sep === "." || between?.sep === ","));
+  });
+}
+
 export function secondsAt(tokens: readonly Token[], index: number): number | null {
   const value = numberAt(tokens, index);
   const unit = tokens[index + 1];
@@ -148,10 +166,15 @@ export function splitClauses(sentence: readonly Token[]): Clause[] {
     current = [];
     sequential = nextSequential;
   };
-  for (const token of sentence) {
+  for (let i = 0; i < sentence.length; i++) {
+    const token = sentence[i]!;
+    const next = sentence[i + 1]?.key;
     if (token.sep === ",") close(false);
     else if (CONNECTORS.includes(token.key)) close(true);
-    else current.push(token);
+    else if ((token.key === "followed" && next === "by") || (["suivi", "suivie"].includes(token.key) && next === "de")) {
+      close(true);
+      i += 1;
+    } else current.push(token);
   }
   close(false);
   return out;

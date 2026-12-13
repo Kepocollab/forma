@@ -1,5 +1,7 @@
 import { Check } from "lucide-react";
+import { includedPageNumbers, PdfPageView } from "./PdfPageView";
 import { useState } from "react";
+import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, SourceExcerpt } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 import { ImageInspector, WorkspaceInspector } from "./SourceReaderMedia";
@@ -10,6 +12,7 @@ export interface SourceReaderContentProps {
   highlightedExcerptId?: string | null;
   lang: ContextLang;
   workspaceHasUpdates?: boolean;
+  draftReview?: DraftReview;
   onChangeIncludedPages?: (sourceId: string, pages: number[]) => void;
   onChangeIncludedColumns?: (sourceId: string, columns: number[]) => void;
   onToggleExcerpt?: (excerptId: string, selected: boolean) => void;
@@ -22,7 +25,7 @@ export function SourceReaderContent(props: SourceReaderContentProps) {
   const { source } = props;
   if (source.kind === "pdf") return <PdfInspector {...props} />;
   if (source.kind === "csv") return <CsvInspector {...props} />;
-  if (source.kind === "image") {
+  if (source.kind === "image" && !props.excerpts.some(ex => ex.sourceId === source.id && ex.anchor.kind === "text")) {
     return (
       <ImageInspector
         source={source}
@@ -32,13 +35,13 @@ export function SourceReaderContent(props: SourceReaderContentProps) {
       />
     );
   }
-  if (source.kind === "workspace") {
+  if (source.kind === "workspace" && source.referencedWorkspaceId) {
     return (
       <WorkspaceInspector
         source={source}
         excerpts={props.excerpts}
         lang={props.lang}
-        workspaceHasUpdates={props.workspaceHasUpdates}
+        workspaceHasUpdates={props.workspaceHasUpdates} draftReview={props.draftReview}
         onViewWorkspaceChanges={props.onViewWorkspaceChanges}
       />
     );
@@ -49,12 +52,12 @@ export function SourceReaderContent(props: SourceReaderContentProps) {
 function PdfInspector({ source, excerpts, lang, onChangeIncludedPages }: SourceReaderContentProps) {
   const copy = getSourceCopy(lang);
   const pages = source.pdfPages ?? [];
-  const primary = excerpts.find((e) => e.sourceId === source.id);
-  const included = new Set(primary?.includedPages ?? pages.map((p) => p.page));
+  const included = includedPageNumbers(source, excerpts);
   const [activePage, setActivePage] = useState<number>(pages[0]?.page ?? 1);
   const current = pages.find((p) => p.page === activePage) ?? pages[0];
 
   function togglePage(pageNum: number): void {
+    setActivePage(pageNum);
     const next = new Set(included);
     if (next.has(pageNum)) next.delete(pageNum);
     else next.add(pageNum);
@@ -67,15 +70,7 @@ function PdfInspector({ source, excerpts, lang, onChangeIncludedPages }: SourceR
         {copy.pagesSelected(included.size, source.pageCount ?? pages.length)}
       </p>
 
-      {current?.previewDataUrl || source.previewDataUrl ? (
-        <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface-alt)]">
-          <img
-            src={current?.previewDataUrl ?? source.previewDataUrl}
-            alt={`Page ${current?.page ?? 1}`}
-            className="max-h-[240px] w-full object-contain"
-          />
-        </div>
-      ) : null}
+      {current && <PdfPageView key={source.id + ":" + current.page} current={current} pages={pages} lang={lang} />}
 
       <div className="space-y-1.5" role="group" aria-label={lang === "fr" ? "Pages incluses" : "Included pages"}>
         {pages.map((page) => {
@@ -90,6 +85,7 @@ function PdfInspector({ source, excerpts, lang, onChangeIncludedPages }: SourceR
                 <input
                   type="checkbox"
                   checked={checked}
+                  disabled={!page.text.trim()}
                   onChange={() => togglePage(page.page)}
                   className="fc-checkbox-input"
                 />
@@ -100,10 +96,11 @@ function PdfInspector({ source, excerpts, lang, onChangeIncludedPages }: SourceR
               </label>
               <button
                 type="button"
+                aria-current={current === page ? "page" : undefined}
                 onClick={() => setActivePage(page.page)}
                 className="min-w-0 flex-1 truncate text-left text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
               >
-                {page.text.trim().slice(0, 72) || `Page ${page.page}`}
+                {page.text.trim().slice(0, 72) || (lang === "fr" ? "Sans texte lisible" : "No readable text")}
               </button>
             </div>
           );
@@ -124,7 +121,7 @@ function CsvInspector({ source, excerpts, lang, onChangeIncludedColumns }: Sourc
   const headers = source.csvHeaders ?? [];
   const rows = source.csvRows ?? [];
   const primary = excerpts.find((e) => e.sourceId === source.id);
-  const included = new Set(primary?.includedColumns ?? headers.map((_, idx) => idx));
+  const included = new Set(primary?.selected ? primary.includedColumns ?? [] : []);
 
   function toggleCol(colIdx: number): void {
     const next = new Set(included);
@@ -137,6 +134,8 @@ function CsvInspector({ source, excerpts, lang, onChangeIncludedColumns }: Sourc
     <div className="space-y-3">
       <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">
         {copy.colsSelected(included.size, headers.length)}
+        {rows.length > 24 && (lang === "fr" ? ` · Aperçu : 24 lignes sur ${rows.length}` : ` · Preview: 24 of ${rows.length} rows`)}
+        {source.csvTruncated && (lang === "fr" ? " · Fichier tronqué à l’import" : " · File truncated on import")}
       </p>
       <div className="overflow-x-auto rounded-[14px] border border-[var(--line)]">
         <table className="w-full border-collapse text-left text-[12.5px] tabular-nums">
@@ -148,7 +147,7 @@ function CsvInspector({ source, excerpts, lang, onChangeIncludedColumns }: Sourc
                   <th key={idx} className="whitespace-nowrap px-2.5 py-2 font-medium">
                     <label
                       data-testid={`reader-csv-col-${idx}`}
-                      className={`relative inline-flex cursor-pointer items-center gap-2 ${checked ? "text-[var(--fg)]" : "text-[var(--fg-muted)] opacity-55"}`}
+                      className={`relative inline-flex cursor-pointer items-center gap-2 ${checked ? "text-[var(--fg)]" : "text-[var(--fg)]"}`}
                     >
                       <input type="checkbox" checked={checked} onChange={() => toggleCol(idx)} className="fc-checkbox-input" />
                       <span className="fc-checkbox-box" data-checked={checked} aria-hidden="true">
@@ -170,7 +169,7 @@ function CsvInspector({ source, excerpts, lang, onChangeIncludedColumns }: Sourc
                     <td
                       key={colIdx}
                       data-excluded={!checked}
-                      className={`whitespace-nowrap px-2.5 py-1.5 ${checked ? "text-[var(--fg)]" : "text-[var(--fg-muted)] line-through opacity-40"}`}
+                      className={`whitespace-nowrap px-2.5 py-1.5 ${checked ? "text-[var(--fg)]" : "text-[var(--fg)] line-through"}`}
                     >
                       {row[colIdx] ?? ""}
                     </td>
@@ -191,6 +190,7 @@ function TextInspector({
   highlightedExcerptId,
   onToggleExcerpt,
   onUpdateExcerptText,
+  lang,
 }: SourceReaderContentProps) {
   const sourceExcerpts = excerpts.filter((e) => e.sourceId === source.id);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -221,6 +221,7 @@ function TextInspector({
                     <input
                       type="checkbox"
                       checked={ex.selected}
+                      aria-label={lang === "fr" ? `Inclure : ${ex.label}` : `Include: ${ex.label}`}
                       onChange={(e) => onToggleExcerpt?.(ex.id, e.target.checked)}
                       className="fc-checkbox-input"
                     />
@@ -231,9 +232,9 @@ function TextInspector({
                   <div className="min-w-0 flex-1">
                     {isEditing ? (
                       <div className="space-y-2">
-                        <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} className="fc-textarea" />
+                        <textarea aria-label={lang === "fr" ? "Texte de l’extrait" : "Excerpt text"} rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} className="fc-textarea" />
                         <div className="flex justify-end gap-1.5">
-                          <button type="button" onClick={() => setEditingId(null)} className="fc-btn-text">×</button>
+                          <button type="button" onClick={() => setEditingId(null)} className="fc-btn-text">{lang === "fr" ? "Annuler" : "Cancel"}</button>
                           <button
                             type="button"
                             onClick={() => { onUpdateExcerptText?.(ex.id, draft.trim()); setEditingId(null); }}
@@ -247,7 +248,7 @@ function TextInspector({
                       <button
                         type="button"
                         onClick={() => { if (!onUpdateExcerptText) return; setEditingId(ex.id); setDraft(ex.text); }}
-                        className={`block w-full text-left text-[13px] leading-relaxed ${ex.selected ? "text-[var(--fg)]" : "text-[var(--fg-muted)] opacity-55"}`}
+                        className={`block w-full text-left text-[13px] leading-relaxed ${ex.selected ? "text-[var(--fg)]" : "text-[var(--fg)]"}`}
                       >
                         {ex.text}
                       </button>

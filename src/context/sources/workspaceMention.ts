@@ -73,13 +73,14 @@ export function createWorkspaceMentionSource(params: {
   ownerWorkspaceId: string;
   targetWorkspace: SavedWorkspace;
   targetRevision: number;
-  selectedFields: Record<string, string>;
+  selectedFields: Record<string, string> | { field:string;value:string;factKey:string;lang:"fr"|"en" }[];
   retention?: RetentionMode;
 }): { source: LocalSource; excerpts: SourceExcerpt[] } {
   const sourceId = makeSourceId("wsref");
-  const cleanEntries = Object.entries(params.selectedFields)
-    .map(([field, val]) => [field.trim(), val.trim()] as const)
-    .filter(([field, val]) => field.length > 0 && val.length > 0);
+  const chosen=params.selectedFields;
+  const cleanEntries = Array.isArray(chosen) ? chosen.map(({field,value,factKey,lang})=>[field,value,{factKey,lang}] as const)
+    : Object.entries(chosen).map(([field, val]) => [field.trim(), val.trim(),{}] as const)
+      .filter(([field, val]) => field.length > 0 && val.length > 0);
 
   const snapshotLines = cleanEntries.map(([field, val]) => `${field}: ${val}`);
   const snapshotText = snapshotLines.join("\n");
@@ -103,7 +104,7 @@ export function createWorkspaceMentionSource(params: {
     rawText: snapshotText,
   };
 
-  const excerpts: SourceExcerpt[] = cleanEntries.map(([field, val]) => ({
+  const excerpts: SourceExcerpt[] = cleanEntries.map(([field, val, local]) => ({
     id: makeSourceId("exc"),
     sourceId,
     version: 1,
@@ -112,7 +113,7 @@ export function createWorkspaceMentionSource(params: {
       kind: "workspace",
       workspaceId: params.targetWorkspace.id,
       revision: params.targetRevision,
-      field,
+      field, ...local,
     },
     text: `${field}: ${val}`,
     selected: true,

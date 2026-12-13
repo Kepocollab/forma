@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 OUT = Path(os.environ.get("FORMA_UTILITY_SHOTS", ".btc-artifacts/utility"))
-DIST = Path(__file__).resolve().parents[1] / "dist"
+DIST = Path(os.environ.get("FORMA_UTILITY_DIST", Path(__file__).resolve().parents[1] / "dist"))
 ASSETS = {f.relative_to(DIST).as_posix(): f.read_bytes() for f in DIST.rglob("*") if f.is_file()}
 URL = ""
 
@@ -120,10 +120,49 @@ def submit(p, question, attachment="", suggested=False):
     t("forma-home-input").fill(question)
     start = time.monotonic()
     if suggested:
-        t("source-suggested-action").click()
-    else:
-        t("forma-home-input").press("Enter")
+        # Historical flag kept for callers: the attached-file action no longer appears as an unsolicited suggestion.
+        expect(t("source-suggested-action")).to_have_count(0)
+    t("forma-home-input").press("Enter")
     return start
+
+
+LIVE_ACTION = re.compile(r"Travailler hors ligne|Work offline")
+OFFLINE_ACTION = re.compile(r"Reprendre avec l’IA|Resume with AI")
+MODE_ACTION = re.compile(f"{LIVE_ACTION.pattern}|{OFFLINE_ACTION.pattern}")
+
+
+def settings(p):
+    t = p.get_by_test_id
+    t("space-more").click()
+    if not t("forma-home-canvas").is_visible():
+        t("space-settings").click()
+    return t
+
+
+def mode_control(p):
+    return settings(p)("forma-offline-setting")
+
+
+def assert_mode(p, *, live):
+    expect(mode_control(p)).to_have_text(LIVE_ACTION if live else OFFLINE_ACTION)
+    p.keyboard.press("Escape")
+
+
+def choose_mode(p, *, live):
+    toggle = mode_control(p)
+    expect(toggle).to_have_text(MODE_ACTION)
+    if bool(LIVE_ACTION.search(toggle.inner_text())) == live:
+        p.keyboard.press("Escape")
+    else:
+        toggle.click()
+        assert_mode(p, live=live)
+
+
+def connect_dialog(p, lang="fr"):
+    settings(p)("forma-connection-settings").click()
+    dialog = p.get_by_role("dialog", name="Connexion IA" if lang == "fr" else "Connect live OpenUI")
+    expect(dialog).to_be_visible()
+    return dialog
 
 
 def original(p, name):
@@ -660,9 +699,8 @@ def retry_private(p):
         delta = json.dumps({"delta": program})
         return route.fulfill(content_type="text/event-stream", body="event: delta\ndata: " + delta + '\n\nevent: done\ndata: {"ok":true}\n\n')
 
-    p.route("**/api/live", gateway)
-    t("prompt-mode").click()
-    t("mode-live").click()
+    p.route(URL + "api/live", gateway)
+    choose_mode(p, live=True)
     submit(p, "Fais une synthèse visuelle", "Contenu autorisé pour cet essai seulement CANARI-VOLATIL.")
     t("consent-approve-btn").click()
     retry = t("retry-generation")
@@ -707,10 +745,11 @@ def tabs(p):
     delete_open_space(p)
     expect(card).to_have_count(0)
     peer.reload()
-    other("show-examples").wait_for()
+    expect(card).to_have_count(0)
+    expect(other("show-examples")).to_have_count(0)
     expect(other("start-ledger")).not_to_be_visible()
-    other("show-examples").press("Enter")
-    other("start-ledger").wait_for()
+    other("open-blank-tools").press("Enter")
+    expect(other("start-ledger")).to_be_visible()
     return "Two tabs, no stale overwrite, second expense visible in each, deletion survives both refreshes"
 
 
@@ -774,9 +813,8 @@ def late_file(p):
 def background(p):
     t = p.get_by_test_id
     queue = []
-    p.route("**/api/live", lambda route: queue.append(route))
-    t("prompt-mode").click()
-    t("mode-live").click()
+    p.route(URL + "api/live", lambda route: queue.append(route))
+    choose_mode(p, live=True)
     submit(p, "Une synthèse de mon atelier de dessin")
     t("space-home").wait_for()
     for _ in range(25):
@@ -904,13 +942,18 @@ def tidy(p):
     expect(p.get_by_role("checkbox", name="Terminer Lire")).to_have_count(0)
     t("space-home").click()
     expect(p.locator(".fs-card")).to_have_count(4)
-    t("show-examples").click()
-    t("forma-home-starter-income").click()
-    p.locator("article").wait_for()
+    # The sample picker was deliberately retired. Verify it stays absent rather than
+    # creating an obsolete example through internal state to force the old fifth card.
+    expect(t("show-examples")).to_have_count(0)
+    expect(t("forma-home-starter-income")).to_have_count(0)
+    saved_day = p.locator(".fs-card").filter(has_text="Ma journée").filter(has_text="Fin ")
+    saved_day.click()
+    expect(p.get_by_role("checkbox", name="Terminer Lire")).to_be_visible()
     t("space-home").click()
-    expect(p.locator(".fs-card")).to_have_count(5)
-    check_text(p.locator(".fs-card").first, ("Ma journée",))
-    return "Three identical empty drafts reused, deliberate second day kept distinct, personal work stays above examples"
+    p.reload()
+    expect(p.locator(".fs-card")).to_have_count(4)
+    check_text(p.locator(".fs-card").first, ("Ma journée", "Fin "))
+    return "Identical blanks reused, second day distinct, edited space returns first; removed sample picker stays absent"
 
 
 def consent(p):
@@ -923,20 +966,34 @@ def consent(p):
         delta = json.dumps({"delta": program})
         route.fulfill(content_type="text/event-stream", body="event: delta\ndata: " + delta + '\n\nevent: done\ndata: {"ok":true}\n\n')
 
-    p.route("**/api/live", proxy)
-    check_text(t("prompt-mode"), ("Sur cet appareil",))
+    p.route(URL + "api/live", proxy)
+    choose_mode(p, live=False)
+    check_text(t("forma-home-canvas"), ("Hors ligne",))
     submit(p, "Rent vs buy")
     check_text(t("space-title"), ("Rent vs Buy Home Simulator",))
     p.get_by_role("heading", name="Illustrative comparison").wait_for()
+    rent = p.get_by_role("slider", name="Monthly rent", exact=True)
+    expect(rent).to_have_value("2400")
+    expect(rent).to_have_attribute("aria-valuetext", re.compile(r"\$"))
     p.locator(".forma-capsule-pill").click()
     t("space-update").fill("Switch all amounts to euros")
     t("space-update").press("Enter")
-    check_text(p.locator("article"), ("€",))
+    # An unlabeled dollar-to-euro switch no longer masquerades as a conversion.
+    recovery = t("run-recovery")
+    check_text(recovery, ("The previous version is still shown.",))
+    expect(rent).to_have_value("2400")
+    expect(rent).to_have_attribute("aria-valuetext", re.compile(r"\$"))
+    assert not requests
+    recovery.get_by_role("button", name="Keep this version", exact=True).click()
+    p.locator(".forma-capsule-pill").click()
+    t("space-update").fill("Relabel all amounts in euros without converting")
+    t("space-update").press("Enter")
+    expect(rent).to_have_value("2400")
+    expect(rent).to_have_attribute("aria-valuetext", re.compile("€"))
     assert not requests
     t("space-home").click()
     for attempt in range(2):
-        t("prompt-mode").click()
-        t("mode-live").click()
+        choose_mode(p, live=True)
         goal = "Fais une synthèse visuelle"
         submit(p, goal, "" if attempt else "Information privée, référence interne CANARI-HORS-ENVOI.")
         modal = t("remote-consent-modal")
@@ -944,8 +1001,12 @@ def consent(p):
         assert not requests
         if not attempt:
             t("consent-refuse-btn").click()
-            check_text(t("prompt-mode"), ("Sur cet appareil",))
+            expect(modal).to_have_count(0)
             expect(t("forma-home-input")).to_have_value(goal)
+            expect(t("forma-home-canvas")).to_have_attribute("data-has-sources", "true")
+            assert not requests
+            # Refusing this exact source is not a global settings change.
+            assert_mode(p, live=True)
             continue
         modal.locator("label").filter(has_text="CANARI-HORS-ENVOI").click()
         t("consent-approve-btn").click()
@@ -968,7 +1029,7 @@ def privacy(p):
 def start(p, kind):
     t = p.get_by_test_id
     if not t("start-" + kind).is_visible():
-        t("show-examples").click()
+        t("open-blank-tools").click()
     t("start-" + kind).click()
 
 
@@ -1054,6 +1115,17 @@ def do_daily(p):
     p.get_by_role("button", name="Ouvrir Tirage affiches").click()
     check_text(p.locator(".fq-verdict"), ("Bureau Nord", "410"))
     shot(p, "quote-320", True)
+    # The verdict can be correct while the real comparison lives behind a
+    # clipped header. Both offers must be readable without a nested scroll.
+    rows = p.locator(".fq-row")
+    expect(rows).to_have_count(2)
+    for row in rows.all():
+        assert row.evaluate("""element => {
+          const box=element.getBoundingClientRect();
+          const x=box.left+box.width/2;
+          return box.height>0 && [box.top+3, box.bottom-3].every(y =>
+            element.contains(document.elementFromPoint(x,y)));
+        }"""), "Clipped quote: " + clean(row.inner_text())
     return "Four manual tools, real values on home, rename, two dates, two tasks, budget and four saved spaces"
 
 
@@ -1099,7 +1171,7 @@ def clarity(p):
     t("day-add-name").wait_for()
     check_text(t("space-save-status"), ("Enregistré ici",))
     pill = p.locator(".forma-capsule-pill")
-    check_text(pill, ("Ajuster ma journée",))
+    expect(pill).to_have_accessible_name("Ajuster ma journée")
     pill.click()
     field = t("space-update")
     expect(field).to_be_focused()
@@ -1115,13 +1187,16 @@ def clarity(p):
     t("space-home").click()
     submit(p, "Mes comptes du mois")
     t("ledger-manual-amount").wait_for()
-    check_text(pill, ("Mettre à jour",))
+    expect(pill).to_have_accessible_name("Mettre à jour")
     t("space-home").click()
     submit(p, "Mon projet")
     check_text(t("space-save-status"), ("Enregistré ici",))
     t("space-home").click()
     submit(p, "Comparer des devis")
-    t("manual-quotes").wait_for()
+    quote_form = t("manual-quotes")
+    expect(quote_form).to_be_visible()
+    expect(t("forma-home-input")).to_have_count(0)
+    quote_form.get_by_role("button", name="Fermer").click()
     expect(t("forma-home-input")).to_have_value("")
     return "Unknown input retained, local edit without mode switch, four short prompts"
 
@@ -1145,25 +1220,19 @@ def ai_settings(p):
     entry = t("forma-home-input")
     entry.fill("Je veux classer mes notes de réunion")
     p.set_viewport_size(dict(width=320, height=610))
-    t("prompt-mode").click()
-    t("mode-live").click()
-    dialog = p.get_by_role("dialog", name="Connexion IA")
-    dialog.wait_for()
+    choose_mode(p, live=False)
+    dialog = connect_dialog(p)
     check_text(dialog, ("Clé API", "mémoire", "fournisseur"))
     expect(dialog.locator("code:visible")).to_have_count(0)
     assert dialog.evaluate("el=>el.scrollWidth <= el.clientWidth + 1"), "settings wider than panel"
     shot(p, "ai-settings-320")
     dialog.get_by_role("button", name="Annuler").click()
     expect(entry).to_have_value("Je veux classer mes notes de réunion")
-    check_text(t("prompt-mode"), ("Sur cet appareil",))
-    t("space-more").click()
-    t("toggle-language").click()
+    assert_mode(p, live=False)
+    settings(p)("toggle-language").click()
     expect(p.locator("html")).to_have_attribute("lang", "en")
-    check_text(t("prompt-mode"), ("On this device",))
-    t("prompt-mode").click()
-    t("mode-live").click()
-    en = p.get_by_role("dialog", name="Connect live OpenUI")
-    en.wait_for()
+    assert_mode(p, live=False)
+    en = connect_dialog(p, "en")
     check_text(en, ("API key", "memory"))
     en.get_by_role("button", name="Cancel").click()
     expect(entry).to_have_value("Je veux classer mes notes de réunion")
@@ -1171,21 +1240,23 @@ def ai_settings(p):
 
 
 def ai_available(p):
-    t = p.get_by_test_id
-    t("space-more").click()
-    t("forma-connection-settings").click()
-    dialog = p.get_by_role("dialog", name="Connexion IA")
+    # Fresh sessions are AI-first; the optional choice is still available from settings.
+    assert_mode(p, live=True)
+    dialog = connect_dialog(p)
+    expect(dialog.locator("input:visible")).to_have_count(0)
+    check_text(dialog, ("OpenUI Gateway", "Tu choisis les extraits"))
+    expect(dialog.get_by_text("Déconnecter ma clé")).to_have_count(0)
+    dialog.get_by_role("button", name="Sur cet appareil").click()
+    expect(dialog).to_have_count(0)
+    assert_mode(p, live=False)
+    dialog = connect_dialog(p)
     expect(dialog.locator("input:visible")).to_have_count(0)
     check_text(dialog, ("OpenUI Gateway", "Sur cet appareil"))
-    expect(dialog.get_by_text("Déconnecter ma clé")).to_have_count(0)
     shot(p, "ai-available")
     dialog.get_by_role("button", name="Utiliser l’IA").click()
-    check_text(t("prompt-mode"), ("Avec l’IA",))
-    t("space-more").click()
-    t("forma-connection-settings").click()
-    dialog.get_by_role("button", name="Sur cet appareil").click()
-    check_text(t("prompt-mode"), ("Sur cet appareil",))
-    return "An available model stays optional, changing mode sends nothing and never solicits a key"
+    expect(dialog).to_have_count(0)
+    assert_mode(p, live=True)
+    return "Available model needs no key; offline and AI choices are reversible and send nothing"
 
 
 EXTRAS = {
@@ -1251,6 +1322,8 @@ def run(browser, name):
         p.goto(URL)
         p.get_by_test_id("forma-home-input").wait_for()
         ready_ms = round((time.monotonic() - before) * 1000)
+        if name not in ("ai-settings", "ai-available", "consent", "background", "retry-private"):
+            choose_mode(p, live=False)
         result = original(p, name) if name in CASES else EXTRAS[name](p)
         assert not errors, errors
         assert not writes, writes

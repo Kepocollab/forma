@@ -5,10 +5,13 @@ use super::prompt::{
     count_durations, default_tasks, detect_lang, display_name, eligible, find_start_date, is_parallel, match_task, name_around,
     refs_in, status_in, ParsedPlan, TaskSpec,
 };
-use super::tokens::{duration_at, has_key, split_clauses, split_sentences, tokenize, Token};
+use super::tokens::{duration_at, has_key, has_unresolved_days, split_clauses, split_sentences, tokenize, Token};
 use super::words::*;
 
 pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
+    if has_unresolved_days(prompt) {
+        return None;
+    }
     let tokens = tokenize(prompt);
     let lang = detect_lang(&tokens);
     let mut used: Vec<usize> = Vec::new();
@@ -28,8 +31,9 @@ pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
         let mut pending_refs: Vec<String> = Vec::new();
         let mut pending_parallel = false;
         let mut branch_tail: Option<usize> = None;
+        let mut parallel_ends: Vec<String> = Vec::new();
         let sentence_launch = has_key(&sentence, LAUNCH_KEYS) && count_durations(&sentence) == 0;
-        for words in split_clauses(&sentence) {
+        for (words, sequential) in split_clauses(&sentence) {
             let durations: Vec<(usize, f64)> = (0..words.len()).filter_map(|i| duration_at(&words, i).map(|days| (i, days))).collect();
             let refs = refs_in(&words, &tasks);
             let parallel = is_parallel(&words);
@@ -54,12 +58,22 @@ pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
                 }
                 continue;
             }
+            let siblings = (parallel || pending_parallel) && durations.len() > 1;
+            let shared = if sequential {
+                if !parallel_ends.is_empty() { parallel_ends.clone() }
+                else { branch_tail.or(chain_tail).map(|index| vec![tasks[index].id.clone()]).unwrap_or_default() }
+            } else { chain_tail.map(|index| tasks[index].after.clone()).unwrap_or_default() };
+            let joined = if !siblings && sequential { &parallel_ends[..] } else { &[] };
+            let mut created = Vec::new();
             let mut from = 0;
             for (at, days) in durations {
+                if !(1.0..=365.0).contains(&days) {
+                    return None;
+                }
                 let name_tokens = name_around(&words, from, at);
                 from = at + 2;
                 if name_tokens.is_empty() {
-                    continue;
+                    return None;
                 }
                 let name = display_name(&name_tokens);
                 let id = slug_id(&name, &taken);
@@ -70,6 +84,10 @@ pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
                 let fork = !explicit.is_empty() && main.as_ref().is_some_and(|task| !explicit.contains(&task.id));
                 let after: Vec<String> = if !explicit.is_empty() {
                     explicit
+                } else if siblings {
+                    shared.clone()
+                } else if !joined.is_empty() {
+                    joined.to_vec()
                 } else if let Some(branch) = branch_tail {
                     vec![tasks[branch].id.clone()]
                 } else if in_parallel {
@@ -77,12 +95,13 @@ pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
                 } else {
                     main.map(|task| vec![task.id]).unwrap_or_default()
                 };
+                created.push(id.clone());
                 tasks.push(TaskSpec {
                     after: after.into_iter().filter(|dep| *dep != id).collect(),
                     id,
                     icon: icon_for_name(&name),
                     name,
-                    days: days.clamp(1.0, 365.0) as i64,
+                    days: days as i64,
                     status: status.unwrap_or("todo"),
                     fixed: false,
                 });
@@ -92,6 +111,7 @@ pub fn parse(prompt: &str, today: &str) -> Option<ParsedPlan> {
                     chain_tail = Some(tasks.len() - 1);
                 }
             }
+            parallel_ends = if siblings { created } else { Vec::new() };
             pending_refs.clear();
             pending_parallel = false;
         }

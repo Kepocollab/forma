@@ -29,7 +29,7 @@ export function useSessionBoot({
   useEffect(() => {
     const controller = new AbortController(); const shareHash = typeof window !== "undefined" ? window.location.hash : ""; const hasShare = shareHash.includes("forma=");
     const statusPromise = fetchLiveStatus(controller.signal).catch(() => DEFAULT_LIVE_STATUS); // probe FIRST: /api/workspaces must never fire before statelessProxy is known
-    const localFirst = reloadingWorkspace(readLocalWorkspaceMirror()); const restoredLocal = !hasShare && localFirst !== undefined && localFirst.code.length > 0;
+    const localFirst = reloadingWorkspace(readLocalWorkspaceMirror()); const restoredLocal = !hasShare && localFirst !== undefined && Boolean(localFirst.code || localFirst.run);
     if (restoredLocal) restoreWorkspace(localFirst, "local-fallback"); else if (!hasShare) setShowHome(true);
     if (hasShare) {
       userActedRef.current = true;

@@ -1,0 +1,130 @@
+/* One quiet edit action. The draft is local to the open form, not saved UI state. */
+.table-edit-header { min-inline-size: 0; }
+.table-edit-header >header h3 {
+  font:655 clamp(1.15rem,2.1vw,1.55rem)/1.17 var(--font-display);
+  letter-spacing:-.03em; overflow-wrap:anywhere;
+}
+.forma-tool-block[data-tool-tranche="table"]:first-child .table-edit-header h3 {
+  font-size:clamp(1.38rem,2.9vw,1.97rem);
+}
+[data-testid=forma-data-table-filter] {
+  min-block-size:44px; font-size:1rem; background:transparent;
+  border-block-end:1px solid var(--line);border-radius:0;
+}
+.table-edit-tools {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  min-inline-size: 0; gap: 8px;
+}
+.table-data-scroller {
+  --table-pen:0px; background:var(--surface);
+  border-block:1px solid var(--line-strong);
+}
+.table-data-scroller[data-row-editable] {--table-pen:44px;}
+.table-data-scroller[data-row-editable] [role=row]::after {
+  content:""; position:sticky; inset-inline-end:0; background:var(--surface-alt);
+  border-inline-start:1px solid var(--line); pointer-events:auto;
+}
+.table-data-scroller:has(.table-row-pencil) { scroll-padding-inline-end:var(--table-pen); }
+.table-data-scroller .table-row-pencil {border-inline-start:1px solid var(--line);}
+.table-data-scroller [role=columnheader] button {
+  min-block-size:44px; min-inline-size:0; padding:6px 10px; overflow-wrap:anywhere; text-wrap:balance;
+}
+.table-data-scroller [role=columnheader] button>svg {flex-shrink:0;}
+.table-data-scroller [data-table-line] {
+  display:grid; grid-template-columns:minmax(0,1fr) var(--table-pen); align-items:stretch;
+}
+.table-data-scroller [data-row-id] { min-inline-size:0; min-block-size:44px; }
+.table-data-scroller [data-table-column] {
+  align-content:center; min-block-size:44px; padding-inline:10px;
+}
+.table-data-scroller [data-picked] {
+  color:var(--fg); font-weight:680;
+  box-shadow:inset 0 -2px var(--ink-data,var(--fg));
+}
+.table-data-scroller [data-picked]>span:first-child {color:inherit;font-weight:inherit;}
+.table-row-pencil {
+  position:sticky; inset-inline-end:0; z-index:3; display:grid; place-items:center;
+  min-block-size:44px; inline-size:44px; cursor:pointer; touch-action:manipulation;
+  color:var(--fg-muted);background:var(--surface);
+}
+[data-table-line][data-table-active] {background:var(--surface-alt);}
+.table-row-pencil:focus-visible {outline:2px solid var(--fg);outline-offset:-3px;}
+[data-table-active]>.table-row-pencil, .table-row-pencil:is(:hover,:focus-visible) {
+  color:var(--fg);background:var(--surface-alt);
+}
+@media (hover:hover) and (pointer:fine) {
+  [data-table-line]:not([data-table-active],:hover,:focus-within) .table-row-pencil >svg {opacity:0;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .table-row-pencil {transition:background-color 140ms var(--ease-out),color 140ms;}
+  .table-row-pencil svg {transition:opacity 130ms var(--ease-out),transform 180ms var(--ease-morph);}
+  [data-table-active] .table-row-pencil svg {transform:rotate(-12deg);}
+  .table-data-scroller [data-table-column] {transition:box-shadow 170ms var(--ease-morph),color 130ms;}
+}
+.table-editor-heading {
+  display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; align-items: baseline;
+  min-inline-size: 0;
+}
+.table-editor-heading p { margin: 0; overflow-wrap: anywhere; }
+.table-editor-status:empty { display: none; }
+.table-editor-status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--fg-muted);
+  font-size: .8125rem; line-height: 1.35;
+}
+.table-edit-count { color: var(--fg-muted); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.table-data-scroller:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.table-edit-trigger, .table-edit-save {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-block-size: 36px; padding-inline: 12px; border-radius: 8px;
+  font: inherit; font-size: .8125rem; font-weight: 570; line-height: 1.25;
+  cursor: pointer; touch-action: manipulation;
+}
+.table-edit-trigger { color: var(--fg); background: transparent; }
+.table-edit-trigger[aria-expanded="true"] { background: var(--surface-hover); }
+.table-edit-trigger:focus-visible, .table-edit-save:focus-visible, .table-editor-field input:focus-visible {
+  outline: 2px solid var(--fg); outline-offset: 2px;
+}
+.table-edit-save { background: var(--fg); color: var(--surface); }
+.table-edit-save:disabled { opacity: .46; cursor: default; }
+/* Fixed geometry on opening: only ink and position move, never the box the browser is scrolling to. */
+.table-data-scroller { container-type: inline-size; padding-block-end: var(--table-keyboard-end, 0px); }
+.table-edit-reveal {
+  position: sticky; inset-inline-start: 0; inline-size: 100cqi; max-inline-size: 100%;
+  scroll-margin-block: 12px; padding-inline: 6px;
+  opacity: 1; transition: opacity 145ms var(--ease-morph), transform 145ms var(--ease-morph);
+}
+.table-edit-reveal[data-open="false"] { opacity: 0; transform: translateY(-3px); pointer-events: none; }
+@starting-style {
+  .table-edit-reveal[data-open="true"] { opacity: .76; transform: translateY(-4px); }
+}
+.table-editor {
+  display: grid; gap: 12px; min-inline-size: 0; margin-block: 6px; padding: 12px;
+  border-radius: 14px; background: var(--surface-alt); color: var(--fg);
+}
+.table-editor h4 {
+  min-inline-size: 0; margin: 0; font: inherit; font-size: .875rem; line-height: 1.3;
+  font-weight: 650; overflow-wrap: anywhere;
+}
+.table-editor-fields {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px; min-inline-size: 0;
+}
+.table-editor-field { display: grid; gap: 4px; min-inline-size: 0; }
+.table-editor-field label { color: var(--fg-muted); font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.table-editor-field input {
+  min-inline-size: 0; inline-size: 100%; min-block-size: 40px; border: 1px solid var(--line-strong);
+  padding: 6px 8px; border-radius: 7px; color: var(--fg); background: var(--surface);
+  font: inherit; font-size: 1rem; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.table-editor-error { margin: 0; font-size: .8125rem; overflow-wrap: anywhere; color: var(--fg); }
+.table-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+@media (hover: hover) {
+  .table-edit-trigger:hover { background: var(--surface-hover); }
+  .table-edit-save:not(:disabled):hover { opacity: .85; }
+}
+@media (pointer: coarse) {
+  .table-edit-trigger, .table-edit-save, .table-editor-field input { min-block-size: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-edit-reveal { transition: none; transform: none; }
+}

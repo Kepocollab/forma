@@ -1,4 +1,5 @@
-import { type AssignmentSpec, nameKey, readSpec, validName } from "./assignments";
+import { parseExpression, split, tokenize } from "@openuidev/lang-core";
+import { type AssignmentSpec, assignmentLabelKey, checkedAssignmentState, nameKey, readSpec, safeJson, validAssignmentLabel, validName } from "./assignments";
 
 const NUMBERS: Record<string, number> = {
   un: 1, une: 1, one: 1, deux: 2, two: 2, trois: 3, three: 3, quatre: 4, four: 4, cinq: 5, five: 5,
@@ -39,11 +40,9 @@ function readAssignment(prompt: string): AssignmentSpec | Clarification | null {
   if (limit > 24) return null;
   const people: AssignmentSpec["people"] = [];
   const rules: AssignmentSpec["rules"] = [];
-  const person = (raw: string) => {
+  const addPerson = (raw: string) => {
     const name = raw.trim();
-    if (!validName(name)) return null;
-    const existing = people.find(p => nameKey(p.name) === nameKey(name));
-    if (existing) return existing.id;
+    if (!validAssignmentLabel(name)) return null;
     if (people.length >= 24) return null;
     const id = "person-" + (people.length + 1);
     people.push({ id, name });
@@ -55,11 +54,17 @@ function readAssignment(prompt: string): AssignmentSpec | Clarification | null {
   });
   if (names?.[1] && (RELATION.test(names[1]) || RULE_SIGNAL.test(names[1]))) return clarify();
   if (names?.[1]) for (const raw of names[1].split(/\s*(?:,|\bet\b|\band\b)\s*/iu)) {
-    if (raw.trim() && !person(raw)) return clarify();
+    if (raw.trim() && !addPerson(raw)) return clarify();
   }
   if (names && limit > 0 && people.length > limit) return clarify();
-  const participant = (name: string) => names
-    ? people.find(p => nameKey(p.name) === nameKey(name))?.id : person(name);
+  const participant = (name: string) => {
+    const exact = people.filter(p => assignmentLabelKey(p.name) === assignmentLabelKey(name));
+    if (exact.length) return exact.length === 1 ? exact[0]?.id : null;
+    if (!names) return addPerson(name);
+    // Old requests tolerate approximate accents only when they still point to one entry.
+    const similar = people.filter(p => nameKey(p.name) === nameKey(name));
+    return similar.length === 1 ? similar[0]?.id : null;
+  };
   let rosterRead = false;
   for (const part of prompt.split(/[.;!?\r\n]+/u)) {
     const clause = part.trim();
@@ -89,7 +94,6 @@ function readAssignment(prompt: string): AssignmentSpec | Clarification | null {
 }
 
 const makeLine = (spec: AssignmentSpec) => "assignments = AssignmentBoard(" + JSON.stringify(JSON.stringify(spec)) + ", $assignments)";
-const assignmentLine = /^\s*assignments = AssignmentBoard\(("(?:[^"\\]|\\.)*"),\s*\$assignments\)\s*$/m;
 export function parseAssignmentIntent(prompt: string): AssignmentSpec | null {
   const result = readAssignment(prompt);
   return result && "issue" in result ? null : result;
@@ -107,13 +111,65 @@ export function assignmentProgram(prompt: string) {
   }
   return result;
 }
-export function assignmentRefine(code: string, instruction: string): string | null {
-  const line = assignmentLine.exec(code);
-  if (!line?.[0] || !line[1]) return null;
-  const spec = readSpec(JSON.parse(line[1]));
-  const field = /^(?:ajoute(?:r)? (?:le choix du |la colonne |un champ (?:pour )?|le champ )|add (?:the |a )?(?:field |column |choice of )?)(.+?)(?:\s+(?:pour chaque personne|for each person|par personne))?[.!]?$/iu.exec(instruction.trim())?.[1]?.replace(/["«»]/g, "").trim();
-  if (!spec || !field || !validName(field) || spec.fields.length >= 5 || spec.fields.some(f => nameKey(f.name) === nameKey(field))) return null;
-  const named = field[0]!.toUpperCase() + field.slice(1);
-  const next = { ...spec, fields: [...spec.fields, { name: named, id: "field-" + (spec.fields.length + 1) }] };
-  return code.replace(line[0], () => makeLine(next));
+// The double- or single-quoted literal is the only text we replace. Boundaries
+// and ownership are established by the OpenUI parser, not by scanning labels.
+const assignmentStatement = /^([A-Za-z_]\w*[ \t]*=[ \t]*AssignmentBoard[ \t]*\(\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*(\$[A-Za-z_]\w*)\s*,?\s*\)[ \t]*(?:(?:\/\/|#)[^\r\n]*)?\r?$/u;
+const assignmentInitializer = /^\$[A-Za-z_]\w*[ \t]*=[ \t]*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')[ \t]*(?:(?:\/\/|#)[^\r\n]*)?\r?$/u;
+
+function assignmentWriteTarget(code: string) {
+  if (code.length > 180_000 || !code.includes("AssignmentBoard")) return null;
+  try {
+    const tokens = tokenize(code), statements = split(tokens);
+    const uses = (name: string) => tokens.filter(token => token.start !== undefined && token.v === name);
+    // Offsets distinguish actual names from identical words in strings or comments.
+    const occurrences = uses("AssignmentBoard"), at = occurrences[0]?.start;
+    if (occurrences.length !== 1 || at === undefined || new Set(statements.map(({id}) => id)).size !== statements.length) return null;
+    const owner = statements.find(({start,end}) => start !== undefined && end !== undefined && start <= at && at < end);
+    const root = statements.find(({id}) => id === "root");
+    if (!owner || !root || uses(owner.id).length !== 2 || owner.start === undefined || owner.end === undefined) return null;
+    const ownerNode = parseExpression(owner.tokens), rootNode = parseExpression(root.tokens);
+    if (rootNode.k !== "Comp" || rootNode.fn || rootNode.name !== "Surface" || rootNode.args.length !== 1 ||
+        ownerNode.k !== "Comp" || ownerNode.fn || ownerNode.name !== "AssignmentBoard" || ownerNode.args.length !== 2) return null;
+    const children = rootNode.args[0], schema = ownerNode.args[0], binding = ownerNode.args[1];
+    if (children?.k !== "Arr" || children.els.filter(item => item.k === "Ref" && item.n === owner.id).length !== 1 ||
+        schema?.k !== "Str" || binding?.k !== "StateRef" || uses(binding.n).length !== 2 ||
+        /^\$(?:__openui_.*|__proto__|constructor|prototype)$/u.test(binding.n)) return null;
+    const initializer = statements.find(({id}) => id === binding.n);
+    if (!initializer || initializer.start === undefined || initializer.end === undefined || initializer.tokens.length !== 1 ||
+        !assignmentInitializer.test(code.slice(initializer.start, initializer.end))) return null;
+    const base = parseExpression(initializer.tokens);
+    const matched = assignmentStatement.exec(code.slice(owner.start, owner.end));
+    const prefix = matched?.[1], literal = matched?.[2];
+    if (base.k !== "Str" || !prefix || !literal || matched?.[3] !== binding.n) return null;
+    return { field: binding.n, declared: base.v, schema: schema.v, start: owner.start + prefix.length, length: literal.length };
+  } catch {
+    return null;
+  }
+}
+
+export function assignmentRefine(code: string, instruction: string, liveState?: Readonly<Record<string, unknown>>): string | null {
+  const name = /^(?:ajoute(?:r)? (?:le choix du |la colonne |un champ (?:pour )?|le champ )|add (?:the |a )?(?:field |column |choice of )?)(.+?)(?:\s+(?:pour chaque personne|for each person|par personne))?[.!]?$/iu.exec(instruction.trim())?.[1]?.replace(/["«»]/g, "").trim();
+  if (!name || !validName(name)) return null;
+  const target = assignmentWriteTarget(code);
+  if (!target) return null;
+  const spec = readSpec(target.schema);
+  if (!spec || spec.fields.length >= 5 || spec.fields.some(f => nameKey(f.name) === nameKey(name))) return null;
+  const original = safeJson(target.schema);
+  if (original === null || typeof original !== "object" || !("fields" in original) || !Array.isArray(original.fields)) return null;
+  const originalFields: readonly unknown[] = original.fields;
+  const {declared, field} = target;
+  const current = liveState && Object.hasOwn(liveState, field) ? liveState[field] : declared;
+  const reserved = new Set(spec.fields.map(({ id }) => id));
+  // A removed column's answers may still be present in the archive or in this open workspace.
+  for (const raw of new Set([declared, current])) {
+    const state = typeof raw === "string" ? checkedAssignmentState(raw) : null;
+    if (!state) return null;
+    for (const answers of Object.values(state.values)) for (const id of Object.keys(answers)) reserved.add(id);
+  }
+  let index = spec.fields.length + 1;
+  while (reserved.has("field-" + index)) index++;
+  const named = name[0]!.toUpperCase() + name.slice(1);
+  const next = { ...original, fields: [...originalFields, { id: "field-" + index, name: named }] };
+  const literal = JSON.stringify(JSON.stringify(next));
+  return code.slice(0, target.start) + literal + code.slice(target.start + target.length);
 }

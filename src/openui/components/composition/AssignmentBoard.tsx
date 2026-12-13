@@ -1,145 +1,194 @@
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
-  allPeople, nameKey, previewMove, readAssignmentState, readSpec, suggestSlots, validName, validateSlots,
+  allPeople, assignmentStructureConflict, checkedAssignmentState, nextAssignmentPersonId,
+  previewMove, readAssignmentState, readSpec, suggestSlots, validAssignmentLabel, validateSlots,
   type AssignmentSpec, type AssignmentState, type Conflict, type Slots,
 } from "@/composition/assignments";
+import { assignmentLabels, readPlacement, takePlacement } from "@/composition/assignmentReturn";
 import { useFormaHost } from "@/openui/hostContext";
-
-const button = "forma-press min-h-9 rounded-xl px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2";
-const strong = button + " bg-[var(--fg)] text-[var(--bg-canvas)]";
-const neutral = button + " bg-[var(--surface-alt)] text-[var(--fg)]";
-const fieldStyle = "min-h-9 min-w-0 w-full rounded-lg border border-[var(--fg-muted)] bg-[var(--surface)] px-2 text-sm text-[var(--fg)] focus-visible:outline-2";
+import { AssignmentRacks } from "./AssignmentRacks";
+import { useAssignmentJourney } from "./useAssignmentJourney";
 
 export const AssignmentBoard = defineComponent({
   name: "AssignmentBoard",
-  description: "On-device distribution of explicitly supplied items into groups with capacity and together/apart constraints. The host builds its JSON spec from the user's request. Never invent people, capacities or constraints; never replace or clear its saved state.",
+  description: "Move or swap supplied items between groups and preview the placement before applying. Pass a JSON string with lang, title, limit (explicit count or 0), groups [{id,name,cap}], people [{id,name}], rules [{a,b,relation}] using item IDs and together/apart, and fields ([] unless requested). Bind a fresh empty string only on creation. Never invent items, capacities or rules.",
   props: z.object({ spec: z.string(), state: reactive(z.string()) }),
-  component: ({ props, bindSource }) => {
+  component: ({ props, bindSource, statementId }) => {
     const field = useStateField("assignment", props.state);
+    const raw = typeof field.value === "string" ? field.value : "";
     const spec = useMemo(() => readSpec(props.spec), [props.spec]);
     const host = useFormaHost();
-    const raw = typeof field.value === "string" ? field.value : "";
+    const resolve = host?.assignmentEdit;
+    const commit = useMemo(() => resolve?.(statementId), [resolve, statementId]);
     return <div {...(bindSource?.() ?? {})}>{spec
-      ? <Board spec={spec} raw={raw} disabled={!!host?.readOnly} save={value => field.setValue(JSON.stringify(value))} />
+      ? <AssignmentWorkspace tool={statementId} spec={spec} raw={raw} identity={JSON.stringify([host?.workspaceId,statementId,props.spec])}
+          disabled={!!host && (host.readOnly || !commit)} save={next=>{
+            if (commit && !commit(raw, next)) return false;
+            field.setValue(next);
+            return true;
+          }}/>
       : <p role="status" className="p-3 text-sm">Répartition indisponible / Assignments unavailable</p>}</div>;
   },
 });
 
-function Board({ spec, raw, disabled, save }: {
-  spec: AssignmentSpec; raw: string; disabled: boolean; save: (value: AssignmentState) => void;
+type Pending = { before:string; identity:string; slots:Slots; from?:string };
+
+export function AssignmentWorkspace({ spec, raw, identity, disabled, save, tool }: {
+  spec:AssignmentSpec; raw:string; identity:string; tool?:string; disabled:boolean; save:(next:string)=>boolean;
 }) {
-  const state = useMemo(() => readAssignmentState(raw), [raw]);
+  const checked = useMemo(()=>checkedAssignmentState(raw),[raw]);
+  const state = checked ?? readAssignmentState(raw);
   const people = allPeople(spec, state);
-  const fr = spec.lang === "fr";
-  const [picked, setPicked] = useState("");
-  const [pending, setPending] = useState<{ slots: Slots; before: string } | null>(null);
-  const [message, setMessage] = useState("");
-  const [name, setName] = useState("");
-  const moving = useRef("");
-  const editing = pending !== null;
-  const capacity = spec.groups.reduce((total, group) => total + group.cap, 0);
-  const slots = pending?.slots ?? state.slots;
-  const missing = Math.max(0, spec.limit - people.length);
-  const byId = new Map(people.map(person => [person.id, person.name]));
-  const placed = people.filter(p => slots[p.id]).length;
+  const names = assignmentLabels(people);
+  const invalid = !checked || assignmentStructureConflict(spec,people,state.slots) ||
+    people.length>24 || [...people,...spec.groups,...spec.fields].some(p=>!validAssignmentLabel(p.name));
+  const locked = !!invalid || disabled;
+  const fr = spec.lang==="fr";
+  const {root,stage,interrupt} = useAssignmentJourney();
+  const host=useFormaHost();
+  const owner=host?.workspaceId;
+  const [picked,setPicked] = useState("");
+  const [pending,setPending] = useState<Pending|null>(null);
+  const [message,setMessage] = useState("");
+  const [name,setName] = useState("");
+  const preview = !locked && pending?.before===raw && pending.identity===identity ? pending : null;
+  const slots = preview?.slots ?? state.slots;
+  const cap = Math.min(24,spec.groups.reduce((sum,g)=>sum+g.cap,0));
+  const missing = Math.max(0,spec.limit-people.length);
+  const placed = people.filter(p=>Object.hasOwn(slots,p.id) && spec.groups.some(g=>g.id===slots[p.id])).length;
+  const stale = fr ? "Le placement a changé. Réessaie." : "The assignment changed. Try again.";
+  const unsafe = fr ? "Placement à vérifier. Les données d’origine sont conservées." : "Check this placement. The original data is preserved.";
+
+  useLayoutEffect(()=>{
+    if (pending && !preview) { setPending(null); setMessage(stale); }
+  },[pending,preview,stale]);
+
+  useLayoutEffect(()=>{
+    const board=root.current;
+    if (locked || !tool || !owner || !board) return;
+    const next=readPlacement(tool,spec,raw,true)?.next;
+    if (!next || !takePlacement(owner,tool,next)) return;
+    const ticket=Array.from(board.querySelectorAll<HTMLButtonElement>("button[data-item]"))
+      .find(b=>b.dataset.item===next.person);
+    const field=Array.from(ticket?.closest("li")?.querySelectorAll<HTMLInputElement>("input[data-assignment-key]") ?? [])
+      .find(input=>input.dataset.assignmentKey===next.field);
+    const focus=next.field ? field : ticket;
+    if (!focus || focus.disabled || (field && field.value.trim())) return;
+    if (!field) setPicked(next.person);
+    focus.focus({preventScroll:true});
+    const box=focus.getBoundingClientRect();
+    if (box.top<62 || box.bottom>window.innerHeight-78) focus.scrollIntoView({block:"center",behavior:"instant"});
+  },[locked,tool,owner,raw,spec,root]);
+
   function warning(error: Conflict) {
-    if (error.type === "capacity") return fr ? error.group + " est complet." : error.group + " is full.";
-    const a = byId.get(error.a), b = byId.get(error.b);
-    return fr ? a + " et " + b + (error.relation === "together" ? " doivent rester ensemble." : " doivent rester séparés.")
-      : a + " and " + b + (error.relation === "together" ? " must stay together." : " must stay apart.");
+    if (error.type==="structure") return unsafe;
+    if (error.type==="capacity") return fr ? error.group+" est complet." : error.group+" is full.";
+    const a=names.get(error.a), b=names.get(error.b);
+    if (!a || !b) return unsafe;
+    return fr ? a+" et "+b+(error.relation==="together" ? " doivent rester ensemble." : " doivent rester séparés.")
+      : a+" and "+b+(error.relation==="together" ? " must stay together." : " must stay apart.");
   }
-  function show(next: Slots) {
-    const conflict = validateSlots(spec, next);
-    setPending(conflict ? null : { slots: next, before: raw });
-    setMessage(conflict ? warning(conflict) : "");
-    if (!conflict) setPicked("");
+  const rules = spec.rules.map(r=>warning({type:"rule",...r}));
+  const violation = validateSlots(spec,state.slots,people);
+  const problem = message || (!invalid && !preview && violation ? warning(violation) : "");
+  function reject(reason:string) {
+    stage({kind:"problem"});
+    setMessage(reason);
   }
-  function move(id: string, group: string, exchange?: string) {
-    if (disabled || editing || !byId.has(id)) return;
-    show(previewMove(state.slots, id, group, exchange));
+  function write(next:AssignmentState) {
+    if (locked) return false;
+    const value=JSON.stringify(next);
+    if (!checkedAssignmentState(value) || !save(value)) {
+      reject(fr ? "Modification non enregistrée. Vérifie l’espace avant de réessayer."
+        : "Change not saved. Check the space before trying again.");
+      return false;
+    }
+    setMessage("");
+    return true;
+  }
+  function show(next:Slots, from?:string) {
+    const conflict=validateSlots(spec,next,people);
+    if (conflict) return reject(warning(conflict));
+    stage({kind:"preview"});
+    setPending({slots:next,before:raw,identity,from});
+    setPicked("");
+    setMessage("");
+  }
+  function move(id:string, group:string, exchange?:string) {
+    if (locked || pending || !names.has(id) || exchange && !names.has(exchange)) return;
+    show(previewMove(state.slots,id,group,exchange),id);
   }
   function suggest() {
-    if (disabled || editing) return;
-    const proposal = suggestSlots(spec, people, state.slots);
-    if (proposal.kind === "ok") show(proposal.value);
-    else if (proposal.kind === "limit") setMessage(fr ? "Recherche interrompue. Place un élément puis réessaie." : "Search limit reached. Place an item and try again.");
-    else if (proposal.kind === "incomplete") setMessage(fr ? "Ajoute les noms manquants." : "Add the missing names.");
-    else setMessage(fr ? "Aucune place ne respecte les règles avec ce placement." : "No assignment satisfies the rules with these placements.");
+    if (locked || pending) return;
+    const proposal=suggestSlots(spec,people,state.slots);
+    if (proposal.kind==="ok") show(proposal.value);
+    else if (proposal.kind==="limit") reject(fr ? "Place un élément pour réduire les possibilités." : "Place one item to narrow the search.");
+    else if (proposal.kind==="incomplete") reject(fr ? "Ajoute les noms manquants." : "Add the missing names.");
+    else if (proposal.kind==="structure") reject(unsafe);
+    else reject(fr ? "Aucune solution avec ces places. Retire un élément ou vérifie les règles." : "No match. Unassign an item or check the rules.");
   }
-  function add(event: FormEvent) {
+  function cancel() {
+    const id=preview?.from || picked;
+    if (id || preview) stage(id ? {kind:"ticket",id} : {kind:"suggest"});
+    setPending(null); setPicked(""); setMessage("");
+  }
+  function apply() {
+    if (!preview || preview.before!==raw || preview.identity!==identity) return reject(stale);
+    const conflict=validateSlots(spec,preview.slots,people);
+    if (conflict) return reject(warning(conflict));
+    stage(preview.from ? {kind:"ticket",id:preview.from} : {kind:"heading"});
+    if (write({...state,slots:preview.slots})) setPending(null);
+  }
+  function edited(id:string,key:string,value:string) {
+    if (pending || !names.has(id) || !spec.fields.some(f=>f.id===key)) return false;
+    return write({...state,values:{...state.values,[id]:{...state.values[id],[key]:value}}});
+  }
+  function add(event:FormEvent) {
     event.preventDefault();
-    if (disabled || editing || people.length >= Math.min(24, capacity)) return;
-    const clean = name.trim();
-    if (!validName(clean) || people.some(p => nameKey(p.name) === nameKey(clean))) {
-      setMessage(fr ? "Saisis un nom court qui n’est pas encore dans la liste." : "Enter a short name not already in the list.");
-      return;
-    }
-    const id = "person-added-" + String(state.extra.length + 1);
-    save({ ...state, extra: [...state.extra, { name: clean, id }] });
-    setName(""); setMessage("");
+    if (locked || pending || people.length>=cap) return;
+    const clean=name.trim();
+    if (!validAssignmentLabel(clean)) return reject(fr ? "Saisis un nom de 48 caractères au maximum." : "Use up to 48 characters.");
+    const id=nextAssignmentPersonId(spec,state);
+    stage({kind:"ticket",id});
+    if (write({...state,extra:[...state.extra,{name:clean,id}]})) setName("");
   }
 
-  return <section data-testid="assignment-board" className="min-w-0 space-y-4 pb-2">
-    <header className="flex flex-wrap items-baseline gap-2">
-      <h2 className="sr-only">{spec.title}</h2>
-      <span className="text-sm tabular-nums text-[var(--fg-muted)]">{placed}/{people.length} {fr ? "placés" : "placed"}</span>
-    </header>
-    <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2" onKeyDown={event => {
-      if (event.key === "Escape") { setPicked(""); setPending(null); setMessage(""); }
+  return <section ref={root} className="fa-board" data-testid="assignment-board" onPointerDownCapture={interrupt}
+    onKeyDown={event=>{
+      if (event.key==="Escape" && (pending || picked || message)) {
+        event.preventDefault(); event.stopPropagation(); cancel();
+      }
     }}>
-      {[...(picked || placed < people.length ? [{ id: "", name: fr ? "À placer" : "Unassigned", cap: 0 }] : []), ...spec.groups].map(group => {
-        const members = people.filter(p => (slots[p.id] ?? "") === group.id);
-        return <section key={group.id} data-testid="assignment-group" aria-label={group.name} className="min-w-0 rounded-2xl bg-[var(--surface-alt)] p-3"
-          onDragOver={event => { if (!disabled && !editing && moving.current) event.preventDefault(); }}
-          onDrop={event => {
-            if (!moving.current || editing || disabled) return;
-            event.preventDefault(); move(moving.current, group.id); moving.current = "";
-          }}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">{group.name} {group.cap ? <span className="ml-1 font-normal tabular-nums text-[var(--fg-muted)]">{members.length}/{group.cap}</span> : null}</h3>
-            {group.cap > 0 && group.cap <= 8 ? <span className="mr-auto flex gap-1" aria-hidden="true">
-              {Array.from({ length: group.cap }, (_, index) => <i key={index} className={"size-2 rounded-sm border " + (index < members.length ? "border-[var(--ink-data,var(--fg-muted))] bg-[var(--ink-data,var(--fg-muted))]" : "border-[var(--control-edge)]")} />)}
-            </span> : null}
-            {picked && !disabled && !editing && (state.slots[picked] ?? "") !== group.id
-              ? <button type="button" className={neutral} onClick={() => move(picked, group.id)}>{fr ? "Placer ici" : "Place here"}</button> : null}
-          </div>
-          <ul className="mt-2 space-y-2">
-            {members.map(person => <li key={person.id} className={"min-w-0 " + (spec.fields.length === 1 ? "grid grid-cols-2 items-start gap-1.5" : "space-y-1")}>
-              <button type="button" data-item={person.id} data-testid="assignment-person" aria-pressed={picked === person.id}
-                disabled={disabled || editing}
-                className={button + " w-full break-words text-left " + (picked === person.id ? "bg-[var(--fg)] text-[var(--bg-canvas)]" : "bg-[var(--surface)] border border-[var(--control-edge)]")}
-                draggable={!disabled && !editing}
-                onDragStart={event => { moving.current = person.id; event.dataTransfer.setData("application/x-forma-assignment", person.id); event.dataTransfer.effectAllowed = "move"; }}
-                onDragEnd={() => { moving.current = ""; }}
-                onClick={() => {
-                  if (picked && picked !== person.id && (state.slots[picked] ?? "") !== group.id) move(picked, group.id, person.id);
-                  else { setPicked(picked === person.id ? "" : person.id); setMessage(""); }
-                }}>{person.name}</button>
-              {spec.fields.map(field => {
-                const value = state.values[person.id]?.[field.id] ?? "";
-                return <input key={field.id + ":" + value} aria-label={field.name + " : " + person.name}
-                  className={fieldStyle} placeholder={field.name}
-                  data-testid="assignment-field" maxLength={80} defaultValue={value} disabled={disabled || editing}
-                  onKeyDown={event => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                    if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.value = value; event.currentTarget.blur(); }
-                  }}
-                  onBlur={event => {
-                    const next = event.currentTarget.value.trim();
-                    if (next !== value && !disabled && !editing) save({ ...state, values: { ...state.values, [person.id]: { ...state.values[person.id], [field.id]: next } } });
-                  }} />;
-              })}
-            </li>)}
-          </ul>
-        </section>;
-      })}
-    </div>
+    <header className="fa-head">
+      <h2 data-assignment-focus="heading" tabIndex={-1}>{spec.title.trim() || (fr?"Répartition":"Assignments")}</h2>
+      {!invalid && <span>{placed}/{people.length} {fr?"placés":"placed"}</span>}
+    </header>
+    {invalid ? <p role="status" data-testid="assignment-invalid">{unsafe}</p> : <>
+      {problem ? <p role="alert" tabIndex={-1} data-testid="assignment-conflict" data-assignment-focus="problem">
+        {problem}</p> : rules[0] && <p className="fa-rule">{rules[0]}</p>}
+      {rules.length>1 && <details>
+        <summary>{fr?"Toutes les règles":"All rules"} ({rules.length})</summary>
+        <ul>{rules.map((rule,i)=><li key={i}>{rule}</li>)}</ul>
+      </details>}
+      {preview ? <div className="fa-rail">
+        <span data-assignment-focus="preview" role="status" tabIndex={-1}>{fr?"Aperçu":"Preview"}</span>
+        <button type="button" className="forma-press" onClick={cancel}>{fr?"Annuler":"Cancel"}</button>
+        <button type="button" className="forma-press fa-main" data-testid="assignment-apply" onClick={apply}>
+          {fr?"Appliquer":"Apply"}</button>
+      </div> : !locked && (placed<people.length || missing>0) ? <div className="fa-rail">
+        <button type="button" className="forma-press fa-main" data-testid="assignment-suggest" data-assignment-focus="suggest"
+          onClick={suggest} disabled={missing>0 || !people.length}>{fr?"Proposer un placement":"Suggest assignments"}</button>
+      </div> : null}
+    </>}
+    <AssignmentRacks tool={tool} spec={spec} state={state} people={people} slots={slots} picked={picked} names={names}
+      disabled={locked} preview={!!preview} edited={edited} select={id=>{setPicked(id);setMessage("");}} move={move}/>
     {spec.fields.map(field => {
       const counts = new Map<string, number>();
       for (const p of people) {
-        const answer = state.values[p.id]?.[field.id]?.trim();
+        const answer = Object.hasOwn(state.values, p.id) && Object.hasOwn(state.values[p.id]!, field.id)
+          ? state.values[p.id]?.[field.id]?.trim() : undefined;
         if (answer) counts.set(answer, (counts.get(answer) ?? 0) + 1);
       }
       const remaining = Math.max(spec.limit, people.length) - [...counts.values()].reduce((sum, n) => sum + n, 0);
@@ -147,28 +196,10 @@ function Board({ spec, raw, disabled, save }: {
         {field.name} : {[...counts].map(([value, n]) => n + " " + value).join(", ")}{counts.size ? " · " : ""}{remaining} {fr ? "à confirmer" : "unconfirmed"}
       </p>;
     })}
-    {spec.rules.length ? <details className="text-sm text-[var(--fg-muted)]">
-      <summary className="w-fit">{fr ? "Règles" : "Rules"} ({spec.rules.length})</summary>
-      <ul className="mt-2 space-y-1">{spec.rules.map((rule, n) => <li key={n}>{warning({ type: "rule", ...rule })}</li>)}</ul>
-    </details> : null}
-    {message ? <p role="alert" data-testid="assignment-conflict" className="text-sm text-[var(--fg)]">{message}</p> : null}
-    {pending && !disabled ? <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-alt)] p-3">
-      <span role="status" className="mr-auto text-sm">{fr ? "Aperçu, rien n’est encore appliqué." : "Preview, not yet applied."}</span>
-      <button className={neutral} type="button" onClick={() => setPending(null)}>{fr ? "Annuler" : "Cancel"}</button>
-      <button className={strong} type="button" data-testid="assignment-apply" onClick={() => {
-        if (pending.before !== raw) setMessage(fr ? "Le placement a changé. Réessaie." : "The assignment changed. Try again.");
-        else save({ ...state, slots: pending.slots });
-        setPending(null);
-      }}>{fr ? "Appliquer" : "Apply"}</button>
-    </div> : null}
-    {!disabled && !editing && (people.length < capacity || placed < people.length) ? <div className="flex flex-wrap items-center gap-2">
-      {people.length < Math.min(24, capacity) ? <form onSubmit={add} className="flex min-w-0 flex-[1_1_210px] items-center gap-2">
-        <input aria-label={fr ? "Nom à ajouter" : "Name to add"} value={name} onChange={event => setName(event.currentTarget.value)}
-          maxLength={48} className={fieldStyle} placeholder={missing ? (fr ? missing + " nom(s) à ajouter" : missing + " name(s) missing") : (fr ? "Nom à ajouter" : "Name to add")} />
-        <button className={neutral} disabled={!name.trim()} type="submit">{fr ? "Ajouter" : "Add"}</button>
-      </form> : null}
-      {placed < people.length || missing > 0 ? <button type="button" data-testid="assignment-suggest" disabled={missing > 0 || !people.length}
-        className={strong + " disabled:opacity-70"} onClick={suggest}>{fr ? "Proposer un placement" : "Suggest assignments"}</button> : null}
-    </div> : null}
+    {!locked && !preview && people.length<cap && <form onSubmit={add}>
+      <input aria-label={fr?"Nom à ajouter":"Name to add"} value={name} onChange={event=>setName(event.currentTarget.value)}
+        maxLength={48} placeholder={missing ? (fr ? missing+" nom(s) à ajouter" : missing+" name(s) missing") : (fr?"Nom à ajouter":"Name to add")}/>
+      <button className="forma-press" type="submit" disabled={!name.trim()}>{fr?"Ajouter":"Add"}</button>
+    </form>}
   </section>;
 }

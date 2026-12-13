@@ -1,6 +1,8 @@
+import type { Progress } from "./boardProgress";
 import type { SavedWorkspace } from "./workspaceStore";
 import { deriveWorkspaceVerdict } from "./workspaceVerdict";
 import { resumeHint } from "./utilitySummary";
+import { quotePlot, type QuotePlot } from "./quotePlot";
 import { readQuotes } from "@/context/impact/quoteModel";
 import { decideQuote } from "@/context/impact/quoteReply";
 import { formatCentsValue } from "@/openui/contextFunctions";
@@ -13,7 +15,9 @@ import { readPlanFromCode } from "@/plan/planCode";
 import { addDays, formatDay, parseIsoDay } from "@/plan/planDates";
 import { schedulePlan } from "@/plan/planSchedule";
 import type { ContextLang } from "@/context/types";
+import { composedPreview, hasNamedSection, type DayEdit, type ToolPlot, type ReviewTarget, type IndexTool } from "./homePreviewInstruments";
 import type { TabRun } from "@/components/TabRunIndicator";
+import { dayRuler, type DayRulerChart } from "./dayRuler";
 
 export type EverydayTool = "day" | "ledger" | "project" | "quotes";
 export interface HomePreview {
@@ -22,17 +26,31 @@ export interface HomePreview {
   primary?: string;
   secondary?: string;
   kind?: EverydayTool | "other" | "evidence";
-  chart?: { type: "day"; used: number } | { type: "slots"; slots: [number, number, boolean][] } | { type: "line"; data: number[] }
-    | { type: "quotes"; points: [number, boolean][] };
+  tool?: IndexTool;
+  progress?: Progress;
+  pin?: string;
+  dayEdit?: DayEdit;
+  onDayChange?: (value: number) => boolean;
+  review?: { front: string; back: string };
+  reviewTarget?: ReviewTarget;
+  onReview?: (known: boolean) => boolean;
+  onUndoHome?: () => boolean;
+  chart?: ToolPlot | DayRulerChart | { type: "slots"; slots: [number, number, boolean][] } | { type: "line"; data: number[] }
+    | { type: "column"; ratio: number } | { type: "structure"; count: number; style: "cards" | "points" | "lanes" }
+    | QuotePlot;
   run?: TabRun;
   locked?: boolean;
   failed?: boolean;
+  recovering?: boolean;
 }
 
-export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date()): HomePreview {
+export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(), pin = ""): HomePreview {
   const { code, state, title, id } = ws;
-  const base = { id, title, locked: ws.status === "locked" };
+  const displayTitle = title === "Daily planner" && !ws.localOnly && ws.prompt?.trim()
+    ? ws.prompt.trim().replace(/\s+/gu," ").slice(0,72) : title;
+  const base = { id, title:displayTitle, locked: ws.status === "locked", ...(hasNamedSection(ws,pin) ? { pin } : {}) };
   const fr = lang === "fr";
+  const instrument = composedPreview(ws, fr, pin); if (instrument) return { ...base, ...instrument };
   if (code.includes("DayPlanner(")) {
     const day = readDay(state);
     const plan = scheduleDay(day);
@@ -46,8 +64,8 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
     const detail = !plan.ready || !day.tasks.length ? fr ? "Ajouter une tâche" : "Add a task" : progress.count
       ? `${progress.count}/${day.tasks.length} ${fr ? day.tasks.length > 1 ? "terminées" : "terminée" : "done"}`
       : `${fr ? "Fin" : "Finish"} ${timeLabel(plan.finish)}`;
-    return { ...base, kind: "day", primary, secondary: [date, detail].filter(Boolean).join(" · "),
-      ...(plan.ready && plan.required ? { chart: { type: "day", used: Math.min(1, plan.required / Math.max(1, plan.available)) } } : {}) };
+    const chart = dayRuler(plan, fr, [date, progress.count ? detail : ""].filter(Boolean).join(" · "));
+    return { ...base, kind: "day", primary, secondary: [date, detail].filter(Boolean).join(" · "), ...(chart ? { chart } : {}) };
   }
   if (code.includes("MonthlyLedger(")) {
     const v = ledgerView(state);
@@ -69,11 +87,10 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
     const count = model.table.offers.length;
     const arrival = winner?.deliveryDays;
     const delivery = arrival == null ? "" : fr ? `Réception en ${arrival} j` : `Arrival in ${arrival} d`;
-    const points = model.table.offers.filter(o => o.deliveryDays !== null).slice(0, 5);
-    const max = Math.max(1, ...points.map(o => o.deliveryDays!));
+    const chart = quotePlot(model.table.offers, winner, model.limits, fr);
+    const noun = fr ? count > 1 ? "offres" : "offre" : count === 1 ? "offer" : "offers";
     return { ...base, kind: "quotes", primary, secondary: resumeHint(ws) ||
-      [`${count} ${fr ? "offres" : "offers"}`, delivery].filter(Boolean).join(" · "),
-      ...(points.length ? { chart: { type: "quotes", points: points.map(o => [o.deliveryDays! / max, o === winner]) } } : {}) };
+      [`${count} ${noun}`, delivery].filter(Boolean).join(" · "), ...(chart ? { chart } : {}) };
   }
   if (code.includes("ProjectPlan(")) {
     const plan = readPlanFromCode(code, state);
@@ -91,7 +108,9 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
   }
   const value = deriveWorkspaceVerdict(ws);
   const wantsData = code.includes("EvidenceGrid(");
-  const primary = value.pill || ws.note || (fr ? "Reprendre" : "Continue");
-  const secondary = ws.note && primary !== ws.note ? ws.note : value.headline === title || value.headline === primary ? "" : value.headline;
-  return { ...base, kind: wantsData ? "evidence" : "other", primary, secondary };
+  const primary = value.pill || "";
+  const secondary = value.headline === title || value.headline === primary ? "" : value.headline;
+  const controls = (code.match(/^\w+\s*=\s*(?:SliderControl|ChoiceBar|SelectControl|ToggleSwitch)\(/gm) ?? []).length;
+  return { ...base, kind: wantsData ? "evidence" : "other", primary, secondary,
+    ...(controls > 0 ? { chart:{ type:"structure",count:controls,style:"lanes" } as const } : {}) };
 }

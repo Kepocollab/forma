@@ -5,6 +5,12 @@
 @import "./plan-responsive.css";
 @import "./story.css";
 @import "./context.css";
+@import "./review.css";
+@import "./instruments.css";
+@import "./native-pickers.css";
+@import "./instrument-canvases.css";
+@import "../openui/components/instruments/reviewDeck.css";
+@import "./releaseSeek.css";
 /* ============================================================
    Forma — Calm Motion Primitives (LOT 12)
    GPU-only (transform / opacity / clip-path), zero bounce,
@@ -22,10 +28,20 @@
 .forma-arrive-stage, .forma-arrive-dock, .forma-main-stage, .forma-dock-shell,
 .forma-main-stage :is(article, fieldset) { min-inline-size: 0; }
 
+.fm-request { margin-top: 8px; overflow-wrap: anywhere; }
+.fm-request button { min-height: 44px; font-size: 14px; font-weight: 540; text-decoration: underline; text-underline-offset: .26em; }
+.fm-request p {
+  margin-top: 4px; max-block-size: min(28dvh, 12em); overflow: auto; overscroll-behavior: contain;
+  font-size: 14px; line-height: 1.48; white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 2px;
+}
+.fm-request :focus-visible { outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fm-request p:not([hidden]) { animation: forma-reveal 190ms var(--ease-morph) backwards; }
+}
+
 /* Streaming block emergence: calm grounded settle over --dur-reveal. */
 .forma-reveal {
-  animation: forma-reveal var(--dur-reveal) var(--ease-morph) backwards;
-  animation-delay: var(--reveal-delay, 0ms);
+  animation: forma-reveal 340ms var(--ease-morph) backwards;
 }
 /* Anti double-animation: a reveal nested inside another reveal (legacy
    MetricBlocks/SparkBar/etc. wrappers) plays once, at the outer level only. */
@@ -44,27 +60,17 @@
   }
 }
 
-/* Modal backdrop: fades in with the sheet, exits in unison (150ms ease-in). */
-.forma-backdrop-scrim { animation: forma-backdrop-in 180ms var(--ease-out) both; }
-.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 150ms ease-in both; }
+/* Modal backdrop follows the same open and return duration. */
+.forma-backdrop-scrim { animation: forma-backdrop-in 320ms var(--ease-morph) both; }
+.forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 320ms var(--ease-morph) both; }
 @keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes forma-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* Tab lifecycle: new/forked tabs settle in 260ms; a closing tab fades
-   and shrinks over 180ms before App unmounts it (JS timer matches). */
-.forma-tab-enter { animation: forma-tab-in 260ms var(--ease-morph) backwards; }
-.forma-tab-enter[data-closing="true"], .forma-tab-exit {
-  animation: forma-tab-out 180ms var(--ease-morph) both;
-  pointer-events: none;
-}
-@keyframes forma-tab-in {
-  from { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.975); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes forma-tab-out {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: translate3d(0, 1px, 0) scale(0.96); }
-}
+/* Tab entry and return use the same path. */
+.forma-tab-enter { animation: forma-tab-in 320ms var(--ease-morph) backwards; }
+.forma-tab-enter[data-closing=true], .forma-tab-exit { animation: forma-tab-out 320ms var(--ease-morph) both; pointer-events: none; }
+@keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0,4px,0); } }
+@keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0,4px,0); } }
 
 /* Home entrance (LOT 24B): one-shot GPU mount stagger. Backwards fill only —
    resting state is the natural opacity 1 / transform none, so nothing stays
@@ -83,13 +89,6 @@
 }
 .forma-home-mask-roll { animation: forma-mask-roll 420ms var(--ease-morph) 50ms both; }
 
-/* BudgetSplit rows: stagger the shared home glide down the slice list. */
-.forma-budget-rows > *:nth-child(2) { animation-delay: 40ms; }
-.forma-budget-rows > *:nth-child(3) { animation-delay: 80ms; }
-.forma-budget-rows > *:nth-child(4) { animation-delay: 120ms; }
-.forma-budget-rows > *:nth-child(5) { animation-delay: 160ms; }
-.forma-budget-rows > *:nth-child(6) { animation-delay: 200ms; }
-
 /* Bar mount sweep (SparkBar / BudgetSplit segments): scaleX origin-left from
    0 to the element's own --bar-scale, then release (backwards only) so the
    inline transform + value-change transition own the settled state. */
@@ -99,41 +98,20 @@
   to { transform: scaleX(var(--bar-scale, 1)); }
 }
 
-/* ProjectionChart mount draw-in (LOT 24B): stroke-dashoffset sweep on the
-   <path> itself (never clip-path on a <g>). pathLength=1 + dasharray 1 with
-   offset 0 is fully drawn at rest, so live liquid morphs of `d` during
-   drags paint complete curves and the one-shot animation never replays. */
-.forma-chart-stroke {
-  stroke-dasharray: 1; stroke-dashoffset: 0;
-  animation: forma-chart-stroke 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+/* The full real line is present from the first frame; animate visibility only. */
+.forma-chart-stroke, .forma-chart-endpoint, .forma-chart-fade {
+  animation: forma-chart-fade 340ms var(--ease-morph) backwards;
 }
-@keyframes forma-chart-stroke {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-.forma-chart-endpoint {
-  transform-box: fill-box; transform-origin: center;
-  animation: forma-chart-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) 260ms backwards;
-}
-@keyframes forma-chart-pop {
-  from { opacity: 0; transform: scale(0.6); }
-  to { opacity: 1; transform: scale(1); }
-}
-/* Break-even group carries an inline translate() transform — fade only. */
-.forma-chart-fade { animation: forma-chart-fade 320ms cubic-bezier(0.22, 1, 0.36, 1) 260ms backwards; }
-@keyframes forma-chart-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
+@keyframes forma-chart-fade { from { opacity: 0; } }
 
 /* A local update gets one brief inner edge. No glow, whole-panel movement
    or second contour, and nothing sits above an active pointer target. */
 .forma-patch-pulse, .forma-patch-pulse-b { position: relative; }
 .forma-patch-pulse::after, .forma-patch-pulse-b::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--control-edge);
+  border: 1px solid var(--control-edge);
   pointer-events: none; opacity: 0;
-  animation: forma-patch-in-a 440ms var(--ease-out) backwards;
+  animation: forma-patch-in-a 280ms var(--ease-morph) backwards;
 }
 .forma-patch-pulse-b::after { animation-name: forma-patch-in-b; }
 @keyframes forma-patch-in-a { from { opacity: 1; } }
@@ -143,61 +121,29 @@
 .forma-line-patched {
   border-radius: 0 4px 4px 0;
   background-color: var(--surface-alt);
-  box-shadow: inset 2px 0 0 var(--fg-muted);
+  border-inline-start: 1px solid var(--control-edge);
 }
 
-/* Verdict chip: subtle tone shift only, no motion of its own. */
-.forma-verdict-chip {
-  transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
-}
 
-.forma-press {
-  touch-action: manipulation;
-  transition:
-    transform var(--dur-tactile) var(--ease-tactile),
-    background-color var(--dur-hover) var(--ease-tactile),
-    color var(--dur-hover) var(--ease-tactile),
-    border-color var(--dur-hover) var(--ease-tactile),
-    opacity var(--dur-hover) var(--ease-tactile);
-}
+.forma-press { touch-action: manipulation; transition: transform 150ms var(--ease-morph); }
 .forma-press:not(:disabled):active { transform: scale(0.985); }
 
-.forma-ember { animation: forma-ember-pulse 2.6s var(--ease-morph) infinite; }
-@keyframes forma-ember-pulse {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 1; }
-}
+.forma-ember, .forma-caret { opacity: 1; }
 
-.forma-caret { animation: forma-caret-blink 1s steps(1, end) infinite; }
-@keyframes forma-caret-blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-/* Slide-over drawer: transition-based so open AND close stay smooth.
-   300ms --ease-morph, shared with the padding-right stage/dock shift
-   below so <main> glides in sync with the </> drawer. */
+/* Only move the drawer. Reflow the workspace once, not every frame of a 420px slide. */
 .forma-drawer-enter {
   opacity: 0; pointer-events: none;
   transform: translate3d(100%, 0, 0);
   transition:
-    transform 300ms var(--ease-morph),
-    opacity 200ms var(--ease-morph);
+    transform 320ms var(--ease-morph),
+    opacity 320ms var(--ease-morph);
 }
 .forma-drawer-enter[data-open="true"] {
   opacity: 1; pointer-events: auto;
   transform: translate3d(0, 0, 0);
 }
 
-/* Cockpit stage, dock and toast glide clear of the open inspector.
-   padding-right (never transform+max-width): centred boxes re-centre in
-   the space left of </>, so <main> left edge stays >= 0 even mid-close. */
-.forma-arrive-stage {
-  transition: padding-right 300ms var(--ease-morph), opacity 260ms var(--ease-morph);
-}
-.forma-dock-shell, .forma-toast-anchor {
-  transition: padding-right 300ms var(--ease-morph);
-}
+.forma-arrive-stage { transition: opacity 260ms var(--ease-morph); }
 
 @media (min-width: 768px) {
   html:has(#forma-inspector[data-open="true"]) .forma-arrive-stage,
@@ -221,7 +167,8 @@
   .forma-chart-endpoint, .forma-chart-fade, .forma-home-in, .forma-home-mark,
   .forma-home-mask-roll, .forma-bar-grow,
   .forma-arrive-dock,
-  .forma-tab-enter, .forma-tab-exit, .forma-backdrop-scrim,
+  .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit, .forma-backdrop-scrim,
+  .forma-backdrop-scrim[data-closing=true],
   .forma-patch-pulse, .forma-patch-pulse-b,
   .forma-patch-pulse::after, .forma-patch-pulse-b::after,
   .forma-ember, .forma-caret { animation: none; }
@@ -230,11 +177,12 @@
   .forma-press, .forma-press:not(:disabled):active {
     transform: none; transition: none;
   }
-  .forma-drawer-enter, .forma-verdict-chip,
+  .forma-drawer-enter,
   .forma-arrive-top, .forma-arrive-stage, .forma-dock-shell, .forma-toast-anchor { transition: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Even 0.01ms starts a transition on visibility and can reject focus after a save. */
+    transition: none !important;
   }
 }

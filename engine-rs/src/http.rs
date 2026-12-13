@@ -145,6 +145,7 @@ fn reason(status: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        409 => "Conflict",
         413 => "Payload Too Large",
         429 => "Too Many Requests",
         500 => "Internal Server Error",
@@ -195,16 +196,27 @@ pub fn write_no_content(stream: &mut TcpStream, cors_origin: Option<&str>) -> io
 
 /// First SSE bytes: headers only, flushed before the meta event.
 pub fn begin_sse(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
-    let head = format!(
+    begin_sse_with_receipt(stream, cors_origin, None)
+}
+
+pub(crate) fn sse_head(cors_origin: Option<&str>, creation_revision: Option<&str>) -> String {
+    let receipt = creation_revision.filter(|value| (20..=128).contains(&value.len()) &&
+        value.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+        .map(|value| format!("X-Forma-Creation-Revision: {value}\r\nAccess-Control-Expose-Headers: X-Forma-Creation-Revision\r\n"))
+        .unwrap_or_default();
+    format!(
         "HTTP/1.1 200 OK\r\n\
          Content-Type: text/event-stream; charset=utf-8\r\n\
          Cache-Control: no-cache, no-transform\r\n\
          Connection: close\r\n\
          X-Accel-Buffering: no\r\n\
-         {}\r\n",
-        cors_headers(cors_origin)
-    );
-    stream.write_all(head.as_bytes())?;
+         {}{}\r\n",
+        cors_headers(cors_origin), receipt
+    )
+}
+
+pub(crate) fn begin_sse_with_receipt(stream: &mut TcpStream, cors_origin: Option<&str>, creation_revision: Option<&str>) -> io::Result<()> {
+    stream.write_all(sse_head(cors_origin, creation_revision).as_bytes())?;
     stream.flush()
 }
 

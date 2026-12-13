@@ -17,7 +17,7 @@ import { scheduleDay, trimOption, type DayTask } from "./schedule";
 
 export const DayPlanner = defineComponent({
   name: "DayPlanner",
-  description: 'Single-day timed task list. Only child of Surface. Bind lang (fr or en), ISO date, start and deadline (HH:mm), tasks ("90 Edit|15 Send"), blocked periods ("16:00-16:30 Meeting" or ""), allowSplits (boolean). Use ? for an unknown duration and "" for missing times.',
+  description: 'Timed task list anchored to an ISO date. Only child of Surface. Bind lang, ISO date, start (HH:mm), optional deadline (HH:mm), tasks ("90 Edit|15 Send"), blocked periods ("16:00-16:30 Meeting"), allowSplits. Use "" for absent times, ? for an unknown duration, and suffix +1 on a clock explicitly on the next day only.',
   props: z.object({
     lang: reactive(z.string()), date: reactive(z.string()), start: reactive(z.string()),
     deadline: reactive(z.string()), tasks: reactive(z.string()), busy: reactive(z.string()),
@@ -50,7 +50,7 @@ export const DayPlanner = defineComponent({
     const trim = !readOnly && !undo ? trimOption(day, result) : null;
     const selected = trim ? day.tasks[trim.task] : undefined;
     const missingStart = start.value === "";
-    const canSuggest = !readOnly && !undo && (missingStart || (result.ready && result.finish < result.deadline));
+    const canSuggest = !readOnly && !undo && (missingStart || (result.ready && result.deadline !== null && result.finish < result.deadline));
     const option = useMemo(() => canSuggest ? latestStart(day) : null, [canSuggest, day]);
     const latest = option && option !== "impossible" && option.start !== day.start ? option : null;
     const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
@@ -66,8 +66,9 @@ export const DayPlanner = defineComponent({
       ? fr ? "Même en commençant à minuit, la fin dépasse la limite." : "Even a midnight start would miss the deadline."
       : result.ready && !empty && !progress.complete
       ? progress.count ? verdict(result, fr)
-        : fr ? `${result.required} min prévues · ${result.available} min disponibles`
-          : `${result.required} min planned · ${result.available} min available`
+        : result.available === null ? ""
+          : fr ? `${result.required} min prévues · ${result.available} min disponibles`
+            : `${result.required} min planned · ${result.available} min available`
       : "";
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
@@ -76,13 +77,13 @@ export const DayPlanner = defineComponent({
           <div aria-live="polite" aria-atomic="true">
             <h2 className="dy-result">
               <span className="dy-title" key={drag === null ? title : "editing"}>{title}</span>
-              {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish)}</span>}
+              {result.ready && !empty && !progress.complete && <span className="dy-end">{fr ? "Fin" : "Finish"} {timeLabel(result.finish, fr)}</span>}
             </h2>
             {(details || latest) && <p>
               {details}{details && latest ? " · " : ""}
               {latest && <span data-testid="day-latest-start">
                 {fr ? "Début au plus tard : " : "Latest start: "}{clock(latest.start)}
-                {missingStart && ` · ${fr ? "Fin" : "Finish"} ${timeLabel(latest.finish)}`}
+                {missingStart && ` · ${fr ? "Fin" : "Finish"} ${timeLabel(latest.finish, fr)}`}
               </span>}
             </p>}
           </div>

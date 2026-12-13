@@ -173,9 +173,10 @@ export function serializeCsvColumns(
   return lines.join("\n");
 }
 
-function selectionLabel(headers: readonly string[], included: readonly number[]): string {
+function selectionLabel(headers: readonly string[], included: readonly number[], truncated = false): string {
   if (included.length === 0) return "Aucune colonne sélectionnée";
-  if (included.length === headers.length) return `Tableau complet (${headers.length} colonnes)`;
+  if (truncated) return `Extrait · ${included.length}/${headers.length} colonnes sélectionnées`;
+  if (included.length === headers.length) return `Toutes les colonnes (${headers.length})`;
   return `${included.length}/${headers.length} colonnes sélectionnées`;
 }
 
@@ -206,6 +207,7 @@ export function readCsvSource(params: {
     sizeBytes: params.sizeBytes,
     mimeType: "text/csv",
     rowCount: parsed.rows.length,
+    ...(parsed.truncated ? { csvTruncated: true } : {}),
     columnCount: parsed.headers.length,
     addedAt: Date.now(),
     rawText: cleanRaw,
@@ -217,7 +219,7 @@ export function readCsvSource(params: {
     id: makeSourceId("exc"),
     sourceId,
     version: 1,
-    label: selectionLabel(parsed.headers, includedColumns),
+    label: selectionLabel(parsed.headers, includedColumns, parsed.truncated),
     anchor: {
       kind: "csv",
       row: 0,
@@ -250,7 +252,7 @@ export function updateCsvSelectedColumns(
   return {
     ...excerpt,
     version: excerpt.version + 1,
-    label: selectionLabel(headers, validCols),
+    label: selectionLabel(headers, validCols, source.csvTruncated),
     anchor: {
       kind: "csv",
       row: 0,

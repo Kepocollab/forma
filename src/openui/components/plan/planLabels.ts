@@ -5,6 +5,7 @@ export interface PlanLabels {
   finish: string;
   views: Record<PlanView, string>;
   view: string;
+  purposes: Record<PlanView, string>;
   lanes: Record<TaskStatus, string>;
   doneCount: (n: number) => string;
   days: (n: number) => string;
@@ -25,6 +26,7 @@ const FR: PlanLabels = {
   finish: "Fin prévue",
   views: { diagram: "Diagramme", planning: "Planning", blocks: "Blocs", kanban: "Kanban", calendar: "Calendrier", mindmap: "Carte mentale" },
   view: "Vue",
+  purposes: { diagram:"Dépendances", planning:"Délais", blocks:"Durées", kanban:"Avancement", calendar:"Dates", mindmap:"Liens" },
   lanes: { todo: "À faire", doing: "En cours", done: "Terminé" },
   doneCount: (n) => `${n} ${n > 1 ? "tâches terminées" : "tâche terminée"}`,
   days: (n) => (n === 1 ? "1 jour" : `${n} jours`),
@@ -45,6 +47,7 @@ const EN: PlanLabels = {
   finish: "Planned finish",
   views: { diagram: "Diagram", planning: "Schedule", blocks: "Blocks", kanban: "Kanban", calendar: "Calendar", mindmap: "Mind map" },
   view: "View",
+  purposes: { diagram:"Dependencies", planning:"Deadlines", blocks:"Duration", kanban:"Progress", calendar:"Dates", mindmap:"Links" },
   lanes: { todo: "To do", doing: "Doing", done: "Done" },
   doneCount: (n) => `${n} ${n === 1 ? "task done" : "tasks done"}`,
   days: (n) => (n === 1 ? "1 day" : `${n} days`),

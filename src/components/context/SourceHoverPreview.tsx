@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { includedPageNumbers, selectedPreview } from "./PdfPageView";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { formatBytes, formatSourceKindLabel, getSourceCopy } from "./contextLabels";
 
@@ -48,7 +49,8 @@ export function SourceHoverPreview({
   if (!source || !anchorRect) return null;
 
   const pos = computePosition(anchorRect);
-  const primaryExcerpt = excerpts.find((e) => e.sourceId === source.id);
+  const primaryExcerpt = excerpts.find((e) => e.sourceId === source.id && e.selected);
+  const preview = selectedPreview(source, primaryExcerpt);
   const kindLabel = formatSourceKindLabel(source.kind, lang);
 
   return (
@@ -70,10 +72,10 @@ export function SourceHoverPreview({
         <p className="mt-2 text-[12px] leading-snug text-[var(--fg-muted)]">{copy.detachedTitle}</p>
       ) : source.kind === "pdf" ? (
         <div className="mt-2 space-y-2">
-          {source.previewDataUrl || source.pdfPages?.[0]?.previewDataUrl ? (
+          {preview ? (
             <div className="overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--surface-alt)]">
               <img
-                src={source.previewDataUrl ?? source.pdfPages?.[0]?.previewDataUrl}
+                src={preview}
                 alt=""
                 className="h-[116px] w-full object-cover object-top"
               />
@@ -81,7 +83,7 @@ export function SourceHoverPreview({
           ) : null}
           <p className="text-[12px] tabular-nums text-[var(--fg-muted)]">
             {copy.pagesSelected(
-              primaryExcerpt?.includedPages?.length ?? source.pageCount ?? 1,
+              includedPageNumbers(source, excerpts).size,
               source.pageCount ?? 1,
             )}
           </p>
@@ -119,7 +121,7 @@ export function SourceHoverPreview({
             </p>
           ) : null}
           <p className="line-clamp-3 text-[12px] leading-snug text-[var(--fg)]">
-            {primaryExcerpt?.text ?? source.rawText ?? ""}
+            {primaryExcerpt?.text ?? ""}
           </p>
         </div>
       ) : (
@@ -130,7 +132,7 @@ export function SourceHoverPreview({
             </p>
           ) : null}
           <p className="line-clamp-3 text-[12px] leading-snug text-[var(--fg)]">
-            {primaryExcerpt?.text ?? source.rawText ?? ""}
+            {primaryExcerpt?.text ?? ""}
           </p>
         </div>
       )}
@@ -149,7 +151,7 @@ function CsvMiniPreview({
 }) {
   const headers = source.csvHeaders ?? [];
   const rows = source.csvRows ?? [];
-  const included = primaryExcerpt?.includedColumns ?? headers.map((_, i) => i);
+  const included = primaryExcerpt?.includedColumns ?? [];
   const visibleCols = included.filter((i) => i >= 0 && i < headers.length).slice(0, 4);
   const copy = getSourceCopy(lang);
 

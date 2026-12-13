@@ -76,6 +76,13 @@ export const MOBILE_STAGE = 378;
 
 /** Scene height grows with longer content (more lanes, rows or steps). */
 export function stageHeight(view: "diagram" | "planning" | "blocks" | "kanban", layout: GraphLayout, count: number, mobile: boolean): number {
+  // Do not reserve a full-screen stage for one to three rows. Keep lane spacing and touch targets intact.
+  if (count <= 3 && view !== "kanban") {
+    if (view === "planning") return Math.max(152, 40 + count * (mobile ? 52 : 42));
+    if (view === "blocks") return mobile ? 248 : 232;
+    return mobile ? Math.max(208, Math.ceil(84 + layout.depth * 80))
+      : Math.max(206, 38 + layout.lanes * 98 + (layout.lanes - 1) * 14);
+  }
   if (mobile) {
     if (view === "diagram") return Math.max(MOBILE_STAGE, Math.ceil(84 + layout.depth * 80));
     if (view === "planning") return Math.max(MOBILE_STAGE, 40 + count * 52);

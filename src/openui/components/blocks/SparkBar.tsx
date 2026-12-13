@@ -1,5 +1,5 @@
 import { defineComponent } from "@openuidev/react-lang";
-import type { CSSProperties } from "react";
+import { RatioTrace } from "./useFactTrace";
 import { z } from "zod";
 import { clamp } from "../../format";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -53,7 +53,7 @@ export const SparkBar = defineComponent({
     const isCapBar = /\b(cap|limit|ceiling|burn|budget)\b/i.test(`${props.label} ${props.caption ?? ""}`);
     const isOverCap = isCapBar && rawRatio > 1.001;
     const pct = isOverCap ? Math.round(rawRatio * 100) : Math.round(ratio * 100);
-    const fillTone = isOverCap ? "bg-[var(--prism-warm)]" : "bg-[var(--fg-muted)]";
+    const fillTone = isOverCap ? "bg-[var(--prism-warm)]" : "bg-[var(--ink-data,var(--fg-muted))]";
     const captionRaw = props.caption?.trim() ?? "";
     const captionText = captionRaw && !isRedundantCaption(props.label, captionRaw) ? captionRaw : null;
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
@@ -80,12 +80,13 @@ export const SparkBar = defineComponent({
           aria-valuemax={100}
           aria-valuenow={Math.min(100, pct)}
           aria-valuetext={`${pct}%`}
-          className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--line)]"
+          className="relative h-[3px] w-full rounded-full bg-[var(--line)]"
         >
           <div
-            className={`forma-bar-grow h-full w-full origin-left rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${fillTone}`}
-            style={{ transform: `scaleX(${ratio})`, "--bar-scale": String(ratio) } as CSSProperties}
+            className={`h-full w-full origin-left rounded-full ${fillTone}`}
+            style={{ transform: `scaleX(${ratio})`, transitionProperty:"none" }}
           />
+          <RatioTrace ratio={ratio}/>
         </div>
         {captionText ? (
           <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{captionText}</span>

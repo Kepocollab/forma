@@ -1,8 +1,11 @@
+import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useStudioHome } from "@/hooks/useStudioHome";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
 import { isManualProject } from "@/plan/manualProject";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dockIntent } from "@/components/dock/dockIntent";
+import { composerDrafts, stripPastedOffer, watchCorrection } from "@/engine/composerDrafts";
+import { FieldScope, FieldQuery } from "@/components/dock/FieldQuery";
 import { CommandDock } from "@/components/CommandDock";
 import { CompareModal } from "@/components/CompareModal";
 import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
@@ -22,6 +25,7 @@ import { useFormaSession } from "@/hooks/useFormaSession";
 import { withRunState } from "@/hooks/workspaceRunItems";
 import "@/openui/encres.css";
 import "@/openui/components/geography/geography.css";
+import "@/components/studio/instrumentPin.css";
 
 const OpenUiInspector = lazy(() =>
   import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
@@ -54,17 +58,6 @@ export function App() {
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
   }, [inspectorOpen]);
-  useEffect(() => {
-    if (inspectorMounted) return;
-    const prewarm = () => setInspectorMounted(true);
-    if (typeof window.requestIdleCallback === "function") {
-      const idleHandle = window.requestIdleCallback(prewarm, { timeout: 1500 });
-      return () => window.cancelIdleCallback(idleHandle);
-    }
-    const timeoutHandle = window.setTimeout(prewarm, 1500);
-    return () => window.clearTimeout(timeoutHandle);
-  }, [inspectorMounted]);
-
   const clearToast = session.clearToast;
   useEffect(() => {
     if (compareOpen || connectOpen) clearToast();
@@ -72,7 +65,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (compareOpen || connectOpen) return;
+      if (compareOpen || connectOpen || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "[" || event.key === "]")) {
@@ -84,7 +77,7 @@ export function App() {
         if (next) session.selectWorkspace(next.id);
         return;
       }
-      if (!event.metaKey && !event.ctrlKey) return;
+      if (session.showHome || (!event.metaKey && !event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) { event.preventDefault(); session.undo(); }
       else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); session.redo(); }
@@ -110,11 +103,18 @@ export function App() {
   const handleSubmitPrompt = useCallback(
     (prompt: string) => {
       const refine = session.code.length > 0;
+      const owner = session.activeWorkspaceId;
+      const draft = composerDrafts.correction(owner);
+      const previous = session.registry.get(owner)?.requestId;
+      if (refine && selection.items.length && session.mode==="live") { session.change.propose(selection.decoratePrompt(prompt),"edit"); return "preserve" as const; }
       const result = ctx.submitPromptWithSources(refine ? selection.decoratePrompt(prompt) : prompt, refine);
+      if (result === "local") composerDrafts.completeCorrection(owner, draft);
+      const run = session.registry.get(owner);
+      if (result === "stream" && run && run.requestId !== previous) watchCorrection(session.registry, composerDrafts, owner, draft, run);
       if (result !== "preserve" && selection.items.length > 0) selection.clear();
       return result;
     },
-    [ctx, selection, session.code.length],
+    [ctx, selection, session.activeWorkspaceId, session.code.length, session.registry,session.change,session.mode],
   );
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
@@ -130,12 +130,13 @@ export function App() {
   const [review, setReview] = useState<"before" | "plan" | null>(null);
   useEffect(() => setReview(null), [session.activeWorkspaceId, session.showHome, ctx.activeProposal?.id]);
   const home = useStudioHome(session, workspaceItems, ctx.lang);
-  const canCompare = session.workspaces.length >= 2;
-  const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
+  const travel = useStudioTravel(session.showHome ? "" : session.activeWorkspaceId);
+  const canCompare = session.workspaces.length >= 2; const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
   const local = Boolean(active && isPrivateWorkspace(active));
   const surfaceReady = hasRenderableSurface(session.code);
 
   return (
+    <FieldScope session={session} lang={ctx.lang} allowReference={ctx.activeRecord?.hasPrivateSources===false}>
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <div className="forma-arrive-top shrink-0">
         <TopBar key={session.showHome ? "home" : session.activeWorkspaceId}
@@ -145,7 +146,6 @@ export function App() {
           onChangeViews={ctx.activeProposal?.kind === "plan" && !(ctx.activeProposal.status === "applied" && isManualProject(session.code))
             ? () => setReview(review === "plan" ? null : "plan") : undefined}
           showFullPlan={review === "plan"}
-          onSampleFollowUp={ctx.activeRecord?.briefQuote && !ctx.activeProposal && ctx.activeRecord.sources.some(s => s.title.includes("(exemple)")) ? ctx.onAttachSampleFollowUp : undefined}
           theme={theme}
           onToggleTheme={toggleTheme}
           inspectorOpen={inspectorOpen}
@@ -166,45 +166,38 @@ export function App() {
           onExport={session.exportActiveWorkspace}
           onImportOpenUi={session.importOpenUiSnapshot}
           showHome={session.showHome}
-          onLogoClick={session.openNewHome}
+          onLogoClick={()=>{ travel.back(); session.openNewHome(); }}
           lang={ctx.lang}
         />
       </div>
 
-      <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={travel.stage} className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
           <LiveBanner
             lang={ctx.lang}
             mode={session.mode}
             liveStatus={session.liveStatus}
-            liveError={session.liveError}
+            liveError={session.registry.get(session.activeWorkspaceId)?.phase === "error" ? null : session.liveError}
             onDismissError={session.clearLiveError}
-            onSwitchToInstant={() => session.setMode("instant")}
+            onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }}
             onOpenConnectLive={() => setConnectOpen(true)}
           />
 
           {session.showHome ? (
             <HomeCanvas
-              onSubmitPrompt={(prompt) => ctx.submitPromptWithSources(prompt, false)}
-              onSelectStarter={session.runScenarioStarter}
-              onOpenTrial={({ code, title, initialState }) => session.openLocalSurface({
-                scenarioId: "manual-project", code, title, state: initialState, localOnly: true,
-              })}
-              isStreaming={false}
-              lang={ctx.lang}
-              recentWorkspaces={home.previews} onCreate={home.create} onCompareManual={ctx.compareManual}
-              mode={session.mode} chooseMode={(m) => {
-                if (m === "live" && !session.liveStatus.available) setConnectOpen(true);
-                else session.setMode(m);
-              }}
-              onSelectRecent={session.selectWorkspace}
-              sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedPlainText, onOpenMention: () => ctx.setMentionOpen(true) }}
+              onSubmitPrompt={(prompt) => { travel.open(); ctx.submitPromptWithSources(prompt, false); }}
+              isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
+              offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
+              onSelectRecent={id=>{ travel.open(id); session.selectWorkspace(id); }}
+              onCreate={home.create} onCompareManual={ctx.compareManual}
+              sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
+                onWorkingCopy: preserve => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
           ) : null}
 
           {!session.showHome ? (
             <SurfaceStage
-              session={session} onStateUpdate={handleStateUpdate} onReset={handleReset} hostContext={ctx.hostContext} lang={ctx.lang}
+              session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
               onDropFiles={ctx.onAddFiles} onDropText={(text) => ctx.onPasteTextAsSource(text)} showFullPlanViews={review === "plan"}
               reviewing={review === "before"} onEndReview={() => setReview(null)}
               onClickCapture={selection.handleSurfaceClickCapture}
@@ -216,6 +209,8 @@ export function App() {
       {inspectorMounted ? (
         <Suspense fallback={null}>
           <OpenUiInspector
+            lang={ctx.lang}
+            summaryOnly={local}
             open={inspectorOpen}
             onClose={() => setInspectorOpen(false)}
             code={inspectorOpen ? applyStateOverridesToCode(session.code, session.liveState) : session.code}
@@ -227,26 +222,33 @@ export function App() {
         </Suspense>
       ) : null}
 
-      {!session.showHome && (session.isStreaming || !session.code.includes("PlaceBoard(")) ? (
+      {!session.showHome && (session.isStreaming || surfaceReady) ? (
       <div className="forma-arrive-dock shrink-0">
+        <FieldQuery session={session} lang={ctx.lang}>
         <CommandDock
-          key={session.activeWorkspaceId}
+          key={session.activeWorkspaceId} workspaceId={session.activeWorkspaceId}
           intent={dockIntent(session.code, ctx.lang, session.mode)}
           onSubmitPrompt={handleSubmitPrompt}
           isStreaming={session.isStreaming}
           onStop={session.stop}
           mode={session.mode}
-          canRefine={session.code.length > 0}
+          canRefine={surfaceReady}
+          partial={surfaceReady && session.isStreaming && session.registry.get(session.activeWorkspaceId)?.kind === "create"}
           patchCount={session.patchCount}
-          failed={session.registry.get(session.activeWorkspaceId)?.phase === "error"}
           streamPhase={session.streamPhase}
           onDropFiles={ctx.onAddFiles}
           onAtTrigger={() => ctx.setMentionOpen(true)}
           onPasteInput={(e) => handleContextPaste(ctx, e)}
           sourceAttachButton={<SourceAttachButton lang={ctx.lang} isHome={false} onAddFiles={ctx.onAddFiles} onOpenPasteModal={() => ctx.setPasteModalOpen(true)} onOpenWorkspaceMention={() => ctx.setMentionOpen(true)} />}
-          sourceTray={<SourceComposerBar {...sharedComposer} sources={[]} excerpts={[]} suggestedAction={null} isHome={false} />}
+          sourceTray={<SourceComposerBar {...sharedComposer} sources={[]} excerpts={[]} suggestedAction={null} isHome={false} onConvertPastedToSource={() => {
+            const owner = session.activeWorkspaceId;
+            const next = stripPastedOffer(composerDrafts.correction(owner).text, ctx.pastedOffer);
+            if (next === null) { session.notify(ctx.lang === "fr" ? "Le texte a changé. Recolle le passage à joindre." : "The text changed. Paste the passage again to attach it."); return; }
+            if (ctx.convertPastedOffer()) composerDrafts.setCorrection(owner, next);
+          }}/>}
           lang={ctx.lang} selectedCount={selection.items.length} onClearSelection={selection.clear}
         />
+        </FieldQuery>
       </div>
       ) : null}
 
@@ -293,5 +295,6 @@ export function App() {
         </div>
       ) : null}
     </div>
+    </FieldScope>
   );
 }

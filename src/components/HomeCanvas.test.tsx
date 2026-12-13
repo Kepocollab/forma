@@ -1,109 +1,83 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HOME_STARTERS, HomeCanvas } from "./HomeCanvas";
+import { HomeCanvas } from "./HomeCanvas";
 
-describe("HomeCanvas · free intent first, optional tools and examples", () => {
-  const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} onSelectStarter={() => {}} />);
-
-  it("opens on a direct invitation to work", () => {
-    expect(markup).toContain("What tool would you like to create?");
-    expect(markup).toContain("Create without typing");
-    expect(markup.match(/<details\b/g)).toHaveLength(1);
-    expect(markup.indexOf("forma-home-input")).toBeLessThan(markup.indexOf("show-examples"));
-    const shortcuts = markup.match(/<details[^>]*>.*?<\/details>/s)?.[0] ?? "";
-    expect(shortcuts).not.toContain("<details open");
-    expect(shortcuts).not.toContain(" open=");
-    for (const id of ["day", "ledger", "project", "quotes"]) {
-      expect(shortcuts).toContain(`data-testid="start-${id}"`);
-    }
-    expect(markup.indexOf("start-quotes")).toBeLessThan(markup.indexOf("forma-home-starter-running"));
-    expect(markup).toContain("On this device");
-    expect(markup).toContain("<details");
-    expect(markup).not.toContain("Type any trade-off, budget, plan, or comparison");
-    expect(markup).not.toContain("Or try a live workspace");
-  });
-
-  it("opens a focused Liquid Glass prompt with a detached send orb", () => {
+describe("The home is for free creation and the person's real work", () => {
+  const work = (fr = false, offline = false) => renderToStaticMarkup(<HomeCanvas lang={fr ? "fr" : "en"} offline={offline} onSubmitPrompt={() => {}} />);
+  it("offers a useful blank canvas without mode labels, examples, or template recommendations", () => {
+    const markup = work();
+    expect(markup).toContain("Build your own tool.");
+    expect(markup).toContain("fs-workshop-mark");
     expect(markup).toContain('data-testid="forma-home-input"');
-    expect(markup).toContain("forma-home-prompt-wrap");
     expect(markup).toContain('data-testid="forma-home-send-orb"');
-    expect(markup).toContain('aria-label="Send prompt"');
+    expect(markup).not.toMatch(/show-examples|Create without typing|On this device|forma-home-starter|create-tools|forma-home-recent-/);
   });
-
-  it("offers exactly the four quiet starters in order and no preset ribbon", () => {
-    expect(HOME_STARTERS.map((starter) => starter.id)).toEqual([
-      "running", "cities", "sprint", "income",
-    ]);
-    expect(HOME_STARTERS.map((starter) => starter.label)).toEqual([
-      "Plan a half marathon", "Compare cities", "Plan my week", "Simulate income",
-    ]);
-    let lastIndex = -1;
-    for (const starter of HOME_STARTERS) {
-      expect(markup).toContain(`data-testid="forma-home-starter-${starter.id}"`);
-      const index = markup.indexOf(starter.label);
-      expect(index).toBeGreaterThan(lastIndex);
-      lastIndex = index;
-    }
-    expect(markup).not.toContain("forma-home-starter-laptop");
-    expect(markup).not.toContain("forma-home-starter-savings");
-    expect(markup).not.toContain("Quick scenarios");
-    expect(markup).not.toContain("forma-dock-ribbon");
+  it("keeps the blank tools behind an explicit action and the starter usable without motion", () => {
+    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
+      onCreate={()=>{}} onCompareManual={()=>{}}/>);
+    expect(html).toContain('data-testid="workshop-object"');
+    expect(html).toContain("Outils vierges");
+    expect(html).not.toContain("start-day");
+    expect(html).not.toContain("start-ledger");
   });
-
-  it("offers a direct French invitation with the local mode and no template list at rest", () => {
-    const fr = renderToStaticMarkup(<HomeCanvas lang="fr" onSelectStarter={() => {}} onSubmitPrompt={() => {}} />);
-    expect(fr).toContain("Quel outil veux-tu créer ?");
-    expect(fr).toContain("Créer sans écrire");
-    expect(fr).toContain("Sur cet appareil");
-    expect(fr).not.toContain("Par où commencer");
-    expect(fr.replace(/<details\b.*?<\/details>/gs, "")).not.toContain("start-day");
+  it("keeps a pinned adjustment separate from navigation and a flashcard answer private until flipped", () => {
+    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={()=>{}} recentWorkspaces={[
+      { id:"adj",title:"Délai",pin:"lead",primary:"3 j",dayEdit:{field:"$days",value:3,max:30},onDayChange:()=>true },
+      { id:"rev",title:"Révision",primary:"1 à revoir",review:{front:"Question",back:"Solution"} },
+    ]}/>);
+    expect(html).toContain('data-testid="home-day-controls"');
+    expect(html).toContain('aria-label="Ajouter un jour"');
+    expect(html).toContain('data-testid="home-review-card"');
+    expect(html).toContain("Question");
+    expect(html).not.toContain("Solution");
   });
-
-  it("renders no Recent row by default", () => {
-    expect(markup).not.toContain(">Recent<");
-    expect(markup).not.toContain("forma-home-recent-");
+  it("orders the prompt before the sculpture and features only one pinned space", () => {
+    const first = work(true);
+    expect(first.indexOf('data-testid="forma-home-input"')).toBeLessThan(first.indexOf('data-testid="workshop-object"'));
+    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={()=>{}} recentWorkspaces={[
+      { id:"plain",title:"Autre outil" }, { id:"a",title:"Retard",pin:"measure",primary:"3 j" },
+      { id:"b",title:"Devis",pin:"budget",primary:"90 €" },
+    ]}/>);
+    expect(html.match(/class="fs-work-item" data-featured="true"/g)).toHaveLength(1);
+    expect(html.indexOf("forma-home-recent-a")).toBeLessThan(html.indexOf("forma-home-recent-plain"));
+    expect(html).toContain("forma-home-recent-b");
   });
-
-  it("keeps all saved spaces directly accessible outside the shortcuts", () => {
-    const recentMarkup = renderToStaticMarkup(
-      <HomeCanvas
-        onSubmitPrompt={() => {}}
-        onSelectStarter={() => {}}
-        recentWorkspaces={[
-          { id: "ws-1", title: "Lisbon Move" },
-          { id: "ws-2", title: "Tokyo Trip" },
-          { id: "ws-3", title: "Car Lease" },
-          { id: "ws-4", title: "Extra Workspace", primary: "Orbe · 231 €" },
-        ]}
-        onSelectRecent={() => {}}
-      />,
-    );
-    expect(recentMarkup).toContain("My spaces");
-    expect(recentMarkup).toContain("Orbe · 231 €");
-    expect(recentMarkup.replace(/<details\b.*?<\/details>/gs, "")).toContain("Extra Workspace");
-    expect(recentMarkup).not.toContain("Reprendre la saisie");
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-1"');
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-2"');
-    expect(recentMarkup).toContain('data-testid="forma-home-recent-ws-3"');
-    expect(recentMarkup).toContain("forma-home-recent-ws-4");
-    expect(recentMarkup).toContain("Lisbon Move");
-    expect(recentMarkup).toContain("Tokyo Trip");
-    expect(recentMarkup).toContain("Car Lease");
-    expect(recentMarkup).toContain('aria-label="Open Lisbon Move"');
-    expect(recentMarkup).toContain('aria-label="Open Tokyo Trip"');
-    expect(recentMarkup).toContain('aria-label="Open Car Lease"');
+  it("keeps owned spaces and blank tools visible with an attached source", () => {
+    const noop = () => {};
+    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={noop}
+      onCreate={noop} onCompareManual={noop} recentWorkspaces={[{id:"saved",title:"Mon outil"}]}
+      sourceSlot={{
+        composer:{lang:"fr",sources:[{
+          id:"src-a",ownerWorkspaceId:"home",version:1,kind:"text",title:"Notes",
+          availability:"ready",retention:"memory",fingerprint:"fixture-a",sizeBytes:12,addedAt:1,
+        }],excerpts:[],onAddFiles:noop,onPasteTextAsSource:noop,onOpenPasteModal:noop,
+          onOpenWorkspaceMention:noop,onRemoveSource:noop,onInspectSource:noop,
+          mentionOpen:false,mentionWorkspaces:[],onSelectMention:noop,onCloseMention:noop},
+        onPasteImageBytes:noop,onOfferPlainText:noop,onOpenMention:noop,
+      }}/>);
+    expect(html).toContain('data-has-sources="true"');
+    expect(html).toContain('data-testid="forma-home-recent-saved"');
+    expect(html).toContain('data-testid="open-blank-tools"');
   });
-
-  it("renders no Recent row when the workspace list is empty", () => {
-    const emptyMarkup = renderToStaticMarkup(
-      <HomeCanvas
-        onSubmitPrompt={() => {}}
-        onSelectStarter={() => {}}
-        recentWorkspaces={[]}
-        onSelectRecent={() => {}}
-      />,
-    );
-    expect(emptyMarkup).not.toContain(">Recent<");
-    expect(emptyMarkup).not.toContain("forma-home-recent-");
+  it("reveals offline only after deliberate selection", () => {
+    expect(work(true)).toContain("Crée ton outil.");
+    expect(work(true)).toContain("Décris ton besoin à l’IA. La molette ajuste les quantités.");
+    expect(work(true)).not.toMatch(/Sur cet appareil|Créer sans écrire|Hors ligne/);
+    expect(work(true,true)).toContain("Reprendre avec l’IA");
+  });
+  it("explains the dial beside the request before the first touch",()=>{
+    expect(work(true)).toMatch(/<p>[^<]+molette/i);
+    expect(work()).toMatch(/<p>[^<]+dial/i);
+  });
+  it("renders a saved workspace and its visual for the actual data", () => {
+    const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} recentWorkspaces={[
+      { id:"fixture",title:"Déjà à moi",primary:"7 j",chart:{type:"column",ratio:7/30} },
+      { id:"old",title:"Ancien espace" },
+    ]}/>);
+    expect(markup).toContain("My spaces");
+    expect(markup).toContain("fs-card-art");
+    expect(markup).toContain("7 j");
+    expect(markup).toContain('aria-label="Open Ancien espace"');
+    expect(markup).not.toMatch(/Reprendre|Continue|fs-workshop-mark/);
   });
 });

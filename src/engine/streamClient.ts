@@ -121,7 +121,7 @@ export async function streamOpenUiProgram(options: StreamProgramOptions): Promis
   let title = local.title;
 
   options.onMeta?.({ scenarioId, title, engine: "local-fallback" });
-  const remote = options.onDeviceOnly || local.id === "assignment" || local.id === "place-board" ? null : await tryRemoteProgram(options, startedAt);
+  const remote = options.onDeviceOnly || local.id === "instruments" || local.id === "assignment" || local.id === "place-board" ? null : await tryRemoteProgram(options, startedAt);
 
   if (remote) {
     if (remote.scenarioId) scenarioId = remote.scenarioId;

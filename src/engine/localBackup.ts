@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { backupForms } from "./formDrafts";
-import { parseImportedOpenUiSnapshot } from "./openuiImport";
+import { parseImportedOpenUiSnapshot, prepareOpenUiExport } from "./openuiImport";
 import { createCustomWorkspaceId, sanitizeDecisionNote, sanitizeStateSnapshot, type SavedWorkspace } from "./workspaceStore";
 
 /** A private local file, separate from a share URL or a portable public brief. No prompts, keys, or source attachments. */
@@ -20,8 +20,10 @@ const backup = z.object({
 export const MAX_BACKUP_BYTES = 12_000_000;
 
 export function writeBackup({ title, scenarioId, code, note, state, status, patchCount }: SavedWorkspace, forms?: Record<string, unknown>) {
+  const snapshot = prepareOpenUiExport(code);
+  if (!snapshot) return "";
   return JSON.stringify({
-    format: "forma-workspace", version: 1, title, scenarioId, code,
+    format: "forma-workspace", version: 1, title, scenarioId, code: snapshot,
     forms: forms && Object.keys(forms).length ? forms : undefined,
     note: sanitizeDecisionNote(note) || undefined, status: status ?? "exploring", patchCount, state: sanitizeStateSnapshot(state),
   });

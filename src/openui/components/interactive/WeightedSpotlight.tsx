@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useWeightedMatrix, weightedScore } from "./weightedContext";
+import { hasScores, useWeightedMatrix, weightedScore } from "./weightedContext";
 import { solveWinningWeights } from "./weightedSensitivity";
 import { radarReady, SpotlightRadar } from "./SpotlightRadar";
 import { AnimatedValue } from "../blocks/AnimatedValue";
+import { matrixLabels } from "./matrixLabels";
 
 const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
-
-function shortLabel(label: string): string {
-  const first = label.trim().split(/\s+/)[0] ?? label;
-  return first.length > 12 ? `${first.slice(0, 11)}…` : first;
-}
 
 function normalizeSentence(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
@@ -48,33 +44,33 @@ export function WeightedSpotlight() {
 
   useEffect(() => () => { clearPreviewRef.current?.(null); }, []);
 
+  const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
   const criteria = ctx?.criteria ?? [];
+  const canWeigh = (ctx?.criterionCount ?? 0) > 1 && criteria.length > 1;
   const candidates = ctx?.candidates ?? [];
   const normalizedWeights = ctx?.normalizedWeights ?? [];
   const leader = ctx?.ranked[0] ?? null;
-  const current = candidates.find((candidate) => candidate.id === ctx?.selected) ?? leader;
+  const current = candidates.find((candidate) => candidate.id === ctx?.selected) ?? leader ?? candidates[0];
   const isLeader = leader?.id === current?.id;
   const rival = isLeader
     ? (ctx?.ranked.find((candidate) => candidate.id !== current?.id) ?? null)
     : leader;
 
+  const complete = Boolean(current && hasScores(current.scores, criteria.length));
   const winAnalysis = useMemo(
-    () => (current ? solveWinningWeights(current.id, criteria, candidates) : null),
+    () => (canWeigh && current && complete ? solveWinningWeights(current.id, criteria, candidates) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current?.id, criteriaKey, candidates],
+    [canWeigh, current?.id, complete, criteriaKey, candidates],
   );
 
   if (!ctx) return null;
-  if (!current) {
-    return (
-      <aside className="flex min-h-[180px] flex-col justify-center gap-2 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-5 py-4">
-        <span className="text-[13px] font-medium leading-5 text-[var(--fg)]">No options yet</span>
-        <span className="text-[12px] leading-4 text-[var(--fg-muted)]">
-          Add an option to start comparing.
-        </span>
-      </aside>
-    );
-  }
+  // The add action is already beside the empty list; a second empty panel adds nothing.
+  if (!current) return null;
+
+  if (!complete) return <aside className="min-w-0 border-t border-[var(--control-edge)] py-4">
+    <h4 className="font-semibold">{current.name}</h4>
+    <p>{labels.unscored}</p>
+  </aside>;
 
   const activeWeights = ctx.previewWeights ?? normalizedWeights;
   const score = weightedScore(current.scores, activeWeights);
@@ -97,7 +93,7 @@ export function WeightedSpotlight() {
       ? topIndex
       : -1;
   const pillClass = (active: boolean): string =>
-    `forma-press cursor-pointer rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--surface-hover)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
+    `forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${active ? "bg-[var(--surface-hover)] text-[var(--fg)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)] hover:text-[var(--fg)]"}`;
 
   const applyAndClear = (weights: number[], keepRestore = false) => {
     ctx.setPreviewRawWeights(null);
@@ -115,7 +111,7 @@ export function WeightedSpotlight() {
     setRestoreWeights(null);
     applyAndClear(prev, false);
   };
-  const hasRadar = radarReady(criteria.length, current.scores);
+  const hasRadar = canWeigh && radarReady(criteria.length, current.scores);
   const focusCriterion = (index: number) => {
     const next = criteria.map((_, other) => (other === index ? 100 : 20));
     if (next.some((value, i) => value !== rawWeights[i])) setRestoreWeights(rawWeights);
@@ -126,36 +122,39 @@ export function WeightedSpotlight() {
   const isDominated = !isLeader && winAnalysis?.status === "dominated";
 
   return (
-    <aside className="flex h-full min-w-0 flex-col gap-2.5 rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] px-4 py-3.5">
+    <aside className={`flex min-w-0 flex-col gap-2.5 ${canWeigh
+      ? "h-full rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3 py-3"
+      : "border-t border-[color:var(--line)] px-0.5 py-3"}`}>
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 key={current.id} className="forma-blur-swap min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+            <h4 key={current.id} className="forma-blur-swap min-w-0 [overflow-wrap:anywhere] text-base font-semibold leading-snug tracking-[-0.01em] text-[var(--fg)]">
               {current.name}
             </h4>
-            {!isLeader ? (
+            {canWeigh && !isLeader ? (
               <span className="shrink-0 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
-                Selected
+                {labels.selected}
               </span>
             ) : null}
           </div>
           {metaText ? (
-            <span className="truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{metaText}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug tabular-nums text-[var(--fg-muted)]">{metaText}</span>
           ) : null}
         </div>
-        {!isLeader || ctx.previewWeights ? (
+        {canWeigh && (!isLeader || ctx.previewWeights) ? (
           <div className="shrink-0 text-right">
             <div className="flex items-baseline justify-end gap-0.5">
-              <span className={`text-[24px] font-semibold leading-7 tracking-[-0.025em] tabular-nums ${ctx.previewWeights ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>
+              <span className={`text-2xl font-semibold leading-tight tracking-[-0.025em] tabular-nums ${ctx.previewWeights ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>
                 <AnimatedValue text={String(score)} />
               </span>
-              <span className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">/100</span>
+              <span className="text-sm leading-snug tabular-nums text-[var(--fg-muted)]">/100</span>
             </div>
           </div>
         ) : null}
       </div>
 
-      <SpotlightRadar
+      {hasRadar && <SpotlightRadar
+        lang={lang}
         labels={criteria.map((criterion) => criterion.label)}
         currentScores={current.scores}
         runnerUpScores={rival ? rival.scores : null}
@@ -168,21 +167,17 @@ export function WeightedSpotlight() {
           ctx.setPreviewRawWeights(index === null ? null : criteria.map((_, other) => other === index ? 100 : 20));
         }}
         onClickAxis={focusCriterion}
-      />
+      />}
 
-      <p className="text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
-        {delta === null || !rival ? (
-          "Add another option to compare live."
-        ) : isDominated ? (
-          <span className="text-[var(--warning)]">{`${Math.abs(delta)} pts behind ${rival.name} · Trails on every mix`}</span>
-        ) : delta > 0 ? (
-          <span className="text-[var(--positive)]">{`+${delta} pts ahead of ${rival.name}`}</span>
-        ) : delta < 0 ? (
-          <span className="text-[var(--warning)]">{`${Math.abs(delta)} pts behind ${rival.name}`}</span>
-        ) : (
-          `Level with ${rival.name}`
-        )}
-      </p>
+      {(delta !== null && rival || canWeigh) && (
+        <p className="text-sm leading-snug tabular-nums text-[var(--fg-muted)]">
+          {delta !== null && rival ? (
+            <span className={delta > 0 ? "text-[var(--positive)]" : delta < 0 ? "text-[var(--warning)]" : undefined}>
+              {labels.against(delta, rival.name)}{isDominated ? " · " + labels.dominated : null}
+            </span>
+          ) : labels.noOptions}
+        </p>
+      )}
 
       {!isLeader && (showHighlight || showTradeoff) ? (
         <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5">
@@ -195,8 +190,8 @@ export function WeightedSpotlight() {
         </div>
       ) : null}
 
-      <div className="mt-auto flex flex-wrap items-center gap-1 pt-1" onPointerLeave={() => ctx.setPreviewRawWeights(null)}>
-        <span className="mr-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">Weigh</span>
+      {canWeigh && <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-1" onPointerLeave={() => ctx.setPreviewRawWeights(null)}>
+        <span className="mr-0.5 text-sm leading-snug text-[var(--fg-muted)]">{labels.weights}</span>
         <button
           type="button"
           aria-pressed={balancedActive}
@@ -204,7 +199,7 @@ export function WeightedSpotlight() {
           onClick={() => applyAndClear(criteria.map(() => 100))}
           className={pillClass(balancedActive)}
         >
-          Balanced
+          {labels.balance}
         </button>
         {!hasRadar && criteria.map((criterion, index) => (
           <button
@@ -219,7 +214,7 @@ export function WeightedSpotlight() {
             onClick={() => focusCriterion(index)}
             className={pillClass(criterionActiveIndex === index)}
           >
-            {shortLabel(criterion.label)}
+            {criterion.label}
           </button>
         ))}
         {!restoreWeights && canMakeWinner && winAnalysis.status === "reachable" ? (
@@ -227,12 +222,12 @@ export function WeightedSpotlight() {
             <button
               type="button"
               data-testid="forma-make-winner"
-              title={`Minimal weight shift emphasizing ${winAnalysis.keyCriterionLabel}`}
+              title={labels.minimumShift(winAnalysis.keyCriterionLabel)}
               onPointerEnter={() => ctx.setPreviewRawWeights(winAnalysis.rawWeights)}
               onClick={handleMakeWinner}
-              className="forma-press cursor-pointer rounded-full border border-[var(--line-strong)] bg-transparent px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
-              Make #1
+              {labels.makeWinner}
             </button>
           </span>
         ) : restoreWeights ? (
@@ -242,13 +237,13 @@ export function WeightedSpotlight() {
               data-testid="forma-restore-weights"
               onPointerEnter={() => ctx.setPreviewRawWeights(restoreWeights)}
               onClick={handleRestore}
-              className="forma-press cursor-pointer rounded-full border border-[var(--line-strong)] bg-transparent px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+              className="forma-press min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[var(--control-edge)] bg-transparent px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
             >
-              Restore
+              {labels.restore}
             </button>
           </span>
         ) : null}
-      </div>
+      </div>}
     </aside>
   );
 }

@@ -62,6 +62,11 @@ import { PlaceBoard } from "./components/geography/PlaceBoard";
 import { Disclosure } from "./components/ContainerBlocks";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
+import { SpatialBoard } from "./components/instruments/SpatialBoard";
+import { DayMeasure } from "./components/instruments/DayMeasure";
+import { EnvelopeBoard } from "./components/instruments/EnvelopeBoard";
+import { ReviewDeck } from "./components/instruments/ReviewDeck";
+import { MarkupBoard } from "./components/instruments/MarkupBoard";
 
 /**
  * Forma's real OpenUI library: calm layout blocks, reactive controls, pure
@@ -76,6 +81,7 @@ export const formaLibrary = createLibrary({
     QuoteDecision,
     EvidenceGrid,
     AssignmentBoard,
+    SpatialBoard,
     PlaceBoard,
     Disclosure,
     DayPlanner,
@@ -86,6 +92,10 @@ export const formaLibrary = createLibrary({
     ProjectionChart,
     SparkBar,
     SliderControl,
+    DayMeasure,
+    EnvelopeBoard,
+    ReviewDeck,
+    MarkupBoard,
     ChoiceBar,
     SelectControl,
     ComparisonBoard,
@@ -115,7 +125,7 @@ export const formaLibrary = createLibrary({
   componentGroups: [
     {
       name: "Surface",
-      components: ["Surface", "SurfaceHeader"],
+      components: ["Surface", "SurfaceHeader", "SpatialBoard", "PlaceBoard"],
       notes: ["Start at root = Surface([...]). Use one heading at most; stand-alone boards supply their own."],
     },
     {
@@ -129,7 +139,7 @@ export const formaLibrary = createLibrary({
     },
     {
       name: "Controls",
-      components: ["SliderControl", "ChoiceBar", "SelectControl", "ToggleSwitch", "ControlPanel", "SectionGrid"],
+      components: ["DayMeasure", "EnvelopeBoard", "ReviewDeck", "MarkupBoard", "SliderControl", "ChoiceBar", "SelectControl", "ToggleSwitch", "ControlPanel", "SectionGrid"],
       notes: [
         "Bind SliderControl, ChoiceBar, SelectControl and ToggleSwitch values to $variables so reads stay live.",
         "Use SelectControl for 4-12 discrete choices and ChoiceBar for 2-4 primary modes; ToggleSwitch for boolean on/off settings.",
@@ -138,6 +148,7 @@ export const formaLibrary = createLibrary({
     {
       name: "Decisions",
       components: [
+        "AssignmentBoard",
         "WeightedMatrix",
         "QuoteDecision",
         "EvidenceGrid",
@@ -157,7 +168,7 @@ export const formaLibrary = createLibrary({
       notes: [
         "MatrixCriterion and MatrixCandidate only inside WeightedMatrix; OptionRow only inside ComparisonBoard.",
         "TimelineItem only inside TimelineBoard; CheckItem only inside ChecklistBoard; TableRow only inside DataTable.",
-        "DataTable sorts numerically on header click and shows a filter box at 5+ rows; bind selected to a $variable and give rows @Set onSelect actions.",
+        "For editable cells, use named TableRow(id, [literal strings]) for every row, without badge, onSelect or sourceRef. Bind selection once on DataTable: the host handles selection, editing and sorting. Keep source links for evidence and use onSelect only for a distinct requested action.",
       ],
     },
     {
@@ -206,16 +217,24 @@ export const formaPromptOptions: PromptOptions = {
   bindings: true,
   builtinFunctions: true,
   additionalRules: [
-    "One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger, QuoteDecision, AssignmentBoard and PlaceBoard are host-composed from local inputs. Do not generate or redefine their private spec, source records or geographic data. No greeting or closing summary.",
-    "Declare state above root ($monthly = 9800, $focus = \"Deep work\") and bind it: SliderControl(..., $monthly, ...), ChoiceBar(..., $focus, ...), SelectControl(..., $cadence, ...), ToggleSwitch(..., $compact, ...), ComparisonBoard(..., $plan, ...), DataTable(..., $pick), CheckItem(..., $pricing, ...). Every read of the same $variable updates live.",
+    "One Surface. Start with the object the person will work on; charts and metrics only when they help the task. ProjectPlan, StoryBoard and DayPlanner have their own heading. MonthlyLedger and QuoteDecision are host-composed from verified local inputs. For explicit placement with capacities, use AssignmentBoard with a JSON string spec of only the supplied items, groups and rules. Never invent a source record. Use PlaceBoard for named places on a real map. Pass only names supplied by the user, a language and a blank $locations binding. Host data resolves pins, never generate coordinates or travel times. No greeting or closing summary.",
+    "Start a new program with root = Surface([...]) as its first line. Then declare each editable $binding before the first block that needs it. Bind editable props to state; read the same $binding in related views and readouts instead of duplicating that value.",
     "Match the user's domain and units verbatim: NEVER force $ or currency formatting on non-financial prompts (use plain units like h, km, pts, weeks, kcal, or the user's currency like €, £, ¥). Use SelectControl for 4–12 discrete choices (currency, region, cadence, category, difficulty) and ChoiceBar for 2–4 primary modes.",
-    "Every @PatchSurface(id, label) button works live in place: give id a descriptive kebab-case slug matching the mutation (e.g. add-train-option, switch-to-euros, stress-test-rate).",
+    "Prefer direct edits through the component's bindings. If a necessary edit cannot be made directly, @PatchSurface(id, label) requests a change in place. Use a descriptive kebab-case id; do not promise it works without an available engine.",
     "Format numbers with @FormatCurrency, @Percent, @MonthlyAmount, @CompoundTotal or @HoursPerDay; build reactive curve series with @CompoundSeries and @LinearSeries, and shift a series by closing costs or initial capital with @OffsetSeries. String props take formatted strings; number props take raw numbers.",
     "MetricTile only inside MetricStrip; ActionButton only inside ActionStrip; OptionRow only inside ComparisonBoard; CheckItem only inside ChecklistBoard; MatrixCriterion/MatrixCandidate only inside WeightedMatrix; BudgetSlice only inside BudgetSplit; TimelineItem only inside TimelineBoard; TableRow only inside DataTable (header clicks sort numerically, filter appears at 5+ rows). Lists always use [ ... ], even for one item.",
-    "Match the gesture to the task. Move or place the object directly for spatial or scheduling tasks. Use a click for a discrete choice, exact input for an exact value, and a slider only for useful continuous exploration. Keep several views linked to one $state. Use columns only if they aid comparison.",
+    'For a measured space use SpatialBoard("Layout", widthM, heightM, [{id: "box1", label: "Box 1", w: null, h: null, kind: "object"}], $layout, "en") as the FIRST root child. It handles placement, collisions, grouping and selection. Use the actual number of objects and given measurements in metres; null means size unknown. Include walls as kind "wall", furniture "fixture", reserved areas "zone" and sided doors "door-south", "door-north", "door-west", or "door-east". Never substitute an image, coordinates, checklist or timeline. Ask for the area dimensions if missing.',
+    'For a request with multiple actions, create ONE surface containing distinct useful views in the requested order; root = Surface([spatial, budget, measure]) when all three are needed. Do not lose later requests. Use independent JSON string bindings $layout, $envelopeMoves, $milestones initialized to "{}". Retain item ids and bindings during follow-up edits.',
+    'When a total budget and spending lines were provided, use EnvelopeBoard as below with the numeric limit as seventh argument. Preserve every entry, label, currency and amount. For planned vs paid use the two named groups in the requested language. Do not infer payments.',
+    'When given milestones relative to an event combine them INSIDE DayMeasure: DayMeasure("Days left", $days, 30, "en", [{id: "delivery", label: "Delivery", daysBefore: 2}], $milestones). Use positive distances for D-2, zero for D0, the current starting days supplied and no assumed completion. Never add a standalone milestone checklist.',
+    'For a vertical graph adding or removing days use $days = 0 (unless given), root = Surface([measure]), measure = DayMeasure("Duration", $days, 30, "en"); translate title and language to the requested language. Do not send a horizontal slider or timeline for this gesture.',
+    'Use EnvelopeBoard("Budget", [{id: "rent", label: "Rent", amount: 800, group: "Fixed"}], ["Fixed", "Flexible"], "€", $moves, "en") for moving given amounts across groups. Use ReviewDeck("Revision", [{question: "Front", answer: "Back"}], $deck, "en") for flipping study cards, and MarkupBoard("Notes on image", $marks, "en") for private image markup. Declare $moves, $deck, or $marks as "" before use. The person chooses the image; never send a URL or guess its contents.',
+    "Compose one coherent tool including every requested gesture. No automatic follow-ups or generic conversion buttons. Use a checklist or trend chart only if the task needs one. Ask for missing data rather than fabricating a metric.",
+    "After root, write the bindings and complete first useful block before unrelated secondary blocks. Do not return an introduction.",
+    "Choose the representation and gesture by what needs to change, not by subject. Place objects on a measured plan, move entries between real groups, flip supplied study cards, or edit and sort evidence. A discrete choice is not a slider. Use a slider only for a meaningful continuous range; use a chart only when a relationship or trend matters. Use a direct gesture only when a listed component implements it.",
     "Do not invent addresses, coordinates, travel times, availability or scores. Keep unknown data unknown, label estimates and explain assumptions only where they change the next action. When a capability or key detail is missing, show the next real input or one short question, not a fake result.",
     "Copy is short and factual. No emoji, no marketing adjectives, no invented numbers.",
-    "When comparing named options with unknown values, use EvidenceGrid with a blank $evidence string. Never invent scores, rankings, summaries or winners. Apply every hard constraint before ranking. A missing value is not zero. Never generate QuoteDecision without verified local input.",
+    "When comparing named options with unknown values, use EvidenceGrid with a blank $evidence string. In an existing WeightedMatrix use [] for a new candidate with unknown scores and leave it unranked. Never invent scores, rankings, summaries or winners. Apply hard constraints before ranking; missing is not zero. Never generate QuoteDecision without verified local input.",
     "Zero filler subtitles: let headings, labels, and numbers speak. Omit MetricTile delta unless it is a live numeric delta (e.g. '+$240/mo' or '40%'); omit SparkBar caption when the label already states the target; keep option labels crisp without prose paragraphs.",
     "At most 4 text elements per visual zone (card, header, row, strip): a label, its value, one short note, then stop. No filler subtitles or captions, no status dots, and no 'AI mode' badges in generated surfaces.",
     "One action dominates above the fold. A list is not a timeline, and a point-in-time comparison is not a trend. Every editable input must change the result or be removed. Do not repeat a title, number, action or default status. Preserve existing sources, values and selection when refining.",

@@ -30,3 +30,21 @@ fn other_prompts_keep_their_own_flows() {
 fn a_single_duration_launch_plan_keeps_the_universal_planner() {
     assert!(resolve_plan_scenario("5-day product launch plan", "2026-12-12").is_none());
 }
+
+#[test]
+fn exact_dates_parallel_groups_and_ambiguous_durations_match_the_local_parser() {
+    use super::parse::parse;
+    let today = "2027-04-20";
+    let exact = parse("Start 2027-05-03. Cutting 3 days then Sanding 2 days.", today).expect("two exact durations");
+    assert_eq!(exact.start, "2027-05-03");
+    let days = exact.tasks.iter().map(|task| (task.id.as_str(), task.days)).collect::<Vec<_>>();
+    assert_eq!(days, vec![("cutting", 3), ("sanding", 2)]);
+
+    let group = parse("Inventory 2 days, then Cutting 3 days and Polishing 4 days in parallel, then Packing 2 days after Cutting and Polishing.", today)
+        .expect("a named parallel group");
+    let edges = group.tasks.iter().map(|task| (task.id.as_str(), task.after.iter().map(String::as_str).collect::<Vec<_>>())).collect::<Vec<_>>();
+    assert_eq!(edges, vec![("inventory", vec![]), ("cutting", vec!["inventory"]),
+        ("polishing", vec!["inventory"]), ("packing", vec!["cutting", "polishing"])]);
+
+    assert!(parse("Inventory 2 days then cutting for 3–5 days then inspection 1 day.", today).is_none());
+}

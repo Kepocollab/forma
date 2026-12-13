@@ -4,7 +4,7 @@ import { migrateLegacyRentWorkspace } from "./rentHorizonMigration";
 
 export const STORAGE_KEY = "forma-workspaces-v1";
 const LOAD_TIMEOUT_MS = 650;
-const MAX_WORKSPACES = 12;
+const MAX_RECENT_WORKSPACES = 12;
 
 /** Session-permanent gate: set once the deploy proves stateless (Vercel proxy) or /api/workspaces itself 404s. */
 let serverWorkspacesDisabledForSession = false;
@@ -30,6 +30,8 @@ export interface SavedWorkspace {
   note?: string;
   /** The request that created this workspace, kept so it can be regenerated in place. */
   prompt?: string;
+  /** The original route survives a completed run. Absence never implies permission to send. */
+  viaAi?: boolean;
   /** Set while a generation is running; still present after a reload means it was interrupted. */
   run?: SavedRun;
   /** True when the workspace derives from local sources: never synced to /api/workspaces. */
@@ -48,7 +50,7 @@ function toSavedRun(value: unknown): SavedRun | null {
   if (!isPlainObject(value)) return null;
   const { prompt, kind, startedAt } = value;
   if (typeof prompt !== "string" || (kind !== "create" && kind !== "refine") || typeof startedAt !== "number") return null;
-  return { prompt: prompt.slice(0, 2000), kind, startedAt, ...(value.viaAi ? { viaAi: true } : {}) };
+  return { prompt: prompt.slice(0, 2000), kind, startedAt, ...(typeof value.viaAi === "boolean" ? { viaAi: value.viaAi } : {}) };
 }
 
 /** Single-line, whitespace-collapsed decision note; empty when absent. */
@@ -102,14 +104,20 @@ export function sanitizeStateSnapshot(raw: Record<string, unknown>): Record<stri
 }
 
 export function isPrivateWorkspace(item: Pick<SavedWorkspace, "code" | "localOnly">) {
-  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard)\s*\(/.test(item.code);
+  return item.localOnly === true || /\b(?:ProjectPlan|MonthlyLedger|DayPlanner|EvidenceGrid|QuoteDecision|AssignmentBoard|PlaceBoard|MarkupBoard)\s*\(/.test(item.code);
 }
 
-/** Limit recent history without evicting source data, locked decisions, or in-flight work. */
+function isRecoverableWork(item: SavedWorkspace): boolean {
+  const nonemptySurface = item.code.trim() !== "" && !/^\s*root\s*=\s*Surface\(\s*\[\s*\]\s*\)\s*;?\s*$/.test(item.code);
+  return nonemptySurface || item.id.startsWith("ws-custom-") || isPrivateWorkspace(item) || item.status === "locked" ||
+    Boolean(item.run || item.prompt || item.note || item.patchCount || Object.keys(item.state).length);
+}
+
+/** Limit empty history entries, never a tool someone could return to. */
 export function capWorkspaces(list: SavedWorkspace[], keep: ReadonlySet<string> = new Set()): SavedWorkspace[] {
   const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
-  const kept = new Set(sorted.filter((item) => keep.has(item.id) || item.run || isPrivateWorkspace(item) || item.status === "locked").map((item) => item.id));
-  const room = Math.max(1, MAX_WORKSPACES - kept.size);
+  const kept = new Set(sorted.filter((item) => keep.has(item.id) || isRecoverableWork(item)).map((item) => item.id));
+  const room = Math.max(1, MAX_RECENT_WORKSPACES - kept.size);
   const others = sorted.filter((item) => !kept.has(item.id)).slice(0, room).map((item) => item.id);
   const allowed = new Set([...kept, ...others]);
   return sorted.filter((item) => allowed.has(item.id));
@@ -136,6 +144,7 @@ function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     status: status === "locked" ? "locked" : "exploring",
     ...(sanitizeDecisionNote(note) ? { note: sanitizeDecisionNote(note) } : {}),
     ...(savedRun ? { run: savedRun } : {}),
+    ...(typeof value.viaAi === "boolean" ? { viaAi: value.viaAi } : {}),
     ...(typeof prompt === "string" && prompt.length > 0 ? { prompt: prompt.slice(0, 2000) } : {}),
     ...(localOnly === true ? { localOnly: true } : {}),
     ...(ink === "amber" || ink === "steel" || ink === "iris" || ink === "teal" ? { ink } : {}),

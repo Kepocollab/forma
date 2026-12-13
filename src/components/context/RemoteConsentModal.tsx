@@ -1,5 +1,5 @@
-import { Check, Shield, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ContextLang, RemoteConsentItem, RemoteConsentRequest } from "@/context/types";
 
 export interface RemoteConsentModalProps {
@@ -29,7 +29,8 @@ export function RemoteConsentModal({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  const refuse = useEffectEvent(onRefuseLocal);
+  useLayoutEffect(() => {
     if (!request) return;
     setSelectedIds(new Set(request.items.filter((i) => i.included).map((i) => i.id)));
   }, [request]);
@@ -37,10 +38,13 @@ export function RemoteConsentModal({
   useEffect(() => {
     if (!request) return;
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        onRefuseLocal();
+        event.stopPropagation();
+        refuse();
         return;
       }
       if (event.key !== "Tab" || !dialogRef.current) return;
@@ -50,20 +54,23 @@ export function RemoteConsentModal({
       if (nodes.length === 0) return;
       const first = nodes[0];
       const last = nodes[nodes.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!dialogRef.current.contains(document.activeElement)) {
         event.preventDefault();
-        last?.focus({ preventScroll: true });
+        (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
-        first?.focus({ preventScroll: true });
+        first?.focus();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       prev?.focus({ preventScroll: true });
     };
-  }, [request, onRefuseLocal]);
+  }, [request]);
 
   if (!request) return null;
 
@@ -77,106 +84,62 @@ export function RemoteConsentModal({
   }
 
   const chosenCount = selectedIds.size;
+  const variant = request.intent === "variant";
+  const retry = request.intent === "retry";
+  const heading = variant ? fr ? "Créer un autre espace ?" : "Create a separate workspace?"
+    : retry ? fr ? "Réessayer ici ?" : "Retry here?"
+    : fr ? "Qu’envoyer à l’IA ?" : "What should the AI receive?";
+  const help = variant ? fr ? "L’original reste intact. Le nouvel espace part des éléments cochés."
+    : "The original stays intact. The new workspace starts from the checked items."
+    : retry ? fr ? "Relis la demande avant de la renvoyer." : "Review your request before sending it again."
+    : fr ? "Seul le texte sous les titres cochés sera envoyé." : "Only the text below the headings you check will be sent.";
 
-  return (
-    <div className="fixed inset-0 z-[75] flex items-end justify-center p-3 sm:items-center sm:p-6">
-      <button
-        type="button"
-        aria-hidden="true"
-        tabIndex={-1}
-        onClick={onRefuseLocal}
-        className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default"
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fc-consent-title"
-        data-testid="remote-consent-modal"
-        className="fc-modal forma-glass-modal relative flex max-h-[85dvh] w-full max-w-[480px] flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-alt)] text-[var(--fg)]"
-            >
-              <Shield size={15} strokeWidth={1.8} />
+  return <div className="fixed inset-0 z-[75] flex items-end justify-center p-2 sm:items-center sm:p-6">
+    <button type="button" aria-hidden="true" tabIndex={-1} onClick={onRefuseLocal}
+      className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="fc-consent-title"
+      aria-describedby="fc-consent-effect fc-consent-destination" data-testid="remote-consent-modal"
+      className="fc-modal fc-review">
+      <header>
+        <button type="button" onClick={onRefuseLocal} aria-label={fr ? "Fermer" : "Close"} className="forma-press forma-ghost">
+          <X size={17} aria-hidden="true" />
+        </button>
+        <h2 id="fc-consent-title">{heading}</h2>
+        <p id="fc-consent-effect">{help}</p>
+      </header>
+      <div className="fc-review-selection">
+        {request.items.map(item => {
+          const checked = selectedIds.has(item.id);
+          const name = item.kind === "excerpt" ? item.label : itemKindLabel(item.kind, lang);
+          return <label key={item.id} className="fc-consent-item" data-testid={`consent-item-${item.id}`} data-checked={checked}>
+            <input type="checkbox" checked={checked} onChange={() => toggleItem(item.id)} className="fc-checkbox-input" />
+            <span className="fc-checkbox-box" data-checked={checked} aria-hidden="true">
+              {checked ? <Check size={11} strokeWidth={2.5} /> : null}
             </span>
-            <div className="min-w-0">
-              <h2 id="fc-consent-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--fg)]">
-                {fr ? "Choisir ce qui est envoyé" : "Choose what leaves this device"}
-              </h2>
-              <p data-testid="consent-destination" className="truncate text-[12px] text-[var(--fg-muted)]">
-                {fr ? "Destination :" : "Destination:"} {request.destination}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onRefuseLocal}
-            aria-label={fr ? "Fermer" : "Close"}
-            className="forma-press forma-ghost inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]"
-          >
-            <X size={15} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
-          {request.items.map((item) => {
-            const checked = selectedIds.has(item.id);
-            return (
-              <label
-                key={item.id}
-                data-testid={`consent-item-${item.id}`}
-                data-checked={checked}
-                className="fc-consent-item"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleItem(item.id)}
-                  className="fc-checkbox-input"
-                />
-                <span className="fc-checkbox-box mt-0.5" data-checked={checked} aria-hidden="true">
-                  {checked ? <Check size={11} strokeWidth={2.5} /> : null}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--fg)]">{item.label}</span>
-                    <span className="shrink-0 text-[12px] text-[var(--fg-muted)]">
-                      {itemKindLabel(item.kind, lang)}
-                    </span>
-                  </span>
-                  <span className="mt-1 block max-h-40 overflow-auto whitespace-pre-wrap text-[13px] leading-snug text-[var(--fg-muted)] [overflow-wrap:anywhere]">
-                    {item.preview}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-          <button
-            type="button"
-            data-testid="consent-refuse-btn"
-            onClick={onRefuseLocal}
-            className="fc-btn-secondary forma-press"
-          >
-            {fr ? "Refuser et rester en local" : "Decline and stay local"}
-          </button>
-          <button
-            type="button"
-            data-testid="consent-approve-btn"
-            disabled={chosenCount === 0}
-            onClick={() => onApproveSelection([...selectedIds])}
-            className="fc-btn-primary forma-press"
-          >
-            {fr ? "Envoyer cette sélection" : "Send this selection"}
-          </button>
-        </div>
+            <span className="min-w-0 flex-1">
+              <span className="fc-review-label">{name}</span>
+              <span className="fc-review-text" data-columns={item.columns || undefined}>{item.preview}</span>
+            </span>
+          </label>;
+        })}
       </div>
+      <footer>
+        <div className="fc-review-destination">
+          <span id="fc-consent-destination" data-testid="consent-destination">
+            <span className="sr-only">{fr ? "Destination : " : "Destination: "}</span>{request.destination}
+          </span>
+          <span role="status">{chosenCount}/{request.items.length}<span className="sr-only">{fr ? " à envoyer" : " to send"}</span></span>
+        </div>
+        <div className="fc-review-actions">
+          <button type="button" data-testid="consent-refuse-btn" onClick={onRefuseLocal} className="forma-press">
+            {fr ? "Annuler" : "Cancel"}
+          </button>
+          <button type="button" data-testid="consent-approve-btn" disabled={!chosenCount}
+            onClick={() => onApproveSelection([...selectedIds])} className="fc-btn-primary forma-press">
+            {retry ? fr ? "Renvoyer ici" : "Send again" : fr ? "Envoyer et créer" : "Send and create"}
+          </button>
+        </div>
+      </footer>
     </div>
-  );
+  </div>;
 }
