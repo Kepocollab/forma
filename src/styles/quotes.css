@@ -215,7 +215,7 @@
   border-radius: 24px;
   max-height: 86dvh;
   overflow: auto;
-  backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(135%);
   box-shadow: var(--shadow-z3);
 }
 .fq-dialog[open] { animation: fq-settle 240ms cubic-bezier(.45,0,.15,1); }

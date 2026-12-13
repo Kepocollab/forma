@@ -12,8 +12,8 @@
   background: var(--glass-lens);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-lens);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+  backdrop-filter: blur(8px) saturate(130%);
   scale: 1;
   transition:
     transform var(--lens-left-dur, 220ms) cubic-bezier(.25, .9, .3, 1),
@@ -21,7 +21,6 @@
     height 200ms var(--ease-morph),
     opacity 160ms var(--ease-morph),
     scale 120ms var(--ease-tactile);
-  will-change: transform;
 }
 .forma-lens-group:active > .forma-travel-lens { scale: 0.97; }
 
@@ -206,8 +205,8 @@
 .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip {
   background: var(--glass-modal);
   box-shadow: var(--shadow-z3);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
 }
 .forma-glass-popover { background: var(--glass-surface); box-shadow: var(--shadow-z2); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

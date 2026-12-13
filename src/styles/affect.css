@@ -20,7 +20,6 @@
   background: var(--surface-hover);
   border: 1px solid var(--line-strong);
   transition: transform 180ms var(--ease-morph), height 180ms var(--ease-morph), opacity 140ms var(--ease-tactile);
-  will-change: transform;
 }
 
 /* Checkmark box settles tactilely while the SVG path self-draws smoothly. */
@@ -62,8 +61,8 @@
 /* Blur-in label swap: subtle optical focus settle on status/title changes. */
 .forma-blur-swap { animation: forma-label-settle 240ms var(--ease-morph) both; }
 @keyframes forma-label-settle {
-  from { opacity: 0; transform: translate3d(0, -3px, 0); filter: blur(1.5px); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, -3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .forma-fade-rail { min-width: 0; }
 .forma-scroll-shadows { background-color: var(--surface); }

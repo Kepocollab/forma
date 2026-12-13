@@ -157,6 +157,6 @@
   @keyframes fk-bed-in { from { transform: translate3d(0, 34px, 0) scale(0.95); opacity: 0; } }
   @keyframes fk-grip-in { from { transform: translate3d(0, -68px, 0) scale(0.96); opacity: 0; } }
   @keyframes fk-calibrate-spin { from { transform: rotate(calc(var(--mark-spin) - 42deg)); opacity: 0; } to { transform: rotate(var(--mark-spin)); opacity: 1; } }
-  @keyframes fk-imprint-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+  @keyframes fk-imprint-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
   @keyframes fk-tools-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
 }

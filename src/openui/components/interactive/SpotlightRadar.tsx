@@ -99,6 +99,7 @@ export function SpotlightRadar({
   const runnerTarget = runnerUpScores && radarReady(count, runnerUpScores) ? runnerUpScores.slice(0, count) : null;
 
   const leaderPolyRef = useRef<SVGPolygonElement | null>(null);
+  const leaderGlowPolyRef = useRef<SVGPolygonElement | null>(null);
   const runnerPolyRef = useRef<SVGPolygonElement | null>(null);
   const vertexRefs = useRef<Array<SVGCircleElement | null>>([]);
   const renderedLeaderRef = useRef<number[] | null>(null);
@@ -146,7 +147,9 @@ export function SpotlightRadar({
     const n = countRef.current;
     const leader = renderedLeaderRef.current;
     if (leader && leader.length === n) {
-      leaderPolyRef.current?.setAttribute("points", polygonPoints(leader, n));
+      const pts = polygonPoints(leader, n);
+      leaderGlowPolyRef.current?.setAttribute("points", pts);
+      leaderPolyRef.current?.setAttribute("points", pts);
       for (let i = 0; i < n; i += 1) {
         const dot = vertexRefs.current[i];
         if (!dot) continue;
@@ -222,11 +225,6 @@ export function SpotlightRadar({
             <stop offset="0%" stopColor={INK} stopOpacity={0.34} />
             <stop offset="100%" stopColor="var(--violet, var(--signal))" stopOpacity={0.12} />
           </radialGradient>
-          <filter id={`${uid}-glow`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
-            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.5 0" result="softGlow" />
-            <feMerge><feMergeNode in="softGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
         </defs>
         {[0.33, 0.66, 1].map((fraction) => (
           <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
@@ -241,7 +239,8 @@ export function SpotlightRadar({
         ) : null}
         {leaderTarget.length === count ? (
           <>
-            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={`url(#${uid}-fill)`} filter={`url(#${uid}-glow)`} vectorEffect="non-scaling-stroke" strokeWidth={2.4} stroke={INK} />
+            <polygon ref={leaderGlowPolyRef} points={polygonPoints(renderedLeader, count)} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={7} strokeOpacity={0.2} stroke={INK} />
+            <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={`url(#${uid}-fill)`} vectorEffect="non-scaling-stroke" strokeWidth={2.4} stroke={INK} />
             {leaderVertices.map((point, index) => (
               <circle key={index} ref={(node) => { vertexRefs.current[index] = node; }} cx={point.x} cy={point.y} r={axis === index ? 5.5 : 3.8} strokeWidth={1.5} style={{ fill: INK, stroke: "var(--surface)" }} />
             ))}

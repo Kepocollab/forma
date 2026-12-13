@@ -1,6 +1,7 @@
 /* Live scaled miniature preview of real OpenUI workspaces on My spaces. */
 .fs-live-thumb {
   position: relative;
+  contain: content;
   width: 100%;
   max-width: 100%;
   aspect-ratio: 16 / 10;

@@ -217,11 +217,6 @@ export const ProjectionChart = defineComponent({
                 <stop offset="58%" style={{ stopColor: INK }} stopOpacity={0.22} />
                 <stop offset="100%" style={{ stopColor: INK }} stopOpacity={0.04} />
               </linearGradient>
-              <filter id={clipId + "-glow"} x="-10%" y="-30%" width="120%" height="160%">
-                <feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="blur" />
-                <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.55 0" result="softGlow" />
-                <feMerge><feMergeNode in="softGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
-              </filter>
             </defs>
 
             {geometry.yTicks.map((value, tickIndex) => {
@@ -250,7 +245,10 @@ export const ProjectionChart = defineComponent({
               <line ref={el => { domRefs.current.zeroLine = el; }} x1={PLOT_L} x2={PLOT_R} y1={m.zeroY} y2={m.zeroY} strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {geometry.primaryPath ? (
-              <path ref={el => { domRefs.current.primaryPath = el; }} d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} filter={`url(#${clipId}-glow)`} fill="none" style={GEOMETRY} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
+              <>
+                <path ref={el => { domRefs.current.primaryGlowPath = el; }} d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} fill="none" style={GEOMETRY} strokeWidth={8} strokeOpacity={0.22} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
+                <path ref={el => { domRefs.current.primaryPath = el; }} d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} fill="none" style={GEOMETRY} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
+              </>
             ) : null}
 
             {be && beLabel ? (

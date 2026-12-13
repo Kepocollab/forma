@@ -94,10 +94,9 @@ function paint(ctx: CanvasRenderingContext2D, angle: number, pose: Pose, timeSec
     poly(pen.face, [a, b, c, d], pen.line);
 
     // Prismatic / signal rim highlight reactive to phase & wave crest.
-    ctx.save();
     ctx.globalAlpha = 0.38 + rimWave * 0.58;
     poly(accent, [p(end - 7, -u), p(end, -u), p(end, u), p(end - 7, u)]);
-    ctx.restore();
+    ctx.globalAlpha = 1;
 
     if (sine > -0.7) {
       poly(pen.edge, [p(start + 6, -u), p(start + 7, -u), p(start + 7, u), p(start + 6, u)]);
@@ -159,7 +158,7 @@ export function ReceiptEngine({ stage }: { stage: Phase }) {
     function adapt() {
       if (!node || !ctx || node.clientWidth === 0) return;
       pen = readPaint();
-      const scale = Math.min(3, Math.max(1.5, (node.clientWidth / 360) * devicePixelRatio * 1.5));
+      const scale = Math.min(2, Math.max(1, (node.clientWidth / 360) * Math.min(2, devicePixelRatio || 1)));
       node.width = Math.round(360 * scale);
       node.height = Math.round(236 * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -176,6 +175,10 @@ export function ReceiptEngine({ stage }: { stage: Phase }) {
         return;
       }
 
+      if (now - lastNow < 15.5) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
       const target = POSES[stageRef.current];

@@ -9,12 +9,10 @@ import { dockIntent } from "@/components/dock/dockIntent";
 import { composerDrafts, stripPastedOffer, watchCorrection } from "@/engine/composerDrafts";
 import { FieldScope, FieldQuery } from "@/components/dock/FieldQuery";
 import { CommandDock } from "@/components/CommandDock";
-import { CompareModal } from "@/components/CompareModal";
 import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
 import { HomeCanvas } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
-import { LiveConnectModal } from "@/components/LiveConnectModal";
 import { SurfaceStage } from "@/components/SurfaceStage";
 import { TopBar } from "@/components/TopBar";
 import { hasRenderableSurface } from "@/engine/transport";
@@ -29,9 +27,9 @@ import "@/openui/encres.css";
 import "@/openui/components/geography/geography.css";
 import "@/components/studio/instrumentPin.css";
 
-const OpenUiInspector = lazy(() =>
-  import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })),
-);
+const OpenUiInspector = lazy(() => import("@/components/OpenUiInspector").then((m) => ({ default: m.OpenUiInspector })));
+const CompareModal = lazy(() => import("@/components/CompareModal").then((m) => ({ default: m.CompareModal })));
+const LiveConnectModal = lazy(() => import("@/components/LiveConnectModal").then((m) => ({ default: m.LiveConnectModal })));
 
 type Theme = "light" | "dark";
 
@@ -45,8 +43,10 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [connectMounted, setConnectMounted] = useState(false);
   const [connectDirectKey, setConnectDirectKey] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [compareMounted, setCompareMounted] = useState(false);
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
@@ -58,9 +58,9 @@ export function App() {
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
-  useEffect(() => {
-    if (inspectorOpen) setInspectorMounted(true);
-  }, [inspectorOpen]);
+  useEffect(() => { if (inspectorOpen) setInspectorMounted(true); }, [inspectorOpen]);
+  useEffect(() => { if (connectOpen) setConnectMounted(true); }, [connectOpen]);
+  useEffect(() => { if (compareOpen) setCompareMounted(true); }, [compareOpen]);
   const clearToast = session.clearToast;
   useEffect(() => {
     if (compareOpen || connectOpen) clearToast();
@@ -252,20 +252,24 @@ export function App() {
       </div>
       ) : null}
 
-      <LiveConnectModal
-        lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"}
-        liveAvailable={session.liveStatus.available} startWithKeyForm={connectDirectKey}
-        onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
-        connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
-        onClose={closeConnect} onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
-        onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
-        defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
-        defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />
+      {connectMounted ? <Suspense fallback={null}>
+        <LiveConnectModal
+          lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"}
+          liveAvailable={session.liveStatus.available} startWithKeyForm={connectDirectKey}
+          onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
+          connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
+          onClose={closeConnect} onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
+          onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
+          defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
+          defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />
+      </Suspense> : null}
 
-      <CompareModal
-        open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
-        onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }} onCreateVariant={session.duplicateWorkspace}
-      />
+      {compareMounted ? <Suspense fallback={null}>
+        <CompareModal
+          open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
+          onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }} onCreateVariant={session.duplicateWorkspace}
+        />
+      </Suspense> : null}
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 

@@ -32,8 +32,28 @@ export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state
   const boxRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [boxWidth, setBoxWidth] = useState(354);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
 
   useEffect(() => {
+    if (visible) return;
+    const box = boxRef.current;
+    if (!box) return;
+    if (box.getBoundingClientRect().top < window.innerHeight + 1100) { setVisible(true); return; }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "1100px 0px" },
+    );
+    io.observe(box);
+    return () => io.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
     const stage = stageRef.current;
     if (stage) stage.inert = true;
     const box = boxRef.current;
@@ -47,9 +67,9 @@ export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [visible]);
 
-  const hydrated = useMemo(() => applyStateOverridesToCode(code, state), [code, state]);
+  const hydrated = useMemo(() => (visible ? applyStateOverridesToCode(code, state) : ""), [visible, code, state]);
   const host = useMemo<FormaHost>(
     () => ({ workspaceId: id, run: null, progress: null, stop: noop, regenerate: noop, readOnly: true }),
     [id],
@@ -58,13 +78,15 @@ export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state
 
   return (
     <div ref={boxRef} className="fs-live-thumb" data-testid="home-live-preview" aria-hidden="true">
-      <div ref={stageRef} className="fs-live-thumb-stage" style={{ transform: `scale(${scale.toFixed(4)})` }}>
-        <ThumbBoundary code={hydrated}>
-          <FormaHostContext.Provider value={host}>
-            <Renderer library={formaLibrary} response={hydrated} isStreaming={false} onStateUpdate={noop} />
-          </FormaHostContext.Provider>
-        </ThumbBoundary>
-      </div>
+      {visible ? (
+        <div ref={stageRef} className="fs-live-thumb-stage" style={{ transform: `scale(${scale.toFixed(4)})` }}>
+          <ThumbBoundary code={hydrated}>
+            <FormaHostContext.Provider value={host}>
+              <Renderer library={formaLibrary} response={hydrated} isStreaming={false} onStateUpdate={noop} />
+            </FormaHostContext.Provider>
+          </ThumbBoundary>
+        </div>
+      ) : null}
       <span className="fs-live-thumb-veil" aria-hidden="true" />
     </div>
   );

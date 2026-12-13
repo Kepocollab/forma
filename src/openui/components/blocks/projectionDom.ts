@@ -4,6 +4,7 @@ import { compactAmount } from "./projectionFormat";
 
 export interface ProjectionDomRefs {
   primaryPath: SVGPathElement | null;
+  primaryGlowPath: SVGPathElement | null;
   basePath: SVGPathElement | null;
   areaPath: SVGPathElement | null;
   posBand: SVGPathElement | null;
@@ -34,6 +35,7 @@ export interface ProjectionPaintMeta {
 export function createEmptyProjectionDomRefs(): ProjectionDomRefs {
   return {
     primaryPath: null,
+    primaryGlowPath: null,
     basePath: null,
     areaPath: null,
     posBand: null,
@@ -64,6 +66,7 @@ export function paintLiquidFrame(
   meta: ProjectionPaintMeta,
 ): void {
   const paths = projectionPaths(frame.primary, frame.basePts);
+  if (refs.primaryGlowPath && paths.primaryPath) refs.primaryGlowPath.setAttribute("d", paths.primaryPath);
   if (refs.primaryPath && paths.primaryPath) refs.primaryPath.setAttribute("d", paths.primaryPath);
   if (refs.basePath && paths.basePath) refs.basePath.setAttribute("d", paths.basePath);
   if (refs.areaPath && paths.areaPath) refs.areaPath.setAttribute("d", paths.areaPath);

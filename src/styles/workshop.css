@@ -79,8 +79,8 @@
   border-radius: calc(var(--home-capsule) / 2);
   background: var(--glass-surface);
   box-shadow: var(--shadow-card);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
   transition: border-color 240ms var(--ease-morph), box-shadow 240ms var(--ease-morph), background-color 240ms var(--ease-morph);
 }
 .fs-home .forma-home-bar:has(textarea:focus),
