@@ -193,9 +193,12 @@
   display: inline-flex; gap: 7px; align-items: center; justify-content: center;
   min-height: 44px; padding: 5px 10px; border-radius: 999px;
   font-size: 14px; line-height: 1.2; text-align: center;
+  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
+  background-position: 100% calc(100% - 10px); background-size: 0% 1.25px;
+  transition: background-size 240ms var(--ease-morph), transform 140ms var(--ease-tactile);
 }
 .fs-inline-retry svg { flex: none; }
-.fs-inline-retry:not(.fs-accent-action):hover { text-decoration: underline; text-underline-offset: .22em; }
+.fs-inline-retry:not(.fs-accent-action):hover { background-position: 0% calc(100% - 10px); background-size: 100% 1.25px; }
 .forma-tool-block { min-inline-size: 0; }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes forma-assembled-block {

@@ -184,7 +184,12 @@
   display: inline-block; font-size: clamp(26px, 4vw, 34px); font-weight: 600;
   line-height: 1.08; letter-spacing: -0.03em; color: var(--fg); text-align: left;
 }
-.fc-hero-date-btn:hover, .fc-quote-winner-btn:hover { text-decoration: underline; text-underline-offset: 4px; }
+.fc-hero-date-btn, .fc-quote-winner-btn {
+  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
+  background-position: 100% 100%; background-size: 0% 1.5px; padding-block-end: 2px;
+  transition: background-size 240ms var(--ease-morph);
+}
+.fc-hero-date-btn:hover, .fc-quote-winner-btn:hover { background-position: 0% 100%; background-size: 100% 1.5px; }
 .fc-quote-winner-btn { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: var(--fg); text-align: left; }
 .fc-brief-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px;

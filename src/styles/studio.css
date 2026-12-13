@@ -61,8 +61,25 @@
 .fs-primary:disabled { opacity: .5; }
 .fs-divider { margin-top: 6px; }
 @media (hover: hover) {
-  .fs-item:enabled:hover, .fs-space-name:hover, .fs-return:hover { text-decoration: underline; text-underline-offset: .22em; }
-  .fs-icon:hover, .fs-unsaved:hover { outline: 1px solid var(--control-edge); outline-offset: -1px; }
+  .fs-item:enabled:hover { background: var(--surface-hover); }
+  .fs-space-name:hover, .fs-return:hover { background: var(--surface-hover); }
+  .fs-icon:hover, .fs-unsaved:hover { outline: 1px solid var(--control-edge); outline-offset: -1px; background: var(--surface-hover); }
+}
+.fs-item > span:first-of-type, .fs-space-name > span, .fs-return > span {
+  position: relative; padding-block-end: 2px;
+}
+.fs-item > span:first-of-type::after, .fs-space-name > span::after, .fs-return > span::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.25px;
+  background: currentColor; pointer-events: none;
+  transform: scaleX(0); transform-origin: right center;
+  transition: transform 240ms var(--ease-morph);
+}
+@media (hover: hover) {
+  .fs-item:enabled:hover > span:first-of-type::after,
+  .fs-space-name:hover > span::after,
+  .fs-return:hover > span::after {
+    transform: scaleX(1); transform-origin: left center;
+  }
 }
 @media (max-width: 640px) {
   .fs-header { gap: 4px; }
@@ -74,6 +91,9 @@
 @media (max-width: 440px) {
   .fs-header:has(.fs-space-name) .fs-logo span { display: none; }
   .fs-sep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-item > span:first-of-type::after, .fs-space-name > span::after, .fs-return > span::after { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fs-logo, .fs-space-name, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return {

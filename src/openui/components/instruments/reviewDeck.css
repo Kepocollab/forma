@@ -74,10 +74,16 @@
   color: var(--fg);
   font: 550 var(--label-size)/var(--label-leading) var(--font-sans);
   pointer-events: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 100% 100%;
+  background-size: 0% 1.25px;
+  padding-block-end: 1px;
+  transition: background-size 240ms var(--ease-morph);
 }
 .rd-turn:not(:disabled):active .rd-turn-hint {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background-position: 0% 100%;
+  background-size: 100% 1.25px;
 }
 .rd-controls {
   display: grid;
@@ -141,8 +147,8 @@
 }
 @media (hover: hover) {
   .rd-turn:hover:not(:disabled) .rd-turn-hint {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    background-position: 0% 100%;
+    background-size: 100% 1.25px;
   }
   .rd-tool:hover:not(:disabled):not(.rd-save) { background: var(--surface-hover); }
 }

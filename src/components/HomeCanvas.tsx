@@ -15,6 +15,7 @@ import { WorkspaceCards } from "./studio/WorkspaceCards";
 import { WorkshopMark } from "./studio/WorkshopMark";
 import type { ContextLang } from "@/context/types";
 import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
+import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
 export interface HomeSourceProps {
   issue?: string;
@@ -52,6 +53,8 @@ export function HomeCanvas({ onSubmitPrompt, isStreaming = false, lang = "en", r
   const [turn,setTurn]=useState<string>();
   const lastOffline = useRef(offline);
   const [dragOver, setDragOver] = useState(false);
+  const homeRef = useRef<HTMLElement | null>(null);
+  useLayoutContinuity(homeRef);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const copy = getChromeCopy(lang);
   const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
@@ -150,7 +153,7 @@ export function HomeCanvas({ onSubmitPrompt, isStreaming = false, lang = "en", r
   }
 
   const placeholder = hasSources ? copy.placeholderHomeAttached : fr ? "Écris ta demande…" : "Write your request…";
-  return <section data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
+  return <section ref={homeRef} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
     <div className="fs-workshop">
       <div className="fs-home-inputs">
         <div className="fs-workshop-heading">

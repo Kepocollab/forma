@@ -5,6 +5,7 @@
 /* Encres: the instrument carries one data ink. Its controls, structure and text stay neutral. */
 :root {
   color-scheme: light;
+  interpolate-size: allow-keywords;
   --forma-graphite: #08090B;
   --forma-ink: #F7F8F8;
   --forma-rule: #747982;
