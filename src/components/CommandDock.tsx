@@ -5,6 +5,7 @@ import { getChromeCopy } from "@/components/chromeCopy";
 import type { ContextLang } from "@/context/types";
 import type { StreamMode } from "@/engine/types";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
+import { LiquidMergeOverlay } from "@/components/dock/LiquidDockFilters";
 
 export interface CommandDockProps {
   workspaceId: string;
@@ -243,6 +244,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
           data-redocking={redocking} data-anchor={anchorId}
           style={floatPos ? { transform: `translate3d(${floatPos.x}px, ${floatPos.y}px, 0)` } : undefined}>
           <div className="forma-crisp-layer">
+            {effectivePhase === "merging" ? <LiquidMergeOverlay /> : null}
             {effectivePhase === "retracted" || effectivePhase === "merging" ? (
               <div className="forma-glass-bar">
                 <button ref={buttonRef} type="button" className="forma-capsule-pill forma-press whitespace-nowrap"

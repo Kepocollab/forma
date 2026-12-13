@@ -146,6 +146,7 @@ export const ProjectionChart = defineComponent({
           >
             <defs>
               <clipPath id={clipId + "-walked"}><rect style={GEOMETRY} x={0} y={0} width={cursor ? cursor.x : VIEW_W} height={VIEW_H} /></clipPath>
+              <clipPath id={clipId + "-draw"}><rect className="forma-svg-draw-rect" x={0} y={0} width={VIEW_W} height={VIEW_H} /></clipPath>
             </defs>
 
             {geometry.yTicks.map((value, tickIndex) => {
@@ -176,11 +177,11 @@ export const ProjectionChart = defineComponent({
               <line x1={PLOT_L} x2={PLOT_R} y1={m.zeroY} y2={m.zeroY} strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.5 }} />
             ) : null}
             {geometry.primaryPath ? (
-              <path d={geometry.primaryPath} fill="none" style={GEOMETRY} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
+              <path d={geometry.primaryPath} clipPath={`url(#${clipId}-draw)`} fill="none" style={GEOMETRY} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" stroke={INK} />
             ) : null}
 
             {be && beLabel ? (
-              <g style={{ ...GEOMETRY, transform: `translate(${be.x}px, ${be.y}px)` }}>
+              <g className="forma-be-glide" style={{ transform: `translate(${be.x}px, ${be.y}px)` }}>
                 <line x1={0} x2={0} y1={0} y2={PLOT_B - be.y} strokeDasharray="2 3" strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--fg-muted)", opacity: 0.65 }} />
                 <ellipse cx={0} cy={0} {...radii(4)} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
               </g>
@@ -197,7 +198,7 @@ export const ProjectionChart = defineComponent({
               <g>
                 <ellipse ref={oldEnd} cx={endR.x} cy={endR.y} {...radii(5)} vectorEffect="non-scaling-stroke"
                   strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY}/>
-                <ellipse style={GEOMETRY} cx={endR.x} cy={endR.y}
+                <ellipse className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y}
                   {...radii(4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface-alt)" />
               </g>
             ) : null}

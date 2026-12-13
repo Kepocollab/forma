@@ -3,7 +3,7 @@
   margin:auto; background:var(--surface); color:var(--fg);
   border:1px solid var(--line-strong); border-radius:16px; padding:0; overflow:hidden;
 }
-.fc-change[open] { animation:fc-change-reveal 170ms cubic-bezier(.2,.75,.24,1); }
+.fc-change[open] { animation:fc-change-reveal 220ms var(--ease-morph); box-shadow:var(--shadow-z3); }
 .fc-change::backdrop { background:var(--scrim); }
 .fc-change form {
   max-height:calc(100dvh - 28px); min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
@@ -65,7 +65,7 @@
 @media (max-width:340px) {
   .fc-number footer[data-choice=true] button { padding-inline:4px; }
 }
-@keyframes fc-change-reveal { from { opacity:0; transform:translateY(7px); } }
+@keyframes fc-change-reveal { from { opacity:0; transform:translate3d(0, 8px, 0) scale(0.975); } }
 @media (prefers-reduced-motion:reduce) {
   .fc-change[open] { animation:none; }
   .fc-change footer button { transition:none; }

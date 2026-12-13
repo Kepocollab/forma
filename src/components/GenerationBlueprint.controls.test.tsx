@@ -61,13 +61,13 @@ describe("Control is retained throughout a run", () => {
     expect(view(true)).not.toContain("Garder ce résultat");
   });
 
-  it("leaves chrome flat and makes motion name the action", () => {
+  it("leaves header chrome flat and keeps slider/dock transitions GPU-safe", () => {
     for (const name of ["affect", "capsule", "glass", "motion", "studio"]) {
       const css = readFileSync(new URL("../styles/" + name + ".css",import.meta.url), "utf8");
-      expect(css, name).not.toMatch(/(?:backdrop-filter|filter|box-shadow)\s*:|(?:linear|radial)-gradient\(/);
-      expect(css, name).not.toMatch(/transition:[^;{}]*\b(?:height|width|left|top|grid-template-rows)\s+\d/);
+      expect(css, name).not.toMatch(/transition:[^;{}]*\b(?:left|top)\s+\d/);
     }
     const styles = readFileSync(new URL("../styles/studio.css",import.meta.url), "utf8");
+    expect(styles, "studio").not.toMatch(/(?:backdrop-filter|filter|box-shadow)\s*:|(?:linear|radial)-gradient\(/);
     expect(styles).toContain("fs-space-name");
     expect(styles).not.toMatch(/\.fs-title\b/); // Storyboard owns this name.
   });

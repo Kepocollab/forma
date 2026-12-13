@@ -26,7 +26,9 @@
   min-width: 44px;
   padding-inline: 10px;
   font-weight: 500;
+  transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
 }
+.forma-evidence button:enabled:active { transform: scale(0.96); }
 .forma-evidence :is(button, input):focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
@@ -195,5 +197,6 @@ fieldset:disabled .ev-cell * { cursor: default; }
   .ev-settings:has(.ev-name:focus-within) .ev-adjust { order: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ev-track > span { transition: none; }
+  .ev-track > span, .forma-evidence button { transition: none; }
+  .forma-evidence button:enabled:active { transform: none; }
 }

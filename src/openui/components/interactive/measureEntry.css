@@ -28,7 +28,7 @@
 @media (hover:hover) { .fm-readout:hover { text-decoration-color:var(--line-strong); } }
 .fm-control .forma-range-track { height:2px; }
 .fm-control .forma-range-fill { background:var(--ink-data,var(--fg)); }
-.fm-control .forma-range-thumb { background:var(--ink-data,var(--fg)); }
+.fm-control .forma-range-wrap:not([data-dragging="true"]):not(:active) .forma-range-thumb { background:var(--ink-data,var(--fg)); }
 .fm-number-entry {
   display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-height:44px; max-width:100%;
   font:580 .85rem/1.1 var(--font-sans); font-variant-numeric:tabular-nums;

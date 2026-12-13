@@ -76,10 +76,16 @@
   .fs-sep { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fs-space-name svg:last-child { transition: transform 180ms var(--ease-morph); }
-  .fs-popup { animation: fs-studio-open 180ms var(--ease-morph) both; }
-  .fs-popup[data-closing=true] { animation: fs-studio-close 180ms var(--ease-morph) both; }
-  .fs-before { animation: fs-studio-open 320ms var(--ease-morph) backwards; }
-  @keyframes fs-studio-open { from { opacity: 0; transform: translate3d(0,var(--fs-rise,-5px),0); } }
-  @keyframes fs-studio-close { to { opacity: 0; transform: translate3d(0,var(--fs-rise,-5px),0); } }
+  .fs-logo, .fs-space-name, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return {
+    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
+  }
+  .fs-logo:active, .fs-space-name:active, .fs-return:active { transform: scale(0.975); }
+  .fs-icon:enabled:active, .fs-unsaved:enabled:active, .fs-primary:enabled:active { transform: scale(0.95); }
+  .fs-item:enabled:active { transform: scale(0.985); }
+  .fs-space-name svg:last-child { transition: transform 200ms var(--ease-morph); }
+  .fs-popup { animation: fs-studio-open 200ms var(--ease-morph) both; }
+  .fs-popup[data-closing=true] { animation: fs-studio-close 140ms var(--ease-tactile) both; }
+  .fs-before { animation: fs-studio-open 300ms var(--ease-morph) backwards; }
+  @keyframes fs-studio-open { from { opacity: 0; transform: translate3d(0, var(--fs-rise, -6px), 0); } }
+  @keyframes fs-studio-close { to { opacity: 0; transform: translate3d(0, var(--fs-rise, -4px), 0); } }
 }

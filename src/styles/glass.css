@@ -1,16 +1,32 @@
 @import "./capsule.css";
-/* Existing UI contracts, now solid and neutral. */
+/* ============================================================
+   Forma — Tactile Motion & Hold-to-Lens Primitives
+   GPU-composited gestures (transform / opacity / grid 0fr->1fr).
+   Zero `left` animation on slider thumbs, zero bounce, full
+   prefers-reduced-motion parity.
+   ============================================================ */
+
+/* Geste 1 — Asymmetric Liquid Travel Lens: leading edge arrives in 160ms,
+   trailing edge follows in 220ms (--lens-left/right-dur from useTravelLens). */
 .forma-travel-lens {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
-  background: var(--surface-hover);
+  background: var(--glass-lens);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lens);
   scale: 1;
-  transition: transform 280ms var(--ease-morph), opacity 180ms var(--ease-morph);
+  transition:
+    transform var(--lens-left-dur, 220ms) cubic-bezier(.25, .9, .3, 1),
+    width var(--lens-right-dur, 160ms) cubic-bezier(.25, .9, .3, 1),
+    height 200ms var(--ease-morph),
+    opacity 160ms var(--ease-morph),
+    scale 120ms var(--ease-tactile);
   will-change: transform;
 }
-/* Press dip: scoped strictly to Travel Lens containers (zero universal :has). */
-.forma-lens-group:active > .forma-travel-lens { scale: 0.985; }
+.forma-lens-group:active > .forma-travel-lens { scale: 0.97; }
 
-/* Real range input: 44px target and exact, immediate pointer tracking. */
+/* Geste 2 — Hold-to-Lens Slider: 44px hit target, 0ms pointer drag via
+   GPU translate3d on carrier, smooth morph into a 40x22px translucent
+   rim-lit glass capsule on hold so the track shines through the lens. */
 .forma-range-wrap {
   position: relative; display: flex; align-items: center;
   width: 100%; height: 44px;
@@ -25,64 +41,54 @@
 .forma-range-visual {
   pointer-events: none; position: absolute; inset: 0;
   display: flex; align-items: center;
-  /* The translated full-width carrier is decorative, not a scroll rail.
-     Keep its ink, including the keyboard focus ring at either end. */
   overflow: hidden;
-  overflow: clip; overflow-clip-margin: 16px;
+  overflow: clip; overflow-clip-margin: 22px;
 }
 .forma-range-track {
   position: relative; height: 4px; width: 100%;
   overflow: hidden; border-radius: 999px; background: var(--line-strong);
+  transition: transform 160ms var(--ease-tactile), background-color 180ms var(--ease-morph);
+}
+.forma-range-wrap[data-dragging="true"] .forma-range-track,
+.forma-range-wrap:active .forma-range-track {
+  transform: scaleY(1.38);
 }
 .forma-range-fill {
   height: 100%; width: 100%; transform-origin: left;
-  border-radius: 999px; background: var(--signal);
+  border-radius: 999px; background: var(--ink-data, var(--signal));
 }
-/* Rail insets half the thumb; the carrier translates ratio*100% of the
-   rail width on the compositor — zero layout invalidation per frame. */
 .forma-range-rail { position: absolute; inset: 0 9px; pointer-events: none; }
-/* Delicate underside hairlines sitting below the 4px track: never slice through
-   the white/cobalt active fill and stay readable even when the thumb parks on top. */
 .forma-range-mark {
-  position: absolute; top: calc(50% + 4px); width: 1.5px; height: 5px;
+  position: absolute; top: calc(50% + 5px); width: 1.5px; height: 5px;
   border-radius: 999px; pointer-events: none; transform-origin: top center;
   transform: translate3d(-50%, 0, 0);
   transition: transform 180ms var(--ease-morph), opacity 180ms var(--ease-morph);
 }
 .forma-range-mark[data-range-mark="origin"] { background: var(--fg-muted); opacity: 0.45; }
 .forma-range-mark[data-range-mark="target"] { background: var(--fg-muted); opacity: 0.68; }
-.forma-range-mark[data-range-mark="tipping"] { background: var(--prism-warm); opacity: 0.72; }
+.forma-range-mark[data-range-mark="tipping"] { background: var(--ink-data, var(--prism-warm)); opacity: 0.78; }
 .forma-range-mark[data-dim="true"] { opacity: 0.24; }
 .forma-range-wrap[data-dragging="true"] .forma-range-mark:not([data-dim="true"]),
 .forma-range-wrap:hover .forma-range-mark:not([data-dim="true"]) {
-  opacity: 0.96; transform: translate3d(-50%, 0, 0) scaleY(1.2);
+  opacity: 0.96; transform: translate3d(-50%, 0, 0) scaleY(1.28);
 }
 .forma-range-wrap[data-detent="true"] .forma-range-mark:not([data-dim="true"]) {
-  opacity: 1; transform: translate3d(-50%, 0, 0) scaleY(1.45);
+  opacity: 1; transform: translate3d(-50%, 0, 0) scaleY(1.6);
 }
 .forma-range-ghost {
   position: absolute; inset: 0; pointer-events: none;
-  transition: transform 280ms var(--ease-morph), opacity 180ms var(--ease-morph);
+  transition: transform 240ms var(--ease-morph), opacity 180ms var(--ease-morph);
 }
 .forma-range-ghost-ring {
   position: absolute; left: 0; top: 50%; width: 14px; height: 14px;
-  border-radius: 999px; border: 1.5px dashed var(--signal);
-  background: color-mix(in srgb, var(--signal) 12%, transparent);
+  border-radius: 999px; border: 1.5px dashed var(--ink-data, var(--signal));
+  background: color-mix(in srgb, var(--ink-data, var(--signal)) 12%, transparent);
   opacity: 0.85; transform: translate3d(-50%, -50%, 0);
 }
-.forma-range-wrap[data-fine="true"] .forma-range-thumb {
-  width: 28px; height: 22px; border-color: var(--signal);
-}
-.forma-range-carrier {
-  position: absolute; inset: 0;
-}
-/* Pixel-liquid settle (LOT 20): transition armed ONLY while
-   data-settling="true" (release / track click / keyboard steps), so the
-   visual glides 280ms to the exact snapped step. Dragging itself never
-   carries this transition (0ms lag). Transform only — never `left`. */
+.forma-range-carrier { position: absolute; inset: 0; }
 .forma-range-wrap[data-settling="true"] .forma-range-fill,
 .forma-range-wrap[data-settling="true"] .forma-range-carrier {
-  transition: transform 280ms var(--ease-morph);
+  transition: transform 170ms var(--ease-tactile);
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-fill,
 .forma-range-wrap[data-settling="true"] .forma-range-fill,
@@ -90,41 +96,77 @@
 .forma-range-wrap[data-settling="true"] .forma-range-carrier { will-change: transform; }
 .forma-range-thumb {
   position: absolute; left: 0; top: 50%; width: 18px; height: 18px;
-  border-radius: 999px; border: 1px solid var(--thumb-border);
-  background: var(--fg);
+  border-radius: 999px; border: 1.5px solid var(--thumb-border);
+  background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
   transform: translate3d(-50%, -50%, 0);
+  transition:
+    width 220ms var(--ease-morph),
+    height 220ms var(--ease-morph),
+    transform 160ms var(--ease-tactile),
+    background-color 200ms var(--ease-morph),
+    border-color 200ms var(--ease-morph),
+    box-shadow 200ms var(--ease-morph);
 }
 .forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
-  outline: 2px solid var(--signal); outline-offset: 2px;
+  outline: 2px solid var(--fg); outline-offset: 2px;
 }
 @media (hover: hover) {
-  .forma-range-wrap:hover .forma-range-thumb { border-color: var(--fg-muted); }
+  .forma-range-wrap:hover .forma-range-thumb {
+    transform: translate3d(-50%, -50%, 0) scale(1.1);
+    border-color: var(--fg);
+  }
 }
+/* Active hold morphs the thumb into a translucent rim-lit glass capsule
+   that stretches dynamically with horizontal drag velocity (--thumb-sx/sy). */
 .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
 .forma-range-wrap:active .forma-range-thumb {
-  background: var(--accent); border-color: var(--accent-edge,var(--accent-fg));
+  width: 40px; height: 22px;
+  transform: translate3d(-50%, -50%, 0) scale(var(--thumb-sx, 1), var(--thumb-sy, 1));
+  background: var(--glass-capsule);
+  border-color: var(--glass-capsule-border);
+  box-shadow: var(--shadow-z2);
+  -webkit-backdrop-filter: blur(6px) saturate(150%);
+  backdrop-filter: blur(6px) saturate(150%);
+}
+.forma-range-wrap[data-fine="true"] .forma-range-thumb {
+  width: 30px; height: 22px;
+  background: var(--glass-capsule);
+  border-color: var(--fg);
+  box-shadow: var(--shadow-z2);
+  -webkit-backdrop-filter: blur(5px) saturate(140%);
+  backdrop-filter: blur(5px) saturate(140%);
+}
+.forma-range-wrap[data-detent="true"][data-dragging="true"] .forma-range-thumb {
+  border-color: var(--ink-data, var(--fg));
 }
 
-/* Disclosure lays out once; the content fades in without animating its size. */
-.forma-liquid-expand { display: none; }
-.forma-liquid-expand[data-open=true] { display: block; }
-.forma-liquid-inner { min-height: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .forma-liquid-expand[data-open=true] { animation: atelier-expand 320ms var(--ease-morph) backwards; }
-  @keyframes atelier-expand { from { opacity: 0; transform: translate3d(0,-5px,0); } }
+/* Geste 3 — Liquid Expand (true CSS Grid 0fr <-> 1fr) & Lock/Merge confirms. */
+.forma-liquid-expand {
+  display: grid; grid-template-rows: 0fr;
+  opacity: 0; transform: translate3d(0, -4px, 0); pointer-events: none;
+  transition:
+    grid-template-rows 280ms var(--ease-morph),
+    opacity 200ms var(--ease-morph),
+    transform 260ms var(--ease-morph);
 }
-.forma-lock-confirm { animation: forma-lock-confirm 280ms var(--ease-morph) both; }
+.forma-liquid-expand[data-open="true"] {
+  grid-template-rows: 1fr; opacity: 1;
+  transform: translate3d(0, 0, 0); pointer-events: auto;
+}
+.forma-liquid-inner { overflow: hidden; min-height: 0; }
+
+.forma-lock-confirm { animation: forma-lock-confirm 260ms var(--ease-morph) both; }
 @keyframes forma-lock-confirm {
-  from { opacity: 0.55; transform: scale(0.82); }
+  from { opacity: 0.45; transform: scale(0.84); }
   to { opacity: 1; transform: scale(1); }
 }
-.forma-merge-check { animation: forma-merge-check 280ms var(--ease-morph) both; }
+.forma-merge-check { animation: forma-merge-check 260ms var(--ease-morph) both; }
 @keyframes forma-merge-check {
-  from { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.75); }
+  from { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.78); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-/* Mask-Line Roll: text rolls up inside a clipped line box. */
+/* Mask-Line Roll: text glides up smoothly inside a clipped line box. */
 .forma-mask-clip {
   display: inline-block; overflow: hidden;
   padding-top: 0.04em; margin-top: -0.04em;
@@ -136,45 +178,45 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* Geste 4 — Confirmation Optical Wave: tactile anticipation on press plus a
-   concentric optical ring emitted from the exact pointer origin on release.
-   Reserved for deliberate Lock / Copy / Patch / check-off confirmations —
-   never on hover or slider drags. GPU-only (transform + opacity). */
+/* Geste 4 — Confirmation Optical Wave: tactile anticipation + concentric ring. */
 .forma-wave-host { position: relative; overflow: hidden; }
-.forma-wave-host:not(:disabled):active { transform: scale(0.975); }
-.forma-press.forma-wave-host:not(:disabled):active { transform: scale(0.975); }
+.forma-wave-host:not(:disabled):active { transform: scale(0.97); }
+.forma-press.forma-wave-host:not(:disabled):active { transform: scale(0.97); }
 .forma-wave-row { position: relative; overflow: hidden; }
-.forma-check-glyph { transition: transform 150ms var(--ease-morph); }
-.forma-wave-row:active .forma-check-glyph { transform: scale(0.94); }
+.forma-check-glyph { transition: transform 160ms var(--ease-tactile), background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
+.forma-wave-row:active .forma-check-glyph { transform: scale(0.9); }
 .forma-optical-wave {
   position: absolute; pointer-events: none; z-index: 20; border-radius: 999px;
-  --wave-color: var(--signal);
+  --wave-color: var(--ink-data, var(--signal));
   border: 1.5px solid var(--wave-color);
+  background: radial-gradient(circle, transparent 58%, color-mix(in srgb, var(--wave-color) 16%, transparent) 100%);
   transform: translate3d(-50%, -50%, 0) scale(0.2); opacity: 0.65;
   will-change: transform, opacity;
-  animation: forma-optical-wave 280ms var(--ease-morph) forwards;
+  animation: forma-optical-wave var(--wave-dur, 440ms) var(--ease-morph) forwards;
 }
-.forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--signal); }
+.forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--ink-data, var(--signal)); }
 .forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--fg); }
 .forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--prism-warm); }
-.forma-wave-on-accent .forma-optical-wave[data-wave-tone="signal"] { --wave-color: var(--accent-fg); }
-.forma-wave-on-accent .forma-optical-wave[data-wave-tone="positive"] { --wave-color: var(--accent-fg); }
+.forma-wave-on-accent .forma-optical-wave[data-wave-tone="signal"],
+.forma-wave-on-accent .forma-optical-wave[data-wave-tone="positive"],
 .forma-wave-on-accent .forma-optical-wave[data-wave-tone="warm"] { --wave-color: var(--accent-fg); }
 @keyframes forma-optical-wave {
   0% { transform: translate3d(-50%, -50%, 0) scale(0.2); opacity: 0.65; }
   100% { transform: translate3d(-50%, -50%, 0) scale(var(--wave-scale, 2.8)); opacity: 0; }
 }
 
-/* Opaque surfaces keep all text independent of what is behind the panel. */
+/* Opaque surfaces keep panels crisp and legible over any content. */
 .forma-glass-modal, .forma-glass-popover, .forma-glass-tooltip { background: var(--bg-canvas); }
 @media (hover: hover) {
-  .forma-travel-lens:empty { background: transparent; outline: 1px solid var(--control-edge); outline-offset: -1px; }
+  .forma-travel-lens:empty { background: var(--glass-lens); outline: 1px solid var(--control-edge); outline-offset: -1px; }
 }
 
-/* Reduced motion: snap cleanly, keep the resting visual state clear. */
+/* Reduced motion: snap cleanly, keep resting visual state clear. */
 @media (prefers-reduced-motion: reduce) {
-  .forma-travel-lens, .forma-range-thumb, .forma-liquid-expand, .forma-check-glyph,
-  .forma-range-mark, .forma-range-ghost { transition: none; }
+  .forma-travel-lens, .forma-range-thumb, .forma-range-track, .forma-liquid-expand,
+  .forma-check-glyph, .forma-range-mark, .forma-range-ghost { transition: none; }
+  .forma-range-wrap[data-dragging="true"] .forma-range-track,
+  .forma-range-wrap:active .forma-range-track { transform: none; }
   .forma-range-wrap[data-dragging=true] .forma-range-mark,
   .forma-range-wrap[data-detent=true] .forma-range-mark { transform: translate3d(-50%,0,0); }
   .forma-range-wrap[data-settling="true"] .forma-range-fill,

@@ -22,7 +22,9 @@
 .forma-send-orb {
   flex: 0 0 auto; width: 48px; height: 48px; border-radius: 999px;
   display: grid; place-items: center;
+  transition: transform 150ms var(--ease-tactile);
 }
+.forma-send-orb:enabled:active { transform: scale(0.93); }
 .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled),
 .fs-accent-action { background: var(--accent); color: var(--accent-fg); border-color: var(--accent-edge,var(--accent)); }
 .forma-send-orb:disabled { color: var(--fg-muted); }
@@ -32,8 +34,9 @@
 .forma-dock-grip {
   width: 44px; height: 44px; display: grid; place-items: center; flex: none;
   border-radius: 999px; color: var(--fg-muted); cursor: grab; touch-action: none;
+  transition: opacity 180ms var(--ease-morph), color 160ms var(--ease-morph), transform 150ms var(--ease-tactile);
 }
-.forma-capsule-stage[data-dragging=true] .forma-dock-grip { cursor: grabbing; }
+.forma-capsule-stage[data-dragging=true] .forma-dock-grip { cursor: grabbing; transform: scale(0.94); }
 .forma-grip-dots { display: grid; grid-template-columns: repeat(2, 3px); gap: 3px; pointer-events: none; }
 .forma-grip-dots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .forma-capsule-stage:is([data-phase=retracted], [data-phase=merging]) .forma-glass-bar { padding: 0; }
@@ -44,7 +47,9 @@
 .forma-capsule-pill {
   display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-width: 0; min-height: 46px;
   padding: 0 14px; border-radius: 999px; color: var(--fg); font-size: 15px; font-weight: 560;
+  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
 }
+.forma-capsule-pill:active { transform: scale(0.975); }
 .forma-capsule-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 520px) { .forma-capsule-pill { margin-inline: 46px 12px; padding: 0 4px; } }
 @media (max-width: 519px) { .forma-dock-grip { display: none; } }
@@ -59,22 +64,68 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 0 13px; border-radius: 999px; color: var(--fg);
   font-size: 15px; font-weight: 550;
+  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
 }
-.forma-dock-snap-guide { position: fixed; z-index: 59; border: 1px dashed var(--control-edge); border-radius: 999px; pointer-events: none; }
-.forma-dock-snap-guide[data-active=true] { border-color: var(--accent); }
+.forma-capsule-stop:active { transform: scale(0.95); }
+.forma-dock-snap-guide {
+  position: fixed; z-index: 59; border: 1px dashed var(--control-edge); border-radius: 999px; pointer-events: none;
+  transition: border-color 160ms var(--ease-morph), transform 180ms var(--ease-morph), opacity 160ms var(--ease-morph);
+}
+.forma-dock-snap-guide[data-active=true] { border-color: var(--accent); transform: scale(1.03); }
 @media (hover: hover) {
   .forma-capsule-stop:hover, .forma-capsule-pill:hover { text-decoration: underline; text-underline-offset: .22em; }
-  .forma-dock-grip:hover { outline: 1px solid var(--control-edge); outline-offset: -4px; }
+  .forma-send-orb:enabled:hover { transform: scale(1.04); }
+  .forma-dock-grip:hover { outline: 1px solid var(--control-edge); outline-offset: -4px; color: var(--fg); }
+}
+
+.forma-liquid-filters-svg { position: absolute; width: 0; height: 0; pointer-events: none; overflow: hidden; }
+.forma-liquid-bridge {
+  position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  display: flex; align-items: center; justify-content: center;
+  filter: url(#liquid-goo-light);
+}
+:root.dark .forma-liquid-bridge, [data-theme="dark"] .forma-liquid-bridge { filter: url(#liquid-goo-dark); }
+.forma-liquid-pill-ghost {
+  display: block; height: 48px; width: 100%; border-radius: 999px;
+  background: var(--fg); opacity: 0.14;
+  animation: fm-goo-pill 280ms var(--ease-morph) forwards;
+}
+.forma-liquid-orb-ghost {
+  position: absolute; right: 0; width: 44px; height: 44px; border-radius: 999px;
+  background: var(--fg); opacity: 0.22;
+  animation: fm-goo-orb 280ms var(--ease-morph) forwards;
+}
+@keyframes fm-goo-pill {
+  0% { transform: scaleX(1.18); opacity: 0.22; }
+  60% { transform: scaleX(1.03); opacity: 0.16; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+@keyframes fm-goo-orb {
+  0% { transform: translate3d(48px, 0, 0) scale(1); opacity: 0.3; }
+  55% { transform: translate3d(8px, 0, 0) scale(0.92); opacity: 0.24; }
+  100% { transform: translate3d(-12px, 0, 0) scale(0.6); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    .forma-capsule-stage[data-phase=streaming] .forma-text-sheen {
+      background-image: linear-gradient(110deg, var(--fg-muted) 36%, var(--fg) 50%, var(--fg-muted) 64%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      animation: forma-sheen-glide 1.8s linear infinite;
+    }
+    @keyframes forma-sheen-glide { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  }
   .forma-capsule-stage[data-phase=expanded] .forma-crisp-layer { animation: fm-open-field 320ms var(--ease-morph) backwards; }
-  .forma-capsule-stage[data-phase=merging] .forma-crisp-layer { animation: fm-return-field 320ms var(--ease-morph) backwards; }
+  .forma-capsule-stage[data-phase=merging] .forma-crisp-layer { animation: fm-return-field 280ms var(--ease-morph) backwards; }
   .forma-capsule-stage:is([data-phase=streaming],[data-redocking=true]) .forma-crisp-layer,
-  .fm-history-step svg { animation: fm-return-field 280ms var(--ease-morph) backwards; }
-  .forma-capsule-stage[data-phase=expanded] .forma-send-orb { animation: fm-send-place 280ms var(--ease-morph) backwards; }
+  .fm-history-step svg { animation: fm-return-field 260ms var(--ease-morph) backwards; }
+  .forma-capsule-stage[data-phase=expanded] .forma-send-orb { animation: fm-send-place 300ms var(--ease-morph) backwards; }
   .forma-capsule-stage[data-dragging=true] .forma-crisp-layer { animation: none; }
-  @keyframes fm-open-field { from { opacity: .76; transform: translate3d(0,5px,0) scale(.99); } }
-  @keyframes fm-return-field { from { opacity: .7; transform: translate3d(0,2px,0) scale(.98); } }
-  @keyframes fm-send-place { from { opacity: .65; transform: translate3d(-5px,0,0); } }
+  @keyframes fm-open-field { from { opacity: .62; transform: translate3d(0, 8px, 0) scale(.965); } }
+  @keyframes fm-return-field { from { opacity: .72; transform: translate3d(0, 3px, 0) scale(.97); } }
+  @keyframes fm-send-place { from { opacity: 0; transform: translate3d(-16px, 0, 0) scale(.76); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forma-liquid-bridge { display: none; }
 }

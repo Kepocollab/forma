@@ -20,7 +20,9 @@
   font-size: 13px; font-weight: 500; border-radius: 999px;
   min-height: 34px; padding: 6px 10px; cursor: pointer; color: var(--fg-muted);
   overflow-wrap: anywhere;
+  transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
 }
+.forma-day button:enabled:active { transform: scale(0.96); }
 .forma-day button svg { flex-shrink: 0; }
 .forma-day .dy-remove { width: 28px; min-height: 30px; padding: 0; }
 .dy-head, .dy-result, .dy-limits, .dy-window, .dy-blocks, .dy-block > div, .dy-add, .dy-add-block,
@@ -171,11 +173,15 @@
 .dy-day-rail input[type=range]::-webkit-slider-thumb {
   appearance: none; width: 18px; height: 32px; border: 5px solid var(--surface); border-radius: 9px;
   background: var(--fg); box-shadow: var(--shadow-lens); pointer-events: auto; cursor: ew-resize;
+  transition: transform 160ms var(--ease-tactile), box-shadow 180ms var(--ease-morph);
 }
+.dy-day-rail input[type=range]:active::-webkit-slider-thumb { transform: scale(1.14, 1.08); box-shadow: var(--shadow-z2); }
 .dy-day-rail input[type=range]::-moz-range-thumb {
   box-sizing: border-box; width: 18px; height: 32px; border: 5px solid var(--surface); border-radius: 9px;
   background: var(--fg); box-shadow: var(--shadow-lens); pointer-events: auto; cursor: ew-resize;
+  transition: transform 160ms var(--ease-tactile), box-shadow 180ms var(--ease-morph);
 }
+.dy-day-rail input[type=range]:active::-moz-range-thumb { transform: scale(1.14, 1.08); box-shadow: var(--shadow-z2); }
 .dy-day-rail input[type=range]:disabled { visibility: hidden; }
 
 @keyframes dy-settle { from { opacity: .58; transform: translateY(5px); } }

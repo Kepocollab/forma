@@ -8,6 +8,9 @@ const parts = {
   room: [".fs-mini-room", ".fm-floor"],
   placement: [".fs-places-stamp", ".fa-destinations"],
   measure: [".fs-day-plot", ".fm-measure-plot"],
+  day: [".fs-day-ruler", ".forma-day"],
+  sheet: [".fs-sheet", '[data-testid="forma-data-table"]'],
+  surface: [".fs-card", ".forma-surface"],
   prompt: [".forma-home-bar", ".fs-make"],
 } as const;
 
@@ -41,7 +44,7 @@ function origin(root:HTMLElement | null,id:string|undefined,home:boolean,role?:R
   if (!root) return;
   const scope=home && id ? findRow(root,id) : scopeOf(root,pin);
   if (!scope) return;
-  const roles:Role[]=role ? [role] : id ? ["cards","places","room","placement","measure","progress"] : ["prompt"];
+  const roles:Role[]=role ? [role] : id ? ["cards","places","room","placement","measure","day","sheet","progress","surface"] : ["prompt"];
   const viewport=root.getBoundingClientRect();
   for (const kind of roles) {
     const box=findPart(scope,home,kind)?.getBoundingClientRect();
@@ -67,15 +70,17 @@ function enter(element:Element,from:Origin,viewport:DOMRect):Animation|undefined
       {translate:"0px 0px",scale:"1",opacity:1},
     ],{duration:345,easing:"cubic-bezier(.22,.72,.16,1)"});
   }
-  // Keep the first pose inside the object's final slot. Nothing travels over
-  // the inspector, across a sibling's controls, or into the fixed header.
-  const scale=clamp(size,.92,.98);
-  const x=clamp(dx,-Math.min(24,(1-scale)*to.width/2),Math.min(24,(1-scale)*to.width/2));
-  const y=clamp(dy,-Math.min(20,(1-scale)*to.height/2),Math.min(20,(1-scale)*to.height/2));
+  // Real spatial FLIP morph: element glides cleanly from its Home thumbnail
+  // into its open tool slot (and back on return) with silky symmetric easing.
+  const scale=clamp(size, from.kind==="surface" ? .92 : .74, from.kind==="surface" ? 1.06 : 1.28);
+  const maxX = from.kind==="surface" ? 48 : 148;
+  const maxY = from.kind==="surface" ? 42 : 112;
+  const x=clamp(dx,-maxX,maxX);
+  const y=clamp(dy,-maxY,maxY);
   return element.animate([
-    {translate:x+"px "+y+"px",scale:String(scale),opacity:.88},
+    {translate:x+"px "+y+"px",scale:String(scale),opacity:.78},
     {translate:"0px 0px",scale:"1",opacity:1},
-  ],{duration:from.home ? 290:260,easing:"cubic-bezier(.22,.72,.16,1)"});
+  ],{duration:from.home ? 410 : 340,easing:"cubic-bezier(.45,0,.15,1)"});
 }
 
 export function useStudioTravel(id:string) {

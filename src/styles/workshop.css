@@ -82,7 +82,12 @@
 .fs-blank-link[aria-expanded=true] { color: var(--fg); text-decoration: underline; text-underline-offset: .22em; }
 .fs-blank-link[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 @media (prefers-reduced-motion:no-preference) {
-  .fs-blank-link svg:last-child { transition: transform 150ms var(--ease-morph); }
+  .fs-blank-link svg:last-child { transition: transform 180ms var(--ease-morph); }
+  .fs-blank-link, .fs-offline button, .fs-home .forma-home-bar .fc-attach-btn {
+    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
+  }
+  .fs-blank-link:active, .fs-offline button:active { transform: scale(0.97); }
+  .fs-home .forma-home-bar .fc-attach-btn:active { transform: scale(0.93); }
 }
 .fs-offline { flex-wrap: wrap; padding-inline: 8px; }
 .fs-offline button { color: var(--fg); }

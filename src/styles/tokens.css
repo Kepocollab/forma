@@ -46,28 +46,28 @@
 
   --ease-morph: cubic-bezier(.45, 0, .15, 1);
   --ease-out: var(--ease-morph);
-  --ease-tactile: var(--ease-morph);
-  --ease-press: var(--ease-morph);
+  --ease-tactile: cubic-bezier(.22, .61, .36, 1);
+  --ease-press: var(--ease-tactile);
   --dur-tactile: 150ms;
   --dur-hover: 180ms;
   --dur-menu: 180ms;
-  --dur-drop: 280ms;
-  --dur-surface: 320ms;
+  --dur-drop: 260ms;
+  --dur-surface: 300ms;
   --dur-reveal: 340ms;
 
-  /* Legacy names are kept for consumers, but do not paint glass or depth. */
+  /* Solid chrome stays flat; active handles and gliding lenses carry tactile optical depth. */
   --glass-surface: var(--surface);
   --glass-modal: var(--surface);
-  --glass-lens: var(--surface);
-  --glass-capsule: var(--surface);
-  --glass-capsule-border: var(--forma-rule);
-  --thumb-bg: var(--fg);
-  --thumb-border: var(--bg-canvas);
-  --shadow-thumb: none;
+  --glass-lens: rgba(255, 255, 255, .92);
+  --glass-capsule: rgba(255, 255, 255, .58);
+  --glass-capsule-border: rgba(8, 9, 11, .26);
+  --thumb-bg: var(--surface);
+  --thumb-border: var(--fg);
+  --shadow-thumb: 0 1px 3px rgba(8, 9, 11, .16), 0 0 0 1px rgba(8, 9, 11, .08);
   --shadow-card: none;
-  --shadow-z2: none;
-  --shadow-z3: none;
-  --shadow-lens: none;
+  --shadow-z2: 0 6px 18px rgba(8, 9, 11, .12), inset 0 1px 0 rgba(255, 255, 255, .85);
+  --shadow-z3: 0 12px 32px rgba(8, 9, 11, .16), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --shadow-lens: 0 2px 8px rgba(8, 9, 11, .08), inset 0 1px 0 rgba(255, 255, 255, .75);
   --capsule-goo: var(--ease-morph);
   --capsule-fill: var(--surface);
   --capsule-fill-hover: var(--surface-hover);
@@ -114,6 +114,15 @@
   --ink-steel: #89B7EA;
   --ink-iris: #B8A2DF;
   --ink-teal: #81C5B7;
+  --glass-lens: rgba(255, 255, 255, .11);
+  --glass-capsule: rgba(255, 255, 255, .16);
+  --glass-capsule-border: rgba(255, 255, 255, .38);
+  --thumb-bg: var(--fg);
+  --thumb-border: rgba(8, 9, 11, .65);
+  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .28);
+  --shadow-z2: 0 8px 24px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .24);
+  --shadow-z3: 0 16px 40px rgba(0, 0, 0, .66), inset 0 1px 0 rgba(255, 255, 255, .22);
+  --shadow-lens: 0 2px 10px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .18);
 }
 
 @media (min-width: 640px) {

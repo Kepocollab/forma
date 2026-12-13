@@ -56,10 +56,14 @@
   [data-table-line]:not([data-table-active],:hover,:focus-within) .table-row-pencil >svg {opacity:0;}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .table-row-pencil {transition:background-color 140ms var(--ease-out),color 140ms;}
+  .table-row-pencil {transition:background-color 140ms var(--ease-out),color 140ms,transform 140ms var(--ease-tactile);}
+  .table-row-pencil:active {transform:scale(0.93);}
   .table-row-pencil svg {transition:opacity 130ms var(--ease-out),transform 180ms var(--ease-morph);}
   [data-table-active] .table-row-pencil svg {transform:rotate(-12deg);}
-  .table-data-scroller [data-table-column] {transition:box-shadow 170ms var(--ease-morph),color 130ms;}
+  .table-data-scroller [data-table-column] {transition:box-shadow 180ms var(--ease-morph),color 140ms;}
+  .table-data-scroller [data-table-line] {transition:background-color 140ms var(--ease-morph);}
+  .table-edit-trigger, .table-edit-save {transition:transform 140ms var(--ease-tactile),background-color 160ms var(--ease-morph),opacity 160ms var(--ease-morph);}
+  .table-edit-trigger:active, .table-edit-save:enabled:active {transform:scale(0.96);}
 }
 .table-editor-heading {
   display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; align-items: baseline;

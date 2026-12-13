@@ -168,10 +168,24 @@
   .fm-plane:hover .fm-crosshair { stroke-width: 1.5px; }
 }
 @media (prefers-reduced-motion:no-preference) {
+  .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions) button {
+    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph);
+  }
+  .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions) button:enabled:active { transform: scale(0.96); }
   .fm-slot .fm-piece-mark { transition: transform 150ms var(--ease-tactile); }
-  .fm-slot:active .fm-piece-mark { transform: scale(.94); }
+  .fm-slot:active .fm-piece-mark { transform: scale(.93); }
+  .fm-plot {
+    transition: transform 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph), background-color 160ms var(--ease-morph), outline-color 160ms var(--ease-morph);
+  }
+  .fm-plot:not(:disabled):hover { transform: scale(1.04); }
+  .fm-spatial-grid[data-gesture=true] .fm-plot[aria-pressed=true] {
+    transform: scale(1.07);
+    box-shadow: var(--shadow-z2);
+    transition: transform 140ms var(--ease-tactile), box-shadow 160ms var(--ease-morph);
+  }
+  .fm-location-state::before { transition: background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
   .fm-spatial-grid:not([data-gesture=true]) .fm-plot[aria-pressed=true][data-confirmed=true] .fm-piece-mark {
-    animation: fm-rest 280ms var(--ease-morph) both;
+    animation: fm-rest 260ms var(--ease-morph) both;
   }
   @keyframes fm-rest { from { transform: scale(1.11); } }
 }
