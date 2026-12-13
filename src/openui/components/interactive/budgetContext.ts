@@ -35,6 +35,7 @@ export interface SliceStore {
   subscribeHover: (listener: () => void) => () => void;
   balance: () => void;
   applyPreset: (kind: "equal" | "50-30-20") => void;
+  rebalancePair: (leftId: string, rightId: string, leftPct: number, rightPct: number) => void;
 }
 
 /** Distinct vivid harmonious slice hues: cyan, violet, emerald, amber, coral. */
@@ -74,6 +75,15 @@ function upsertSlice(list: BudgetSliceEntry[], entry: BudgetSliceEntry): BudgetS
   const next = list.slice();
   next[index] = entry;
   return next;
+}
+
+/** Clamp a pair split `[left, right]` into `0..100` integers while conserving `left + right`. */
+export function clampPairSplit(leftPct: number, rightPct: number, candidateLeft: number): { left: number; right: number; lo: number; hi: number } {
+  const total = clamp(Math.round(leftPct + rightPct), 0, 200);
+  const lo = Math.max(0, total - 100);
+  const hi = Math.min(100, total);
+  const left = clamp(Math.round(candidateLeft), lo, hi);
+  return { left, right: total - left, lo, hi };
 }
 
 export function createSliceStore(): SliceStore {
@@ -135,6 +145,22 @@ export function createSliceStore(): SliceStore {
       const base = Math.floor(100 / slices.length);
       const rem = 100 - base * slices.length;
       slices.forEach((s, idx) => setters.get(s.id)?.(base + (idx < rem ? 1 : 0)));
+    },
+    rebalancePair: (leftId, rightId, leftPct, rightPct) => {
+      if (!Number.isFinite(leftPct) || !Number.isFinite(rightPct) || leftId === rightId) return;
+      const { left: nextLeft, right: nextRight } = clampPairSplit(leftPct, rightPct, leftPct);
+      let changed = false;
+      const nextSlices = slices.map((slice) => {
+        if (slice.id === leftId && slice.pct !== nextLeft) { changed = true; return { ...slice, pct: nextLeft }; }
+        if (slice.id === rightId && slice.pct !== nextRight) { changed = true; return { ...slice, pct: nextRight }; }
+        return slice;
+      });
+      if (changed) {
+        slices = nextSlices;
+        notify();
+      }
+      setters.get(leftId)?.(nextLeft);
+      setters.get(rightId)?.(nextRight);
     },
   };
 }

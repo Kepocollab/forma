@@ -66,12 +66,14 @@ function hitsSegment(b: Box, a: Position, c: Position): boolean {
   return t0 <= t1;
 }
 
-function placeLabels(points:Position[],pins:Pin[],selected:string, size:{width:number;height:number}, activeIdx:number) {
+function placeLabels(
+  points: Position[], pins: Pin[], selected: string, size: { width: number; height: number }, activeLegToIdx: number, obstacle?: Box | null,
+) {
   const visible=(p:Position)=>p.x>=0 && p.y>=0 && p.x<=size.width && p.y<=size.height;
   const pinBoxes:Box[]=points.filter(visible).map(p=>({x:p.x-22,y:p.y-22,w:44,h:44}));
-  const labelBoxes:Box[]=[];
+  const labelBoxes:Box[]=obstacle ? [obstacle] : [];
   const segments:[Position,Position,boolean][]=[];
-  for (let i=1;i<points.length;i++) segments.push([points[i-1]!,points[i]!,i===activeIdx]);
+  for (let i=1;i<points.length;i++) segments.push([points[i-1]!,points[i]!,i===activeLegToIdx]);
   const labels=new Map<string,Box>();
   const order=pins.map((pin,i)=>({pin,point:points[i]!})).sort((a,b)=>Number(b.pin.id===selected)-Number(a.pin.id===selected));
   for (const {pin,point} of order) {
@@ -103,6 +105,29 @@ function placeLabels(points:Position[],pins:Pin[],selected:string, size:{width:n
   return labels;
 }
 
+function placeLegBadge(
+  a: Position, b: Position, label: string, points: Position[], size: { width: number; height: number },
+): (Box & { cx: number; cy: number; label: string }) | null {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  if (mx < -8 || mx > size.width + 8 || my < -8 || my > size.height + 8) return null;
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+  if (len < 6) return null;
+  const nx = -dy / len, ny = dx / len;
+  const w = Math.min(size.width - 12, Math.max(54, 18 + label.length * 7.2)), h = 22;
+  const pinBoxes = points.filter(p => p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height)
+    .map(p => ({ x: p.x - 22, y: p.y - 22, w: 44, h: 44 }));
+  for (const off of [0, 16, -16, 26, -26]) {
+    const cx = mx + nx * off, cy = my + ny * off;
+    const x = cx - w / 2, y = cy - h / 2;
+    if (x < 4 || y < 4 || x + w > size.width - 4 || y + h > size.height - 4) continue;
+    if (pinBoxes.some(pb => pb.x < x + w && pb.x + pb.w > x && pb.y < y + h && pb.y + pb.h > y)) continue;
+    return { x, y, w, h, cx, cy, label };
+  }
+  const cx = Math.max(w / 2 + 4, Math.min(size.width - w / 2 - 4, mx + nx * 18));
+  const cy = Math.max(h / 2 + 4, Math.min(size.height - h / 2 - 4, my + ny * 18));
+  return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, label };
+}
+
 export function PlaceMap({ source, pins, selected, select, fr, owner, focusRequest=0 }: MapProps) {
   const view = useRef<HTMLDivElement>(null);
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -116,11 +141,25 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const {zoom,offset}=viewport;
   const routePath = useMemo(() => projection.points.length < 2 ? ""
     : projection.points.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(""), [projection.points]);
-  const activeLegPath = activeIdx > 0 && projection.points[activeIdx - 1] && projection.points[activeIdx]
-    ? `M${projection.points[activeIdx - 1]!.x.toFixed(2)} ${projection.points[activeIdx - 1]!.y.toFixed(2)}L${projection.points[activeIdx]!.x.toFixed(2)} ${projection.points[activeIdx]!.y.toFixed(2)}`
-    : "";
-  const labels=useMemo(()=>placeLabels(projection.points.map(p=>({x:p.x*zoom-offset.x,y:p.y*zoom-offset.y})),
-    pins,selected,size,activeIdx),[projection,zoom,offset,pins,selected,size,activeIdx]);
+  const activeLeg = useMemo(() => {
+    if (activeIdx < 0 || pins.length < 2) return null;
+    const fromIdx = activeIdx > 0 ? activeIdx - 1 : 0;
+    const toIdx = activeIdx > 0 ? activeIdx : 1;
+    const fromPt = projection.points[fromIdx], toPt = projection.points[toIdx];
+    if (!fromPt || !toPt) return null;
+    const km = Math.round(haversineKm(pins[fromIdx]!.point.xy, pins[toIdx]!.point.xy));
+    return {
+      fromIdx, toIdx, fromPt, toPt,
+      path: `M${fromPt.x.toFixed(2)} ${fromPt.y.toFixed(2)}L${toPt.x.toFixed(2)} ${toPt.y.toFixed(2)}`,
+      label: `${km.toLocaleString(fr ? "fr-FR" : "en-US")} km`,
+    };
+  }, [activeIdx, pins, projection.points, fr]);
+  const viewPoints = useMemo(() => projection.points.map(p => ({ x: p.x * zoom - offset.x, y: p.y * zoom - offset.y })), [projection.points, zoom, offset]);
+  const legBadge = useMemo(() => activeLeg
+    ? placeLegBadge(viewPoints[activeLeg.fromIdx]!, viewPoints[activeLeg.toIdx]!, activeLeg.label, viewPoints, size)
+    : null, [activeLeg, viewPoints, size]);
+  const labels = useMemo(() => placeLabels(viewPoints, pins, selected, size, activeLeg?.toIdx ?? -1, legBadge),
+    [viewPoints, pins, selected, size, activeLeg, legBadge]);
 
   useLayoutEffect(() => {
     const node = view.current;
@@ -194,7 +233,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
             className="geo-file-geometry" fill="none" strokeWidth={1.35} vectorEffect="non-scaling-stroke" />}
           {routePath && <path d={routePath} transform={"scale(" + zoom + ")"}
             className="geo-route-line" fill="none" vectorEffect="non-scaling-stroke" />}
-          {activeLegPath && <path d={activeLegPath} transform={"scale(" + zoom + ")"}
+          {activeLeg && <path d={activeLeg.path} transform={"scale(" + zoom + ")"}
             className="geo-route-active" fill="none" vectorEffect="non-scaling-stroke" />}
         </svg>
         {pins.map((pin, index) => {
@@ -218,6 +257,8 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
         return box ? <span key={pin.id} aria-hidden="true" className="geo-pin-label" data-testid="place-label"
           style={{left:box.x,top:box.y,maxWidth:box.w}}>{pin.label}</span>:null;
       })}
+      {legBadge && <span aria-hidden="true" className="geo-leg-badge" data-testid="place-leg-badge"
+        style={{ left: legBadge.cx, top: legBadge.cy }}>{legBadge.label}</span>}
     </div>
     {atlas && <small className="geo-atlas-credit">Natural Earth · {fr ? "Centre indicatif" : "Approximate centre"}</small>}
   </section>;

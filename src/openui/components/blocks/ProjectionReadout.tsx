@@ -58,6 +58,23 @@ export function ProjectionTip({
   );
 }
 
+/** Compact goal-crossing chip shown when the primary curve reaches target. */
+export function ProjectionGoalChip({ when, lang = "en" }: { when: string; lang?: "fr" | "en" }) {
+  const label = lang === "fr" ? `Objectif · ${when}` : `Goal · ${when}`;
+  return (
+    <span
+      data-testid="forma-goal-hit"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium leading-4 tabular-nums text-[var(--fg)]"
+    >
+      <span
+        aria-hidden="true"
+        className="inline-block h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px] border border-[color:var(--surface)] bg-[var(--positive)]"
+      />
+      {label}
+    </span>
+  );
+}
+
 const UNITS_EN: Record<string, string> = { y: "yr", m: "mo", w: "wk", d: "d" };
 
 function resolveUnitKey(raw: string): "y" | "m" | "w" | "d" | undefined {

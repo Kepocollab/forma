@@ -1,6 +1,8 @@
-import { useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { movePiece, type Item, type Pieces } from "./spatialModel";
+import { measureClearances, snapPieceToGuides, type ClearanceTick, type GuideLine } from "./spatialGuides";
 import { SpatialTray } from "./SpatialTray";
+import "./spatialGuides.css";
 
 type Props = {
   width:number; height:number; items:Item[]; current:string; members:string[]; fr:boolean;
@@ -12,6 +14,36 @@ type Drag = {
   pointer:number; id:string; x:number; y:number; ox:number; oy:number;
   rack:boolean; moved:boolean; target:HTMLButtonElement;
 };
+type GuideOverlay = { width:number; height:number; guides:GuideLine[]; clearances:ClearanceTick[]; measured:boolean };
+
+const clamp = (n:number, min:number, max:number) => min > max ? (min + max) / 2 : Math.max(min, Math.min(max, n));
+
+function SpatialGuidesSvg({overlay,roomWidth,roomHeight}:{overlay:GuideOverlay; roomWidth:number; roomHeight:number}) {
+  const sx = overlay.width / roomWidth, sy = overlay.height / roomHeight;
+  return <svg className="fm-guides" data-testid="spatial-guides" viewBox={`0 0 ${overlay.width} ${overlay.height}`} aria-hidden="true">
+    {overlay.guides.map((g, i) => g.axis === "x"
+      ? <line key={`g-${i}`} className="fm-guide-line" data-kind={g.kind} x1={g.pos * sx} y1={g.from * sy} x2={g.pos * sx} y2={g.to * sy} />
+      : <line key={`g-${i}`} className="fm-guide-line" data-kind={g.kind} x1={g.from * sx} y1={g.pos * sy} x2={g.to * sx} y2={g.pos * sy} />)}
+    {overlay.clearances.map((t) => {
+      const x1 = t.x1 * sx, y1 = t.y1 * sy, x2 = t.x2 * sx, y2 = t.y2 * sy;
+      const horiz = t.side === "left" || t.side === "right";
+      const pxLen = Math.hypot(x2 - x1, y2 - y1);
+      const pillW = Math.max(40, t.label.length * 7.2 + 14), pillH = 20;
+      const u = overlay.measured ? 0.5 : (t.side === "left" || t.side === "top" ? 0.35 : 0.65);
+      const cx = clamp(x1 + (x2 - x1) * u, pillW / 2 + 4, overlay.width - pillW / 2 - 4);
+      const cy = clamp(y1 + (y2 - y1) * u, pillH / 2 + 4, overlay.height - pillH / 2 - 4);
+      return <g key={t.side}>
+        <line className="fm-guide-clear" x1={x1} y1={y1} x2={x2} y2={y2} />
+        <line className="fm-guide-clear" x1={horiz ? x1 : x1 - 3} y1={horiz ? y1 - 3 : y1} x2={horiz ? x1 : x1 + 3} y2={horiz ? y1 + 3 : y1} />
+        <line className="fm-guide-clear" x1={horiz ? x2 : x2 - 3} y1={horiz ? y2 - 3 : y2} x2={horiz ? x2 : x2 + 3} y2={horiz ? y2 + 3 : y2} />
+        {pxLen >= (overlay.measured ? 26 : 64) && <g className="fm-guide-pill" transform={`translate(${cx}, ${cy})`}>
+          <rect x={-pillW / 2} y={-pillH / 2} width={pillW} height={pillH} rx={6} />
+          <text textAnchor="middle" dominantBaseline="central">{t.label}</text>
+        </g>}
+      </g>;
+    })}
+  </svg>;
+}
 
 const arrows:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
 
@@ -49,6 +81,7 @@ function doorGeometry(side: string, width: number, height: number) {
 export function SpatialFloor({width,height,items,current,members,fr,pieces,base,clashes,door,locked,link,select,onPreview,save,children}:Props) {
   const plane=useRef<HTMLDivElement>(null), drag=useRef<Drag|null>(null);
   const skipClick=useRef(false);
+  const [guideOverlay,setGuideOverlay]=useState<GuideOverlay|null>(null);
   const marker=useId(), grid=useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const selected=pieces[current]!;
   const step=Math.min(.1,Math.min(width,height)/10);
@@ -77,6 +110,7 @@ export function SpatialFloor({width,height,items,current,members,fr,pieces,base,
     d.target.style.removeProperty("--rack-travel");
     drag.current=null;
     skipClick.current=d.moved;
+    setGuideOverlay(null);
     onPreview(undefined);
   }
 
@@ -94,12 +128,25 @@ export function SpatialFloor({width,height,items,current,members,fr,pieces,base,
       d.target.style.setProperty("--rack-travel","translate3d("+dx+"px,"+dy+"px,0)");
       if (x<0 || x>1 || y<0 || y>1) {
         if (finish) return stop();
+        setGuideOverlay(null);
         onPreview(undefined);
         return;
       }
     }
-    const next=movePiece(base,d.id,x*width-d.ox,y*height-d.oy,width,height);
-    if (finish) { stop(); save(next,d.id); } else onPreview({pieces:next,id:d.id});
+    const rawX=x*width-d.ox, rawY=y*height-d.oy;
+    const snapped=snapPieceToGuides(base,d.id,rawX,rawY,width,height,{disabled:e.altKey});
+    const next=movePiece(base,d.id,snapped.x,snapped.y,width,height);
+    if (finish) { stop(); save(next,d.id); }
+    else {
+      const mp=next[d.id];
+      const hw=(mp?.w ?? 0)/2, hh=(mp?.h ?? 0)/2;
+      const guides=snapped.guides.filter(g=>g.axis==="x"
+        ? [0,-hw,hw].some(off=>Math.abs((mp?.x ?? snapped.x)+off-g.pos)<=1e-3)
+        : [0,-hh,hh].some(off=>Math.abs((mp?.y ?? snapped.y)+off-g.pos)<=1e-3));
+      setGuideOverlay({width:r.width,height:r.height,guides,clearances:measureClearances(next,d.id,width,height,fr),
+        measured:Boolean(mp && mp.w!==null && mp.h!==null)});
+      onPreview({pieces:next,id:d.id});
+    }
   }
 
   function actions(id:string, rack:boolean):ButtonHTMLAttributes<HTMLButtonElement> {
@@ -155,6 +202,7 @@ export function SpatialFloor({width,height,items,current,members,fr,pieces,base,
               <path className="fm-door-jamb" d={doorArc.jamb} vectorEffect="non-scaling-stroke" />
             </g>}
           </svg>
+          {guideOverlay && pieces!==base && <SpatialGuidesSvg overlay={guideOverlay} roomWidth={width} roomHeight={height}/>}
         </div>
         <span className="fm-floor-width">{format(width)} m</span>
         <span className="fm-floor-height">{format(height)} m</span>

@@ -133,7 +133,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
         retract();
         return;
       }
-      if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) return;
+      if (!((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k")) return;
       const target = event.target;
       const inInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof Element && (target as HTMLElement).isContentEditable);
       if (inInput) return;
