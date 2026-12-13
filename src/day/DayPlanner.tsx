@@ -9,6 +9,7 @@ import { dayCalendar } from "./calendar";
 import { clock, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
 import { DayConstraints } from "./DayConstraints";
+import { DayFocusBar } from "./DayFocusBar";
 import { DayTasks } from "./DayTasks";
 import { DayWindow } from "./DayWindow";
 import { latestStart } from "./latestStart";
@@ -63,6 +64,7 @@ export const DayPlanner = defineComponent({
     const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
       : result.ready && progress.count ? progress.summary : verdict(result, fr);
     const draftMinutes = proposedTask(day.draft ?? { label: "", minutes: 30 }).minutes;
+    const nextTask = day.tasks.find((task) => !task.completedOn?.includes(day.date));
     function setTasks(next: DayTask[]) {
       if (!readOnly) tasks.setValue(tasksText(next, day.draft));
     }
@@ -145,6 +147,7 @@ export const DayPlanner = defineComponent({
               onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
           </fieldset>
           {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
+            <DayFocusBar fr={fr} nextTaskLabel={nextTask?.label} />
             <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
               <CalendarArrowDown size={16} aria-hidden="true" />
               {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")

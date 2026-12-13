@@ -240,11 +240,12 @@ export function useFormaSession() {
     return commitFork(base, { code: applyStateOverridesToCode(opts.code ?? codeRef.current, state), state, patchCount: base.patchCount + 1, ...(opts.localOnly || base.localOnly ? { localOnly: true } : {}) });
   }
   function removeWorkspace(id: string): void {
+    settlePendingSave("flush");
     const remaining = removePersisted(id);
     if (!remaining) { notify(french() ? "Suppression impossible. L’espace est conservé." : "Could not delete. Your space was kept."); return; }
     userActedRef.current = true; registry.kill(id); change.bridge.forget(id); undoHistory.clear(id); manuallyRenamedRef.current.delete(id); removeListenerRef.current?.(id); const removingActive = id === activeIdRef.current;
     if (!removingActive) return;
-    setHistory([]); const next = remaining[0]; if (next) restoreWorkspace(next, metrics.engine);
+    setHistory([]); const next = !showHome ? remaining[0] : undefined; if (next) restoreWorkspace(next, metrics.engine);
     else { codeRef.current = ""; setCode(""); activeIdRef.current = ""; setActiveWorkspaceId(""); setPatchCount(0); patchCountRef.current = 0; setShowHome(true); }
   }
   function resetSurface(): void {

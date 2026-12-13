@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Plus } from "lucide-react";
@@ -92,6 +92,18 @@ export const SpatialBoard = defineComponent({
       const updated={...fixed[id]!, ...changes};
       save(staged(items,{...fixed,[id]:updated},width!,height!));
     }
+    const canRotate=!locked && Boolean(piece.w && piece.h && piece.w<=height && piece.h<=width);
+    useEffect(()=>{
+      if (!canRotate || rename!==undefined) return;
+      const onKey=(e:KeyboardEvent)=>{
+        if (e.key.toLowerCase()!=="r" || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+        const el=e.target as HTMLElement | null;
+        if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+        e.preventDefault(); edit({w:piece.h,h:piece.w});
+      };
+      window.addEventListener("keydown",onKey);
+      return ()=>window.removeEventListener("keydown",onKey);
+    });
     function select(key:string) {
       if (locked) return;
       setRename(undefined);
@@ -163,8 +175,8 @@ export const SpatialBoard = defineComponent({
               value={rename ?? name(id)} onChange={e=>setRename(e.currentTarget.value)}
               onBlur={()=>{ if(rename?.trim() && rename.trim()!==name(id)) edit({name:rename.trim()});setRename(undefined); }}
               onKeyDown={e=>{ if(e.key==="Enter"){e.preventDefault(); e.currentTarget.blur();} if(e.key==="Escape"){e.stopPropagation();setRename(undefined);} }}/>
-            <button type="button" className="forma-press" disabled={locked || !piece.w || !piece.h || piece.w>height || piece.h>width}
-              aria-label={fr?"Tourner de 90 degrés":"Rotate 90 degrees"} onClick={()=>edit({w:piece.h,h:piece.w})}><RotateCw size={17}/></button>
+            <button type="button" className="forma-press" disabled={!canRotate}
+              aria-label={fr?"Tourner de 90 degrés":"Rotate 90 degrees"} title={fr?"Tourner (R)":"Rotate (R)"} onClick={()=>edit({w:piece.h,h:piece.w})}><RotateCw size={17}/><kbd className="fm-keycap">R</kbd></button>
           </div>
           <div className="fm-spatial-actions">
             <button type="button" disabled={locked} className="forma-press" data-primary={!confirmed} data-testid="spatial-place"

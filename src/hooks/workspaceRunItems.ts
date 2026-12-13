@@ -15,7 +15,7 @@ export function withRunState(items: WorkspaceBarItem[], workspaces: readonly Sav
       return { ...item, run: { phase: "streaming", lang, ...(run.progress ? { done: run.progress.done, total: run.progress.total } : {}) } };
     }
     if (run?.phase === "done" && run.kind === "create") return { ...item, run: { phase: "done", lang } };
-    if (run?.phase === "error") return { ...item, run: { phase: "error", lang } };
+    if (run?.phase === "error") return { ...item, run: { phase: "error", errorType: run.errorType ?? null, lang } };
     if (saved?.run) return { ...item, run: { phase: "interrupted", lang } };
     return item;
   });

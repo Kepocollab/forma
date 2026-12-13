@@ -38,14 +38,19 @@ export const ProjectionChart = defineComponent({
   component: ({ props, bindSource }) => {
     const clipId = `forma-proj-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const [active, setActive] = useState<number | null>(null);
+    const [pinnedBaseline, setPinnedBaseline] = useState<number[] | null>(null);
     const dragging = useRef(false);
     const chartBoxRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState(0);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
 
+    const hasExplicitBase = Boolean(props.baseline?.length);
+    const effectiveBaseline = pinnedBaseline ?? (hasExplicitBase ? props.baseline : undefined);
+    const effectiveBaseLabel = pinnedBaseline ? "Pinned" : hasExplicitBase ? (props.baselineLabel ?? "Base") : undefined;
+
     const geometry = useMemo(
-      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: props.baseline, rawTarget: props.target, rawSymbol: props.symbol }),
-      [props.points, props.baseline, props.target, props.symbol],
+      () => buildProjectionGeometry({ rawPoints: props.points ?? [], rawBaseline: effectiveBaseline, rawTarget: props.target, rawSymbol: props.symbol }),
+      [props.points, effectiveBaseline, props.target, props.symbol],
     );
     const m = useMemo(() => resolveProjectionModel(geometry, active), [geometry, active]);
     const populated = geometry.count > 0;
@@ -136,12 +141,12 @@ export const ProjectionChart = defineComponent({
     }
 
     const money = (v: number) => `${v < 0 ? "-" : ""}${m.symbol}${preciseAmount(Math.abs(v), Boolean(m.symbol))}`;
-    const versus = m.hasBaseline ? `vs ${(props.baselineLabel ?? "base").toLowerCase()}` : "vs start";
+    const versus = m.hasBaseline ? `vs ${(effectiveBaseLabel ?? "base").toLowerCase()}` : "vs start";
     const tone = m.delta > 0 ? "text-[var(--positive)]" : m.delta < 0 ? "text-[var(--warning)]" : "text-[var(--fg-muted)]";
     const spreadTone = m.delta > 0 ? "positive" : m.delta < 0 ? "warning" : "muted";
     const spread = spreadLabel(m.delta, m.symbol);
     const reference = m.baseValue === null ? null : money(m.baseValue);
-    const unavailable = Boolean(props.baseline?.length) && !m.hasBaseline;
+    const unavailable = Boolean(effectiveBaseline?.length) && !m.hasBaseline;
     const cursor = m.cursor;
     const baseCursorR = m.baseCursor;
     const endR = geometry.end;
@@ -162,7 +167,14 @@ export const ProjectionChart = defineComponent({
     return (
       <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-3.5 sm:px-4 sm:py-3 shadow-[var(--shadow-card)] ${patchClass(isPatched, pulseKey)}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? props.baselineLabel ?? "Base" : null} target={m.target === null ? null : `Target ${money(m.target)}`} /></div>
+          <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? (effectiveBaseLabel ?? "Base") : null} target={m.target === null ? null : `Target ${money(m.target)}`} /></div>
+          {m.count > 1 ? (
+            <button type="button" data-testid="projection-pin-baseline" aria-pressed={Boolean(pinnedBaseline)}
+              onClick={() => setPinnedBaseline((prev) => (prev ? null : [...geometry.values]))}
+              className="forma-press forma-focus-glow inline-flex min-h-7 items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:border-[color:var(--line-strong)] hover:text-[var(--fg)]">
+              {pinnedBaseline ? "Clear pin" : "Pin baseline"}
+            </button>
+          ) : null}
           {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-2.5 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
         </div>
 
@@ -179,8 +191,8 @@ export const ProjectionChart = defineComponent({
 
         <div ref={chartBoxRef} className="relative min-w-0 max-h-[245px]">
           <div className="flex min-h-[34px] items-center">
-            {beLabel ? <span data-testid="forma-breakeven" hidden={!!cursor} className="text-[12px] font-medium text-[var(--fg)]">
-              <span className="mr-1.5 inline-block size-2 rounded-full bg-[var(--positive)] shadow-[0_0_8px_var(--positive)]" />{beLabel}
+            {beLabel ? <span data-testid="forma-breakeven" hidden={!!cursor} className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--fg)]">
+              <span aria-hidden="true" className="inline-block h-3 w-[3px] rounded-full bg-[var(--positive)]" />{beLabel}
             </span> : null}
             {cursor ? <ProjectionTip x={pillX} boxWidth={width} when={atBreakEven && beLabel ? `${when} · Break-even` : when} value={money(m.value)}
               reference={reference} spread={tipSpread} spreadTone={spreadTone} /> : null}

@@ -62,11 +62,9 @@
   place-content: safe center;
   overflow-wrap: anywhere;
   color: var(--fg);
-  background:
-    radial-gradient(115% 80% at 50% 0%, color-mix(in srgb, var(--signal) 10%, transparent) 0%, transparent 62%),
-    var(--surface);
+  background: var(--surface);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
     var(--shadow-z2),
     0 7px 0 -3px color-mix(in srgb, var(--surface-alt) 85%, var(--bg-canvas)),
     0 8px 0 -3px var(--line);
@@ -86,17 +84,13 @@
   white-space: pre-wrap;
 }
 .rd-face[data-face=answer] {
-  border-color: color-mix(in srgb, var(--signal) 52%, var(--line-strong));
-  background:
-    radial-gradient(115% 85% at 50% 0%, color-mix(in srgb, var(--positive) 13%, transparent) 0%, transparent 64%),
-    radial-gradient(90% 70% at 85% 100%, color-mix(in srgb, var(--signal) 9%, transparent) 0%, transparent 60%),
-    var(--surface-alt);
+  border-color: color-mix(in srgb, var(--signal) 42%, var(--line-strong));
+  background: var(--surface-alt);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 28px color-mix(in srgb, var(--signal) 16%, transparent),
+    inset 0 2px 0 color-mix(in srgb, var(--signal) 55%, transparent),
     var(--shadow-z2),
     0 7px 0 -3px color-mix(in srgb, var(--surface) 84%, var(--bg-canvas)),
-    0 8px 0 -3px color-mix(in srgb, var(--signal) 26%, var(--line));
+    0 8px 0 -3px var(--line);
   transform: rotateY(180deg);
 }
 .rd-turn[data-long=true] .rd-face {
@@ -145,7 +139,11 @@
   text-align: center; color: var(--fg-muted); font-size: var(--label-size); line-height: var(--label-leading);
   font-variant-numeric: tabular-nums;
 }
-.rd-keys { font-size: 12px; opacity: .78; }
+.rd-keys { font-size: 12px; opacity: .82; }
+.rd-keys kbd {
+  font: 600 11px/1 var(--font-mono); padding: 2px 5px; border-radius: 5px;
+  border: 1px solid var(--line-strong); background: var(--surface-alt); color: var(--fg);
+}
 .rd-tool {
   min-block-size: 44px;
   min-inline-size: 44px;

@@ -61,7 +61,7 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
       : Number(personal(b)) - Number(personal(a)) || b.updatedAt - a.updatedAt);
     return sorted.map(ws => {
       const run = byId.get(ws.id)?.run;
-      if (run?.phase === "streaming" || ws.run) return { id: ws.id, title: ws.title, run };
+      if (run?.phase === "streaming" || ws.run) return { id: ws.id, title: ws.title, updatedAt: ws.updatedAt, run };
       const pin = pinnedInstrument(ws.id);
       const stamp = lang + today + ":" + pin + ":" + tabViewRevision(ws.id,"table-sort");
       const entry = cache.current.get(ws);
@@ -80,7 +80,7 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
         if (!session.homeActions.undo(ws)) return false;
         lastChange.current=undefined; return true;
       } : undefined;
-      return { ...card, onDayChange, onReview, onUndoHome, ink: workspaceInk(ws), run, failed: localStatus(ws.id) === "failed",
+      return { ...card, onDayChange, onReview, onUndoHome, ink: workspaceInk(ws), updatedAt: ws.updatedAt, run, failed: localStatus(ws.id) === "failed",
         ...(supportsLiveSurfaceThumb(ws.code) ? { snapshot: { code: ws.code, state: ws.state } } : {}),
         ...(hasTabDraft(ws.id) ? { recovering:true, secondary: lang === "fr" ? "Reprendre le brouillon" : "Resume draft" } : {}) };
     });

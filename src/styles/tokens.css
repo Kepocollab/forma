@@ -12,11 +12,11 @@
   --bg-canvas: var(--forma-ink);
   --fg: var(--forma-graphite);
   --surface: #FFFFFF;
-  --surface-alt: #EEF2F7;
+  --surface-alt: #F1F5F9;
   --surface-hover: #E2E8F0;
   --fg-muted: #475569;
-  --line: rgba(15, 23, 42, 0.09);
-  --line-strong: rgba(15, 23, 42, 0.18);
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.16);
   --control-edge: #64748B;
   --accent: var(--fg);
   --accent-fg: var(--bg-canvas);
@@ -108,9 +108,9 @@
   color-scheme: dark;
   --bg-canvas: #000000;
   --fg: var(--forma-ink);
-  --surface: #090A0E;
-  --surface-alt: #101218;
-  --surface-hover: #171A22;
+  --surface: #0B0C10;
+  --surface-alt: #12141A;
+  --surface-hover: #191C24;
   --fg-muted: #94A3B8;
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.15);

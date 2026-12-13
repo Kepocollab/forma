@@ -2,7 +2,7 @@
 export function ProjectionHead({ title, series, baseline, target, hideLegend = false }: { title: string; series: string; baseline: string | null; target: string | null; hideLegend?: boolean }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <span className="min-w-0 basis-full truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)] sm:flex-1">{title}</span>
+      <span className="min-w-[14ch] flex-[1_1_14ch] truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{title}</span>
       {!hideLegend ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-[var(--fg-muted)]">
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-[2.5px] w-3 rounded-full" style={{ background: "var(--ink-data, var(--signal))" }} />{series}</span>

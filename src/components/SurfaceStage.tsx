@@ -37,7 +37,7 @@ export interface SurfaceStageProps {
   showFullPlanViews?: boolean;
   reviewing?: boolean;
   onEndReview?: () => void;
-  onClickCapture?: (event: ReactMouseEvent<HTMLElement>) => void;
+  onClickCapture?: (event: ReactMouseEvent<HTMLElement>) => void; onOpenConnectLive?: () => void;
 }
 
 /** The living surface of the visible workspace, with its own run state, provenance, and in-place impact simulation. */
@@ -49,7 +49,7 @@ export function SurfaceStage({
   onDropFiles,
   onDropText,
   showFullPlanViews, reviewing, onEndReview,
-  onClickCapture,
+  onClickCapture, onOpenConnectLive,
 }: SurfaceStageProps) {
   const [dragOver, setDragOver] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -177,9 +177,10 @@ export function SurfaceStage({
     <SurfaceErrorBoundary resetKey={session.renderKey} lang={lang}>
       {interrupted ? (
         <RunNotice key={activeId + ":" + interrupted.startedAt} owner={{ id:activeId, startedAt:interrupted.startedAt }}
-          prompt={interrupted.prompt} lang={lang} failure={run?.error} failed={run?.phase === "error"} stopped={stopped}
+          prompt={interrupted.prompt} lang={lang} failure={run?.error} failureType={run?.errorType} failed={run?.phase === "error"} stopped={stopped}
           onRelaunch={() => session.relaunchWorkspace(activeId)} onKeep={() => session.keepWorkspace(activeId)} canKeep={surfaceReady}
-          preserved={run?.preserved === true || run?.kind === "refine"}
+          preserved={run?.preserved === true || run?.kind === "refine"} onConnectKey={onOpenConnectLive}
+          onBuildLocal={!surfaceReady && interrupted.prompt ? () => void session.runSurface({ prompt: interrupted.prompt, workspaceId: activeId, pushHistory: false, instantStarter: true, localOnly: !canShowRequest || saved?.localOnly, submittedHomePrompt: interrupted.prompt }) : undefined}
           onEdit={editable && session.mode === "live" ? text => session.relaunchWorkspace(activeId,{
             original:interrupted.prompt, startedAt:interrupted.startedAt, text,
           }) : undefined}/>

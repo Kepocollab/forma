@@ -34,6 +34,7 @@ export interface HomeCanvasProps {
   lang?: ContextLang;
   recentWorkspaces?: readonly HomePreview[];
   onSelectRecent?: (id: string) => void;
+  onRemoveRecent?: (id: string) => void;
   sourceSlot?: HomeSourceProps;
   offline?: boolean;
   onUseAI?: () => void;
@@ -47,6 +48,7 @@ export function HomeCanvas({
   lang = "en",
   recentWorkspaces = [],
   onSelectRecent,
+  onRemoveRecent,
   sourceSlot,
   offline,
   onUseAI,
@@ -276,7 +278,7 @@ export function HomeCanvas({
             onPreview={setTurn} onAdjust={(next, pos) => { updatePrompt(next); setCaret(pos); sourceSlot?.clearIssue?.(); }} />
         )}
       </div>
-      <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} />
+      <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} onRemove={onRemoveRecent} />
     </section>
   );
 }

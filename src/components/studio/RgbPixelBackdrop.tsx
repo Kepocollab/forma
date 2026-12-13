@@ -198,13 +198,13 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
 
           const [cr, cg, cb] = samplePrism(c * 0.16 + r * 0.12 + h * 0.85 + timeSec * 0.42);
           const mix = clamp((energy - 0.55) * 1.4, 0, 1) * (dark ? 0.55 : 0.22);
-          const rr = dark ? Math.round(cr + (255 - cr) * mix) : Math.max(0, Math.round(cr * 0.82));
-          const gg = dark ? Math.round(cg + (255 - cg) * mix) : Math.max(0, Math.round(cg * 0.82));
-          const bb = dark ? Math.round(cb + (255 - cb) * mix) : Math.max(0, Math.round(cb * 0.82));
-          const alpha = clamp(0.14 + crest * (dark ? 0.82 : 0.64), 0, 0.96);
+          const rr = dark ? Math.round(cr + (255 - cr) * mix) : Math.max(0, Math.round(cr * 0.72));
+          const gg = dark ? Math.round(cg + (255 - cg) * mix) : Math.max(0, Math.round(cg * 0.72));
+          const bb = dark ? Math.round(cb + (255 - cb) * mix) : Math.max(0, Math.round(cb * 0.72));
+          const alpha = clamp(0.14 + crest * (dark ? 0.82 : 0.36), 0, 0.96);
 
           if (crest > 0.26) {
-            ctx.fillStyle = `rgba(${rr},${gg},${bb},${(crest * (dark ? 0.2 : 0.09)).toFixed(3)})`;
+            ctx.fillStyle = `rgba(${rr},${gg},${bb},${(crest * (dark ? 0.2 : 0.04)).toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(drawX + size * 0.5, drawY + size * 0.5, size * 1.85, 0, Math.PI * 2);
             ctx.fill();

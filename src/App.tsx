@@ -1,4 +1,5 @@
 import { runThemeWave } from "@/components/studio/themeWave";
+import { SpacePulseBar } from "@/components/studio/SpacePulseBar";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useStudioHome } from "@/hooks/useStudioHome";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
@@ -44,6 +45,7 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [connectDirectKey, setConnectDirectKey] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
 
   const session = useFormaSession();
@@ -149,29 +151,16 @@ export function App() {
           onLanguage={ctx.toggleLanguage} onShowBefore={!ctx.activeProposal || ctx.activeProposal.status === "applied" ? () => setReview("before") : undefined}
           onChangeViews={ctx.activeProposal?.kind === "plan" && !(ctx.activeProposal.status === "applied" && isManualProject(session.code))
             ? () => setReview(review === "plan" ? null : "plan") : undefined}
-          showFullPlan={review === "plan"}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          inspectorOpen={inspectorOpen}
-          onToggleInspector={() => setInspectorOpen((open) => !open)}
-          isStreaming={session.isStreaming}
-          onReset={handleReset}
+          showFullPlan={review === "plan"} theme={theme} onToggleTheme={toggleTheme}
+          inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)}
+          isStreaming={session.isStreaming} onReset={handleReset}
           canReset={session.code.length > 0 && !session.showHome && !local && active?.status !== "locked"}
-          summaryOnly={local}
-          mode={session.mode}
-          liveAvailable={session.liveStatus.available}
-          canCompare={canCompare}
+          summaryOnly={local} mode={session.mode} liveAvailable={session.liveStatus.available} canCompare={canCompare}
           onFork={surfaceReady ? () => session.duplicateWorkspace(session.activeWorkspaceId) : undefined}
-          onOpenCompare={() => {
-            session.flushPendingSave();
-            setCompareOpen(true);
-          }}
-          onOpenConnectLive={() => setConnectOpen(true)}
-          onExport={session.exportActiveWorkspace}
-          onImportOpenUi={session.importOpenUiSnapshot}
-          showHome={session.showHome}
-          onLogoClick={()=>{ travel.back(); session.openNewHome(); }}
-          lang={ctx.lang}
+          onOpenCompare={() => { session.flushPendingSave(); setCompareOpen(true); }}
+          onOpenConnectLive={() => { setConnectDirectKey(false); setConnectOpen(true); }}
+          onExport={session.exportActiveWorkspace} onImportOpenUi={session.importOpenUiSnapshot}
+          showHome={session.showHome} onLogoClick={()=>{ travel.back(); session.openNewHome(); }} lang={ctx.lang}
         />
       </div>
 
@@ -184,7 +173,7 @@ export function App() {
             liveError={session.registry.get(session.activeWorkspaceId)?.phase === "error" ? null : session.liveError}
             onDismissError={session.clearLiveError}
             onSwitchToInstant={() => { session.setMode("instant"); if (!surfaceReady) session.openNewHome(); }}
-            onOpenConnectLive={() => setConnectOpen(true)}
+            onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
           />
 
           {session.showHome ? (
@@ -193,18 +182,25 @@ export function App() {
               isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
               offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
               onSelectRecent={id=>{ travel.open(id); session.selectWorkspace(id); }}
+              onRemoveRecent={session.removeWorkspace}
               onCreate={home.create} onCompareManual={ctx.compareManual}
               sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
                 onWorkingCopy: preserve => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
           ) : null}
 
+          {!session.showHome && surfaceReady && !session.isStreaming && active ? (
+            <SpacePulseBar workspace={active} workspaces={session.workspaces} note={session.decisionNote} lang={ctx.lang}
+              onSaveNote={session.updateWorkspaceNote} onFork={() => session.duplicateWorkspace(active.id)}
+              onCompare={() => { session.flushPendingSave(); setCompareOpen(true); }} onToggleLock={() => session.toggleWorkspaceStatus(active.id)} />
+          ) : null}
           {!session.showHome ? (
             <SurfaceStage
               session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
               onDropFiles={ctx.onAddFiles} onDropText={(text) => ctx.onPasteTextAsSource(text)} showFullPlanViews={review === "plan"}
               reviewing={review === "before"} onEndReview={() => setReview(null)}
               onClickCapture={selection.handleSurfaceClickCapture}
+              onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
             />
           ) : null}
         </main>
@@ -257,15 +253,11 @@ export function App() {
       ) : null}
 
       <LiveConnectModal
-        lang={ctx.lang}
-        open={connectOpen}
-        isLiveMode={session.mode === "live"}
-        liveAvailable={session.liveStatus.available}
-        onUseOfflineInstant={() => session.setMode("instant")}
-        onSwitchToLive={() => session.setMode("live")}
+        lang={ctx.lang} open={connectOpen} isLiveMode={session.mode === "live"}
+        liveAvailable={session.liveStatus.available} startWithKeyForm={connectDirectKey}
+        onUseOfflineInstant={() => session.setMode("instant")} onSwitchToLive={() => session.setMode("live")}
         connected={session.liveStatus.source === "browser" || session.liveStatus.source === "session"}
-        onClose={closeConnect}
-        onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
+        onClose={closeConnect} onConnect={(config) => session.connectLiveKey(config, ctx.lang)}
         onDisconnect={() => void session.disconnectLiveKey(ctx.lang)}
         defaultProvider={session.liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
         defaultModel={session.liveStatus.available ? session.liveStatus.model : undefined} />

@@ -31,6 +31,7 @@ export interface WorkspaceRun {
   lastRenderable: string;
   progress: RunProgress | null;
   error: string | null;
+  errorType?: string | null;
   startedAt: number;
   signal: AbortSignal;
 }
@@ -58,7 +59,7 @@ export class RunRegistry {
     this.sequence += 1;
     const run: WorkspaceRun = {
       workspaceId, requestId: this.sequence, kind, prompt, phase: "streaming", code: "", lastRenderable: "",
-      progress: null, error: null, startedAt: Date.now(), signal: controller.signal,
+      progress: null, error: null, errorType: null, startedAt: Date.now(), signal: controller.signal,
     };
     this.entries.set(workspaceId, { run, controller });
     this.emit();
@@ -86,13 +87,14 @@ export class RunRegistry {
   }
 
   /** Completion, failure or cleanup of its own run; never resets a newer run. */
-  finish(run: WorkspaceRun, phase: Exclude<RunPhase, "streaming">, error: string | null = null): boolean {
+  finish(run: WorkspaceRun, phase: Exclude<RunPhase, "streaming">, error: string | null = null, errorType: string | null = null): boolean {
     if (!this.isCurrent(run)) return false;
     const entry = this.entries.get(run.workspaceId);
     if (!entry || entry.run.phase !== "streaming") return false;
-    entry.run = { ...entry.run, phase, error };
+    entry.run = { ...entry.run, phase, error, errorType };
     run.phase = phase;
     run.error = error;
+    run.errorType = errorType;
     this.emit();
     return true;
   }

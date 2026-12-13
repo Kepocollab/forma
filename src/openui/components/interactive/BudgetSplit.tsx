@@ -155,9 +155,21 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
 
   return (
     <>
-      <div className="flex min-h-7 items-center justify-between gap-3">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">Allocation</span>
-        <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+        <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+          {slices.length > 1 ? (
+            <button type="button" data-testid="budget-preset-equal" onClick={() => store.applyPreset("equal")}
+              className="forma-press forma-focus-glow cursor-pointer rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:border-[color:var(--line-strong)] hover:text-[var(--fg)]">
+              Equal
+            </button>
+          ) : null}
+          {slices.length === 3 ? (
+            <button type="button" data-testid="budget-preset-503020" onClick={() => store.applyPreset("50-30-20")}
+              className="forma-press forma-focus-glow cursor-pointer rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:border-[color:var(--line-strong)] hover:text-[var(--fg)]">
+              50/30/20
+            </button>
+          ) : null}
           <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${status.settled ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
             {status.label}
           </span>

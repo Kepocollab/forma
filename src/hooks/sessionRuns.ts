@@ -171,7 +171,7 @@ export function createRunActions(ctx: RunContext) {
     } catch (error) {
       if (!ctx.registry.isCurrent(run) || isAbortError(error) || run.signal.aborted) return;
       const message = error instanceof Error ? error.message : "Stream interrupted";
-      ctx.registry.finish(run, "error", message);
+      ctx.registry.finish(run, "error", message, error instanceof LiveStreamError ? error.info.type : null);
       const base = record(ctx, wsId);
       if (base && !preserve && !saveFailed) {
         const kept = { ...base, code: run.lastRenderable || base.code };
@@ -256,7 +256,7 @@ export function createRunActions(ctx: RunContext) {
     } catch (error) {
       if (isAbortError(error) || signal.aborted || (run && !ctx.registry.isCurrent(run))) return;
       const message = accepted ? changeProblem(error,currentCode) : error instanceof Error && error.message ? error.message : "Could not apply live patch.";
-      if (run) ctx.registry.finish(run, "error", message);
+      if (run) ctx.registry.finish(run, "error", message, error instanceof LiveStreamError ? error.info.type : null);
       if (!isActive(ctx, wsId)) return;
       ctx.notify(message);
     }

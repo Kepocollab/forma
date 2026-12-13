@@ -237,7 +237,9 @@ export const ReviewDeck = defineComponent({
           <p className="rd-tally" role="status" aria-label={c.position(position + 1, queue.length) + " · " + c.progress(state.known.length)}>
             {position + 1} / {queue.length}<span aria-hidden="true"> · </span>{c.progress(state.known.length)}
           </p>
-          {!disabled && <p className="rd-keys" aria-hidden="true">{c.keysHint}</p>}
+          {!disabled && <p className="rd-keys" aria-hidden="true">
+            <kbd>Space</kbd> {fr ? "retourner" : "flip"} · <kbd>←</kbd>/<kbd>→</kbd> {fr ? "naviguer" : "step"}
+          </p>}
         </div>
       </div>}
     </section>;

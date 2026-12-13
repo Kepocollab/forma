@@ -114,6 +114,10 @@ export const WeightedMatrix = defineComponent({
       () => criterionCount > 1 ? criteria.map((_, index) => computeCriterionTippingPoints(index, criteria, candidates, leader?.id ?? null)) : [],
       [criterionCount, criteria, candidates, leader?.id],
     );
+    const flipCriterion = useMemo(() => {
+      const idx = tippingByCriterion.findIndex((tips) => tips.length > 0);
+      return idx >= 0 ? criteria[idx]?.label ?? null : null;
+    }, [tippingByCriterion, criteria]);
     const applyPreset = useCallback(
       (weights: number[]) => {
         if (criterionCount <= 1 || !canEdit()) return;
@@ -250,8 +254,9 @@ export const WeightedMatrix = defineComponent({
             {props.title}
           </h3>
           {leader && ranked.length > 1 ? (
-            <span className="min-w-0 truncate text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
-              #1 {leader.name} · {leader.score}/100
+            <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
+              <span className="text-[var(--fg)]">#1 {leader.name} · {leader.score}/100</span>
+              {flipCriterion ? <span>· {lang === "fr" ? `Basculer via ${flipCriterion}` : `Flips via ${flipCriterion}`}</span> : null}
             </span>
           ) : null}
         </div>

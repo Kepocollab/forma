@@ -2,7 +2,7 @@ import { AlertCircle } from "lucide-react";
 import type { LiveErrorInfo, LiveStatus, StreamMode } from "@/engine/types";
 
 /** Quota refusals from the free Gateway — recovery is your own key or Instant. */
-const QUOTA_ERROR_TYPES: ReadonlySet<string> = new Set(["rate_limited", "promotion_blocked", "limit_exceeded"]);
+const QUOTA_ERROR_TYPES: ReadonlySet<string> = new Set(["rate_limited", "promotion_blocked", "limit_exceeded", "insufficient_balance"]);
 
 export interface LiveBannerProps {
   lang?: "en" | "fr";

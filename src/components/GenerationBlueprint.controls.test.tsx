@@ -61,6 +61,62 @@ describe("Control is retained throughout a run", () => {
     expect(view(true)).not.toContain("Garder ce résultat");
   });
 
+  it("explains promotion_blocked with reset time and exposes local + API key recovery without repeating private prompt", () => {
+    const thesysMsg = "You've used today's free-model requests. They reset at 00:00 UTC (in 5h 10m); see console.thesys.dev/limits.";
+    const en = render(
+      <RunNotice
+        prompt="CONFIDENTIEL\nplan my secret launch"
+        failed
+        failure={thesysMsg}
+        failureType="promotion_blocked"
+        lang="en"
+        canKeep={false}
+        onRelaunch={() => {}}
+        onKeep={() => {}}
+        onEdit={() => {}}
+        onConnectKey={() => {}}
+        onBuildLocal={() => {}}
+      />,
+    );
+    expect(en).toContain("Daily free AI limit reached (resets at 00:00 UTC (in 5h 10m))");
+    expect(en).toContain('data-testid="build-local-fallback"');
+    expect(en).toContain('data-testid="connect-api-key-fallback"');
+    expect(en.match(/fs-accent-action/g)?.length).toBe(1);
+    expect(en).not.toMatch(/CONFIDENTIEL|plan my secret launch/);
+
+    const fr = render(
+      <RunNotice
+        prompt="CONFIDENTIEL\nmon lancement privé"
+        failed
+        failure={thesysMsg}
+        failureType="promotion_blocked"
+        lang="fr"
+        canKeep={false}
+        onRelaunch={() => {}}
+        onKeep={() => {}}
+        onEdit={() => {}}
+        onConnectKey={() => {}}
+        onBuildLocal={() => {}}
+      />,
+    );
+    expect(fr).toContain("Quota quotidien gratuit de l’IA atteint (réinitialisation à 00:00 UTC (in 5h 10m))");
+    expect(fr).toContain("Générer en local");
+    expect(fr).toContain("Connecter une clé API");
+    expect(fr).not.toMatch(/CONFIDENTIEL|mon lancement privé|Ouvrir hors ligne/);
+
+    const balance = render(
+      <RunNotice prompt="test" failed failure="Credits exhausted" failureType="insufficient_balance" lang="en"
+        canKeep={false} onRelaunch={() => {}} onKeep={() => {}} onConnectKey={() => {}} onBuildLocal={() => {}} />,
+    );
+    expect(balance).toContain("AI provider credits are exhausted");
+
+    const limited = render(
+      <RunNotice prompt="test" failed failure="Too many requests" failureType="rate_limited" lang="en"
+        canKeep={false} onRelaunch={() => {}} onKeep={() => {}} onConnectKey={() => {}} onBuildLocal={() => {}} />,
+    );
+    expect(limited).toContain("The AI rate limit was reached");
+  });
+
   it("leaves header chrome flat and keeps slider/dock transitions GPU-safe", () => {
     for (const name of ["affect", "capsule", "glass", "motion", "studio"]) {
       const css = readFileSync(new URL("../styles/" + name + ".css",import.meta.url), "utf8");

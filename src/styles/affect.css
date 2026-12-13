@@ -156,7 +156,7 @@
 }
 .fs-recovery[data-revisable] {
   max-width: 34rem; margin: clamp(22px,10dvh,116px) auto 24px;
-  padding: 18px 0 0; border: 0; border-top: 2px solid currentColor; border-radius: 0; background: none; box-shadow: none;
+  padding: 18px 0 0; border: 0; border-top: 2px solid currentColor; border-radius: 0; background: none; color: var(--fg); box-shadow: none;
 }
 .fs-recovery[data-revisable] .fs-recovery-copy { margin-bottom: 8px; }
 .fs-recovery[data-revisable] .fs-recovery-copy strong {

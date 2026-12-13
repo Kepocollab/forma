@@ -199,6 +199,11 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
       <span className="geo-text tabular-nums" aria-live="polite">
         {pins.length} / {rows.length} {fr ? pins.length===1 ? "localisé" : "localisés" : "located"}
         {pins.length >= 2 && ` · ${totalRouteKm.toLocaleString(fr ? "fr-FR" : "en-US")} km`}
+        {pins.length >= 2 && (() => {
+          const totalMin = Math.round((totalRouteKm / 820 + 0.5) * 60);
+          const hrs = Math.floor(totalMin / 60), mins = totalMin % 60;
+          return ` (~${hrs}h${mins ? String(mins).padStart(2, "0") : ""})`;
+        })()}
       </span>
     </div>
     <div className="geo-split" data-map={pins.length > 0} data-active={Boolean(activeRow && activeResult)}>

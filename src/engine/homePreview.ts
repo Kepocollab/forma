@@ -58,6 +58,7 @@ export interface HomePreview {
   snapshot?: { code: string; state: Record<string, unknown> };
   chart?: LivePreviewChart;
   run?: TabRun;
+  updatedAt?: number;
   locked?: boolean;
   failed?: boolean;
   recovering?: boolean;

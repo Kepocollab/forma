@@ -34,6 +34,7 @@ export interface SliceStore {
   setHovered: (id: string | null) => void;
   subscribeHover: (listener: () => void) => () => void;
   balance: () => void;
+  applyPreset: (kind: "equal" | "50-30-20") => void;
 }
 
 /** Distinct vivid harmonious slice hues: cyan, violet, emerald, amber, coral. */
@@ -124,6 +125,16 @@ export function createSliceStore(): SliceStore {
         if (idx !== undefined) next[idx] = (next[idx] ?? 0) + 1;
       }
       current.forEach((slice, index) => { const value = next[index]; if (value !== undefined) setters.get(slice.id)?.(value); });
+    },
+    applyPreset: (kind) => {
+      if (slices.length === 0) return;
+      if (kind === "50-30-20" && slices.length === 3) {
+        [50, 30, 20].forEach((val, idx) => { const s = slices[idx]; if (s) setters.get(s.id)?.(val); });
+        return;
+      }
+      const base = Math.floor(100 / slices.length);
+      const rem = 100 - base * slices.length;
+      slices.forEach((s, idx) => setters.get(s.id)?.(base + (idx < rem ? 1 : 0)));
     },
   };
 }

@@ -20,7 +20,7 @@ export interface LiveConnectModalProps {
   onConnect?: (request: LiveConnectRequest) => Promise<void> | void;
   onDisconnect?: () => void;
   /** Current engine mode, so the modal offers the quiet one-click switch back. */
-  isLiveMode?: boolean; liveAvailable?: boolean; onUseOfflineInstant?: () => void; onSwitchToLive?: () => void;
+  isLiveMode?: boolean; liveAvailable?: boolean; startWithKeyForm?: boolean; onUseOfflineInstant?: () => void; onSwitchToLive?: () => void;
   defaultProvider?: LiveProviderId;
   defaultModel?: string;
   defaultBaseUrl?: string;
@@ -40,9 +40,9 @@ const FOCUSABLE_SELECTOR =
 function isInsecureRemoteHttp(value: string): boolean {
   try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
 }
-export function LiveConnectModal({ open, lang, connected, onClose, onConnect, onDisconnect, isLiveMode = false, liveAvailable = false, onUseOfflineInstant, onSwitchToLive, defaultProvider, defaultModel, defaultBaseUrl }: LiveConnectModalProps) {
+export function LiveConnectModal({ open, lang, connected, onClose, onConnect, onDisconnect, isLiveMode = false, liveAvailable = false, startWithKeyForm = false, onUseOfflineInstant, onSwitchToLive, defaultProvider, defaultModel, defaultBaseUrl }: LiveConnectModalProps) {
   const fr = lang === "fr";
-  const [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(startWithKeyForm);
   const editKey = !liveAvailable || custom;
   const [provider, setProvider] = useState<LiveProviderId>(defaultProvider ?? "openui-gateway");
   const [baseUrl, setBaseUrl] = useState(defaultBaseUrl ?? GATEWAY_BASE_URL);
@@ -79,14 +79,14 @@ export function LiveConnectModal({ open, lang, connected, onClose, onConnect, on
   }, [open]);
   useEffect(() => {
     if (!open) { setApiKey(""); return; }
-    setCustom(false); setProvider(defaultProvider ?? "openui-gateway");
+    setCustom(Boolean(startWithKeyForm)); setProvider(defaultProvider ?? "openui-gateway");
     setBaseUrl(defaultBaseUrl ?? (defaultProvider === "openai-compatible" ? "" : GATEWAY_BASE_URL)); setModel(defaultModel ?? GATEWAY_MODEL);
     setApiKey(""); setError(null); setSubmitting(false); submittingRef.current = false;
-  }, [open, defaultProvider, defaultModel, defaultBaseUrl]);
+  }, [open, startWithKeyForm, defaultProvider, defaultModel, defaultBaseUrl]);
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (liveAvailable) dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    if (liveAvailable && !startWithKeyForm) dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { requestClose(); return; }
       if (event.key !== "Tab" || !dialogRef.current) return;

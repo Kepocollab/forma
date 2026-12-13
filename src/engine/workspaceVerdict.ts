@@ -200,6 +200,15 @@ export function deriveWorkspaceVerdict(workspace: SavedWorkspace): WorkspaceVerd
   }
   if (scenarioId !== "laptop-checklist" && code.includes("MatrixCandidate(")) { const inferred = laptopVerdict(workspace); if (inferred) return inferred; }
   const checklist = progressVerdict(workspace,"checklist"); if (checklist) return checklist;
-  if (scenarioId === "live" || scenarioId === "running" || scenarioId === "income") { const live = liveSurfaceVerdict(workspace); if (live) return live; }
+  if (scenarioId === "projection-sim") {
+    const monthly = readNumber(workspace, ["monthly"], 600);
+    const horizon = readString(workspace, ["horizon"], "3 yr");
+    const months = horizon.includes("10") ? 120 : horizon.includes("5") ? 60 : horizon.includes("1") ? 12 : 36;
+    const profile = readString(workspace, ["profile"], "Balanced").toLowerCase();
+    const rate = /conserv|prudent/.test(profile) ? 2.5 : /ambiti/.test(profile) ? 8 : 5;
+    const finalValue = compoundTotal(monthly, rate, months);
+    return { pill: formatCurrency(finalValue, symbol), headline: `${formatCurrency(monthly, symbol)}/mo · ${horizon}`, numericValue: finalValue, unit: symbol };
+  }
+  if (scenarioId === "live" || scenarioId === "running" || scenarioId === "income" || scenarioId === "budget-split") { const live = liveSurfaceVerdict(workspace); if (live) return live; }
   return { pill: "", headline: workspace.title, numericValue: null, unit: "" };
 }

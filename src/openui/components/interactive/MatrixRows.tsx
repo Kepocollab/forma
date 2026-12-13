@@ -74,8 +74,8 @@ function CandidateRowBody({
             <span
               className={`block h-full w-full origin-left rounded-full transition-transform duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${
                 isLeader
-                  ? "bg-gradient-to-r from-[var(--positive)] to-[var(--signal)] shadow-[0_0_8px_color-mix(in_srgb,var(--positive)_35%,transparent)]"
-                  : "bg-gradient-to-r from-[var(--violet,var(--signal))] to-[var(--ink-data,var(--signal))] opacity-80"
+                  ? "bg-[var(--ink-data,var(--signal))]"
+                  : "bg-[var(--control-edge)] opacity-55"
               }`}
               style={{ transform: `scaleX(${score / 100})` }}
             />

@@ -1,0 +1,127 @@
+import { memo, useEffect, useMemo, useState } from "react";
+import { Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
+import { comparableWorkspaces } from "@/engine/workspaceComparison";
+import type { SavedWorkspace } from "@/engine/workspaceStore";
+
+export interface SpacePulseBarProps {
+  workspace: SavedWorkspace;
+  workspaces: SavedWorkspace[];
+  note: string;
+  lang: "en" | "fr";
+  onSaveNote: (text: string) => void;
+  onFork: () => void;
+  onCompare: () => void;
+  onToggleLock: () => void;
+}
+
+const BTN =
+  "forma-press inline-flex min-h-8 items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]";
+
+/**
+ * Quiet continuity strip above an active space: keeps the decision note,
+ * Plan B branching, sibling comparison, and Decided lock within one click.
+ */
+export const SpacePulseBar = memo(function SpacePulseBar({
+  workspace,
+  workspaces,
+  note,
+  lang,
+  onSaveNote,
+  onFork,
+  onCompare,
+  onToggleLock,
+}: SpacePulseBarProps) {
+  const fr = lang === "fr";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(note);
+  const locked = workspace.status === "locked";
+  const hasComparable = useMemo(
+    () => comparableWorkspaces(workspaces, workspace).length > 0,
+    [workspaces, workspace],
+  );
+
+  useEffect(() => {
+    if (!editing) setDraft(note);
+  }, [note, editing, workspace.id]);
+
+  function commit() {
+    setEditing(false);
+    const trimmed = draft.trim();
+    if (trimmed !== note) onSaveNote(trimmed);
+  }
+
+  return (
+    <div
+      data-testid="space-pulse-bar"
+      className="relative z-[1] mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] pb-2"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {editing ? (
+          <form
+            className="flex min-w-0 flex-1 items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commit();
+            }}
+          >
+            <input
+              type="text"
+              autoFocus
+              maxLength={140}
+              value={draft}
+              data-testid="space-note-input"
+              aria-label={fr ? "Note de décision" : "Decision note"}
+              placeholder={fr ? "Pourquoi cet espace compte demain…" : "Note why this space matters…"}
+              onChange={(e) => setDraft(e.currentTarget.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setDraft(note);
+                  setEditing(false);
+                }
+              }}
+              className="forma-focus-glow h-8 min-w-0 flex-1 rounded-lg border border-[color:var(--line-strong)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+            />
+          </form>
+        ) : (
+          <button
+            type="button"
+            data-testid="space-note-btn"
+            onClick={() => {
+              setDraft(note);
+              setEditing(true);
+            }}
+            className={`${BTN} min-w-0 max-w-full`}
+          >
+            <StickyNote size={13} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">{note || (fr ? "Ajouter une note" : "Add note")}</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1">
+        <button type="button" data-testid="space-quick-fork" onClick={onFork} className={BTN}>
+          <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span>Plan B</span>
+        </button>
+        {hasComparable ? (
+          <button type="button" data-testid="space-quick-compare" onClick={onCompare} className={BTN}>
+            <Columns2 size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>{fr ? "Comparer" : "Compare"}</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          data-testid="space-quick-lock"
+          aria-pressed={locked}
+          onClick={onToggleLock}
+          className={`${BTN} ${locked ? "border-[color:var(--line-strong)] bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}
+        >
+          {locked ? <Lock size={13} strokeWidth={1.7} aria-hidden="true" /> : <LockOpen size={13} strokeWidth={1.6} aria-hidden="true" />}
+          <span>{locked ? (fr ? "Décidé" : "Decided") : (fr ? "En cours" : "Exploring")}</span>
+        </button>
+      </div>
+    </div>
+  );
+});
