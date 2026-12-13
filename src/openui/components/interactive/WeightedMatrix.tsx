@@ -246,7 +246,7 @@ export const WeightedMatrix = defineComponent({
         className={`forma-reveal @container flex min-w-0 flex-col gap-4 px-1 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-0.5">
-          <h3 className="min-w-0 [overflow-wrap:anywhere] text-[var(--fg)]">
+          <h3 className="min-w-0 [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[15px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">
             {props.title}
           </h3>
         </div>

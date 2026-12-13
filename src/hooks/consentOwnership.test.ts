@@ -37,6 +37,7 @@ describe("the map's action is not an invitation to send places to a provider",()
     expect(dockIntent(code,"en","instant").hint).toMatch(/place/i);
   });
   it("does not intercept a mention of a place component in a heading",()=>{
-    expect(dockIntent('title = SurfaceHeader("PlaceBoard(")',"fr","live").label).toContain("IA");
+    expect(dockIntent('title = SurfaceHeader("PlaceBoard(")',"fr","live").label).toBe("Ajuster");
+    expect(dockIntent('title = SurfaceHeader("PlaceBoard(")',"en","live").label).toBe("Refine");
   });
 });

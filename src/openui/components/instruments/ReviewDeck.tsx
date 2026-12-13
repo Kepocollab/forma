@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Pencil, RotateCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, RotateCw } from "lucide-react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { peerWarning, useReturningField, useWritingField } from "@/components/dock/useWritingField";
@@ -13,14 +13,14 @@ const label = {
   fr: {
     flip: "Retourner", question: "Question", answer: "Réponse", again: "À revoir", nextAgain: "À revoir, suivante",
     known: "Je sais", nextKnown: "Je sais, suivante", missed: "À revoir", all: "Toutes les cartes", done: "Révision terminée",
-    empty: "Aucune carte.", previous: "Carte précédente", next: "Carte suivante", edit: "Modifier cette carte",
+    empty: "Aucune carte.", previous: "Carte précédente", next: "Carte suivante", edit: "Modifier cette carte", editLabel: "Modifier",
     cancel: "Annuler", save: "Enregistrer", stale: "Cette carte a changé. Annule pour rouvrir la bonne version.",
     position: (i: number, total: number) => "Carte " + i + " sur " + total, progress: (n: number) => n + (n === 1 ? " acquise" : " acquises"),
   },
   en: {
     flip: "Flip", question: "Question", answer: "Answer", again: "Again", nextAgain: "Again, next card",
     known: "I know this", nextKnown: "I know this, next card", missed: "Review missed", all: "All cards", done: "Review complete",
-    empty: "No cards yet.", previous: "Previous card", next: "Next card", edit: "Edit this card",
+    empty: "No cards yet.", previous: "Previous card", next: "Next card", edit: "Edit this card", editLabel: "Edit",
     cancel: "Cancel", save: "Save", stale: "This card changed. Cancel and reopen it to edit the latest version.",
     position: (i: number, total: number) => "Card " + i + " of " + total, progress: (n: number) => n + " known",
   },
@@ -115,11 +115,11 @@ export const ReviewDeck = defineComponent({
             aria-pressed={state.review} disabled={disabled || editing} ref={revise} onClick={() => update({ type: "toggle-review" })}>
             {state.review ? c.all : c.missed + " (" + state.missed.length + ")"}
           </button>}
-          {current && !disabled && (!host || !!commit) && <button type="button" className="rd-tool forma-press" aria-label={c.edit} title={c.edit}
+          {current && !disabled && (!host || !!commit) && <button type="button" className="rd-tool rd-edit-trigger forma-press" aria-label={c.edit} title={c.edit}
             disabled={editing} onClick={() => {
               focus.current = true;
               setDraft({ before: current, original:field.value, question: current.question, answer: current.answer });
-            }}><Pencil size={16} aria-hidden/></button>}
+            }}>{c.editLabel}</button>}
         </div>
       </header>
       {current ? <div className="rd-sheet" data-editing={editing}>
@@ -182,9 +182,14 @@ export const ReviewDeck = defineComponent({
         </button>
         <button type="button" className="rd-tool forma-press" aria-label={c.next} disabled={disabled || editing || position === queue.length - 1}
           onClick={() => update({ type: "step", by: 1 })}><ArrowRight size={17} aria-hidden/></button>
-        <p className="rd-tally" role="status" aria-label={c.position(position + 1, queue.length) + " · " + c.progress(state.known.length)}>
-          {position + 1} / {queue.length}<span aria-hidden="true"> · </span>{c.progress(state.known.length)}
-        </p>
+        <div className="rd-tally-wrap">
+          <div className="rd-progress-track" aria-hidden="true">
+            <span className="rd-progress-fill" style={{ transform: `scaleX(${cards.length ? Math.min(1, state.known.length / cards.length) : 0})` }} />
+          </div>
+          <p className="rd-tally" role="status" aria-label={c.position(position + 1, queue.length) + " · " + c.progress(state.known.length)}>
+            {position + 1} / {queue.length}<span aria-hidden="true"> · </span>{c.progress(state.known.length)}
+          </p>
+        </div>
       </div>}
     </section>;
   },

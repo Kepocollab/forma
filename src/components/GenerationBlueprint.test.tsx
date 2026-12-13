@@ -34,8 +34,9 @@ describe("The request, not a fictional dashboard", () => {
       <CommandDock workspaceId="test-dock" isStreaming={streaming} failed={failed} lang="fr" onSubmitPrompt={() => "stream"}
         onStop={() => {}} canRefine intent={dockIntent("a = ReviewDeck(...)", "fr", "live")} />);
     const idle = renderDock(false);
-    expect(idle).toContain("Modifier avec l’IA");
+    expect(idle).toContain("Ajuster");
     expect(idle).not.toContain("forma-capsule-prism");
+    expect(idle).not.toContain("lucide-sparkles");
     expect(renderDock(true)).toContain('aria-label="Arrêter"');
     expect(renderDock(false, true)).not.toContain("Prêt");
   });

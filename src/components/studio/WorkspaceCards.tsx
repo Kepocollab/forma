@@ -233,12 +233,10 @@ function WorkspaceCard({ card, fr, onOpen, featured }: { card: Card; fr: boolean
   const tone = ink ?? workspaceInk({ id, kind });
   const fact = pending ? (phase === "error" ? (fr ? "La demande a échoué" : "The request failed") : (fr ? "Demande interrompue" : "Request interrupted"))
     : choice?.label || centre || primary || secondary;
-  const openTool = featured && onOpen && !pending && chart?.type === "spatial" ? (fr ? "Ouvrir le plan" : "Open layout")
-    : featured && onOpen && !pending && chart?.type === "places" ? (fr ? "Ouvrir la carte" : "Open map") : "";
   const tool = !pending ? toolNames[card.tool ?? kind][fr ? 0 : 1] : "";
   const action = choice ? (fr ? "Préciser le lieu" : "Confirm the place") : centre ? (fr ? "Revoir sur la carte" : "View on map") : resume || placementLabel(placement, fr);
-  const role = action || chart?.type === "day" ? "" : openTool || (tool && normalize(tool) !== normalize(title) && normalize(tool) !== normalize(fact ?? "") ? tool : "");
-  const meta = ready ? (openTool ? readyLabel + " · " + openTool : readyLabel) : role;
+  const role = tool && normalize(tool) !== normalize(title) && normalize(tool) !== normalize(fact ?? "") ? tool : "";
+  const meta = ready ? (role ? readyLabel + " · " + role : readyLabel) : role;
   const caption = chart?.type === "day" && !card.recovering ? chart.caption : secondary;
   const extra = choice ? choice.count + (fr ? " villes possibles" : " possible cities")
     : !resume && !centre && !pending && primary && caption && primary !== caption && normalize(caption) !== normalize(role) ? caption : undefined;

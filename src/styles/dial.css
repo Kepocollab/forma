@@ -15,7 +15,7 @@
   align-items: center;
   min-width: 0;
   width: 100%;
-  max-width: min(580px, 66svh);
+  max-width: min(640px, 78svh);
   position: relative;
   justify-self: center;
   overflow: visible;
@@ -33,7 +33,7 @@
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-  aspect-ratio: 608 / 446;
+  aspect-ratio: 548 / 352;
   overflow: visible;
   cursor: grab;
   font-family: var(--font-sans);
@@ -120,7 +120,7 @@
   }
 }
 @media (max-width: 1023px) and (min-width: 640px) {
-  .fk-object { max-width: min(460px, 56svh); }
+  .fk-object { max-width: min(480px, 64svh); }
 }
 @media (max-width: 639px) {
   .fs-home[data-returning=false] { margin-top: clamp(16px, 4svh, 48px); }
@@ -136,7 +136,7 @@
   .fs-home[data-returning=false] .fs-request-frame { min-height: calc(96px + 2rem); }
   .fs-home button.fs-workshop-mark {
     margin-inline: auto;
-    max-width: clamp(188px, calc((100svh - 380px) * 1.28), 100%);
+    max-width: clamp(188px, calc((100svh - 380px) * 1.48), 100%);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -146,11 +146,17 @@
   .fk-object .fk-stylus, .fk-object .fk-teeth { transition: transform 165ms var(--ease-morph); }
   .fs-workshop-mark[data-open=true] :is(.fk-stylus, .fk-teeth) { transition-duration: 320ms; }
   .fs-workshop-mark[data-held=true] :is(.fk-stylus, .fk-teeth) { transition: none; }
-  .fk-object .fk-registration { animation: fk-registration-in 390ms var(--ease-morph) backwards; }
-  .fk-object .fk-plate { animation: fk-bed-in 460ms var(--ease-morph) backwards; }
-  .fk-object .fk-ring { animation: fk-grip-in 510ms var(--ease-morph) backwards; }
+  .fk-object .fk-registration { animation: fk-registration-in 640ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards; }
+  .fk-object .fk-plate { animation: fk-bed-in 680ms cubic-bezier(0.16, 1, 0.3, 1) 240ms backwards; }
+  .fk-object .fk-ring { animation: fk-grip-in 760ms cubic-bezier(0.16, 1, 0.3, 1) 380ms backwards; }
+  .fk-object :is(.fk-stylus, .fk-teeth) { animation: fk-calibrate-spin 720ms cubic-bezier(0.16, 1, 0.3, 1) 540ms backwards; }
+  .fk-object .fk-imprint { animation: fk-imprint-in 540ms cubic-bezier(0.16, 1, 0.3, 1) 620ms backwards; }
+  .fk-tools { animation: fk-tools-in 540ms cubic-bezier(0.16, 1, 0.3, 1) 660ms backwards; }
   .fk-object :is(button, output) { transition: background-color 140ms ease, border-color 160ms var(--ease-morph), box-shadow 180ms var(--ease-morph); }
-  @keyframes fk-registration-in { from { transform: scale(0.93); opacity: 0; } }
-  @keyframes fk-bed-in { from { transform: translateY(21px); opacity: 0; } }
-  @keyframes fk-grip-in { from { transform: translateY(-56px); opacity: 0; } }
+  @keyframes fk-registration-in { from { transform: scale(0.84); opacity: 0; } }
+  @keyframes fk-bed-in { from { transform: translate3d(0, 34px, 0) scale(0.95); opacity: 0; } }
+  @keyframes fk-grip-in { from { transform: translate3d(0, -68px, 0) scale(0.96); opacity: 0; } }
+  @keyframes fk-calibrate-spin { from { transform: rotate(calc(var(--mark-spin) - 42deg)); opacity: 0; } to { transform: rotate(var(--mark-spin)); opacity: 1; } }
+  @keyframes fk-imprint-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+  @keyframes fk-tools-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
 }

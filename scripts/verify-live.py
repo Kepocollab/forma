@@ -451,7 +451,7 @@ def assert_min_font_size(page: Page, label: str) -> None:
 
 
 def assert_dark_monochrome(page: Page, label: str) -> None:
-    """Luminous Kinetic dark stage: body #06070B, --signal #38BDF8, domain backdrop present."""
+    """Luminous Kinetic dark stage: body #000000, --signal #38BDF8, domain backdrop present."""
     state = page.evaluate("""() => {
       const article = document.querySelector('article');
       const backdrop = document.querySelector('[data-testid="tool-theme-backdrop"], [data-testid="rgb-pixel-backdrop"]');
@@ -463,8 +463,8 @@ def assert_dark_monochrome(page: Page, label: str) -> None:
       };
     }""")
     assert isinstance(state, dict), f"Dark luminous state missing ({label})"
-    assert state.get("body") == "rgb(6, 7, 11)", (
-        f"Dark body must be obsidian rgb(6, 7, 11) ({label}): {state.get('body')!r}"
+    assert state.get("body") == "rgb(0, 0, 0)", (
+        f"Dark body must be pure obsidian rgb(0, 0, 0) ({label}): {state.get('body')!r}"
     )
     assert state.get("signal") in {"#38bdf8", "rgb(56, 189, 248)"}, (
         f"Dark --signal must resolve to #38bdf8 ({label}): {state.get('signal')!r}"
@@ -1352,7 +1352,7 @@ def run_verification() -> dict:
 
             t_nav = time.perf_counter()
             page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-            # Luminous Kinetic Studio boot: dark stage (#06070B) and clean home canvas.
+            # Luminous Kinetic Studio boot: pure #000000 dark stage and clean home canvas.
             page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             home_input = page.get_by_test_id("forma-home-input")
@@ -1364,15 +1364,15 @@ def run_verification() -> dict:
             assert_no_monospace_kpis(page, "1440x900-home")
             settle_animations(page)
 
-            # Luminous Kinetic Obsidian (#06070B) on clean boot.
+            # Luminous Kinetic Pure Obsidian (#000000) on clean boot.
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(6, 7, 11)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             dark_home_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert dark_home_bg == "rgb(6, 7, 11)", f"Unexpected default dark mode bg: {dark_home_bg}"
+            assert dark_home_bg == "rgb(0, 0, 0)", f"Unexpected default dark mode bg: {dark_home_bg}"
             page.screenshot(path=str(ARTIFACTS / "00-dark-wide-home.png"), full_page=False)
             check_small_phone(page, home=True)
 
@@ -1501,16 +1501,16 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
             settle_animations(page)
 
-            # Luminous Obsidian (#06070B) signature capture on the crossing curves
+            # Luminous Pure Obsidian (#000000) signature capture on the crossing curves
             settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(6, 7, 11)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             rent_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert rent_dark_bg == "rgb(6, 7, 11)", f"Unexpected dark mode bg: {rent_dark_bg}"
+            assert rent_dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg: {rent_dark_bg}"
             assert_dark_monochrome(page, "1440x900-rent-vs-buy-dark")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
@@ -1966,12 +1966,12 @@ def run_verification() -> dict:
             settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(6, 7, 11)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert dark_bg == "rgb(6, 7, 11)", f"Unexpected dark mode bg: {dark_bg}"
+            assert dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg: {dark_bg}"
             assert_dark_monochrome(page, "1440x900-laptop-dark")
             settle_animations(page)
             radar.wait_for(timeout=6000)
@@ -2197,12 +2197,12 @@ def run_verification() -> dict:
             settings(page, "toggle-theme")
             page.wait_for_function(
                 "(expected) => getComputedStyle(document.body).backgroundColor === expected",
-                arg="rgb(6, 7, 11)",
+                arg="rgb(0, 0, 0)",
                 timeout=4000,
                 polling="raf",
             )
             spend_dark_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert spend_dark_bg == "rgb(6, 7, 11)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
+            assert spend_dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
             assert_dark_monochrome(page, "1440x900-spend-audit-dark")
             start_scenario_from_home(page, "subscriptions")
             page.get_by_role("heading", name="Monthly subscription plan").wait_for(timeout=8000)

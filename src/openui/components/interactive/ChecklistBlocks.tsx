@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
-import { Pencil, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { z } from "zod";
 import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
@@ -28,15 +28,15 @@ function useChecklistLanguage() {
 }
 const labelForRename = (lang: "fr" | "en", label: string) => lang === "fr" ? "Renommer " + label : "Rename " + label;
 
-function RenameButton({ label, onClick }: { label: string; onClick: () => void }) {
+function RenameButton({ label, text, onClick }: { label: string; text: string; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="check-rename shrink-0 cursor-pointer text-[var(--fg-muted)] hover:text-[var(--fg)]"
+      className="check-rename forma-focus-glow shrink-0 cursor-pointer whitespace-nowrap px-2.5 text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
     >
-      <Pencil aria-hidden="true" size={15} strokeWidth={1.8} />
+      {text}
     </button>
   );
 }
@@ -57,7 +57,8 @@ export const CheckItem = defineComponent({
     const wave = useOpticalWave("positive");
     const checked = field.value === true;
     const label = ctx?.renamed[props.id] ?? props.label;
-    const renameLabel = labelForRename(useChecklistLanguage(), label);
+    const lang = useChecklistLanguage();
+    const renameLabel = labelForRename(lang, label);
     const [editing, setEditing] = useState(false);
     const progress = useContext(ChecklistProgressContext);
     const registerChecked = progress?.registerChecked;
@@ -103,7 +104,7 @@ export const CheckItem = defineComponent({
         {shortMeta(props.meta) ? (
           <span title={shortMeta(props.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(props.meta)}</span>
         ) : null}
-        <RenameButton label={renameLabel} onClick={() => setEditing(true)} />
+        <RenameButton label={renameLabel} text={lang === "fr" ? "Renommer" : "Edit"} onClick={() => setEditing(true)} />
       </div>
     );
   },
@@ -146,7 +147,7 @@ function CustomCheckRow({
           aria-checked={item.checked}
           onPointerDown={wave.onPointerDown}
           onClick={(event) => { wave.trigger(event, !item.checked ? "positive" : "signal"); onToggle(); }}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-focus-glow flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
         >
           <CheckGlyph checked={item.checked} />
           <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${item.checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
@@ -155,7 +156,7 @@ function CustomCheckRow({
         </button>
       )}
       {meta ? <span title={meta} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{meta}</span> : null}
-      <RenameButton label={renameLabel} onClick={() => setEditing(true)} />
+      <RenameButton label={renameLabel} text={lang === "fr" ? "Renommer" : "Edit"} onClick={() => setEditing(true)} />
     </div>
   );
 }

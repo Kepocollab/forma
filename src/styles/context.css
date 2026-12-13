@@ -8,11 +8,7 @@
    ============================================================ */
 
 /* --- Composer Source Bar & Thumbnails --- */
-.fc-composer-bar {
-  position: relative; display: flex; flex-direction: column; gap: 8px;
-  width: 100%; max-width: 600px; margin-bottom: 8px;
-  animation: fc-attach-in 240ms var(--ease-morph) backwards;
-}
+.fc-composer-bar { position: relative; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 600px; margin-bottom: 8px; animation: fc-attach-in 240ms var(--ease-morph) backwards; }
 @keyframes fc-attach-in {
   from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -91,6 +87,7 @@
   background: var(--surface-alt); padding: 9px 12px; font-size: 13px; color: var(--fg); outline: none;
 }
 .fc-textarea { resize: vertical; line-height: 1.45; }
+.fc-input:focus-visible, .fc-textarea:focus-visible { border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .fc-btn-primary, .fc-btn-secondary, .fc-btn-revert {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap;
@@ -113,7 +110,7 @@
 }
 .fc-checkbox-box[data-checked="true"] { background: var(--fg); border-color: var(--fg); }
 .fc-checkbox-box[data-locked="true"] { background: var(--bg-canvas); border-color: var(--line-strong); color: var(--fg); }
-.fc-checkbox-input:focus-visible + .fc-checkbox-box { outline: 2px solid var(--signal); outline-offset: 2px; }
+.fc-checkbox-input:is(:focus, :focus-visible) { outline: none; box-shadow: none; } .fc-checkbox-input:focus-visible + .fc-checkbox-box { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 
 /* --- Hover Preview, Provenance Popover & Consent --- */
 .fc-hover-preview {
@@ -243,7 +240,7 @@
   display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font-size: var(--label-size); font-weight: 500;
 }
-[data-forma-selected="true"] { outline: 1.5px solid var(--fg) !important; outline-offset: 2px; border-radius: 12px; }
+[data-forma-selected="true"] { outline: none !important; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); border-radius: 12px; }
 .fc-overlap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
 .fc-overlap-label { position: relative; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; min-height: 34px; }
 .fc-overlap-label[data-locked="true"] { cursor: default; opacity: 0.78; }

@@ -273,7 +273,7 @@ export function App() {
 
       <CompareModal
         open={compareOpen} workspaces={session.workspaces} activeId={session.activeWorkspaceId} lang={ctx.lang} onClose={closeCompare}
-        onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }}
+        onSelect={(id) => { session.selectWorkspace(id); setCompareOpen(false); }} onCreateVariant={session.duplicateWorkspace}
       />
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />

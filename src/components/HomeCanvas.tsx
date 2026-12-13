@@ -186,10 +186,10 @@ export function HomeCanvas({
       <div className="fs-workshop relative z-[1]">
         <div className="fs-home-inputs">
           <div className="fs-workshop-heading">
-            <h1 className="forma-home-stagger" style={{ "--stagger-index": 0 } as CSSProperties}>
-              {returning
-                ? (fr ? "Mes espaces" : "My spaces")
-                : <span className="forma-mask-clip"><span className="forma-home-mask-roll">{copy.homeHeading}</span></span>}
+            <h1>
+              <span className="forma-mask-clip">
+                <span className="forma-home-mask-roll">{returning ? (fr ? "Mes espaces" : "My spaces") : copy.homeHeading}</span>
+              </span>
             </h1>
             {!returning && (
               <p>
@@ -224,8 +224,8 @@ export function HomeCanvas({
                   return true;
                 }} />}
               {returning && <label htmlFor={requestId} className="fs-new-request-label">{fr ? "Nouvelle demande" : "New request"}</label>}
-              <div className="forma-home-prompt-wrap forma-input-extend forma-home-stagger" style={{ "--stagger-index": 2 } as CSSProperties} data-has-text={canSend}>
-                <div className="forma-glass-bar forma-home-bar forma-focus-glow">
+              <div className="forma-home-prompt-wrap" data-has-text={canSend}>
+                <div className="forma-glass-bar forma-home-bar forma-focus-glow forma-bar-unroll">
                   {sourceSlot && <SourceAttachButton lang={lang} isHome onAddFiles={sourceSlot.composer.onAddFiles}
                     onOpenPasteModal={sourceSlot.composer.onOpenPasteModal} onOpenWorkspaceMention={sourceSlot.composer.onOpenWorkspaceMention} />}
                   <textarea id={returning ? requestId : undefined} ref={inputRef} rows={1} data-testid="forma-home-input" value={turn ?? prompt} maxLength={2000}
@@ -247,7 +247,7 @@ export function HomeCanvas({
                     placeholder={placeholder} aria-label={returning ? undefined : copy.askForma} />
                 </div>
                 <button type="submit" data-testid="forma-home-send-orb" data-has-text={canSend} aria-label={copy.sendPrompt}
-                  disabled={isStreaming || !canSend || turn !== undefined} className="forma-send-orb forma-send-spin forma-press">
+                  disabled={isStreaming || !canSend || turn !== undefined} className="forma-send-orb forma-send-spin forma-orb-arrive forma-press">
                   <ArrowUp size={19} strokeWidth={2.1} aria-hidden="true" />
                 </button>
               </div>

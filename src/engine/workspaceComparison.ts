@@ -27,19 +27,72 @@ function flattenState(state: Record<string, unknown>, prefix = "", out = new Map
   return out;
 }
 
-/** Prefer the sibling of this fork even if another live answer was opened later. */
+const TOOL_FAMILIES = [
+  "SpatialBoard", "ReviewDeck", "ProjectPlan", "DayPlanner", "MonthlyLedger",
+  "QuoteDecision", "BudgetSplit", "WeightedMatrix", "ComparisonBoard", "EnvelopeBoard",
+  "PlaceBoard", "AssignmentBoard", "EvidenceGrid", "StoryBoard", "MarkupBoard",
+  "DataTable", "TimelineBoard", "ChecklistBoard", "ProjectionChart",
+] as const;
+
+function baseTitle(title: string): string {
+  return title.trim().replace(/(?:\s*\((?:Plan\s+[A-Za-z0-9]+|Copy)\)|\s*·\s*\d+)+$/i, "").trim();
+}
+
+function stateKeySet(workspace: SavedWorkspace): Set<string> {
+  const keys = new Set<string>();
+  for (const key of Object.keys(workspace.state)) {
+    if (!key.startsWith("__openui_")) keys.add(key.replace(/^\$/, ""));
+  }
+  for (const match of workspace.code.matchAll(/^\$([A-Za-z_]\w*)\s*=/gm)) {
+    if (match[1]) keys.add(match[1]);
+  }
+  return keys;
+}
+
+/** Classifies a workspace by its primary OpenUI instrument family. */
+export function workspaceToolSignature(workspace: SavedWorkspace): string {
+  const stripped = workspace.code.replace(/"(?:\\.|[^"\\])*"/g, '""');
+  for (const family of TOOL_FAMILIES) {
+    if (new RegExp(`(?:^|[=\\s,\\[(])${family}\\s*\\(`, "m").test(stripped)) return family;
+  }
+  return "general";
+}
+
+/** True only when two workspaces belong to the same compatible tool family. */
+export function areComparableWorkspaces(a: SavedWorkspace, b: SavedWorkspace): boolean {
+  if (a.id === b.id) return false;
+  const sigA = workspaceToolSignature(a);
+  if (sigA !== workspaceToolSignature(b)) return false;
+  if (a.scenarioId !== "live" || b.scenarioId !== "live") {
+    return a.scenarioId === b.scenarioId || baseTitle(a.title) === baseTitle(b.title);
+  }
+  if (sigA !== "general") return true;
+  if (baseTitle(a.title) === baseTitle(b.title)) return true;
+  const keysA = stateKeySet(a);
+  for (const key of stateKeySet(b)) {
+    if (keysA.has(key)) return true;
+  }
+  return false;
+}
+
+/** Lists all saved workspaces directly comparable to `baseline`. */
+export function comparableWorkspaces(items: SavedWorkspace[], baseline?: SavedWorkspace): SavedWorkspace[] {
+  if (!baseline) return [];
+  return items.filter((item) => areComparableWorkspaces(baseline, item));
+}
+
+/** Prefer the sibling of this fork; never pair incompatible tool families. */
 export function comparisonPair(items: SavedWorkspace[], activeId?: string) {
   const sorted = [...items].sort((a, b) => b.updatedAt - a.updatedAt);
   const active = sorted.find(w => w.id === activeId) ?? sorted[0];
   if (!active) return [];
-  const others = sorted.filter(w => w.id !== active.id);
-  const base = (title: string) => title.trim().replace(/(?:\s*\((?:Plan\s+[A-Za-z0-9]+|Copy)\)|\s*·\s*\d+)+$/i, "").trim();
-  const peers = others.filter(w => w.scenarioId === active.scenarioId);
-  const title = base(active.title);
+  const peers = comparableWorkspaces(sorted, active);
+  const title = baseTitle(active.title);
   const fork = title !== active.title.trim();
   const peer = peers.find(w => fork ? w.title.trim() === title : w.title.trim() === `${title} (Plan B)`)
-    ?? peers.find(w => base(w.title) === title) ?? peers[0] ?? others[0];
-  return fork && peer ? [peer, active] : [active, peer];
+    ?? peers.find(w => baseTitle(w.title) === title) ?? peers[0];
+  if (!peer) return [active, undefined] as const;
+  return fork ? [peer, active] : [active, peer];
 }
 
 const PARAM_LABELS: Record<string, string> = { weeklyKm: "Weekly distance", longDay: "Long run day", billable: "Billable hours", taxReserve: "Tax reserve", monthlyBurn: "Monthly burn",

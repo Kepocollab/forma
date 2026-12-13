@@ -124,7 +124,7 @@ export const ProjectionChart = defineComponent({
 
     if (!populated) {
       return (
-        <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
+        <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] ${patchClass(isPatched, pulseKey)}`}>
           <span className="truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.title}</span>
           <div className="flex h-[112px] items-center justify-center"><span className="text-[12px] leading-4 text-[var(--fg-muted)]">No projection points yet</span></div>
         </div>
@@ -148,18 +148,18 @@ export const ProjectionChart = defineComponent({
     const scrubbable = m.last > 0;
 
     return (
-      <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-4 ${patchClass(isPatched, pulseKey)}`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+      <div {...bind} {...patchAttrs(isPatched, pulseKey)} className={`forma-reveal flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] ${patchClass(isPatched, pulseKey)}`}>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <div className="min-w-0 flex-1"><ProjectionHead title={props.title} series={props.seriesLabel ?? "Projected"} baseline={m.hasBaseline ? props.baselineLabel ?? "Base" : null} target={m.target === null ? null : `Target ${money(m.target)}`} /></div>
-          {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full border border-[color:var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
+          {showNoBreakEven ? <span data-testid="forma-no-breakeven" className="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-2.5 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)]">No break-even in horizon</span> : null}
         </div>
 
-        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
             <span className="truncate text-[28px] sm:text-[32px] font-semibold leading-[43px] tracking-[-0.03em] tabular-nums text-[var(--fg)]">{money(m.value)}</span>
           </div>
           {m.last > 0 ? (
-            <span className={`min-w-0 text-[13px] font-medium leading-5 tabular-nums [overflow-wrap:anywhere] ${unavailable ? "text-[var(--fg-muted)]" : tone}`}>
+            <span className={`min-w-0 whitespace-nowrap text-[13px] font-medium leading-5 tabular-nums ${unavailable ? "text-[var(--fg-muted)]" : tone}`}>
               {unavailable ? "Comparison unavailable" : `${spread} ${versus}`}
             </span>
           ) : null}
@@ -189,9 +189,9 @@ export const ProjectionChart = defineComponent({
               <clipPath id={clipId + "-walked"}><rect ref={el => { domRefs.current.walkedClipRect = el; }} style={GEOMETRY} x={0} y={0} width={cursor ? cursor.x : VIEW_W} height={VIEW_H} /></clipPath>
               <clipPath id={clipId + "-draw"}><rect className="forma-svg-draw-rect" x={0} y={0} width={VIEW_W} height={VIEW_H} /></clipPath>
               <linearGradient id={clipId + "-area-grad"} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={INK} stopOpacity={0.38} />
-                <stop offset="58%" stopColor={INK} stopOpacity={0.14} />
-                <stop offset="100%" stopColor={INK} stopOpacity={0.02} />
+                <stop offset="0%" style={{ stopColor: INK }} stopOpacity={0.48} />
+                <stop offset="58%" style={{ stopColor: INK }} stopOpacity={0.22} />
+                <stop offset="100%" style={{ stopColor: INK }} stopOpacity={0.04} />
               </linearGradient>
               <filter id={clipId + "-glow"} x="-10%" y="-30%" width="120%" height="160%">
                 <feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="blur" />
@@ -232,7 +232,7 @@ export const ProjectionChart = defineComponent({
             {be && beLabel ? (
               <g ref={el => { domRefs.current.breakEvenGroup = el; }} className="forma-be-glide" style={{ transform: `translate(${be.x}px, ${be.y}px)` }}>
                 <line ref={el => { domRefs.current.breakEvenLine = el; }} x1={0} x2={0} y1={0} y2={PLOT_B - be.y} strokeDasharray="2 3" strokeWidth={1} style={{ ...GEOMETRY, stroke: "var(--positive)", opacity: 0.65 }} />
-                <ellipse cx={0} cy={0} {...radii(4.5)} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface-alt)" }} />
+                <ellipse cx={0} cy={0} {...radii(4.5)} vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ ...GEOMETRY, fill: "var(--positive)", stroke: "var(--surface)" }} />
               </g>
             ) : null}
 
@@ -250,7 +250,7 @@ export const ProjectionChart = defineComponent({
                   strokeWidth={1.4} stroke="var(--fg-muted)" strokeDasharray="2 2" fill="none" opacity={0} aria-hidden="true" style={GEOMETRY} />
                 <ellipse ref={el => { domRefs.current.endHalo = el; }} cx={endR.x} cy={endR.y} {...radii(9.5)} fill={INK} fillOpacity={0.18} style={GEOMETRY} />
                 <ellipse ref={el => { domRefs.current.endDot = el; }} className="forma-chart-dot-arrive" style={GEOMETRY} cx={endR.x} cy={endR.y}
-                  {...radii(4.4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface-alt)" />
+                  {...radii(4.4)} vectorEffect="non-scaling-stroke" strokeWidth={2} fill={INK} stroke="var(--surface)" />
               </g>
             ) : null}
           </svg>

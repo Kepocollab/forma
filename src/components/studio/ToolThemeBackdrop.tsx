@@ -22,71 +22,71 @@ interface DomainTheme {
   secondary: string;
   washA: string;
   washB: string;
-  pattern: "grid" | "dots" | "contours" | "blueprint";
+  pattern: "grid" | "dots" | "blueprint";
 }
 
 const DOMAIN_THEMES: Record<ToolThemeDomain, DomainTheme> = {
   finance: {
     primary: "var(--signal)",
     secondary: "var(--positive)",
-    washA: "radial-gradient(62% 52% at 14% 12%, color-mix(in srgb, var(--signal) 15%, transparent), transparent 72%)",
-    washB: "radial-gradient(54% 48% at 86% 24%, color-mix(in srgb, var(--positive) 12%, transparent), transparent 74%)",
+    washA: "radial-gradient(62% 52% at 14% 12%, color-mix(in srgb, var(--signal) 13%, transparent), transparent 72%)",
+    washB: "radial-gradient(54% 48% at 86% 24%, color-mix(in srgb, var(--positive) 10%, transparent), transparent 74%)",
     pattern: "dots",
   },
   travel: {
     primary: "var(--ink-teal)",
     secondary: "var(--signal)",
-    washA: "radial-gradient(64% 52% at 18% 10%, color-mix(in srgb, var(--ink-teal) 15%, transparent), transparent 72%)",
-    washB: "radial-gradient(58% 50% at 84% 28%, color-mix(in srgb, var(--signal) 13%, transparent), transparent 74%)",
-    pattern: "contours",
+    washA: "radial-gradient(64% 52% at 18% 10%, color-mix(in srgb, var(--ink-teal) 13%, transparent), transparent 72%)",
+    washB: "radial-gradient(58% 50% at 84% 28%, color-mix(in srgb, var(--signal) 11%, transparent), transparent 74%)",
+    pattern: "dots",
   },
   planning: {
     primary: "var(--violet)",
     secondary: "var(--signal)",
-    washA: "radial-gradient(60% 50% at 16% 14%, color-mix(in srgb, var(--violet) 15%, transparent), transparent 72%)",
-    washB: "radial-gradient(55% 46% at 85% 22%, color-mix(in srgb, var(--signal) 12%, transparent), transparent 74%)",
+    washA: "radial-gradient(60% 50% at 16% 14%, color-mix(in srgb, var(--violet) 13%, transparent), transparent 72%)",
+    washB: "radial-gradient(55% 46% at 85% 22%, color-mix(in srgb, var(--signal) 10%, transparent), transparent 74%)",
     pattern: "grid",
   },
   spatial: {
     primary: "var(--ink-iris)",
     secondary: "var(--warning)",
-    washA: "radial-gradient(62% 52% at 20% 14%, color-mix(in srgb, var(--ink-iris) 14%, transparent), transparent 72%)",
-    washB: "radial-gradient(54% 48% at 84% 26%, color-mix(in srgb, var(--warning) 10%, transparent), transparent 74%)",
+    washA: "radial-gradient(62% 52% at 20% 14%, color-mix(in srgb, var(--ink-iris) 13%, transparent), transparent 72%)",
+    washB: "radial-gradient(54% 48% at 84% 26%, color-mix(in srgb, var(--warning) 9%, transparent), transparent 74%)",
     pattern: "blueprint",
   },
   decision: {
     primary: "var(--positive)",
     secondary: "var(--violet)",
-    washA: "radial-gradient(60% 52% at 15% 12%, color-mix(in srgb, var(--positive) 14%, transparent), transparent 72%)",
-    washB: "radial-gradient(56% 48% at 86% 24%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 74%)",
+    washA: "radial-gradient(60% 52% at 15% 12%, color-mix(in srgb, var(--positive) 13%, transparent), transparent 72%)",
+    washB: "radial-gradient(56% 48% at 86% 24%, color-mix(in srgb, var(--violet) 11%, transparent), transparent 74%)",
     pattern: "dots",
   },
   learning: {
     primary: "var(--warning)",
     secondary: "var(--violet)",
-    washA: "radial-gradient(60% 50% at 18% 14%, color-mix(in srgb, var(--warning) 13%, transparent), transparent 72%)",
-    washB: "radial-gradient(56% 48% at 84% 22%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 74%)",
-    pattern: "contours",
+    washA: "radial-gradient(60% 50% at 18% 14%, color-mix(in srgb, var(--warning) 11%, transparent), transparent 72%)",
+    washB: "radial-gradient(56% 48% at 84% 22%, color-mix(in srgb, var(--violet) 10%, transparent), transparent 74%)",
+    pattern: "dots",
   },
   health: {
     primary: "var(--positive)",
     secondary: "var(--cyan)",
-    washA: "radial-gradient(62% 52% at 16% 12%, color-mix(in srgb, var(--positive) 14%, transparent), transparent 72%)",
-    washB: "radial-gradient(56% 48% at 82% 24%, color-mix(in srgb, var(--cyan) 12%, transparent), transparent 74%)",
-    pattern: "contours",
+    washA: "radial-gradient(62% 52% at 16% 12%, color-mix(in srgb, var(--positive) 12%, transparent), transparent 72%)",
+    washB: "radial-gradient(56% 48% at 82% 24%, color-mix(in srgb, var(--cyan) 10%, transparent), transparent 74%)",
+    pattern: "dots",
   },
   creative: {
     primary: "var(--prism-warm)",
     secondary: "var(--violet)",
-    washA: "radial-gradient(62% 52% at 16% 12%, color-mix(in srgb, var(--prism-warm) 14%, transparent), transparent 72%)",
-    washB: "radial-gradient(56% 48% at 84% 24%, color-mix(in srgb, var(--violet) 13%, transparent), transparent 74%)",
+    washA: "radial-gradient(62% 52% at 16% 12%, color-mix(in srgb, var(--prism-warm) 12%, transparent), transparent 72%)",
+    washB: "radial-gradient(56% 48% at 84% 24%, color-mix(in srgb, var(--violet) 11%, transparent), transparent 74%)",
     pattern: "blueprint",
   },
   general: {
     primary: "var(--ink-data, var(--signal))",
     secondary: "var(--violet)",
-    washA: "radial-gradient(60% 50% at 16% 14%, color-mix(in srgb, var(--ink-data, var(--signal)) 13%, transparent), transparent 72%)",
-    washB: "radial-gradient(54% 48% at 85% 24%, color-mix(in srgb, var(--violet) 10%, transparent), transparent 74%)",
+    washA: "radial-gradient(60% 50% at 16% 14%, color-mix(in srgb, var(--ink-data, var(--signal)) 12%, transparent), transparent 72%)",
+    washB: "radial-gradient(54% 48% at 85% 24%, color-mix(in srgb, var(--violet) 9%, transparent), transparent 74%)",
     pattern: "dots",
   },
 };
@@ -144,7 +144,7 @@ export function ToolThemeBackdrop({ title, code, scenarioId }: ToolThemeBackdrop
         style={{ backgroundImage: `${theme.washA}, ${theme.washB}` }}
       />
       <svg
-        className="absolute inset-0 h-full w-full opacity-[0.055] dark:opacity-[0.075]"
+        className="absolute inset-0 h-full w-full opacity-[0.025] dark:opacity-[0.035]"
         style={{
           color: theme.primary,
           maskImage: "radial-gradient(ellipse 85% 75% at 50% 28%, black 15%, transparent 92%)",
@@ -158,18 +158,13 @@ export function ToolThemeBackdrop({ title, code, scenarioId }: ToolThemeBackdrop
                 d={theme.pattern === "blueprint" ? "M 40 0 L 0 0 0 40" : "M 32 0 L 0 0 0 32"}
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="0.75"
+                strokeWidth="0.7"
               />
-              {theme.pattern === "blueprint" && <circle cx="0" cy="0" r="1.4" fill={theme.secondary} />}
-            </pattern>
-          ) : theme.pattern === "dots" ? (
-            <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="1.5" cy="1.5" r="1.1" fill="currentColor" />
+              {theme.pattern === "blueprint" && <circle cx="0" cy="0" r="1.2" fill={theme.secondary} />}
             </pattern>
           ) : (
-            <pattern id={patternId} width="48" height="48" patternUnits="userSpaceOnUse">
-              <path d="M 0 24 Q 12 16 24 24 T 48 24" fill="none" stroke="currentColor" strokeWidth="0.8" />
-              <circle cx="24" cy="24" r="1.1" fill={theme.secondary} />
+            <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="1.5" cy="1.5" r="1.05" fill="currentColor" />
             </pattern>
           )}
         </defs>

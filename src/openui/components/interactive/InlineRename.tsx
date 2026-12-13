@@ -43,7 +43,7 @@ export function InlineRename({
           onCancel();
         }
       }}
-      className="min-w-0 flex-1 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-[13px] leading-5 text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+      className="forma-focus-glow min-w-0 flex-1 rounded-[8px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-2 py-0.5 text-[13px] leading-5 text-[var(--fg)] outline-none"
     />
   );
 }

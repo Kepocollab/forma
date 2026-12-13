@@ -90,10 +90,8 @@ export function projectionPaths(primary: readonly PlotPoint[], baseline: readonl
   const primaryPath = primary.length > 1 ? smoothCurvePath(primary) : "";
   const paths = { primaryPath, basePath: "", negativeBandPath: "", positiveBandPath: "", areaPath: "" };
   if (!primaryPath) return paths;
-  if (baseline.length !== primary.length) {
-    paths.areaPath = `${primaryPath} L ${roundCoord(primary.at(-1)!.x)} ${PLOT_B} L ${roundCoord(primary[0]!.x)} ${PLOT_B} Z`;
-    return paths;
-  }
+  paths.areaPath = `${primaryPath} L ${roundCoord(primary.at(-1)!.x)} ${PLOT_B} L ${roundCoord(primary[0]!.x)} ${PLOT_B} Z`;
+  if (baseline.length !== primary.length) return paths;
   paths.basePath = smoothCurvePath(baseline);
   let top = [primary[0]!];
   let bottom = [baseline[0]!];

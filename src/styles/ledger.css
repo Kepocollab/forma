@@ -7,11 +7,16 @@
   font-variant-numeric: tabular-nums;
 }
 .forma-ledger :is(button, select, input[type="checkbox"]):enabled { cursor: pointer; }
-.forma-ledger :is(button, select, input, [tabindex]):focus-visible,
+.forma-ledger :is(button, select, input, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
 .fl-curve:has(input:focus-visible) {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  border-radius: 10px;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
 }
+.forma-ledger .fl-curve input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .forma-ledger :is(h2,h3,strong) { font-weight: 560; }
 .fl-head, .fl-action, .fl-choice, .fl-budget label, .fl-budget label > span,
 .fl-legend, .fl-table-head, .fl-undo, .fl-back, .fl-entry, .fl-repeat, .fl-prior-key {
@@ -29,7 +34,7 @@
   min-height: 36px;
   border-radius: 999px;
   background: var(--surface-alt);
-  padding: 7px 13px;
+  padding: 8px 14px;
   color: var(--fg);
   font-weight: 500;
   transition: transform 140ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-tactile);
@@ -38,7 +43,7 @@
 .fl-head .fl-action { margin-inline-start: auto; }
 .fl-head .fl-action + .fl-action { margin-inline-start: 0; }
 .fl-pick { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
-.fl-pick select { max-width: 100%; padding-inline-end: 33px; appearance: none; }
+.fl-pick select { display: inline-flex; align-items: center; max-width: 100%; padding: 8px 34px 8px 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; appearance: none; }
 .fl-pick svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .fl-pick option, .fl-choice option { background: var(--surface); color: var(--fg); }
 .fl-choice { flex-wrap: wrap; margin-block-start: 16px; }
@@ -197,7 +202,7 @@
 .fl-purchase, .fl-match {
   min-width: 0;
   display: grid;
-  padding: clamp(14px, 2cqi, 20px);
+  padding: clamp(16px, 2.4cqi, 22px);
   gap: 16px;
   background: var(--surface-alt);
   border-radius: 20px;
@@ -210,6 +215,7 @@
 .fl-inputs:has(.fl-amount) label:nth-child(2) { flex: 0 1 88px; }
 .fl-inputs :is(select, input[type="date"]), .fl-amount {
   border-radius: 12px;
+  border: 1px solid var(--line);
   background: var(--surface);
   color: var(--fg);
   font-size: 14px;
@@ -217,12 +223,19 @@
   width: 100%;
   min-width: 0;
   height: 44px;
-  padding-inline: 11px;
+  padding-inline: 14px;
+  transition: border-color 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
 }
+.fl-inputs select { display: flex; align-items: center; justify-content: space-between; gap: 10px; line-height: 1.3; padding: 9px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-inputs:has(.fl-amount) select, .fl-amount { height: 48px; }
-.fl-amount:has(input:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
+.fl-amount:has(input:focus-visible),
+.forma-ledger .fl-inputs :is(select, input[type="date"]):focus-visible {
+  outline: none;
+  border-color: var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
 .fl-amount > input { width: 100%; min-width: 0; font-size: 23px; letter-spacing: -.025em; }
-.forma-ledger .fl-amount input:focus-visible { outline: none; }
+.forma-ledger .fl-amount input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .fl-amount > span, .fl-remove, .fl-removed { color: var(--fg-muted); }
 .fl-purchase footer, .fl-match footer { flex-wrap: wrap; gap: 8px 14px; }
 .fl-confirm, .fl-remove, .fl-match .fl-action {

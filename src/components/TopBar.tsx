@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Clock3, Ellipsis, FilePenLine, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
+import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
 import { useContext, useRef, useState, useSyncExternalStore } from "react";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
@@ -91,13 +91,13 @@ export function TopBar(props: TopBarProps) {
       </>}
       <div className="fs-actions">
         {!showHome && current && (!props.session || props.session.code) && (status === "failed"
-          ? <button className="fs-unsaved" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
+          ? <button className="fs-unsaved text-[12px] tabular-nums" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
               <TriangleAlert size={14}/><span role="alert" className="max-[380px]:sr-only">{fr ? "Non enregistré" : "Not saved"}</span>
             </button>
-          : <span className="fs-saved" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
+          : <span className="fs-saved text-[12px] tabular-nums" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
                 role="status" aria-label={unsaved ? warning : undefined}
                 title={unsaved ? warning : status === "saved" && !draft ? fr ? "Enregistré dans ce navigateur" : "Saved in this browser" : undefined}>
-              {status === "pending" ? <Clock3 size={14} aria-hidden/> : draft ? <FilePenLine size={14} aria-hidden/> : <Check size={14} aria-hidden/>}
+              {status === "pending" || draft ? <Clock3 size={13} aria-hidden/> : <Check size={13} aria-hidden/>}
               <span>{unsaved ? fr ? "Brouillon non enregistré" : "Unsaved draft"
                 : status === "pending" ? fr ? "Enregistrement…" : "Saving…"
                 : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}</span>

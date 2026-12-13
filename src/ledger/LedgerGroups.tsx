@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Pencil, Undo2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useFormaHost } from "@/openui/hostContext";
 import { categories, categoryName, displayLabel } from "./classify";
@@ -67,8 +67,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
         <span>{name}</span>
         <strong id={`${titleId}-${key}`}>{money(credit ? -group.net : group.net, view)}</strong>
         {showDelta && <span className="fl-delta">{money(group.delta!, view, true)}</span>}
-        {direct ? <Pencil size={14} className="fl-chevron" aria-hidden /> :
-          group.entries.length > 0 && <ChevronRight className="fl-chevron" size={14} aria-hidden />}
+        {group.entries.length > 0 && <ChevronRight className="fl-chevron" size={14} aria-hidden />}
       </button>
     );
   }
@@ -119,7 +118,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
               {readOnly ? <span>{label(entry.group)}</span> : manual && onEdit ? (
                 <button type="button" className="fl-action" onClick={() => { setDetail(null); onEdit(entry); }}
                   aria-label={`${fr ? "Modifier la dépense" : "Edit expense"} · ${day} · ${money(-entry.amount, view)}`}>
-                  <Pencil size={14} aria-hidden />{fr ? "Modifier" : "Edit"}
+                  {fr ? "Modifier" : "Edit"}
                 </button>
               ) : (
                 <label className="fl-pick">

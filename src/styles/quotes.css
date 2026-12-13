@@ -46,7 +46,7 @@
 .fq-price { font-size: clamp(18px, 3cqi, 26px); line-height: 1.15; font-weight: 510; letter-spacing: -.035em; white-space: nowrap; }
 .fq-days { color: var(--fg-muted); font-weight: 500; font-size: 15px; }
 .fq-summary p { line-height: 1.5; text-wrap: pretty; }
-.fq-controls { background: var(--surface-alt); padding: 6px 12px; border-radius: 16px; }
+.fq-controls { background: var(--surface-alt); padding: 8px 16px; border-radius: 16px; }
 .fq-rule, .fq-bound, .fq-step, .fq-line, .fq-actions, .fq-footer, .fq-tools, .fq-warning {
   display: flex;
   align-items: center;
@@ -57,7 +57,7 @@
 .fq-rule + .fq-rule { border-top: 1px solid var(--line); }
 .fq-rule > :first-child { color: var(--fg-muted); }
 .fq-bound { gap: 5px; flex-wrap: wrap; margin-left: auto; justify-content: flex-end; }
-.fq select { min-height: 44px; padding: 4px 0; color: var(--fg); field-sizing: content; }
+.fq select { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 9px 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); field-sizing: content; }
 .fq option { background: var(--surface); }
 .fq-step { gap: 0; border-radius: 10px; background: var(--surface); }
 .fq-step button, .fq-icon {
@@ -81,8 +81,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 7px 14px;
+  min-height: 40px;
+  padding: 8px 14px;
   gap: 7px;
   font-size: 13px;
   font-weight: 530;
@@ -173,7 +173,8 @@
     touch-action: pan-y;
   }
   .fq-scale input:disabled { pointer-events: none; }
-  .fq-scale:has(:focus-visible) { outline: 1px solid var(--fg-muted); outline-offset: 7px; border-radius: 8px; }
+  .fq-scale:has(:focus-visible) { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); border-radius: 8px; }
+  .fq-scale input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 }
 .fq-grid {
   display: grid;
@@ -206,7 +207,7 @@
 .fq-search { margin-bottom: 12px; }
 .fq-dialog {
   width: min(460px, calc(100vw - 28px));
-  padding: 18px;
+  padding: 20px;
   border: 1px solid var(--glass-capsule-border);
   background: var(--glass-modal);
   color: var(--fg);

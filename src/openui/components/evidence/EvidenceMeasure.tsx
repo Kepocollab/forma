@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, PencilLine, Star, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Star, X } from "lucide-react";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { measureValue, type Decision, type EvidenceLanguage, type Measure } from "./evidenceMath";
 import { rowTitle } from "./evidenceText";
@@ -57,9 +57,9 @@ export function EvidenceMeasure({
       <div className="ev-settings">
         <label className="ev-name">
           <input ref={titleRef} aria-label={nameLabel} maxLength={80}
+            className={readOnly ? undefined : "border-b border-transparent transition-colors duration-150 hover:border-[var(--line-strong)] focus:border-[var(--signal)]"}
             value={row.label} placeholder={fr ? "Nom du critère" : "Measure name"}
             onChange={event => update({ label: event.target.value })} />
-          {!readOnly && <PencilLine size={14} aria-hidden />}
         </label>
         <div className="ev-tuning">
           <input className="ev-unit" aria-label={`${fr ? "Unité" : "Unit"} · ${label}`} maxLength={16}

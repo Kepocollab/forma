@@ -22,7 +22,12 @@ C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
 WIDTHS = (320, 390, 640, 1100, 1440)
-PALETTE = ("rgb(6, 7, 11)", "rgb(248, 250, 252)", "rgb(14, 17, 24)", "rgb(255, 255, 255)")
+DARK_CANVAS, LIGHT_CANVAS, DARK_INK, LIGHT_INK = (
+    "rgb(0, 0, 0)",
+    "rgb(248, 250, 252)",
+    "rgb(248, 250, 252)",
+    "rgb(6, 7, 11)",
+)
 TIERS = {"hero": ((40, 40), (56, 55), (78, 74)),
          "view": ((28, 32), (34, 38), (44, 47)),
          "instrument": ((19, 23), (21, 25), (24, 29))}
@@ -74,7 +79,7 @@ def tiers(width, kind, measured):
     expected = TIERS[kind][tier]
     actual = measured["size"], measured["lead"]
     assert all(abs(n-m) <= 1 for n,m in zip(actual, expected)), (kind, actual, expected)
-    assert "jakarta" in measured["font"].lower(), measured["font"]
+    assert "geist" in measured["font"].lower() and "jakarta" not in measured["font"].lower(), measured["font"]
     return actual
 
 
@@ -101,7 +106,7 @@ def anim(node):
 
 def home_style(page, width, theme):
     title = style(page.get_by_role("heading", level=1))
-    canvas, ink = PALETTE[:2] if theme == "dark" else PALETTE[1::-1]
+    canvas, ink = (DARK_CANVAS, DARK_INK) if theme == "dark" else (LIGHT_CANVAS, LIGHT_INK)
     assert (title["bg"], title["color"]) == (canvas, ink), title
     score = contrast(ink, canvas)
     assert score >= 4.5, title

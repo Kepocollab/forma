@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/plus-jakarta-sans/wght.css";
 
 /* Luminous Kinetic Studio: obsidian & porcelain stages + saturated vivid signal. */
 :root {
@@ -84,7 +83,7 @@
   --capsule-orb-shadow: 0 8px 20px rgba(2, 132, 199, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --focus-ring-glow: 0 0 0 3px rgba(2, 132, 199, 0.28);
 
-  --font-display: "Plus Jakarta Sans Variable", var(--font-sans);
+  --font-display: var(--font-sans);
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --hero-size: 2.5rem;
@@ -107,16 +106,16 @@
 :root.dark,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: var(--forma-graphite);
+  --bg-canvas: #000000;
   --fg: var(--forma-ink);
-  --surface: #0E1118;
-  --surface-alt: #151A24;
-  --surface-hover: #1E2534;
+  --surface: #090A0E;
+  --surface-alt: #101218;
+  --surface-hover: #171A22;
   --fg-muted: #94A3B8;
-  --line: rgba(248, 250, 252, 0.09);
-  --line-strong: rgba(248, 250, 252, 0.18);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
   --control-edge: #7A8699;
-  --accent-edge: rgba(248, 250, 252, 0.24);
+  --accent-edge: rgba(255, 255, 255, 0.22);
 
   --signal: #38BDF8;
   --signal-ink: #7DD3FC;
@@ -130,37 +129,37 @@
   --violet: #A855F7;
   --violet-soft: rgba(168, 85, 247, 0.16);
   --cyan: #22D3EE;
-  --scrim: rgba(3, 4, 7, 0.72);
+  --scrim: rgba(0, 0, 0, 0.78);
 
   --ink-amber: #FBBF24;
   --ink-steel: #38BDF8;
   --ink-iris: #C084FC;
   --ink-teal: #2DD4BF;
   --ink-coral: #FB7185;
-  --chart-area-op: 0.36;
-  --chart-win-from-op: 0.28;
-  --chart-win-to-op: 0.02;
-  --chart-pre-op: 0.16;
+  --chart-area-op: 0.44;
+  --chart-win-from-op: 0.42;
+  --chart-win-to-op: 0.06;
+  --chart-pre-op: 0.18;
 
-  --glass-surface: rgba(14, 17, 24, 0.78);
-  --glass-modal: rgba(14, 17, 24, 0.88);
-  --glass-lens: rgba(255, 255, 255, 0.12);
-  --glass-capsule: rgba(21, 26, 36, 0.72);
-  --glass-capsule-border: rgba(248, 250, 252, 0.24);
+  --glass-surface: rgba(9, 10, 14, 0.78);
+  --glass-modal: rgba(9, 10, 14, 0.88);
+  --glass-lens: rgba(255, 255, 255, 0.11);
+  --glass-capsule: rgba(16, 18, 24, 0.76);
+  --glass-capsule-border: rgba(255, 255, 255, 0.22);
   --thumb-bg: var(--fg);
-  --thumb-border: rgba(6, 7, 11, 0.65);
-  --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.32);
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --shadow-z2: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --shadow-z3: 0 24px 56px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  --shadow-lens: 0 4px 16px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --capsule-fill: rgba(14, 17, 24, 0.78);
-  --capsule-fill-hover: rgba(30, 37, 52, 0.86);
-  --capsule-rim-top: rgba(248, 250, 252, 0.24);
-  --capsule-rim-mid: rgba(248, 250, 252, 0.12);
-  --capsule-rim-bot: rgba(248, 250, 252, 0.06);
+  --thumb-border: rgba(0, 0, 0, 0.72);
+  --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-z2: 0 14px 36px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --shadow-z3: 0 24px 56px rgba(0, 0, 0, 0.86), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --shadow-lens: 0 4px 16px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --capsule-fill: rgba(9, 10, 14, 0.80);
+  --capsule-fill-hover: rgba(23, 26, 34, 0.88);
+  --capsule-rim-top: rgba(255, 255, 255, 0.22);
+  --capsule-rim-mid: rgba(255, 255, 255, 0.11);
+  --capsule-rim-bot: rgba(255, 255, 255, 0.05);
   --capsule-spec: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --capsule-shadow: 0 16px 40px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --capsule-shadow: 0 16px 40px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   --capsule-orb-shadow: 0 8px 24px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   --focus-ring-glow: 0 0 0 3px rgba(56, 189, 248, 0.32);
 }
@@ -255,4 +254,4 @@
   border: 1px solid var(--accent-edge);
 }
 
-.forma-dock input:focus-visible { outline: none; box-shadow: none; }
+.forma-dock input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }

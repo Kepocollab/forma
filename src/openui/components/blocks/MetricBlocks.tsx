@@ -52,9 +52,9 @@ export const MetricTile = defineComponent({
         data-source-ref={sourceRef || undefined}
         data-metric-tile=""
         data-interactive={interactive ? "true" : "false"}
-        className={`relative flex min-w-0 cursor-default flex-col gap-1.5 overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-3 sm:px-3.5 sm:py-3.5 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 ${
+        className={`relative flex min-w-0 cursor-default flex-col gap-1.5 overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 py-3 shadow-[var(--shadow-card)] sm:px-3.5 sm:py-3.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 only:px-4 only:py-3.5 ${
           interactive
-            ? "transition-[border-color,box-shadow] duration-200 hover:border-[color-mix(in_srgb,var(--signal)_45%,var(--line))] hover:shadow-[var(--shadow-card)]"
+            ? "transition-[border-color,box-shadow] duration-200 hover:border-[color-mix(in_srgb,var(--signal)_45%,var(--line))]"
             : ""
         } ${patchClass(isPatched, pulseKey)}`}
       >

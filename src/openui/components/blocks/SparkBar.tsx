@@ -78,11 +78,11 @@ export const SparkBar = defineComponent({
         data-overcap={isOverCap ? "true" : "false"}
         className={`forma-reveal flex cursor-default flex-col gap-2 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">
             {props.label}
           </span>
-          <span className={`shrink-0 text-[13px] font-semibold tabular-nums ${isOverCap ? "text-[var(--prism-warm)]" : "text-[var(--fg)]"}`}>
+          <span className={`min-w-[3.4ch] shrink-0 whitespace-nowrap text-right text-[13px] font-semibold tabular-nums ${isOverCap ? "text-[var(--prism-warm)]" : "text-[var(--fg)]"}`}>
             {pct}%
           </span>
         </div>
@@ -93,7 +93,7 @@ export const SparkBar = defineComponent({
           aria-valuemax={100}
           aria-valuenow={Math.min(100, pct)}
           aria-valuetext={`${pct}%`}
-          className="relative h-3 w-full overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-hover)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.18)]"
+          className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-alt)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.18)]"
         >
           {QUARTILES.map((q) => (
             <span

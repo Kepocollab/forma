@@ -11,7 +11,7 @@
 .forma-crisp-layer { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .forma-glass-bar {
   position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 48px; align-items: center; gap: 4px;
-  padding: 2px 6px; background: var(--glass-capsule); color: var(--fg);
+  padding: 3px 8px; background: var(--glass-capsule); color: var(--fg);
   -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--glass-capsule-border); border-radius: 999px;
   box-shadow: var(--capsule-shadow);
@@ -26,6 +26,7 @@
   border-color: var(--signal);
   box-shadow: var(--capsule-shadow), var(--focus-ring-glow);
 }
+.forma-glass-bar:focus-visible,
 .forma-glass-bar button:focus-visible,
 .forma-send-orb:focus-visible {
   outline: 2px solid transparent;
@@ -67,16 +68,15 @@
 .forma-grip-dots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 @media (max-width: 519px) { .forma-dock-grip { display: none; } }
 
-.forma-capsule-stage:is([data-phase=retracted], [data-phase=merging]) .forma-glass-bar { padding: 1px 4px; }
-.forma-capsule-pill {
+.forma-capsule-pill.forma-glass-bar {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  flex: 1 1 auto; min-width: 0; min-height: 44px;
-  padding: 0 18px; border-radius: 999px; color: var(--fg); font-size: 14.5px; font-weight: 560;
-  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
+  flex: 0 1 auto; min-width: 0; min-height: 48px;
+  padding: 8px 18px; font-size: 14px; font-weight: 560; cursor: pointer;
+  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
 }
 .forma-capsule-pill:active { transform: scale(0.975); }
 .forma-capsule-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.forma-pill-accent { color: var(--signal); transition: transform 220ms var(--ease-morph), color 200ms var(--ease-morph); }
+.forma-capsule-pill > svg:first-child { transition: transform 220ms var(--ease-morph); }
 
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar { justify-content: center; padding-inline: 12px 6px; }
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before {
@@ -90,12 +90,12 @@
 @keyframes forma-stream-border { from { background-position: 140% 0; } to { background-position: -100% 0; } }
 .forma-capsule-status {
   min-width: 0; flex: 1 1 auto; margin-inline-start: 4px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 520;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 520;
 }
 .forma-text-sheen { color: var(--fg-muted); }
 .forma-capsule-stop {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 40px; padding: 0 12px; border-radius: 999px; color: var(--fg);
+  min-height: 40px; padding: 8px 14px; border-radius: 999px; color: var(--fg);
   font-size: 14px; font-weight: 560;
   transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
 }
@@ -107,8 +107,8 @@
 .forma-dock-snap-guide[data-active=true] { border-color: var(--signal); transform: scale(1.03); }
 .forma-capsule-pill > span { position: relative; padding-block-end: 1px; }
 @media (hover: hover) {
-  .forma-capsule-pill:hover { background: var(--surface-hover); }
-  .forma-capsule-pill:hover .forma-pill-accent { transform: rotate(12deg) scale(1.1); }
+  .forma-capsule-pill.forma-glass-bar:hover { background: var(--capsule-fill-hover); border-color: var(--line-strong); }
+  .forma-capsule-pill:hover > svg:first-child { transform: scale(1.06); }
   .forma-capsule-stop:hover { background: var(--surface-hover); }
   .forma-send-orb:enabled:hover {
     transform: scale(1.06);
@@ -154,7 +154,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .forma-capsule-stage, .forma-glass-bar, .forma-send-orb, .forma-capsule-pill, .forma-capsule-stop { transition: none; }
+  .forma-capsule-stage, .forma-glass-bar, .forma-send-orb, .forma-capsule-pill, .forma-capsule-pill.forma-glass-bar, .forma-capsule-stop { transition: none; }
   .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before { animation: none; }
   .forma-liquid-bridge { display: none; }
 }

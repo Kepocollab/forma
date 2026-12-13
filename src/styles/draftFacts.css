@@ -9,7 +9,7 @@
 .fc-reader-drawer[data-compact="true"] .fc-drawer-foot label { min-height: 44px; }
 .fc-draft-facts { color: var(--fg); overflow-wrap: anywhere; }
 .fc-draft-facts > div + div { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
-.fc-draft-facts > div:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; }
+.fc-draft-facts > div:focus-visible { outline: none; border-radius: 12px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .fc-draft-facts dt { font-size: 14px; font-weight: 600; }
 .fc-draft-facts small, .fc-draft-facts p { color: var(--fg-muted); font-size: 13px; line-height: 1.35; }
 .fc-draft-facts p { margin-top: 10px; }

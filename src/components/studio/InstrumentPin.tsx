@@ -55,8 +55,7 @@ export function InstrumentPin(props: { id: string; label?: string; lang?: Contex
         event.stopPropagation();
         setFailed(!togglePinnedInstrument(workspaceId, id));
       }}>
-      <Pin size={15} strokeWidth={1.85} fill={pinned ? "currentColor" : "none"}/>
-      <span>{pinned ? fr ? "Épinglé" : "Pinned" : fr ? "Épingler" : "Pin"}</span>
+      <Pin size={15} strokeWidth={1.85} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
     </button>
   </div>;
 }

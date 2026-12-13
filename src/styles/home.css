@@ -67,7 +67,7 @@
 }
 .fs-entry-head { justify-content: flex-end; margin-bottom: 12px; }
 .fs-entry-head > label { display: flex; align-items: center; gap: 8px; }
-.fs-entry select { min-width: 52px; border: 1px solid var(--control-edge); border-radius: 8px; padding: 6px; }
+.fs-entry select { display: inline-flex; align-items: center; line-height: 1.2; min-width: 52px; border: 1px solid var(--control-edge); border-radius: 8px; padding: 0 8px; }
 .fs-entry button, .fs-entry input, .fs-entry select { min-height: 44px; }
 .fs-entry :is(.fs-icon,.fs-primary) { min-width: 44px; }
 .fs-entry .fs-icon { display: grid; place-items: center; }

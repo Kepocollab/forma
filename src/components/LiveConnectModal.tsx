@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, KeyRound, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { useWidthMorph } from "@/hooks/useWidthMorph";
@@ -176,17 +176,10 @@ export function LiveConnectModal({ open, lang, connected, onClose, onConnect, on
         style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
         className={`forma-modal-sheet forma-glass-modal relative flex max-h-[calc(100dvh-24px)] w-full max-w-[460px] flex-col overflow-y-auto overscroll-contain gap-3.5 rounded-[24px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span aria-hidden="true" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-alt)] text-[var(--fg)]">
-              <KeyRound size={15} strokeWidth={1.8} />
-            </span>
-            <div className="min-w-0">
-              <h2 id="live-connect-title" className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Connexion IA" : "Connect live OpenUI"}</h2>
-            </div>
-          </div>
-          <button type="button" onClick={requestClose} aria-label={fr ? "Fermer la connexion IA" : "Close connection settings"} className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
-            <X size={14} strokeWidth={1.8} aria-hidden="true" />
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="live-connect-title" className="min-w-0 text-[15px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Connexion IA" : "Connect live OpenUI"}</h2>
+          <button type="button" onClick={requestClose} aria-label={fr ? "Fermer la connexion IA" : "Close connection settings"} className="forma-press forma-ghost inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+            <X size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
         {!editKey && <div className="space-y-2 text-[13px] leading-relaxed">

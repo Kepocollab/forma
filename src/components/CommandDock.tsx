@@ -1,4 +1,5 @@
-import { ArrowUp, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Square, X } from "lucide-react";
+import { FormaMark } from "@/components/FormaMark";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { composerDrafts } from "@/engine/composerDrafts";
 import { getChromeCopy } from "@/components/chromeCopy";
@@ -245,24 +246,22 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
           <div className="forma-crisp-layer">
             {effectivePhase === "merging" ? <LiquidMergeOverlay /> : null}
             {effectivePhase === "retracted" || effectivePhase === "merging" ? (
-              <div className="forma-glass-bar">
-                <button ref={buttonRef} type="button" className="forma-capsule-pill forma-press whitespace-nowrap"
-                  onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
-                  <Sparkles size={15} strokeWidth={2} className="forma-pill-accent shrink-0" aria-hidden="true" />
-                  <span>{intentLabel}</span>
-                </button>
-              </div>
+              <button ref={buttonRef} type="button" className="forma-glass-bar forma-capsule-pill forma-press whitespace-nowrap"
+                onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
+                <FormaMark size={14} />
+                <span>{intentLabel}</span>
+              </button>
             ) : null}
             {effectivePhase === "expanded" ? (
               <>
                 <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{floatPos && grip}
                   {sourceAttachButton}
                   {selectedCount > 0 && onClearSelection ? (
-                    <button type="button" data-testid="forma-selection-chip" aria-label={lang === "fr" ? "Effacer la sélection" : "Clear selection"} onClick={onClearSelection} className="forma-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
+                    <button type="button" data-testid="forma-selection-chip" aria-label={lang === "fr" ? "Effacer la sélection" : "Clear selection"} onClick={onClearSelection} className="forma-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium tabular-nums text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
                   ) : null}
                   <input ref={inputRef} value={prompt} onChange={(e) => { const v = e.target.value; composerDrafts.setCorrection(workspaceId, v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     placeholder={placeholder} data-testid="space-update" aria-label={intentLabel}
-                    className="h-11 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+                    className="h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] max-sm:text-[16px]" />
                   <button type="button" data-testid="forma-capsule-close" aria-label={copy.closePrompt} onClick={() => retract()} className="forma-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
                 <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-send-spin forma-press"><ArrowUp size={18} strokeWidth={2.1} aria-hidden="true" /></button>

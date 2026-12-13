@@ -1,7 +1,7 @@
 import { mergeStatements } from "@openuidev/lang-core";
 import { describe, expect, it } from "vitest";
 import { LOCAL_PATCHES, resolveLocalScenario } from "./scenarios";
-import { compareWorkspaces } from "./workspaceComparison";
+import { areComparableWorkspaces, comparableWorkspaces, compareWorkspaces, comparisonPair } from "./workspaceComparison";
 import type { SavedWorkspace } from "./workspaceStore";
 
 function plan(prompt: string): SavedWorkspace {
@@ -88,5 +88,28 @@ metrics = MetricStrip([MetricTile("Annual income", @FormatCurrency($income * 12,
     expect(rightVerdict.pill).toBe("€1,200");
     expect(delta).toBeNull();
     expect(rows).toContainEqual({ label: "Monthly income", left: "£100", right: "€100", differs: true });
+  });
+});
+
+describe("Strict tool-compatibility gating in Compare", () => {
+  it("never pairs unrelated tools (SpatialBoard vs ReviewDeck) and enables Plan B pairing", () => {
+    const spatial: SavedWorkspace = {
+      id: "ws-spatial", scenarioId: "live", title: "Creative studio loft",
+      code: 'root = Surface([r])\nr = SpatialBoard("Creative studio loft", 6, 4.5, [], $l, "en")\n$l = "{}"',
+      state: {}, patchCount: 0, updatedAt: 100,
+    };
+    const deck: SavedWorkspace = {
+      id: "ws-deck", scenarioId: "live", title: "Tokyo street food",
+      code: 'root = Surface([d])\nd = ReviewDeck("Tokyo street food", [], $d, "en")\n$d = "{}"',
+      state: {}, patchCount: 0, updatedAt: 200,
+    };
+    const deckPlanB: SavedWorkspace = {
+      ...deck, id: "ws-deck-b", title: "Tokyo street food (Plan B)", updatedAt: 300,
+    };
+    expect(areComparableWorkspaces(spatial, deck)).toBe(false);
+    expect(comparableWorkspaces([spatial, deck], deck)).toEqual([]);
+    expect(comparisonPair([spatial, deck], deck.id)).toEqual([deck, undefined]);
+    expect(areComparableWorkspaces(deck, deckPlanB)).toBe(true);
+    expect(comparisonPair([spatial, deck, deckPlanB], deckPlanB.id)).toEqual([deck, deckPlanB]);
   });
 });

@@ -197,7 +197,7 @@ def configure(page, url, lang="fr", theme="dark"):
           .every(token => root.getPropertyValue(token).trim().length > 0);
     }""", timeout=5000)
     faces = page.evaluate("""async () => {
-      const families = ['Geist Variable', 'Plus Jakarta Sans Variable'];
+      const families = ['Geist Variable'];
       return await Promise.race([
         Promise.all(families.map(async family => {
           const found = await document.fonts.load('600 16px "' + family + '"', 'Atelier 123');
@@ -206,7 +206,7 @@ def configure(page, url, lang="fr", theme="dark"):
         new Promise(resolve => setTimeout(() => resolve([]), 5000))
       ]);
     }""")
-    assert faces == [True, True], ("missing local font faces", faces)
+    assert faces == [True], ("missing local font faces", faces)
 
 
 def watch_local(page, url, label, *, errors, console_errors, request_failures):

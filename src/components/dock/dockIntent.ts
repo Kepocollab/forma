@@ -25,8 +25,8 @@ export function dockIntent(code: string, lang: ContextLang, mode: StreamMode) {
     ? { label: "Modifier la répartition", hint: "Quel champ veux-tu ajouter ?" }
     : { label: "Edit assignments", hint: "What field should be added?" };
   if (mode === "live") return fr
-    ? { label: "Modifier avec l’IA", hint: "Que veux-tu modifier ?" }
-    : { label: "Edit with AI", hint: "What should change?" };
-  return fr ? { label: "Modifier l’espace", hint: "Que veux-tu modifier ?" }
-    : { label: "Edit this space", hint: "What should change?" };
+    ? { label: "Ajuster", hint: "Que veux-tu modifier ?" }
+    : { label: "Refine", hint: "What should change?" };
+  return fr ? { label: "Modifier", hint: "Que veux-tu modifier ?" }
+    : { label: "Edit", hint: "What should change?" };
 }

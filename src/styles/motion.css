@@ -19,8 +19,8 @@
    ============================================================ */
 
 :focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
 }
 
 .forma-focus-glow {
@@ -28,8 +28,12 @@
 }
 .forma-focus-glow:focus-visible,
 .forma-focus-glow:has(:focus-visible) {
-  outline: 2px solid transparent;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+}
+.forma-focus-glow:has(:focus-visible) :is(input, select, textarea):is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 
 .forma-arrive-stage, .forma-arrive-dock, .forma-main-stage, .forma-dock-shell,
@@ -84,28 +88,59 @@
 @keyframes forma-tab-in { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.992); } }
 @keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.992); } }
 
-/* Staged home mount choreography & smooth input extension. */
-.forma-home-in, .forma-home-stagger {
-  animation: forma-home-in var(--home-dur, 440ms) var(--ease-morph) calc(var(--stagger-index, 0) * 55ms + var(--home-delay, 0ms)) backwards;
+/* Staged home mount choreography & smooth input unroll. */
+.forma-mask-clip { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.1em; margin-bottom: -0.1em; }
+@media (prefers-reduced-motion: no-preference) {
+  .forma-home-mask-roll {
+    display: inline-block;
+    animation: forma-mask-roll 680ms cubic-bezier(0.16, 1, 0.3, 1) 60ms backwards;
+  }
+  @keyframes forma-mask-roll {
+    from { opacity: 0; transform: translate3d(0, 112%, 0); filter: blur(6px); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+  }
+  .forma-home-sub-in,
+  .fs-home[data-returning=false] .fs-workshop-heading > p {
+    animation: forma-home-sub-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 200ms backwards;
+  }
+  @keyframes forma-home-sub-in {
+    from { opacity: 0; transform: translate3d(0, 18px, 0); filter: blur(4px); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+  }
+  .forma-bar-unroll {
+    animation: forma-bar-unroll 720ms cubic-bezier(0.16, 1, 0.3, 1) 280ms backwards;
+  }
+  .forma-bar-unroll > :is(textarea, .fc-attach-btn) {
+    animation: forma-bar-content 440ms cubic-bezier(0.16, 1, 0.3, 1) 420ms backwards;
+  }
+  @keyframes forma-bar-unroll {
+    from { opacity: 0; clip-path: inset(0 68% 0 0 round 28px); transform: translate3d(-10px, 12px, 0); }
+    to { opacity: 1; clip-path: inset(0 0% 0 0 round 28px); transform: translate3d(0, 0, 0); }
+  }
+  @keyframes forma-bar-content {
+    from { opacity: 0; transform: translate3d(6px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .forma-orb-arrive {
+    animation: forma-orb-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) 500ms backwards;
+  }
+  @keyframes forma-orb-arrive {
+    from { opacity: 0; transform: scale(0.45) rotate(-90deg); filter: blur(3px); }
+    to { opacity: 1; transform: scale(1) rotate(0deg); filter: blur(0); }
+  }
+  .forma-home-in, .forma-home-stagger {
+    animation: forma-home-in var(--home-dur, 560ms) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--stagger-index, 0) * 85ms + var(--home-delay, 280ms)) backwards;
+  }
+  @keyframes forma-home-in {
+    from { opacity: 0; transform: translate3d(0, 16px, 0); filter: blur(3px); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+  }
+  .forma-home-mark { display: inline-flex; animation: forma-home-mark 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  @keyframes forma-home-mark {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
 }
-@keyframes forma-home-in {
-  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.99); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-.forma-input-extend {
-  transform-origin: center;
-  animation: forma-input-extend 360ms var(--ease-morph) 80ms backwards;
-}
-@keyframes forma-input-extend {
-  from { opacity: 0.65; transform: scaleX(0.96) translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: scaleX(1) translate3d(0, 0, 0); }
-}
-.forma-home-mark { display: inline-flex; animation: forma-home-mark 420ms var(--ease-morph) backwards; }
-@keyframes forma-home-mark {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
-}
-.forma-home-mask-roll { animation: forma-mask-roll 420ms var(--ease-morph) 50ms both; }
 
 /* Interactive Send 360deg spin-and-return & organic breathing Stop square. */
 .forma-send-spin svg { transition: transform 420ms var(--ease-morph); }
@@ -218,7 +253,9 @@
   html { scroll-behavior: auto; }
   .forma-reveal, .forma-stream-block, .forma-chart-stroke,
   .forma-chart-endpoint, .forma-chart-fade, .forma-svg-draw-rect, .forma-chart-dot-arrive,
-  .forma-home-in, .forma-home-stagger, .forma-input-extend, .forma-home-mark,
+  .forma-home-in, .forma-home-stagger, .forma-home-sub-in,
+  .fs-home[data-returning=false] .fs-workshop-heading > p, .forma-bar-unroll,
+  .forma-bar-unroll > :is(textarea, .fc-attach-btn), .forma-orb-arrive, .forma-home-mark,
   .forma-home-mask-roll, .forma-bar-grow, .forma-arrive-dock,
   .forma-tab-enter, .forma-tab-enter[data-closing=true], .forma-tab-exit,
   .forma-backdrop-scrim, .forma-backdrop-scrim[data-closing=true],

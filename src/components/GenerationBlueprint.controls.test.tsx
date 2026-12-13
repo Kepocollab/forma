@@ -77,8 +77,8 @@ describe("Control is retained throughout a run", () => {
     expect(page("main")).not.toContain("Inspecter OpenUI");
     expect(page("main")).toContain("Avancé");
     expect(page("advanced")).toContain("Inspecter OpenUI");
-    expect(page("settings")).toContain("navigateur");
-    expect(page("settings")).toContain("fournisseur");
+    expect(page("settings")).toMatch(/localement|navigateur/i);
+    expect(page("settings")).toMatch(/fournisseur/i);
     expect(render(<TopBar {...header} showHome />)).not.toContain("space-undo");
   });
 

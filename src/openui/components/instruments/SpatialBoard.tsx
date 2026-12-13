@@ -7,25 +7,31 @@ import { byKind, collisions, groupPieces, isFitting, movePiece, readLayout, sibl
 import { SpatialFloor } from "./SpatialFloor";
 
 const entry = z.object({ id:z.string(), label:z.string(), w:z.number().nullable().optional(), h:z.number().nullable().optional(), kind:z.string() });
-const fmt = (n:number,fr:boolean) => n.toLocaleString(fr ? "fr-FR":"en-US",{ maximumFractionDigits:3 });
+const fmt = (n:number,fr:boolean) => n.toLocaleString(fr ? "fr-FR":"en-US",{ maximumFractionDigits:2 });
 
-function Length({ value, label, max, onChange, fr, locked }:{
-  value:number|null; label:string; max:number; onChange:(v:number|null)=>void; fr:boolean; locked:boolean;
+function MeasureInput({ value, label, max, onChange, fr, locked, allowZero = false }:{
+  value:number|null; label:string; max:number; onChange:(v:number|null)=>void; fr:boolean; locked:boolean; allowZero?:boolean;
 }) {
   const format = (n:number|null) => n===null ? "" : fr ? String(n).replace(".",",") : String(n);
   const [draft,setDraft] = useState<string>();
   const input = draft ?? format(value);
-  const n = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(input.trim()) ? size(Number(input.trim().replace(",","."))) : null;
-  const invalid = !!input.trim() && (n===null || n>max);
+  const parsed = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(input.trim()) ? Number(input.trim().replace(",",".")) : NaN;
+  const n = Number.isFinite(parsed) && parsed <= 10000 && (allowZero ? parsed >= 0 : parsed > 0) ? parsed : null;
+  const invalid = allowZero
+    ? (!input.trim() || n === null || n > max)
+    : (!!input.trim() && (n === null || n > max));
   return <label>{label}
     <input type="text" inputMode="decimal" value={input} disabled={locked} placeholder="—" maxLength={14}
       aria-invalid={invalid} onChange={event => setDraft(event.currentTarget.value)}
-      onBlur={() => { if (!invalid && draft!==undefined) { onChange(n); setDraft(undefined); } }}
+      onBlur={() => {
+        if (!invalid && draft!==undefined) { onChange(n); }
+        setDraft(undefined);
+      }}
       onKeyDown={event => {
         if (event.key==="Enter") { event.preventDefault(); if (!invalid) event.currentTarget.blur(); }
         if (event.key==="Escape") { event.stopPropagation(); setDraft(undefined); }
       }}/>
-    {invalid && <span role="alert">{fr?"Maximum ":"Max "}{fmt(max,fr)} m</span>}
+    {invalid && <span role="alert">{allowZero ? `0–${fmt(max,fr)} m` : `${fr?"Maximum ":"Max "}${fmt(max,fr)} m`}</span>}
   </label>;
 }
 
@@ -66,7 +72,6 @@ export const SpatialBoard = defineComponent({
     const fittings=subjects.length ? items.filter(item=>isFitting(item.kind)) : [];
     const fitted=fittings.filter(item=>fixed[item.id]?.placed).length;
     const pairs=collisions(pieces);
-    const missing=items.filter(item=>!pieces[item.id]?.w || !pieces[item.id]?.h).length;
     const outside=items.find(({id:key})=>(pieces[key]?.w ?? 0)>width || (pieces[key]?.h ?? 0)>height);
     const combined=siblings(pieces,id);
     function save(next:Pieces, selected = id) {
@@ -85,13 +90,10 @@ export const SpatialBoard = defineComponent({
       if (link && id!==key) save(groupPieces(fixed,id,key));
       else { setLink(false); setActive(key); }
     }
-    const arrowTip=fr?"Glisse un objet ou déplace-le avec les flèches.":"Drag an item or move it with the arrow keys.";
-    const note=pairs[0] ? name(pairs[0][0])+" / "+name(pairs[0][1])+(fr?" : chevauchement":" overlap")+
-      (pairs.length>1 ? " +"+(pairs.length-1) : "") :
-      outside ? name(outside.id)+(fr?" : dépasse les limites":" exceeds boundaries") :
-      missing ? (fr?"Chevauchements vérifiés pour les objets mesurés uniquement.":"Only measured items are checked for overlaps.") :
-      items.every(item=>pieces[item.id]?.placed) ? (fr?"Aucun chevauchement.":"No overlaps.") :
-      (fr?"Les pointillés indiquent un emplacement possible.":"Dashed lines show a possible placement.");
+    const warning = pairs[0]
+      ? name(pairs[0][0])+" / "+name(pairs[0][1])+(fr?" : chevauchement":" overlap")+(pairs.length>1 ? " +"+(pairs.length-1) : "")
+      : outside ? name(outside.id)+(fr?" : dépasse les limites":" exceeds boundaries") : "";
+    const selectedTint=String(Math.max(0, items.findIndex(item => item.id === id)) % 5);
     return <section className="fm-spatial" data-testid="spatial-board" aria-labelledby={uid} {...bindSource?.()}>
       <div className="fm-spatial-head">
         <h2 id={uid}>{props.title}</h2>
@@ -99,7 +101,7 @@ export const SpatialBoard = defineComponent({
           disabled={locked || undo===undefined} onClick={()=>{
             if (undo===undefined) return;
             field.setValue(undo); setUndo(undefined); setActive(undefined); setLink(false); setRename(undefined);
-          }}><Undo2 size={17}/></button>
+          }}><Undo2 size={16} aria-hidden="true"/></button>
       </div>
       <div className="fm-spatial-grid" data-gesture={draft!==undefined}>
         <SpatialFloor items={items} width={width} height={height} door={door} current={id} members={combined}
@@ -110,13 +112,12 @@ export const SpatialBoard = defineComponent({
             {fittings.length>0 && <span>{fr?"Équipements":"Fittings"} <b>{fitted}/{fittings.length}</b></span>}
           </div>
         </SpatialFloor>
-        <div className="fm-spatial-inspector">
+        <div className="fm-spatial-inspector" data-tint={selectedTint}>
           <div className="fm-location">
             <span className="fm-location-state" data-placed={confirmed}>
               {draft ? fr?"En main":"Moving" : confirmed ? fr?"En place":"Placed" : fr?"À placer":"To place"}
             </span>
-            <span>{draft || confirmed ? "X "+fmt(piece.x,fr)+" · Y "+fmt(piece.y,fr)+" m" :
-              fr?"Glisse ou touche le plan":"Drag or tap the plan"}</span>
+            <span className="fm-location-coords">{fmt(piece.x,fr)} × {fmt(piece.y,fr)} m</span>
           </div>
           <div className="fm-spatial-name">
             <input key={id} aria-label={fr?"Nom de l’objet":"Object name"} maxLength={64} disabled={locked}
@@ -137,14 +138,26 @@ export const SpatialBoard = defineComponent({
             </button>}
           </div>
           <p className="fm-spatial-status" aria-live="polite" data-testid="spatial-conflicts" data-conflicts={pairs.length}
-            data-warning={!!pairs.length || !!outside}>{(pairs.length>0 || outside) && <AlertTriangle size={16}/>}{note}</p>
-          <p className="fm-format-note">{piece.w && piece.h ? (fr?"Dimensions au sol":"Footprint") : fr?"Format non renseigné":"Size not provided"}</p>
-          <div className="fm-spatial-sizes" key={id}>
-            <Length label={fr?"Largeur (m)":"Width (m)"} fr={fr} max={width} locked={locked} value={piece.w} onChange={w=>edit({w})}/>
-            <Length label={fr?"Profondeur (m)":"Depth (m)"} fr={fr} max={height} locked={locked} value={piece.h} onChange={h=>edit({h})}/>
+            data-warning={!!pairs.length || !!outside}>
+            {warning ? <><AlertTriangle size={15} aria-hidden="true"/><span>{warning}</span></> : null}
+          </p>
+          <p className="fm-section-label">{fr ? "Position" : "Position"}</p>
+          <div className="fm-spatial-sizes" key={`${id}-pos`}>
+            <MeasureInput label="X (m)" fr={fr} max={width} allowZero locked={locked}
+              value={Math.round(piece.x * 1000) / 1000}
+              onChange={x => { if (x !== null) save(movePiece(fixed, id, x, piece.y, width, height)); }} />
+            <MeasureInput label="Y (m)" fr={fr} max={height} allowZero locked={locked}
+              value={Math.round(piece.y * 1000) / 1000}
+              onChange={y => { if (y !== null) save(movePiece(fixed, id, piece.x, y, width, height)); }} />
           </div>
-          <p className="fm-spatial-tip">{link ? fr?"Sélectionne le deuxième objet.":"Select a second item." : combined.length>1 ?
-            combined.map(name).join(" + ") : arrowTip}</p>
+          <p className="fm-section-label fm-format-note">{piece.w && piece.h ? (fr?"Dimensions au sol":"Footprint") : fr?"Format non renseigné":"Size not provided"}</p>
+          <div className="fm-spatial-sizes" key={id}>
+            <MeasureInput label={fr?"Largeur (m)":"Width (m)"} fr={fr} max={width} locked={locked} value={piece.w} onChange={w=>edit({w})}/>
+            <MeasureInput label={fr?"Profondeur (m)":"Depth (m)"} fr={fr} max={height} locked={locked} value={piece.h} onChange={h=>edit({h})}/>
+          </div>
+          {(link || combined.length > 1) && (
+            <p className="fm-spatial-tip">{link ? (fr ? "Sélectionne le deuxième objet." : "Select a second item.") : combined.map(name).join(" + ")}</p>
+          )}
         </div>
       </div>
     </section>;

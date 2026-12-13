@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Pencil, Search } from "lucide-react";
+import { ArrowUp, Search } from "lucide-react";
 import { action, defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
@@ -87,9 +87,11 @@ export const TableRow = defineComponent({
         ))}
       </button>
       {edit && !edit.busy && <button type="button" data-testid={selected ? "table-edit-open" : "table-edit-quick"}
-        className="table-row-pencil forma-press" aria-expanded={false} aria-label={label} title={label}
+        className="table-row-pencil forma-press forma-focus-glow" aria-expanded={false} aria-label={label} title={label}
         onClick={()=>edit.open(id,target)}>
-        <Pencil size={15} strokeWidth={1.7} aria-hidden="true" />
+        <span aria-hidden="true" className="text-[12px] font-medium opacity-0 transition-opacity duration-150 [[data-table-line]:hover_&]:opacity-100 [[data-table-line]:focus-within_&]:opacity-100 [[data-table-active]_&]:opacity-100 [@media(pointer:coarse)]:opacity-100">
+          {edit.fr ? "Éditer" : "Edit"}
+        </span>
       </button>}
       </div>
     );

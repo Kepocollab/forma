@@ -5,14 +5,14 @@ description: Master Visual, Chromatic, Kinetic, and Micro-Detail Craft skill for
 
 # Luminous Kinetic Craft — Master Art Direction & Motion Specification
 
-> **North Star:** *Web design is art. Deep obsidian black (`#06070B`) and crisp porcelain white (`#F8FAFC`) act as museum-grade high-contrast stages so saturated vivid accents, optical rim-lit glass, filled glowing charts, and living motion POP unmistakably — with zero fake affordances, zero layout stutter, and 120 Hz tactile precision.*
+> **North Star:** *Web design is art. True pure obsidian black (`#000000`) and crisp porcelain white (`#F8FAFC`) act as museum-grade high-contrast stages so saturated vivid accents, optical rim-lit glass, filled glowing charts, and living motion POP unmistakably — with zero fake affordances, zero layout stutter, and 120 Hz tactile precision.*
 
 ---
 
 ## 1. Luminous Kinetic Studio DNA
 
 1. **High-Contrast Stage + Saturated Signal:**
-   - **Dark Stage (Default):** Deep obsidian `#06070B` canvas (`--bg-canvas`), elevated `#0E1118` surface (`--surface`), `#151A24` tonal well (`--surface-alt`), `#1E2534` hover (`--surface-hover`), crisp `#F8FAFC` primary ink (`--fg`), and `#94A3B8` muted slate (`--fg-muted`).
+   - **Dark Stage (Default):** True pure obsidian `#000000` canvas (`--bg-canvas`), `#090A0E` elevated surface (`--surface`), `#101218` tonal well (`--surface-alt`), `#171A22` hover (`--surface-hover`), `rgba(255,255,255,0.08)` / `0.15` hairlines (`--line` / `--line-strong`), crisp `#F8FAFC` primary ink (`--fg`), and `#94A3B8` muted slate (`--fg-muted`). Never use muddy grey-blue slate backgrounds.
    - **Light Stage:** Crisp porcelain `#F8FAFC` canvas, pure `#FFFFFF` card (`--surface`), `#EEF2F7` tonal well (`--surface-alt`), `#E2E8F0` hover (`--surface-hover`), `#06070B` primary ink, and `#475569` muted slate.
    - **Saturated Luminous Palette:**
      - **Electric Cyan (`--signal`):** Dark `#38BDF8` (`#22D3EE` peak highlights, `--signal-ink: #7DD3FC`, `--signal-soft: rgba(56,189,248,0.16)`) · Light `#0284C7` (`--signal-ink: #0369A1`, `--signal-soft: rgba(2,132,199,0.12)`).
@@ -23,22 +23,22 @@ description: Master Visual, Chromatic, Kinetic, and Micro-Detail Craft skill for
 2. **Optical Rim-Lit Glass & Layered Elevation:**
    - Floating panels, modals, command capsules, and hover tooltips use true translucent frosted glass (`--glass-surface`, `--glass-modal`, `--glass-capsule`, `--glass-lens`) with top specular rim highlights (`inset 0 1px 0 rgba(255,255,255,0.14–0.95)`) and elevation-coupled shadows (`--shadow-card`, `--shadow-z2`, `--shadow-z3`, `--capsule-shadow`, `--capsule-orb-shadow`).
    - Isolate `backdrop-filter` strictly to floating/overlay surfaces and active dragged capsules — never wrap high-frequency animating SVG charts inside a blurred parent.
-3. **Typography & Precision:**
-   - `Plus Jakarta Sans` (`--font-display`) for hero/section display headings; `Geist` (`--font-sans`) for all UI copy, labels, controls, and **every** user-facing number with `font-variant-numeric: tabular-nums`.
-   - Reserve monospace (`--font-mono` / `.forma-mono`) strictly for OpenUI Lang code in `</>` and CLI commands — never for KPIs, currency, or metrics.
+3. **Typography & Precision (Single Studio Typeface):**
+   - **Single Studio Typeface (`Geist Variable`):** BOTH `--font-display` and `--font-sans` resolve to `"Geist Variable", system-ui, sans-serif` (zero mixed sans-serif families) for all headings, UI copy, labels, controls, and **every** user-facing number with `font-variant-numeric: tabular-nums`.
+   - Reserve monospace (`--font-mono` / `.forma-mono`) strictly for OpenUI Lang code in `</>`, CLI commands, and coordinates — never for KPIs, currency, or metrics.
    - Strict `>= 12px` floor for all readable text, axis labels, and metadata.
 
 ---
 
 ## 2. Living Atmosphere (Zero Dead Canvases)
 
-1. **Cursor-Reactive RGB Micro-Pixel Lattice (Entry & Loading Screens):**
-   - Always subtly visible at rest across the stage (`opacity` calibrated cleanly so foreground typography keeps `>= 4.5:1` contrast), igniting in a smooth prismatic RGB bloom (`#22D3EE` → `#A855F7` → `#FB7185` → `#34D399`) around the pointer position via GPU-friendly canvas/transforms.
-   - During active generation/loading, pulse gently with directional momentum along the active stage without strobe or jitter.
+1. **Fluid 3D Velocity-Wave RGB Pixel Lattice (Entry & Loading Screens):**
+   - Driven by a 2D spring-wave height/velocity field (`height[]` + `vel[]`) so pointer motion injects directional momentum and spawns a smooth undulating RGB wave (`#22D3EE` → `#A855F7` → `#FB7185` → `#34D399`) with crest scaling (`2px` resting → `5.2px` crest), subtle 3D parallax displacement, and layered soft radial crest glow against pure `#000000` black.
+   - Maintain a gentle, deep slow-moving ambient swell at low alpha when idle (pausing cleanly when `document.hidden`), and boost subtly during active generation/streaming without strobe or jitter.
    - Under `@media (prefers-reduced-motion: reduce)`, render a calm static low-contrast micro-grid with zero pointer tracking loops.
-2. **Generative Domain-Tailored Ambient Meshes (Active Workspaces):**
-   - Every open workspace renders a subtle, multi-stop radial/conic ambient mesh behind the stage, keyed deterministically to the workspace's dominant ink/domain (`--ink-data`, `--signal`, `--violet`, `--positive`, `--prism-warm`) so no active instrument ever sits in a sterile dead void.
-   - Mesh luminance stays strictly bounded (`pointer-events: none`) so every card, hairline, and label retains full WCAG AA legibility in both Dark and Light modes.
+2. **Generative Domain-Tailored Ambient Meshes & Rich Previews (Active Workspaces & Home):**
+   - Every open workspace renders refined bounded radial aurora washes + ultra-subtle dot/hairline micro-texture (`opacity <= 0.035`, zero noisy sine-wave wallpapers) keyed deterministically to the workspace's dominant ink/domain so foreground instruments pop on pure `#000000`.
+   - Returning home cards (`My spaces`) and thumbnails (`RoomThumbnail`, `MiniReview`) render sculpted obsidian glass with domain-tinted accents, vivid color-coded 3D spatial floorplans, and crisp rim-lit flashcards without top notch clutter.
 
 ---
 
@@ -81,7 +81,10 @@ description: Master Visual, Chromatic, Kinetic, and Micro-Detail Craft skill for
    - Surgical `mergeStatements` patches highlight ONLY modified blocks via `.forma-patch-pulse` / `.forma-patch-pulse-b` (`--prism-warm` rim) with `0px` vertical page jump.
 4. **Hard Craft & Quality Vetoes:**
    - **0 px Occlusion:** Floating dock, tooltips, or banners NEVER cover interactive controls at `1440×900`, `1280×800`, or `420×844`.
-   - **Affordance Honesty & `<= 4` Texts/Zone:** No clickable illusion on static KPI tiles; max `4` distinct text elements per visual zone; max `1` primary CTA per surface; zero duplicate `Copy` buttons; zero status pastilles (`●`) or `"AI Mode"` / `"AI · Live"` chrome pills.
+   - **Affordance Honesty, Zero AI Slop & `<= 4` Texts/Zone:** No clickable illusion on static KPI tiles; zero generic AI icons (`Sparkles`, `Wand`, `Bot`, `Pencil`, `Cpu`, `Braces`, `FileDown`, `Link2`, `KeyRound`) or double-border pills; max `4` distinct text elements per visual zone; max `1` primary CTA per surface; zero duplicate `Copy` buttons; zero status pastilles (`●`) or `"AI Mode"` / `"AI · Live"` chrome pills.
+   - **Optical Clearance, Concentric Padding & Single-Line Selects:** Every control, pill, and `<select>` MUST maintain generous optical clearance (`padding-block >= 8px`, `padding-inline >= 12px`; cards/modals `>= 16px`), concentric radii (`innerRadius = outerRadius - padding`, e.g. `18px - 8px = 10px`), vertical `align-items: center` + single-line `text-overflow: ellipsis` on `<select>` elements, and zero hover underlines inside rounded menu highlight pills.
+   - **Uniform Text Placement & Visual Hierarchy Law:** Enforce one consistent left-aligned reading rail across headers, cards, and instruments: left-aligned `Geist Variable` header titles paired with right-aligned single-line (`white-space: nowrap`) status/actions on the same center baseline; uniform 3-tier card hierarchy (Line 1: bold 2-line-clamped title with zero underline noise; Line 2: quiet `12px` domain/meta tag; Line 3: consistent `tabular-nums` primary readout + concise secondary detail); zero scattered helper filler (surface only real errors/warnings); explicit separation between Position (`X`/`Y`) and Size (`Width`/`Depth`) inputs; and clipped inner floor/chart layers so rulers and doorway markers (`>= 14px` outside) never overlap or clip.
+   - **Locked-Geometry Zero-Reflow Transitions:** Streaming crystallization, hover, focus, and state switches preserve exact locked geometry (`0px` vertical page jump across `mergeStatements` patches and non-empty tool openings).
    - **WCAG AA & Reduced Motion:** `>= 4.5:1` text contrast and `>= 3:1` control/chart mark contrast across both Dark and Light themes; full `@media (prefers-reduced-motion: reduce)` parity; 120 Hz (`<= 8.33ms`) GPU-only `transform`/`opacity`/`clip-path` motion.
    - **Engineering Hygiene:** Every source file strictly `<= 300` lines; zero secrets/personal paths; real-AI multi-resolution screenshot verification across Light & Dark.
 

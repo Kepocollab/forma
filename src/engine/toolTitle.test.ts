@@ -51,4 +51,10 @@ describe("title of the visible tool, not the opening words of a request", () => 
     expect(parseImportedOpenUiSnapshot(sheet, "export.openui")).toMatchObject({ ok:true, title:"Nuancier" });
     expect(parseImportedOpenUiSnapshot('root = Surface([])', "export.openui")).toMatchObject({ok:true,title:"export"});
   });
+
+  it("extracts literal titles from ReviewDeck and single mounted instruments inside SectionGrid", () => {
+    const deck = 'root = Surface([g])\ng = SectionGrid("1", [d])\nd = ReviewDeck("Tokyo street food", [], $deck, "en")\n$deck = "{}"';
+    expect(title(deck)).toBe("Tokyo street food");
+    expect(title('d = ReviewDeck("Japanese phrases", [], $deck, "en")')).toBe("Japanese phrases");
+  });
 });

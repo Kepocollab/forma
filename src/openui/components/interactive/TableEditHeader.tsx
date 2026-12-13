@@ -13,9 +13,9 @@ export function TableEditHeader({ title, count, editor }: HeaderProps) {
   return (
     <div className="table-edit-header">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-0.5">
-        <h3 id={editorId + "-heading"} tabIndex={-1} className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{title}</h3>
+        <h3 id={editorId + "-heading"} tabIndex={-1} className="font-[family-name:var(--font-display)] text-[14px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">{title}</h3>
         <div className="table-edit-tools">
-          <span className="table-edit-count">{count}</span>
+          <span className="table-edit-count whitespace-nowrap tabular-nums">{count}</span>
         </div>
       </header>
     </div>
@@ -148,8 +148,8 @@ function TableRowEditForm({ column, returning, fr, witness, clue, rowNumber, sta
       {error && !peerChanged && <p role="alert" id={id + "-error"} className="table-editor-error">{error.message}</p>}
       <div className="table-editor-actions">
         <div data-field-rail="" />
-        <button type="button" className="table-edit-trigger forma-press" onClick={onCancel}>{fr ? "Annuler" : "Cancel"}</button>
-        <button type="submit" className="table-edit-save forma-press" disabled={unchanged || blocked}>{fr ? "Enregistrer" : "Save changes"}</button>
+        <button type="button" className="table-edit-trigger forma-press forma-focus-glow" onClick={onCancel}>{fr ? "Annuler" : "Cancel"}</button>
+        <button type="submit" className="table-edit-save forma-press forma-focus-glow" disabled={unchanged || blocked}>{fr ? "Enregistrer" : "Save changes"}</button>
       </div>
     </form>
   );

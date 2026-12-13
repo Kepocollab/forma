@@ -74,7 +74,7 @@
 .field-retouch button { min-width: 44px; padding: 8px 12px; border-radius: 7px; font-weight: 600; }
 .field-retouch-primary { background: var(--fg); color: var(--surface); }
 .field-retouch-primary:disabled { background: var(--surface-alt); color: var(--fg-muted); }
-.field-retouch-open:focus-visible, .field-retouch :is(textarea, button):focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.field-retouch-open:focus-visible, .field-retouch :is(textarea, button):focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 @media (hover: hover) {
   .field-retouch-open:hover, .field-retouch-cancel:hover { background: var(--surface-hover); }
 }

@@ -134,7 +134,7 @@ export function WorkshopMark({ fr, phrase, caret, interrupted, onAdjust, onPrevi
     const box = e.currentTarget.getBoundingClientRect();
     const x = e.clientX, y = e.clientY;
     const centerX = box.left + box.width * 0.5;
-    const centerY = box.top + box.height * 0.418;
+    const centerY = box.top + box.height * 0.392;
     const angle = Math.hypot(x - centerX, y - centerY) < box.width * 0.095 ? null : angleAt(x - centerX, y - centerY);
     moved.current = false;
     hand.current = { pointer: e.pointerId, x, y, centerX, centerY, angle, moved: false, sweep: 0, ticks: 0, basePhrase: phrase, source: q };

@@ -117,11 +117,11 @@ export const BudgetSlice = defineComponent({
               className="forma-focus-glow w-[3.5rem] shrink-0 rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none"
             />
           ) : (
-            <button type="button" onClick={beginEdit} title="Click to type exact percentage" aria-label="Edit percentage" className="forma-focus-glow shrink-0 cursor-text rounded-[4px] text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)]">
+            <button type="button" onClick={beginEdit} title="Click to type exact percentage" aria-label="Edit percentage" className="forma-focus-glow min-w-[3.4ch] shrink-0 cursor-text rounded-[4px] text-right text-[14px] font-semibold leading-5 tabular-nums text-[var(--fg)] underline decoration-transparent decoration-1 underline-offset-[3px] transition-colors duration-150 hover:decoration-[color:var(--line-strong)]">
               {Math.round(pct)}%
             </button>
           )}
-          <span className="min-w-[4.5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{share}</span>
+          <span className="min-w-[5rem] shrink-0 text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{share}</span>
         </div>
         <FormaRange min={0} max={100} step={5} value={pct} defaultValue={originRef.current ?? undefined} marks={targetMarks} ariaLabel={props.label} onChange={handleRangeChange} />
       </div>
@@ -148,9 +148,9 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] font-medium leading-4 text-[var(--fg-muted)]">Allocation</span>
-        <span className="flex shrink-0 items-center gap-1.5">
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">Allocation</span>
+        <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${status.settled ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
             {status.label}
           </span>
@@ -161,7 +161,7 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
           ) : null}
         </span>
       </div>
-      <div style={{ contain: "layout style" }} className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] p-[2px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)]">
+      <div style={{ contain: "layout style" }} className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-[var(--surface-alt)] p-[2px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)]">
         {slices.map((slice, index) => {
           const color = sliceColorForIndex(index);
           const pct = clamp(slice.pct, 0, 100);
@@ -223,9 +223,9 @@ export const BudgetSplit = defineComponent({
 
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5">
-          <h3 className="text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">{props.title}</h3>
-          <span className="text-[12.5px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
+          <h3 className="font-[family-name:var(--font-display)] text-[14px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
+          <span className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
         </div>
         <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
           <div className="flex flex-col gap-3 px-4 py-3"><BudgetStatusBar store={store} /></div>

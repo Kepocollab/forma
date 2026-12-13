@@ -1,7 +1,12 @@
 import { parseExpression, split, tokenize, type ASTNode } from "@openuidev/lang-core";
 
 const UNSAFE_TITLE_CHAR = /[\p{Cc}\p{Cf}\p{Cs}]/u;
-const FIRST_ARG_TITLED = new Set(["SpatialBoard", "DataTable", "ProjectPlan"]);
+const FIRST_ARG_TITLED = new Set([
+  "SpatialBoard", "DataTable", "ProjectPlan", "ReviewDeck",
+  "BudgetSplit", "WeightedMatrix", "DayMeasure", "EnvelopeBoard",
+  "MarkupBoard", "TimelineBoard", "ComparisonBoard", "ChecklistBoard", "ProjectionChart",
+]);
+const CONTAINER_NAMES = new Set(["ControlPanel", "SectionGrid", "Disclosure"]);
 
 function cleanLiteralTitle(value: unknown): string | null {
   if (typeof value !== "string" || UNSAFE_TITLE_CHAR.test(value)) return null;
@@ -78,14 +83,49 @@ function findMountedHeader(
   return null;
 }
 
+function findSingleMountedInstrumentTitle(
+  rootChildren: readonly ASTNode[],
+  nodes: ReadonlyMap<string, ASTNode>,
+  counts: ReadonlyMap<string, number>,
+): string | null {
+  const seen = new Set<string>();
+  const queue: ASTNode[] = [...rootChildren];
+  const found: string[] = [];
+  while (queue.length > 0) {
+    const item = queue.shift()!;
+    if (item.k === "Ref") {
+      if (seen.has(item.n) || counts.get(item.n) !== 1) continue;
+      seen.add(item.n);
+      const target = nodes.get(item.n);
+      if (target) queue.push(target);
+      continue;
+    }
+    if (item.k === "Arr") {
+      queue.push(...item.els);
+      continue;
+    }
+    if (item.k === "Comp" && !item.fn) {
+      const title = componentTitle(item);
+      if (title) {
+        found.push(title);
+        if (found.length > 1) return null;
+      } else if (CONTAINER_NAMES.has(item.name)) {
+        queue.push(...item.args);
+      }
+    }
+  }
+  return found.length === 1 ? found[0]! : null;
+}
+
 /**
  * Extracts a verified literal title from the visible OpenUI surface:
  * 1. A mounted `SurfaceHeader` reachable from `root = Surface([...])`.
- * 2. Otherwise, when `root = Surface([single])` mounts one unambiguous titled
- *    instrument (`SpatialBoard`, `DataTable`, `AssignmentBoard`, `StoryBoard`,
- *    `ProjectPlan`), its literal title.
+ * 2. Otherwise, when `root = Surface([...])` mounts one unambiguous titled
+ *    instrument (`ReviewDeck`, `SpatialBoard`, `ProjectPlan`, `BudgetSplit`,
+ *    `WeightedMatrix`, `DataTable`, `AssignmentBoard`, `StoryBoard`, etc.),
+ *    its literal title.
  * 3. If no `root` statement exists yet (streaming fragment), a standalone
- *    `SurfaceHeader` statement.
+ *    `SurfaceHeader` or single unique titled instrument statement.
  */
 export function extractVisibleToolTitle(code: string): string | null {
   if (code.trim().length === 0) return null;
@@ -118,17 +158,25 @@ export function extractVisibleToolTitle(code: string): string | null {
     if (!childrenArg || childrenArg.k !== "Arr" || childrenArg.els.length === 0) return null;
     const headerTitle = findMountedHeader(childrenArg.els, nodes, counts);
     if (headerTitle) return headerTitle;
-    if (childrenArg.els.length !== 1) return null;
-    const only = resolveUnique(childrenArg.els[0]!, nodes, counts);
-    return only ? componentTitle(only) : null;
+    if (childrenArg.els.length === 1) {
+      const only = resolveUnique(childrenArg.els[0]!, nodes, counts);
+      if (only) {
+        const direct = componentTitle(only);
+        if (direct) return direct;
+      }
+    }
+    return findSingleMountedInstrumentTitle(childrenArg.els, nodes, counts);
   }
 
+  const fallbackTitles: string[] = [];
   for (const [id, node] of nodes) {
     if (counts.get(id) !== 1) continue;
-    if (node.k === "Comp" && !node.fn && node.name === "SurfaceHeader") {
+    if (node.k === "Comp" && !node.fn) {
       const title = componentTitle(node);
-      if (title) return title;
+      if (!title) continue;
+      if (node.name === "SurfaceHeader") return title;
+      fallbackTitles.push(title);
     }
   }
-  return null;
+  return fallbackTitles.length === 1 ? fallbackTitles[0]! : null;
 }

@@ -19,18 +19,19 @@ describe("Encres: distinguish the working surfaces from the data", () => {
   it("uses opaque, contrasted neutrals for the controls in either theme", () => {
     expect(light).toContain("--bg-canvas: var(--forma-ink)");
     expect(light).toContain("--fg: var(--forma-graphite)");
-    expect(dark).toContain("--bg-canvas: var(--forma-graphite)");
+    expect(dark).toContain("--bg-canvas: #000000");
     expect(dark).toContain("--fg: var(--forma-ink)");
     expect(light).toContain("--accent: var(--fg);");
     expect(light).toContain("--accent-fg: var(--bg-canvas);");
     expect(tokens).not.toMatch(/--(?:accent|signal|fg|positive|warning|surface)[\w-]*:\s*var\(--(?:forma-amber|ink-)/);
   });
 
-  it.each([["light", light!, "forma-ink", "forma-graphite"], ["dark", dark!, "forma-graphite", "forma-ink"]] as const)(
+  it.each([["light", light!, "forma-ink", "forma-graphite"], ["dark", dark!, "bg-canvas", "forma-ink"]] as const)(
     "%s keeps text at 4.5:1 and control edges and ink silhouettes at 3:1 on every surface",
     (_theme, rule, canvas, foreground) => {
       const table = new Map<string, number>([
-        [canvas, luminance(tokens, canvas)], [foreground, luminance(tokens, foreground)],
+        ["forma-ink", luminance(tokens, "forma-ink")],
+        ["forma-graphite", luminance(tokens, "forma-graphite")],
       ] as const);
       const lum = (name:string) => table.get(name) ?? luminance(rule, name);
       for (const plane of [canvas, "surface", "surface-alt", "surface-hover"]) {

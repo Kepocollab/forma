@@ -56,9 +56,9 @@ PROMPTS: list[tuple[str, str]] = [
     ("sabbatical", "Sabbatical year savings simulator for €18,000 over 24 months saving €450/month"),
     ("cities", "Compare Lisbon, Tokyo, Berlin, and Montreal on cost of living, climate, transit, and tech jobs"),
     ("launch", "Plan a 6-week mobile app launch with design, backend, QA, beta, and release milestones"),
-    ("office", "Design a 5m x 4m home office layout with desk, sofa, bookshelf, and south door"),
+    ("office", "Design a 6m x 4.5m creative studio loft layout with podcast desk, sofa, bookshelf, and south door"),
     ("budget", "Split a monthly €3,200 budget across rent, food, savings, and travel"),
-    ("flashcards", "Create 6 spaced-repetition flashcards for Japanese travel phrases"),
+    ("flashcards", "Create 6 spaced-repetition flashcards for Tokyo street food"),
 ]
 
 FRENCH_TOKENS = ("Crée ton outil", "Outils vierges", "Envoyer", "Réglages", "Comparaison")
@@ -141,7 +141,7 @@ def open_settings_from_anywhere(page: Page) -> None:
 
 
 def toggle_theme_to(page: Page, target: str) -> None:
-    expected = "rgb(6, 7, 11)" if target == "dark" else "rgb(248, 250, 252)"
+    expected = "rgb(0, 0, 0)" if target == "dark" else "rgb(248, 250, 252)"
     current = page.evaluate("getComputedStyle(document.body).backgroundColor")
     if current == expected:
         return
@@ -169,10 +169,15 @@ def assert_home_geometry(page: Page, width: int, height: int, theme: str) -> Non
       const cRect = canvas ? canvas.getBoundingClientRect() : null;
       const dial = document.querySelector('[data-testid="workshop-object"]');
       const dRect = dial ? dial.getBoundingClientRect() : null;
+      const wheelEl = dial ? [...dial.querySelectorAll('svg .fk-ring circle[r="114"]')].at(-1) : null;
+      const plinthEl = dial ? [...dial.querySelectorAll('svg .fk-plate rect[width="324"]')].at(-1) : null;
+      const wheelRect = wheelEl ? wheelEl.getBoundingClientRect() : null;
+      const plinthRect = plinthEl ? plinthEl.getBoundingClientRect() : null;
       const orb = document.querySelector('[data-testid="forma-home-send-orb"]');
       const oRect = orb ? orb.getBoundingClientRect() : null;
       const heading = document.querySelector('h1')?.textContent?.trim() || '';
       const bodyBg = getComputedStyle(document.body).backgroundColor;
+      const sparklesCount = document.querySelectorAll('.lucide-sparkles').length;
       const overflowX = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
       const dialClipped = (() => {
         if (!dial || !dRect) return 'missing';
@@ -198,6 +203,9 @@ def assert_home_geometry(page: Page, width: int, height: int, theme: str) -> Non
         bodyText: document.body.innerText.slice(0, 600),
         canvasOk: !!canvas && !!cRect && cRect.width > 10 && cRect.height > 10,
         dialRect: dRect ? dRect.toJSON() : null,
+        wheelRect: wheelRect ? wheelRect.toJSON() : null,
+        plinthRect: plinthRect ? plinthRect.toJSON() : null,
+        sparklesCount,
         dialClipped,
         dialTransformBefore: dial ? getComputedStyle(dial).transform : '',
         orbRect: oRect ? oRect.toJSON() : null,
@@ -206,14 +214,23 @@ def assert_home_geometry(page: Page, width: int, height: int, theme: str) -> Non
       };
     }""")
 
-    expected_bg = "rgb(6, 7, 11)" if theme == "dark" else "rgb(248, 250, 252)"
+    expected_bg = "rgb(0, 0, 0)" if theme == "dark" else "rgb(248, 250, 252)"
     tag = f"{width}x{height}-{theme}"
     assert info["bodyBg"] == expected_bg, f"{tag}: expected {expected_bg}, got {info['bodyBg']}"
+    assert info["sparklesCount"] == 0, f"{tag}: found forbidden .lucide-sparkles icons ({info['sparklesCount']})"
     assert info["heading"] == "Build your own tool.", f"{tag}: unexpected heading {info['heading']!r}"
     for fr_tok in FRENCH_TOKENS:
         assert fr_tok not in info["bodyText"], f"{tag}: French string leaked into EN UI: {fr_tok!r}"
     assert info["canvasOk"], f"{tag}: RgbPixelBackdrop canvas missing or zero-size"
     assert info["dialClipped"] is None, f"{tag}: dial clipped: {info['dialClipped']}"
+    assert info["wheelRect"] and info["plinthRect"], f"{tag}: dial wheel/plinth SVG geometry missing"
+    wheel_cx = info["wheelRect"]["left"] + info["wheelRect"]["width"] / 2.0
+    plinth_cx = info["plinthRect"]["left"] + info["plinthRect"]["width"] / 2.0
+    assert abs(wheel_cx - plinth_cx) <= 4.0, (
+        f"{tag}: dial wheel not centered inside plinth (|wheelCenterX - plinthCenterX|={abs(wheel_cx - plinth_cx):.2f}px > 4px)"
+    )
+    if width == 1440:
+        assert info["dialRect"]["width"] >= 320.0, f"{tag}: hero dial width too small ({info['dialRect']['width']:.1f}px < 320px)"
     assert info["orbVisible"], f"{tag}: send orb missing/clipped: {info['orbRect']}"
     assert not info["overflowX"], f"{tag}: horizontal overflow detected"
 
@@ -429,6 +446,115 @@ def inspect_surface_craft(page: Page, slug: str) -> dict:
     }""")
 
 
+def assert_single_focus_ring(page: Page, inner_selector: str, wrapper_selector: str | None, tag: str) -> dict:
+    inner = page.locator(inner_selector).first
+    inner.wait_for(state="visible", timeout=5000)
+    # Trigger real keyboard focus so :focus-visible rules activate in Chromium
+    inner.focus()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+    if not inner.evaluate("el => el === document.activeElement"):
+        inner.focus()
+    info = page.evaluate("""([inSel, wrapSel]) => {
+      const el = document.querySelector(inSel);
+      const wrap = wrapSel ? el?.closest(wrapSel) : null;
+      if (!el) return { ok: false, reason: 'missing inner' };
+      const st = getComputedStyle(el);
+      const wst = wrap ? getComputedStyle(wrap) : null;
+      return {
+        ok: true,
+        active: document.activeElement === el,
+        innerBoxShadow: st.boxShadow,
+        innerOutlineStyle: st.outlineStyle,
+        innerOutlineWidth: parseFloat(st.outlineWidth) || 0,
+        innerRadius: parseFloat(st.borderTopLeftRadius) || 0,
+        wrapperBoxShadow: wst ? wst.boxShadow : null,
+        wrapperRadius: wst ? parseFloat(wst.borderTopLeftRadius) || 0 : null,
+      };
+    }""", [inner_selector, wrapper_selector])
+    assert info.get("ok"), f"{tag}: focus target missing: {info}"
+    assert info["innerOutlineStyle"] == "none" or info["innerOutlineWidth"] == 0, (
+        f"{tag}: inner control draws a colliding CSS outline (double ring!): {info}"
+    )
+    if wrapper_selector:
+        assert info["innerBoxShadow"] == "none", (
+            f"{tag}: wrapped inner control still draws a focus box-shadow (double ring!): {info}"
+        )
+        assert info["wrapperBoxShadow"] not in (None, "", "none"), (
+            f"{tag}: wrapper {wrapper_selector!r} missing single luminous focus ring: {info}"
+        )
+    else:
+        assert info["innerBoxShadow"] not in (None, "", "none") and info["innerRadius"] >= 8.0, (
+            f"{tag}: standalone control missing rounded single focus ring: {info}"
+        )
+    return info
+
+
+def verify_ledger_focus_and_select_pass2d(page: Page, shot_path: Path) -> dict:
+    if not page.get_by_test_id("forma-home-input").is_visible():
+        page.get_by_test_id("space-home").click()
+        page.get_by_test_id("forma-home-input").wait_for(state="visible", timeout=6000)
+    page.get_by_test_id("open-blank-tools").click()
+    page.get_by_test_id("start-ledger").click()
+    ledger = page.get_by_test_id("forma-ledger")
+    ledger.wait_for(state="visible", timeout=6000)
+    settle_animations(page)
+
+    amount_focus = assert_single_focus_ring(
+        page,
+        '[data-testid="forma-ledger"] .fl-amount input',
+        '.fl-amount',
+        "ledger-amount-focus",
+    )
+    assert (amount_focus["wrapperRadius"] or 0) >= 10.0, f"Expected rounded .fl-amount shell: {amount_focus}"
+
+    select_info = page.evaluate("""() => {
+      const sel = document.querySelector('[data-testid="forma-ledger"] select[aria-label="Currency"]');
+      const amt = document.querySelector('[data-testid="forma-ledger"] .fl-amount');
+      if (!sel || !amt) return { ok: false, reason: 'missing Currency select or .fl-amount' };
+      const sr = sel.getBoundingClientRect();
+      const ar = amt.getBoundingClientRect();
+      const sst = getComputedStyle(sel);
+      return {
+        ok: true,
+        display: sst.display,
+        alignItems: sst.alignItems,
+        selectH: sr.height,
+        amountH: ar.height,
+        selectCenterY: sr.top + sr.height / 2,
+        amountCenterY: ar.top + ar.height / 2,
+        centerDeltaPx: Math.abs((sr.top + sr.height / 2) - (ar.top + ar.height / 2)),
+      };
+    }""")
+    assert select_info["ok"], f"Ledger select check failed: {select_info}"
+    assert select_info["alignItems"] == "center" and select_info["display"] in ("flex", "inline-flex"), (
+        f"Currency <select> not flex-centered vertically: {select_info}"
+    )
+    assert select_info["centerDeltaPx"] <= 2.0, (
+        f"Currency <select> misaligned vertically vs Amount ({select_info['centerDeltaPx']:.2f}px > 2px): {select_info}"
+    )
+    page.screenshot(path=str(shot_path), full_page=False)
+    return {"amount_focus": amount_focus, "currency_select": select_info}
+
+
+def assert_single_typeface_geist(page: Page, tag: str) -> dict:
+    info = page.evaluate("""() => {
+      const loadedFamilies = [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family);
+      const samples = [];
+      for (const sel of ['h1', 'h2', '.fs-card-name', '.fs-card-fact strong', '.fs-card-tool', 'label', 'button']) {
+        const el = document.querySelector(sel);
+        if (!el) continue;
+        samples.push({ sel, font: getComputedStyle(el).fontFamily });
+      }
+      const hasJakarta = samples.some(s => /jakarta/i.test(s.font)) || loadedFamilies.some(f => /jakarta/i.test(f));
+      const allGeist = samples.every(s => /geist/i.test(s.font));
+      return { loadedFamilies: [...new Set(loadedFamilies)], samples, hasJakarta, allGeist };
+    }""")
+    assert not info["hasJakarta"], f"{tag}: Plus Jakarta Sans leaked into single-typeface Geist UI: {info}"
+    assert info["allGeist"], f"{tag}: non-Geist font detected: {info}"
+    return info
+
+
 def verify_metric_tile_no_hover_lift(page: Page) -> None:
     tile = page.locator('[data-metric-tile][data-interactive="false"]').first
     if tile.count() == 0:
@@ -440,6 +566,237 @@ def verify_metric_tile_no_hover_lift(page: Page) -> None:
         page.wait_for_timeout(120)
     after = tile.evaluate("el => getComputedStyle(el).transform")
     assert before == after == "none", f"Static MetricTile lifted on hover: {before} -> {after}"
+
+
+def assert_zero_sparkles_and_single_contour_dock(page: Page, tag: str) -> None:
+    info = page.evaluate("""() => {
+      const sparkles = document.querySelectorAll('.lucide-sparkles').length;
+      const cpus = document.querySelectorAll('.lucide-cpu').length;
+      const capsule = document.querySelector('[data-testid="forma-liquid-capsule"]');
+      if (!capsule) return { sparkles, cpus, hasCapsule: false };
+      const phase = capsule.getAttribute('data-phase') || '';
+      const crisp = capsule.querySelector('.forma-crisp-layer');
+      const pill = capsule.querySelector('button.forma-capsule-pill');
+      const crispBorder = crisp ? parseFloat(getComputedStyle(crisp).borderTopWidth) : 0;
+      const pillBorder = pill ? parseFloat(getComputedStyle(pill).borderTopWidth) : 0;
+      const nestedBordered = pill ? [...pill.querySelectorAll('*')].filter(el => {
+        const bw = parseFloat(getComputedStyle(el).borderTopWidth);
+        return Number.isFinite(bw) && bw > 0;
+      }).length : 0;
+      const nestedPill = pill ? pill.querySelectorAll('.forma-glass-bar, .forma-capsule-pill').length : 0;
+      const pillText = pill ? (pill.textContent || '').trim() : '';
+      return {
+        sparkles,
+        cpus,
+        hasCapsule: true,
+        phase,
+        hasPill: !!pill,
+        crispBorder,
+        pillBorder,
+        nestedBordered,
+        nestedPill,
+        pillText,
+      };
+    }""")
+    assert info["sparkles"] == 0, f"{tag}: forbidden .lucide-sparkles icons found ({info['sparkles']})"
+    assert info["cpus"] == 0, f"{tag}: forbidden .lucide-cpu icons found ({info['cpus']})"
+    assert info["hasCapsule"] and info["hasPill"], f"{tag}: retracted CommandDock pill missing: {info}"
+    assert info["phase"] == "retracted", f"{tag}: expected retracted dock phase, got {info['phase']!r}"
+    assert info["crispBorder"] == 0, f"{tag}: outer .forma-crisp-layer has extra border ({info['crispBorder']}px)"
+    assert abs(info["pillBorder"] - 1.0) <= 0.1, f"{tag}: CommandDock pill must have single 1px border, got {info['pillBorder']}"
+    assert info["nestedBordered"] == 0 and info["nestedPill"] == 0, (
+        f"{tag}: nested bordered pill inside CommandDock pill detected: {info}"
+    )
+    assert "Edit with AI" not in info["pillText"], f"{tag}: old 'Edit with AI' copy leaked: {info['pillText']!r}"
+
+
+def verify_spatial_board_pass2(page: Page, shot_path: Path | None = None) -> dict:
+    board = page.get_by_test_id("spatial-board")
+    board.wait_for(state="visible", timeout=6000)
+    # Place up to 3 items on the floor if the AI left them in the tray
+    slots = board.locator(".fm-slot")
+    for i in range(min(3, slots.count())):
+        slots.nth(i).click()
+        place_btn = page.get_by_test_id("spatial-place")
+        if place_btn.is_visible() and "Place here" in place_btn.inner_text():
+            place_btn.click()
+        settle_animations(page)
+
+    spatial_info = page.evaluate("""() => {
+      const board = document.querySelector('[data-testid="spatial-board"]');
+      const plane = board?.querySelector('[data-testid="spatial-plane"]');
+      if (!board || !plane) return { ok: false };
+      const pRect = plane.getBoundingClientRect();
+      const pieces = [...board.querySelectorAll('.fm-plot')];
+      const details = pieces.map(el => {
+        const lbl = el.querySelector('.fm-plot-label');
+        const lRect = lbl ? lbl.getBoundingClientRect() : null;
+        return {
+          tint: el.getAttribute('data-tint') || '',
+          label: (lbl?.textContent || el.getAttribute('aria-label') || '').trim(),
+          borderColor: getComputedStyle(el).borderTopColor,
+          labelClippedOutside: lRect ? (lRect.right > pRect.right + 1.5 || lRect.left < pRect.left - 1.5) : false,
+        };
+      });
+      const distinctColors = new Set(details.map(d => d.borderColor)).size;
+      const distinctTints = new Set(details.map(d => d.tint).filter(Boolean)).size;
+      return {
+        ok: pieces.length >= 2 && details.every(d => d.label.length >= 1 && !d.labelClippedOutside),
+        pieceCount: pieces.length,
+        distinctColors,
+        distinctTints,
+        details: details.slice(0, 6),
+      };
+    }""")
+    assert spatial_info["ok"], f"SpatialBoard missing readable/unclipped placed pieces: {spatial_info}"
+    assert spatial_info["distinctTints"] >= 2 and spatial_info["distinctColors"] >= 2, (
+        f"SpatialBoard pieces must be color-coded across tints: {spatial_info}"
+    )
+    if shot_path is not None:
+        page.screenshot(path=str(shot_path), full_page=False)
+
+    # Pass 2B SpatialBoard torture test: Position X(m)/Y(m) vs Size Width(m)/Depth(m)
+    x_input = board.get_by_label("X (m)")
+    y_input = board.get_by_label("Y (m)")
+    w_input = board.get_by_label("Width (m)")
+    d_input = board.get_by_label("Depth (m)")
+    x_input.wait_for(state="visible", timeout=3000)
+    w_before = w_input.input_value()
+    d_before = d_input.input_value()
+    x_input.fill("2.4")
+    x_input.press("Enter")
+    y_input.fill("1.8")
+    y_input.press("Enter")
+    settle_animations(page)
+    moved_piece = board.locator('.fm-plot[aria-pressed="true"]').first
+    px = float(moved_piece.get_attribute("data-x") or "-1")
+    py = float(moved_piece.get_attribute("data-y") or "-1")
+    assert abs(px - 2.4) <= 0.1 and abs(py - 1.8) <= 0.1, f"X/Y edit did not move piece: ({px}, {py})"
+    assert w_input.input_value() == w_before and d_input.input_value() == d_before, (
+        f"Editing X/Y accidentally mutated Width/Depth: {w_before}x{d_before} -> {w_input.input_value()}x{d_input.input_value()}"
+    )
+
+    # Stretch block to full room size (6m x 4.5m) -> 0px overlap with rulers & Entry
+    w_input.fill("6")
+    w_input.press("Enter")
+    d_input.fill("4.5")
+    d_input.press("Enter")
+    settle_animations(page)
+    torture = page.evaluate("""() => {
+      const board = document.querySelector('[data-testid="spatial-board"]');
+      const plane = board?.querySelector('[data-testid="spatial-plane"]');
+      const plot = board?.querySelector('.fm-plot[aria-pressed="true"]');
+      if (!board || !plane || !plot) return { ok: false, reason: 'missing elements' };
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const pr = plot.getBoundingClientRect();
+      const pl = plane.getBoundingClientRect();
+      const rulers = [...board.querySelectorAll('.fm-floor-width, .fm-floor-height, .fm-entry')];
+      const overlaps = [];
+      const clipped = [];
+      for (const el of rulers) {
+        const r = el.getBoundingClientRect();
+        const name = (el.textContent || '').trim();
+        const ox = Math.max(0, Math.min(pr.right, r.right) - Math.max(pr.left, r.left));
+        const oy = Math.max(0, Math.min(pr.bottom, r.bottom) - Math.max(pr.top, r.top));
+        if (ox > 0.5 && oy > 0.5) overlaps.push(`${name}: ${ox.toFixed(1)}x${oy.toFixed(1)}px`);
+        if (r.left < -1 || r.right > vw + 1 || r.top < -1 || r.bottom > vh + 1) clipped.push(`${name} out of viewport`);
+      }
+      const lbl = plot.querySelector('.fm-plot-label');
+      const lr = lbl ? lbl.getBoundingClientRect() : null;
+      const lblOverflow = lr ? (lr.right > pl.right + 1.5 || lr.left < pl.left - 1.5) : false;
+      return { ok: overlaps.length === 0 && clipped.length === 0 && !lblOverflow, overlaps, clipped, lblOverflow, rulerCount: rulers.length };
+    }""")
+    assert torture["ok"], f"SpatialBoard 6x4.5 torture test failed: {torture}"
+    spatial_info["torture_test"] = torture
+    spatial_info["focus"] = assert_single_focus_ring(page, '[data-testid="spatial-board"] .fm-spatial-sizes input', None, "spatial-input-focus")
+    return spatial_info
+
+
+def verify_review_deck_pass2(page: Page) -> dict:
+    deck = page.get_by_test_id("review-deck")
+    deck.wait_for(state="visible", timeout=6000)
+    space_title = page.get_by_test_id("space-title").inner_text().strip()
+    assert len(space_title) >= 3, f"Workspace title empty: {space_title!r}"
+    assert not space_title.endswith("...") and not space_title.endswith("…"), (
+        f"Workspace title must be clean tool title, not truncated prompt: {space_title!r}"
+    )
+    assert not space_title.lower().startswith("create 6"), (
+        f"Workspace title leaked raw prompt instead of clean tool title: {space_title!r}"
+    )
+
+    flip_btn = page.get_by_test_id("deck-flip")
+    h1 = flip_btn.bounding_box()["height"]
+
+    # Flip card 1 front -> back and mark it missed to reveal Review missed (1)
+    flip_btn.click()
+    page.wait_for_function(
+        "() => document.querySelector('[data-testid=\"deck-flip\"]')?.getAttribute('data-back') === 'true'",
+        timeout=3000,
+        polling="raf",
+    )
+    settle_animations(page)
+    h2 = flip_btn.bounding_box()["height"]
+    assert abs(h1 - h2) <= 1.0, f"ReviewDeck card jumped on flip: {h1:.2f}px -> {h2:.2f}px"
+
+    page.get_by_test_id("deck-missed").click()
+    review_btn = page.get_by_test_id("deck-review")
+    review_btn.wait_for(state="visible", timeout=3000)
+    btn_metrics = review_btn.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return {
+        text: (el.textContent || '').trim(),
+        height: r.height,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    }""")
+    assert "Review missed (1)" in btn_metrics["text"], f"Unexpected review button text: {btn_metrics}"
+    assert btn_metrics["height"] <= 44.5, f"Review missed (1) button wrapped/tall ({btn_metrics['height']:.1f}px > 44px): {btn_metrics}"
+    assert btn_metrics["scrollWidth"] <= btn_metrics["clientWidth"] + 1, (
+        f"Review missed (1) button clipped horizontally: {btn_metrics}"
+    )
+
+    # Step through remaining cards, flipping front & back, and ensure at least one long card is tested
+    next_btn = deck.get_by_role("button", name="Next card")
+    heights = [h1, h2]
+    saw_long = deck.locator('[data-testid="deck-flip"][data-long="true"]').count() > 0
+    step_idx = 0
+    while next_btn.is_enabled() and step_idx < 6:
+        next_btn.click()
+        settle_animations(page)
+        hf = flip_btn.bounding_box()["height"]
+        assert abs(hf - h1) <= 1.0, f"ReviewDeck height jumped stepping to card {step_idx + 2}: {h1:.2f} -> {hf:.2f}"
+        heights.append(hf)
+        if not saw_long and step_idx == 0:
+            edit_btn = deck.get_by_role("button", name="Edit this card")
+            if edit_btn.count() > 0 and edit_btn.is_enabled():
+                edit_btn.click()
+                editor = deck.locator("form.rd-editor")
+                editor.wait_for(state="visible", timeout=3000)
+                ans_box = editor.locator("textarea").nth(1)
+                ans_box.fill(
+                    "Crisp grilled skewers glazed in sweet soy tare, paired with pickled ginger, shichimi pepper, and a cold draft drink along the lantern-lit alleyways of Shinjuku."
+                )
+                editor.get_by_role("button", name="Save").click()
+                editor.wait_for(state="detached", timeout=3000)
+                settle_animations(page)
+                saw_long = True
+        flip_btn.click()
+        settle_animations(page)
+        hb = flip_btn.bounding_box()["height"]
+        assert abs(hb - h1) <= 1.0, f"ReviewDeck height jumped flipping card {step_idx + 2}: {h1:.2f} -> {hb:.2f}"
+        heights.append(hb)
+        step_idx += 1
+
+    # Flip back to front on card 1 for clean screenshot if desired, or keep current card
+    return {
+        "title": space_title,
+        "base_height_px": round(h1, 2),
+        "max_jump_px": round(max(abs(h - h1) for h in heights), 2),
+        "review_missed_btn": btn_metrics,
+        "tested_long_card": saw_long,
+        "measurements": len(heights),
+    }
 
 
 def run_e2e() -> dict:
@@ -547,7 +904,7 @@ def run_e2e() -> dict:
             page.goto(f"http://127.0.0.1:{preview_port}/", wait_until="domcontentloaded")
             page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
             boot_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert boot_bg == "rgb(6, 7, 11)", f"Clean boot must default to Dark (#06070B), got {boot_bg}"
+            assert boot_bg == "rgb(0, 0, 0)", f"Clean boot must default to Pure Black (#000000), got {boot_bg}"
 
             for theme in ("dark", "light"):
                 toggle_theme_to(page, theme)
@@ -568,6 +925,13 @@ def run_e2e() -> dict:
             toggle_theme_to(page, "dark")
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
+
+            # (b0) Single typeface (Geist Variable) & Home prompt single focus ring
+            report["typeface_home"] = assert_single_typeface_geist(page, "home-dark-1440")
+            report["home_focus"] = assert_single_focus_ring(
+                page, '[data-testid="forma-home-input"]', '.forma-home-bar', "home-prompt-focus"
+            )
+            page.get_by_test_id("forma-home-input").fill("")
 
             # (b1) Home Dial zero-reset proof
             report["dial"] = verify_home_dial(page)
@@ -629,6 +993,7 @@ def run_e2e() -> dict:
                 assert craft["backdropDomain"], f"{slug}: ToolThemeBackdrop missing"
                 assert craft["badTileCursor"] == 0, f"{slug}: non-interactive MetricTile had pointer cursor"
                 verify_metric_tile_no_hover_lift(page)
+                assert_zero_sparkles_and_single_contour_dock(page, f"{slug}-1440")
                 for sb in craft["sparkBars"]:
                     assert sb["h"] >= 8, f"{slug}: SparkBar too flat ({sb})"
 
@@ -680,6 +1045,9 @@ def run_e2e() -> dict:
                     # Test live chat refinement in CommandDock (no ChangeDialog blocking modal)
                     page.locator("button.forma-capsule-pill").click()
                     page.get_by_test_id("space-update").wait_for(state="visible", timeout=4000)
+                    report["dock_focus"] = assert_single_focus_ring(
+                        page, '[data-testid="space-update"]', '.forma-dock.forma-glass-bar', "command-dock-focus"
+                    )
                     before_refine = page.locator("article").inner_text()
                     page.get_by_test_id("space-update").fill("Add an emergency buffer target of €3,000")
                     page.get_by_test_id("space-update").press("Enter")
@@ -701,12 +1069,24 @@ def run_e2e() -> dict:
                     page.screenshot(path=str(shot_path), full_page=False)
                     report["key_screenshots"].append(str(shot_path))
 
+                elif slug == "office":
+                    shot_path = KEY_SHOTS_DIR / "e2e-08-spatial-1440.png"
+                    report["spatial_board"] = verify_spatial_board_pass2(page, shot_path=shot_path)
+                    report["key_screenshots"].append(str(shot_path))
+
                 elif slug == "budget":
                     shot_path = KEY_SHOTS_DIR / "e2e-06-ai-budget-1440.png"
                     page.screenshot(path=str(shot_path), full_page=False)
                     report["key_screenshots"].append(str(shot_path))
                     if page.locator('article input[type="range"]').count() > 0:
                         report["sliders"].extend(drag_all_sliders_and_verify(page, "budget"))
+
+                elif slug == "flashcards":
+                    report["review_deck"] = verify_review_deck_pass2(page)
+                    settle_animations(page)
+                    shot_path = KEY_SHOTS_DIR / "e2e-07-reviewdeck-1440.png"
+                    page.screenshot(path=str(shot_path), full_page=False)
+                    report["key_screenshots"].append(str(shot_path))
 
                 else:
                     page.screenshot(path=str(SCRATCH_SHOTS / f"ai-{idx}-{slug}.png"), full_page=False)
@@ -726,10 +1106,43 @@ def run_e2e() -> dict:
             )
             report["distinct_families"] = sorted(all_families)
 
-            # (d) Plan B -> Create Plan C -> Compare modal -> TopBar Settings/Model -> Home previews
+            # (d) Compare gating torture test -> Plan B -> Create Plan C -> Compare modal -> TopBar Settings/Model -> Home previews
+            # When only unrelated tools exist (flashcards vs spatial/budget/matrix), Compare must show no-peer state (no cross-tool "—" table)
             page.get_by_test_id("space-more").click()
-            assert "Create Plan B" in page.get_by_test_id("space-fork").inner_text()
-            page.get_by_test_id("space-fork").click()
+            page.get_by_test_id("space-compare").click()
+            cmp_dialog = page.get_by_role("dialog", name="Compare saved workspaces")
+            cmp_dialog.wait_for(state="visible", timeout=5000)
+            cmp_dialog.get_by_test_id("compare-no-peer").wait_for(state="visible", timeout=4000)
+            assert cmp_dialog.locator("table").count() == 0, "CompareModal rendered cross-tool table when no comparable peer existed"
+            create_b = cmp_dialog.get_by_test_id("compare-create-variant")
+            create_b.wait_for(state="visible", timeout=4000)
+            create_b.click()
+            cmp_dialog.locator("footer").wait_for(state="visible", timeout=5000)
+            settle_animations(page)
+            footer_check = cmp_dialog.evaluate("""dialog => {
+              const dr = dialog.getBoundingClientRect();
+              const footer = dialog.querySelector('footer');
+              if (!footer) return { ok: false, reason: 'missing footer' };
+              const fr = footer.getBoundingClientRect();
+              const changesBtn = [...footer.querySelectorAll('button')].find(b => (b.textContent || '').includes('Changes only'));
+              const openBtns = [...footer.querySelectorAll('button')].filter(b => (b.textContent || '').includes('Open'));
+              const btnsOk = !!changesBtn && openBtns.length >= 2 && [changesBtn, ...openBtns].every(b => {
+                const br = b.getBoundingClientRect();
+                return br.height >= 28 && br.top >= dr.top - 1 && br.bottom <= dr.bottom + 1 && br.right <= dr.right + 1;
+              });
+              return {
+                ok: fr.bottom <= dr.bottom + 1 && fr.top >= dr.top && btnsOk,
+                footerBottom: fr.bottom,
+                dialogBottom: dr.bottom,
+                btnsOk,
+              };
+            }""")
+            assert footer_check["ok"], f"CompareModal footer clipped or buttons missing: {footer_check}"
+            compare_shot = KEY_SHOTS_DIR / "e2e-10-compare-1440.png"
+            page.screenshot(path=str(compare_shot), full_page=False)
+            report["key_screenshots"].append(str(compare_shot))
+            page.keyboard.press("Escape")
+            cmp_dialog.wait_for(state="hidden", timeout=5000)
             page.get_by_test_id("space-title").filter(has_text="Plan B").wait_for(timeout=5000)
             settle_animations(page)
 
@@ -762,11 +1175,103 @@ def run_e2e() -> dict:
             recent_art = page.evaluate("""() => {
               const cards = [...document.querySelectorAll('[data-testid^="forma-home-recent-"]')];
               const previews = cards.filter(c => c.querySelector('.fs-card-art, svg, [data-returns]')).length;
-              return { cardCount: cards.length, previewCount: previews };
+              const rooms = [...document.querySelectorAll('svg.fs-mini-room')];
+              const coloredRoomBlocks = rooms.reduce((acc, svg) => (
+                acc + [...svg.querySelectorAll('rect, path')].filter(el => {
+                  const fill = el.getAttribute('fill') || '';
+                  return fill.includes('var(--') && !fill.includes('surface');
+                }).length
+              ), 0);
+              const miniReview = document.querySelector('[data-testid="home-review-card"], [data-testid="home-review-summary"]');
+              const miniReviewBg = miniReview ? getComputedStyle(miniReview).backgroundColor : '';
+              const titleFontSizes = cards.map(c => parseFloat(getComputedStyle(c.querySelector('.fs-card-name') || c).fontSize));
+              const readouts = [...document.querySelectorAll('.fs-card-fact strong')].map(el => parseFloat(getComputedStyle(el).fontSize));
+              return {
+                cardCount: cards.length,
+                previewCount: previews,
+                roomCount: rooms.length,
+                coloredRoomBlocks,
+                hasMiniReview: !!miniReview,
+                miniReviewBg,
+                titleFontSpread: titleFontSizes.length ? Math.max(...titleFontSizes) - Math.min(...titleFontSizes) : 0,
+                readoutFontSpread: readouts.length ? Math.max(...readouts) - Math.min(...readouts) : 0,
+              };
             }""")
             assert recent_art["cardCount"] >= 4 and recent_art["previewCount"] >= 2, (
                 f"Home previews missing on returned tools: {recent_art}"
             )
+            assert recent_art["roomCount"] >= 1 and recent_art["coloredRoomBlocks"] >= 2, (
+                f"Returning Home missing colored isometric RoomThumbnail blocks: {recent_art}"
+            )
+            assert recent_art["hasMiniReview"], f"Returning Home missing MiniReview card: {recent_art}"
+            assert recent_art["titleFontSpread"] <= 1.0 and recent_art["readoutFontSpread"] <= 1.0, (
+                f"My spaces card typography not uniform across cards: {recent_art}"
+            )
+            report["typeface_myspaces"] = assert_single_typeface_geist(page, "myspaces-dark-1440")
+            myspaces_shot = KEY_SHOTS_DIR / "e2e-09-myspaces-1440.png"
+            page.screenshot(path=str(myspaces_shot), full_page=False)
+            report["key_screenshots"].append(str(myspaces_shot))
+
+            # (d2) Pass 2E Settings popover & Optical Clearance check on Home
+            open_settings_from_anywhere(page)
+            page.get_by_test_id("space-model-select").wait_for(state="visible", timeout=4000)
+            settle_animations(page)
+            settings_info = page.evaluate("""() => {
+              const menu = document.querySelector('[data-testid="space-menu"]');
+              if (!menu) return { ok: false, reason: 'missing space-menu' };
+              const cpus = document.querySelectorAll('.lucide-cpu').length;
+              const sparkles = document.querySelectorAll('.lucide-sparkles').length;
+              const sel = menu.querySelector('[data-testid="space-model-select"]');
+              const sr = sel ? sel.getBoundingClientRect() : null;
+              const sst = sel ? getComputedStyle(sel) : null;
+              const items = [...menu.querySelectorAll('.fs-item')].map(el => {
+                const st = getComputedStyle(el);
+                const afterContent = getComputedStyle(el, '::after').content;
+                return {
+                  text: (el.textContent || '').trim(),
+                  pl: parseFloat(st.paddingLeft) || 0,
+                  pt: parseFloat(st.paddingTop) || 0,
+                  afterContent,
+                };
+              });
+              return {
+                ok: !!sel && cpus === 0 && sparkles === 0,
+                cpus,
+                sparkles,
+                select: sel && sr && sst ? {
+                  height: sr.height,
+                  scrollHeight: sel.scrollHeight,
+                  clientHeight: sel.clientHeight,
+                  pt: parseFloat(sst.paddingTop) || 0,
+                  pb: parseFloat(sst.paddingBottom) || 0,
+                  pl: parseFloat(sst.paddingLeft) || 0,
+                } : null,
+                items,
+              };
+            }""")
+            assert settings_info["ok"], f"Settings popover failed icon/presence check: {settings_info}"
+            sel_m = settings_info["select"]
+            assert sel_m and sel_m["height"] <= 46.5 and sel_m["scrollHeight"] <= sel_m["clientHeight"] + 2, (
+                f"Model select wrapped or oversized: {sel_m}"
+            )
+            assert sel_m["pt"] >= 8.0 and sel_m["pb"] >= 8.0 and sel_m["pl"] >= 12.0, (
+                f"Model select optical padding too tight: {sel_m}"
+            )
+            assert settings_info["items"] and all(
+                it["pl"] >= 12.0 and it["pt"] >= 8.0 and it["afterContent"] in ("none", "")
+                for it in settings_info["items"]
+            ), f"Settings .fs-item optical clearance or hover-underline check failed: {settings_info['items']}"
+            settings_shot = KEY_SHOTS_DIR / "e2e-12-settings-1440.png"
+            page.screenshot(path=str(settings_shot), full_page=False)
+            report["key_screenshots"].append(str(settings_shot))
+            report["settings_menu"] = settings_info
+            page.keyboard.press("Escape")
+            settle_animations(page)
+
+            # (e) MonthlyLedger single-contour focus ring & Currency <select> alignment
+            ledger_shot = KEY_SHOTS_DIR / "e2e-11-ledger-focus-1440.png"
+            report["ledger_focus"] = verify_ledger_focus_and_select_pass2d(page, ledger_shot)
+            report["key_screenshots"].append(str(ledger_shot))
             report["chrome_flow"] = {
                 "plan_b_to_c": True,
                 "compare_modal": True,
