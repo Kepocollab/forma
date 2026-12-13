@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { popupPosition, usePanelPresence } from "@/components/studio/Popup";
 import { ChevronDown } from "lucide-react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -25,7 +27,8 @@ export const SelectControl = defineComponent({
     const selectedIndex = options.indexOf(current);
     const displayValue = current || "Select…";
     const [open, setOpen] = useState(false);
-    const [flipUp, setFlipUp] = useState(false);
+    const present = usePanelPresence(open);
+    const listRef = useRef<HTMLDivElement | null>(null);
     const [highlighted, setHighlighted] = useState(0);
     const [highlight, setHighlight] = useState<HighlightRect>({ y: 0, h: 0 });
     const rootRef = useRef<HTMLDivElement | null>(null);
@@ -56,15 +59,31 @@ export const SelectControl = defineComponent({
       closeMenu(true);
     };
 
-    // Smart viewport flip: open above the trigger only when space below is
-    // tight (< 260px) and there is room above.
     useLayoutEffect(() => {
-      if (!open) return;
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      const rect = trigger.getBoundingClientRect();
-      setFlipUp(window.innerHeight - rect.bottom < 260 && rect.top > 260);
-    }, [open]);
+      const trigger = triggerRef.current, list = listRef.current;
+      if (!open || !trigger || !list) return;
+      const place = () => {
+        const bounds = trigger.getBoundingClientRect();
+        list.style.width = Math.min(window.innerWidth - 20, Math.max(164, bounds.width)) + "px";
+        const viewport = { width: window.innerWidth, height: window.innerHeight };
+        const position = popupPosition(bounds, { width: list.offsetWidth, height: Math.min(248,list.scrollHeight) }, viewport, "start");
+        list.dataset.up = String(position.up);
+        list.style.left = position.left + "px";
+        list.style.maxHeight = Math.min(248, position.max) + "px";
+        list.style.top = position.up ? "auto" : position.edge + "px";
+        list.style.bottom = position.up ? position.edge + "px" : "auto";
+      };
+      place();
+      const observer = new ResizeObserver(place);
+      observer.observe(trigger);
+      window.addEventListener("resize", place);
+      window.addEventListener("scroll", place, true);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener("resize", place);
+        window.removeEventListener("scroll", place, true);
+      };
+    }, [open, options.length]);
 
     // Single gliding highlight pill: measure the highlighted option geometry
     // (works for variable-height rows) before paint.
@@ -81,13 +100,18 @@ export const SelectControl = defineComponent({
     useEffect(() => {
       if (!open) return;
       const element = optionRefs.current[highlighted];
-      if (element && typeof element.scrollIntoView === "function") element.scrollIntoView({ block: "nearest" });
+      const list = listRef.current;
+      if (element && list) {
+        const y = element.getBoundingClientRect(), box = list.getBoundingClientRect();
+        if (y.top < box.top) list.scrollTop -= box.top - y.top + 6;
+        else if (y.bottom > box.bottom) list.scrollTop += y.bottom - box.bottom + 6;
+      }
     }, [open, highlighted]);
 
     useEffect(() => {
       if (!open) return;
       const onPointerDown = (event: PointerEvent): void => {
-        if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+        if (event.target instanceof Node && !rootRef.current?.contains(event.target) && !listRef.current?.contains(event.target)) setOpen(false);
       };
       window.addEventListener("pointerdown", onPointerDown);
       return () => window.removeEventListener("pointerdown", onPointerDown);
@@ -135,7 +159,7 @@ export const SelectControl = defineComponent({
       <div
         ref={rootRef}
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal relative flex flex-col gap-1 ${open ? "z-30" : ""}`}
+        className="forma-reveal relative flex flex-col gap-1"
       >
         <span id={labelId} className="px-0.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
@@ -146,7 +170,7 @@ export const SelectControl = defineComponent({
           role="combobox"
           aria-expanded={open}
           aria-haspopup="listbox"
-          aria-controls={listboxId}
+          aria-controls={open ? listboxId : undefined}
           aria-labelledby={`${labelId} ${valueId}`}
           aria-activedescendant={open && options.length > 0 ? optionId(highlighted) : undefined}
           data-testid="forma-select"
@@ -156,7 +180,7 @@ export const SelectControl = defineComponent({
             else openMenu(selectedIndex >= 0 ? selectedIndex : 0);
           }}
           onKeyDown={onTriggerKeyDown}
-          className="forma-press flex w-full cursor-pointer items-center gap-2 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+          className="forma-press flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[16px] bg-[var(--surface-alt)] px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
         >
           <span id={valueId} className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-[var(--fg)]">
             {displayValue}
@@ -165,22 +189,20 @@ export const SelectControl = defineComponent({
             size={15}
             strokeWidth={1.9}
             aria-hidden="true"
-            className={`shrink-0 text-[var(--fg-muted)] transition-transform duration-300 [transition-timing-function:cubic-bezier(0.45,0,0.15,1)] ${
+            className={`shrink-0 text-[var(--fg-muted)] motion-safe:transition-transform duration-300 [transition-timing-function:cubic-bezier(0.45,0,0.15,1)] ${
               open ? "rotate-180" : ""
             }`}
           />
         </button>
 
-        {open ? (
+        {present ? createPortal(
           <div
+            ref={listRef} inert={!open} data-closing={!open || undefined} data-forma-portal=""
             id={listboxId}
             role="listbox"
             aria-labelledby={labelId}
             data-testid="forma-select-menu"
-            data-up={flipUp ? "true" : "false"}
-            className={`forma-select-menu forma-glass-popover absolute inset-x-0 z-50 max-h-[248px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line)] p-1.5 ${
-              flipUp ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
-            }`}
+            className="forma-select-menu forma-glass-popover fixed z-[80] max-h-[248px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5"
           >
             <div className="relative">
               <span
@@ -202,7 +224,7 @@ export const SelectControl = defineComponent({
                     data-highlighted={index === highlighted ? "true" : "false"}
                     onPointerEnter={() => setHighlighted(index)}
                     onClick={() => selectAt(index)}
-                    className={`forma-row-hover relative z-10 flex cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] leading-4 ${
+                    className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] leading-4 ${
                       selected ? "font-semibold text-[var(--fg)]" : "font-medium text-[var(--fg)]"
                     }`}
                   >
@@ -227,7 +249,7 @@ export const SelectControl = defineComponent({
                 );
               })}
             </div>
-          </div>
+          </div>, document.body
         ) : null}
       </div>
     );

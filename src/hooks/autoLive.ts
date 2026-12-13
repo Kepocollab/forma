@@ -3,16 +3,16 @@ import type { StreamMode } from "@/engine/types";
 const LAST_OPEN = "forma-open-workspace";
 const CHOSEN_MODE = "forma-session-mode";
 
-export function resolveBootMode(available: boolean, selected: StreamMode | null): StreamMode {
-  return available && selected === "live" ? "live" : "instant";
+export function resolveBootMode(_available: boolean, selected: StreamMode | null): StreamMode {
+  return selected === "instant" ? "instant" : "live";
 }
 
 export function shouldBootHome(opts: { restoring: boolean; hasShareHash: boolean }): boolean {
   return !opts.restoring && !opts.hasShareHash;
 }
 
-export function tabWorkspace<T extends { id: string; code: string }>(items: T[], selected: string, reload: boolean): T | undefined {
-  return reload && selected ? items.find(w => w.id === selected && w.code.length > 0) : undefined;
+export function tabWorkspace<T extends { id: string; code: string; run?: unknown }>(items: T[], selected: string, reload: boolean): T | undefined {
+  return reload && selected ? items.find(w => w.id === selected && Boolean(w.code || w.run)) : undefined;
 }
 
 export function reloadingWorkspace<T extends { id: string; code: string }>(items: T[]) {
@@ -30,7 +30,7 @@ export function rememberWorkspace(id: string) {
 }
 
 export function savedMode(): StreamMode | null {
-  try { return sessionStorage.getItem(CHOSEN_MODE) === "live" ? "live" : null; } catch { return null; }
+  try { const mode = sessionStorage.getItem(CHOSEN_MODE); return mode === "live" || mode === "instant" ? mode : null; } catch { return null; }
 }
 
 export function rememberMode(mode: StreamMode) {

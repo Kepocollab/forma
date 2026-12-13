@@ -19,12 +19,19 @@
 | :--- | :--- | :--- |
 | **Generative UI Core** | `@openuidev/react-lang@1.3.0`, `@openuidev/lang-core@1.3.0`, `zod` | Real streaming OpenUI Lang 1.0 parser, custom `formaLibrary`, reactive `$state`, `@Functions`, `@Actions`, `mergeStatements`, `<Renderer />` |
 | **Frontend App** | React 19, TypeScript 7 (strict), Vite 8, Tailwind CSS v4, `lucide-react`, Fontsource variable fonts | Editable local and streamed workspaces |
-| **Worker Orchestration** | OpenCode CLI (`opencode-go/muse-ember-1.1-free#max`) | Parallel **Muse Ember 1.1 Free (`#max`)** workers & read-only auditors orchestrated by Neon X-High (sole multimodal visual judge) |
+| **Worker Orchestration** | OpenCode CLI (`opencode-go/muse-ember-1.1-free#max`) | Parallel **Muse Ember 1.1 Free (`#max`)** workers & read-only auditors orchestrated by Neon X-High |
 | **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, Vite build, Python Playwright + Chrome headless | Automated parser tests, live click + light/dark visual audit, latency & RAM benchmarks, >= 99/100 blind judge gate |
 
 ---
 
 ## Architecture Decisions (ADR)
+
+- **Atelier Forma (2026-12-13).** The approved lock in DESIGN.md keeps the workshop silhouette and instruments, restricts UI paint to graphite, ink, structural gray and action amber, and replaces decorative elevation with a single semantic edge. Do not restore older per-domain color washes or glass from historical notes. Run the independent synthetic design-lock browser gate before calling the visual pass done.
+
+- **Composition Forma v2.** Route by the requested task before comparing amounts or choosing a view. Distribution boards accept only named participants/objects, declared constraints and capacities; a new field preserves placements. A map uses a compatible local GeoJSON source, never model-proposed coordinates or durations. Keep selected place and editable labels locally; reopen the source to draw it again. A workspace keeps its first data ink across edits and views.
+- **Stream and verification v2.** Preserve the saved version during regeneration, publish validated content only, cancel a silent stream, and refuse a patch that conflicts with a value changed while it was running. Known calculation buttons are deterministic even in Live mode. Run `scripts/verify-forma-v2.py` with `FORMA_V2_DIST` pointing to an isolated build; it uses only loopback and synthetic fixtures. A live probe needs separate consent, a fresh context and a confirmed included quota; `FORMA_LIVE_FIXED_PROVIDER=1` locks that probe to the existing free Gateway route with no history or provider fallback.
+
+- **Encres (2026-12-12).** [DESIGN.md §2](DESIGN.md#2-encres) supersedes the earlier white-only chart direction. Each workspace keeps its data ink from preview to open view. Shell and completion indicators stay neutral. This is design guidance, with runtime adoption tracked separately.
 
 - **Everyday workspaces (2026-12-12).** `useStudioHome` prioritizes personal data, caches previews by object identity and day, and reuses only pristine empty tools. New tabs start on Home. A reload restores the space selected in that tab. Keep one header and leave examples collapsed by default.
 - **Local by default.** Access to an AI key cannot select Live. Recognized day, budget, project and quote inputs run locally first. Private source consent creates a fresh variant with the selected excerpts only. Restrict the Rust mirror to loopback and exclude private workspaces. Recompute any incoming edits against the owner ID and invalidate stale previews.
@@ -36,8 +43,8 @@
   Built standalone inside a dedicated public-ready repository with zero dependency on private local workspaces or personal data. Any judge can clone, run `npm install && npm run dev`, and experience live streaming OpenUI in under 10 seconds.
 - **2026-12-11 — Dual-Mode Streaming OpenUI Engine:**
   Every rendered workspace surface goes through `@openuidev/react-lang`'s real `<Renderer />` parsing genuine OpenUI Lang 1.0 streams with reactive `$state` bindings and `@Actions`. Supports both Instant Live Mode (zero API key required, real token-by-token OpenUI Lang streaming + chained `@ToAssistant` screens + `mergeStatements` live patches) and Live Gateway/BYOK Mode (server-side proxy using `generateSystemPrompt` from `@openuidev/lang-core` with `THESYS_API_KEY` or OpenAI-compatible endpoint).
-- **2026-12-11 — Quality Gate & Final Judge Role (`Neon X-High = Judge`, `>= 95/100`, `<= 300`-Line Cap):**
-  **Neon X-High** (never DeepSeek) serves as the sole strict judge & final arbiter on every lot using real live execution, light/dark visual inspection, and objective before/after benchmarks (`>= 95/100` on both Craft/Wow and Reliability/Speed, 0 critical/major defects). Every source file (`src/**/*.{ts,tsx,css}` and `engine-rs/src/**/*.rs`) MUST stay strictly `<= 300` lines.
+- **2026-12-11 — Quality Gate (`>= 95/100`, `<= 300`-Line Cap; reviewer model requirement removed 2026-12-12):**
+  The final reviewer (not a DeepSeek worker) assesses each lot using real live execution, light/dark visual inspection, and objective before/after benchmarks (`>= 95/100` on both Craft/Wow and Reliability/Speed, 0 critical/major defects). Every source file (`src/**/*.{ts,tsx,css}` and `engine-rs/src/**/*.rs`) MUST stay strictly `<= 300` lines.
 - **2026-12-11 — Zero-Crate Rust SSE Engine (`engine-rs/`) + React OpenUI Layer:**
   Pure Rust `std` HTTP/1.1 + SSE server (`0` external crates, compiles in `< 1.7s`, runs in `1.94 MB` RSS, `0.43 ms` health latency, `14–62 ms` OpenUI streaming TTFC) paired with React 19 + `@openuidev/react-lang@1.3.0` (`publishObservability={false}`) and instant local fallback.
 - **2026-12-11 — Zero-Crate Rust Living Workspaces Persistence (`engine-rs/src/workspaces.rs`):**

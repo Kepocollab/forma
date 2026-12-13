@@ -17,9 +17,9 @@ const DEFAULT_ALLOCATION_CONTRIBUTION = 1250;
 /**
  * Carries meaning between chained screens: allocation receives the monthly
  * contribution, the purchase checklist and the matrix keep the selected
- * finalist, cancelled subscriptions / a trip / a down-payment goal raise the
+ * finalist, a trip / a down-payment goal raise the
  * savings rate, and a changed allocation contribution flows back as a rate.
- * Source screens without `$income`/`$rate` (subscriptions, travel, rent)
+ * Source screens without `$income`/`$rate` (travel, rent)
  * fall back to the savings defaults instead of inventing new state symbols.
  */
 export function deriveChainedState(
@@ -49,21 +49,8 @@ export function deriveChainedState(
     if (typeof selected === "string" && selected.length > 0) derived.$selected = selected;
   }
 
-  if (fromScenarioId === "subscriptions" && toScenarioId === "savings") {
-    const burn = numberState(state, "$monthlyBurn");
-    const cap = numberState(state, "$cap");
-    if (burn !== null && cap !== null) {
-      const saved = Math.max(0, Math.round(burn - cap));
-      if (saved > 0) {
-        derived.$rate = clamp(
-          Math.round(((effectiveIncome * baseRate) / 100 + saved) / effectiveIncome * 100),
-          5,
-          60,
-        );
-      }
-    }
-  }
-
+  // A cap or a hypothetical cut is not money saved. Legacy "Route savings"
+  // links can still open the next tool, but must never increase its rate.
   if (fromScenarioId === "travel" && toScenarioId === "savings") {
     const budget = numberState(state, "$budget");
     const days = numberState(state, "$days");

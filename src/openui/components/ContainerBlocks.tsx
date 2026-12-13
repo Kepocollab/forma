@@ -1,3 +1,5 @@
+import { isElementNode } from "@openuidev/lang-core";
+import { useLayoutEffect, useRef } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
@@ -6,6 +8,8 @@ import { MetricStrip } from "./blocks/MetricBlocks";
 import { ProjectionChart } from "./blocks/ProjectionChart";
 import { SparkBar } from "./blocks/SparkBar";
 import { SurfaceHeader } from "./blocks/SurfaceHeader";
+import { hasSurfaceTool, visibleSurfaceChildren, type RedundantHeaderProof } from "./blocks/surfaceHeaderPolicy";
+import { useFormaHost } from "../hostContext";
 import { BudgetSplit } from "./interactive/BudgetSplit";
 import { ChoiceBar } from "./interactive/ChoiceBar";
 import { ChecklistBoard } from "./interactive/ChecklistBlocks";
@@ -20,8 +24,16 @@ import { ProjectPlan } from "./plan/ProjectPlan";
 import { StoryBoard } from "./story/StoryBoard";
 import { QuoteDecision } from "./quotes/QuoteDecision";
 import { EvidenceGrid } from "./evidence/EvidenceGrid";
+import { AssignmentBoard } from "./composition/AssignmentBoard";
+import { PlaceBoard } from "./geography/PlaceBoard";
 import { MonthlyLedger } from "@/ledger/MonthlyLedger";
 import { DayPlanner } from "@/day/DayPlanner";
+import { DayMeasure } from "./instruments/DayMeasure";
+import { EnvelopeBoard } from "./instruments/EnvelopeBoard";
+import { ReviewDeck } from "./instruments/ReviewDeck";
+import { MarkupBoard } from "./instruments/MarkupBoard";
+import { SpatialBoard } from "./instruments/SpatialBoard";
+import { InstrumentPin } from "@/components/studio/InstrumentPin";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -39,6 +51,10 @@ const contentBlocks = [
   TimelineBoard.ref,
   ToggleSwitch.ref,
   DataTable.ref,
+  DayMeasure.ref,
+  EnvelopeBoard.ref,
+  ReviewDeck.ref,
+  MarkupBoard.ref,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);
@@ -56,6 +72,7 @@ export const ControlPanel = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
+        data-measure-panel={props.items?.length && props.items.every(item=>isElementNode(item) && item.typeName==="SliderControl") ? "" : undefined}
         className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}
       >
         {title ? <h3 className="px-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
@@ -91,6 +108,18 @@ export const SectionGrid = defineComponent({
   },
 });
 
+export const Disclosure = defineComponent({
+  name: "Disclosure",
+  description: "Optional details or assumptions. Never hide the main result or controls required for the first useful action.",
+  props: z.object({ label: z.string(), items: z.array(contentUnion) }),
+  component: ({ props, renderNode, bindSource }) => (
+    <details {...(bindSource?.() ?? {})} className="min-w-0 rounded-xl bg-[var(--surface-alt)] px-3 py-2">
+      <summary className="min-h-8 content-center text-sm font-medium focus-visible:outline-2">{props.label}</summary>
+      <div className="mt-2 flex min-w-0 flex-col gap-3 pb-2">{renderNode(props.items)}</div>
+    </details>
+  ),
+});
+
 const surfaceUnion = z.union([
   SurfaceHeader.ref,
   ...contentBlocks,
@@ -102,19 +131,58 @@ const surfaceUnion = z.union([
   MonthlyLedger.ref,
   DayPlanner.ref,
   StoryBoard.ref,
+  AssignmentBoard.ref,
+  PlaceBoard.ref,
+  SpatialBoard.ref,
+  Disclosure.ref,
 ]);
+
+const blockKey = (node: unknown, fallback: number) => isElementNode(node) ? node.statementId ?? node.componentId ?? fallback : fallback;
+
+// Named, actionable objects only. Never pin a title, decorative line or generic description.
+const pinnable = new Set([
+  "SpatialBoard", "AssignmentBoard", "DayMeasure", "EnvelopeBoard", "MarkupBoard", "PlaceBoard", "ReviewDeck",
+  "ComparisonBoard", "WeightedMatrix", "BudgetSplit", "DataTable", "TimelineBoard", "ChecklistBoard",
+  "ProjectPlan", "QuoteDecision", "EvidenceGrid", "MonthlyLedger", "DayPlanner", "StoryBoard",
+]);
+
+function pinFor(node: unknown) {
+  if (!isElementNode(node) || !node.statementId || !pinnable.has(node.typeName)) return null;
+  const title = typeof node.props.title === "string" ? node.props.title : undefined;
+  return <InstrumentPin id={node.statementId} label={title} />;
+}
+
 
 export const Surface = defineComponent({
   name: "Surface",
   description:
-    "Root of every Forma surface. Children stream top to bottom: one SurfaceHeader first, then metrics, controls, boards and an ActionStrip. A ProjectPlan or a StoryBoard is the only child of its Surface (it carries its own head). Never nest a Surface inside another Surface.",
+    "Root of every Forma surface. Put the object or action the user needs first. Most surfaces use one SurfaceHeader, and self-contained boards have their own heading. Do not nest surfaces.",
   props: z.object({ children: z.array(surfaceUnion) }),
-  component: ({ props, renderNode, bindSource }) => (
-    <article
+  component: ({ props, renderNode, bindSource }) => {
+    const host=useFormaHost();
+    const layout=useRef<"keep" | RedundantHeaderProof | undefined>(undefined);
+    const children=props.children??[];
+    const previous=layout.current;
+    const proof=previous && previous!=="keep" ? previous : host?.headerProof;
+    const visible=visibleSurfaceChildren(children,proof,previous==="keep");
+
+    useLayoutEffect(()=>{
+      // Once an instrument has painted, neither a late proof nor an incomplete
+      // later declaration may insert or pull a title out from under the pointer.
+      if (!layout.current && hasSurfaceTool(children)) layout.current=visible!==children && proof ? proof : "keep";
+    },[children,visible,proof]);
+
+    return <article
       {...(bindSource ? bindSource() : {})}
-      className="forma-reveal flex flex-col gap-3.5 rounded-[26px] bg-[var(--surface)] p-4 sm:gap-4 sm:p-5"
+      className="forma-surface flex min-w-0 flex-col gap-9 sm:gap-12"
     >
-      {renderNode(props.children ?? [])}
-    </article>
-  ),
+      {visible.map((node, i) => {
+        const type=isElementNode(node) ? node.typeName : undefined;
+        const tranche=type==="ReviewDeck" ? "review" : type==="DataTable" ? "table" : type==="ChecklistBoard" ? "list" : type==="TimelineBoard" ? "timeline" : type==="AssignmentBoard" ? "assignment" : undefined;
+        return <div className="forma-tool-block" data-tool-tranche={tranche} key={blockKey(node,i)}>
+          {pinFor(node)}{renderNode(node)}
+        </div>;
+      })}
+    </article>;
+  },
 });

@@ -92,6 +92,29 @@ describe("OpenUI DayPlanner", () => {
     expect(invalid.match(/aria-invalid="true"/g)).toHaveLength(2);
   });
 
+  it("shows a next-day finish without fictional time capacity or a cutoff marker", () => {
+    const html = render({ $dayStart: "23:40", $dayDeadline: "", $dayTasks: "35 Inspection|20 Rangement", $dayBusy: "" });
+    expect(html).toContain("Fin 00:35 le lendemain");
+    expect(html).toContain('data-testid="day-calendar"');
+    for (const token of ["disponibles", "Juste à temps", "dy-pin", "day-latest-start", "day-trim"]) {
+      expect(html).not.toContain(token);
+    }
+    expect(html).not.toContain('aria-invalid="true"');
+  });
+
+  it("makes the date rollover explicit after restoring a night deadline", () => {
+    const state = { $dayStart: "23:40", $dayTasks: "35 Inspection|20 Rangement", $dayBusy: "23:55-00:20+1 Réunion" };
+    const restored = render({ ...state, $dayDeadline: "01:10+1" });
+    expect(restored).toContain("Fin 01:00 le lendemain");
+    expect(restored).toContain("Limite le lendemain");
+    expect(restored).toContain("Fin de Réunion le lendemain");
+    expect(restored).not.toContain('aria-invalid="true"');
+    const ambiguous = render({ ...state, $dayDeadline: "01:10" });
+    expect(ambiguous).toContain("préciser");
+    expect(ambiguous).toContain('aria-invalid="true"');
+    expect(ambiguous).not.toContain('data-testid="day-calendar"');
+  });
+
   it("disables changes while locked", () => {
     const html = render({}, true);
     expect(html).toMatch(/<fieldset[^>]*disabled/);

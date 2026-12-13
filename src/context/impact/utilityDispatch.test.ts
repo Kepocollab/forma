@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createPastedTextSource } from "@/context/sources";
 import { readCsvSource } from "@/context/sources/csvReader";
 import { analyzeSourcesForWorkspace } from "./sourceDispatcher";
+import { resolveLocalScenario } from "@/engine/scenarios";
 
 const make = { workspaceId: "draft", requestId: "in" };
 const studio = "Je dois poster ma démo à 18 h. Il est 15 h. Montage 90 min, sous-titres 30 min, export 25 min, publication 10 min. Je suis en réunion de 16 h à 16 h 30. Est-ce que ça passe ?";
@@ -26,6 +27,18 @@ describe("Tools persist the work, including approved updates", () => {
     if (result.mode !== "create" || result.domain !== "quotes") throw new Error("No quotes");
     expect(result.surface.table.offers).toHaveLength(3);
     expect(result.surface.provenance.find((p) => p.refId === "quotes:winner")?.valueDisplay).toBe("Orbe");
+  });
+
+  it.each([
+    "Audit my recurring subscriptions: €500 per month, cap €380",
+    "Réduis mes abonnements : 500 € par mois ; plafond 380 €",
+  ])("does not mistake a spending baseline and limit for two vendors: %s", prompt => {
+    const result = analyzeSourcesForWorkspace({ ...make, prompt, sources: [], excerpts: [] });
+    expect(result.domain).toBe("generic");
+    const plan = resolveLocalScenario({ prompt });
+    expect(plan.id).toBe("subscriptions");
+    expect(plan.code).toContain("$monthlyBurn = 500");
+    expect(plan.code).toContain("$cap = 380");
   });
 
   it("opens a statement and merges next month, keeping labels out of state and code", () => {

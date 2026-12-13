@@ -6,7 +6,7 @@ import type { SavedWorkspace } from "./workspaceStore";
 import type { WorkspaceVerdict } from "./workspaceVerdict";
 import { quoteStatus, quoteSummary, readQuotes } from "@/context/impact/quoteModel";
 import { decideQuote, quoteDraft, readDraft } from "@/context/impact/quoteReply";
-import { clock, timeLabel } from "@/day/clock";
+import { clock, dayMinuteText, timeLabel } from "@/day/clock";
 import { daySummary, readDay } from "@/day/program";
 import { scheduleDay } from "@/day/schedule";
 import { categoryName } from "@/ledger/classify";
@@ -67,9 +67,9 @@ export function utilityDetails({ code, state }: Workspace): Map<string, string> 
     const fr = day.lang === "fr";
     if (day.date) values.set("Date", day.date);
     values.set(fr ? "Début" : "Start", clock(day.start));
-    values.set(fr ? "Limite" : "Deadline", clock(day.deadline));
+    if (day.deadline !== null) values.set(fr ? "Limite" : "Deadline", dayMinuteText(day.deadline));
     values.set(fr ? "Fractionnement" : "Splitting", day.split ? fr ? "Oui" : "Yes" : fr ? "Non" : "No");
-    day.busy.forEach((span, i) => values.set(`${fr ? "Indisponible" : "Busy"} ${i + 1}`, `${clock(span.start)}–${clock(span.end)}`));
+    day.busy.forEach((span, i) => values.set(`${fr ? "Indisponible" : "Busy"} ${i + 1}`, `${dayMinuteText(span.start)}–${dayMinuteText(span.end)}`));
     day.tasks.forEach((task, i) => {
       const slots = plan.ready ? plan.slots.filter(slot => slot.task === i) : [];
       const times = slots.map(slot => `${timeLabel(slot.start)}–${timeLabel(slot.end)}`);

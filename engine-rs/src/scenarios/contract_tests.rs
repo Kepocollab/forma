@@ -106,9 +106,18 @@ fn frozen_state_and_actions_match_the_contract() {
     for state in ["$rent = 2400", "$price = 480000", "$downPct = 20", "$horizon = \"10 yr\"", "$rateMode = \"6.5%\""] {
         assert!(rent.contains(state), "rent missing {state}");
     }
-    for call in ["ProjectionChart(", "ChoiceBar(", "@PatchSurface(\"rent-stress\""] {
+    for call in [
+        "ProjectionChart(",
+        "ChoiceBar(\"rateMode\", \"Mortgage rate\", $rateMode, [\"5.5%\", \"6.5%\", \"7.5%\", \"8.0%\"])",
+        "growth = $rateMode == \"8.0%\" ? 3.0",
+        "cash = @Round($price * $downPct / 100, 0) + @Round($price * 0.05, 0)",
+        "MetricTile(\"Cash at purchase\"",
+        "Not a loan calculation",
+    ] {
         assert!(rent.contains(call), "rent missing {call}");
     }
+    assert!(!rent.contains("mEquity ="), "chart already displays buy endpoint");
+    assert!(!rent.contains("@ToAssistant("), "do not redirect to unrelated suggestions");
     // LOT 26: Horizon is a compact ChoiceBar deriving `years`; duplicate spark gone.
     // `years` (no dollar) is a live derived expression; a `$years` state
     // declaration would freeze the initial horizon and ignore later picks.
@@ -120,10 +129,20 @@ fn frozen_state_and_actions_match_the_contract() {
     for state in ["$monthlyBurn = 420", "$cap = 300", "$sCloud = 35", "$sTools = 30"] {
         assert!(subs.contains(state), "subscriptions missing {state}");
     }
-    for call in ["BudgetSplit(", "BudgetSlice(", "ChecklistBoard(", "@PatchSurface(\"sub-trim\""] {
+    for call in [
+        "BudgetSplit(", "BudgetSlice(", "@PatchSurface(\"sub-trim\"",
+        "projectedCents = @Round(baseCents * (10000 - $cutPct * share) / 10000, 0)",
+        "gap = projectedCents - capCents",
+        "Still to cut",
+        "No subscriptions changed.",
+    ] {
         assert!(subs.contains(call), "subscriptions missing {call}");
     }
-    // LOT 26: duplicate spark + mCap KPI removed; 2 KPIs + 3-item checklist remain.
+    assert!(!subs.contains("ChecklistBoard("));
+    assert!(!subs.contains("Annual savings"));
+    let (_, _, trim) = resolve_patch("sub-trim").expect("trim resolves");
+    assert!(trim.contains("$cutPct = 20"));
+    assert!(!trim.contains("$monthlyBurn ="), "preserve the user's input");
     assert!(!subs.contains("SparkBar("), "subscriptions spark removed LOT 26");
     assert!(!subs.contains("Target cap"), "subscriptions mCap removed LOT 26");
 }
@@ -244,4 +263,33 @@ fn high_amounts_widen_slider_bounds_instead_of_overflowing() {
     let (_, program) = customize_program("savings", savings.title, savings.program, "save 25% of 20000 income for 24 months");
     assert!(program.contains("$income = 20000"));
     assert!(program.contains("$income, 2000, 24000, 100"));
+}
+
+#[test]
+fn subscription_numbers_respect_their_labels_and_expand_the_range() {
+    let subs = super::subscriptions::SCENARIO;
+    for (prompt, total, cap) in [
+        ("Monthly subscriptions $500, cap $380", 500, 380),
+        ("Réduis mes abonnements : 500 € par mois ; plafond 380 €", 500, 380),
+        ("Abonnements : 380 € max, je paie 500 € par mois", 500, 380),
+        ("Abonnements : plafond À 380 €, je paie 500 € par mois", 500, 380),
+        ("Abonnements : plafond de 380 €, je paie 500 € par mois", 500, 380),
+        ("Monthly subscriptions: $380 cap, currently $500", 500, 380),
+        ("Monthly subscriptions: cap of $380, currently $500", 500, 380),
+        ("Monthly subscriptions: $500, $380 cap", 500, 380),
+        ("Monthly subscriptions 500 with a 380 cap", 500, 380),
+        ("Abonnements 35 € par mois, plafond 28 €", 35, 28),
+        ("Abonnements 1 500 €, plafond 1 250 €", 1500, 1250),
+        ("Abonnements 0 €, plafond 0 €", 0, 0),
+        ("Abonnements avec plafond 380 €", 420, 380),
+        ("Reduce monthly subscriptions of 500 by 20%", 500, 400),
+        ("Abonnements : 3 abonnements à 65 € au total, plafond 40 €", 65, 40),
+    ] {
+        let (_, code) = customize_program("subscriptions", subs.title, subs.program, prompt);
+        assert!(valid(&code), "{prompt}");
+        assert!(code.contains(&format!("$monthlyBurn = {total}\n")), "{prompt}");
+        assert!(code.contains(&format!("$cap = {cap}\n")), "{prompt}");
+        assert!(code.contains(&format!("$monthlyBurn, 0, {}, 0.01,", total.max(1000))), "{prompt}");
+        assert!(code.contains(&format!("$cap, 0, {}, 0.01,", cap.max(1000))), "{prompt}");
+    }
 }

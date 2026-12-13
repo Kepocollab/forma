@@ -1,10 +1,11 @@
 import type { Schedule } from "./schedule";
 
 export function visibleSlots(plan: Schedule, task: number) {
+  const limit = plan.deadline;
   return plan.slots.filter((slot) => slot.task === task).flatMap(({ start, end }) => {
-    if (start >= plan.deadline) return [{ start, end, late: true }];
-    if (end <= plan.deadline) return [{ start, end, late: false }];
-    return [{ start, end: plan.deadline, late: false }, { start: plan.deadline, end, late: true }];
+    if (limit === null || end <= limit) return [{ start, end, late: false }];
+    if (start >= limit) return [{ start, end, late: true }];
+    return [{ start, end: limit, late: false }, { start: limit, end, late: true }];
   });
 }
 

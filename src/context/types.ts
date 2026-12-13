@@ -27,6 +27,8 @@ export interface LocalSource {
   timestamp?: string;
   pageCount?: number;
   rowCount?: number;
+  /** True when only the first supported rows are available for this source. */
+  csvTruncated?: boolean;
   columnCount?: number;
   width?: number;
   height?: number;
@@ -59,7 +61,7 @@ export type SourceAnchor =
   | { kind: "pdf"; page: number; rect: NormalizedRect; quote: string }
   | { kind: "csv"; row: number; col: number; header: string; rawValue: string }
   | { kind: "image"; rect: NormalizedRect; extractedText?: string }
-  | { kind: "workspace"; workspaceId: string; revision: number; field: string };
+  | { kind: "workspace"; workspaceId: string; revision: number; field: string; factKey?: string; lang?: ContextLang };
 
 export interface SourceExcerpt {
   id: string;
@@ -225,12 +227,14 @@ export interface RemoteConsentItem {
   id: string;
   label: string;
   kind: "prompt" | "excerpt" | "state";
+  columns?: number;
   preview: string;
   included: boolean;
 }
 
 export interface RemoteConsentRequest {
   id: string;
+  intent?: "create" | "variant" | "retry";
   workspaceId: string;
   destination: string;
   actionLabel: string;

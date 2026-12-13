@@ -1,4 +1,5 @@
 import {
+  hasScores,
   normalizeWeights,
   rankCandidates,
   weightedScore,
@@ -64,6 +65,7 @@ export function computeCriterionTippingPoints(
   candidates: WeightedCandidate[],
   leaderId: string | null,
 ): TippingPoint[] {
+  candidates = candidates.filter(candidate => hasScores(candidate.scores, criteria.length));
   if (!leaderId || criteria.length < 2 || candidates.length < 2) return [];
   const leader = candidates.find((c) => c.id === leaderId);
   if (!leader) return [];
@@ -203,6 +205,7 @@ export function solveWinningWeights(
   criteria: WeightedCriterion[],
   candidates: WeightedCandidate[],
 ): CandidateWinAnalysis {
+  candidates = candidates.filter(candidate => hasScores(candidate.scores, criteria.length));
   if (criteria.length === 0 || candidates.length < 2) return { status: "leading" };
   const currentNorm = normalizeWeights(criteria);
   if (rankCandidates(candidates, currentNorm)[0]?.id === targetId) return { status: "leading" };

@@ -42,7 +42,7 @@ export function findMatchingTasks(text: string, tasks: readonly PlanTaskSpec[], 
 }
 
 export function extractDurationDays(sentence: string): { days: number; matchStart: number; matchEnd: number } | null {
-  const re = /\b(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|one|two|three|four|five|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|an)\s*(?:(?:extra|more|additional|fewer|less|business|working|calendar)\s+)?(jours?|journ[ée]es?|j\b|days?|d\b|semaines?|weeks?)/i;
+  const re = /\b(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|one|two|three|four|five|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|an)(?:(?<=\d)[‐‑-]?|\s+)(?:(?:extra|more|additional|fewer|less|business|working|calendar)\s+)?(jours?|journ[ée]es?|j\b|days?|d\b|semaines?|weeks?)(?!\p{L})/iu;
   const m = re.exec(sentence);
   if (!m?.[1] || !m[2] || m.index === undefined) return null;
   const n = parseNumberWord(m[1]);

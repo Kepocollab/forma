@@ -1,15 +1,13 @@
-import { clamp } from "../../format";
-
 /** Title and series legend of a projection curve (named series when the program provides them). */
-export function ProjectionHead({ title, series, baseline, target, hideLegend = false }: { title: string; series: string; baseline: string | null; target: boolean; hideLegend?: boolean }) {
+export function ProjectionHead({ title, series, baseline, target, hideLegend = false }: { title: string; series: string; baseline: string | null; target: string | null; hideLegend?: boolean }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <span className="min-w-0 basis-full truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)] sm:flex-1">{title}</span>
       {!hideLegend ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-[var(--fg-muted)]">
-          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-[2.5px] w-3 rounded-full bg-[var(--signal)]" />{series}</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-[2.5px] w-3 rounded-full" style={{ background: "var(--ink-data, var(--signal))" }} />{series}</span>
           {baseline ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-3 border-t border-dashed border-[var(--fg-muted)]" />{baseline}</span> : null}
-          {target ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-px w-3 bg-[var(--fg-muted)]" />Target</span> : null}
+          {target ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0 w-3 border-t-2 border-dotted border-[var(--fg-muted)]" />{target}</span> : null}
         </span>
       ) : null}
     </div>
@@ -25,6 +23,7 @@ export function ProjectionTip({
   boxWidth,
   when,
   value,
+  reference,
   spread,
   spreadTone = "muted",
 }: {
@@ -32,12 +31,10 @@ export function ProjectionTip({
   boxWidth: number;
   when: string;
   value: string;
+  reference?: string | null;
   spread?: string | null;
   spreadTone?: "positive" | "warning" | "muted";
 }) {
-  const charCount = when.length + value.length + (spread ? spread.length + 2 : 0);
-  const estWidth = Math.max(128, 30 + charCount * 6.9);
-  const left = clamp(x - estWidth / 2, 0, Math.max(0, boxWidth - estWidth));
   const toneClass =
     spreadTone === "positive"
       ? "text-[var(--positive)]"
@@ -48,17 +45,15 @@ export function ProjectionTip({
     <div
       aria-hidden="true"
       data-chart-readout="true"
-      className="pointer-events-none absolute left-0 top-0 z-10 flex h-[30px] w-max items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 text-[13px] leading-none tabular-nums shadow-[0_6px_18px_rgba(0,0,0,0.14)]"
-      style={{ transform: `translate3d(${left}px,0,0)` }}
+      className="pointer-events-none relative z-10 flex min-h-8 w-max max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-[10px] bg-[var(--surface)] px-2 py-1 text-[13px] leading-4 tabular-nums [overflow-wrap:anywhere] shadow-[var(--shadow-z2)]"
+      style={{ transform: `translateX(clamp(0px, ${x}px - 50%, ${boxWidth}px - 100%))` }}
     >
       <span className="text-[var(--fg-muted)]">{when}</span>
       <span className="font-semibold text-[var(--fg)]">{value}</span>
-      {spread ? (
-        <>
-          <span className="text-[var(--fg-muted)] opacity-45">·</span>
-          <span className={`text-[12px] font-medium ${toneClass}`}>{spread}</span>
-        </>
-      ) : null}
+      {reference ? <span className="inline-flex items-center gap-1 text-[var(--fg-muted)]">
+        <span className="h-0 w-3 shrink-0 border-t border-dashed" />{reference}
+      </span> : null}
+      {spread ? <span className={`text-[12px] font-medium ${toneClass}`}>{spread}</span> : null}
     </div>
   );
 }
@@ -75,14 +70,15 @@ export function axisLabels(horizon: string): string[] {
 }
 
 /** Labels sit under their real abscissa on the plot (plot bounds given as fractions of the box). */
-export function ProjectionAxis({ horizon, from, to }: { horizon: string; from: number; to: number }) {
+export function ProjectionAxis({ horizon, from, to, compact }: { horizon: string; from: number; to: number; compact?: boolean }) {
   const labels = axisLabels(horizon);
   return (
     <div className="relative h-4 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
       {labels.map((label, index) => {
+        if (compact && index % 2 !== 0) return null;
         const at = (from + ((to - from) * index) / (labels.length - 1)) * 100;
         const shift = index === 0 ? "0%" : index === labels.length - 1 ? "-100%" : "-50%";
-        return <span key={index} className="absolute top-0 whitespace-nowrap" style={{ left: `${at}%`, transform: `translateX(${shift})` }}>{label}</span>;
+        return <span key={index} title={label} className="absolute top-0 truncate" style={{ maxWidth: compact ? "28%" : "16%", left: `${at}%`, transform: `translateX(${shift})` }}>{label}</span>;
       })}
     </div>
   );

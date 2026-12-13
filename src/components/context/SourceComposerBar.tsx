@@ -1,6 +1,9 @@
-import { ArrowRight, FileText, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, FileText, Layers, X } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import type { PasteOffer } from "@/engine/composerDrafts";
+import type { FactReview } from "@/context/sources/factReview";
+import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 import {
@@ -10,6 +13,7 @@ import {
   type MentionWorkspaceItem,
 } from "./SourceAttachMenu";
 import { SourceThumbChip } from "./SourceThumbChip";
+import { displayedFactValue } from "./WorkspaceMentionChooser";
 
 export { PasteExcerptModal, SourceAttachButton, WorkspaceMentionMenu };
 export type { MentionWorkspaceItem };
@@ -24,6 +28,7 @@ export interface SourceComposerBarProps {
   excerpts: ReadonlyArray<SourceExcerpt>;
   lang: ContextLang;
   isHome: boolean;
+  fileAction?: ReactNode;
   onAddFiles: (files: FileList) => void;
   onPasteTextAsSource: (text: string, meta?: { title?: string; author?: string }) => void;
   onOpenPasteModal: () => void;
@@ -38,10 +43,13 @@ export interface SourceComposerBarProps {
   onTriggerSuggestedAction?: () => void;
   mentionOpen: boolean;
   mentionWorkspaces: ReadonlyArray<MentionWorkspaceItem>;
-  onSelectMention: (wsId: string) => void;
+  factReviews?: ReadonlyMap<string, readonly FactReview[]>;
+  getMentionFacts?: (id: string) => readonly WorkspaceFact[];
+  onSelectMention: (wsId: string, chosen: readonly WorkspaceFact[]) => boolean | void;
   onCloseMention: () => void;
   pastedPlainText?: string | null;
-  onConvertPastedToSource?: () => void;
+  pastedOffer?: PasteOffer | null;
+  onConvertPastedToSource?: () => void | boolean;
   onDismissPastedOffer?: () => void;
   /** Optional managed state when hosting PasteExcerptModal inside this bar. */
   pasteModalOpen?: boolean;
@@ -49,6 +57,47 @@ export interface SourceComposerBarProps {
 }
 
 const VISIBLE_CHIP_LIMIT = 3;
+
+function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, reviews }: {
+  reviews?: readonly FactReview[];
+  source: LocalSource; excerpts: readonly SourceExcerpt[]; lang: ContextLang;
+  onRemove: (id: string) => void; onInspect: (id: string, trigger?: HTMLElement | null) => void;
+}) {
+  const main = useRef<HTMLButtonElement>(null);
+  const fr = lang === "fr";
+  const picked = source.availability === "ready"
+    ? excerpts.filter(entry => entry.sourceId === source.id && entry.anchor?.kind === "workspace" && entry.selected && entry.text.trim())
+    : [];
+  const first = picked[0];
+  const value = first ? displayedFactValue(first.label, displayedFactValue(first.label,first.text)) : "";
+  const primary = first ? (value !== first.text
+    ? first.label + (fr ? " : " : ": ") + value : first.text)
+    : source.availability === "detached" ? fr ? "Source détachée" : "Detached source"
+    : source.availability === "error" ? fr ? "Source illisible" : "Unreadable source"
+    : fr ? "Aucune valeur sélectionnée" : "No selected values";
+  const extra = picked.length > 1 ? picked.length + (fr ? " valeurs jointes" : " values attached") : "";
+  const workspace = source.title.replace(/^@/u,"");
+  const origin = (fr ? "Depuis l’espace " : "From workspace ") + workspace;
+  const stale=reviews?.some(item=>item.state!=="same") ?? false;
+  const signal=!stale ? "" : reviews?.some(item=>item.state==="changed")
+    ? fr ? "Mise à jour disponible" : "Update available"
+    : fr ? "Source à vérifier" : "Check source";
+  const name = [primary,extra,signal].filter(Boolean).join(" · ");
+  return <div className="fc-source-chip fc-workspace-fact-chip" data-testid={`source-chip-${source.id}`}
+    data-availability={source.availability}>
+    <button ref={main} type="button" data-stale={stale} className="fc-source-chip-main forma-press"
+      onClick={() => onInspect(source.id,main.current)} aria-label={name} aria-description={origin} title={origin}>
+      <Layers size={15} aria-hidden className="fc-workspace-chip-icon" />
+      <span className="fc-workspace-chip-copy">
+        <strong>{primary}</strong>
+        {(signal || extra) && <small>{signal || extra}</small>}
+      </span>
+    </button>
+    <button type="button" className="fc-source-chip-act forma-press" data-testid={`source-chip-remove-${source.id}`}
+      onClick={() => onRemove(source.id)}
+      aria-label={getSourceCopy(lang).removeSource + " " + name}><X size={14} aria-hidden /></button>
+  </div>;
+}
 
 /**
  * Shared local-source tray rendered strictly ABOVE the prompt bar on HomeCanvas
@@ -60,6 +109,7 @@ export function SourceComposerBar({
   excerpts,
   lang,
   onPasteTextAsSource,
+  fileAction,
   onRemoveSource,
   onInspectSource,
   onHoverSource,
@@ -68,7 +118,8 @@ export function SourceComposerBar({
   suggestedAction,
   onTriggerSuggestedAction,
   mentionOpen,
-  mentionWorkspaces,
+  mentionWorkspaces, factReviews,
+  getMentionFacts,
   onSelectMention,
   onCloseMention,
   pastedPlainText,
@@ -89,30 +140,27 @@ export function SourceComposerBar({
   const hasPasteOffer = Boolean(pastedPlainText && pastedPlainText.trim().length > 0 && onConvertPastedToSource);
   const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && hasSources);
 
-  if (!hasSources && !hasPasteOffer && !mentionOpen && !pasteModalOpen) {
-    return null;
-  }
+  const mention = mentionOpen ? (
+    <WorkspaceMentionMenu open lang={lang} workspaces={mentionWorkspaces} getFacts={getMentionFacts}
+      onSelect={onSelectMention} onClose={onCloseMention} />
+  ) : null;
+  // A floating chooser is not a source tray: it must consume zero layout.
+  if (!hasSources && !hasPasteOffer && !pasteModalOpen) return mention;
 
   const visibleSources = expanded ? sources : sources.slice(0, VISIBLE_CHIP_LIMIT);
   const hiddenCount = Math.max(0, sources.length - VISIBLE_CHIP_LIMIT);
 
   return (
     <div data-testid="source-composer-bar" className="fc-composer-bar">
-      {mentionOpen ? (
-        <WorkspaceMentionMenu
-          open={mentionOpen}
-          lang={lang}
-          workspaces={mentionWorkspaces}
-          onSelect={onSelectMention}
-          onClose={onCloseMention}
-        />
-      ) : null}
+      {mention}
 
       {hasSources ? (
+        <div className={fileAction ? "fs-file-tools" : undefined}>
         <div className="fc-chip-strip" role="list" aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
           {visibleSources.map((source) => (
             <div key={source.id} role="listitem" className="min-w-0">
-              <SourceThumbChip
+              {source.kind === "workspace" ? <WorkspaceFactChip source={source} excerpts={excerpts} lang={lang} reviews={factReviews?.get(source.id)}
+                onRemove={onRemoveSource} onInspect={onInspectSource} /> : <SourceThumbChip
                 source={source}
                 excerpts={excerpts}
                 lang={lang}
@@ -121,7 +169,7 @@ export function SourceComposerBar({
                 onHover={onHoverSource}
                 onLeave={onLeaveSource}
                 onRetry={onRetrySource}
-              />
+              />}
             </div>
           ))}
 
@@ -136,6 +184,8 @@ export function SourceComposerBar({
               {expanded ? (lang === "fr" ? "Réduire" : "Less") : `+${hiddenCount}`}
             </button>
           ) : null}
+        </div>
+        {fileAction}
         </div>
       ) : null}
 

@@ -2,6 +2,7 @@ import type { ContextLang, ImpactProposal, LocalSource, SourceExcerpt } from "@/
 import { formatCentsValue } from "@/openui/contextFunctions";
 import { foldKey } from "@/plan/planTokens";
 import { buildActivitySurface, parseActivitiesTable } from "./activityEngine";
+import { activityIdentity, reconcileActivityRefresh } from "./activityRefresh";
 import { buildQuotesSurface, parseQuotesTable } from "./quotesEngine";
 import { rankQuotes, readQuotes } from "./quoteModel";
 import { initialLimits } from "./quoteLimits";
@@ -115,41 +116,48 @@ export function buildLivingCsvDiffProposal(params: {
     };
   }
 
-  if (!previousCsv?.csvHeaders || !previousCsv.csvRows) return null;
-  const prevActs = parseActivitiesTable(previousCsv.csvHeaders, previousCsv.csvRows, params.previousCols, previousCsv.id, previousCsv.title, previousCsv.version);
-  const nextActs = parseActivitiesTable(incomingCsv.csvHeaders, incomingCsv.csvRows, params.incomingCols, incomingCsv.id, incomingCsv.title, incomingCsv.version);
-  if (nextActs.length === 0) return null;
-  const prevMap = new Map(prevActs.map((a) => [foldKey(a.name), a]));
-  const nextMap = new Map(nextActs.map((a) => [foldKey(a.name), a]));
+  const previousRows = previousCsv?.csvHeaders && previousCsv.csvRows
+    ? parseActivitiesTable(previousCsv.csvHeaders, previousCsv.csvRows, params.previousCols, previousCsv.id, previousCsv.title, previousCsv.version)
+    : undefined;
+  const rows = parseActivitiesTable(incomingCsv.csvHeaders, incomingCsv.csvRows, params.incomingCols, incomingCsv.id, incomingCsv.title, incomingCsv.version);
+  const reconciled = reconcileActivityRefresh({ code: params.currentCode, state: params.currentState, rows, earlier: previousRows });
+  if (!reconciled) return null;
+  const { activities, goalMinutes, fields } = reconciled;
+  const activityLang = reconciled.lang;
+  const prevMap = reconciled.rowsByName;
+  const nextMap = new Map(activities.map(a => [activityIdentity(a.name), a]));
   const added: string[] = [];
   const changed: string[] = [];
   const removed: string[] = [];
   for (const [k, a] of nextMap) {
     const old = prevMap.get(k);
     if (!old) added.push(`${a.name} (${a.minutes} min)`);
-    else if (old.minutes !== a.minutes || old.done !== a.done) changed.push(`${a.name} (${a.minutes} min)`);
+    else if (old.minutes !== a.minutes || old.durationKnown !== a.durationKnown || old.name !== a.name) {
+      changed.push(`${a.name} (${a.durationKnown === false ? "?" : a.minutes} min)`);
+    }
   }
   for (const [k, a] of prevMap) if (!nextMap.has(k)) removed.push(a.name);
 
-  const nextSurface = buildActivitySurface({ activities: nextActs, lang, sourceId: incomingCsv.id, sourceTitle: incomingCsv.title });
-  const summary = diffSummary(added.length, changed.length, removed.length, lang);
+  const nextSurface = buildActivitySurface({ activities, lang: activityLang, goalMinutes, sourceId: incomingCsv.id, sourceTitle: incomingCsv.title });
+  const summary = diffSummary(added.length, changed.length, removed.length, activityLang);
   const detail = [
-    added.length ? `${lang === "fr" ? "Nouvelles" : "Added"} : ${added.join(", ")}` : "",
-    changed.length ? `${lang === "fr" ? "Modifiées" : "Changed"} : ${changed.join(", ")}` : "",
-    removed.length ? `${lang === "fr" ? "Retirées" : "Removed"} : ${removed.join(", ")}` : "",
+    added.length ? `${activityLang === "fr" ? "Nouvelles" : "Added"} : ${added.join(", ")}` : "",
+    changed.length ? `${activityLang === "fr" ? "Modifiées" : "Changed"} : ${changed.join(", ")}` : "",
+    reconciled.keptStatuses ? activityLang === "fr" ? "Coches de l’espace conservées" : "Existing checkmarks kept" : "",
+    removed.length ? `${activityLang === "fr" ? "Retirées" : "Removed"} : ${removed.join(", ")}` : "",
   ].filter(Boolean).join(" · ") || summary;
 
   return {
     ...base,
-    kind: "activity",
+    kind: "activity", lang: activityLang,
     status: params.appliedFingerprints.includes(incomingCsv.fingerprint) ? "applied" : "preview",
-    title: lang === "fr" ? `Actualisation · ${summary}` : `Updated sessions · ${summary}`,
+    title: activityLang === "fr" ? `Actualisation · ${summary}` : `Updated sessions · ${summary}`,
     summary,
     messageText: detail,
     highlightQuote: changed[0] ?? added[0] ?? removed[0] ?? summary,
     explanation: detail,
     nextCode: nextSurface.code,
-    stateChanges: nextSurface.initialState,
+    stateChanges: { ...nextSurface.initialState, ...fields },
     addedProvenance: nextSurface.provenance,
   };
 }

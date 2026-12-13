@@ -7,7 +7,6 @@ import type { ManualProject } from "@/plan/manualProject";
 import type { PlanLang } from "@/plan/planTypes";
 import { SurfaceErrorBoundary } from "../SurfaceErrorBoundary";
 import "@/styles/launchTrial.css";
-import "@/styles/releaseSeek.css";
 
 interface Props {
   lang: PlanLang;
@@ -22,7 +21,7 @@ export function LaunchTrial({ lang, visible, onOpen }: Props) {
   const latest = useRef(project.initialState);
   const open = () => onOpen({ ...project, initialState: { ...project.initialState, ...latest.current } });
   return (
-    <div hidden={!visible} className="fs-try" data-testid="launch-trial">
+    <div hidden={!visible} className="fs-try" data-ink="iris" data-testid="launch-trial">
       <SurfaceErrorBoundary>
         <TrialContext.Provider value={{ open, baseline: project.baseline }}>
           <Renderer

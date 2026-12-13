@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { QuoteLimits } from "@/context/impact/quoteLimits";
 import { parseCentsStrict } from "@/context/impact/quotesMath";
 
@@ -10,6 +10,7 @@ interface Props {
 
 export function QuoteControls({ fr, limits, currency, disabled, update }: Props) {
   const { maxDays, filterDelay, strictDays, budgetCents } = limits;
+  const filterId = useId();
   const [budgetText, setBudgetText] = useState<string | null>(null);
   const ceiling = budgetCents < 0 ? "" : (budgetCents / 100).toString().replace(".", fr ? "," : ".");
   const dayLabel = fr ? "Délai de réception" : "Time to arrival";
@@ -17,9 +18,9 @@ export function QuoteControls({ fr, limits, currency, disabled, update }: Props)
   return (
     <fieldset className="fq-controls" disabled={disabled}>
       <div className="fq-rule">
-        <label htmlFor="fq-filter">{fr ? "Réception" : "Arrival"}</label>
+        <label htmlFor={filterId}>{fr ? "Réception" : "Arrival"}</label>
         <div className="fq-bound">
-          <select id="fq-filter" data-testid="quote-rule" value={!filterDelay ? "off" : strictDays ? "strict" : "inclusive"}
+          <select id={filterId} data-testid="quote-rule" value={!filterDelay ? "off" : strictDays ? "strict" : "inclusive"}
             onChange={(e) => {
               const strict = e.target.value === "strict";
               update({ filterDelay: e.target.value !== "off", strictDays: strict, maxDays: strict ? Math.max(maxDays, 1) : maxDays });

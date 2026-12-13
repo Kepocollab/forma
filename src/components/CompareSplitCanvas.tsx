@@ -67,7 +67,7 @@ function TrackBarsLayer({
 export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProps) {
   const [split, setSplit] = useState(50);
   const trackAreaRef = useRef<HTMLDivElement | null>(null);
-  const dragIdRef = useRef<number | null>(null);
+  const drag = useRef<{ id:number; left:number; width:number; start:number } | null>(null);
 
   const pair = useMemo(() => {
     const planA = readPlanFromCode(left.code, left.state);
@@ -76,8 +76,12 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
     const schedA = schedulePlan(planA.start, planA.tasks);
     const schedB = schedulePlan(planB.start, planB.tasks);
     if (!schedA.ok || !schedB.ok) return null;
-    const minStart = dayDiff(schedA.schedule.start, schedB.schedule.start) <= 0 ? schedA.schedule.start : schedB.schedule.start;
-    const maxEnd = dayDiff(schedA.schedule.release, schedB.schedule.release) >= 0 ? schedA.schedule.release : schedB.schedule.release;
+    // Each row needs the same meaning on both sides; do not align unrelated tasks by index.
+    const before = schedA.schedule.tasks, after = schedB.schedule.tasks;
+    if (before.length !== after.length || before.some((task,i) => task.id !== after[i]?.id ||
+      task.name !== after[i]?.name)) return null;
+    const minStart = dayDiff(schedA.schedule.start, schedB.schedule.start) >= 0 ? schedA.schedule.start : schedB.schedule.start;
+    const maxEnd = dayDiff(schedA.schedule.release, schedB.schedule.release) <= 0 ? schedA.schedule.release : schedB.schedule.release;
     const totalDays = Math.max(3, dayDiff(minStart, maxEnd) + 2);
     const releaseDelta = dayDiff(schedA.schedule.release, schedB.schedule.release);
     return { before: schedA.schedule, after: schedB.schedule, minStart, totalDays, releaseDelta };
@@ -86,31 +90,39 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
   if (!pair) return null;
 
   function updateFromClientX(clientX: number): void {
-    const box = trackAreaRef.current;
-    if (!box) return;
-    const rect = box.getBoundingClientRect();
-    if (rect.width <= 0) return;
+    const rect = drag.current;
+    if (!rect) return;
     setSplit(Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100))));
   }
 
   function onDividerDown(e: ReactPointerEvent<HTMLButtonElement>): void {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    dragIdRef.current = e.pointerId;
+    if (drag.current || e.button !== 0 || !e.isPrimary) return;
+    const rect = trackAreaRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
     e.preventDefault();
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* progressive */ }
+    e.currentTarget.focus({ preventScroll: true });
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
+    drag.current = { id:e.pointerId, left:rect.left, width:rect.width, start:split };
   }
   function onDividerMove(e: ReactPointerEvent<HTMLButtonElement>): void {
-    if (dragIdRef.current !== e.pointerId) return;
+    if (drag.current?.id !== e.pointerId) return;
     updateFromClientX(e.clientX);
   }
   function onDividerUp(e: ReactPointerEvent<HTMLButtonElement>): void {
-    if (dragIdRef.current !== e.pointerId) return;
-    dragIdRef.current = null;
+    if (drag.current?.id !== e.pointerId) return;
+    if (e.type !== "pointerup") setSplit(drag.current.start);
+    drag.current = null;
   }
   function onDividerKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void {
+    if (e.key === "Escape" && drag.current) {
+      e.preventDefault(); e.stopPropagation();
+      setSplit(drag.current.start);
+      drag.current = null;
+      return;
+    }
     const step = e.shiftKey ? 10 : 5;
-    if (e.key === "ArrowLeft") { e.preventDefault(); setSplit((v) => Math.max(0, v - step)); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); setSplit((v) => Math.min(100, v + step)); }
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); setSplit((v) => Math.max(0, v - step)); }
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); setSplit((v) => Math.min(100, v + step)); }
     else if (e.key === "Home") { e.preventDefault(); setSplit(0); }
     else if (e.key === "End") { e.preventDefault(); setSplit(100); }
   }
@@ -124,7 +136,7 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
   return (
     <section data-testid="compare-split-canvas" aria-label={lang === "fr" ? "Comparaison avant et après" : "Before and after comparison"} className="mx-4 mb-3 flex flex-col gap-2 rounded-[16px] border border-[var(--line)] bg-[var(--surface-alt)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-[var(--fg-muted)]">{beforeLabel} · <strong className="tabular-nums text-[var(--fg)]">{formatDay(pair.before.release, lang, true)}</strong></span>
           <span className="text-[var(--fg-muted)]">→</span>
           <span className="font-medium text-[var(--fg-muted)]">{afterLabel} · <strong className="tabular-nums text-[var(--fg)]">{formatDay(pair.after.release, lang, true)}</strong></span>
@@ -150,10 +162,10 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
         </div>
       </div>
 
-      <div className="grid grid-cols-[90px_minmax(0,1fr)] items-stretch gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-2.5 select-none">
+      <div className="grid grid-cols-[min(90px,31%)_minmax(0,1fr)] items-stretch gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-2.5 select-none">
         <div className="flex flex-col gap-1.5 pt-6">
           {pair.after.tasks.map((task) => (
-            <span key={task.id} className="flex h-6 items-center truncate text-[12px] font-medium text-[var(--fg-muted)]">
+            <span key={task.id} title={task.name} className="flex h-6 items-center truncate text-[12px] font-medium text-[var(--fg-muted)]">
               {task.name}
             </span>
           ))}
@@ -181,17 +193,18 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={split}
-            aria-valuetext={`${split}%`}
+            aria-valuetext={`${beforeLabel} ${split}% · ${afterLabel} ${100 - split}%`}
             onPointerDown={onDividerDown}
             onPointerMove={onDividerMove}
             onPointerUp={onDividerUp}
             onPointerCancel={onDividerUp}
+            onLostPointerCapture={onDividerUp}
             onKeyDown={onDividerKeyDown}
             className="absolute inset-y-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal)]"
             style={{ left: `${split}%` }}
           >
             <span aria-hidden="true" className="mx-auto mt-5 block h-[calc(100%-20px)] w-[1.5px] bg-[var(--fg)] opacity-60" />
-            <span aria-hidden="true" className="absolute left-1/2 top-0 flex h-5 w-7 -translate-x-1/2 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[10px] font-semibold text-[var(--fg)] shadow-[var(--shadow-thumb)]">
+            <span aria-hidden="true" className="absolute left-1/2 top-0 flex h-5 w-7 -translate-x-1/2 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[12px] font-semibold text-[var(--fg)] shadow-[var(--shadow-thumb)]">
               ↔
             </span>
           </button>

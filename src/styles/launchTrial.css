@@ -1,16 +1,8 @@
 /* Trial and returning workspaces share a composer. Keep it still while typing. */
 .fs-home[data-trial="true"] { margin-top: clamp(14px, 4vh, 58px); margin-bottom: 20px; }
 .fs-home[data-trial="true"] h1 { margin-bottom: 18px; }
-.fs-home[data-trial="true"] .fs-create { margin: 14px 0 25px; gap: 8px; }
-.fs-home[data-trial="true"] .fs-tool {
-  flex-direction: row; align-items: center; justify-content: center;
-  padding: 8px 6px; border-radius: 14px; gap: 8px; min-height: 48px;
-}
-.fs-home[data-trial="true"] .fs-tool-mark { width: 36px; height: 24px; margin: 0; }
-.fs-home[data-trial="true"] .fs-tool strong { font-size: 14px; }
-.fs-home[data-trial="true"] .fs-tool span { display: none; }
-.fs-try > article { border: 1px solid var(--line); }
-.fs-try .fp { --fp-bg: var(--surface); }
+.fs-try > article { border: 1px solid var(--line-strong); }
+.fs-home .fs-try .fp { --fp-bg: var(--surface); --fp-pane: var(--surface-alt); }
 .fs-try .fp-head { height: 89px; }
 .fs-try .fp-date { font-size: clamp(27px, 5cqw, 38px); }
 .fs-try .fp-stat { gap: 8px; }
@@ -19,7 +11,7 @@
 .fs-try .fp-hero { justify-self: start; }
 .fs-try:has(.fp-seek) .fp-bottom { display: none; }
 .fs-try .fp .fs-trial-action {
-  flex: none; padding: 0 14px; border-radius: 99px; height: 40px;
+  flex: none; border: 1px solid var(--control-edge); padding: 0 14px; border-radius: 99px; height: 40px;
   color: var(--fp-fg); background-color: var(--fp-pane); font-size: 13px;
 }
 .fs-try .fp .fs-trial-action:hover { background-color: var(--fp-faint); }
@@ -46,10 +38,4 @@
 }
 @media (max-width: 730px) {
   .fs-home[data-trial="true"] { margin-top: 12px; }
-  .fs-home[data-trial="true"] .fs-create { margin: 10px 0 16px; }
-  .fs-home[data-trial="true"] .fs-tool { min-height: 44px; gap: 6px; }
-}
-@media (max-width: 360px) {
-  .fs-home[data-trial="true"] .fs-tool-mark { width: 30px; height: 20px; }
-  .fs-home[data-trial="true"] .fs-tool strong { font-size: 13px; }
 }

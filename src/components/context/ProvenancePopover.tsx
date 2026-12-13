@@ -1,5 +1,5 @@
 import { ArrowUpRight, Calculator, FileText, Paperclip, User, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ContextLang, ProvenanceEntry } from "@/context/types";
 import { formatOriginBadge } from "./contextLabels";
 
@@ -16,14 +16,16 @@ export interface ProvenancePopoverProps {
 const POPOVER_W = 312;
 const MARGIN = 12;
 
-function placePopover(rect: DOMRect): { left: number; top: number } {
+function placePopover(rect: DOMRect, height: number): { left: number; top: number } {
   if (typeof window === "undefined") return { left: rect.left, top: rect.bottom + 8 };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const width = Math.min(POPOVER_W, vw - MARGIN * 2);
   const left = Math.min(vw - width - MARGIN, Math.max(MARGIN, rect.left));
   const below = rect.bottom + 8;
-  const top = below + 210 > vh && rect.top > 220 ? Math.max(MARGIN, rect.top - 210) : below;
+  const above = rect.top - 8 - height;
+  const desired = below + height > vh - MARGIN && above >= MARGIN ? above : below;
+  const top = Math.max(MARGIN, Math.min(vh - height - MARGIN, desired));
   return { left, top };
 }
 
@@ -39,6 +41,30 @@ export function ProvenancePopover({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const fr = lang === "fr";
 
+  const source = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!entry || !card || !anchorRect) return;
+    const trigger = document.activeElement;
+    if (trigger instanceof HTMLElement && !card.contains(trigger)) source.current = trigger;
+    function reposition() {
+      if (!card || !anchorRect) return;
+      const pos = placePopover(anchorRect, card.offsetHeight);
+      card.style.left = pos.left + "px";
+      card.style.top = pos.top + "px";
+    }
+    reposition();
+    card.focus({ preventScroll: true });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reposition) : null;
+    observer?.observe(card);
+    window.addEventListener("resize", reposition);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", reposition); };
+  }, [entry, anchorRect]);
+
+  const dismiss = () => {
+    source.current?.focus({ preventScroll: true });
+    onClose();
+  };
   useEffect(() => {
     if (!entry) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -46,19 +72,22 @@ export function ProvenancePopover({
       onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      source.current?.focus({ preventScroll: true });
+      onClose();
     };
     window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [entry, onClose]);
 
   if (!entry || !anchorRect) return null;
 
-  const pos = placePopover(anchorRect);
   const badge = formatOriginBadge(entry.origin, lang);
   const hasEditDelta = Boolean(entry.originalValue && entry.originalValue !== entry.valueDisplay);
   const OriginIcon = entry.origin === "calculated" ? Calculator : entry.origin === "observed" ? FileText : User;
@@ -70,7 +99,7 @@ export function ProvenancePopover({
       aria-label={entry.label}
       data-testid="provenance-popover"
       data-origin={entry.origin}
-      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+      tabIndex={-1}
       className="fc-provenance forma-glass-popover"
     >
       <div className="flex items-start justify-between gap-2">
@@ -81,7 +110,7 @@ export function ProvenancePopover({
               <span>{badge}</span>
             </span>
             {entry.sourceTitle ? (
-              <span className="truncate text-[12px] text-[var(--fg-muted)]">{entry.sourceTitle}</span>
+              <span className="min-w-0 text-[12px] text-[var(--fg-muted)]">{entry.sourceTitle}</span>
             ) : null}
           </div>
           <p className="mt-1.5 text-[13px] font-semibold tabular-nums text-[var(--fg)]">
@@ -90,7 +119,7 @@ export function ProvenancePopover({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={dismiss}
           aria-label={fr ? "Fermer" : "Close"}
           className="forma-press forma-ghost inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]"
         >
@@ -141,7 +170,7 @@ export function ProvenancePopover({
         </blockquote>
       ) : null}
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
+      {(entry.unavailable || (entry.sourceId && onOpenPassage)) && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
         {entry.unavailable ? (
           <>
             <span data-testid="provenance-unavailable" className="text-[12px] text-[var(--fg-muted)]">
@@ -163,14 +192,14 @@ export function ProvenancePopover({
           <button
             type="button"
             data-testid="provenance-open-passage"
-            onClick={(e) => { onOpenPassage(entry.sourceId ?? "", entry.excerptId, e.currentTarget); onClose(); }}
+            onClick={() => { onOpenPassage(entry.sourceId ?? "", entry.excerptId, source.current); onClose(); }}
             className="fc-btn-secondary forma-press ms-auto"
           >
             <span>{fr ? "Voir le passage" : "View passage"}</span>
             <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
           </button>
         ) : null}
-      </div>
+      </div>}
     </div>
   );
 }

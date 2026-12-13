@@ -39,7 +39,7 @@ export const MetricTile = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        data-source-ref={sourceRef || undefined}
+        data-source-ref={sourceRef || undefined} data-metric-tile=""
         className={`flex min-w-0 flex-col gap-1 rounded-[16px] bg-[var(--surface-alt)] px-2.5 py-2.5 sm:px-3 only:flex-row only:flex-wrap only:items-baseline only:justify-between only:gap-x-4 only:px-4 only:py-3.5 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -58,7 +58,7 @@ export const MetricTile = defineComponent({
             </button>
           ) : null}
         </div>
-        <span className="truncate whitespace-nowrap text-[clamp(0.9rem,3.6vw,1.05rem)] font-semibold leading-[1.35] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
+        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(0.9rem,3.6vw,1.05rem)] font-semibold leading-[1.35] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
           <AnimatedValue text={props.value} />
         </span>
         {deltaText ? (
@@ -90,7 +90,7 @@ export const MetricStrip = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`forma-reveal ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
+        data-metric-strip="" className={`forma-reveal ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
       >
         {renderNode(items)}
       </div>

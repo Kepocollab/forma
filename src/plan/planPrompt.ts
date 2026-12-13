@@ -1,5 +1,6 @@
-import { monthFromWord, parseIsoDay, toIso } from "./planDates";
-import { durationAt, hasKey, hasPair, splitClauses, splitSentences, tokenize, type Token } from "./planTokens";
+import { findStartDate } from "./planStart";
+import { durationAt, hasKey, hasPair, hasUnresolvedDays, splitClauses, splitSentences, tokenize, type Token } from "./planTokens";
+export { findStartDate } from "./planStart";
 import type { PlanLang, PlanTaskSpec, TaskStatus } from "./planTypes";
 import { iconForName, slugId } from "./planNames";
 
@@ -36,73 +37,6 @@ export function detectLang(tokens: readonly Token[]): PlanLang {
   const fr = tokens.filter((token) => FR_MARKERS.includes(token.key)).length;
   const en = tokens.filter((token) => EN_MARKERS.includes(token.key)).length;
   return fr > en ? "fr" : "en";
-}
-
-function yearAt(tokens: readonly Token[], index: number): number | null {
-  const token = tokens[index];
-  if (!token || token.num === null || token.num < 1900 || token.num > 2999) return null;
-  return token.num;
-}
-
-function dayAt(tokens: readonly Token[], index: number): number | null {
-  const token = tokens[index];
-  if (!token || token.num === null || token.num < 1 || token.num > 31) return null;
-  return token.num;
-}
-
-const ORDINALS = ["er", "st", "nd", "rd", "th", "eme"];
-
-function isoFromParts(year: number | null, month: number, day: number, today: string): string | null {
-  const now = parseIsoDay(today);
-  if (!now) return null;
-  let y = year ?? now.year;
-  if (year === null && (month < now.month || (month === now.month && day < now.day))) y += 1;
-  const iso = toIso({ year: y, month, day });
-  return parseIsoDay(iso) ? iso : null;
-}
-
-/** Finds "1er mai 2027", "May 1, 2027", "1 May" or "2027-05-01" and marks the tokens it used. */
-export function findStartDate(text: string, tokens: readonly Token[], today: string, used: Set<number>): string | null {
-  for (let i = 0; i + 9 < text.length + 1; i += 1) {
-    const slice = text.slice(i, i + 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(slice) && parseIsoDay(slice)) {
-      tokens.forEach((token, index) => {
-        if (token.num !== null && slice.includes(token.raw)) used.add(index);
-      });
-      return slice;
-    }
-  }
-  const keyAt = (index: number) => tokens[index]?.key ?? "";
-  for (let i = 0; i < tokens.length; i += 1) {
-    const day = dayAt(tokens, i);
-    if (day !== null) {
-      let j = i + 1;
-      if (ORDINALS.includes(keyAt(j))) j += 1;
-      const month = tokens[j] && tokens[j]?.num === null ? monthFromWord(keyAt(j)) : null;
-      if (month !== null) {
-        const year = yearAt(tokens, j + 1);
-        const iso = isoFromParts(year, month, day, today);
-        if (iso) {
-          for (let k = i; k <= j + (year === null ? 0 : 1); k += 1) used.add(k);
-          return iso;
-        }
-      }
-    }
-    const month = tokens[i]?.num === null ? monthFromWord(keyAt(i)) : null;
-    const after = dayAt(tokens, i + 1);
-    if (month !== null && after !== null && durationAt(tokens, i + 1) === null) {
-      let j = i + 2;
-      if (ORDINALS.includes(keyAt(j))) j += 1;
-      if (tokens[j]?.sep === "," && yearAt(tokens, j + 1) !== null) j += 1;
-      const year = yearAt(tokens, j);
-      const iso = isoFromParts(year, month, after, today);
-      if (iso) {
-        for (let k = i; k < j + (year === null ? 0 : 1); k += 1) used.add(k);
-        return iso;
-      }
-    }
-  }
-  return null;
 }
 
 function eligible(token: Token | undefined): boolean {
@@ -195,6 +129,7 @@ function defaultTasks(lang: PlanLang): PlanTaskSpec[] {
  * A launch word adds a fixed one-day milestone after the referenced (or final) tasks.
  */
 export function parsePlanPrompt(prompt: string, today: string): ParsedPlan | null {
+  if (hasUnresolvedDays(prompt)) return null;
   const tokens = tokenize(prompt);
   const lang = detectLang(tokens);
   const used = new Set<number>();
@@ -210,6 +145,7 @@ export function parsePlanPrompt(prompt: string, today: string): ParsedPlan | nul
     let pendingRefs: string[] = [];
     let pendingParallel = false;
     let branchTail: PlanTaskSpec | null = null;
+    let parallelEnds: string[] = [];
     const sentenceLaunch = hasKey(sentence, LAUNCH_KEYS) && countDurations(sentence) === 0;
     for (const clause of splitClauses(sentence)) {
       const words = clause.tokens;
@@ -233,27 +169,38 @@ export function parsePlanPrompt(prompt: string, today: string): ParsedPlan | nul
         }
         continue;
       }
+      const siblings = (parallel || pendingParallel) && durations.length > 1;
+      const main = chainTail as PlanTaskSpec | null;
+      const branch = branchTail as PlanTaskSpec | null;
+      const continuation = parallelEnds.length > 0 ? parallelEnds : branch ? [branch.id] : main ? [main.id] : [];
+      const shared = clause.sequential ? continuation : main ? [...main.after] : [];
+      const joined = !siblings && clause.sequential ? parallelEnds : [];
+      const created: string[] = [];
       let from = 0;
       for (const { at, days } of durations) {
+        if (days < 1 || days > 365) return null;
         const nameTokens = nameAround(words, from, at);
         from = at + 2;
-        if (nameTokens.length === 0) continue;
+        if (nameTokens.length === 0) return null;
         const name = displayName(nameTokens);
         const id = slugId(name, taken);
         taken.add(id);
         const explicit = refs.length > 0 ? refs : pendingRefs;
         const inParallel = parallel || pendingParallel;
-        const main: PlanTaskSpec | null = chainTail;
-        const fork = explicit.length > 0 && main !== null && !explicit.includes(main.id);
-        const after = explicit.length > 0 ? explicit : branchTail ? [branchTail.id] : inParallel ? (main ? [...main.after] : []) : main ? [main.id] : [];
+        const tail: PlanTaskSpec | null = chainTail;
+        const fork = explicit.length > 0 && tail !== null && !explicit.includes(tail.id);
+        const after = explicit.length > 0 ? explicit : siblings ? shared : joined.length ? joined
+          : branchTail ? [branchTail.id] : inParallel ? (tail ? [...tail.after] : []) : tail ? [tail.id] : [];
         const task: PlanTaskSpec = {
-          id, name, days: Math.max(1, Math.min(365, days)), after: after.filter((dep) => dep !== id),
+          id, name, days, after: after.filter((dep) => dep !== id),
           status: status ?? "todo", icon: iconForName(name), fixed: false,
         };
         tasks.push(task);
+        created.push(id);
         if (inParallel || fork || branchTail) branchTail = task;
         else chainTail = task;
       }
+      parallelEnds = siblings ? created : [];
       pendingRefs = [];
       pendingParallel = false;
     }

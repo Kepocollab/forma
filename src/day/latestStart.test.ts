@@ -13,7 +13,7 @@ const studio: DayPlan = {
 
 function fits(day: DayPlan, start: number) {
   const plan = scheduleDay({ ...day, start });
-  return plan.ready && plan.finish <= plan.deadline;
+  return plan.ready && plan.deadline !== null && plan.finish <= plan.deadline;
 }
 
 describe("Latest feasible start", () => {

@@ -1,3 +1,6 @@
+@import "./workspaceMention.css";
+@import "./draftFacts.css";
+
 /* ============================================================
    Forma — Local Context, Impact Simulation & Provenance UI
    100% semantic tokens (tokens.css) — ZERO raw hex/rgb colors.
@@ -44,27 +47,27 @@
 .fc-overflow-chip {
   display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 11px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt);
-  color: var(--fg); font-size: 12.5px; font-weight: 500;
+  color: var(--fg); font-size: var(--label-size); font-weight: 500;
 }
 .fc-composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fc-inline-offer {
   display: inline-flex; align-items: center; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface-alt); padding: 2px 4px 2px 10px;
 }
-.fc-inline-offer-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; font-size: 12.5px; font-weight: 500; color: var(--fg); }
+.fc-inline-offer-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; font-size: var(--label-size); font-weight: 500; color: var(--fg); }
 .fc-inline-offer-close { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; color: var(--fg-muted); }
 .fc-suggested-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
-  border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 12.5px; font-weight: 500;
+  border-radius: 999px; background: var(--bg-canvas); color: var(--fg); font-size: var(--label-size); font-weight: 550;
 }
 
 /* --- Attach Button, Popovers, Modals & Controls --- */
 .fc-attach-btn {
-  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--fg-muted);
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: var(--fg);
   transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph);
 }
 .fc-popover {
-  position: absolute; z-index: 65; min-width: 210px; padding: 5px; border-radius: 16px;
+  position: absolute; z-index: 65; min-width: 210px; padding: 5px; border-radius: 12px;
   border: 1px solid var(--line-strong); animation: fc-pop-in 180ms var(--ease-morph) backwards;
 }
 @keyframes fc-pop-in {
@@ -73,10 +76,12 @@
 }
 .fc-attach-menu { bottom: calc(100% + 8px); left: 0; }
 .fc-attach-portal { min-width: 224px; background: var(--glass-modal); border-color: var(--line-strong); box-shadow: var(--shadow-z3); }
-.fc-mention-menu { bottom: calc(100% + 6px); left: 0; width: min(300px, calc(100vw - 24px)); }
+@media (max-width: 639px) {
+  .fc-modal :is(.fc-textarea,.fc-input) { font-size: 16px; }
+}
 .fc-more-menu { bottom: calc(100% + 6px); right: 0; min-width: 176px; }
 .fc-menu-item {
-  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 6px 10px;
   border-radius: 11px; font-size: 13px; font-weight: 500; color: var(--fg); text-align: left;
 }
 .fc-mention-row[data-active="true"] { background: var(--surface-hover); }
@@ -87,24 +92,24 @@
 .fc-textarea { resize: vertical; line-height: 1.45; }
 .fc-btn-primary, .fc-btn-secondary, .fc-btn-revert {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.fc-btn-primary { background: var(--accent); color: var(--accent-fg); }
+.fc-btn-primary { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .fc-btn-primary:disabled { opacity: 0.45; }
 .fc-btn-secondary { border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); }
 .fc-btn-revert { padding: 0 8px; background: transparent; color: var(--fg-muted); }
-.fc-btn-text { padding: 4px 8px; font-size: 12.5px; color: var(--fg-muted); }
+.fc-btn-text { padding: 4px 8px; font-size: var(--label-size); color: var(--fg-muted); }
 .fc-btn-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; color: var(--fg-muted); }
 
 /* --- Custom Monochrome Checkbox --- */
 .fc-checkbox-input { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; opacity: 0; cursor: pointer; z-index: 1; margin: 0; }
 .fc-checkbox-box {
   display: inline-grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto; pointer-events: none;
-  border-radius: 6px; border: 1.5px solid var(--line-strong); background: transparent; color: var(--accent-fg);
+  border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--bg-canvas);
   transition: background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph), opacity 180ms var(--ease-morph);
 }
-.fc-checkbox-box[data-checked="true"] { background: var(--accent); border-color: var(--accent); }
-.fc-checkbox-box[data-locked="true"] { background: color-mix(in srgb, var(--fg) 46%, transparent); border-color: transparent; color: var(--accent-fg); }
+.fc-checkbox-box[data-checked="true"] { background: var(--fg); border-color: var(--fg); }
+.fc-checkbox-box[data-locked="true"] { background: var(--bg-canvas); border-color: var(--line-strong); color: var(--fg); }
 .fc-checkbox-input:focus-visible + .fc-checkbox-box { outline: 2px solid var(--signal); outline-offset: 2px; }
 
 /* --- Hover Preview, Provenance Popover & Consent --- */
@@ -114,10 +119,13 @@
 }
 .fc-hover-preview[data-placement="above"] { transform: translate3d(0, -100%, 0); }
 .fc-region-box {
-  position: absolute; border: 1.5px dashed var(--accent); border-radius: 6px;
-  background: color-mix(in srgb, var(--fg) 10%, transparent); pointer-events: none;
+  position: absolute; border: 1px dashed var(--forma-ink); border-radius: 6px;
+  outline: 1px solid var(--forma-graphite); outline-offset: -2px; pointer-events: none;
 }
+.fc-consent-item .fc-checkbox-input { top: 10px; left: 10px; transform: none; }
+.fc-consent-item:focus-within { box-shadow: inset 0 0 0 2px var(--signal); }
 .fc-provenance {
+  max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
   position: fixed; z-index: 82; width: min(312px, calc(100vw - 24px)); padding: 14px;
   border-radius: 18px; border: 1px solid var(--line-strong); background: var(--glass-modal);
   box-shadow: var(--shadow-z3); animation: fc-fade-in 180ms var(--ease-morph) backwards;
@@ -125,14 +133,15 @@
 @keyframes fc-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .fc-origin-tag {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-  border-radius: 999px; background: var(--surface-alt); font-size: 12px; font-weight: 500; color: var(--fg);
+  border-radius: 999px; background: var(--surface-alt); font-size: var(--label-size); font-weight: 500; color: var(--fg);
 }
 .fc-input-chip {
+  max-width: 100%; white-space: normal;
   display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--fg);
+  border: 1px solid var(--line); background: var(--surface); font-size: var(--label-size); color: var(--fg);
 }
 .fc-consent-item {
-  display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+  position: relative; display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
   padding: 10px 12px; border-radius: 14px; background: var(--surface-alt);
 }
 
@@ -155,7 +164,7 @@
   display: none; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px 0 6px;
   border-radius: 999px; background: var(--surface-alt); font-size: 13px; font-weight: 500; color: var(--fg);
 }
-.fc-drawer-close { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; color: var(--fg-muted); }
+.fc-drawer-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: var(--fg); }
 .fc-drawer-foot { padding: 14px 16px; border-top: 1px solid var(--line); background: var(--surface); }
 .fc-reader-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--surface-alt); }
 .fc-reader-row-active { box-shadow: inset 0 0 0 1px var(--line-strong); }
@@ -177,7 +186,7 @@
 .fc-brief-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt);
-  font-size: 12.5px; font-weight: 500; color: var(--fg); white-space: nowrap;
+  font-size: var(--label-size); font-weight: 500; color: var(--fg); white-space: nowrap;
 }
 .fc-brief-quote {
   margin: 0; padding: 2px 0 4px; font-size: 13px; line-height: 1.5; color: var(--fg-muted);
@@ -187,24 +196,24 @@
 .fc-gantt-head, .fc-gantt-row {
   display: grid; grid-template-columns: clamp(72px, 24%, 116px) minmax(0, 1fr); align-items: center; gap: 10px;
 }
-.fc-gantt-month { font-size: 12px; font-weight: 500; color: var(--fg-muted); white-space: nowrap; }
+.fc-gantt-month { font-size: var(--label-size); font-weight: 500; color: var(--fg-muted); white-space: nowrap; }
 .fc-gantt-axis { position: relative; height: 20px; }
 .fc-gantt-tick {
   position: absolute; top: 50%; transform: translate3d(-50%, -50%, 0);
-  font-size: 12px; color: var(--fg-muted); white-space: nowrap;
+  font-size: var(--label-size); color: var(--fg-muted); white-space: nowrap;
 }
 .fc-gantt-rows { display: flex; flex-direction: column; gap: 8px; }
 .fc-gantt-row { min-height: 32px; }
-.fc-gantt-label { font-size: 12.5px; font-weight: 500; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-gantt-label { font-size: var(--label-size); font-weight: 500; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc-gantt-track { position: relative; height: 32px; overflow: hidden; }
 .fc-gantt-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); pointer-events: none; }
 .fc-gantt-bar {
   position: absolute; top: 50%; left: 0; display: inline-flex; align-items: center; justify-content: center;
   height: 28px; padding: 0 7px; border-radius: 9px; background: var(--surface-hover); color: var(--fg);
-  font-size: 12px; font-weight: 500; will-change: left, width;
-  transition: left 420ms var(--ease-morph), width 420ms var(--ease-morph), background-color 220ms var(--ease-morph);
+  font-size: var(--label-size); font-weight: 500;
+  transition: background-color var(--dur-menu) var(--ease-morph);
 }
-.fc-gantt-bar[data-highlighted="true"] { background: var(--accent); color: var(--accent-fg); }
+.fc-gantt-bar[data-highlighted="true"] { background: var(--fg); color: var(--bg-canvas); }
 .fc-gantt-bar-days { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-ghost {
   position: absolute; top: 50%; left: 0; width: clamp(16px, 6.2%, 32px); height: 28px;
@@ -215,7 +224,7 @@
   position: absolute; top: 50%; left: 0; display: inline-grid; place-items: center;
   width: clamp(16px, 6.2%, 32px); height: 28px; border-radius: 8px;
   background: var(--accent); color: var(--accent-fg);
-  transition: left 420ms var(--ease-morph); will-change: left;
+  transition: transform var(--dur-drop) var(--ease-morph);
 }
 .fc-milestone-draggable { cursor: grab; touch-action: none; border: 0; }
 .fc-milestone-draggable[data-dragging="true"] { cursor: grabbing; transition: none; transform: translate3d(-50%, -50%, 0) scale(1.06); }
@@ -224,7 +233,7 @@
 .fc-gantt-tick-btn[data-selected="true"] { background: var(--surface-alt); color: var(--fg); font-weight: 600; }
 .fc-aim-pill {
   display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font-size: 12px; font-weight: 500;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); font-size: var(--label-size); font-weight: 500;
 }
 [data-forma-selected="true"] { outline: 1.5px solid var(--fg) !important; outline-offset: 2px; border-radius: 12px; }
 .fc-overlap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
@@ -235,9 +244,9 @@
 .fc-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .fc-choice-chip {
   min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong);
-  background: var(--surface); font-size: 12.5px; font-weight: 500; color: var(--fg);
+  background: var(--surface); font-size: var(--label-size); font-weight: 500; color: var(--fg);
 }
-.fc-choice-chip[data-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.fc-choice-chip[data-selected="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg-canvas); }
 .fc-choice-row {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px;
   border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
@@ -266,14 +275,14 @@
   .fc-impact-shell { padding: 4px 0; }
   .fc-impact-hero { gap: 6px; }
   .fc-hero-date, .fc-hero-date-btn { font-size: 22px; }
-  .fc-brief-btn { padding: 0 8px; gap: 4px; font-size: 12px; min-height: 32px; }
+  .fc-brief-btn { padding: 0 8px; gap: 4px; font-size: var(--label-size); min-height: 32px; }
   .fc-gantt-head, .fc-gantt-row { grid-template-columns: 74px minmax(0, 1fr); gap: 6px; }
-  .fc-gantt-bar { padding: 0 2px; font-size: 12px; }
+  .fc-gantt-bar { padding: 0 2px; font-size: var(--label-size); }
   .fc-message-card { padding: 12px; }
   .fc-message-actions { flex-wrap: nowrap; gap: 4px; }
   .fc-btn-icon { width: 30px; height: 30px; }
-  .fc-btn-revert { padding: 0 6px; background: transparent; color: var(--fg-muted); font-size: 12px; min-height: 36px; }
-  .fc-btn-primary { padding: 0 10px; font-size: 12px; min-height: 36px; }
+  .fc-btn-revert { padding: 0 6px; background: transparent; color: var(--fg-muted); font-size: var(--label-size); min-height: 36px; }
+  .fc-btn-primary { padding: 0 10px; font-size: var(--label-size); min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fc-composer-bar, .fc-popover, .fc-hover-preview, .fc-provenance, .fc-reader-drawer, .fc-ghost { animation: none; }

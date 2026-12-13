@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 /** One restorable workspace moment: program, live `$state` and patch count. */
 export interface HistorySnapshot {
+  title?: string;
   code: string;
   state: Record<string, unknown>;
   patchCount: number;
@@ -24,6 +25,7 @@ const DRAG_SETTLE_MS = 350;
 
 function cloneSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
   return {
+    ...(snapshot.title !== undefined ? { title:snapshot.title } : {}),
     code: snapshot.code,
     state: { ...snapshot.state },
     patchCount: snapshot.patchCount,
@@ -32,7 +34,7 @@ function cloneSnapshot(snapshot: HistorySnapshot): HistorySnapshot {
 }
 
 function sameSnapshot(a: HistorySnapshot, b: HistorySnapshot): boolean {
-  return a.code === b.code && a.patchCount === b.patchCount && a.contextRevision === b.contextRevision && JSON.stringify(a.state) === JSON.stringify(b.state);
+  return a.title === b.title && a.code === b.code && a.patchCount === b.patchCount && a.contextRevision === b.contextRevision && JSON.stringify(a.state) === JSON.stringify(b.state);
 }
 
 function pushCapped(stack: HistorySnapshot[], snapshot: HistorySnapshot): void {

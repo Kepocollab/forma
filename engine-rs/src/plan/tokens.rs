@@ -153,6 +153,24 @@ pub fn duration_at(tokens: &[Token], index: usize) -> Option<f64> {
     day_unit(&unit.key).map(|factor| value * factor)
 }
 
+pub fn has_unresolved_days(text: &str) -> bool {
+    let marked = tokenize(&text.replace(&['‐', '‑', '‒', '–', '—', '−', '-'][..], " formaxrange "));
+    let tokens: Vec<Token> = marked.iter().enumerate().filter(|(i, token)| {
+        token.key != "formaxrange" || i.checked_sub(1).and_then(|j| number_at(&marked, j)).is_none() ||
+            marked.get(*i + 1).and_then(|next| day_unit(&next.key)).is_none()
+    }).map(|(_, token)| token.clone()).collect();
+    (0..tokens.len()).any(|i| {
+        if duration_at(&tokens, i).is_none() || i < 2 { return false }
+        let between = &tokens[i - 1];
+        let left = number_at(&tokens, i - 2).is_some();
+        let left_duration = i.checked_sub(3).and_then(|j| duration_at(&tokens, j)).is_some();
+        let marked_pair = matches!(between.key.as_str(), "et" | "and") &&
+            i.checked_sub(3).is_some_and(|j| matches!(tokens[j].key.as_str(), "entre" | "between"));
+        ((matches!(between.key.as_str(), "a" | "to" | "ou" | "or" | "formaxrange") || marked_pair) && (left || left_duration)) ||
+            (left && matches!(between.sep, Sep::Comma | Sep::Stop))
+    })
+}
+
 pub fn seconds_at(tokens: &[Token], index: usize) -> Option<f64> {
     let value = number_at(tokens, index)?;
     let unit = tokens.get(index + 1)?;
@@ -185,21 +203,26 @@ pub fn split_sentences(tokens: &[Token]) -> Vec<Vec<Token>> {
     out
 }
 
-/// Clauses split on commas and on puis / ensuite / then.
-pub fn split_clauses(sentence: &[Token]) -> Vec<Vec<Token>> {
+/// Clauses split on commas and on sequential connectors.
+pub fn split_clauses(sentence: &[Token]) -> Vec<(Vec<Token>, bool)> {
     let mut out = Vec::new();
-    let mut current: Vec<Token> = Vec::new();
-    for token in sentence {
-        if token.sep == Sep::Comma || matches!(token.key.as_str(), "puis" | "ensuite" | "then") {
-            if !current.is_empty() {
-                out.push(std::mem::take(&mut current));
-            }
+    let mut current = Vec::new();
+    let mut sequential = false;
+    let mut at = 0;
+    while let Some(token) = sentence.get(at) {
+        let next = sentence.get(at + 1).map(|token| token.key.as_str());
+        let long = (token.key == "followed" && next == Some("by")) ||
+            (matches!(token.key.as_str(), "suivi" | "suivie") && next == Some("de"));
+        let connector = long || matches!(token.key.as_str(), "puis" | "ensuite" | "then");
+        if token.sep == Sep::Comma || connector {
+            if !current.is_empty() { out.push((std::mem::take(&mut current), sequential)); }
+            sequential = connector;
+            if long { at += 1; }
         } else {
             current.push(token.clone());
         }
+        at += 1;
     }
-    if !current.is_empty() {
-        out.push(current);
-    }
+    if !current.is_empty() { out.push((current, sequential)); }
     out
 }

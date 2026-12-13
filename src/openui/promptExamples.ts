@@ -93,24 +93,14 @@ compact = ToggleSwitch("compact-rows", "Compact rows", $compact, "Denser rows fo
 next = ActionStrip([aCompare])
 aCompare = ActionButton("Compare two", "secondary", @PatchSurface("compare-databases", "Compare two"))`;
 
-export const projectionExample = `$monthlySave = 650
-$horizon = "5 years"
-$risk = "Balanced"
-root = Surface([head, metrics, grid, next])
-head = SurfaceHeader("Savings horizon", "5-year view", "Copy plan", @CopySummary("Savings plan", "Saving $650 a month reaches $53,100 in 5 years."))
-metrics = MetricStrip([mSave, mTarget, mProjected])
-mSave = MetricTile("Monthly saving", @FormatCurrency($monthlySave))
-mTarget = MetricTile("Target", @FormatCurrency(50000))
-mProjected = MetricTile("Projected in 5 years", @FormatCurrency(53100))
-grid = SectionGrid("2", [chartPanel, controls])
-chartPanel = ControlPanel("", [chart, riskPick])
-chart = ProjectionChart("Projected balance", [0, 8200, 17800, 28500, 40200, 53100], "5 years", 50000, [0, 7800, 15600, 23400, 31200, 39000], "$")
-riskPick = ChoiceBar("risk", "Risk profile", $risk, ["Conservative", "Balanced", "Aggressive"])
-controls = ControlPanel("Shape the plan", [horizonPick, slSave])
-horizonPick = ChoiceBar("horizon", "Horizon", $horizon, ["5 years", "10 years", "20 years"])
-slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")
-next = ActionStrip([aPatch])
-aPatch = ActionButton("Compare horizons", "secondary", @PatchSurface("compare-horizons", "Compare horizons"))`;
+export const projectionExample = `root = Surface([head, chart, horizonPick, slSave])
+$monthlySave = 650
+$years = "5"
+months = $years == "10" ? 120 : ($years == "20" ? 240 : 60)
+head = SurfaceHeader("Savings over time", "No interest assumption", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, 0, months), "$") + " over " + $years + " years"))
+chart = ProjectionChart("Savings balance", @CompoundSeries($monthlySave, 0, months), $years + " years", null, null, "$")
+horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
+slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
 
 export const launchPlanExample = `root = Surface([plan])
 plan = ProjectPlan("Launch plan", "2027-06-03", [tResearch, tDesign, tQa, tVideo, tLaunch], $view, $selected, "2027-06-12", "en", 8, $order)
@@ -138,5 +128,32 @@ shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
 shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
 shot3 = StoryShot("Le planning", 9, 15, "schedule", "")`;
 
-/** All few-shot programs, finance first, in prompt order. */
-export const formaPromptExamples = [runwayExample, projectionExample, trainingExample, cityChoiceExample, incidentExample, databaseExample, launchPlanExample, storyboardExample];
+export const evidenceChoiceExample = `root = Surface([head, choices])
+$evidence = ""
+head = SurfaceHeader("Two venues", "", "Copy comparison", @CopySummary("Two venues", @EvidenceSummary(["A", "B"], "Venue for the rehearsal", "en", $evidence)))
+choices = EvidenceGrid(["A", "B"], "Venue for the rehearsal", "en", $evidence)`;
+
+export const spatialExample = `root = Surface([room])
+$layout = "{}"
+room = SpatialBoard("Workshop layout", 4, 3, [{id: "table", label: "Worktable", w: 1.2, h: 0.6, kind: "fixture"}, {id: "shelves", label: "Shelves", w: null, h: null, kind: "object"}], $layout, "en")`;
+
+const editableTableExample = `root = Surface([samples])
+$picked = ""
+samples = DataTable("Nuancier", ["Pigment", "Volume"], [garance, indigo], $picked)
+garance = TableRow("garance", ["Garance", "12 mL"])
+indigo = TableRow("indigo", ["Indigo", "25 mL"])`;
+
+const twoBins = {
+  lang: "en", title: "Sample bins", limit: 0,
+  groups: [{ id: "bin-a", name: "Bin 1", cap: 2 }, { id: "bin-b", name: "Bin 2", cap: 2 }],
+  people: [{ id: "azur", name: "Azur" }, { id: "craie", name: "Craie" },
+    { id: "ocre", name: "Ocre" }, { id: "sauge", name: "Sauge" }],
+  rules: [{ a: "azur", b: "sauge", relation: "together" }],
+  fields: [],
+};
+const assignmentExample = `root = Surface([placement])
+$placement = ""
+placement = AssignmentBoard(${JSON.stringify(JSON.stringify(twoBins))}, $placement)`;
+
+/** One real first gesture per example. The finance and launch fixtures remain available outside the prompt. */
+export const formaPromptExamples = [spatialExample, evidenceChoiceExample, editableTableExample, assignmentExample, storyboardExample];

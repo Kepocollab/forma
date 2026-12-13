@@ -25,7 +25,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
     : key === "transfer" ? fr ? "Hors budget" : "Excluded" : categoryName(key, view.lang);
   const titleId = useId();
   const [detail, setDetail] = useState<{ category: GroupKey; rows: string[] } | null>(null);
-  const [repeat, setRepeat] = useState(true);
+  const [repeat, setRepeat] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [previous, setPrevious] = useState<string[] | null>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -33,6 +33,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
 
   function open(group: Bucket) {
     setDetail({ category: group.category, rows: group.entries.map(rowId) });
+    setRepeat(false);
     setLimit(PAGE);
     requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
   }

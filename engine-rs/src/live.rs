@@ -4,10 +4,12 @@
 //! `0600` config file, so the key never reaches argv.
 
 use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufReader, Read, Write};
+#[cfg(test)]
+use std::io::BufRead;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::env_config::LiveConfig;
@@ -16,6 +18,9 @@ use crate::json::{quote, Json};
 
 pub(crate) mod config;
 pub(crate) mod patch;
+mod provider_guard;
+mod response;
+pub(crate) mod reviewed;
 pub(crate) mod runtime;
 pub use config::{handle_clear_config, handle_set_config};
 
@@ -29,6 +34,14 @@ const MAX_ERROR_CHARS: usize = 400;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod reviewed_tests;
+#[cfg(test)]
+mod approved_variant_tests;
+#[cfg(test)]
+mod approved_edit_tests;
+#[cfg(test)]
+mod creation_receipt_tests;
 
 pub fn handle_status(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
     http::write_json(stream, 200, &LiveConfig::resolve().status_json(), cors_origin)
@@ -39,15 +52,15 @@ pub fn handle_stream(stream: &mut TcpStream, body: &str, cors_origin: Option<&st
 }
 
 type Rejection = (u16, &'static str, String);
-/// `(authorization header, upstream payload, title, scenario id)`.
-type Prepared = (String, String, String, String);
+/// Wire payload, display metadata, approved transport, and optional creation revision.
+type Prepared = (String, String, String, String, Option<reviewed::Kind>, Option<String>);
 
 pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig, cors_origin: Option<&str>) -> io::Result<()> {
-    let (auth, payload, title, scenario) = match prepare(body, config) {
+    let (auth, payload, title, scenario, approved, creation_revision) = match prepare(body, config) {
         Ok(prepared) => prepared,
         Err((status, kind, message)) => return reject(stream, status, kind, &message, cors_origin),
     };
-    let mut curl = match Curl::spawn(&config.endpoint(), &auth) {
+    let mut curl = match Curl::spawn(&config.endpoint(), &auth, approved.is_some()) {
         Ok(curl) => curl,
         Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider.", cors_origin),
     };
@@ -55,44 +68,50 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     let _ = stdin.write_all(payload.as_bytes());
     drop(stdin);
     let mut reader = BufReader::new(curl.child.stdout.take().expect("curl stdout is piped"));
-    let status = read_status(&mut reader)?.unwrap_or(0);
-    skip_headers(&mut reader)?;
+    let (status, event_stream) = response::headers(&mut reader)?;
     if status != 200 {
+        if approved.is_some() {
+            let code = if (100..600).contains(&status) { status } else { 502 };
+            return reject(stream, code, if code == 429 { "rate_limited" } else { "upstream_error" },
+                "The approved AI service did not accept the request.", cors_origin);
+        }
         let mut rest = String::new();
         let _ = reader.read_to_string(&mut rest);
         return reject_upstream(stream, status, &rest, cors_origin);
     }
-    http::begin_sse(stream, cors_origin)?;
+    if !event_stream {
+        return reject(stream, 502, "upstream_format", "The configured provider did not send an event stream.", cors_origin);
+    }
+    http::begin_sse_with_receipt(stream, cors_origin, creation_revision.as_deref())?;
     let meta = format!(
         "event: meta\ndata: {{\"scenarioId\":{},\"title\":{},\"engine\":\"live-gateway\",\"totalLines\":0}}\n\n",
         quote(&scenario), quote(&title)
     );
     stream.write_all(meta.as_bytes())?;
     stream.flush()?;
-    let (mut data, mut line) = (String::new(), String::new());
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { break; }
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if trimmed.is_empty() {
-            if data.is_empty() { continue; }
-            let stop = emit(stream, &data)?;
-            data.clear();
-            if stop { return Ok(()); }
-        } else if let Some(rest) = trimmed.strip_prefix("data:") {
-            if !data.is_empty() { data.push('\n'); }
-            data.push_str(rest.strip_prefix(' ').unwrap_or(rest));
-        }
+    match approved {
+        Some(reviewed::Kind::Field) => response::relay_reviewed(&mut reader, stream),
+        Some(reviewed::Kind::Variant | reviewed::Kind::Edit | reviewed::Kind::Creation) => response::relay_approved_program(&mut reader, stream),
+        None => response::relay(&mut reader, stream),
     }
-    if !data.is_empty() { let _ = emit(stream, &data)?; }
-    Ok(())
 }
 
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     let payload = Json::parse(body).map_err(|_| (400, "invalid_json", "Request body must be valid JSON.".to_string()))?;
+    let creation = reviewed::creation(&payload, config)?;
+    let edit = if creation.is_some() { None } else { reviewed::edit(&payload, config)? };
+    let approved = if creation.is_some() || edit.is_some() { None } else { match reviewed::variant(&payload, config)? {
+        Some(prompt) => Some((reviewed::Kind::Variant, prompt)),
+        None => reviewed::request(&payload, config)?.map(|prompt| (reviewed::Kind::Field, prompt)),
+    }};
+    let kind = creation.as_ref().map(|_| reviewed::Kind::Creation)
+        .or_else(|| edit.as_ref().map(|_| reviewed::Kind::Edit)).or_else(|| approved.as_ref().map(|(kind, _)| *kind));
+    let reviewed = kind.is_some();
     let raw_prompt = payload.get("prompt").and_then(Json::as_str).unwrap_or("").trim();
-    let patch_mode = patch::is_patch(&payload);
-    let prompt = if raw_prompt.is_empty() && patch_mode { patch::instruction_of(&payload, raw_prompt) } else { raw_prompt };
+    let patch_mode = !reviewed && patch::is_patch(&payload);
+    let prompt = creation.as_ref().map(|request| request.prompt).or_else(|| edit.as_ref().map(|edit| edit.instruction)).or_else(|| approved.as_ref().map(|(_, text)| text.as_str())).unwrap_or_else(|| {
+        if raw_prompt.is_empty() && patch_mode { patch::instruction_of(&payload, raw_prompt) } else { raw_prompt }
+    });
     if prompt.is_empty() {
         return Err((400, "invalid_request", "Prompt cannot be empty.".to_string()));
     }
@@ -105,21 +124,37 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(_) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
         None => config.default_model.clone(),
     };
-    let base_system = if config.provider == "openui-gateway" { CLOUD_PROMPT } else { DIRECT_PROMPT };
+    let provider = provider_guard::locked_route(&payload, config, &model, patch_mode || edit.is_some(), std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
+    let provider = provider.or_else(|| {
+        (reviewed && config.provider == "openui-gateway").then(|| Json::Obj(vec![("allow_fallbacks".into(), Json::Bool(false))]))
+    });
+    let base_system = match kind {
+        Some(reviewed::Kind::Field) => reviewed::SYSTEM,
+        Some(reviewed::Kind::Variant | reviewed::Kind::Edit) => DIRECT_PROMPT,
+        Some(reviewed::Kind::Creation) | None if config.provider == "openui-gateway" => CLOUD_PROMPT,
+        Some(reviewed::Kind::Creation) | None => DIRECT_PROMPT,
+    };
     let patched_system: String;
-    let system: &str = if patch_mode { patched_system = format!("{base_system}\n\n{}", patch::PATCH_ADDENDUM); &patched_system } else { base_system };
+    let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
+        else if patch_mode { patch::PATCH_ADDENDUM } else { "" };
+    let system = if addendum.is_empty() { base_system }
+        else { patched_system = format!("{base_system}\n\n{addendum}"); &patched_system };
     let mut messages = vec![message("system", system)];
-    if let Some(Json::Arr(history)) = payload.get("history") {
-        for item in &history[history.len().saturating_sub(MAX_HISTORY)..] {
-            let role = item.get("role").and_then(Json::as_str).unwrap_or("");
-            let content = item.get("content").and_then(Json::as_str).unwrap_or("").trim();
-            if matches!(role, "user" | "assistant") && !content.is_empty() {
-                messages.push(message(role, content));
+    if let Some(edit) = edit {
+        messages.push(message("assistant", edit.program));
+    } else if !reviewed {
+        if let Some(Json::Arr(history)) = payload.get("history") {
+            for item in &history[history.len().saturating_sub(MAX_HISTORY)..] {
+                let role = item.get("role").and_then(Json::as_str).unwrap_or("");
+                let content = item.get("content").and_then(Json::as_str).unwrap_or("").trim();
+                if matches!(role, "user" | "assistant") && !content.is_empty() {
+                    messages.push(message(role, content));
+                }
             }
         }
-    }
-    if let Some(code) = payload.get("currentCode").and_then(Json::as_str).map(str::trim).filter(|code| !code.is_empty()) {
-        messages.push(message("assistant", &clip(code, MAX_CODE_CHARS)));
+        if let Some(code) = payload.get("currentCode").and_then(Json::as_str).map(str::trim).filter(|code| !code.is_empty()) {
+            messages.push(message("assistant", &clip(code, MAX_CODE_CHARS)));
+        }
     }
     let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
     messages.push(message("user", &user));
@@ -130,11 +165,16 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     if crate::env_config::wants_low_reasoning(&model) {
         upstream_fields.push(("reasoning_effort".to_string(), Json::Str("low".to_string())));
     }
+    if let Some(route) = provider { upstream_fields.push(("provider".to_string(), route)); }
     upstream_fields.push(("messages".to_string(), Json::Arr(messages)));
     let upstream = Json::Obj(upstream_fields).to_json_string();
-    let title = clip(prompt.lines().next().unwrap_or("Live surface"), MAX_TITLE_CHARS);
-    let scenario = clip(payload.get("scenarioId").and_then(Json::as_str).unwrap_or("live"), MAX_SCENARIO_CHARS);
-    Ok((format!("Authorization: Bearer {api_key}"), upstream, title, scenario))
+    let (title, scenario) = match kind {
+        Some(reviewed::Kind::Field) => ("Text suggestion", "field-suggestion"),
+        Some(reviewed::Kind::Variant) => ("Approved variant", "approved-variant"),
+        Some(reviewed::Kind::Edit) => ("Approved edit", "approved-edit"),
+        Some(reviewed::Kind::Creation) | None => (prompt.lines().next().unwrap_or("Live surface"), payload.get("scenarioId").and_then(Json::as_str).unwrap_or("live")),
+    };
+    Ok((format!("Authorization: Bearer {api_key}"), upstream, clip(title, MAX_TITLE_CHARS), clip(scenario, MAX_SCENARIO_CHARS), kind, creation.map(|request| request.revision.to_owned())))
 }
 
 pub(super) fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str, cors_origin: Option<&str>) -> io::Result<()> {
@@ -157,58 +197,6 @@ fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: 
         clip(&format!("Upstream provider returned HTTP {code}: {body}"), MAX_ERROR_CHARS)
     };
     reject(stream, code, "upstream_error", &message, cors_origin)
-}
-
-fn emit(stream: &mut TcpStream, data: &str) -> io::Result<bool> {
-    if data == "[DONE]" {
-        stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
-        stream.flush()?;
-        return Ok(true);
-    }
-    let Ok(parsed) = Json::parse(data) else { return Ok(false) };
-    if let Some(error) = parsed.get("error") {
-        let frame = format!("event: error\ndata: {{\"error\":{}}}\n\n", error.to_json_string());
-        stream.write_all(frame.as_bytes())?;
-        stream.flush()?;
-        return Ok(true);
-    }
-    if let Some(content) = chunk_content(&parsed) {
-        let frame = format!("event: delta\ndata: {{\"delta\":{}}}\n\n", quote(content));
-        stream.write_all(frame.as_bytes())?;
-        stream.flush()?;
-    }
-    Ok(false)
-}
-
-fn chunk_content(parsed: &Json) -> Option<&str> {
-    let Some(Json::Arr(choices)) = parsed.get("choices") else { return None };
-    let choice = choices.first()?;
-    choice
-        .get("delta").and_then(|delta| delta.get("content"))
-        .or_else(|| choice.get("message").and_then(|message| message.get("content")))
-        .and_then(Json::as_str)
-        .filter(|content| !content.is_empty())
-}
-
-/// Reads the final status line, skipping `100 Continue` intermediates.
-fn read_status(reader: &mut BufReader<ChildStdout>) -> io::Result<Option<u16>> {
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { return Ok(None); }
-        let Some(rest) = line.trim_end_matches(['\r', '\n']).strip_prefix("HTTP/") else { continue };
-        let code = rest.split_whitespace().nth(1).and_then(|code| code.parse::<u16>().ok());
-        if code != Some(100) { return Ok(code); }
-    }
-}
-
-fn skip_headers(reader: &mut BufReader<ChildStdout>) -> io::Result<()> {
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 { return Ok(()); }
-        if line == "\r\n" || line == "\n" { return Ok(()); }
-    }
 }
 
 fn message(role: &str, content: &str) -> Json {
@@ -269,11 +257,14 @@ struct Curl {
 }
 
 impl Curl {
-    fn spawn(endpoint: &str, auth: &str) -> io::Result<Curl> {
+    fn spawn(endpoint: &str, auth: &str, reviewed: bool) -> io::Result<Curl> {
         let config = CurlConfigFile::create(auth)?;
-        let child = Command::new("curl")
-            .args([
-                "-sS", "-N", "--no-buffer", "-i", "--max-time", "90", "-X", "POST", endpoint, "-K",
+        let mut command = Command::new("curl");
+        // -q must be the first argument: a reviewed request must not inherit
+        // user curlrc redirects, headers, or other destinations.
+        if reviewed { command.args(["-q", "--proto", "=https", "--max-redirs", "0"]); }
+        let child = command.args([
+                "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers", "--max-time", "90", "-X", "POST", endpoint, "-K",
             ])
             .arg(&config.path)
             .args(["-H", "Content-Type: application/json", "--data-binary", "@-"])

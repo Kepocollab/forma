@@ -103,6 +103,8 @@ def quotes(page, lang, shot):
         for key, value in [("name", name), ("amount", amount), ("days", days)]:
             t(f"quote-{key}-{index}").fill(value)
 
+    expect(t("start-quotes")).not_to_be_visible()
+    t("show-examples").press("Enter")
     t("start-quotes").press("Enter")
     reject(t("quote-name-0"))
     offer(0, "Nova", "210", "3")
@@ -132,6 +134,7 @@ def quotes(page, lang, shot):
     expect(t("quote-name-2")).to_have_value("Orbe")
     expect(t("quote-name-3")).to_have_count(0)
     form.get_by_role("button", name="Fermer" if fr else "Close", exact=True).click()
+    t("show-examples").click()
     t("start-quotes").click()
     expect(limit).to_have_value("3")
     expect(t("quote-amount-2")).to_have_value("250")
@@ -224,6 +227,11 @@ def exercise(browser, case, lang, width, assets, shots):
             if shots:
                 page.screenshot(path=shots / f"{name}-{stage}.png", animations="disabled")
 
+        page.get_by_test_id("space-more").click()
+        mode = page.get_by_test_id("forma-offline-setting")
+        expect(mode).to_have_text(re.compile("Travailler hors ligne|Work offline"))
+        mode.click()
+        expect(page.get_by_test_id("forma-home-canvas")).to_contain_text(re.compile("hors ligne|offline", re.I))
         case(page, lang, shot)
         assert not errors, errors
         print("PASS", name, flush=True)

@@ -8,7 +8,7 @@
 
 - **Product:** **Forma** — a clean, standalone, public-ready AI Workspace powered by **real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`)** that replaces walls of chat text with directly manipulable live interfaces.
 - **Competition:** **Burn The Chat — Track 02 Application (Slow Burn)** (deadline: Dec 20, 23:59 PT / Dec 21, 08:59 Paris).
-- **Mandatory Score Gate (`>= 95 / 100` — judged by Neon X-High):** **Every modification** is judged directly by **Neon X-High** (never delegated to DeepSeek workers) using live app execution, visual light/dark screenshot inspection, and objective benchmarks: **>= 95 / 100** on BOTH dimensions (Wow/OpenUI Originality & Reliability/Animations/Speed), **0 critical or major defects**, and strict official Burn The Chat readiness (`/15`: Usefulness `/5`, Interface Fit `/5`, Polish & Direct Manipulation `/5`).
+- **Mandatory Score Gate (`>= 95 / 100`):** **Every modification** must be assessed (never delegated to DeepSeek workers) using live app execution, visual light/dark screenshot inspection, and objective benchmarks: **>= 95 / 100** on BOTH dimensions (Wow/OpenUI Originality & Reliability/Animations/Speed), **0 critical or major defects**, and strict official Burn The Chat readiness (`/15`: Usefulness `/5`, Interface Fit `/5`, Polish & Direct Manipulation `/5`).
 - **Zero Personal Data & Zero Secrets:** Never commit personal names, private paths, API keys, tokens, or local user folders. The repository must stay 100% public-ready and sellable as a clean standalone product.
 
 ---
@@ -20,7 +20,7 @@ Every work cycle enforces strict role separation:
 1. **Chief Orchestrator (Neon X-High on Antigravity):**
    - Reads the Warbook, chooses the highest-impact offensive, decomposes work into **2–4 strictly disjoint worker briefs** (zero overlapping file paths).
    - Never builds everything alone: delegates deep research, OpenUI component implementation, motion craft, and performance optimization to parallel OpenCode workers.
-   - Reviews every worker diff critically, integrates cleanly, runs live app + browser verification, inspects light/dark screenshots, and acts as the **final strict judge** (`>= 95/100`) to merge or revert cleanly. DeepSeek workers execute parallel tasks only — **Neon X-High is always the judge**.
+   - Reviews every worker diff critically, integrates cleanly, runs live app + browser verification, and inspects light/dark screenshots. The final approval applies the same strict score gate (`>= 95/100`), with no required reviewer model. DeepSeek workers execute parallel tasks only.
 2. **Parallel Workers (DeepSeek V4.1 Flash 1017 at Maximum Reasoning via OpenCode):**
    - Invoked via `bash scripts/opencode-worker.sh <worker-name> <prompt-file-or-string>` targeting `opencode-go/deepseek-v4.1-flash#max` (automatic fallback: `opencode/deepseek-v4.1-flash-free#max`), with `--auto` (visible live in OpenCode sidebar) and `OPENCODE_DISABLE_SHARE=1`.
    - Always run 2–4 workers in parallel on disjoint scopes, capping concurrency to keep our 8 GB RAM Mac light and quiet.
@@ -52,6 +52,8 @@ Every work cycle enforces strict role separation:
 
 ## 4. Installed Skills & Routing
 
+- **Encres for Forma.** Apply [DESIGN.md §2](DESIGN.md#2-encres) with `burn-the-chat-design` for UI and `kinetic-morph-da` for motion and film. Preserve one workspace ink across previews, interactions and reopening. Keep chrome and progress neutral.
+
 - **OpenUI Runtime & Lang:** `.agents/skills/openui/SKILL.md` (official `thesysdev/skills` + 19 references)
 - **Engineering Discipline:** `.agents/skills/test-driven-development/SKILL.md`, `verification-before-completion/SKILL.md`, `systematic-debugging/SKILL.md`, `requesting-code-review/SKILL.md`, `code-hygiene/SKILL.md`
 - **Design & Motion Craft:** `.agents/skills/burn-the-chat-design/SKILL.md`, plus global `~/.agents/skills/` (`impeccable`, `ui-anti-bloat-craft`, `ui-motion-craft`, `modern-web-guidance`, `unslop`, `hallmark`, `mac-ram-guard`)
@@ -68,6 +70,7 @@ Every work cycle enforces strict role separation:
 - **Everyday workspaces** — After `npm run build`, run `python3 scripts/verify-utility.py` with Python Playwright and Chrome. This uses synthetic inputs and a local copy of the compiled app. Check the home cards, the three header buttons, the four manual tools, missed deadlines, quote updates, tab isolation, blocked saves, private backups, absent unapproved writes, and mobile layouts. Inspect the 320 px and desktop captures. Use `FORMA_UTILITY_SHOTS` for an external output folder.
 - **Live Browser & Benchmark Gate** — `python3 scripts/verify-live.py` checks the four collapsed examples (running, cities, sprint and income), home prompt and menu-based Plan B access at 320 px, monochrome list counters and target gauges, the 10 → 5 → 10 year keyboard round trip, both Rent vs Buy amounts, the break-even marker and inspector clearance measured in one frame alongside the performance benchmarks.
 - **Context, Curve, 32-Scene Plan & Audit Gates:** `python3 scripts/verify-context-impact.py`, `python3 scripts/verify-curve.py`, `python3 scripts/verify-plan-scenes.py`, and `python3 scripts/verify-opus-and-fixes.py` (covers the 7 Chrome audit fixes, goal-seeking flag, Before/After `0/50/100%`, Hold-to-Compare, Smart Selection, Living CSV diff, EN rephrasing, reduced motion, and `3×120` perf).
+- **Map reference data** — Use `node scripts/build-reference-map.mjs <places> <boundaries>` only with the two pinned public files in `public/geography/SOURCE.txt`; run `src/geography/publicAtlas.test.ts`. No user labels or private GeoJSON leave the browser for lookup.
 - **File Line-Cap Hygiene Audit:** `python3 scripts/check-hygiene.py`
 
 ---

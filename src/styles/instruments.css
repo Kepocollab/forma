@@ -1,0 +1,110 @@
+@import "../openui/components/instruments/spatial.css";
+.fm-measure {
+  display:grid; width:min(100%,720px); margin-inline:auto; min-inline-size:0;
+  gap:clamp(12px,2.4vw,36px); align-items:start;
+  color:var(--fg); font:400 var(--body-size)/var(--body-leading) var(--font-sans);
+  font-variant-numeric:tabular-nums;
+}
+.fm-measure-unit {
+  display:grid; grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+  grid-template-areas:"title plot" "value plot" "keys plot"; grid-template-rows:auto minmax(0,1fr) auto;
+  min-inline-size:0; column-gap:clamp(10px,2vw,30px); row-gap:10px;
+  padding:clamp(12px,2.6vw,32px); background:var(--surface-alt); border-radius:12px;
+  border:1px solid var(--line-strong);
+}
+.fm-measure-info { display:contents; }
+.fm-measure-info h2 { grid-area:title; margin:0; align-self:start; overflow-wrap:anywhere; }
+.fm-measure-value { grid-area:value; align-self:center; min-inline-size:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:.3em; }
+.fm-measure-value input {
+  font:650 clamp(2.55rem,7.5vw,5.5rem)/.95 var(--font-display); letter-spacing:-.06em;
+  max-inline-size:100%; min-inline-size:44px; min-block-size:44px; color:var(--fg);
+  background:transparent; padding:2px 3px; border-block-end:1px solid var(--control-edge); field-sizing:content;
+}
+.fm-measure-value input[aria-invalid=true] { border-block-end:3px double var(--fg); }
+.fm-measure-value input:disabled { border-color:transparent; }
+.fm-measure-actions { grid-area:keys; min-width:0; display:flex; flex-wrap:wrap; gap:4px; }
+.fm-measure-actions button {
+  min-inline-size:44px; min-block-size:44px; display:grid; place-items:center;
+  border-radius:6px; border:1px solid var(--control-edge); background:var(--bg-canvas);
+}
+.fm-measure-actions button:disabled { opacity:.58; }
+.fm-measure-plot {
+  --half-grip:22px; --track-center:63%; --track-width:clamp(27px,25%,59px);
+  --plate-width:min(66%,94px); --measure-ink:var(--ink-data,var(--fg));
+  grid-area:plot; position:relative; isolation:isolate; min-inline-size:0;
+  min-block-size:clamp(200px,34vh,290px); width:100%; max-width:300px; justify-self:center;
+}
+.fm-measure-axis { position:absolute; inset:var(--half-grip) 0; pointer-events:none; }
+.fm-measure-trough {
+  position:absolute; inset-block:0; inset-inline-start:var(--track-center); translate:-50% 0;
+  width:var(--track-width); background:var(--bg-canvas);
+  border-radius:4px; outline:1px solid var(--control-edge);
+}
+.fm-measure-bar {
+  display:block; height:100%; transform-origin:bottom; transform:scaleY(var(--fill));
+  background:var(--measure-ink); border-radius:3px; transition-property:none;
+}
+.fm-measure-tick {
+  position:absolute; inset-inline:0 calc(110% - var(--track-center) + var(--track-width)/2);
+  min-inline-size:0; height:0; display:flex; align-items:center; justify-content:flex-end; gap:4px;
+  color:var(--fg-muted); font:560 clamp(.75rem,1.05vw,.875rem)/1 var(--font-sans);
+}
+.fm-measure-tick b { font:inherit; }
+.fm-measure-tick::after { content:""; width:6px; border-top:1px solid var(--control-edge); }
+.fm-measure-tick[data-major=true]::after { width:11px; border-color:var(--fg); }
+.fm-measure-hit { position:absolute; inset:0 0 0 25%; touch-action:none; cursor:crosshair; user-select:none; }
+.fm-measure[data-disabled=true] .fm-measure-hit { pointer-events:none; }
+.fm-measure-lens {
+  position:absolute; inset-inline-start:calc((var(--track-center) - 25%) / .75); translate:-50% 0;
+  inset-block-end:calc((100% - 2 * var(--half-grip)) * var(--fill));
+  min-block-size:calc(2 * var(--half-grip)); inline-size:min(97%,var(--plate-width));
+  display:grid; place-items:center; cursor:grab; color:var(--fg); border-radius:9px;
+  background:var(--surface); border:1px solid var(--control-edge);
+  box-shadow:inset 0 -3px 0 var(--line-strong),0 2px 0 var(--control-edge); transition-property:none;
+}
+/* The left-hand witness line reads the same y as the real day, even at 0 and 1. */
+.fm-measure-lens::after {
+  content:""; position:absolute; inset-inline-start:-10px; inset-block-start:calc(50% - 1px);
+  width:10px; height:2px; background:var(--measure-ink); border-radius:1px 0 0 1px;
+}
+.fm-measure-grip { width:min(48%,34px); height:auto; pointer-events:none; }
+.fm-measure-plot input { position:absolute; inset:0; margin:0; width:100%; height:100%; writing-mode:vertical-lr; direction:rtl; opacity:0; pointer-events:none; }
+.fm-measure-plot:has(input:focus-visible) .fm-measure-lens { outline:2px solid var(--fg); outline-offset:3px; }
+.fm-measure[data-grab=true] .fm-measure-lens {
+  cursor:grabbing; border-color:var(--fg); box-shadow:inset 0 -1px 0 var(--control-edge),0 1px 0 var(--control-edge);
+}
+@media (max-width:580px) {
+  .fm-measure-unit { grid-template-areas:"title plot" "value plot" "keys keys"; }
+  .fm-measure-value input { font-size:clamp(2.15rem,10vw,4rem); }
+  .fm-measure-plot { min-block-size:clamp(174px,27svh,226px); --plate-width:80%; }
+}
+
+.fm-marks { display: grid; min-inline-size: 0; align-content: start; }
+.fm-marks label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-block-size: 44px; cursor: pointer;
+  border-block-end: 1px solid var(--control-edge); font: inherit;
+}
+.fm-marks input { width: 20px; height: 20px; flex: none; accent-color: var(--fg); }
+@media (forced-colors:none) {
+  .fm-marks input {
+    appearance: none; display: grid; place-items: center; border-radius: 3px; cursor: pointer;
+    background: var(--bg-canvas); border: 1px solid var(--control-edge); color: var(--bg-canvas);
+  }
+  .fm-marks input:checked { background: var(--fg); border-color: var(--fg); }
+  .fm-marks input:checked::after {
+    content: ""; width: 6px; height: 11px; border: solid currentColor; border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}
+.fm-marks label span { flex: 1 1 50%; overflow-wrap: anywhere; }
+.fm-marks small { font-size: var(--label-size); line-height: var(--label-leading); font-weight: 560; }
+.fm-marks [data-done=true] span { text-decoration: line-through; }
+.fm-impact { font: 610 var(--body-size)/var(--body-leading) var(--font-sans); padding-block: 6px; overflow-wrap: anywhere; }
+.fm-marks label[data-late=true] span { font-weight: 650; }
+@media (min-width:970px) {
+  .fm-measure:has(.fm-marks) { width:min(100%,1060px); grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr); }
+}
+@media (forced-colors:active) {
+  .fm-measure-bar,.fm-measure-lens::after { background:Highlight; }
+  .fm-measure-lens,.fm-measure-trough { border:1px solid CanvasText; }
+}

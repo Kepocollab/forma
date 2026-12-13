@@ -78,7 +78,12 @@ def main() -> int:
                 page.route("**/api/live/status", lambda r: r.fulfill(json={"available":False, "statelessProxy":True}))
                 page.goto(args.url)
                 page.get_by_test_id("show-examples").click()
-                page.get_by_role("button", name="Simulate income").click()
+                # The sample is localized. Verify its role and actual label before using it.
+                income = page.get_by_test_id("forma-home-starter-income")
+                income.wait_for(state="visible", timeout=6000)
+                label = income.inner_text().strip()
+                assert label in {"Simulate income", "Simuler mes revenus"}, label
+                page.get_by_role("button", name=label, exact=True).click()
                 page.wait_for_selector("article", timeout=20000)
                 page.wait_for_timeout(1500)
                 page.get_by_test_id("space-more").click()

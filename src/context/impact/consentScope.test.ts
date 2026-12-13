@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseCsvText, readCsvSource } from "@/context/sources/csvReader";
 import { createPastedTextSource } from "@/context/sources";
 import { createWorkspaceMentionSource } from "@/context/sources/workspaceMention";
 import { editExcerptTextInList } from "@/hooks/contextWorkspaceHelpers";
@@ -24,6 +25,23 @@ describe("Sending exactly the approved text and no local labels", () => {
     const request = buildRemoteConsentRequest({ ...base, sources: [source], excerpts });
     request.items[1]!.included = false;
     expect(buildApprovedRemotePayload(request)).toBe("Compare\n\nRésultat: 12 h");
+  });
+  it("keeps a decimal, a quoted name and a multiline entry in their exact columns", () => {
+    const rawText = 'libellé;quantité;secret\n"Reste, \"\"modele\"\"\nbleu";12,5;EXCLU-42';
+    const { source, excerpts } = readCsvSource({ ownerWorkspaceId:"draft", title:"stocks.csv", sizeBytes:100, rawText });
+    const req = buildRemoteConsentRequest({ ...base, prompt:"", sources:[source], excerpts });
+    const text = buildApprovedRemotePayload(req);
+    expect(text).not.toContain("EXCLU");
+    expect(parseCsvText(text).rows[0]).toEqual(['Reste, "modele"\nbleu', '12,5']);
+  });
+  it("never copies raw CSV text when column selection is missing or empty", () => {
+    const { source, excerpts } = readCsvSource({ ownerWorkspaceId:"draft", title:"stocks.csv", sizeBytes:90, rawText:"name;secret\nLoup;EXCLU-510" });
+    for (const includedColumns of [undefined, [], [2], [-1]]) {
+      const ambiguous = { ...excerpts[0]!, text:"EXCLU-510", includedColumns };
+      const req = buildRemoteConsentRequest({ ...base, prompt:"", sources:[source], excerpts:[ambiguous] });
+      expect(req.items).toEqual([]);
+      expect(buildApprovedRemotePayload(req)).toBe("");
+    }
   });
   it("drops orphan excerpts and never sends a prompt missing from the manifest", () => {
     const { excerpts } = createPastedTextSource({ ownerWorkspaceId: "draft", rawText: "CANARY_ORPHAN" });

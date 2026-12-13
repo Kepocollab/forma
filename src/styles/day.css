@@ -37,11 +37,19 @@
 .dy-end { font-size: 16px; color: var(--fg-muted); letter-spacing: -.025em; font-weight: 500; }
 .dy-head p { min-height: 18px; margin-top: 6px; color: var(--fg-muted); }
 .forma-day :is(.dy-trim, .dy-undo, .dy-calendar) { padding: 10px 16px; min-height: 40px; }
-.forma-day .dy-trim { background: var(--accent); color: var(--accent-fg); }
+.forma-day .dy-trim { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .forma-day :is(.dy-undo, .dy-calendar) { color: var(--fg); background: var(--surface-alt); }
 .dy-limits { gap: 10px 24px; flex-wrap: wrap; align-items: flex-end; }
 .dy-date { display: flex; align-items: flex-end; gap: 2px; min-width: 0; }
 .dy-window, .dy-blocks { gap: 10px; align-items: flex-end; }
+.dy-window:has(.dy-next-day) { align-items: flex-start; }
+.dy-time-group { display: grid; gap: 2px; min-width: 0; }
+.forma-day label.dy-next-day {
+  display: flex; gap: 6px; align-items: center; min-block-size: 26px;
+  color: var(--fg); cursor: pointer;
+}
+.dy-next-day input { accent-color: var(--accent); }
+@media (pointer: coarse) { .forma-day label.dy-next-day { min-block-size: 44px; } }
 .dy-date label, .dy-window label, .dy-block { display: grid; min-width: 0; gap: 5px; font-size: 12px; color: var(--fg-muted); }
 .dy-blocks { flex: 1; flex-wrap: wrap; gap: 8px 12px; }
 .dy-block > div { gap: 5px; }
@@ -134,7 +142,7 @@
 .dy-new::placeholder { color: var(--fg-muted); opacity: 1; }
 .dy-composer .dy-minutes { background: var(--surface); }
 .forma-day .dy-composer button { background: var(--surface); color: var(--fg); padding-inline: 14px; }
-.forma-day .dy-composer[data-first=true] button { background: var(--accent); color: var(--accent-fg); }
+.forma-day .dy-composer[data-first=true] button { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .forma-day .dy-composer:focus-within { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .forma-day .dy-new:focus-visible { outline: none; box-shadow: inset 0 -2px 0 var(--line-strong); }
 .forma-day[data-empty=true] fieldset { gap: 22px; }
@@ -196,8 +204,8 @@
   .dy-window, .dy-block, .dy-date { width: 100%; }
   .dy-date label { flex: 1; }
   .forma-day .dy-date input { width: 100%; }
-  .dy-window label { flex: 1; }
-  .forma-day .dy-window input { width: 100%; }
+  .dy-window > :is(label, .dy-time-group) { flex: 1; }
+  .forma-day .dy-window input[type=time] { width: 100%; }
   .dy-blocks { gap: 4px; }
   .dy-block > div { gap: 4px; }
   .forma-day .dy-block input { flex: 1; width: 0; }

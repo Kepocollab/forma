@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSessionHarness, wait } from "./sessionTestHarness";
 
+// Model real asynchronous lines in these run-isolation tests without delaying production fallback.
+vi.mock("@/engine/streamClient", async (load) => {
+  const actual = await load<typeof import("@/engine/streamClient")>();
+  return { ...actual, streamOpenUiProgram: (opts: Parameters<typeof actual.streamOpenUiProgram>[0]) => actual.streamOpenUiProgram({ ...opts, delayMs: 26 }) };
+});
+
 const PLAN = "Planifie mon lancement à partir du 1er mai 2027. Cadrage 2 jours, prototype 5 jours puis tests 3 jours. Après le cadrage, prépare aussi un film de 6 jours en parallèle. Lance seulement après les tests et le film.";
 const STORY = "Prépare un storyboard de 15 secondes pour présenter Forma";
 

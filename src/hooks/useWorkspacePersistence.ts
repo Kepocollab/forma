@@ -1,3 +1,9 @@
+import { sameContent } from "./sessionMatch";
+import { resolveAssignment, type AssignmentReview } from "./sessionAssignmentConflict";
+import { resolveNumber, type NumberReview } from "./sessionNumberConflict";
+import { PeerDrafts } from "./peerDrafts";
+import { clearOrigin } from "@/engine/originKey";
+import { workspaceInk } from '@/openui/workspaceInk';
 import { localStatus, recordWrite } from "@/engine/storageStatus";
 import { clearTabDrafts } from "@/engine/tabDraft";
 import { useEffect, useRef, useState } from "react";
@@ -54,11 +60,12 @@ export function mergeWorkspaceLists(current: SavedWorkspace[], loaded: SavedWork
  */
 export function useWorkspacePersistence(
   getProtectedIds: () => ReadonlySet<string> = () => new Set(),
-  onPeer?: (id: string, version?: SavedWorkspace, copy?: SavedWorkspace) => void,
+  onPeer?: (id: string, version?: SavedWorkspace, copy?: SavedWorkspace, previous?: SavedWorkspace) => void,
   busy?: (id: string) => boolean,
 ) {
   const [workspaces, setWorkspaces] = useState<SavedWorkspace[]>(() => readLocalWorkspaceMirror());
   const workspacesRef = useRef<SavedWorkspace[]>(workspaces);
+  const [peerDrafts] = useState(()=>new PeerDrafts());
   const [baseline] = useState(() => new Map(workspaces.map(ws => [ws.id, ws])));
   const peer = useRef(onPeer);
   peer.current = onPeer;
@@ -78,13 +85,17 @@ export function useWorkspacePersistence(
     setWorkspaces(list);
   }
 
-  function commitLocally(workspace: SavedWorkspace): boolean {
+  function commitLocally(workspace: SavedWorkspace, editor=false): boolean {
     const { id } = workspace;
     if (workspace.localOnly && !workspace.code) return false;
     const disk = readCheckedMirror();
     if (!disk) { recordWrite(id, "failed"); return false; }
     const expected = baseline.get(id);
     const current = disk.find(item => item.id === id);
+    // Check the same snapshot that will be written. Confirming a field is
+    // never consent to create a fork or resurrect a deleted destination.
+    if (editor && (!current || disk.filter(w=>w.id===id).length!==1 || !sameContent(expected,current))) return false;
+    if (peerDrafts.pending(id)) return false;
     if (!sameContent(expected, current) && !sameContent(workspace, current)) {
       // Selecting a stale card must never overwrite a change or resurrect a deletion.
       // Concurrent edits are independent. Retain the incoming data in its own local copy.
@@ -92,6 +103,8 @@ export function useWorkspacePersistence(
         ...workspace, id: createCustomWorkspaceId(), title: workspace.title + " · 2", localOnly: true,
       };
       if (copy && !writeMirror([copy, ...disk], copy.id)) { recordWrite(id, "failed"); return false; }
+      // A settled conflict must not retry the edit against the newly accepted peer baseline.
+      queue.drop(id);
       if (current) baseline.set(id, current); else baseline.delete(id);
       if (copy) baseline.set(copy.id, copy);
       const others = workspacesRef.current.filter(item => item.id !== id);
@@ -101,7 +114,28 @@ export function useWorkspacePersistence(
       return false;
     }
     if (!writeMirror([workspace, ...disk.filter(item => item.id !== id)], id)) return false;
+    if (current && (current.code!==workspace.code || workspace.localOnly || current.patchCount!==workspace.patchCount ||
+        current.viaAi!==workspace.viaAi)) clearOrigin(id);
     baseline.set(id, workspace);
+    return true;
+  }
+
+  function acceptReview(id:string,review:NumberReview|AssignmentReview):boolean {
+    if (!peerDrafts.pending(id) || isBusy.current?.(id) || queue.pendingIds().includes(id) || localStatus(id)!=="saved") return false;
+    const active=workspacesRef.current.find(ws=>ws.id===id);
+    if (!active || !sameContent(active,baseline.get(id))) return false;
+    const disk=readCheckedMirror();
+    const result="kind" in review ? resolveAssignment(review,active,disk) : resolveNumber(review,active,disk);
+    if (!disk || !result || result.previous.id!==id) return false;
+    const {workspace,previous}=result;
+    // A failed write didn't touch the peer or the draft. Leave both available.
+    if (!writeMirror([workspace,...disk.filter(item=>item.id!==id)])) return false;
+    recordWrite(id,"saved");
+    baseline.set(id,workspace);
+    clearOrigin(id);
+    peerDrafts.check(id,false);
+    replaceList(upsertWorkspaceList(workspacesRef.current,workspace,getProtectedIds()));
+    peer.current?.(id,workspace,undefined,previous);
     return true;
   }
 
@@ -116,6 +150,7 @@ export function useWorkspacePersistence(
         continue;
       }
       const stored = next.get(ws.id);
+      if (peerDrafts.check(ws.id,!sameContent(ws,stored))) { next.set(ws.id,ws); continue; }
       if (!stored) clearTabDrafts(ws.id);
       if (!sameContent(ws, stored)) updates.push([ws.id, stored]);
       if (stored) baseline.set(ws.id, stored); else baseline.delete(ws.id);
@@ -126,16 +161,19 @@ export function useWorkspacePersistence(
   }
 
   /** Confirmed edits publish only after the synchronous local mirror accepts them. */
-  function persistNow(workspace: SavedWorkspace, requireLocalWrite = false): boolean {
+  function persistNow(workspace: SavedWorkspace, requireLocalWrite = false, editor = false): boolean {
+    if (peerDrafts.pending(workspace.id)) return false;
+    if (workspace.code && !workspace.ink) workspace = { ...workspace, ink: workspaceInk(workspace) };
     const publish = () => replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
     if (!requireLocalWrite) publish();
-    const accepted = queue.now(workspace);
+    const accepted = queue.now(workspace,editor);
     if (requireLocalWrite && accepted) publish();
     return accepted;
   }
 
   /** Updates the in-memory list only (streamed chunks); the debounced save persists it. */
   function stageWorkspace(workspace: SavedWorkspace): void {
+    if (workspace.code && !workspace.ink) workspace = { ...workspace, ink: workspaceInk(workspace) };
     replaceList(upsertWorkspaceList(workspacesRef.current, workspace, getProtectedIds()));
     scheduleSave(workspace);
   }
@@ -145,6 +183,7 @@ export function useWorkspacePersistence(
     if (!disk || !sameContent(baseline.get(id), disk.find(ws => ws.id === id))) return null;
     if (!writeMirror(disk.filter(item => item.id !== id))) return null;
     baseline.delete(id);
+    clearOrigin(id);
     recordWrite(id, "removed");
     clearTabDrafts(id);
     queue.drop(id);
@@ -185,7 +224,9 @@ export function useWorkspacePersistence(
   }, []);
 
   return {
-    workspaces,
+    workspaces, peerDrafts, refreshFromDisk,
+    acceptNumber:(id:string,review:NumberReview)=>acceptReview(id,review),
+    acceptAssignment:(id:string,review:AssignmentReview)=>acceptReview(id,review),
     workspacesRef,
     persistNow,
     stageWorkspace,
@@ -195,12 +236,4 @@ export function useWorkspacePersistence(
     removePersisted,
     loadInto,
   };
-}
-
-/** Reading a card updates recency only. Treat changes to code or values as a new version. */
-export function sameContent(a?: SavedWorkspace, b?: SavedWorkspace): boolean {
-  if (!a || !b) return a === b;
-  return a.id === b.id && a.title === b.title && a.code === b.code && a.patchCount === b.patchCount &&
-    a.note === b.note && (a.status ?? "exploring") === (b.status ?? "exploring") &&
-    JSON.stringify(a.state) === JSON.stringify(b.state);
 }

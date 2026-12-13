@@ -81,10 +81,11 @@ export function EnterQuotes({ fr, compare, cancel }: {
   return <form ref={form} className="fs-entry qe-editor" data-testid="manual-quotes"
     onSubmit={(e) => { e.preventDefault(); submit(); }}>
     <div className="fs-entry-head">
-      <strong>{fr ? "Saisir les offres" : "Enter offers"}</strong>
-      <select value={unit} aria-label={fr ? "Devise" : "Currency"} onChange={(e) => setUnit(e.target.value)}>
-        {["€", "$", "£"].map(symbol => <option key={symbol}>{symbol}</option>)}
-      </select>
+      <label>{fr ? "Devise" : "Currency"}
+        <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+          {["€", "$", "£"].map(symbol => <option key={symbol}>{symbol}</option>)}
+        </select>
+      </label>
       <button type="button" className="fs-icon" onClick={cancel} aria-label={fr ? "Fermer" : "Close"}><X size={16}/></button>
     </div>
     <div className="fs-row qe-head" aria-hidden="true">{cols.map(label => <span key={label}>{label}</span>)}</div>

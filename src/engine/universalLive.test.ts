@@ -38,14 +38,14 @@ describe("universal live patching", () => {
     const fetchMock = stubFetch(() => Promise.reject(new Error("No traffic allowed")));
     const options = { currentCode: runwayExample, patchId: "refine-in-place", mode: "instant" as const,
       liveAvailable: true, signal: new AbortController().signal };
-    const updated = await streamOpenUiPatch({ ...options, instruction: "Switch all amounts to euros" });
+    const updated = await streamOpenUiPatch({ ...options, instruction: "Relabel all amounts in euros without converting" });
     expect(updated.mergedCode).toContain("€");
     await expect(streamOpenUiPatch({ ...options, instruction: "Unrecognized request" })).rejects.toThrow("Connect a Live API key");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("refines currency locally in Instant mode without any live key", async () => {
-    const patched = await streamOpenUiPatch({ currentCode: runwayExample, patchId: "switch-to-euros", instruction: "Switch all amounts to euros", mode: "instant", signal: new AbortController().signal });
+    const patched = await streamOpenUiPatch({ currentCode: runwayExample, patchId: "switch-to-euros", instruction: "Relabel all amounts in euros without converting", mode: "instant", signal: new AbortController().signal });
     expect(patched.engine).toBe("local-fallback"); expect(patched.mergedCode).toContain("€"); expect(patched.mergedCode).not.toContain('"$"'); expectClean(patched.mergedCode);
   });
 

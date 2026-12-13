@@ -52,6 +52,21 @@ it("keeps view navigation outside the disabled editor when a schedule is locked"
   expect(markup).toMatch(/fp-view-trigger.*<fieldset disabled="" class="fp-body">.*fp-edit.*<\/fieldset>/s);
 });
 
+it("offers an exact day entry wherever duration can change, not on a locked plan or status board", () => {
+  const result = schedulePlan("2027-05-01", [
+    { id: "a", name: "Essai", days: 2, after: [], fixed: false, icon: "scan", status: "todo" },
+  ]);
+  if (!result.ok) throw new Error("Missing test schedule");
+  const render = (view: StageProps["view"], readOnly = false) => renderToStaticMarkup(
+    <PlanStage model={{ ...stubModel(0), selected: "a", schedule: result.schedule, readOnly }} title="Test" view={view}
+      lang="fr" labels={planLabels("fr")} setView={() => undefined} width={320} baseline="" scale={8} />,
+  );
+  expect(render("blocks")).toContain('data-testid="plan-enter-days"');
+  expect(render("planning")).toContain("2 jours");
+  expect(render("blocks", true)).not.toContain('data-testid="plan-enter-days"');
+  expect(render("kanban")).not.toContain('data-testid="plan-enter-days"');
+});
+
 describe("PlanStage invalid plan", () => {
   it("announces an invalid plan instead of rendering nothing (fr)", () => {
     const markup = renderStage("fr", 1);

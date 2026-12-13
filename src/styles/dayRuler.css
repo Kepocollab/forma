@@ -1,0 +1,64 @@
+/* The index shows the actual schedule. The ruler never shows the current time. */
+.fs-day-ruler {
+  container:day-scale / inline-size;
+  display:block; width:100%; max-inline-size:34rem; min-width:0; align-self:center;
+  color:var(--fg-muted); font:510 .8125rem/1.28 var(--font-sans);
+  font-variant-numeric:tabular-nums;
+}
+.fs-day-ruler-ends { display:flex; justify-content:space-between; gap:8px; min-width:0; }
+.fs-day-axis-bound { min-width:0; color:var(--fg-muted); }
+.fs-day-axis-bound:last-child:not(:first-child) { text-align:end; }
+.fs-day-axis-bound bdi { color:var(--fg); }
+.fs-day-ruler-drawing {
+  display:block; width:100%; height:46px; margin-block-start:5px; overflow:visible;
+}
+.fs-day-ruler-track { fill:var(--surface-alt); }
+.fs-day-ruler-hatch { stroke:var(--fg-muted); stroke-opacity:.6; stroke-width:1; }
+.fs-day-ruler [data-ruler-segment=work] { fill:var(--ink-data,var(--fg)); }
+.fs-day-ruler-join { stroke:var(--surface); stroke-opacity:.74; stroke-width:1; }
+.fs-day-ruler [data-ruler-tick] { stroke:var(--fg-muted); stroke-width:1; }
+.fs-day-ruler [data-ruler-tick=minor] { opacity:.58; }
+.fs-day-ruler [data-ruler-mark=deadline] {
+  stroke:var(--fg); stroke-width:1.25; stroke-dasharray:2.5 2.5;
+}
+.fs-day-ruler [data-ruler-mark=finish] {
+  transform-box:fill-box; transform-origin:50% 0;
+  stroke:var(--ink-data,var(--fg)); stroke-width:1.4;
+}
+.fs-day-ruler-reading {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:1px .6rem;
+  margin-inline-start:clamp(0px,var(--day-finish) + 10px,100% - 12.5rem);
+  overflow-wrap:anywhere;
+}
+.fs-day-ruler-reading strong {
+  color:var(--fg); font:660 clamp(1.12rem,5.5cqi,1.8rem)/1.12 var(--font-display);
+  letter-spacing:-.03em;
+}
+.fs-day-ruler[data-late=true] :is(.fs-day-ruler-reading,.fs-day-ruler-limit) {
+  margin-inline-start:0; justify-content:flex-end; text-align:end;
+}
+.fs-day-ruler-limit { display:block; margin-block-start:4px; }
+.fs-card[data-featured=false] .fs-day-ruler-drawing { height:32px; }
+.fs-card[data-featured=false] .fs-day-ruler-reading strong { font-size:1rem; }
+@container day-scale (max-width: 13rem) {
+  .fs-day-ruler-drawing [data-ruler-tick=minor] { display:none; }
+  .fs-day-axis-label {
+    position:absolute; overflow:hidden; clip-path:inset(50%); width:1px; height:1px;
+  }
+}
+@container day-scale (max-width: 10rem) {
+  .fs-day-ruler-ends,.fs-day-ruler-reading,.fs-day-ruler-limit { font-size:.75rem; }
+  .fs-day-ruler-reading { column-gap:.35rem; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .fs-day-ruler [data-ruler-mark=finish] { transition:transform 185ms var(--ease-out); }
+  .fs-card:is(:focus-visible,:active) .fs-day-ruler [data-ruler-mark=finish] {
+    transform:scaleY(1.15);
+  }
+}
+@media (forced-colors:active) {
+  .fs-day-ruler [data-ruler-segment=work] { fill:CanvasText; }
+  .fs-day-ruler [data-ruler-mark=finish] { stroke:CanvasText; }
+  .fs-day-ruler-join { stroke:Canvas; }
+}
+

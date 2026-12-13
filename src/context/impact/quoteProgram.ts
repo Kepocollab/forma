@@ -26,7 +26,10 @@ export function buildQuotesSurface(params: {
   const fr = lang === "fr";
   const limits = params.limits ?? initialLimits(table.offers, prompt, table.currency);
   const book = makeBook(table, lang, params.subject ?? quoteSubject(prompt));
-  const title = book.subject ? `${fr ? "Devis" : "Quotes"} · ${book.subject}` : fr ? "Comparatif devis" : "Quote comparison";
+  const single = table.offers.length === 1;
+  const title = book.subject ? `${fr ? "Devis" : "Quotes"} · ${book.subject}`
+    : single ? fr ? "Devis reçu" : "Received quote" : fr ? "Comparatif devis" : "Quote comparison";
+  const bestLabel = single ? fr ? "Admissibilité de l’offre" : "Offer eligibility" : fr ? "Meilleure offre" : "Best offer";
   const initialState: Record<string, unknown> = {
     ...limitState(limits), $quoteBook: JSON.stringify(book), $quoteReply: reply,
   };
@@ -53,7 +56,7 @@ export function buildQuotesSurface(params: {
     ...Object.entries(initialState).map(([k, v]) => `${k} = ${JSON.stringify(k === "$quoteReply" ? "" : v)}`),
     "root = Surface([decision])",
     `decision = QuoteDecision($quoteBook, ${list(prices)}, ${delays}, $filterDelay, $maxDays, $strictDays, $budgetCents, $quoteReply, best, gap)`,
-    `best = MetricTile(${q(fr ? "Meilleure offre" : "Best offer")}, ${winner}, null, "neutral", "quotes:winner")`,
+    `best = MetricTile(${q(bestLabel)}, ${winner}, null, "neutral", "quotes:winner")`,
     `gap = MetricTile(${q(fr ? "Écart au 2e" : "Gap to 2nd")}, ${gap}, null, "neutral", "quotes:gap")`,
   ].join("\n");
   const check = validateOpenUiProgram(code);

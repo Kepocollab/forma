@@ -2,7 +2,7 @@ import type { SavedWorkspace } from "@/engine/workspaceStore";
 
 export interface SaveQueueDeps {
   /** Always synchronous, even when a previous server request has not settled. */
-  mirror?: (workspace: SavedWorkspace) => boolean;
+  mirror?: (workspace: SavedWorkspace, editor?: boolean) => boolean;
   save: (workspace: SavedWorkspace, keepalive: boolean) => Promise<void>;
   /** Called when a debounced save is committed, to mirror it into the in-memory list. */
   onCommit: (workspace: SavedWorkspace) => void;
@@ -62,14 +62,14 @@ export function createSaveQueue(deps: SaveQueueDeps) {
       for (const each of id === undefined ? [...pending.keys()] : [id]) settle(each, mode, keepalive);
     },
     /** Replaces a pending write only after the new version is accepted locally. */
-    now(workspace: SavedWorkspace): boolean {
+    now(workspace: SavedWorkspace, editor = false): boolean {
       dropped.delete(workspace.id);
-      if (deps.mirror && !deps.mirror(workspace)) return false;
+      if (deps.mirror && !(editor ? deps.mirror(workspace,true) : deps.mirror(workspace))) return false;
       settle(workspace.id, "cancel");
       write(workspace, false, true);
       return true;
     },
-    /** Deleted workspaces drop their pending and queued writes. */
+    /** Deleted or conflicted workspaces drop their pending and queued writes. */
     drop(id: string): void {
       settle(id, "cancel");
       queued.delete(id);

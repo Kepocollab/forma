@@ -3,6 +3,7 @@ import { taskFloat } from "@/plan/taskFloat";
 import { formatRange } from "@/plan/planDates";
 import { TASK_STATUSES, type TaskStatus } from "@/plan/planTypes";
 import { TaskIcon } from "./planIcons";
+import { DurationEntry } from "./DurationEntry";
 import type { ViewProps } from "./PlanStage";
 
 /** Selected task: glyph, name and dates, with a duration stepper (or a lane stepper on the Kanban). */
@@ -52,7 +53,9 @@ export function PlanFooter({ model, view, labels, lang, scale, ticket, openTrial
             <button type="button" className="fp-round" aria-label={labels.shorter} disabled={task.fixed || task.days <= 1} onClick={() => model.setDays(task.id, task.days - 1)}>
               <Minus aria-hidden="true" width={17} height={17} strokeWidth={1.75} />
             </button>
-            <span className="fp-duration" aria-live="polite">{labels.days(task.days)}</span>
+            {task.fixed || model.readOnly ? <span className="fp-duration">{labels.days(task.days)}</span> :
+              <DurationEntry key={task.id} name={task.name} days={task.days} label={labels.days(task.days)}
+                fr={lang === "fr"} limit={Math.max(scale, task.days)} onCommit={n => model.setDays(task.id, n)} />}
             <button type="button" className="fp-round" aria-label={labels.longer} disabled={task.fixed || task.days >= scale} onClick={() => model.setDays(task.id, task.days + 1)}>
               <Plus aria-hidden="true" width={17} height={17} strokeWidth={1.75} />
             </button>

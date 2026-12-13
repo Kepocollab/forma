@@ -1,0 +1,101 @@
+/* Measure directly on the line. No panel is reserved for the picker. */
+.fm-control {
+  min-inline-size:0; padding-inline:8px; color:var(--fg);
+  border-block-start:1px solid var(--line);
+}
+.fm-control:focus-within { border-color:var(--line-strong); }
+[data-measure-panel] { gap:0; min-inline-size:0; }
+[data-measure-panel]>h3 {
+  font:650 clamp(1.12rem,2.3vw,1.55rem)/1.2 var(--font-display);
+  letter-spacing:-.035em; color:var(--fg); padding:0 0 9px; overflow-wrap:anywhere;
+}
+[data-measure-heading] {
+  display:flex; align-items:center; justify-content:space-between;
+  min-block-size:44px; min-inline-size:0; flex-wrap:wrap; gap:0 7px;
+}
+[data-measure-heading]>span:first-child {
+  flex:1 1 4rem; min-inline-size:0; white-space:normal; overflow-wrap:anywhere;
+  font:560 .88rem/1.3 var(--font-sans); color:var(--fg-muted);
+}
+.fm-readout {
+  min-height:44px; min-inline-size:44px; text-align:end; max-inline-size:100%; overflow-wrap:anywhere;
+  font:670 1.25rem/1.2 var(--font-display); letter-spacing:-.025em; font-variant-numeric:tabular-nums;
+  cursor:text; text-decoration:underline transparent; text-decoration-thickness:1px; text-underline-offset:4px;
+  transition:text-decoration-color 150ms;
+}
+.fm-readout span { font:470 .8125rem/1.2 var(--font-sans); letter-spacing:0; color:var(--fg-muted); margin-inline-start:3px; }
+.fm-readout:focus-visible { outline:2px solid var(--fg); outline-offset:1px; border-radius:4px; }
+@media (hover:hover) { .fm-readout:hover { text-decoration-color:var(--line-strong); } }
+.fm-control .forma-range-track { height:2px; }
+.fm-control .forma-range-fill { background:var(--ink-data,var(--fg)); }
+.fm-control .forma-range-thumb { background:var(--ink-data,var(--fg)); }
+.fm-number-entry {
+  display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-height:44px; max-width:100%;
+  font:580 .85rem/1.1 var(--font-sans); font-variant-numeric:tabular-nums;
+}
+.fm-number-entry input[type=number] {
+  flex:1 1 5.35rem; inline-size:5.35rem; min-width:0; max-width:100%; text-align:end;
+  font-size:1rem; font-weight:650; min-block-size:40px; padding:4px;
+  color:var(--fg); background:var(--surface); border:1px solid var(--line-strong); border-radius:5px;
+  appearance:textfield;
+}
+.fm-number-entry input[type=number]::-webkit-inner-spin-button,
+.fm-number-entry input[type=number]::-webkit-outer-spin-button { appearance:none; margin:0; }
+.fm-number-entry input:focus-visible { outline:2px solid var(--fg); outline-offset:1px; }
+.fm-number-entry > span { overflow-wrap:anywhere; }
+.fm-number-entry [data-pickup-seat] { position:static; order:-1; }
+.fm-number-entry[data-pickup-row]:has(.field-pickup) input[type=number] { padding-inline-end:4px; }
+
+/* A result belongs to the controls, not to a second row of boxed tiles.
+   Use the first block to size the column; late streamed results cannot move it. */
+.forma-surface:has(> .forma-tool-block:first-child > [data-measure-panel]) {
+  row-gap:clamp(18px,3vw,32px);
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] {
+  padding-block-start:14px; border-block-start:1px solid var(--line-strong);
+  display:grid; gap:16px 0; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] [data-metric-figure] {
+  display:block; overflow:visible; white-space:normal; overflow-wrap:anywhere;
+  text-wrap:balance; font-variant-numeric:tabular-nums;
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] {
+  container-type:inline-size; min-inline-size:0; padding:0 6px 0 0;
+  background:transparent; border-radius:0; flex-direction:column; align-items:flex-start;
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] + [data-metric-tile] {
+  border-inline-start:1px solid var(--line); padding-inline-start:clamp(8px,1.5vw,16px);
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] [data-metric-figure] {
+  max-inline-size:100%; font:690 clamp(1.4rem,15cqi,2.9rem)/1.15 var(--font-display);
+  letter-spacing:-.035em; font-variant-numeric:tabular-nums;
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] > div:first-child {
+  min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere;
+}
+.forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] > div:first-child > span {
+  display:block; overflow:visible; font:550 .845rem/1.29 var(--font-sans);
+}
+@media(min-width:58rem) {
+  .forma-surface:has(> .forma-tool-block:first-child > [data-measure-panel]) {
+    display:grid; grid-template-columns:minmax(0,1.16fr) minmax(0,.84fr);
+    align-items:end; column-gap:clamp(24px,5vw,65px); padding-block-start:clamp(12px,5vh,42px);
+  }
+  .forma-surface:has(> .forma-tool-block:first-child > [data-measure-panel]) > .forma-tool-block:not(:first-child) { grid-column:1/-1; }
+  .forma-surface:has(> .forma-tool-block:first-child > [data-measure-panel]) > .forma-tool-block:nth-child(2):has(> [data-metric-strip]) {
+    grid-column:2; padding-block-end:18px;
+  }
+  .forma-tool-block:has(> [data-measure-panel]) + .forma-tool-block > [data-metric-strip] > [data-metric-tile] [data-metric-figure] {
+    font-size:clamp(1.5rem,24cqi,2.9rem);
+  }
+}
+
+@media(prefers-reduced-motion:no-preference) {
+  [data-metric-figure][data-transfer-changed] {
+    animation:fm-received 260ms var(--ease-morph) both;
+  }
+  @keyframes fm-received {
+    from { transform:translateY(-2px); color:var(--ink-data,var(--fg)); }
+    to { transform:none; color:var(--fg); }
+  }
+}

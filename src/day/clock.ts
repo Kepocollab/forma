@@ -4,6 +4,8 @@ export function localToday(now = new Date()): string {
   return toIso({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() });
 }
 
+export const DAY_MINUTES = 1440;
+
 export function asMinutes(raw: string): number | null {
   const clean = raw.replace(/\s+/g, "").toLowerCase();
   if (clean === "midi" || clean === "noon") return 720;
@@ -25,10 +27,30 @@ export function clock(minutes: number | null): string {
   return `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
 }
 
+/** Existing clock strings are unchanged; +1 identifies the next calendar day explicitly. */
+export function asDayMinute(raw: string): number | null {
+  const tagged = raw.trim().endsWith("+1");
+  const value = asMinutes(tagged ? raw.trim().slice(0, -2) : raw);
+  return value === null ? null : value + (tagged ? DAY_MINUTES : 0);
+}
+
+export function dayMinuteText(minutes: number | null): string {
+  return clock(minutes) + (minutes !== null && minutes >= DAY_MINUTES ? "+1" : "");
+}
+
+/** A legacy 00:00 end is the exclusive boundary, not a start at minute zero. */
+export function endMinute(value: number): number {
+  return value === 0 ? DAY_MINUTES : value;
+}
+
 export function atMinute(date: string, minutes: number): string {
   return `${addDays(date, Math.floor(minutes / 1440)).replaceAll("-", "")}T${clock(minutes).replace(":", "")}00`;
 }
 
-export function timeLabel(minutes: number): string {
-  return clock(minutes) + (minutes >= 1440 ? ` +${Math.floor(minutes / 1440)}` : "");
+export function timeLabel(minutes: number, fr?: boolean): string {
+  const days = Math.floor(minutes / DAY_MINUTES);
+  if (!days) return clock(minutes);
+  const rollover = fr === undefined ? `+${days}`
+    : days === 1 ? fr ? "le lendemain" : "next day" : fr ? `+${days} j` : `+${days} days`;
+  return `${clock(minutes)} ${rollover}`;
 }

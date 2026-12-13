@@ -2,6 +2,10 @@ import { mergeStatements } from "@openuidev/react-lang";
 import { extractOpenUiProgram, stripOpenUiEnvelope } from "./liveShared";
 import { parseFormaProgram } from "./openuiParser";
 import { readRefineProgram, restoreChildLists, structuralErrors } from "./refineLists";
+import { isAddition } from "./instrumentContract";
+import { removalScope, retentionPatch, scopedRemovalErrors } from "./refineRemoval";
+import { numericRefine } from "./numericRefine";
+import { normalizeOpenUiStatement } from "./liveLiteralSyntax";
 
 export interface OpenUiValidation {
   ok: boolean;
@@ -18,9 +22,6 @@ export const PATCH_MODE_ADDENDUM = [
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 
-const SMART_DOUBLE = /[“”«»]/g;
-const SMART_SINGLE = /[‘’]/g;
-
 /**
  * Removes OpenUI Gateway envelope markers (`]]>openui:content?...`,
  * `]]>openui:end`, `<![CDATA[`) from gateway output while preserving every
@@ -33,16 +34,14 @@ export function sanitizeOpenUiOutput(raw: string): string {
 
 /**
  * Deterministic safe cleanup of a streamed program: strips the gateway
- * envelope, Markdown fences and stray prose, straightens smart quotes,
+ * envelope, Markdown fences and stray prose, repairs only outer quote delimiters,
  * removes trailing semicolons and blank noise. Purely textual, so it is
  * safe to run per chunk.
  */
 export function normalizeOpenUiSyntax(raw: string): string {
   return extractOpenUiProgram(sanitizeOpenUiOutput(raw))
-    .replace(SMART_DOUBLE, '"')
-    .replace(SMART_SINGLE, "'")
     .split("\n")
-    .map((line) => line.replace(/\s*;\s*$/, "").trimEnd())
+    .map(normalizeOpenUiStatement)
     .filter((line) => line.trim().length > 0)
     .join("\n");
 }
@@ -74,7 +73,7 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
   const listed = errors.slice(0, 12).map((entry) => `- ${entry}`).join("\n");
   if (options?.mode === "patch") {
     return [
-      "The OpenUI Lang patch you just returned failed validation. Return ONLY the 2-6 corrected delta statements to merge into the current surface: fix ONLY the syntax/prop problems listed below, keep the same layout and $state names, use straight quotes, no Markdown fences, no prose. Do NOT return the full program or a full surface.",
+      "The OpenUI Lang patch you just returned failed validation. Return ONLY the 2-6 corrected delta statements to merge into the current surface: fix ONLY the listed validation or interaction errors. Keep the same layout and $state names unless an error explicitly requires an interaction to be replaced. Use straight quotes, no Markdown fences, no prose. Do NOT return the full program or a full surface.",
       `Original request: ${originalPrompt.slice(0, 400)}`,
       `Parser errors:\n${listed}`,
       `Broken patch:\n${brokenCode.slice(0, 6000)}`,
@@ -82,8 +81,8 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
     ].join("\n\n");
   }
   return [
-    "The OpenUI Lang you just returned failed validation. Return the complete corrected program only: fix ONLY the syntax/prop problems listed below, keep the same layout and $state names, use straight quotes, no Markdown fences, no prose.",
-    `Original request: ${originalPrompt.slice(0, 400)}`,
+    "The OpenUI Lang you just returned failed validation. Return the complete corrected program only: fix ONLY the listed validation or interaction errors. Keep the same layout and $state names unless an error explicitly requires an interaction to be replaced. Use straight quotes, no Markdown fences, no prose.",
+    `Original request: ${originalPrompt.slice(0, 6000)}`,
     `Parser errors:\n${listed}`,
     `Broken program:\n${brokenCode.slice(0, 6000)}`,
   ].join("\n\n");
@@ -92,12 +91,11 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
 /** Explicit repair message carried into the patch-mode repair prompt when a patch destroys existing sections. */
 export const DESTRUCTIVE_PATCH_MESSAGE = "CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.";
 
-const EXPLICIT_REMOVAL = /\b(remove|delete|drop|clear|strip|only keep|supprime|retire|enlève)\b/i;
-const KEEP_EXISTING = /\b(not|don['’]t|never|without|ne pas)\s+(?:remove|delete|drop|clear|strip|supprimer|retirer)\b/i;
+const SCOPED_REMOVAL_MESSAGE = "CRITICAL: Remove only the uniquely named section or item. Keep all other sections, rows and values intact.";
 const STATEMENT_LOSS_LIMIT = 0.4;
 
 export interface GuardDestructivePatchInput {
-  currentCode: string; patchCode: string; instruction?: string;
+  currentCode: string; patchCode: string; instruction?: string; liveState?: Record<string, unknown>;
   /** Candidate merged program (from `mergeStatements`); computed internally when omitted. */
   mergedCode?: string;
 }
@@ -140,22 +138,36 @@ export function guardDestructivePatch(input: GuardDestructivePatchInput): GuardD
   const currentCode = sanitizeOpenUiOutput(input.currentCode);
   const patchCode = sanitizeOpenUiOutput(input.patchCode);
   const instruction = input.instruction ?? "";
-  const explicitRemoval = EXPLICIT_REMOVAL.test(instruction) && !KEEP_EXISTING.test(instruction);
+  const current = readRefineProgram(currentCode);
+  const removal = removalScope(current, instruction, input.liveState);
+  const explicitRemoval = removal.removed.size > 0 || !!removal.item;
+  const keepData = removal.requested || isAddition(instruction);
+  const exact = numericRefine(currentCode, instruction);
+  const valueScope = exact && typeof exact !== "string" ? exact : undefined;
+  const appearanceOnly = /^(?:(?:please|stp)\s+)?(?:rename|renomme[rz]?|(?:change|update|edit)\s+(?:the\s+)?(?:heading|title|caption)|(?:change|modifie)\s+(?:le\s+)?titre)\b/iu.test(instruction.trim());
+  const renameTarget = /^(?:(?:please|stp)\s+)?(?:rename|renomme[rz]?)\s+(?:(?:the view|la vue)\s+)?(.+?)\s+(?:to|en)\s+/iu.exec(instruction.trim())?.[1];
   const candidateMerged = input.mergedCode !== undefined ? sanitizeOpenUiOutput(input.mergedCode) : tryMerge(currentCode, patchCode) ?? patchCode;
   const currentStatementCount = countStatements(currentCode);
   const candidateCount = countStatements(candidateMerged);
   const lossRatio = statementLoss(currentStatementCount, candidateCount);
   const counts = { currentStatementCount, mergedStatementCount: candidateCount, lossRatio, explicitRemoval };
-  const current = readRefineProgram(currentCode);
-  const { patch, droppedChildren } = restoreChildLists(current, patchCode);
+  const { patch, droppedChildren } = removal.requested
+    ? { patch: retentionPatch(current, removal), droppedChildren: [] }
+    : restoreChildLists(current, patchCode);
   const base = { patchCode, mergedCode: candidateMerged, droppedChildren, ...counts };
   const clean = { shouldRepair: false, message: null, errors: [] };
-  if (explicitRemoval || currentStatementCount === 0) return { ...base, ...clean, destructive: false, repaired: false };
+  if (currentStatementCount === 0) return { ...base, ...clean, destructive: false, repaired: false };
 
   const fused = patch === null ? candidateMerged : tryMerge(currentCode, patch);
-  const errors = fused === null ? ["Invalid patch"] : structuralErrors(current, fused);
+  const errors = fused === null ? ["Invalid patch"] : structuralErrors(current, fused, {
+    removed: removal.removed, item: removal.item, keepData, patch: patch ?? patchCode, liveState: input.liveState,
+    valueScope, appearanceOnly, renameTarget, instruction,
+  });
+  if (typeof exact === "string") errors.unshift(exact);
+  if (fused !== null && removal.requested) errors.push(...scopedRemovalErrors(current, readRefineProgram(fused), removal));
   const size = fused === null ? 0 : countStatements(fused);
-  if (statementLoss(currentStatementCount, size) > STATEMENT_LOSS_LIMIT) errors.push(DESTRUCTIVE_PATCH_MESSAGE);
+  const message = removal.requested ? SCOPED_REMOVAL_MESSAGE : DESTRUCTIVE_PATCH_MESSAGE;
+  if (!explicitRemoval && statementLoss(currentStatementCount, size) > STATEMENT_LOSS_LIMIT) errors.push(message);
   if (patch !== null && fused !== null) {
     const validation = validateOpenUiProgram(fused);
     errors.push(...validation.errors.filter(error => !error.startsWith("orphaned:")));
@@ -166,7 +178,7 @@ export function guardDestructivePatch(input: GuardDestructivePatchInput): GuardD
     return { ...base, ...clean, destructive: false, repaired: false };
   }
   return {
-    ...base, destructive: true, repaired: false, shouldRepair: true, message: DESTRUCTIVE_PATCH_MESSAGE,
-    errors: [...new Set([DESTRUCTIVE_PATCH_MESSAGE, ...errors])],
+    ...base, destructive: true, repaired: false, shouldRepair: true, message,
+    errors: [...new Set([message, ...errors])],
   };
 }

@@ -157,53 +157,135 @@ pub(super) fn rent(program: &str, raw: &str, lower: &str, nums: &[Num]) -> Strin
     apply_currency(&out, currency(lower))
 }
 
-pub(super) fn subscriptions(program: &str, raw: &str, lower: &str, nums: &[Num]) -> String {
-    let mut out = program.to_string();
-    let cap_index = nums
-        .iter()
-        .position(|number| {
-            !number.percent
-                && (preceded(raw, number, &["cap", "target", "objectif", "max", "under"])
-                    || followed(raw, number, &["cap", "target", "objectif"]))
-        });
-    let cap = cap_index.map(|index| nums[index].value);
-    let burn = nums
-        .iter()
-        .enumerate()
-        .find(|(index, number)| {
-            Some(*index) != cap_index
-                && !number.percent
-                && number.value >= 20.0
-                && (preceded(raw, number, &["burn", "stack", "subscription", "subscriptions", "abonnement", "monthly", "recurring", "spend"])
-                    || followed(raw, number, &["burn", "stack", "subscription", "subscriptions", "abonnement", "monthly"]))
-        })
-        .map(|(_, number)| number.value)
-        .or_else(|| {
-            nums.iter()
-                .enumerate()
-                .find(|(index, number)| Some(*index) != cap_index && !number.percent && number.value >= 20.0)
-                .map(|(_, number)| number.value)
-        });
-    if let Some(burn) = burn {
-        let burn = clamp(whole(burn), 50, 10_000);
-        let max = clamp(ceil_to(burn as f64 * 1.2, 10.0), 1000, 15_000);
-        out = set_statement(&out, "$monthlyBurn", &format!("$monthlyBurn = {burn}"));
-        out = set_statement(
-            &out,
-            "slBurn",
-            &format!("slBurn = SliderControl(\"monthlyBurn\", \"Monthly subscriptions\", $monthlyBurn, 50, {max}, 10, \"$\", \"/ mo\")"),
-        );
+// A prefix must touch its amount. Never reach across a comma or a verb.
+fn cap_prefix(left: &str, labels: &[&str]) -> bool {
+    let end = left.trim_end_matches(|c: char| c.is_whitespace() || ":=$€£".contains(c));
+    let connectors = ["of", "is", "at", "to", "de", "du", "est", "à", "monthly", "mensuel"];
+    let mut rest = end;
+    for _ in 0..3 {
+        let word = rest.rsplit(|c: char| !c.is_alphanumeric()).next().unwrap_or("");
+        if labels.iter().any(|label| word.eq_ignore_ascii_case(label)) { return true; }
+        if !connectors.contains(&word.to_lowercase().as_str()) { break; }
+        rest = rest[..rest.len() - word.len()].trim_end();
     }
-    if let Some(cap) = cap {
-        let cap = clamp(whole(cap), 50, 10_000);
-        let max = clamp(ceil_to(cap as f64 * 1.2, 10.0), 800, 15_000);
-        out = set_statement(&out, "$cap", &format!("$cap = {cap}"));
-        out = set_statement(
-            &out,
-            "slCap",
-            &format!("slCap = SliderControl(\"cap\", \"Monthly cap\", $cap, 50, {max}, 10, \"$\", \"/ mo\")"),
-        );
-    }
-    apply_currency(&out, currency(lower))
+    false
 }
 
+fn subscription_unit(lower: &str) -> Option<&'static str> {
+    // Bounded monthly vocabulary, shared with the browser. Unknown units
+    // are not silently assumed to be another monthly amount.
+    let allowed = include_str!("../../../../src/engine/programs/subscriptionWords.txt");
+    if lower.chars().any(|c| !c.is_alphabetic() && !c.is_ascii_digit() && !c.is_whitespace()
+        && !"$€£%:;,.=!?()/".contains(c)) { return None; }
+    if lower.match_indices('k').any(|(i, _)| !lower[..i].ends_with(|c: char| c.is_ascii_digit())) { return None; }
+    for word in lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+        if !allowed.split_whitespace().any(|w| w == word) { return None; }
+    }
+    match (lower.contains('€') || has_word(lower, &["eur", "euro", "euros"]),
+        lower.contains('$') || has_word(lower, &["usd", "dollar", "dollars"]),
+        lower.contains('£') || has_word(lower, &["gbp", "pound", "pounds", "livre", "livres"])) {
+        (true, false, false) => Some("€"), (false, _, false) => Some("$"), (false, false, true) => Some("£"),
+        _ => None,
+    }
+}
+
+fn subscription_question(lower: &str) -> String {
+    let question = if lower.contains("abonnement") || lower.contains("plafond") {
+        "Précise la dépense et le plafond par mois dans une seule devise."
+    } else { "Specify the monthly spend and cap in one currency." };
+    format!("root = Surface([header])\nheader = SurfaceHeader(\"{question}\")\n")
+}
+
+pub(super) fn subscriptions(program: &str, raw: &str, lower: &str, nums: &[Num]) -> String {
+    let Some(symbol) = subscription_unit(lower) else { return subscription_question(lower); };
+    let labels = ["cap", "plafond", "target", "limit", "limite", "objectif", "max", "maximum", "under", "sous"];
+    let mut amounts = Vec::new();
+    for (i, n) in nums.iter().enumerate() {
+        let start = if i == 0 { 0 } else { nums[i - 1].end };
+        let end = nums.get(i + 1).map_or(raw.len(), |next| next.start);
+        let left = raw[start..n.start].trim_end();
+        let right = raw[n.end..end].trim_start();
+        let unit = right.split_whitespace().next().unwrap_or("");
+        if n.percent || right.starts_with('%') { continue; }
+        let adjacent = right.split(|c: char| !c.is_alphabetic()).next().unwrap_or("").to_ascii_lowercase();
+        if ["mo", "month", "months", "mois"].contains(&adjacent.as_str()) { return subscription_question(lower); }
+        let cents = whole(n.value * 100.0);
+        let symbols = ['$', '€', '£'];
+        let money = left.ends_with(&symbols[..]) || right.starts_with(&symbols[..]);
+        if !money && has_word(unit, &["subscription", "subscriptions", "abonnement", "abonnements"]) { continue; }
+        let suffix = right.trim_start_matches(&symbols[..]).trim_start()
+            .split(|c: char| !c.is_alphanumeric()).next().unwrap_or("");
+        let after = labels[..8].iter().any(|label| suffix.eq_ignore_ascii_case(label));
+        amounts.push((cents, cap_prefix(left, &labels), after));
+    }
+    let mut burn = None;
+    let mut cap = None;
+    for (i, &(cents, before, after)) in amounts.iter().enumerate() {
+        let is_cap = before || (after && !amounts.get(i + 1).is_some_and(|next| next.1));
+        let role = if is_cap { &mut cap } else { &mut burn };
+        if cents > 9_007_199_254_740_991 || role.replace(cents).is_some() {
+            return subscription_question(lower);
+        }
+    }
+    let cap = cap.or_else(|| {
+        let pct = nums.iter().find(|n| n.percent && n.value <= 100.0)?.value;
+        Some(whole(burn? as f64 * (100.0 - pct) / 100.0))
+    });
+    let mut out = program.to_string();
+    for (key, value) in [("monthlyBurn", burn), ("cap", cap)] {
+        if let Some(cents) = value {
+            let amount = cents as f64 / 100.0;
+            out = set_statement(&out, &format!("${key}"), &format!("${key} = {amount}"));
+            if amount > 1000.0 {
+                out = out.replace(&format!("${key}, 0, 1000, 0.01,"), &format!("${key}, 0, {amount}, 0.01,"));
+            }
+        }
+    }
+    apply_currency(&out, symbol)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::scenarios::resolve_program;
+
+    #[test]
+    fn ambiguous_money_does_not_invent_a_comparison() {
+        for prompt in [
+            "Abonnements : je paie 90 € tous les 3 mois, plafond mensuel 40 €",
+            "Abonnements : 90 € / 3 mois, plafond mensuel 40 €",
+            "Monthly subscriptions: £5 per day, cap £140",
+            "Monthly subscriptions: 500 MXN vs 380 USD",
+            "Monthly subscriptions: 500 MXN, cap 380 USD",
+            "Monthly subscriptions: 500 XYZ, cap 380 XYZ",
+            "Abonnements : 1 k€ par mois, plafond 900 €",
+            "Abonnements : 1,2 k€, plafond 900 €",
+            "Monthly subscriptions: $1 K, cap $900",
+            "Abonnements : 35 € ou 50 €", "Monthly subscriptions: $70 cap, $35 cap",
+            "Abonnements : 500 $, plafond 380 €", "Monthly subscriptions: $500, cap €380",
+            "Abonnements : plafond de 40 €/mois, service 500 €/an",
+            "Monthly subscriptions: $40/month cap, service $500/year",
+            "Monthly subscriptions: cap $40, annual cost $500", "Abonnements : 500 euros, plafond 380 dollars",
+        ] {
+            let (id, _, code) = resolve_program("", prompt);
+            assert_eq!(id, "subscriptions", "{prompt}");
+            assert!(code.contains("Précise") || code.contains("Specify"));
+            assert!(!code.contains("MetricTile("));
+        }
+    }
+
+    #[test]
+    fn subscription_cents_are_preserved_by_the_full_resolver() {
+        for prompt in [
+            "Abonnements 35,49 €, plafond 35,10 €",
+            "Abonnements : 35,10 € max, je paie 35,49 €",
+            "Monthly subscriptions: $35.10 cap, currently $35.49",
+            "Monthly subscriptions: $35.49, cap $35.10",
+        ] {
+            let (id, _, code) = resolve_program("", prompt);
+            assert_eq!(id, "subscriptions", "{prompt}");
+            assert!(code.contains("$monthlyBurn = 35.49\n"), "{prompt}");
+            assert!(code.contains("$cap = 35.1\n"), "{prompt}");
+            assert!(code.contains("gap = projectedCents - capCents"), "{prompt}");
+        }
+    }
+}

@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { defineComponent, reactive, useGetFieldValue, useSetFieldValue, useStateField } from "@openuidev/react-lang";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
 import { CompletionCount } from "./CompletionCount";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import { CustomTimelineRow, TimelineAddForm } from "./TimelineEditor";
 import { TimelineItem } from "./TimelineRow";
+import { TimelineBrush } from "./TimelineBrush";
+import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
+import { timelineMatches, timelineScale } from "./timelineScale";
+import { timelineCopy, useTimelineLanguage } from "./TimelineCopy";
+import { useFormaHost } from "../../hostContext";
 import {
   parseTimelineStored,
   TimelineContext,
-  type CustomTimelineItem,
   type TimelineEntry,
   type TimelineState,
 } from "./timelineContext";
@@ -20,7 +24,7 @@ function upsertItem(list: TimelineEntry[], entry: TimelineEntry): TimelineEntry[
   const index = list.findIndex((item) => item.id === entry.id);
   const current = list[index];
   if (index < 0) return [...list, entry];
-  if (current && current.phase === entry.phase && current.done === entry.done) return list;
+  if (current && current.phase === entry.phase && current.window === entry.window && current.done === entry.done) return list;
   const next = list.slice();
   next[index] = entry;
   return next;
@@ -37,37 +41,18 @@ export const TimelineBoard = defineComponent({
   }),
   component: ({ props, renderNode, bindSource }) => {
     const field = useStateField("filter", props.filter);
-    const getField = useGetFieldValue();
-    const setFieldValue = useSetFieldValue();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const [entries, setEntries] = useState<TimelineEntry[]>([]);
-    const [customItems, setCustomItems] = useState<CustomTimelineItem[]>([]);
-    const [renamed, setRenamed] = useState<Record<string, string>>({});
-    const [ready, setReady] = useState(false);
+    const [filter, setFilter] = useState<{ signature: string; period: number } | null>(null);
     const [adding, setAdding] = useState(false);
-    const storageKey = `timeline:${props.title}`;
-    const hydratedKey = useRef("");
-    const dirty = useRef(false);
-
-    // Render-time read: <Renderer> fills initialState in a parent effect
-    // (child effects run first) and getField never changes identity, so
-    // keying hydration on [storedRaw] is what catches the populated store.
-    const storedRaw = getField(undefined, storageKey);
-    useEffect(() => {
-      if (hydratedKey.current !== storageKey) {
-        dirty.current = false;
-        hydratedKey.current = storageKey;
-      }
-      if (dirty.current) return;
-      const stored = parseTimelineStored(storedRaw);
-      setCustomItems(stored.customItems);
-      setRenamed(stored.renamed);
-      setReady(true);
-    }, [storedRaw, storageKey]);
-    useEffect(() => {
-      if (!ready || !dirty.current || hydratedKey.current !== storageKey) return;
-      setFieldValue(undefined, "TimelineBoard", storageKey, { customItems, renamed }, true);
-    }, [customItems, renamed, ready, setFieldValue, storageKey]);
+    const [readOnlyPhase, setReadOnlyPhase] = useState<string>();
+    const addButton = useRef<HTMLButtonElement>(null);
+    const lang = useTimelineLanguage();
+    const words = timelineCopy[lang];
+    const readOnly = Boolean(useFormaHost()?.readOnly);
+    const editorOpen = adding && !readOnly;
+    const { value: { customItems, renamed }, edit, canEdit } =
+      useImmediateInstrumentField("TimelineBoard", `timeline:${props.title}`, bind["data-openui-source"], parseTimelineStored);
 
     const registerItem = useCallback((entry: TimelineEntry) => {
       setEntries((prev) => upsertItem(prev, entry));
@@ -80,33 +65,16 @@ export const TimelineBoard = defineComponent({
     const rename = useCallback((id: string, title: string) => {
       const clean = title.trim();
       if (!clean) return;
-      dirty.current = true;
-      setCustomItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, title: clean } : item)),
-      );
-      setRenamed((prev) => ({ ...prev, [id]: clean }));
-    }, []);
+      edit(stored => ({
+        customItems: stored.customItems.map(item => item.id === id ? { ...item, title: clean } : item),
+        renamed: { ...stored.renamed, [id]: clean },
+      }));
+    }, [edit]);
     const toggleCustom = useCallback((id: string) => {
-      dirty.current = true;
-      setCustomItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
-      );
-    }, []);
-    const addCustom = useCallback((input: { title: string; phase: string; window: string }) => {
-      dirty.current = true;
-      setCustomItems((prev) => [
-        ...prev,
-        {
-          id: `custom-${Date.now().toString(36)}-${prev.length}`,
-          phase: input.phase,
-          title: input.title,
-          window: input.window,
-          note: "Added by you",
-          done: false,
-        },
-      ]);
-    }, []);
-
+      edit(stored => stored.customItems.some(item => item.id === id) ? {
+        ...stored, customItems: stored.customItems.map(item => item.id === id ? { ...item, done: !item.done } : item),
+      } : stored);
+    }, [edit]);
     const phases = useMemo(() => {
       const next: string[] = [];
       const add = (phase: string) => {
@@ -118,8 +86,49 @@ export const TimelineBoard = defineComponent({
     }, [entries, customItems]);
     const options = useMemo(() => ["All", ...phases], [phases]);
     const rawFilter = typeof field.value === "string" ? field.value : "";
-    const activeFilter = options.includes(rawFilter) ? rawFilter : "All";
-    const lens = useTravelLens(activeFilter, options.join("|"));
+    const requested = readOnly ? readOnlyPhase ?? rawFilter : rawFilter;
+    const activeFilter = options.includes(requested) ? requested : "All";
+    const lens = useTravelLens(activeFilter, JSON.stringify([lang, options]));
+    function choosePhase(phase: string) {
+      if (phase === activeFilter) return;
+      if (readOnly) setReadOnlyPhase(phase);
+      else if (canEdit()) field.setValue(phase);
+      else return;
+      setFilter(null);
+    }
+    function filterKeys(event: KeyboardEvent<HTMLDivElement>) {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+      const current = controls.indexOf(event.target as HTMLButtonElement);
+      if (current < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const reverse = event.key === "ArrowUp" || event.key === "ArrowLeft";
+      const i = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+        : (current + (reverse ? -1 : 1) + options.length) % options.length;
+      const phase = options[i];
+      if (phase !== undefined) {
+        choosePhase(phase);
+        controls[i]?.focus();
+      }
+    }
+    const closeEditor = () => {
+      setAdding(false);
+      addButton.current?.focus({ preventScroll: true });
+    };
+    function addCustom(input: { title: string; phase: string; window: string }) {
+      const saved = edit(stored => ({ ...stored, customItems: [...stored.customItems, {
+        id: `custom-${Date.now().toString(36)}-${stored.customItems.length}`,
+        ...input, note: "", done: false,
+      }] }));
+      if (!saved) return false;
+      // An intentionally added row must be visible, even if its phase differs
+      // from the currently open filter. Do not alter the saved dates.
+      if (activeFilter !== "All" && activeFilter !== input.phase) field.setValue(input.phase);
+      setFilter(null);
+      closeEditor();
+      return true;
+    }
     const doneCount = useMemo(
       () =>
         entries.reduce((count, entry) => count + (entry.done ? 1 : 0), 0) +
@@ -127,29 +136,37 @@ export const TimelineBoard = defineComponent({
       [entries, customItems],
     );
     const totalCount = entries.length + customItems.length;
+    const phaseRows = useMemo(() => [...entries, ...customItems].filter(
+      item => activeFilter === "All" || item.phase === activeFilter,
+    ), [entries, customItems, activeFilter]);
+    // An unplaced milestone belongs to the list, not to an invented place on
+    // the axis. Other supplied formats still go through the strict scale.
+    const scale = useMemo(() => timelineScale(phaseRows.filter(item => item.window.trim() !== "")), [phaseRows]);
+    const period = scale && filter?.signature === scale.signature ? filter.period : null;
+    const matching = useMemo(() => scale && period !== null ? timelineMatches(scale, period) : null, [scale, period]);
+    const visible = phaseRows.filter(item => !matching || matching.has(item.id));
     const visibleCustom = customItems.filter(
-      (item) => activeFilter === "All" || item.phase === activeFilter,
+      item => (activeFilter === "All" || item.phase === activeFilter) && (!matching || matching.has(item.id)),
     );
     const value: TimelineState = useMemo(
-      () => ({ activeFilter, entries, customItems, registerItem, removeItem, renamed, rename }),
-      [activeFilter, entries, customItems, registerItem, removeItem, renamed, rename],
+      () => ({ activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename }),
+      [activeFilter, matching, entries, customItems, registerItem, removeItem, renamed, rename],
     );
     // Gentle rows entrance only when the visible set changes (filter/patch) — never on unrelated re-renders.
     const [rowsEntering, setRowsEntering] = useState(false);
     const rowsSignatureRef = useRef<{ signature: string; populated: boolean }>({ signature: "", populated: false });
-    const visibleIds = [...entries.filter((entry) => activeFilter === "All" || entry.phase === activeFilter).map((entry) => entry.id), ...visibleCustom.map((item) => item.id)];
-    const visibleSignature = `${activeFilter}:${visibleIds.join(",")}`;
+    const visibleSignature = JSON.stringify([activeFilter, phaseRows.map(item => item.id)]);
     useLayoutEffect(() => {
       const gate = rowsSignatureRef.current;
       if (gate.signature === visibleSignature) return;
       const shouldAnimate = gate.populated;
       gate.signature = visibleSignature;
-      if (visibleSignature.split(":").slice(1).join(":").length > 0) gate.populated = true;
+      if (phaseRows.length > 0) gate.populated = true;
       if (!shouldAnimate) return;
       setRowsEntering(true);
       const timer = window.setTimeout(() => setRowsEntering(false), 220);
       return () => window.clearTimeout(timer);
-    }, [visibleSignature]);
+    }, [visibleSignature, phaseRows.length]);
 
     return (
       <section
@@ -159,67 +176,70 @@ export const TimelineBoard = defineComponent({
         className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-0.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="min-w-0 truncate text-[13px] font-semibold leading-5 tracking-[-0.01em] text-[var(--fg)]">
+          <div className="fs-timeline-heading">
+            <div>
+              <h3>
                 {props.title}
               </h3>
-              <CompletionCount done={doneCount} total={totalCount} />
-              <button
-                type="button"
-                onClick={() => setAdding((prev) => !prev)}
-                className="forma-press h-7 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-2.5 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)]"
-              >
-                + Add
-              </button>
+              <CompletionCount done={doneCount} total={totalCount} lang={lang} />
             </div>
-            <div
-              ref={lens.containerRef}
-              role="radiogroup"
-              aria-label="Filter by phase"
-              className="forma-lens-group relative flex flex-wrap gap-1 rounded-full bg-[var(--surface-alt)] p-1"
+            {!readOnly && <button
+              ref={addButton}
+              type="button"
+              aria-label={words.addMilestone}
+              aria-expanded={editorOpen}
+              onClick={() => adding ? closeEditor() : setAdding(true)}
+              className="forma-press min-h-11 shrink-0 cursor-pointer rounded-full bg-[var(--surface-alt)] px-3 text-[13px] font-medium leading-4 text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] sm:min-h-9"
             >
-              {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
-              {options.map((option) => {
-                const active = option === activeFilter;
-                return (
-                  <button
-                    key={option}
-                    ref={lens.setItemRef(option)}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => field.setValue(option)}
-                    className={`forma-press relative z-10 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-medium leading-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--signal)] ${
-                      active
-                        ? lens.lensStyle
-                          ? "text-[var(--fg)]"
-                          : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
-                        : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                );
-              })}
-            </div>
+              {"+ " + words.add}
+            </button>}
           </div>
-          <div className="forma-liquid-expand" data-open={adding ? "true" : "false"} aria-hidden={!adding} inert={!adding}>
-            <div className={adding ? "forma-liquid-inner mt-2" : "forma-liquid-inner"}>
+          <div className="forma-liquid-expand" data-open={editorOpen ? "true" : "false"} aria-hidden={!editorOpen} inert={!editorOpen}>
+            <div className={editorOpen ? "forma-liquid-inner mt-2" : "forma-liquid-inner"}>
               <TimelineAddForm
-                open={adding}
+                open={editorOpen}
                 phases={phases}
-                onAdd={(item) => {
-                  addCustom(item);
-                  setAdding(false);
-                }}
-                onClose={() => setAdding(false)}
+                initialPhase={activeFilter === "All" ? phases[0] ?? "" : activeFilter}
+                onAdd={addCustom}
+                onClose={closeEditor}
               />
             </div>
           </div>
+          {phases.length > 0 && <div
+            ref={lens.containerRef}
+            role="radiogroup"
+            aria-label={words.filter}
+            onKeyDown={filterKeys}
+            className="forma-lens-group relative mt-1 flex w-fit max-w-full min-w-0 flex-wrap gap-1 rounded-[22px] bg-[var(--surface-alt)] p-1"
+          >
+            {lens.lensStyle && <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} />}
+            {options.map((option) => {
+              const active = option === activeFilter;
+              const label = option === "All" ? words.all : option;
+              return <button
+                key={option}
+                ref={lens.setItemRef(option)}
+                type="button"
+                role="radio"
+                tabIndex={active ? 0 : -1}
+                aria-checked={active}
+                aria-label={option === "All" ? words.allPhases : undefined}
+                onClick={() => choosePhase(option)}
+                className={`forma-press relative z-10 min-h-11 max-w-full min-w-0 cursor-pointer rounded-[18px] px-3 py-1 text-left text-[13px] font-medium leading-4 [overflow-wrap:anywhere] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] sm:min-h-9 ${active
+                  ? lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)]"
+                  : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}
+              >{label}</button>;
+            })}
+          </div>}
         </div>
+        {scale && <TimelineBrush key={scale.signature} model={scale} period={period} onChange={next => {
+          if (next !== period) setFilter(next === null ? null : { signature: scale.signature, period: next });
+        }} />}
         <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)]">
-          <div className={`min-h-[168px] divide-y divide-[color:var(--line)]${rowsEntering ? " forma-home-in" : ""}`} style={rowsEntering ? { animationDuration: "200ms", animationTimingFunction: "cubic-bezier(0.22,1,0.36,1)" } : undefined}>
+          <div className={`divide-y divide-[color:var(--line)]${rowsEntering ? " motion-safe:animate-[forma-chart-fade_140ms_var(--ease-tactile)]" : ""}`}>
+            {visible.length === 0 && (totalCount > 0 || !props.items?.length) && <p className="m-0 px-3.5 py-3 text-[13px] leading-5 text-[var(--fg-muted)]">
+              {totalCount === 0 ? words.empty : words.noMatch}
+            </p>}
             <TimelineContext.Provider value={value}>
               {renderNode(props.items ?? [])}
               {visibleCustom.map((item) => (

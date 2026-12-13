@@ -53,20 +53,23 @@ export function useContextImpact({
     return rawProposal;
   }, [activeRecord, activeWsId, rawProposal, session.liveState]);
 
-  const evaluateIncomingForActive = useCallback((source: LocalSource, excerpts: SourceExcerpt[], quiet = false) => {
-    if (!activeWsId || !session.code) return false;
-    // Reading a file may outlive the visible space. Resolve code and state together from its owner.
-    const owner = session.currentWorkspace(activeWsId);
-    if (!owner || owner.status === "locked" || owner.code !== session.code || owner.run) return false;
+  const evaluateIncomingForWorkspace = useCallback((workspaceId: string, source: LocalSource, excerpts: SourceExcerpt[], quiet = false) => {
+    if (!workspaceId || source.ownerWorkspaceId !== workspaceId) return false;
+    const owner = session.currentWorkspace(workspaceId);
+    if (!owner?.code || owner.status === "locked" || owner.run || session.registry.get(workspaceId)?.phase === "streaming") return false;
     if (source.availability === "error") { session.notify(source.errorMessage || "Fichier illisible"); return false; }
-    const baseRec = recordsRef.current[activeWsId] ?? emptyContextRecord(activeWsId);
+    const baseRec = recordsRef.current[workspaceId];
+    if (!baseRec) {
+      if (!quiet) session.notify(/"fr"/.test(owner.code) ? "Sources en cours de lecture. Réessaie dans un instant." : "Sources are loading. Try again in a moment.");
+      return false;
+    }
     const merged = mergeSourcesIntoRecord(baseRec, [source], excerpts);
     const dispatch = analyzeSourcesForWorkspace({
-      workspaceId: activeWsId,
+      workspaceId: workspaceId,
       requestId: `req-${Date.now().toString(36)}`,
       sources: merged.sources,
       excerpts: merged.excerpts,
-      currentCode: session.code,
+      currentCode: owner.code,
       currentState: owner.state,
       contextRecord: merged,
       incomingSourceId: source.id,
@@ -79,21 +82,24 @@ export function useContextImpact({
       }
       merged.pending = pendingQuote(dispatch.proposal, owner.code, owner.state);
       saveRecord(merged);
-      bases.current.set(activeWsId, owner.state);
+      bases.current.set(workspaceId, owner.state);
       const initial: ImpactProposal = ["ambiguous", "contradiction", "ledger", "utility"].includes(dispatch.proposal.kind)
         ? dispatch.proposal : { ...dispatch.proposal, status: "ready" };
-      initialProposalsRef.current[activeWsId] = initial;
-      setProposals((prev) => ({ ...prev, [activeWsId]: initial }));
-      setAppliedProposals((prev) => ({ ...prev, [activeWsId]: null }));
+      initialProposalsRef.current[workspaceId] = initial;
+      setProposals((prev) => ({ ...prev, [workspaceId]: initial }));
+      setAppliedProposals((prev) => ({ ...prev, [workspaceId]: null }));
       return true;
     }
     if (!quiet) {
-      const fr = /(?:fr"|Offre|Meilleure offre|dépenses|Dépenses|Séances|Planning)/.test(session.code);
-      if (session.code.includes("QuoteDecision(")) session.notify(fr ? "Précisez une offre et son nouveau prix ou délai." : "Name one offer and its new price or arrival time.");
+      const fr = /(?:fr"|Offre|Meilleure offre|dépenses|Dépenses|Séances|Planning)/.test(owner.code);
+      if (owner.code.includes("QuoteDecision(")) session.notify(fr ? "Précisez une offre et son nouveau prix ou délai." : "Name one offer and its new price or arrival time.");
       else session.notify(fr ? "Modification incertaine. Précisez la valeur à changer." : "Which value should change? Include the new value and unit.");
     }
     return false;
-  }, [activeWsId, recordsRef, saveRecord, session]);
+  }, [recordsRef, saveRecord, session]);
+
+  const evaluateIncomingForActive = useCallback((source: LocalSource, excerpts: SourceExcerpt[], quiet = false) =>
+    evaluateIncomingForWorkspace(activeWsId, source, excerpts, quiet), [activeWsId, evaluateIncomingForWorkspace]);
 
   const previewImpact = useCallback(() => {
     if (!activeWsId || activeProposal?.status !== "ready") return;
@@ -155,7 +161,8 @@ export function useContextImpact({
       setProposals((prev) => ({ ...prev, [activeWsId]: appliedProp }));
       setAppliedProposals((prev) => ({ ...prev, [activeWsId]: appliedProp }));
     } finally {
-      window.setTimeout(() => { applyingRef.current = false; }, 120);
+      // The commit is synchronous; its revision already blocks duplicate applications.
+      applyingRef.current = false;
     }
   }, [activeProposal, activeWsId, recordsRef, saveRecord, session]);
 
@@ -240,6 +247,7 @@ export function useContextImpact({
     activeProposal,
     appliedProposals,
     evaluateIncomingForActive,
+    evaluateIncomingForWorkspace,
     previewImpact,
     toggleParallel,
     setParallelOverlap,

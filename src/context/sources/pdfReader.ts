@@ -11,10 +11,26 @@ import {
 } from "./limits";
 
 const EXCLUDED_PDF_PAGE_RE =
-  /volontairement\s+exclue|note\s+interne[^\n]*exclure|annexe\s+interne|ne\s+pas\s+inclure/i;
+  /volontairement\s+exclue|note\s+interne[^\n]*exclure|annexe\s+interne|ne\s+pas\s+inclure|internal\s+appendix|do\s+not\s+(?:include|share|send)\s+(?:this\s+)?(?:page|appendix)|not\s+for\s+(?:sharing|distribution)/i;
 
 const THUMBNAIL_WIDTH_PX = 360;
 const READER_WIDTH_PX = 760;
+
+// Page arrays survive edits in memory but not IndexedDB cloning, excerpt
+// projection or export. Never persist a second copy of the underlying PDF.
+const originals = new WeakMap<PdfPageContent[], Uint8Array>();
+let pending: Promise<void> = Promise.resolve();
+
+export function previewLocalPage(pages: PdfPageContent[], number: number, signal: AbortSignal) {
+  const render = pending.then(async () => {
+    const bytes = originals.get(pages);
+    if (!bytes || signal.aborted) return undefined;
+    return renderPdfPagePreview(bytes, number);
+  });
+  // Avoid concurrent decoders when moving quickly through a 50-page file.
+  pending = render.then(() => undefined, () => undefined);
+  return render;
+}
 
 async function loadPdfJs() {
   const pdfjs = await import("pdfjs-dist");
@@ -56,10 +72,10 @@ async function renderPageToDataUrl(
 ): Promise<string | undefined> {
   if (typeof document === "undefined" || typeof window === "undefined") return undefined;
   const baseViewport = page.getViewport({ scale: 1 });
-  if (baseViewport.width <= 0 || baseViewport.height <= 0) return undefined;
+  if (!(baseViewport.width > 0 && baseViewport.height > 0) || !Number.isFinite(baseViewport.width + baseViewport.height)) return undefined;
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const scale = (targetCssWidth / baseViewport.width) * dpr;
+  const scale = Math.min(targetCssWidth * dpr / baseViewport.width, 2048 / baseViewport.height, 1536 / baseViewport.width);
   const viewport = page.getViewport({ scale });
 
   const canvas = document.createElement("canvas");
@@ -214,6 +230,7 @@ export async function readPdfSource(params: {
       pdfPages: pages,
     };
 
+    originals.set(pages, params.bytes);
     return { source, excerpts };
   } catch (err: unknown) {
     const errorMessage = isPasswordError(err)

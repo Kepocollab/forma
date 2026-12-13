@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 export interface TimelineEntry {
   id: string;
+  window: string;
   phase: string;
   done: boolean;
 }
@@ -22,6 +23,7 @@ export interface TimelineStored {
 
 export interface TimelineState extends TimelineStored {
   activeFilter: string;
+  matching: ReadonlySet<string> | null;
   entries: TimelineEntry[];
   registerItem: (entry: TimelineEntry) => void;
   removeItem: (id: string) => void;

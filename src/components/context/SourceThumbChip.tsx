@@ -2,6 +2,7 @@ import { AlertCircle, FileSpreadsheet, FileText, Image as ImageIcon, Layers, Rot
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { formatSourceKindLabel, getSourceCopy } from "./contextLabels";
+import { includedPageNumbers, selectedPreview } from "./PdfPageView";
 
 export interface SourceThumbChipProps {
   source: LocalSource;
@@ -24,10 +25,11 @@ function renderPreviewThumb(source: LocalSource, excerpt: SourceExcerpt | undefi
       </span>
     );
   }
-  if ((source.kind === "image" || source.kind === "pdf") && source.previewDataUrl) {
+  const preview = selectedPreview(source, excerpt);
+  if (preview) {
     return (
       <span className="fc-thumb-box" aria-hidden="true">
-        <img src={source.previewDataUrl} alt="" className="h-full w-full object-cover" />
+        <img src={preview} alt="" className="h-full w-full object-cover" />
       </span>
     );
   }
@@ -85,11 +87,11 @@ function getSourceMeta(source: LocalSource, excerpts: ReadonlyArray<SourceExcerp
   }
   const primary = excerpts.find((e) => e.sourceId === source.id);
   if (source.kind === "pdf" && source.pageCount) {
-    const inc = primary?.includedPages?.length ?? source.pageCount;
+    const inc = includedPageNumbers(source, excerpts).size;
     return `${inc}/${source.pageCount} p.`;
   }
   if (source.kind === "csv" && source.rowCount !== undefined) {
-    const colCount = primary?.includedColumns?.length ?? source.columnCount ?? 0;
+    const colCount = primary?.selected ? primary.includedColumns?.length ?? 0 : 0;
     return `${source.rowCount}×${colCount}`;
   }
   if (source.kind === "workspace" && source.referencedRevision !== undefined) {
@@ -112,8 +114,9 @@ export function SourceThumbChip({
   const copy = getSourceCopy(lang);
   const chipRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const returningFromReader = useRef(false);
   const hoverTimerRef = useRef<number | null>(null);
-  const primaryExcerpt = excerpts.find((e) => e.sourceId === source.id);
+  const primaryExcerpt = excerpts.find((e) => e.sourceId === source.id && e.selected);
   const meta = getSourceMeta(source, excerpts, lang);
   const isError = source.availability === "error";
 
@@ -150,7 +153,7 @@ export function SourceThumbChip({
       ref={chipRef}
       data-testid={`source-chip-${source.id}`}
       data-availability={source.availability}
-      onPointerEnter={scheduleHover}
+      onPointerEnter={event => { if (event.pointerType === "mouse") scheduleHover(); }}
       onPointerLeave={cancelHover}
       className="fc-source-chip"
     >
@@ -159,9 +162,13 @@ export function SourceThumbChip({
         type="button"
         onClick={() => {
           cancelHover();
+          returningFromReader.current = true;
           onInspect(source.id, triggerRef.current);
         }}
-        onFocus={scheduleHover}
+        onFocus={() => {
+          if (returningFromReader.current) returningFromReader.current = false;
+          else if (window.matchMedia("(hover:hover)").matches) scheduleHover();
+        }}
         onBlur={cancelHover}
         onKeyDown={handleKeyDown}
         aria-label={`${source.title} (${meta})`}

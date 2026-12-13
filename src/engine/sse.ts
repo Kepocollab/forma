@@ -88,14 +88,26 @@ export function parseSseFrame(frame: SseFrame): SsePayload {
   }
 }
 
-/** Incremental `event:` / `data:` frame reader with abort support. */
+export class SseIdleTimeout extends Error {
+  constructor() {
+    super("The stream stopped sending data.");
+    this.name = "SseIdleTimeout";
+  }
+}
+
+/** Times out real data, not comments; false from the callback ends the stream. */
 export async function readSseStream(
   body: ReadableStream<Uint8Array>,
-  onFrame: (frame: SseFrame) => void,
+  onFrame: (frame: SseFrame) => void | false,
   signal?: AbortSignal,
+  idleMs = 20_000,
+  limit?: { bytes: number; lineChars: number; frameChars: number },
 ): Promise<void> {
   const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: Boolean(limit) });
+  let bytes=0;
+  let frameChars=0;
+  const tooLarge = () => new RangeError("The stream exceeded its approved size.");
   let buffer = "";
   let event = "message";
   let dataLines: string[] = [];
@@ -106,10 +118,21 @@ export async function readSseStream(
     throw abortError();
   }
 
+  let timedOut = false;
+  let finished = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const cancel = (): void => { void reader.cancel().catch(() => undefined); };
+  const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => { timedOut = true; cancel(); }, idleMs);
+  timer = arm();
   const flush = (): void => {
-    if (dataLines.length > 0) onFrame({ event, data: dataLines.join("\n") });
+    if (dataLines.length > 0 && !timedOut && !finished) {
+      clearTimeout(timer);
+      finished = onFrame({ event, data: dataLines.join("\n") }) === false;
+      if (!finished) timer = arm();
+    }
     event = "message";
     dataLines = [];
+    frameChars=0;
   };
 
   const consume = (line: string): void => {
@@ -121,34 +144,45 @@ export async function readSseStream(
       event = line.slice(6).trim();
       return;
     }
-    if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
+    if (line.startsWith("data:")) {
+      frameChars += line.length;
+      if (limit && frameChars > limit.frameChars) throw tooLarge();
+      dataLines.push(line.slice(5).replace(/^ /, ""));
+    }
   };
 
-  const onAbort = (): void => {
-    void reader.cancel();
-  };
+  const onAbort = cancel;
   signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
-    for (;;) {
+    while (!finished && !signal?.aborted) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done || timedOut) break;
+      bytes += value.byteLength;
+      if (limit && bytes > limit.bytes) throw tooLarge();
       buffer += decoder.decode(value, { stream: true });
       let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
+      while (newline >= 0 && !finished && !signal?.aborted) {
+        if (limit && newline > limit.lineChars) throw tooLarge();
         consume(buffer.slice(0, newline).replace(/\r$/, ""));
         buffer = buffer.slice(newline + 1);
         newline = buffer.indexOf("\n");
       }
+      if (limit && !finished && buffer.length > limit.lineChars) throw tooLarge();
     }
-    buffer += decoder.decode();
-    if (buffer.length > 0) consume(buffer.replace(/\r$/, ""));
-    flush();
     if (signal?.aborted) throw abortError();
+    if (timedOut) throw new SseIdleTimeout();
+    if (!finished) {
+      buffer += decoder.decode();
+      if (buffer.length > 0) consume(buffer.replace(/\r$/, ""));
+      flush();
+    }
+    if (finished) cancel();
   } catch (error) {
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally {
+    clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }

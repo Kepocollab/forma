@@ -77,18 +77,18 @@ describe("scenario catalog", () => {
   it("builds rent-vs-buy as a crossing-curve instrument with one copy action", () => {
     const code = programFor("rent-vs-buy").code;
     expect(code).toContain('SectionGrid("2", [controls, visualPanel])');
-    expect(code).toContain('ActionStrip([aStress, aSave])');
-    expect(code.match(/Copy verdict/g)).toHaveLength(1);
-    expect(code).not.toContain("Copy comparison");
-    expect(code).toContain(
-      "@CompoundTotal(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), years * 12) - @Round($price * 0.05, 0)",
-    );
-    expect(code).toContain(
-      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), $rateMode == \"5.5%\" ? 6.0 : ($rateMode == \"7.5%\" ? 3.2 : 4.8), years * 12), -@Round($price * 0.05, 0))",
-    );
+    expect(code).not.toContain("ActionStrip(");
+    expect(code).not.toContain("@ToAssistant(");
+    expect(code.match(/Copy assumptions/g)).toHaveLength(1);
+    expect(code).toContain("Not a loan calculation");
+    expect(code).toContain('ChoiceBar("rateMode", "Mortgage rate", $rateMode, ["5.5%", "6.5%", "7.5%", "8.0%"])');
+    expect(code).toContain('growth = $rateMode == "8.0%" ? 3.0 : ($rateMode == "5.5%" ? 6.0 : ($rateMode == "7.5%" ? 3.2 : 4.8))');
+    expect(code).toContain("cash = @Round($price * $downPct / 100, 0) + @Round($price * 0.05, 0)");
+    expect(code).toContain("@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), growth, years * 12), -@Round($price * 0.05, 0))");
     expect(code).toContain("@CompoundTotal(@Round($rent * 0.42, 0), 6.5, years * 12)");
     expect(code).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12)");
-    expect(code).toContain('MetricTile("Buy net equity"');
+    expect(code).not.toContain('MetricTile("Buy net equity"');
+    expect(code).toContain('MetricTile("Cash at purchase", @FormatCurrency(cash, "$")');
     expect(code).toContain('MetricTile("Renter portfolio"');
     // LOT 26 anti-overload: the duplicate Down-payment KPI + spark are gone;
     // Horizon is a compact ChoiceBar driving the derived `years` (no dollar:
@@ -160,13 +160,11 @@ describe("local mergeStatements patches", () => {
 
   it("rent stress redraws net equity at 3.0% growth after closing drag", () => {
     const merged = mergeStatements(programFor("rent-vs-buy").code, LOCAL_PATCHES["rent-stress"] ?? "", "root");
-    expect(merged).toContain("Stress-test at 8.0% mortgage");
-    expect(merged).toContain("@CompoundTotal(@Round($rent * 0.56, 0), 3.0, years * 12) - @Round($price * 0.05, 0)");
-    expect(merged).toContain(
-      "@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), 3.0, years * 12), -@Round($price * 0.05, 0))",
-    );
+    expect(merged).toContain('$rateMode = "8.0%"');
+    expect(merged).toContain('growth = $rateMode == "8.0%" ? 3.0');
+    expect(merged).toContain("@OffsetSeries(@CompoundSeries(@Round($rent * 0.56, 0), growth, years * 12), -@Round($price * 0.05, 0))");
     expect(merged).toContain("@CompoundSeries(@Round($rent * 0.42, 0), 6.5, years * 12)");
-    expect(merged).toContain('MetricTile("Buy net equity"');
+    expect(merged).not.toContain('MetricTile("Buy net equity"');
     expect(merged).toContain('MetricTile("Renter portfolio"');
   });
 });

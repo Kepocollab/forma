@@ -7,7 +7,7 @@ import {
   readHttpError,
 } from "./liveShared";
 import { normalizeOpenUiSyntax } from "./liveRepair";
-import { readSseStream, type SseFrame } from "./sse";
+import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveKeyConfig } from "./types";
 
@@ -60,6 +60,7 @@ function readOpenAiFrame(frame: SseFrame): OpenAiFrame {
 
 export interface BrowserStreamOptions {
   config: LiveKeyConfig;
+  approved?:boolean;
   prompt: string;
   currentCode?: string;
   systemAddendum?: string;
@@ -79,7 +80,7 @@ export async function streamBrowserCompletion(
   const gateway = options.config.provider === "openui-gateway";
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
-  const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
+  const basePrompt = gateway && !options.approved ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
   const messages = [
     { role: "system", content: options.systemAddendum ? `${basePrompt}\n\n${options.systemAddendum}` : basePrompt },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
@@ -91,13 +92,13 @@ export async function streamBrowserCompletion(
     response = await fetchWithTimeout(
       `${base}/chat/completions`,
       {
-        method: "POST",
+        method: "POST", redirect:"error", credentials:"omit", referrerPolicy:"no-referrer",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
           Authorization: `Bearer ${options.config.apiKey}`,
         },
-        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
+        body: JSON.stringify({ model, stream: true, ...(gateway && options.approved ? {provider:{allow_fallbacks:false}} : {}), ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
       },
       options.signal,
       CONNECT_TIMEOUT_MS,
@@ -114,6 +115,7 @@ export async function streamBrowserCompletion(
     throw new LiveStreamError({ type: "empty_response", message: "The live provider returned no stream." });
   }
 
+  let complete=false;
   let raw = "";
   let cleaned = "";
   let ttfcMs: number | null = null;
@@ -123,7 +125,8 @@ export async function streamBrowserCompletion(
       (frame) => {
         const payload = readOpenAiFrame(frame);
         if (payload.error) throw new LiveStreamError(payload.error);
-        if (payload.done || payload.delta.length === 0) return;
+        if (payload.done) { complete=true; return false; }
+        if (payload.delta.length === 0) return;
         raw += payload.delta;
         cleaned = normalizeOpenUiSyntax(raw);
         if (!hasUsableProgram(cleaned)) return;
@@ -135,9 +138,11 @@ export async function streamBrowserCompletion(
   } catch (error) {
     if (options.signal.aborted) throw abortError();
     if (error instanceof LiveStreamError) throw error;
+    if (error instanceof SseIdleTimeout) throw new LiveStreamError({ type: "timeout", message: "The live stream stopped sending data." });
     throw new LiveStreamError({ type: "stream_error", message: "The live stream failed." });
   }
 
+  if (options.approved && !complete) throw new LiveStreamError({type:"stream_error",message:"Incomplete response."});
   if (!hasUsableProgram(cleaned)) {
     throw new LiveStreamError({ type: "empty_stream", message: "The live model returned no usable OpenUI program." });
   }

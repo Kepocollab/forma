@@ -7,6 +7,15 @@ export type StreamMode = "instant" | "live";
 /** Where a live credential currently resolves from. */
 export type LiveKeySource = "env" | "session" | "browser" | "none";
 
+/** Exact destination shown before submitting an isolated value. Never a credential. */
+export type ReviewedRoute = Readonly<{
+  origin:string; provider:LiveKeyConfig["provider"]; model:string; source:"env"|"session"; revision:string;
+}>;
+
+/** Browser routes are non-transferable object identities, not server certificates. */
+export type BrowserRoute=Readonly<{origin:string; provider:LiveKeyConfig["provider"]; model:string; source:"browser"}>;
+export type ApprovedDestination=ReviewedRoute|BrowserRoute;
+
 /** Health of the `/api/live` gateway probe. */
 export interface LiveStatus {
   available: boolean;
@@ -14,6 +23,11 @@ export interface LiveStatus {
   model: string;
   models: string[];
   source?: LiveKeySource;
+  reviewedRoute?: ReviewedRoute;
+  supportsApprovedVariant?: true;
+  supportsApprovedField?: true;
+  supportsApprovedEdit?: true;
+  supportsCreationRevision?: true;
 }
 
 /** One-click, RAM-only live provider configuration (never persisted). */

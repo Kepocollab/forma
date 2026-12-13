@@ -1,4 +1,5 @@
 import type { ContextLang } from "@/context/types";
+import { DAY_MINUTES, endMinute } from "./clock";
 
 export interface DayTask {
   label: string;
@@ -12,6 +13,7 @@ export interface DayPlan {
   date: string;
   start: number | null;
   deadline: number | null;
+  deadlineInvalid?: true;
   tasks: DayTask[];
   draft?: DayTask;
   busy: BusyTime[];
@@ -23,17 +25,21 @@ export interface DaySlot extends Span { task: number }
 export interface Schedule {
   ready: true;
   start: number;
-  deadline: number;
+  deadline: number | null;
   finish: number;
-  available: number;
+  available: number | null;
   required: number;
   busy: Span[];
   slots: DaySlot[];
 }
-export type DayResult = Schedule | { ready: false; issue: "start" | "deadline" | "task" | "busy" };
+export type DayResult = Schedule | {
+  ready: false;
+  issue: "start" | "deadline" | "task" | "busy";
+  inverted?: true;
+};
 
-function validClock(value: number | null): value is number {
-  return value !== null && Number.isInteger(value) && value >= 0 && value < 1440;
+function validClock(value: number | null, nextDay = false): value is number {
+  return value !== null && Number.isInteger(value) && value >= 0 && value < DAY_MINUTES * (nextDay ? 2 : 1);
 }
 
 function mergeBusy(spans: Span[]) {
@@ -71,16 +77,15 @@ function place(start: number, durations: number[], busy: Span[], split: boolean,
 export function scheduleDay(day: DayPlan): DayResult {
   const { start, deadline, tasks } = day;
   if (!validClock(start)) return { ready: false, issue: "start" };
-  if (!validClock(deadline)) return { ready: false, issue: "deadline" };
-  // A midnight bound parsed from text means the end of this day, never its start.
-  const limit = deadline === 0 ? 1440 : deadline;
-  if (limit <= start) return { ready: false, issue: "deadline" };
+  if (day.deadlineInvalid || (deadline !== null && !validClock(deadline, true))) return { ready: false, issue: "deadline" };
+  const limit = deadline === null ? null : endMinute(deadline);
+  if (limit !== null && limit <= start) return { ready: false, issue: "deadline", inverted: true };
   const spans: Span[] = [];
   for (const block of day.busy) {
-    if (!validClock(block.start) || !validClock(block.end)) {
+    if (!validClock(block.start, true) || !validClock(block.end, true)) {
       return { ready: false, issue: "busy" };
     }
-    const end = block.end === 0 ? 1440 : block.end;
+    const end = endMinute(block.end);
     if (end <= block.start) return { ready: false, issue: "busy" };
     spans.push({ start: block.start, end });
   }
@@ -89,7 +94,7 @@ export function scheduleDay(day: DayPlan): DayResult {
   if (tasks.some((task) => !task.label.trim()) ||
     durations.some((n) => !Number.isInteger(n) || n < 1 || n > 1440)) return { ready: false, issue: "task" };
   const required = durations.reduce((total, n) => total + n, 0);
-  const available = busy.reduce((free, span) =>
+  const available = limit === null ? null : busy.reduce((free, span) =>
     free - Math.max(0, Math.min(limit, span.end) - Math.max(start, span.start)), limit - start);
   const slots: DaySlot[] = [];
   const finish = place(start, durations, busy, day.split, slots);
@@ -98,7 +103,7 @@ export function scheduleDay(day: DayPlan): DayResult {
 
 /** Find the smallest feasible single edit. Prefer the longest task when equally effective. */
 export function trimOption(day: DayPlan, plan = scheduleDay(day)): { task: number; minutes: number } | null {
-  if (!plan.ready || plan.finish <= plan.deadline) return null;
+  if (!plan.ready || plan.deadline === null || plan.available === null || plan.finish <= plan.deadline) return null;
   const { start, deadline, busy } = plan;
   const durations = day.tasks.map((task) => task.minutes ?? 0);
   const minimum = Math.max(1, plan.required - plan.available);

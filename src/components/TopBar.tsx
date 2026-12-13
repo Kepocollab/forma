@@ -1,5 +1,6 @@
-import { Check, ChevronDown, Ellipsis, Lock, Settings2, TriangleAlert } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { Check, ChevronDown, Clock3, Ellipsis, FilePenLine, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
+import { useContext, useRef, useState, useSyncExternalStore } from "react";
+import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
 import { getChromeCopy } from "./chromeCopy";
 import { hasTabDraft, watchTabDrafts } from "@/engine/tabDraft";
@@ -44,58 +45,79 @@ export interface TopBarProps {
   onLanguage?: () => void;
 }
 
+const noFields = () => () => undefined;
 export function TopBar(props: TopBarProps) {
-  const { spaces, showHome, lang = "en", onLogoClick, isStreaming } = props;
+  const { spaces, showHome, lang = "en", onLogoClick } = props;
   const [open, setOpen] = useState<"spaces" | MenuPage | null>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const current = spaces?.items.find(w => w.id === spaces.activeId);
   const status = useSyncExternalStore(watchStorage, () => localStatus(current?.id ?? ""), () => "saved" as const);
-  const draft = useSyncExternalStore(watchTabDrafts, () => hasTabDraft(current?.id ?? ""), () => false);
+  const desk=useContext(FieldContext);
+  const unsaved=useSyncExternalStore(desk?.subscribe ?? noFields,()=>!!current && !!desk?.unsaved(current.id),()=>false);
+  const inTab = useSyncExternalStore(watchTabDrafts, () => hasTabDraft(current?.id ?? ""), () => false);
+  const draft = unsaved || inTab;
   const fr = lang === "fr";
+  const warning = fr ? "Brouillon non enregistré. Il sera perdu si tu fermes ou recharges cet onglet."
+    : "Unsaved draft. Closing or reloading this tab will discard it.";
   const copy = getChromeCopy(lang);
   const label = showHome ? fr ? "Réglages" : "Settings" : copy.workspaceActions;
   const titleLabel = fr ? "Changer ou renommer l’espace" : "Switch or rename space";
   const more = open !== null && open !== "spaces";
+  const editable = !showHome && current && current.status !== "locked" && !props.isStreaming ? props.session : undefined;
+  const previousMenu = useRef<MenuPage>("main");
+  if (more) previousMenu.current = open;
   const close = () => setOpen(null);
   return (
     <header className="fs-header" data-testid="space-header">
       <button className="fs-logo forma-press" data-testid="space-home" type="button" onClick={() => { close(); onLogoClick?.(); }} aria-label={copy.homeAria}>
-        <FormaMark isStreaming={!showHome && isStreaming} />
+        <FormaMark />
         <span>Forma</span>
       </button>
       {!showHome && spaces && current && <>
         <span className="fs-sep" aria-hidden>/</span>
-        <button ref={titleRef} type="button" className="fs-title forma-press" data-testid="space-title" aria-expanded={open === "spaces"}
+        <button ref={titleRef} type="button" className="fs-space-name forma-press" data-testid="space-title" aria-expanded={open === "spaces"}
           aria-haspopup="dialog" title={titleLabel} aria-label={`${current.title} · ${titleLabel}`}
           onClick={() => setOpen(open === "spaces" ? null : "spaces")}>
           {current.status === "locked" && <Lock size={14}/>}
           <span>{current.title}</span><ChevronDown size={15}/>
         </button>
-        {open === "spaces" && <Popup anchor={titleRef} align="start" label={titleLabel} close={close} wide>
+        <Popup anchor={titleRef} align="start" label={titleLabel} close={close} open={open === "spaces"} wide>
           <WorkspaceBar {...spaces} lang={lang}
             onSelect={(id) => { close(); spaces.onSelect(id); }}
             onRename={(id, text) => { spaces.onRename?.(id, text); close(); }}
             onNew={() => { close(); onLogoClick?.(); }} onRetry={(id) => { close(); spaces.onRetry?.(id); }}/>
-        </Popup>}
+        </Popup>
       </>}
       <div className="fs-actions">
         {!showHome && current && (!props.session || props.session.code) && (status === "failed"
-          ? <button className="fs-unsaved" role="alert" type="button" onClick={() => setOpen("export")}>
-              <TriangleAlert size={14}/>{fr ? "Non enregistré" : "Not saved"}
+          ? <button className="fs-unsaved" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
+              <TriangleAlert size={14}/><span role="alert" className="max-[380px]:sr-only">{fr ? "Non enregistré" : "Not saved"}</span>
             </button>
-          : <span className="fs-saved" data-testid="space-save-status" data-status={status}>
-              {status === "saved" && !draft && <Check size={13}/>}
-              {status === "pending" ? fr ? "Enregistrement…" : "Saving…"
-                : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}
+          : <span className="fs-saved" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
+                role="status" aria-label={unsaved ? warning : undefined}
+                title={unsaved ? warning : status === "saved" && !draft ? fr ? "Enregistré dans ce navigateur" : "Saved in this browser" : undefined}>
+              {status === "pending" ? <Clock3 size={14} aria-hidden/> : draft ? <FilePenLine size={14} aria-hidden/> : <Check size={14} aria-hidden/>}
+              <span>{unsaved ? fr ? "Brouillon non enregistré" : "Unsaved draft"
+                : status === "pending" ? fr ? "Enregistrement…" : "Saving…"
+                : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}</span>
             </span>)}
+        {editable && (editable.canUndo || editable.canRedo) &&
+          <button type="button" className="fs-icon forma-press fm-history-step"
+            data-testid={editable.canUndo ? "space-undo" : "space-redo"}
+            aria-keyshortcuts={editable.canUndo ? "Meta+Z Control+Z" : "Meta+Shift+Z Control+Shift+Z"}
+            aria-label={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
+            title={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
+            onClick={editable.canUndo ? editable.undo : editable.redo}>
+            {editable.canUndo ? <Undo2 size={17} aria-hidden/> : <Redo2 size={17} aria-hidden/>}
+          </button>}
         <button ref={moreRef} type="button" className="fs-icon forma-press" data-testid="space-more"
           aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
           {showHome ? <Settings2 size={18}/> : <Ellipsis size={21}/>}
         </button>
-        {more && <Popup anchor={moreRef} close={close} label={label}>
-          <WorkspaceMenu header={props} page={open} go={setOpen} close={close} status={status}/>
-        </Popup>}
+        <Popup anchor={moreRef} close={close} label={label} open={more} page={previousMenu.current}>
+          <WorkspaceMenu header={props} page={previousMenu.current} go={setOpen} close={close} status={status}/>
+        </Popup>
       </div>
     </header>
   );

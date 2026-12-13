@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { clamp } from "../../format";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useWeightedMatrix } from "./weightedContext";
+import { matrixLabels } from "./matrixLabels";
 
 const inputClass =
-  "min-w-0 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface)] px-2 py-1 text-[14px] leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
+  "w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
 
 /**
  * Compact `+ Add option` composer. The candidate is handed to WeightedMatrix,
@@ -15,6 +15,8 @@ export function WeightedAddForm() {
   const ctx = useWeightedMatrix();
   const [open, setOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const restoreFocus = useRef(false);
   const [name, setName] = useState("");
   const [meta, setMeta] = useState("");
   const [highlight, setHighlight] = useState("");
@@ -33,10 +35,19 @@ export function WeightedAddForm() {
     return () => { if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); };
   }, [open]);
 
+  useLayoutEffect(() => {
+    if (!open && restoreFocus.current) {
+      restoreFocus.current = false;
+      opener.current?.focus({ preventScroll: true });
+    }
+  }, [open]);
+
   if (!ctx) return null;
   const criteria = ctx.criteria;
+  const fr = ctx.lang === "fr", labels = matrixLabels[ctx.lang];
 
   const close = () => {
+    restoreFocus.current = true;
     setOpen(false);
     setName("");
     setMeta("");
@@ -48,18 +59,16 @@ export function WeightedAddForm() {
     event.preventDefault();
     const label = name.trim();
     if (!label) return;
-    const parsed = criteria.map((criterion) => {
-      const raw = (scores[criterion.id] ?? "").trim();
-      const value = raw === "" ? 70 : Number(raw);
-      return Number.isFinite(value) ? Math.round(clamp(value, 0, 100)) : 70;
-    });
+    const entered = criteria.map(criterion => (scores[criterion.id] ?? "").trim());
+    if (entered.some(Boolean) && !entered.every(raw => raw !== "" && Number.isInteger(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 100)) return;
+    const parsed = entered.some(Boolean) ? entered.map(Number) : [];
     ctx.addCandidate({
       id: `custom-${Date.now().toString(36)}`,
       name: label,
-      meta: meta.trim() || "Custom option",
+      meta: meta.trim(),
       scores: parsed,
-      highlight: highlight.trim() || "Added by you",
-      tradeoff: "Weigh it against the streamed options",
+      highlight: highlight.trim(),
+      tradeoff: "",
       isCustom: true,
     });
     close();
@@ -70,10 +79,11 @@ export function WeightedAddForm() {
       {!open ? (
         <button
           type="button"
+          ref={opener}
           onClick={() => setOpen(true)}
-          className="forma-press h-8 cursor-pointer rounded-full border border-dashed border-[color:var(--line-strong)] text-[14px] font-medium leading-5 text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+          className="forma-press min-h-11 min-w-11 cursor-pointer rounded-xl border border-dashed border-[color:var(--control-edge)] px-3 py-2 text-base font-medium leading-snug text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
         >
-          + Add option
+          {fr ? "+ Ajouter une option" : "+ Add option"}
         </button>
       ) : null}
       <div
@@ -85,40 +95,42 @@ export function WeightedAddForm() {
         <div className="forma-liquid-inner">
           <form
             onSubmit={submit}
-            aria-label="Add a decision option"
-            className="flex flex-col gap-2 rounded-[12px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-1.5 py-1.5"
+            aria-label={labels.addForm}
+            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }}
+            className="flex min-w-0 flex-col gap-2 rounded-xl bg-[var(--surface-alt)] p-3"
           >
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
               <input
                 ref={nameInputRef}
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value)}
-                placeholder="Name"
-                aria-label="Option name"
+                placeholder={fr ? "Nom" : "Name"}
+                aria-label={labels.name}
                 className={inputClass}
               />
               <input
                 value={meta}
                 onChange={(event) => setMeta(event.currentTarget.value)}
-                placeholder="Price / meta"
-                aria-label="Option price or meta"
+                placeholder={fr ? "Prix ou détail (facultatif)" : "Price or context (optional)"}
+                aria-label={labels.context}
                 className={inputClass}
               />
             </div>
             <input
               value={highlight}
               onChange={(event) => setHighlight(event.currentTarget.value)}
-              placeholder="Highlight"
-              aria-label="Option highlight"
+              placeholder={fr ? "Point fort (facultatif)" : "Highlight (optional)"}
+              aria-label={labels.highlight}
               className={inputClass}
             />
-            <div className="flex flex-wrap gap-1.5">
+            {criteria.length > 1 && <p className="text-sm">{fr ? "Note chaque critère ou laisse toutes les notes vides." : "Score every criterion or leave all scores blank."}</p>}
+            <div className="flex min-w-0 flex-wrap gap-2">
               {criteria.map((criterion) => (
                 <label
                   key={criterion.id}
-                  className="flex min-w-0 items-center gap-1 rounded-[12px] bg-[var(--surface)] px-2 py-1"
+                  className="flex min-w-0 max-w-full flex-wrap items-center gap-2"
                 >
-                  <span className="max-w-[5.5rem] truncate text-[13px] leading-4 text-[var(--fg-muted)]">
+                  <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">
                     {criterion.label}
                   </span>
                   <input
@@ -131,27 +143,27 @@ export function WeightedAddForm() {
                       const next = event.currentTarget.value;
                       setScores((prev) => ({ ...prev, [criterion.id]: next }));
                     }}
-                    placeholder="70"
-                    aria-label={`${criterion.label} score`}
-                    className="w-10 bg-transparent text-right text-[12px] font-medium leading-4 tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+                    placeholder="—"
+                    aria-label={labels.note(criterion.label)}
+                    className="min-h-11 w-[4.5rem] max-w-full rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-base font-medium leading-snug tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
                   />
                 </label>
               ))}
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={close}
-                className="cursor-pointer rounded-full px-2 py-1 text-[13px] font-medium leading-4 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+                className="min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
               >
-                Cancel
+                {fr ? "Annuler" : "Cancel"}
               </button>
               <button
                 type="submit"
-                disabled={name.trim().length === 0}
-                className="forma-press h-8 cursor-pointer rounded-full bg-[var(--accent)] px-3 text-[14px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+                disabled={!name.trim() || criteria.some(c => scores[c.id]?.trim()) && criteria.some(c => !scores[c.id]?.trim())}
+                className="forma-press min-h-11 min-w-11 cursor-pointer rounded-xl bg-[var(--accent)] px-4 py-2 text-base font-medium leading-snug text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
               >
-                Add option
+                {fr ? "Ajouter" : "Add option"}
               </button>
             </div>
           </form>

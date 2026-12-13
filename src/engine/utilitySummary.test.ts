@@ -3,7 +3,7 @@ import { readCsvSource } from "@/context/sources/csvReader";
 import { buildQuotesSurface, parseQuotesTable } from "@/context/impact/quotesEngine";
 import { buildDayProgram } from "@/day/program";
 import { buildLedgerProgram } from "@/ledger/program";
-import { extractMentionFields } from "@/hooks/contextWorkspaceHelpers";
+import { listWorkspaceFacts } from "@/context/sources/visibleFacts";
 import { buildMarkdownExport } from "./exportSurface";
 import { universalInstant } from "./universalInstant";
 import { compareWorkspaces } from "./workspaceComparison";
@@ -34,7 +34,7 @@ describe("Useful summaries without raw local data", () => {
     const md = buildMarkdownExport(b).replace(/\s+/g, " ");
     expect(md).toContain("Atlas · 245 € · 3 j");
     expect(md).toContain("230 €");
-    expect(JSON.stringify([md, compare, extractMentionFields(a)])).not.toMatch(/sensitive-ref|quoteBook|Quote book|private-message|quoteReply|q0_0/);
+    expect(JSON.stringify([md, compare, listWorkspaceFacts(a, "fr")])).not.toMatch(/sensitive-ref|quoteBook|Quote book|private-message|quoteReply|q0_0/);
   });
   it("reduces bank data to a month, category totals and budget", () => {
     const rawText = "Date;Libellé;Montant EUR;Catégorie\n01/11/2026;SecretVendor;-40,50;Courses\n11/11/2026;Metro;-20;Transport";
@@ -44,7 +44,7 @@ describe("Useful summaries without raw local data", () => {
     const md = buildMarkdownExport(a);
     expect(md).toContain("Courses");
     expect(md).toContain("39,50");
-    expect(JSON.stringify([md, extractMentionFields(a), compareWorkspaces(a, a)])).not.toMatch(/SecretVendor|ledgerRules|Ledger rules|sourceId|merchant|ledgerMonth/);
+    expect(JSON.stringify([md, listWorkspaceFacts(a, "fr"), compareWorkspaces(a, a)])).not.toMatch(/SecretVendor|ledgerRules|Ledger rules|sourceId|merchant|ledgerMonth/);
   });
   it("preserves the actual day schedule, including blocked time, and no serialized task lists", () => {
     const a = saved("day", buildDayProgram("Je dois poster ma démo à 18 h. Il est 15 h. Montage 90 min, sous-titres 30 min, export 25 min, publication 10 min. Je suis en réunion de 16 h à 16 h 30. Est-ce que ça passe ?")!);

@@ -72,6 +72,17 @@ describe("CSV reader & currency cents parser", () => {
   });
 });
 
+it("names an oversized CSV excerpt without promising all rows", () => {
+  const csv = "Titre;Prix\n" + "Exemple;12\n".repeat(5001);
+  const { source, excerpts } = readCsvSource({
+    ownerWorkspaceId: "ws-test", title: "test.csv", rawText: csv, sizeBytes: csv.length,
+  });
+  expect(source.csvTruncated).toBe(true);
+  expect(source.rowCount).toBe(5000);
+  expect(excerpts[0]?.label).toMatch(/^Extrait/);
+  expect(updateCsvSelectedColumns(source, excerpts[0]!, [0, 1]).label).toMatch(/^Extrait/);
+});
+
 describe("Text & pasted message reader", () => {
   it("parses message author & timestamp without mutating ordinary paragraphs", () => {
     const qa = parsePastedMessageMeta("Équipe QA · 09:42\nOn a trouvé un bug sur mobile.");

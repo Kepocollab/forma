@@ -178,13 +178,12 @@ describe("Rust↔TS universal instant parity", () => {
     assertCleanOpenUi(result.code, "universal-plan-parity");
     for (const fragment of [
       "$horizon = 12",
-      'TimelineBoard("12-week milestones"',
-      '"Weeks 1-3"',
-      '"Weeks 10-12"',
+      'TimelineBoard("Suggested milestones"',
+      '@PlanWindow($horizon, "week", 1)',
+      '@PlanWindow($horizon, "week", 4)',
       "Easy aerobic base",
       "Taper and finish strong",
       'SliderControl("horizon"',
-      "SparkBar(",
     ]) {
       expect(result.code, fragment).toContain(fragment);
     }

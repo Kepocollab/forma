@@ -3,12 +3,14 @@ import { useEffect, useRef } from "react";
 /** Inline `+ Add` task composer, revealed through the liquid-expand wrapper. */
 export function ChecklistAddForm({
   open,
+  lang,
   draft,
   onDraftChange,
   onSubmit,
   onClose,
 }: {
   open: boolean;
+  lang: "fr" | "en";
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: () => void;
@@ -41,8 +43,8 @@ export function ChecklistAddForm({
           <input
             ref={inputRef}
             value={draft}
-            placeholder="New task"
-            aria-label="New task label"
+            placeholder={lang === "fr" ? "Nouvelle tâche" : "New task"}
+            aria-label={lang === "fr" ? "Nom de la nouvelle tâche" : "New task label"}
             onChange={(event) => onDraftChange(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -61,7 +63,7 @@ export function ChecklistAddForm({
             disabled={draft.trim().length === 0}
             className="forma-press h-7 cursor-pointer rounded-full bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-none text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
           >
-            Add task
+            {lang === "fr" ? "Ajouter la tâche" : "Add task"}
           </button>
         </div>
       </div>

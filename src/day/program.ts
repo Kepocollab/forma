@@ -1,5 +1,5 @@
 import { addDays, parseIsoDay } from "@/plan/planDates";
-import { asMinutes, clock, localToday, timeLabel } from "./clock";
+import { asDayMinute, asMinutes, clock, dayMinuteText, localToday, timeLabel } from "./clock";
 import { parseDayPrompt } from "./prompt";
 import { scheduleDay, type BusyTime, type DayPlan, type DayResult, type DayTask } from "./schedule";
 
@@ -28,7 +28,7 @@ export function tasksText(tasks: DayTask[], draft?: DayTask) {
 }
 
 export function busyText(spans: BusyTime[]) {
-  return spans.map(({ label, start, end }) => `${clock(start)}-${clock(end)} ${safeLabel(label)}`).join("|");
+  return spans.map(({ label, start, end }) => `${dayMinuteText(start)}-${dayMinuteText(end)} ${safeLabel(label)}`).join("|");
 }
 
 function minutesOf(text?: string): number | null {
@@ -61,9 +61,9 @@ function readBusy(value: string): BusyTime[] {
   const entries = value.split("|", 25);
   if (entries.length > 24) return [{ label: "", start: null, end: null }];
   return entries.map((entry) => {
-    const match = /^(\d{1,2}:\d\d)?[-–](\d{1,2}:\d\d)?(?: (.*))?$/.exec(entry);
+    const match = /^(\d{1,2}:\d\d(?:\+1)?)?[-–](\d{1,2}:\d\d(?:\+1)?)?(?: (.*))?$/.exec(entry);
     return {
-      start: asMinutes(match?.[1] ?? ""), end: asMinutes(match?.[2] ?? ""),
+      start: asDayMinute(match?.[1] ?? ""), end: asDayMinute(match?.[2] ?? ""),
       label: safeLabel(match?.[3] ?? ""),
     };
   });
@@ -80,7 +80,8 @@ export function readDay(state: Record<string, unknown>): DayPlan {
     lang: string("Lang") === "fr" ? "fr" : "en",
     date: parseIsoDay(date) ? date : "",
     start: asMinutes(string("Start")),
-    deadline: asMinutes(string("Deadline")),
+    deadline: asDayMinute(string("Deadline")),
+    ...(string("Deadline") && asDayMinute(string("Deadline")) === null ? { deadlineInvalid: true } : {}),
     ...readTasks(string("Tasks")),
     busy: readBusy(string("Busy")),
     split: state.$daySplit !== false,
@@ -96,7 +97,7 @@ export function buildDayProgram(prompt: string): { code: string; title: string; 
 
 function makeProgram(day: DayPlan, title: string): { code: string; title: string; initialState: Record<string, unknown> } {
   const initialState = {
-    $dayLang: day.lang, $dayDate: day.date, $dayStart: clock(day.start), $dayDeadline: clock(day.deadline),
+    $dayLang: day.lang, $dayDate: day.date, $dayStart: clock(day.start), $dayDeadline: day.deadlineInvalid ? "?" : dayMinuteText(day.deadline),
     $dayTasks: tasksText(day.tasks), $dayBusy: busyText(day.busy), $daySplit: day.split,
   };
   const code = [
@@ -117,18 +118,26 @@ export function verdict(result: DayResult, fr: boolean): string {
   if (!result.ready) {
     switch (result.issue) {
       case "start": return fr ? "À quelle heure commencer ?" : "When can you start?";
-      case "deadline": return fr ? "Fixer une limite après le début" : "Set a deadline after the start";
+      case "deadline": return result.inverted
+        ? fr ? "Vérifier la limite ou préciser « le lendemain »" : "Check the deadline or specify “the next day”"
+        : fr ? "Vérifier l’heure limite" : "Check the deadline time";
       case "task": return fr ? "Compléter les tâches et durées" : "Add tasks and durations";
       case "busy": return fr ? "Vérifier le créneau bloqué" : "Check the blocked time";
     }
   }
+  if (result.deadline === null || result.available === null) {
+    return result.required
+      ? fr ? `${duration(result.required)} de tâches` : `${duration(result.required)} of tasks`
+      : fr ? "Ajouter une tâche" : "Add a task";
+  }
+  const limit = result.deadline;
   if (!result.required) {
     const free = duration(result.available);
     return fr ? `${free} disponible${result.available === 60 || result.available === 1 ? "" : "s"}` : `${free} available`;
   }
   const margin = result.busy.reduce((free, block) =>
-    free - Math.max(0, Math.min(block.end, result.deadline) - Math.max(block.start, result.finish)),
-  result.deadline - result.finish);
+    free - Math.max(0, Math.min(block.end, limit) - Math.max(block.start, result.finish)),
+  limit - result.finish);
   if (!margin) return fr ? "Juste à temps" : "Right on time";
   if (margin < 0) return fr ? `${duration(-margin)} de retard` : `${duration(-margin)} late`;
   return fr ? `${duration(margin)} de marge` : `${duration(margin)} to spare`;

@@ -14,7 +14,7 @@
   outline-offset: 2px;
   border-radius: 6px;
 }
-.fq-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 30%); gap: 24px; align-items: start; }
+.fq-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 35%); gap: 24px; align-items: start; }
 .fq-summary { min-width: 0; align-self: center; }
 .fq-eyebrow, .fq p, .fq small, .fq-dialog small, .fq-footer, .fq-cols {
   font-weight: 450;
@@ -53,11 +53,11 @@
   justify-content: space-between;
   gap: 8px;
 }
-.fq-rule { min-height: 42px; font-size: 12.5px; font-weight: 520; }
+.fq-rule { min-height: 44px; flex-wrap: wrap; column-gap: 6px; row-gap: 0; font-size: 12.5px; font-weight: 520; }
 .fq-rule + .fq-rule { border-top: 1px solid var(--line); }
 .fq-rule > :first-child { color: var(--fg-muted); }
-.fq-bound { gap: 5px; }
-.fq select { padding: 4px 0; color: var(--fg); field-sizing: content; }
+.fq-bound { gap: 5px; flex-wrap: wrap; margin-left: auto; justify-content: flex-end; }
+.fq select { min-height: 44px; padding: 4px 0; color: var(--fg); field-sizing: content; }
 .fq option { background: var(--surface); }
 .fq-step { gap: 0; border-radius: 10px; background: var(--surface); }
 .fq-step button, .fq-icon {
@@ -68,8 +68,9 @@
   color: var(--fg-muted);
   border-radius: 9px;
 }
+.fq-step button { min-width: 44px; min-height: 44px; }
 .fq-step button:disabled { opacity: .44; }
-.fq-step label { display: inline-flex; gap: 3px; align-items: baseline; padding-inline: 1px; }
+.fq-step label { display: inline-flex; gap: 3px; justify-content: center; align-items: center; min-height: 44px; min-width: 44px; }
 .fq input { color: var(--fg); }
 .fq-step input { text-align: right; min-width: 1.2ch; width: auto; max-width: 5ch; field-sizing: content; }
 .fq-budget input { text-align: right; padding: 4px 3px; max-width: 13ch; }
@@ -91,7 +92,7 @@
   transition: background-color 140ms ease, color 140ms ease, transform 150ms var(--ease-press);
 }
 .fq-btn svg { flex-shrink: 0; }
-.fq-btn.fq-main { background: var(--accent); color: var(--accent-fg); }
+.fq-btn.fq-main { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }
 .fq-btn:disabled { opacity: .56; }
 .fq-table { margin-top: 22px; }
 .fq-scale, .fq-axis, .fq-track, .fq-short { display: none; }
@@ -229,19 +230,18 @@
 }
 @container decision (max-width: 700px) {
   .fq-top { grid-template-columns: 1fr; gap: 15px; }
-  .fq-controls { display: flex; justify-content: space-between; gap: 16px; }
+  .fq-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
   .fq-rule + .fq-rule { border: none; }
 }
 @container decision (max-width: 470px) {
   .fq-controls { display: block; padding-block: 3px; }
   .fq-rule + .fq-rule { border-top: 1px solid var(--line); }
-  .fq-step button { min-width: 34px; min-height: 34px; }
   .fq-actions .fq-btn { flex: 1 1 auto; font-size: 12.5px; padding-inline: 10px; }
   .fq-actions { margin-top: 12px; }
-  .fq-grid { grid-template-columns: minmax(0, 1fr) auto minmax(75px, auto) 30px; gap: 5px; padding-inline: 7px 3px; }
+  .fq-grid { grid-template-columns: minmax(0, 1fr) auto minmax(75px, auto) 44px; gap: 5px; padding-inline: 7px 3px; }
   .fq-row { font-size: 13px; }
   .fq-tools { flex-direction: column; }
-  .fq-tools button { min-height: 30px; }
+  .fq-tools button { min-width: 44px; min-height: 44px; }
   .fq-name span { gap: 2px; }
   .fq-footer { align-items: stretch; gap: 2px; flex-direction: column; }
   .fq-footer .fq-btn { justify-content: flex-start; min-height: 40px; padding-inline: 7px; }
@@ -249,13 +249,12 @@
   .fq-amount { min-width: 38px; }
 }
 @container decision (max-width: 320px) {
-  .fq-grid { grid-template-columns: minmax(0, 1fr) 42px minmax(64px, auto) 28px; gap: 4px; }
+  .fq-grid { grid-template-columns: minmax(0, 1fr) 42px minmax(64px, auto) 44px; gap: 4px; }
   .fq-cols button:nth-child(2) span:first-child { display: none; }
   .fq-cols .fq-short { display: inline; }
   .fq-name span svg { display: none; }
-  .fq-bound { gap: 0; }
+  .fq-bound { gap: 7px; }
   .fq-rule { font-size: 12px; gap: 2px; }
-  .fq-step button { min-width: 28px; }
   .fq-controls { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {

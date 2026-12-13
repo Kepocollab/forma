@@ -1,12 +1,18 @@
 import type { LibraryActionEvent } from "@openuidev/react-lang";
-import { LOCAL_PROGRAMS, estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
+import { PATCH_TARGETS, LOCAL_PROGRAMS, estimateJsonChars, estimateTokenSavings } from "@/engine/scenarios";
 import { extractTitleFromOpenUi } from "@/engine/liveClient";
 import { parseCandidates } from "@/engine/workspaceVerdict";
 import type { HistorySnapshot } from "./useWorkspaceHistory";
 import { countLines } from "@/engine/transport";
-import type { EngineSource, StreamMetrics } from "@/engine/types";
+import type { EngineSource, StreamMetrics, ApprovedDestination } from "@/engine/types";
 import { capWorkspaces, createCustomWorkspaceId, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import type { formaLibrary } from "@/openui/library";
+
+export function streamPhaseLabel(run?:{phase:string; activity?:string; kind:string}|null) {
+  if (!run || run.phase!=="streaming") return "";
+  if (run.activity==="repairing") return "Checking and repairing the tool…";
+  return run.kind==="create" ? "Building the tool…" : "Preparing the changes…";
+}
 
 export type FormaActionEvent = LibraryActionEvent<typeof formaLibrary>;
 
@@ -16,17 +22,21 @@ export type ExportKind = "copy" | "download-markdown" | "download-openui" | "cop
 export interface RunSurfaceOptions {
   /** Approved source text stays off the workspace sync endpoint and is not saved as a prompt. */
   localOnly?: boolean;
+  approvedVariant?: ApprovedDestination;
   scenarioId?: string;
   prompt?: string;
   pushHistory?: boolean;
   /** Home starter chips open the bundled catalog instantly, even when Live is armed. */
   instantStarter?: boolean;
   inheritedState?: Record<string, unknown>;
+  /** The exact home entry, not the assembled document payload. Null means leave the home draft alone. */
+  submittedHomePrompt?: string | null;
   /** Relaunch inside an existing workspace instead of opening a new one. */
   workspaceId?: string;
 }
 
 export interface ActionHandlers {
+  prepare: (text:string, purpose:"edit"|"new")=>void;
   workspace?: SavedWorkspace;
   applyPatch: (patchId: string, label: string) => void;
   runSurface: (opts: RunSurfaceOptions) => Promise<void>;
@@ -215,16 +225,20 @@ export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers
   if (event.type === "PatchSurface") {
     const patchId = readStringParam(params, "patchId");
     const label = readStringParam(params, "label") || "Updated";
-    if (patchId) handlers.applyPatch(patchId, label);
+    const owner=handlers.workspace;
+    if (owner && Object.hasOwn(PATCH_TARGETS,patchId) && PATCH_TARGETS[patchId]===owner.scenarioId &&
+        owner.id===workspaceIdForScenario(owner.scenarioId)) handlers.applyPatch(patchId,label);
+    else if (label!=="Updated") handlers.prepare(label,"edit");
     return;
   }
   if (event.type === "continue_conversation") {
     const prompt = event.humanFriendlyMessage || "";
-    void handlers.runSurface({
-      scenarioId: readScenarioFromContext(params),
-      prompt,
-      pushHistory: true,
-    });
+    const scenarioId=readScenarioFromContext(params);
+    const owner=handlers.workspace;
+    if (owner && owner.id===workspaceIdForScenario(owner.scenarioId) && Object.hasOwn(LOCAL_PROGRAMS,owner.scenarioId) &&
+        scenarioId && Object.hasOwn(LOCAL_PROGRAMS,scenarioId)) {
+      void handlers.runSurface({scenarioId,instantStarter:true,localOnly:true,pushHistory:true});
+    } else if (prompt.trim()) handlers.prepare(prompt,"new");
     return;
   }
   if (event.type === "open_url") {

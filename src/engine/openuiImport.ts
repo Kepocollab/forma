@@ -1,16 +1,13 @@
+import { split, tokenize } from "@openuidev/lang-core";
 import { extractOpenUiProgram } from "./liveShared";
 import { parseFormaProgram } from "./openuiParser";
+import { extractVisibleToolTitle } from "./toolTitle";
 
 export type OpenUiImportResult =
   | { ok: true; title: string; code: string; scenarioId: string }
   | { ok: false; error: string };
 
 const MAX_IMPORT_CHARS = 180_000;
-const HEADER_TITLE = /SurfaceHeader\(\s*"((?:[^"\\]|\\.)*)"/;
-
-function cleanText(value: string): string {
-  return value.replace(/\\"/g, '"').replace(/\\\\/g, "\\").trim();
-}
 
 function titleFromFilename(filename?: string): string {
   if (!filename) return "";
@@ -20,9 +17,7 @@ function titleFromFilename(filename?: string): string {
 }
 
 function titleFromCode(code: string): string {
-  const match = HEADER_TITLE.exec(code);
-  if (!match?.[1]) return "";
-  return cleanText(match[1]);
+  return extractVisibleToolTitle(code) ?? "";
 }
 
 function inferScenarioId(code: string): string {
@@ -32,8 +27,28 @@ function inferScenarioId(code: string): string {
   if (code.includes("$focus") && code.includes("TimelineBoard(")) return "sprint";
   if (code.includes("$budget") && code.includes("$days")) return "travel";
   if (code.includes("BudgetSplit(") && /\$monthly(?![A-Za-z])/.test(code)) return "allocation";
-  if (code.includes("CheckItem(") && code.includes("$monthlyBurn")) return "subscriptions";
+  const audit = code.includes("BudgetSplit(") && code.includes("$cutScope") && code.includes("$cutPct");
+  if (code.includes("$monthlyBurn") && (audit || code.includes("CheckItem("))) return "subscriptions";
   return "imported";
+}
+
+/**
+ * Generated tools can render despite unused blocks. Exclude only the names
+ * OpenUI proves unreachable, never a state declaration or a referenced child.
+ * Check the final text with the unchanged strict reader before offering it.
+ */
+export function prepareOpenUiExport(source: string): string | null {
+  if (source.length > MAX_IMPORT_CHARS) return null;
+  const code = source.replace(/\r\n/g, "\n").trimEnd();
+  const { meta, root } = parseFormaProgram(code);
+  if (!root || meta.incomplete || meta.errors.length || meta.unresolved.length) return null;
+  const unused = new Set(meta.orphaned);
+  const candidate = unused.size
+    ? split(tokenize(code)).filter(stmt => !unused.has(stmt.id))
+      .map(stmt => code.slice(stmt.start, stmt.end).trimEnd()).join("\n")
+    : code;
+  const reopened = parseImportedOpenUiSnapshot(candidate);
+  return reopened.ok && reopened.code === candidate ? candidate : null;
 }
 
 /** Validates an imported `.openui` snapshot strictly against the Forma Surface schema. */

@@ -162,9 +162,10 @@ export function buildProjectionGeometry(input: {
   /** Fixed value domain (sculpting keeps the scale still under the pointer). */
   rawDomain?: Domain | null;
 }): ProjectionGeometry {
-  const values = input.rawPoints.map((v) => (Number.isFinite(v) ? v : 0));
-  const cleanBase = input.rawBaseline?.map((v) => (Number.isFinite(v) ? v : 0)) ?? null;
-  const baseline = cleanBase !== null && cleanBase.length === values.length ? cleanBase : null;
+  // Do not invent a zero or squeeze out a missing period and move later observations.
+  const values = input.rawPoints.every(Number.isFinite) ? input.rawPoints : [];
+  const cleanBase = input.rawBaseline?.every(Number.isFinite) ? input.rawBaseline : null;
+  const baseline = cleanBase && values.length && cleanBase.length === values.length ? cleanBase : null;
   const target =
     typeof input.rawTarget === "number" && Number.isFinite(input.rawTarget) ? input.rawTarget : null;
   const symbol = input.rawSymbol?.trim() ?? "";

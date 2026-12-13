@@ -221,15 +221,25 @@ def main() -> int:
             page.screenshot(path=str(OUT_DIR / "05-quotes-mobile-390-dark.png"))
             checks["bug7_mobile_no_wrap_ok"] = True
 
-            # Mobile dock + menu check
+            # First Escape dismisses only the menu. Close the still-expanded
+            # dock explicitly so the mobile path verifies opening it from rest.
+            dmenu.wait_for(state="hidden")
+            assert t("forma-liquid-capsule").get_attribute("data-phase") == "expanded"
+            assert t("source-attach-btn").is_visible()
+            page.keyboard.press("Escape")
             page.click('[data-testid="forma-liquid-capsule"] button.forma-capsule-pill')
             page.click('[data-testid="source-attach-btn"]')
             m_dmenu = page.locator('[data-testid="source-attach-menu"]')
             m_dmenu.wait_for(state="visible", timeout=4000)
             mmbox = m_dmenu.bounding_box()
             assert mmbox and mmbox["height"] >= 100 and mmbox["y"] >= 0 and mmbox["x"] >= 0 and mmbox["x"] + mmbox["width"] <= 390, f"Mobile dock menu clipped: {mmbox}"
+            assert mmbox["y"] + mmbox["height"] <= 844, f"Mobile dock menu below fold: {mmbox}"
             checks["bug1_mobile_attach_menu_ok"] = True
             page.keyboard.press("Escape")
+            m_dmenu.wait_for(state="hidden")
+            assert t("source-attach-btn").is_visible()
+            page.keyboard.press("Escape")
+            page.locator("button.forma-capsule-pill").wait_for(state="visible")
             page.set_viewport_size({"width": 1280, "height": 800})
             page.wait_for_timeout(200)
 

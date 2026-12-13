@@ -98,6 +98,54 @@ $t2 = false`;
     expect(result.shouldRepair).toBe(false);
   });
 
+
+  it("uses only the matched list subset despite collateral heading, number and root changes in the reply", () => {
+    const patchCode = 'root = Surface([plan])\nheader = SurfaceHeader("Changed by mistake")\n$weeklyKm = 3\n' + partialBoard;
+    const result = guardDestructivePatch({ currentCode, instruction: "Only keep the long runs.", patchCode, liveState });
+    expect(result.shouldRepair).toBe(false);
+    expect(extractRootChildren(result.mergedCode)).toEqual(["header", "grid", "actions"]);
+    expect(result.mergedCode).toContain('header = SurfaceHeader("First half marathon", "10 weeks")');
+    expect(result.mergedCode).toContain('$weeklyKm = 32');
+    expect(result.mergedCode).toContain('plan = TimelineBoard("10-week progression", $phase, [t2, t4])');
+    expect(result.mergedCode).not.toContain('t1 = TimelineItem(');
+  });
+
+  it("does not pick either list when a keep-only instruction matches two timelines", () => {
+    const two = currentCode.replace('right = ControlPanel("", [metrics, plan])', 'right = ControlPanel("", [metrics, plan, next])') +
+      '\n$alternate = false\nnext = TimelineBoard("Next season", "All", [nextRun])\nnextRun = TimelineItem("another-run", "Base", "Sunday long run", "Week 15", $alternate)';
+    const result = guardDestructivePatch({ currentCode: two, patchCode: partialBoard, instruction: "Only keep the long runs." });
+    expect(result.explicitRemoval).toBe(false);
+    expect(result.shouldRepair).toBe(true);
+  });
+
+
+  it("retains the names the person can currently see instead of obsolete source labels", () => {
+    const state = { ...liveState, "timeline:10-week progression": {
+      customItems: [], renamed: { long: "Intervals", tempo: "Sunday long run" },
+    } };
+    const result = guardDestructivePatch({ currentCode, patchCode: partialBoard, instruction: "Only keep the long runs.", liveState: state });
+    expect(result.shouldRepair).toBe(false);
+    expect(result.mergedCode).toContain('plan = TimelineBoard("10-week progression", $phase, [t3, t4])');
+    expect(result.mergedCode).toContain('t3 = TimelineItem("tempo"');
+    expect(result.mergedCode).not.toContain('t2 = TimelineItem(');
+  });
+
+  it("does not silently leave a manual row that a keep-only instruction would need to remove", () => {
+    const state = { ...liveState, "timeline:10-week progression": {
+      customItems: [{ id: "local", title: "Call the coach", phase: "Base", window: "09:00" }], renamed: {},
+    } };
+    const result = guardDestructivePatch({ currentCode, patchCode: partialBoard, instruction: "Only keep the long runs.", liveState: state });
+    expect(result.explicitRemoval).toBe(false);
+    expect(result.shouldRepair).toBe(true);
+  });
+
+  it("requires an exact removal to be the only change to the surviving program", () => {
+    const patchCode = 'plan = TimelineBoard("10-week progression", $phase, [t1, t2, t3, t4])\nheader = SurfaceHeader("Changed by mistake")';
+    const result = guardDestructivePatch({ currentCode, patchCode, instruction: "Remove t5.", liveState });
+    expect(result.explicitRemoval).toBe(true);
+    expect(result.shouldRepair).toBe(true);
+  });
+
   it("preserves rows when the user explicitly forbids removal", () => {
     const result = guardDestructivePatch({ currentCode, instruction: "Move runs, do not remove days", patchCode: `${partialBoard}\n${changedRows}` });
     expectIntact(result.mergedCode);

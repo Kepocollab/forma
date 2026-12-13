@@ -1,4 +1,5 @@
 import type { ClipboardEvent } from "react";
+import { preparePasteOffer } from "@/engine/composerDrafts";
 import {
   ProvenancePopover,
   RemoteConsentModal,
@@ -28,11 +29,11 @@ export function buildComposerProps(ctx: ContextHook): Omit<SourceComposerBarProp
     onTriggerSuggestedAction: () => ctx.submitPromptWithSources("", false),
     mentionOpen: ctx.mentionOpen,
     mentionWorkspaces: ctx.mentionWorkspaces,
-    onSelectMention: ctx.onSelectMention,
+    factReviews: ctx.factReviews, getMentionFacts: ctx.getMentionFacts, onSelectMention: ctx.onSelectMention,
     onCloseMention: () => ctx.setMentionOpen(false),
-    pastedPlainText: ctx.pastedPlainText,
-    onConvertPastedToSource: () => { if (ctx.pastedPlainText) ctx.onPasteTextAsSource(ctx.pastedPlainText); },
-    onDismissPastedOffer: () => ctx.setPastedPlainText(null),
+    pastedOffer: ctx.pastedOffer, pastedPlainText: ctx.pastedOffer?.text,
+    onConvertPastedToSource: ctx.convertPastedOffer,
+    onDismissPastedOffer: () => ctx.setPastedOffer(null),
     pasteModalOpen: ctx.pasteModalOpen,
     onClosePasteModal: () => ctx.setPasteModalOpen(false),
   };
@@ -40,14 +41,12 @@ export function buildComposerProps(ctx: ContextHook): Omit<SourceComposerBarProp
 
 export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInputElement>): void {
   if (e.clipboardData.files.length > 0) {
-    const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
     e.preventDefault();
-    if (img) void img.arrayBuffer().then((b) => ctx.onPasteImageBytes(new Uint8Array(b), img.type, img.name || "Capture collée"));
-    else ctx.onAddFiles(e.clipboardData.files);
+    ctx.onAddFiles(e.clipboardData.files);
     return;
   }
-  const text = e.clipboardData.getData("text/plain");
-  if (text.trim().length >= 24 || text.includes("\n")) ctx.setPastedPlainText(text);
+  const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
+  ctx.setPastedOffer(preparePasteOffer(e.clipboardData.getData("text/plain"), value, selectionStart, selectionEnd, { multiline: false, maxLength }));
 }
 
 /** Hosts floating source previews, the resizable reader drawer, provenance popover, and remote consent modal. */
@@ -72,7 +71,7 @@ export function ContextOverlays({ ctx, onSelectWorkspace }: { ctx: ContextHook; 
         mode={ctx.drawerState?.mode ?? "draft"}
         lang={ctx.lang}
         triggerEl={ctx.drawerState?.triggerEl ?? null}
-        workspaceHasUpdates={ctx.drawerWorkspaceHasUpdates}
+        workspaceHasUpdates={ctx.drawerWorkspaceHasUpdates} draftReview={ctx.draftReview}
         onClose={() => ctx.setDrawerState(null)}
         onChangeRetention={ctx.onToggleRetention}
         onRemoveSource={ctx.removeDraftSource}

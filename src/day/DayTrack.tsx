@@ -70,7 +70,7 @@ export function DayTrack({ result, index, minutes, label, adjustable, split, spa
     <div {...drag} className="dy-track">
       {result.busy.map((block, i) => <span className="dy-busy" key={i} style={clip(block.start, block.end, 0)} />)}
       {slots.map((slot, i) => <span className="dy-interval" data-late={slot.late} key={i} style={clip(slot.start, slot.end, 5)} />)}
-      <span className="dy-pin" style={{ transform: `translateX(${position(result.deadline)}%)` }} />
+      {result.deadline !== null && <span className="dy-pin" style={{ transform: `translateX(${position(result.deadline)}%)` }} />}
       {adjustable && <span className="dy-grip" style={{ transform: `translateX(${position(end)}%)` }} />}
     </div>
   );

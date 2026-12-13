@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { addDays } from "@/plan/planDates";
-import { asMinutes, clock, localToday } from "./clock";
+import { asMinutes, clock, DAY_MINUTES, dayMinuteText, endMinute, localToday } from "./clock";
 import { useLocalDate } from "./useLocalDate";
 import type { BusyTime, DayPlan } from "./schedule";
 
@@ -15,10 +15,25 @@ interface Props {
   onDeadline: (time: string) => void;
 }
 
+function editedTime(raw: string, previous: number | null): number | null {
+  const value = asMinutes(raw);
+  return value === null || previous === null || previous < DAY_MINUTES ? value : value + DAY_MINUTES;
+}
+
+function NextDay({ value, label, onChange }: { value: number; label: string; onChange: (next: number) => void }) {
+  const checked = value >= DAY_MINUTES;
+  return <label className="dy-next-day">
+    <input type="checkbox" checked={checked} onChange={() => onChange(value + (checked ? -DAY_MINUTES : DAY_MINUTES))} />
+    {label}
+  </label>;
+}
+
 export function DayConstraints({ day, readOnly, onBusy, onDate, startRef, onStart, onDeadline }: Props) {
   const fr = day.lang === "fr";
   const today = useLocalDate();
   const reuseToday = day.date !== today;
+  const limit = day.deadline;
+  const inverted = limit !== null && endMinute(limit) <= (day.start ?? -1);
   const list = useRef<HTMLDivElement>(null);
   const added = useRef(false);
   const [removed, setRemoved] = useState<BusyTime | null>(null);
@@ -47,30 +62,42 @@ export function DayConstraints({ day, readOnly, onBusy, onDate, startRef, onStar
           <input ref={startRef} type="time" value={clock(day.start)} aria-invalid={day.start === null}
             onChange={(e) => onStart(e.target.value)} />
         </label>
-        <label>{fr ? "Limite" : "Deadline"}
-          <input type="time" aria-invalid={day.deadline === null || (day.deadline !== 0 && day.deadline <= (day.start ?? -1))}
-            value={clock(day.deadline)} onChange={(e) => onDeadline(e.target.value)} />
-        </label>
+        <div className="dy-time-group">
+          <label>{fr ? "Limite" : "Deadline"}
+            <input type="time" aria-invalid={day.deadlineInvalid || inverted}
+              value={clock(limit)} onChange={(e) => onDeadline(dayMinuteText(editedTime(e.target.value, limit)))} />
+          </label>
+          {limit !== null && (inverted || limit >= DAY_MINUTES) && <NextDay value={limit}
+            label={fr ? "Limite le lendemain" : "Deadline next day"}
+            onChange={(next) => onDeadline(dayMinuteText(next))} />}
+        </div>
       </div>
       <div className="dy-blocks" ref={list}>
         {day.busy.map((span, i) => {
           const label = span.label || (fr ? "Indisponible" : "Busy");
+          const invertedBlock = span.end !== null && endMinute(span.end) <= (span.start ?? -1);
           return (
             <div className="dy-block" key={i}>
               <span className="dy-hatched">{label}</span>
               <div>
                 <input type="time" aria-label={fr ? `Début de ${label}` : `${label} starts`}
                   value={clock(span.start)} aria-invalid={span.start === null}
-                  onChange={(e) => update(i, { start: asMinutes(e.target.value) })} />
+                  onChange={(e) => update(i, { start: editedTime(e.target.value, span.start) })} />
                 <span aria-hidden="true">–</span>
                 <input type="time" aria-label={fr ? `Fin de ${label}` : `${label} ends`}
-                  value={clock(span.end)} aria-invalid={span.end === null || (span.end !== 0 && span.end <= (span.start ?? -1))}
-                  onChange={(e) => update(i, { end: asMinutes(e.target.value) })} />
+                  value={clock(span.end)} aria-invalid={span.end === null || invertedBlock}
+                  onChange={(e) => update(i, { end: editedTime(e.target.value, span.end) })} />
                 {!readOnly && <button className="dy-remove forma-press" type="button" aria-label={fr ? `Retirer ${label}` : `Remove ${label}`}
                   onClick={() => { setRemoved(span); onBusy(day.busy.filter((_, n) => n !== i)); }}>
                   <X size={14} aria-hidden="true" />
                 </button>}
               </div>
+              {span.start !== null && span.start >= DAY_MINUTES && <NextDay value={span.start}
+                label={fr ? `Début de ${label} le lendemain` : `${label} starts next day`}
+                onChange={(start) => update(i, { start })} />}
+              {span.end !== null && (invertedBlock || span.end >= DAY_MINUTES) && <NextDay value={span.end}
+                label={fr ? `Fin de ${label} le lendemain` : `${label} ends next day`}
+                onChange={(end) => update(i, { end })} />}
             </div>
           );
         })}

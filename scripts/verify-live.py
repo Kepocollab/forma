@@ -746,9 +746,11 @@ def install_generation_blueprint_probe(page: Page) -> None:
         if (!el) return;
         const sample = {
           gridCount: el.querySelectorAll('.forma-blueprint-grid').length,
-          sheenCount: el.querySelectorAll('.forma-text-sheen').length,
-          dominoCount: el.querySelectorAll('.forma-domino-slot').length,
-          text: (el.textContent || '').trim().slice(0, 200),
+          sheenCount: el.querySelectorAll('.forma-text-sheen-once').length,
+          statusCount: el.querySelectorAll('[role="status"]').length,
+          stage: el.dataset.stage,
+          controls: el.querySelectorAll('svg,input,[role=slider],[role=progressbar]').length,
+          text: (el.querySelector('[role="status"]')?.textContent || '').trim(),
         };
         const key = JSON.stringify(sample);
         if (!(window.__formaBlueprintSamples || []).some((entry) => JSON.stringify(entry) === key)) {
@@ -771,8 +773,7 @@ def generation_blueprint_samples(page: Page) -> list:
 
 
 def wait_for_generation_blueprint_sample(page: Page, label: str) -> dict:
-    """LOT 13 hard gate: the living blueprint mounted with grid + sheen +
-    exactly 3 domino slots and factual phase text (never "Loading…")."""
+    """Each handoff state must be factual, readable and free of mock controls."""
     page.wait_for_function(
         "() => (window.__formaBlueprintSamples ?? []).length > 0",
         timeout=4000,
@@ -782,25 +783,20 @@ def wait_for_generation_blueprint_sample(page: Page, label: str) -> dict:
     assert samples, f"GenerationBlueprint never mounted ({label})"
     for sample in samples:
         assert isinstance(sample, dict), f"GenerationBlueprint sample malformed ({label}): {sample!r}"
-        assert "Loading" not in str(sample.get("text") or ""), (
-            f"GenerationBlueprint must never show Loading… text ({label}): {sample!r}"
+        expected = {
+            "waiting": "Waiting for the first elements…",
+            "received": "First elements received",
+            "repairing": "Checking and repairing the tool…",
+        }
+        assert sample.get("stage") in expected, f"Unknown handoff phase ({label}): {sample!r}"
+        assert sample.get("text") == expected[sample["stage"]], f"Unrelated handoff copy ({label}): {sample!r}"
+        assert sample.get("statusCount") == 1 and sample.get("controls") == 0, (
+            f"Handoff must have a single status and no fake graph or controls ({label}): {sample!r}"
         )
-    complete = next(
-        (
-            sample
-            for sample in samples
-            if isinstance(sample, dict)
-            and int(sample.get("gridCount") or 0) >= 1
-            and int(sample.get("sheenCount") or 0) >= 1
-            and int(sample.get("dominoCount") or 0) == 3
-            and str(sample.get("text") or "").strip()
-        ),
-        None,
-    )
-    assert complete is not None, (
-        f"GenerationBlueprint sample missing grid/sheen/3 domino slots ({label}): {samples!r}"
-    )
-    return complete
+        assert sample.get("gridCount") == 1 and sample.get("sheenCount") == 1, (
+            f"Handoff missing a single stage transition ({label}): {sample!r}"
+        )
+    return samples[0]
 
 
 def assert_action_strip_unclipped(page: Page, label: str) -> None:
@@ -833,6 +829,85 @@ def wait_article_text(page: Page, needle: str, timeout: float = 6000.0) -> None:
 
 def wait_two_raf(page: Page) -> None:
     page.evaluate(TWO_RAF_JS)
+
+
+def assert_rent_controls_unclipped(page: Page, label: str) -> None:
+    """No sales CTA: the copy action and *every* rate and input control must fit."""
+    controls = page.locator("article button:visible")
+    assert controls.count() >= 12, f"Expected copy, 8 choices and 3 inputs: {label}"
+    assert page.get_by_role("button", name="Copy assumptions", exact=True).is_visible()
+    state = controls.evaluate_all(
+        """controls => {
+          const scroller = document.querySelector("main")?.parentElement?.getBoundingClientRect();
+          if (!scroller) return ["no scroller"];
+          return controls.filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.bottom > Math.min(innerHeight, scroller.bottom) + 0.5 ||
+              r.top < Math.max(0, scroller.top) - 0.5 || r.left < -0.5 || r.right > innerWidth + 0.5;
+          }).map(el => el.getAttribute("aria-label") || el.textContent);
+        }"""
+    )
+    assert state == [], f"Clipped comparison controls ({label}): {state}"
+
+
+def assert_rent_inputs(page: Page) -> None:
+    """Upfront cash is separate. Stress only changes the illustrated buy path."""
+    down = page.get_by_role("slider", name="Upfront only · down payment", exact=True)
+    for pct, expected in [(20, "$120,000"), (10, "$72,000"), (20, "$120,000")]:
+        down.fill(str(pct))
+        wait_article_text(page, expected)
+        wait_article_text(page, "$182,481")
+        wait_article_text(page, "$169,750")
+    for rate, expected in [("8.0%", "$163,812"), ("6.5%", "$182,481")]:
+        option = page.get_by_role("radio", name=rate, exact=True)
+        option.press("Space")
+        wait_article_text(page, expected)
+        wait_article_text(page, "$169,750")
+        assert option.get_attribute("aria-checked") == "true", f"Rate not selected: {rate}"
+
+
+def assert_subscription_projection(page: Page) -> None:
+    """Run the actual patch, undo, edit the source, then model one category."""
+    article = page.locator("article")
+    amount = article.get_by_role("slider", name="Monthly subscriptions", exact=True)
+    cap = article.get_by_role("slider", name="Monthly cap", exact=True)
+    trim = article.get_by_role("button", name="Try a 20% reduction", exact=True)
+    def metric(label: str, expected: str) -> None:
+        tile = article.get_by_text(label, exact=True).locator("xpath=../..")
+        tile.get_by_text(expected, exact=True).wait_for(timeout=6000)
+
+    assert amount.input_value() == "420"
+    trim.click()
+    metric("Projected / mo", "$336")
+    metric("Still to cut", "$36")
+    assert amount.input_value() == "420"
+    page.get_by_test_id("forma-toast-undo").click(timeout=4000)
+    metric("Projected / mo", "$420")
+    wait_button_enabled(page, "Try a 20% reduction")
+
+    article.get_by_role("button", name="Edit Monthly subscriptions value").click()
+    field = article.get_by_role("spinbutton", name="Edit Monthly subscriptions value")
+    field.fill("500")
+    field.press("Enter")
+    cap.fill("380")
+    trim.click()
+    metric("Projected / mo", "$400")
+    metric("Still to cut", "$20")
+    wait_article_text(page, "Simulated cut $100")
+    assert amount.input_value() == "500" and cap.input_value() == "380"
+    article.get_by_text("Model a single category · example shares", exact=True).click()
+    article.get_by_role("radio", name="Tools", exact=True).click()
+    metric("Projected / mo", "$470")
+    article.get_by_role("slider", name="Work tools", exact=True).fill("40")
+    article.get_by_role("slider", name="Cloud and hosting", exact=True).fill("25")
+    metric("Projected / mo", "$460")
+    article.get_by_role("radio", name="All", exact=True).click()
+    metric("Projected / mo", "$400")
+    cap.fill("410")
+    metric("Room left", "$10")
+    article.get_by_role("slider", name="Simulated reduction", exact=True).fill("0")
+    metric("Projected / mo", "$500")
+    metric("Still to cut", "$90")
 
 
 def assert_rent_horizon_switch(page: Page) -> None:
@@ -915,8 +990,13 @@ def check_small_phone(page: Page, *, home: bool) -> None:
     try:
         settle_animations(page)
         if home:
+            assert not page.get_by_test_id("create-tools").is_visible()
+            page.get_by_test_id("show-examples").press("Enter")
             assert page.get_by_test_id("create-tools").locator("button:visible").count() == 4
-            page.get_by_test_id("show-examples").click()
+            assert page.locator(".forma-arrive-stage").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            assert page.get_by_test_id("create-tools").locator("button").evaluate_all(
+                "els => els.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)"
+            ), "A shortcut is clipped"
             assert page.get_by_test_id("forma-home-input").evaluate(
                 """input => {
                     const context = document.createElement('canvas').getContext('2d');
@@ -936,7 +1016,9 @@ def check_small_phone(page: Page, *, home: bool) -> None:
         name = "00-dark-phone-home" if home else "01-light-phone-plan"
         page.screenshot(path=str(ARTIFACTS / f"{name}.png"), full_page=False)
         if home:
-            page.get_by_test_id("show-examples").click()
+            page.get_by_test_id("start-quotes").press("Escape")
+            assert not page.get_by_test_id("create-tools").is_visible()
+            assert page.get_by_test_id("show-examples").evaluate("el => el === document.activeElement")
         else:
             page.keyboard.press("Escape")
     finally:
@@ -1236,7 +1318,7 @@ def run_verification() -> dict:
             page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
             # LOT 21 AI-first boot: a virgin visit lands on the clean home
             # canvas ("Turn any question into a tool."), never a forced Rent vs Buy.
-            page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
+            page.get_by_role("heading", name="What tool would you like to create?").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             home_input = page.get_by_test_id("forma-home-input")
             home_input.wait_for(state="visible", timeout=4000)
@@ -1324,8 +1406,8 @@ def run_verification() -> dict:
                 assert page.get_by_test_id(f"forma-home-starter-{starter}").is_visible()
             page.get_by_test_id("forma-home-input").fill("Rent vs Buy")
             page.get_by_test_id("forma-home-starter-rent-vs-buy").click()
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=10000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=10000)
+            wait_button_enabled(page, "Copy assumptions")
             settle_animations(page)
             check_small_phone(page, home=False)
             assert page.locator(".forma-dock-ribbon").count() == 0, "LOT21: no bottom preset ribbon on active workspaces"
@@ -1346,6 +1428,7 @@ def run_verification() -> dict:
             assert "Break-even" in rent_breakeven_before, f"Unexpected break-even text: {rent_breakeven_before!r}"
             assert "Yr 6.2" in rent_breakeven_before, f"Expected default Break-even · Yr 6.2, got: {rent_breakeven_before!r}"
             assert_rent_horizon_switch(page)
+            assert_rent_inputs(page)
             # LOT 14 boot gate: the Liquid Glass capsule starts retracted
             # on Rent vs Buy, with zero dock occlusion.
             assert page.get_by_test_id("forma-liquid-capsule").get_attribute("data-phase") == "retracted", (
@@ -1385,7 +1468,7 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1280x800-rent-vs-buy")
-            assert_action_strip_unclipped(page, "1280x800-rent-vs-buy")
+            assert_rent_controls_unclipped(page, "1280x800-rent-vs-buy")
             page.screenshot(path=str(ARTIFACTS / "09-light-1280-rent-vs-buy.png"), full_page=False)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
@@ -1405,7 +1488,7 @@ def run_verification() -> dict:
             assert_zero_dock_occlusion(page, "1440x900-rent-vs-buy-dark")
             assert_no_monospace_kpis(page, "1440x900-rent-vs-buy-dark")
             assert_single_primary_cta(page, "1440x900-rent-vs-buy-dark")
-            assert_action_strip_unclipped(page, "1440x900-rent-vs-buy-dark")
+            assert_rent_controls_unclipped(page, "1440x900-rent-vs-buy-dark")
             page.screenshot(path=str(ARTIFACTS / "12-dark-wide-rent-vs-buy.png"), full_page=False)
 
             # LOT 14 Liquid Glass Capsule v4 hard gate (dark): click the
@@ -1454,6 +1537,19 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
+
+            assert capsule.locator(".forma-capsule-pill").evaluate("el => el === document.activeElement")
+            # Open again during the merge. Old cleanup must not swallow a new draft.
+            page.keyboard.press("Control+k")
+            page.get_by_test_id("space-update").fill("Draft to preserve")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Control+k")
+            settle_animations(page)
+            assert page.get_by_test_id("space-update").input_value() == "Draft to preserve"
+            assert page.get_by_test_id("space-update").evaluate("el => el === document.activeElement")
+            page.get_by_test_id("space-update").fill("")
+            page.keyboard.press("Escape")
+            settle_animations(page)
 
             # Drag Monthly rent higher ($2,400 -> $3,400) -> break-even slides Yr 6.2 -> Yr 4.3
             rent_slider = page.get_by_role("slider", name="Monthly rent", exact=True)
@@ -1577,9 +1673,8 @@ def run_verification() -> dict:
             page.get_by_role("button", name="Stress-test +2% yield").click()
             page.locator("article").get_by_text("8.5% stress yield", exact=True).wait_for(timeout=6000)
             page.locator("article").get_by_text("Stress-test (8.5% yield) vs 6.5% base", exact=True).wait_for(timeout=6000)
-            # LOT 20: toast carries the patch label; the duplicate WorkspaceBar
-            # badge (`Patched live · 1`) was removed by Worker 20D.
-            page.get_by_test_id("forma-toast").get_by_text("Patched live · Stress-test +2% yield", exact=True).wait_for(timeout=6000)
+            # The deterministic change carries the patch label, without suggesting a live AI call.
+            page.get_by_test_id("forma-toast").get_by_text("Updated · Stress-test +2% yield", exact=True).wait_for(timeout=6000)
             settle_animations(page)
             article_top_after_patch = page.evaluate(
                 "() => document.querySelector('article')?.getBoundingClientRect().top ?? -9999"
@@ -1625,7 +1720,7 @@ def run_verification() -> dict:
             assert patched_dom_count >= 1, f"Veto #8 failed after undo/redo re-patch: expected patched block pulse, found {patched_dom_count}"
 
             # 3. Open OpenUI Lang Inspector & verify 0 errors + patched lines highlighted + clean shift
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 """() => {
                   const el = document.querySelector('#forma-inspector');
@@ -1895,20 +1990,48 @@ def run_verification() -> dict:
             timeline_lens_before = assert_travel_lens_visible(
                 page, "1440x900-sprint-timeline", timeline_lens_selector
             )
-            page.get_by_role("radio", name="Wed–Thu").click()
+            phase_radio = page.get_by_role("radio", name="Wed–Thu")
+            checkboxes = board_list.get_by_role("checkbox")
+            def row_states():
+                return checkboxes.evaluate_all("""buttons => buttons.map(button => [
+                  button.innerText.trim(), button.getAttribute("aria-checked")
+                ])""")
+            def phase_target():
+                return phase_radio.evaluate("""button => {
+                  const box = button.getBoundingClientRect();
+                  const front = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                  return [box.left, box.top, !!front && button.contains(front)];
+                }""")
+            source_rows = row_states()
+            assert len(source_rows) == 4, source_rows
+            phase_radio.scroll_into_view_if_needed()
+            before_filter = phase_target()
+            phase_radio.click()
+            at_click = phase_target()
             wait_travel_lens_transform_changed(
                 page, "1440x900-sprint-timeline", timeline_lens_selector, timeline_lens_before
             )
             page.get_by_role("checkbox", name="Block two 90-minute maker mornings").wait_for(
                 state="detached", timeout=4000
             )
-            # LOT 20 (Worker 20C): filtering 4 rows -> 1 must not brutally collapse
-            # the card (list zone keeps its coherent min-height floor).
-            filtered_card_h = board_list.evaluate("list => list.getBoundingClientRect().height")
-            assert filtered_card_h >= 160, (
-                f"LOT20 timeline collapse veto failed: filtered list card is only {filtered_card_h:.1f}px tall (floor ~168px)"
-            )
+            settle_animations(page)
+            # A single row should fit its text; protect the actual target rather than
+            # reserving an empty rectangle equivalent to several invisible rows.
+            assert phase_radio.get_attribute("aria-checked") == "true"
+            for x, y, unobstructed in [at_click, phase_target()]:
+                assert before_filter[2] and unobstructed and abs(x-before_filter[0])<=1 and abs(y-before_filter[1])<=1, (
+                    "The phase control moved under the pointer", before_filter, x, y
+                )
+            assert checkboxes.count() == 1 and row_states()[0] in source_rows
+            gap = board_list.evaluate("""list => {
+              const row = list.querySelector('[role="checkbox"]')?.closest('.forma-wave-row');
+              return row ? list.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom : -100;
+            }""")
+            assert -1 <= gap <= 12, f"Empty or clipped space after the visible milestone: {gap:.1f}px"
+            wait_article_text(page, "1 / 4 done", timeout=4000)
             page.get_by_role("radio", name="All").click()
+            checkboxes.nth(3).wait_for(state="visible",timeout=4000)
+            assert row_states() == source_rows, "Filtering changed a milestone, its order or its checkmark"
             cb = page.get_by_role("checkbox", name="Batch meetings into two afternoons")
             cb.wait_for(state="visible", timeout=4000)
             before_checked = cb.get_attribute("aria-checked")
@@ -1967,6 +2090,22 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 420", timeout=4000, polling="raf")
             overflow_narrow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
             assert_zero_dock_occlusion(page, "420x844-sprint", check_above_fold=False)
+            # Sample immediately, not just after settling. Changing the OS motion
+            # setting must not replay an entrance across either fixed boundary.
+            boundary_px = page.evaluate("""async () => {
+                const stage = document.querySelector(".forma-arrive-stage");
+                const dock = document.querySelector(".forma-dock-shell").parentElement;
+                const top = document.querySelector(".forma-arrive-top");
+                let worst = 0;
+                for (let frame = 0; frame <= 20; frame++) {
+                    if (frame) await new Promise(resolve => requestAnimationFrame(resolve));
+                    const box = stage.getBoundingClientRect();
+                    worst = Math.max(worst, box.bottom - dock.getBoundingClientRect().top,
+                                     top.getBoundingClientRect().bottom - box.top);
+                }
+                return worst;
+            }""")
+            assert boundary_px == 0, f"Motion preference change overlaps chrome: {boundary_px}px"
             devtools_count = page.locator("[data-openui-devtools-auto-mount]").count()
             assert devtools_count == 0, f"Unexpected auto-mounted OpenUI devtools widget ({devtools_count})"
             settle_animations(page)
@@ -2013,19 +2152,17 @@ def run_verification() -> dict:
             assert spend_dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg (Spend Audit): {spend_dark_bg}"
             assert_dark_monochrome(page, "1440x900-spend-audit-dark")
             start_scenario_from_home(page, "subscriptions")
-            page.get_by_role("heading", name="Recurring Burn & Subscription Audit").wait_for(timeout=8000)
-            wait_button_enabled(page, "Route savings to runway")
+            page.get_by_role("heading", name="Monthly subscription plan").wait_for(timeout=8000)
+            wait_button_enabled(page, "Try a 20% reduction")
             assert_zero_dock_occlusion(page, "1440x900-spend-audit")
             assert_column_balance(page, "1440x900-spend-audit")
             assert_no_duplicate_copy_buttons(page, "spend-audit")
             assert_single_primary_cta(page, "1440x900-spend-audit-dark")
             settle_animations(page)
-            # LOT 26: duplicate 'Monthly burn vs cap' SparkBar removed from
-            # subscriptions (the cap slider + Annual burn/savings KPIs carry it);
-            # the over-cap SparkBar gate is retired with the block.
             assert_action_strip_unclipped(page, "1440x900-spend-audit")
             assert_no_monospace_kpis(page, "1440x900-spend-audit-dark")
             page.screenshot(path=str(ARTIFACTS / "14-dark-wide-spend-audit.png"), full_page=False)
+            assert_subscription_projection(page)
             # Back to Architectural White for the light workspace/compare flow below
             settings(page, "toggle-theme")
             page.wait_for_function(
@@ -2255,7 +2392,7 @@ def run_verification() -> dict:
             page.get_by_role("heading", name="Imported Studio Check").wait_for(state="detached", timeout=4000)
             page.get_by_role("heading", name="Savings & Runway Simulator").wait_for(timeout=6000)
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9f. Share-link round-trip (#forma=...): capture the copied URL,
@@ -2294,14 +2431,14 @@ def run_verification() -> dict:
             # via about:blank the #forma= URL mounts fresh and decodes cleanly.
             page.goto("about:blank")
             page.goto(shared_url, wait_until="domcontentloaded")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
             page.wait_for_function(
                 "() => window.location.hash === ''",
                 timeout=4000,
                 polling="raf",
             )
             assert page.evaluate("window.location.hash") == "", "Share hash must be cleaned cleanly after hydration"
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2319,8 +2456,8 @@ def run_verification() -> dict:
             )
             # Restore Rent vs Buy as newest workspace before the tests below.
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9g. Living Generation Blueprint: a fresh streamed prompt must
@@ -2351,8 +2488,8 @@ def run_verification() -> dict:
             )
             settle_animations(page)
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9h. SelectControl via .openui import: menu highlight + tick draw,
@@ -2405,8 +2542,8 @@ def run_verification() -> dict:
             page.get_by_test_id("space-confirm").click()
             page.get_by_role("heading", name="Cadence Studio Check").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9i. Refine mode: New | Refine toggle refines the living surface
@@ -2422,7 +2559,7 @@ def run_verification() -> dict:
             prompt_input.fill("switch to euros")
             page.get_by_role("button", name="Send prompt").click()
             wait_article_text(page, "€", timeout=6000)
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=4000)
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=4000)
             assert page.get_by_test_id("space-title").inner_text() == before_title
             assert not page.get_by_test_id("forma-home-input").count()
             wait_for_workspace_first("ws-rent-vs-buy")
@@ -2480,8 +2617,8 @@ def run_verification() -> dict:
             page.get_by_test_id("space-confirm").click()
             page.get_by_role("heading", name="Table Studio Check").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # 9k. LOT 15 hard gate: universal instant compare — the free-form
@@ -2499,7 +2636,7 @@ def run_verification() -> dict:
                 page.locator(f'[data-candidate-id="{city.lower()}"]').wait_for(state="visible", timeout=6000)
             assert not console_errors, f"Console errors during universal instant compare: {console_errors}"
             assert not page_errors, f"Page errors during universal instant compare: {page_errors}"
-            more(page, "space-inspector")
+            more(page, "space-advanced", "space-inspector")
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                 timeout=4000,
@@ -2509,43 +2646,46 @@ def run_verification() -> dict:
             assert "0 errors" in compare_inspector_text, (
                 f"Universal instant compare must parse with 0 errors:\n{compare_inspector_text}"
             )
+            # Sample raw positions BEFORE, THROUGH and AFTER closing; never
+            # reset scrollLeft or subtract an existing horizontal displacement.
+            page.evaluate("""() => {
+              const main = document.querySelector("main");
+              const stage = document.querySelector(".forma-arrive-stage");
+              const samples = window.__inspectorClose = [];
+              const record = () => {
+                const r = main.getBoundingClientRect();
+                samples.push({
+                  left: r.left, right: r.right, vw: window.innerWidth,
+                  scrollX: window.scrollX, stageScrollL: stage.scrollLeft,
+                  excess: stage.scrollWidth - stage.clientWidth,
+                  pageExcess: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                });
+              };
+              record();
+              window.__endInspectorClose = () => { record(); window.__endInspectorClose = null; return samples; };
+              const tick = () => {
+                if (window.__endInspectorClose) { record(); requestAnimationFrame(tick); }
+              };
+              requestAnimationFrame(tick);
+            }""")
             page.get_by_role("button", name="Close inspector").click()
             page.wait_for_function(
                 "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'false'",
                 timeout=4000,
                 polling="raf",
             )
-            # LOT 18: <main> must never leave the viewport while the inspector
-            # closes (old transform+max-width combo pushed it to -100px).
-            # Measure layout position (rect.left + stage scrollLeft): earlier
-            # Playwright scrollIntoView steps may leave the stage horizontally
-            # scrolled, which shifts the raw rect without any CSS transition.
-            min_main_sample = page.evaluate("""async () => {
-              const el = document.querySelector('main');
-              const stage = document.querySelector('.forma-arrive-stage');
-              if (!el || !stage) return {effectiveLeft: -9999};
-              let minSample = null;
-              const t0 = performance.now();
-              await new Promise((resolve) => {
-                const tick = () => {
-                  const r = el.getBoundingClientRect();
-                  const effectiveLeft = r.left + stage.scrollLeft;
-                  if (!minSample || effectiveLeft < minSample.effectiveLeft) {
-                    minSample = {effectiveLeft, left: r.left, width: r.width, padR: getComputedStyle(stage).paddingRight,
-                                 stageScrollL: stage.scrollLeft, stageScrollW: stage.scrollWidth,
-                                 stageClientW: stage.clientWidth, vw: window.innerWidth};
-                  }
-                  if (performance.now() - t0 < 450) requestAnimationFrame(tick);
-                  else resolve(undefined);
-                };
-                requestAnimationFrame(tick);
-              });
-              return minSample;
+            page.evaluate("""async () => {
+              const stage = document.querySelector(".forma-arrive-stage");
+              await new Promise(resolve => requestAnimationFrame(resolve));
+              await Promise.allSettled(stage.getAnimations().map(anim => anim.finished));
+              await new Promise(resolve => requestAnimationFrame(resolve));
             }""")
-            assert min_main_sample["effectiveLeft"] >= -0.5, f"<main> went off-screen while closing inspector: {min_main_sample}"
-            # Reset any residual horizontal stage scroll so the rect assertion
-            # and screenshot 16 measure layout, not test-session scroll offset.
-            page.evaluate("() => { const s = document.querySelector('.forma-arrive-stage'); if (s) s.scrollTo({left: 0, behavior: 'auto'}); }")
+            close_samples = page.evaluate("() => window.__endInspectorClose()")
+            assert len(close_samples) >= 3, "Missing inspector close samples"
+            for sample in close_samples:
+                assert sample["left"] >= -0.5 and sample["right"] <= sample["vw"] + 0.5, sample
+                assert sample["scrollX"] == 0 and sample["stageScrollL"] == 0, sample
+                assert sample["excess"] <= 1 and sample["pageExcess"] <= 1, sample
             settle_animations(page)
             main_rect = page.locator("main").bounding_box()
             assert main_rect and main_rect["x"] >= 0, f"<main> must stay on-screen after inspector close: {main_rect}"
@@ -2555,8 +2695,8 @@ def run_verification() -> dict:
             page.get_by_test_id("space-confirm").click()
             page.get_by_role("heading", name="Lisbon vs Tokyo vs Berlin").wait_for(state="detached", timeout=4000)
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             # LOT 22: the TopBar logo returns Home (saved workspaces preserved)
@@ -2569,8 +2709,8 @@ def run_verification() -> dict:
                 "LOT22: Recent click must leave the home canvas"
             )
             start_scenario_from_home(page, "rent-vs-buy")
-            page.get_by_role("heading", name="Rent vs Buy Home Simulator").wait_for(timeout=8000)
-            wait_button_enabled(page, "Model down payment savings")
+            page.get_by_role("heading", name="Illustrative comparison").wait_for(timeout=8000)
+            wait_button_enabled(page, "Copy assumptions")
             wait_for_workspace_first("ws-rent-vs-buy")
 
             dom_nodes = page.evaluate("document.querySelectorAll('*').length")
@@ -2608,8 +2748,9 @@ def run_verification() -> dict:
                 )
                 t_prod = time.perf_counter()
                 prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-                prod_page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
-                prod_page.get_by_test_id("create-tools").wait_for(state="visible")
+                prod_page.get_by_role("heading", name="What tool would you like to create?").wait_for(timeout=10000)
+                prod_page.get_by_test_id("show-examples").wait_for(state="visible")
+                assert not prod_page.get_by_test_id("create-tools").is_visible()
                 prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
                 prod_ctx.close()
             prod_first_heading_ms = round(percentile_value(prod_first_heading_samples_ms, 50), 1)
@@ -2702,7 +2843,7 @@ def run_verification() -> dict:
                     else None,
                 )
                 live_page.goto(f"http://127.0.0.1:{live_preview_port}/", wait_until="domcontentloaded")
-                live_page.get_by_role("heading", name="What do you need to do?").wait_for(timeout=10000)
+                live_page.get_by_role("heading", name="What tool would you like to create?").wait_for(timeout=10000)
                 # A configured gateway must not silently opt a new user in.
                 assert "On this device" in live_page.get_by_test_id("prompt-mode").inner_text()
                 assert not live_mock_server.captured_requests
@@ -2738,7 +2879,7 @@ def run_verification() -> dict:
                 assert not console_errors, f"Console errors during live gateway e2e: {console_errors}"
                 assert not page_errors, f"Page errors during live gateway e2e: {page_errors}"
 
-                more(live_page, "space-inspector")
+                more(live_page, "space-advanced", "space-inspector")
                 live_page.wait_for_function(
                     "() => document.querySelector('#forma-inspector')?.getAttribute('data-open') === 'true'",
                     timeout=4000,
@@ -2781,6 +2922,7 @@ def run_verification() -> dict:
             "prod_first_heading_samples_ms": prod_first_heading_samples_ms,
             "header_clean_no_telemetry_ok": True,
             "zero_dock_occlusion_ok": True,
+            "motion_switch_overlap_px": boundary_px,
             "zero_duplicate_copy_ok": True,
             "chained_state_inherited_ok": True,
             "custom_option_persisted_ok": True,
@@ -2817,6 +2959,8 @@ def run_verification() -> dict:
             "rent_breakeven_before": rent_breakeven_before,
             "rent_breakeven_after": rent_breakeven_after,
             "rent_horizon_switch_ok": True,
+            "rent_cash_and_stress_reversible_ok": True,
+            "subscription_projection_and_undo_ok": True,
             "inspector_no_overlap_ok": True,
             "inspector_state_synced_ok": True,
             "action_strip_unclipped_ok": True,

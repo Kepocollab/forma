@@ -1,6 +1,6 @@
 import {
   ArrowLeft, ArrowRight, Check, ChevronRight, Code2, Columns2, Download, FileText, GitFork, History, Languages,
-  LayoutGrid, Lock, MessageSquarePlus, Moon, RotateCcw, Settings2, SlidersHorizontal, StickyNote, Sun, Trash2, Unlock,
+  LayoutGrid, Lock, MessageSquarePlus, MonitorOff, Moon, RotateCcw, Settings2, SlidersHorizontal, StickyNote, Sun, Trash2, Unlock,
   Upload, type LucideIcon,
 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
@@ -8,13 +8,13 @@ import { getChromeCopy } from "../chromeCopy";
 import { DecisionNoteBar } from "../DecisionNoteBar";
 import { ExportMenu } from "../ExportMenu";
 import type { TopBarProps } from "../TopBar";
-import { downloadTextFile } from "@/engine/exportSurface";
+import { briefContent, downloadTextFile } from "@/engine/exportSurface";
 import { MAX_BACKUP_BYTES, readBackup, writeBackup } from "@/engine/localBackup";
 import { slugifyFilename } from "@/hooks/sessionHelpers";
 import { localStatus } from "@/engine/storageStatus";
 import { setTabDraft, tabDrafts } from "@/engine/tabDraft";
 
-export type MenuPage = "main" | "export" | "note" | "settings" | "delete" | "reset" | "history";
+export type MenuPage = "main" | "advanced" | "export" | "note" | "settings" | "delete" | "reset" | "history";
 type Props = {
   header: TopBarProps; page: MenuPage; go: (next: MenuPage) => void; close: () => void;
   status: "saved" | "pending" | "failed";
@@ -39,7 +39,7 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
   const locked = item?.status === "locked";
   const act = (fn?: () => void) => () => { close(); fn?.(); };
   const names = {
-    main: c.workspaceActions, history: fr ? "Historique" : "History",
+    main: showHome ? fr ? "Réglages" : "Settings" : c.workspaceActions, advanced: fr ? "Avancé" : "Advanced", history: fr ? "Historique" : "History",
     export: c.exportLabel, note: c.noteLabel, settings: fr ? "Réglages" : "Settings",
     delete: fr ? "Supprimer l’espace" : "Delete space", reset: c.resetAria,
   };
@@ -78,8 +78,10 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
     downloadTextFile(`${slugifyFilename(item.title)}.forma`, text, "application/json");
   };
   const homeSettings = page === "main" && showHome;
-  return <div data-testid="space-menu" className="fs-menu" role="menu" aria-label={names[page]}>
-    {page !== "main" && <button type="button" className="fs-item fs-back" onClick={() => go("main")}>
+  const parent = page === "reset" || page === "delete" ? "settings" : "main";
+  return <div data-testid="space-menu" className="fs-menu" role={page === "note" ? "group" : "menu"} aria-label={names[page]} data-page={page}>
+    {page !== "main" && <button type="button" className="fs-item fs-back" role={page === "note" ? undefined : "menuitem"}
+      aria-label={(fr ? "Retour : " : "Back to ") + names[parent]} onClick={() => go(parent)}>
       <ArrowLeft size={16}/>{names[page]}
     </button>}
     {page === "main" && !showHome && <>
@@ -90,11 +92,10 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.showFullPlan ? c.impactView : c.diagramViews}
       </Item>}
       {h.onSampleFollowUp && <Item icon={MessageSquarePlus} test="surface-sample-followup" onClick={act(h.onSampleFollowUp)}>{c.simulateMessage}</Item>}
-      {s?.history.length ? <Item icon={ArrowLeft} onClick={act(s.goBack)}>{fr ? "Espace précédent" : "Previous space"}</Item> : null}
       {h.onFork && !h.isStreaming && <Item icon={GitFork} onClick={act(h.onFork)} test="space-fork">{c.createPlanB}</Item>}
       {h.canCompare && <Item icon={Columns2} test="space-compare" label={c.compareAria} onClick={act(h.onOpenCompare)}>{c.compare}</Item>}
-      {s && <Item icon={StickyNote} test="forma-note-toggle" arrow onClick={() => go("note")}>{s.decisionNote || (fr ? "Ajouter une note" : "Add a note")}</Item>}
-      {s && (s.canUndo || s.canRedo) && !locked && !h.isStreaming &&
+      {s && <Item icon={StickyNote} test="forma-note-toggle" arrow onClick={() => go("note")}>{s.decisionNote ? fr ? "Modifier ma note" : "Edit note" : fr ? "Ajouter une note" : "Add a note"}</Item>}
+      {s && (s.canUndo || s.canRedo || s.history.length > 0) && !locked && !h.isStreaming &&
         <Item icon={History} test="space-history" arrow onClick={() => go("history")}>{names.history}</Item>}
       {h.onExport && !h.isStreaming && <Item icon={Download} label={c.exportAria} test="space-export" arrow onClick={() => go("export")}>
         {fr ? "Exporter ou sauvegarder" : "Export or back up"}
@@ -103,13 +104,18 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
       {!h.isStreaming && s && item && <Item icon={locked ? Unlock : Lock} test="space-lock" onClick={act(() => s.toggleWorkspaceStatus(item.id))}>
         {locked ? c.unlockDecision : c.lockDecision}
       </Item>}
-      <Item icon={Code2} label={h.inspectorOpen ? c.closeInspectorAria : c.openInspectorAria} test="space-inspector"
-        onClick={act(h.onToggleInspector)}>{fr ? "Inspecter OpenUI" : "Inspect OpenUI"}</Item>
+      <Item icon={Code2} arrow test="space-advanced" onClick={() => go("advanced")}>{names.advanced}</Item>
       <Item icon={Settings2} test="space-settings" onClick={() => go("settings")} arrow>{names.settings}</Item>
       {status === "failed" && <p className="fs-caption" role="alert">{fr ? "Stockage indisponible. Télécharge une sauvegarde avant de fermer." :
         "Storage unavailable. Back up this space before closing."}</p>}
     </>}
+    {page === "advanced" && <>
+      <Item icon={Code2} label={h.inspectorOpen ? c.closeInspectorAria : c.openInspectorAria} test="space-inspector"
+        onClick={act(h.onToggleInspector)}>{h.inspectorOpen ? c.closeInspectorAria : fr ? "Inspecter OpenUI" : "Inspect OpenUI"}</Item>
+      <p className="fs-caption">{fr ? "Voir le code qui relie les objets à leurs valeurs." : "View the code linking objects to their values."}</p>
+    </>}
     {page === "history" && s && <>
+      {s.history.length ? <Item icon={ArrowLeft} onClick={act(s.goBack)}>{fr ? "Espace précédent" : "Previous space"}</Item> : null}
       {s.canUndo && <Item icon={ArrowLeft} test="history-undo" onClick={act(s.undo)}>{c.undo}</Item>}
       {s.canRedo && <Item icon={ArrowRight} test="history-redo" onClick={act(s.redo)}>{fr ? "Rétablir" : "Redo"}</Item>}
       {s.previousSnapshot && h.onShowBefore && <Item icon={History} test="hold-to-compare" onClick={act(h.onShowBefore)}>
@@ -117,6 +123,8 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
       </Item>}
     </>}
     {page === "export" && <ExportMenu lang={lang} summaryOnly={h.summaryOnly} onBackup={act(backup)}
+      filename={item && slugifyFilename(item.title)} hasNote={!!s?.decisionNote}
+      noteInBrief={Boolean(s?.decisionNote && briefContent({ code: s.code, state: s.liveState, note: s.decisionNote }).note)}
       onExport={kind => { close(); h.onExport?.(kind); }}/>}
     {page === "note" && s && <DecisionNoteBar note={s.decisionNote} lang={lang} onSave={text => { close(); s.updateWorkspaceNote(text); }}/>}
     {(page === "settings" || homeSettings) && <>
@@ -128,6 +136,9 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         live={h.mode === "live" && h.liveAvailable ? "live" : "offline"} onClick={act(h.onOpenConnectLive)}>
         {fr ? "Connexion IA" : "AI connection"}
       </Item>
+      {s && <Item icon={MonitorOff} test="forma-offline-setting" onClick={act(() => s.setMode(h.mode === "live" ? "instant" : "live"))}>
+        {h.mode === "live" ? fr ? "Travailler hors ligne" : "Work offline" : fr ? "Reprendre avec l’IA" : "Resume with AI"}
+      </Item>}
       <hr/>
       <Item icon={Upload} test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Ouvrir un fichier .forma ou .openui" : "Open .forma or .openui file"}</Item>
       <input type="file" accept=".forma,.openui" hidden ref={input} onChange={(e) => { void choose(e.target.files?.[0]); }}/>
@@ -135,14 +146,22 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.canReset && <Item icon={RotateCcw} onClick={() => go("reset")}>{c.resetAria}</Item>}
         {!locked && <Item icon={Trash2} test="space-delete" onClick={() => go("delete")}>{names.delete}</Item>}
       </>}
-      <p className="fs-caption">{fr ? "Tes espaces sont conservés dans ce navigateur. Garde une copie .forma avant d’effacer ses données." :
-        "Spaces are saved in this browser. Keep a .forma copy before clearing its data."}</p>
+      <p className="fs-caption" data-testid="connection-scope">
+        {fr ? "Sauvegarde dans ce navigateur. " : "Saved in this browser. "}
+        {h.mode === "live"
+          ? fr ? "Les demandes traitées par l’IA sont envoyées au fournisseur configuré." : "AI requests are sent to your configured provider."
+          : fr ? "Hors ligne, aucune demande n’est envoyée à l’IA." : "Offline requests are not sent to AI."}
+      </p>
     </>}
     {(page === "delete" || page === "reset") && item && s && <>
-      <p className="fs-caption">{item.title} · {page === "delete" ? fr ? "Cette action supprime aussi les sources de cet espace." :
-        "This also deletes sources attached to this space." : fr ? "Restaurer les valeurs de départ ?" : "Restore initial values?"}</p>
+      <p className="fs-caption [overflow-wrap:anywhere]"><strong>{item.title}</strong><br/>
+        {page === "delete" ? fr ? "Cet espace et ses sources seront supprimés. Les autres espaces ne changeront pas." :
+          "This space and its sources will be deleted. Other spaces will not change." :
+          fr ? "Rétablir les valeurs de départ sans supprimer cet espace ni sa note ?" :
+          "Restore initial values without deleting this space or its note?"}</p>
       <Item icon={Check} test="space-confirm" onClick={act(() => page === "delete" ? s.removeWorkspace(item.id) : h.onReset())}>
-        {fr ? "Confirmer" : "Confirm"}
+        {page === "delete" ? fr ? "Supprimer cet espace" : "Delete this space"
+          : fr ? "Rétablir les valeurs" : "Restore values"}
       </Item>
     </>}
   </div>;

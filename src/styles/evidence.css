@@ -1,8 +1,7 @@
 .forma-evidence {
   container: evidence / inline-size;
   color: var(--fg);
-  font-size: 13px;
-  line-height: 1.4;
+  font: 400 var(--body-size)/var(--body-leading) var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 .forma-evidence fieldset,
@@ -23,7 +22,8 @@
   justify-content: center;
   gap: 5px;
   border-radius: 999px;
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 44px;
   padding-inline: 10px;
   font-weight: 500;
 }
@@ -44,8 +44,7 @@
   display: grid;
   align-content: center;
   gap: 4px;
-  min-height: 100px;
-  padding: 18px 0;
+  padding: 12px 0;
   margin-bottom: 12px;
   border-block: 1px solid var(--line);
   overflow-wrap: anywhere;
@@ -53,10 +52,8 @@
 .ev-use { font-weight: 500; }
 .ev-use::first-letter { text-transform: uppercase; }
 .ev-answer h3 {
-  font-size: clamp(20px, 3.2cqi, 30px);
-  font-weight: 550;
-  letter-spacing: -0.035em;
-  line-height: 1.18;
+  font: 650 var(--instrument-size)/var(--instrument-leading) var(--font-display);
+  letter-spacing: -.025em;
 }
 .ev-answer :is(.ev-use, p), .ev-unit, .ev-actions, .ev-settings { color: var(--fg-muted); }
 .ev-settings, .ev-tuning, .ev-adjust, .ev-actions {
@@ -112,9 +109,8 @@
   min-width: 0;
   gap: 7px;
   align-content: start;
-  border-radius: 18px;
-  background: var(--surface-alt);
-  padding: 16px;
+  border-block-end: 1px solid var(--control-edge);
+  padding: 10px 0;
 }
 .ev-candidate {
   overflow-wrap: anywhere;
@@ -158,7 +154,7 @@ fieldset:disabled .ev-cell * { cursor: default; }
   height: 100%;
   background: var(--fg-muted);
   transform-origin: left center;
-  transition: transform 230ms var(--ease-morph);
+  transition: transform 280ms var(--ease-morph);
 }
 .ev-cell[data-leading=true] .ev-track > span { background: var(--fg); }
 .ev-failure { font-size: 12px; }
@@ -194,7 +190,7 @@ fieldset:disabled .ev-cell * { cursor: default; }
 @container evidence (width < 340px) {
   .ev-tuning, .ev-adjust { font-size: 12px; gap: 4px; }
   .ev-tuning button, .ev-adjust button { padding-inline: 6px; }
-  .ev-adjust button { min-width: 32px; }
+  .ev-adjust button { min-width: 44px; }
   .ev-name:focus-within { flex-basis: 100%; }
   .ev-settings:has(.ev-name:focus-within) .ev-adjust { order: 3; }
 }

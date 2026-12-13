@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ActionValue } from "../../types";
+import type { MatrixLanguage } from "./matrixLabels";
 import type { TippingPoint } from "./weightedSensitivity";
 
 export interface WeightedCriterion {
@@ -28,6 +29,8 @@ export interface WeightedLeader {
 }
 
 export interface WeightedMatrixState {
+  lang: MatrixLanguage;
+  criterionCount: number;
   criteria: WeightedCriterion[];
   candidates: WeightedCandidate[];
   ranked: WeightedCandidate[];
@@ -73,6 +76,10 @@ export function normalizeWeights(criteria: WeightedCriterion[]): number[] {
   return safe.map((weight) => weight / sum);
 }
 
+export function hasScores(scores: readonly number[], count: number): boolean {
+  return count > 0 && scores.length === count && scores.every(value => Number.isFinite(value) && value >= 0 && value <= 100);
+}
+
 /** Weighted 0–100 score for one candidate against the normalized weights. */
 export function weightedScore(scores: readonly number[], weights: readonly number[]): number {
   let total = 0;
@@ -97,6 +104,7 @@ export function rankCandidates(
   weights: number[],
 ): WeightedCandidate[] {
   return candidates
+    .filter(candidate => hasScores(candidate.scores, weights.length))
     .map((candidate, order) => ({
       candidate,
       order,
@@ -144,7 +152,7 @@ export function parseStoredCandidates(value: unknown): WeightedCandidate[] {
         name: record.name,
         meta: typeof record.meta === "string" ? record.meta : "",
         scores: Array.isArray(record.scores)
-          ? record.scores.map((score) => (Number.isFinite(score) ? score : 0))
+          ? record.scores.every((score) => Number.isFinite(score)) ? record.scores : []
           : [],
         highlight: typeof record.highlight === "string" ? record.highlight : "",
         tradeoff: typeof record.tradeoff === "string" ? record.tradeoff : "",

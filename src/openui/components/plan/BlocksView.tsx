@@ -6,24 +6,28 @@ import type { ViewProps } from "./PlanStage";
 import { usePlanDrag } from "./usePlanDrag";
 import { useSceneBox } from "./useSceneBox";
 
-const ACTIVE = [98, 78, 59] as const;
-const IDLE = [31, 23, 15] as const;
-const tint = (pct: number) => `color-mix(in srgb, var(--fp-fg) ${pct}%, var(--fp-bg))`;
+const INK = "var(--ink-data, var(--fp-fg))";
+const ACTIVE = [INK, `color-mix(in srgb, ${INK} 75%, var(--fp-fg))`, `color-mix(in srgb, ${INK} 89%, var(--fp-bg))`];
+const IDLE = [60, 74, 53].map(pct => `color-mix(in srgb, var(--fp-fg) ${pct}%, var(--fp-bg))`);
 
 function Tower({ metrics, levels, colW, active, value }: { metrics: BlockMetrics; levels: number; colW: number; active: boolean; value: number }) {
   const shade = active ? ACTIVE : IDLE;
-  const { half, depth, thick } = metrics;
+  const { half, depth, unit } = metrics;
+  // Below a pixel per face many overlapping cubes imply false detail. Keep the
+  // true proportional height and exact label, but extrude one continuous column.
+  const dense = unit < 5;
+  const thick = dense ? value * unit : metrics.thick;
   const L = -half;
   const R = half;
   const groups: React.ReactElement[] = [];
-  for (let level = 0; level < levels; level += 1) {
+  for (let level = 0; level < (dense ? 1 : levels); level += 1) {
     const z = Math.max(0, Math.min(1, value - level));
-    const base = metrics.base(level);
+    const base = metrics.base(dense ? value - 1 : level);
     groups.push(
       <g key={level} data-level={level} style={{ transform: `translate(${colW / 2}px, ${base + (1 - z) * metrics.unit}px)`, opacity: z === 0 ? 0 : Math.min(1, z * 1.7) }}>
-        <path d={`M ${L} 0 L 0 ${depth} V ${depth + thick} L ${L} ${thick} Z`} fill={tint(shade[1])} stroke={tint(shade[1])} strokeWidth={1.4} strokeLinejoin="round" />
-        <path d={`M 0 ${depth} L ${R} 0 V ${thick} L 0 ${depth + thick} Z`} fill={tint(shade[2])} stroke={tint(shade[2])} strokeWidth={1.4} strokeLinejoin="round" />
-        <path d={`M ${L} 0 L 0 ${-depth} L ${R} 0 L 0 ${depth} Z`} fill={tint(shade[0])} stroke={tint(shade[0])} strokeWidth={1.4} strokeLinejoin="round" />
+        <path d={`M ${L} 0 L 0 ${depth} V ${depth + thick} L ${L} ${thick} Z`} fill={shade[1]} stroke={shade[1]} strokeWidth={1.4} strokeLinejoin="round" />
+        <path d={`M 0 ${depth} L ${R} 0 V ${thick} L 0 ${depth + thick} Z`} fill={shade[2]} stroke={shade[2]} strokeWidth={1.4} strokeLinejoin="round" />
+        <path d={`M ${L} 0 L 0 ${-depth} L ${R} 0 L 0 ${depth} Z`} fill={shade[0]} stroke={shade[0]} strokeWidth={1.4} strokeLinejoin="round" />
       </g>,
     );
   }
@@ -49,7 +53,7 @@ export function BlocksView(props: ViewProps) {
     for (const task of towers) {
       const prev = painted.current.get(task.id);
       painted.current.set(task.id, task.days);
-      if (prev === undefined || prev === task.days || hold) continue;
+      if (prev === undefined || prev === task.days || hold || metrics.unit < 5) continue;
       const svg = svgRefs.current.get(task.id);
       if (!svg) continue;
       const lo = Math.min(prev, task.days);
@@ -57,10 +61,11 @@ export function BlocksView(props: ViewProps) {
       svg.querySelectorAll<SVGGElement>("g[data-level]").forEach((group) => {
         const level = Number(group.dataset.level);
         if (level < lo || level >= hi) return;
+        group.getAnimations().forEach(animation => animation.cancel());
         const final = group.style.transform;
         const base = metrics.base(level);
         const from = task.days > prev ? `translate(${colW / 2}px, ${base - 12}px)` : final;
-        motion(group, [{ opacity: task.days > prev ? 0 : 1, transform: from }, { opacity: task.days > prev ? 1 : 0, transform: final }], 320);
+        motion(group, [{ opacity: task.days > prev ? 0 : 1, transform: from }, { opacity: task.days > prev ? 1 : 0, transform: final }], 180);
       });
     }
   });
@@ -68,11 +73,14 @@ export function BlocksView(props: ViewProps) {
   const drag = usePlanDrag({
     axis: "y",
     onStart: (id) => {
+      svgRefs.current.get(id)?.querySelectorAll("g[data-level]").forEach(group => {
+        group.getAnimations().forEach(animation => animation.cancel());
+      });
       model.preview({ selected: id });
       return { days: schedule.byId.get(id)?.days ?? 1, unit: metrics.unit };
     },
     onMove: (id, delta, base) => {
-      const value = Math.max(1, Math.min(scale, base.days - delta.dy / base.unit));
+      const value = Math.max(1, Math.min(Math.max(scale, base.days), base.days - delta.dy / base.unit));
       setHold({ id, value });
       if (Math.round(value) !== (model.draft?.days[id] ?? base.days)) model.preview({ days: { [id]: value } });
     },

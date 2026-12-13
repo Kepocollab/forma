@@ -1,10 +1,10 @@
 import { extractAllDates } from "@/context/impact/briefDates";
 import { addDays, formatDay, parseIsoDay } from "@/plan/planDates";
 import { foldKey } from "@/plan/planTokens";
-import { asMinutes, clock, localToday } from "./clock";
+import { asMinutes, DAY_MINUTES, dayMinuteText, endMinute, localToday, timeLabel } from "./clock";
 import { changeBusy } from "./changeBusy";
 import { readDay, tasksText } from "./program";
-import { clockPattern, durationPattern, readDuration } from "./prompt";
+import { clockPattern, durationPattern, nextDayWords, readDuration } from "./prompt";
 import type { DayPlan } from "./schedule";
 
 export interface DayChange {
@@ -14,6 +14,7 @@ export interface DayChange {
 
 const normalize = (text: string) => foldKey(text).trim().replace(/’/g, "'").replace(/\s+/g, " ");
 const exactTime = new RegExp(`^${clockPattern.source}$`);
+const daySuffix = new RegExp(` +(?:${nextDayWords.source})$`, "i");
 const dateIntro = /^(?:(?:decale[rz]?|reporte[rz]?|repousse[rz]?|deplace[rz]?|reprogramme[rz]?|reprends?|move|shift|reuse|plan|reschedule)(?: (?:le planning|ce planning|ma journee|tout|the day|this plan|it))? )?(?:(?:a|pour|au|le|to|on|for) )?/;
 
 function changeDate(text: string, day: DayPlan, today: string): DayChange | null {
@@ -35,16 +36,23 @@ function changeDate(text: string, day: DayPlan, today: string): DayChange | null
 
 function changeClock(text: string, day: DayPlan): DayChange | null {
   const parts = /^(?:(?:decale[rz]?|repousse[rz]?|avance[rz]?|fixe[rz]?|move|set|shift) (?:la |le |the )?)?(debut|commence[rz]?|depart|start|il est|now|limite|livraison|fin|echeance|deadline|finish|end) *(?:(?:a|at|to|by|:|=) *)?(.+)$/.exec(text);
-  if (!parts?.[2] || !exactTime.test(parts[2])) return null;
+  if (!parts?.[2]) return null;
   const start = /^(?:debut|commence[rz]?|depart|start|il est|now)$/.test(parts[1] ?? "");
   const before = start ? day.start : day.deadline;
-  const value = asMinutes(parts[2]);
-  if (value === null || value === before) return null;
-  if (start ? value >= (day.deadline ?? 1440) : value <= (day.start ?? -1)) return null;
-  const label = day.lang === "fr" ? (start ? "Début" : "Limite") : (start ? "Start" : "Deadline");
+  const next = daySuffix.test(parts[2]);
+  const rawTime = parts[2].replace(daySuffix, "");
+  if ((start && next) || !exactTime.test(rawTime)) return null;
+  const time = asMinutes(rawTime);
+  if (time === null) return null;
+  const value = time + (!start && (next || (before ?? 0) >= DAY_MINUTES) ? DAY_MINUTES : 0);
+  if (value === before) return null;
+  const limit = day.deadline === null ? DAY_MINUTES : endMinute(day.deadline);
+  if (start ? value >= limit : endMinute(value) <= (day.start ?? -1)) return null;
+  const fr = day.lang === "fr";
+  const label = fr ? (start ? "Début" : "Limite") : (start ? "Start" : "Deadline");
   return {
-    changes: { [start ? "$dayStart" : "$dayDeadline"]: clock(value) },
-    summary: `${label} ${clock(before) || "?"} → ${clock(value)}`,
+    changes: { [start ? "$dayStart" : "$dayDeadline"]: dayMinuteText(value) },
+    summary: `${label} ${before === null ? "?" : timeLabel(before, fr)} → ${timeLabel(value, fr)}`,
   };
 }
 

@@ -1,4 +1,5 @@
 import { TrialContext } from "./TrialContext";
+import { MAX_TASK_DAYS } from "@/plan/planSchedule";
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
@@ -54,7 +55,7 @@ export const ProjectPlan = defineComponent({
     const viewField = useStateField("view", props.view);
     const selectedField = useStateField("selected", props.selected);
     const lang: PlanLang = props.lang === "fr" ? "fr" : "en";
-    const scale = typeof props.scale === "number" && props.scale >= 4 ? Math.round(props.scale) : 8;
+    const scale = typeof props.scale === "number" && props.scale >= 4 ? Math.min(MAX_TASK_DAYS, Math.round(props.scale)) : 8;
     const selectedValue = typeof selectedField.value === "string" ? selectedField.value : "";
     const writeSelectedRef = useRef(selectedField.setValue);
     writeSelectedRef.current = selectedField.setValue;

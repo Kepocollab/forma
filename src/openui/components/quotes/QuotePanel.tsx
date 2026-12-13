@@ -1,5 +1,7 @@
 import { ArrowUpRight, Clock3, MessageSquarePlus, PenLine, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
+import { QuoteInlineChange } from "./QuoteInlineChange";
+import { quoteDecisionNotice, quoteDiff } from "./quoteChanges";
 import type { QuoteLimits } from "@/context/impact/quoteLimits";
 import { formatCentsValue } from "../../contextFunctions";
 import { useFormaHost } from "../../hostContext";
@@ -18,6 +20,8 @@ export function QuotePanel({ model, update, saveReply, winnerName, gap }: {
   const ctx = host?.context;
   const { book, limits } = model;
   const fr = book.lang === "fr";
+  const proposal = host?.inlineQuoteImpact && ctx?.proposal?.kind==="quotes" ? ctx.proposal : undefined;
+  const comparing = proposal?.status==="preview";
   const [trial, setTrial] = useState<QuoteLimits | null>(null);
   const [edit, setEdit] = useState<ParsedQuoteOffer | "new" | null>(null);
   const [draftFor, setDraftFor] = useState<string | null>(null);
@@ -26,25 +30,38 @@ export function QuotePanel({ model, update, saveReply, winnerName, gap }: {
   const current = testing ? { ...model, limits: trial } : model;
   const decision = decideQuote(current);
   const { winner, tied, faster, earlierDays } = decision;
-  const offer = winner ?? tied[0];
+  const impact = proposal && ctx ? {proposal,diff:quoteDiff(proposal,book.currency),
+    controls:<QuoteInlineChange proposal={proposal} context={ctx} noWinner={!winner}
+      outcome={comparing?quoteDecisionNotice(proposal,book.currency,winner,tied.length>0):""}/>}:undefined;
+  const single = current.table.offers.length === 1 ? current.table.offers[0] : undefined;
+  const offer = single ?? winner ?? tied[0];
   const baseline = testing ? decideQuote(model).winner : null;
   const money = (n: number) => formatCentsValue(n, book.currency);
   const delta = baseline?.totalCents != null && winner?.totalCents != null ? winner.totalCents - baseline.totalCents : null;
   const nextDraft = quoteDraft(model);
   const draft = readDraft(model.reply, nextDraft);
-  const label = testing ? fr ? "Simulation" : "Preview" : decision.missing.length ? fr ? "Offres confirmées" : "Confirmed offers"
-    : fr ? "Meilleure offre" : "Best offer";
-  const result = testing ? winner?.name : winnerName;
-  const title = result ?? (fr ? "Aucune" : "None");
+  const label = single ? fr ? "Une seule offre" : "Only one offer"
+    : testing ? fr ? "Simulation" : "Preview"
+    : tied.length ? fr ? "Prix et délai identiques" : "Same price and delivery"
+    : !winner ? fr ? "Offres retenues" : "Eligible offers"
+    : decision.missing.length ? fr ? "Prix confirmé le plus bas" : "Lowest confirmed price"
+    : fr ? "Prix le plus bas selon tes critères" : "Lowest price within your limits";
+  const result = testing ? winner?.name ?? (tied.length ? fr ? "À égalité" : "Tied" : undefined) : winnerName;
+  const title = single?.name ?? result ?? (fr ? "Aucune" : "None");
   const ask = (id = "") => setDraftFor(id);
-  const trade = quoteTradeoff(current);
-  const summary = [quoteSummary(current), trade].join("\n");
+  const trade = single && winner ? fr ? "Ajoute une autre offre pour comparer." : "Add a second offer to compare." : quoteTradeoff(current);
+  const received = single ? [
+    single.name, single.totalCents !== null && money(single.totalCents),
+    single.deliveryDays !== null && `${single.deliveryDays} ${fr ? "j" : "d"}`,
+  ].filter(Boolean).join(" · ") : quoteSummary(current);
+  const summary = [received, trade].join("\n");
   const more = fr ? "Gagner un jour" : "One day sooner";
   const draftLabel = draft.stale ? fr ? "Revoir le brouillon" : "Review draft" : draft.edited ? fr ? "Reprendre ma réponse" : "Continue draft"
     : !winner ? fr ? "Demander une précision" : "Ask for details" : fr ? "Préparer ma réponse" : "Draft a reply";
   return <section className="fq" data-testid="quote-decision">
     <div className="fq-top">
       <div className="fq-summary">
+        {comparing ? book.subject && <span className="fq-eyebrow">{book.subject}</span> : <>
         <span className="fq-eyebrow">{[book.subject, label].filter(Boolean).join(" · ")}</span>
         <div aria-live="polite" aria-atomic="true" className="fq-verdict" key={title}>
           <button type="button" disabled={testing || !ctx?.provenanceByRef["quotes:winner"]} data-source-ref="quotes:winner"
@@ -55,7 +72,8 @@ export function QuotePanel({ model, update, saveReply, winnerName, gap }: {
           {offer?.deliveryDays != null && <span className="fq-days">{offer.deliveryDays} {fr ? "j" : "d"}</span>}
         </div>
         <p data-testid="quote-tradeoff">{testing && delta != null
-          ? fr ? `+${money(delta)} par rapport à ${baseline?.name}.` : `+${money(delta)} compared with ${baseline?.name}.` : trade}</p>
+          ? fr ? `${delta > 0 ? "+" : ""}${money(delta)} par rapport à ${baseline?.name}.` : `${delta > 0 ? "+" : ""}${money(delta)} compared with ${baseline?.name}.` : trade}</p>
+        </>}
       </div>
       <QuoteControls currency={book.currency} limits={current.limits} fr={fr} disabled={disabled || testing} update={update} />
     </div>
@@ -75,7 +93,8 @@ export function QuotePanel({ model, update, saveReply, winnerName, gap }: {
         </button>}
       </>}
     </div>
-    <OfferList model={current} decide={decision} disabled={disabled || testing} edit={setEdit} ask={ask} setDays={(maxDays) => update({ maxDays })} />
+    <OfferList model={current} decide={decision} disabled={disabled || testing} impact={impact}
+      edit={setEdit} ask={ask} setDays={(maxDays) => update({ maxDays })} />
     <div className="fq-footer">
       {ctx?.correctQuote && !book.mixed && !disabled && !testing && book.offers.length < 100 &&
         <button type="button" className="fq-btn" data-testid="quote-add-offer" onClick={() => setEdit("new")}>
@@ -84,10 +103,10 @@ export function QuotePanel({ model, update, saveReply, winnerName, gap }: {
       {ctx?.onAddUpdate && !disabled && !testing && <button type="button" data-testid="quote-add-update" className="fq-btn" onClick={ctx.onAddUpdate}>
         <MessageSquarePlus size={14}/>{fr ? "Ajouter un message" : "Add a message"}
       </button>}
-      {!testing && gap !== "—" && !faster && <span>{fr ? "Écart au 2e" : "Gap to 2nd"} · {gap}</span>}
-      <CopyText label={fr ? "Copier le comparatif" : "Copy comparison"} text={summary} fr={fr} />
+      {!comparing && !single && !testing && gap !== "—" && !faster && <span>{fr ? "Écart au 2e" : "Gap to 2nd"} · {gap}</span>}
+      {!comparing && <CopyText label={single ? fr ? "Copier l’offre" : "Copy offer" : fr ? "Copier le comparatif" : "Copy comparison"} text={summary} fr={fr} />}
     </div>
-    {draftFor !== null && <QuoteDraftDialog model={model} vendor={draftFor || undefined} close={() => setDraftFor(null)} save={saveReply} />}
-    {edit && ctx?.correctQuote && <OfferEditDialog model={model} offer={edit === "new" ? undefined : edit} close={() => setEdit(null)} save={ctx.correctQuote}/>}
+    {!disabled && draftFor !== null && <QuoteDraftDialog model={model} vendor={draftFor || undefined} close={() => setDraftFor(null)} save={saveReply} />}
+    {!disabled && edit && ctx?.correctQuote && <OfferEditDialog model={model} offer={edit === "new" ? undefined : edit} close={() => setEdit(null)} save={ctx.correctQuote}/>}
   </section>;
 }

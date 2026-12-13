@@ -9,6 +9,8 @@ const SELECTABLE_SELECTOR = [
   "[data-row-id]",
   "[data-candidate-id]",
   "[data-task-id]",
+  "[data-testid^='spatial-item-']",
+  "[data-testid^='spatial-card-']",
   "[data-testid='forma-projection-chart']",
   "[data-testid='forma-data-table']",
   "[data-source-ref]",

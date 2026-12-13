@@ -1,7 +1,8 @@
 import { dayDiff, formatDay, todayIso } from "@/plan/planDates";
 import { iconForName, slugId } from "@/plan/planNames";
 import { detectLang } from "@/plan/planPrompt";
-import { tokenize } from "@/plan/planTokens";
+import { hasUnresolvedDays, tokenize } from "@/plan/planTokens";
+import { classifyPlanCommand } from "@/plan/planCommand";
 import type { PlanLang, PlanTaskSpec } from "@/plan/planTypes";
 import { extractAllDates, extractDateRange, extractTargetDate, parseNumberWord, splitProseSentences, type ParsedDateHit } from "./briefDates";
 import { cleanTaskName, explicitDepsIn, extractDurationDays, extractNameForDuration, findMatchingTasks, milestoneNameFrom } from "./briefMatching";
@@ -21,6 +22,7 @@ export interface ParsedBrief {
   quotesByTaskId: Record<string, string>;
   targetQuote?: string;
   inlineFollowUp?: FollowUpParseResult;
+  issues: string[];
 }
 
 const MILESTONE_RE = /\b(publication|sortie|diffusion|livraison|lancement|release|launch|ship|shipping|go[- ]?live|milestone|jalon)\b/i;
@@ -31,6 +33,34 @@ const SUB_RE = /\b(retirer|retire|raccourcir|raccourcis|reduire|réduire|en\s+mo
 const UNCERTAIN_RE = /\b(probablement|peut-etre|peut-être|a\s+confirmer|à\s+confirmer|incertain|probably|maybe|perhaps|tbd|to\s+confirm|uncertain|either)\b/i;
 const CONFLICT_RE = /\b(lequel|laquelle|a\s+jour|à\s+jour|contredit|contradiction|ecart|écart|differe|diffère|which\s+one|up\s+to\s+date|current|conflict|mismatch|versus|vs\.?)\b/i;
 const ALT_DUR_RE = /\b(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|one|two|three|four|five|seven|eight|nine|ten)\s*(?:ou|or|à|to|[–—-])\s*(\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|one|two|three|four|five|seven|eight|nine|ten)\s*(?:(?:extra|more|additional|fewer|less)\s+)?(jours?|j\b|days?|d\b)/i;
+
+type Duration = NonNullable<ReturnType<typeof extractDurationDays>>;
+
+/** Keep the original sentence as evidence. Split it only at a named boundary
+ * between two measured tasks, never at the "and" joining two dependencies. */
+function measuredTasks(sentence: string, first: Duration, lang: PlanLang) {
+  if (hasUnresolvedDays(sentence)) return [];
+  const parts: { name: string; days: number; clause: string }[] = [];
+  let text = sentence, duration: Duration | null = first;
+  while (duration) {
+    if (duration.days > 365 || parts.length >= 100) return [];
+    const rest = text.slice(duration.matchEnd);
+    const next = extractDurationDays(rest);
+    const join = next && /(?:,\s*|\s+(?:puis|et|ensuite|and|then|next)\s+)/i.exec(rest.slice(0, next.matchStart));
+    if (next && !join) return [];
+    const boundary = join ? duration.matchEnd + join.index : text.length;
+    const clause = text.slice(0, boundary);
+    if (parts.length && !cleanTaskName(clause.slice(0,duration.matchStart),lang)) return [];
+    const name = extractNameForDuration(clause, duration.matchStart, duration.matchEnd, lang);
+    if (!name && (parts.length || next)) return [];
+    parts.push({name, days: duration.days, clause});
+    if (!join) break;
+    text = text.slice(boundary + join[0].length);
+    duration = extractDurationDays(text);
+    if (!duration) return [];
+  }
+  return parts;
+}
 
 /** Parses an arbitrary FR/EN project brief into structured tasks, dates, target date, and optional inline follow-up. */
 export function parseProjectBrief(text: string, prompt?: string): ParsedBrief {
@@ -51,6 +81,10 @@ export function parseProjectBrief(text: string, prompt?: string): ParsedBrief {
   const quotesByTaskId: Record<string, string> = {};
   let inlineFollowUp: FollowUpParseResult | undefined;
   let lastNonFixedId: string | null = null;
+  let activeEnds: string[] = [];
+  const issues: string[] = [];
+  const fractional = /\b\d+[.,]\d+\s*(?:jours?|days?|j|d|weeks?|semaines?)\b/i.exec(text);
+  if (fractional) issues.push(fractional[0]);
 
   for (const sentence of sentences) {
     if (TARGET_ONLY_RE.test(sentence) && !extractDateRange(sentence) && !extractDurationDays(sentence)) continue;
@@ -76,26 +110,37 @@ export function parseProjectBrief(text: string, prompt?: string): ParsedBrief {
       tasks.push({ id, name, days: range.days, after, status: "todo", icon: iconForName(name), fixed: false, ...(after.length > 0 ? { overlaps: {} } : {}) });
       quotesByTaskId[id] = sentence;
       lastNonFixedId = id;
+      activeEnds = [id];
       continue;
     }
 
     if (dur) {
-      const name = extractNameForDuration(sentence, dur.matchStart, dur.matchEnd, lang) || (lang === "fr" ? `Étape ${tasks.length + 1}` : `Step ${tasks.length + 1}`);
-      const id = slugId(name, taken);
-      taken.add(id);
-      const explicit = explicitDepsIn(sentence, tasks);
-      const isParallel = /\b(en\s+parall[èe]le|in\s+parallel|alongside|simultan[ée]ment)\b/i.test(sentence);
-      const prevTask = tasks.find((t) => t.id === lastNonFixedId);
-      const after = explicit.length > 0 ? explicit : isParallel ? (prevTask ? [...prevTask.after] : []) : lastNonFixedId ? [lastNonFixedId] : [];
-      tasks.push({ id, name, days: Math.max(1, Math.min(365, dur.days)), after, status: "todo", icon: iconForName(name), fixed: false, ...(after.length > 0 ? { overlaps: {} } : {}) });
-      quotesByTaskId[id] = sentence;
-      lastNonFixedId = id;
+      const group = measuredTasks(sentence, dur, lang);
+      if (!group.length) { issues.push(sentence); continue; }
+      const parallel = /\b(en\s+parall[èe]le|in\s+parallel|alongside|simultan[ée]ment)\b/i.test(sentence);
+      const previous = tasks.find((t) => t.id === lastNonFixedId);
+      const shared = parallel ? explicitDepsIn(sentence, tasks) : [];
+      const peers = group.length > 1 ? activeEnds : previous?.after ?? [];
+      const created: string[] = [];
+      for (const part of group) {
+        const name = part.name || (lang === "fr" ? "Étape " : "Step ") + (tasks.length + 1);
+        const id = slugId(name, taken);
+        taken.add(id);
+        const explicit = parallel ? shared : explicitDepsIn(part.clause, tasks);
+        const after = [...(explicit.length ? explicit : parallel ? peers : activeEnds)];
+        tasks.push({ id, name, days: part.days, after, status: "todo", icon: iconForName(name), fixed: false, ...(after.length ? {overlaps:{}} : {}) });
+        quotesByTaskId[id] = sentence;
+        created.push(id);
+        lastNonFixedId = id;
+        if (!parallel) activeEnds = [id];
+      }
+      if (parallel) activeEnds = group.length > 1 ? created : [...activeEnds.filter(id => !shared.includes(id)), ...created];
       continue;
     }
 
     if (MILESTONE_RE.test(sentence) || NEXT_DAY_RE.test(sentence)) {
       const explicit = explicitDepsIn(sentence, tasks);
-      const deps = explicit.length > 0 ? explicit : lastNonFixedId ? [lastNonFixedId] : [];
+      const deps = explicit.length > 0 ? explicit : [...activeEnds];
       const existing = tasks.find((t) => t.fixed);
       if (existing) {
         for (const dep of deps) if (!existing.after.includes(dep)) existing.after.push(dep);
@@ -113,7 +158,7 @@ export function parseProjectBrief(text: string, prompt?: string): ParsedBrief {
   const resolvedStart = start ?? todayIso();
   const targetQuote = splitProseSentences(combined).find((s) => TARGET_ONLY_RE.test(s));
   const targetDate = extractTargetDate(combined, resolvedStart);
-  return { lang, title, start: resolvedStart, targetDate, tasks, quotesByTaskId, targetQuote, ...(inlineFollowUp ? { inlineFollowUp } : {}) };
+  return { lang, title, start: resolvedStart, targetDate, tasks, issues, quotesByTaskId, targetQuote, ...(inlineFollowUp ? { inlineFollowUp } : {}) };
 }
 
 /** Parses a follow-up message into a concrete delay, structured ambiguity, date contradiction, or none. */
@@ -124,6 +169,8 @@ export function parseFollowUpMessage(
 ): FollowUpParseResult {
   const clean = text.trim();
   if (!clean) return { kind: "none" };
+  const command = classifyPlanCommand(clean);
+  if (command.kind === "question" || command.kind === "add-task") return {kind:"none"};
   const lang = options?.lang ?? detectLang(tokenize(clean));
   const sentences = splitProseSentences(clean);
   const targetDateHint = extractTargetDate(clean, options?.startDate);
@@ -161,10 +208,17 @@ export function parseFollowUpMessage(
   }
   const matchedTasks = findMatchingTasks(clean, existingTasks, false);
   const sign = SUB_RE.test(clean) ? -1 : 1;
+  if (command.kind === "duration" && command.op === "set") {
+    const target = matchedTasks.length === 1 ? matchedTasks[0] : undefined;
+    if (!target || (command.previous !== undefined && target.days !== command.previous) || command.days === target.days) return {kind:"none"};
+    return {kind:"delay",taskId:target.id,taskName:target.name,deltaDays:command.days-target.days,highlightQuote:clean};
+  }
+  if (!candidateDeltas.length && !uniqueIsos.length) return {kind:"none"};
+  if (command.kind === "ambiguous" && candidateDeltas.length < 2) return {kind:"none"};
 
   if (candidateDeltas.length > 1 || matchedTasks.length > 1 || (UNCERTAIN_RE.test(clean) && candidateDeltas.length >= 1 && matchedTasks.length === 0)) {
     const candidateTasks = (matchedTasks.length > 0 ? matchedTasks : existingTasks.filter((t) => !t.fixed)).map((t) => ({ id: t.id, name: t.name }));
-    const deltas = (candidateDeltas.length > 0 ? candidateDeltas : [1, 2]).map((d) => d * sign);
+    const deltas = candidateDeltas.map((d) => d * sign);
     return {
       kind: "ambiguous",
       candidateTasks,

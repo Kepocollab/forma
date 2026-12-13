@@ -1,8 +1,8 @@
 # Carnet de Guerre — Burn The Chat · Piste 02 Application (Slow Burn)
 
 > **Produit :** **Forma** — *The Living Decision Studio* (dépôt public vierge & future base produit vendable)
-> **Branche concours :** `contest/burn-the-chat` | **Chef d'orchestre & Juge final :** Neon (X-High) · **Ouvriers & Auditeurs parallèles :** Muse Ember 1.1 Free (`#max`) via OpenCode
-> **Barre de qualité absolue :** **>= 95 / 100** sur les deux notes de craft à chaque modification (jugées par Neon X-High), 0 défaut critique/majeur, `<= 300` lignes par fichier.
+> **Branche concours :** `contest/burn-the-chat` | **Chef d'orchestre :** Neon (X-High) · **Ouvriers & Auditeurs parallèles :** Muse Ember 1.1 Free (`#max`) via OpenCode
+> **Barre de qualité absolue :** **>= 95 / 100** sur les deux notes de craft à chaque modification, 0 défaut critique/majeur, `<= 300` lignes par fichier.
 
 ---
 
@@ -16,7 +16,7 @@
   1. **Utilité réelle (`/5`)** — Résout un vrai problème du quotidien qu'on a envie de rouvrir demain.
   2. **Justesse de l'interface (`/5`)** — Le bon écran interactif surgit pour chaque réponse, sans mur de texte.
   3. **Finition UX & manipulation directe (`/5`)** — Sensation de produit fini, pilotage au clic/curseur plutôt qu'au clavier.
-- **Double porte interne obligatoire (`/100`, minimum `>= 95 / 100`, jugée exclusivement par Neon X-High) :**
+- **Double porte interne obligatoire (`/100`, minimum `>= 95 / 100`, sans modèle de revue imposé) :**
   1. **Note A — Effet Waouh, Originalité OpenUI & Différenciation :** `>= 95 / 100`
   2. **Note B — Fiabilité, Animations, Fluidité & Vitesse Mesurée :** `>= 95 / 100` (0 bug, 0 régression, 0 saut de mise en page, 0 fuite de donnée privée)
 - **Livrables obligatoires :**
