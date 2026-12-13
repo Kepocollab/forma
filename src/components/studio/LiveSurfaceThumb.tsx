@@ -74,7 +74,7 @@ export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state
     () => ({ workspaceId: id, run: null, progress: null, stop: noop, regenerate: noop, readOnly: true }),
     [id],
   );
-  const scale = Math.max(0.16, Math.min(0.5, boxWidth / VIRTUAL_STAGE_WIDTH));
+  const scale = Math.max(0.16, Math.min(0.75, boxWidth / VIRTUAL_STAGE_WIDTH));
 
   return (
     <div ref={boxRef} className="fs-live-thumb" data-testid="home-live-preview" aria-hidden="true">

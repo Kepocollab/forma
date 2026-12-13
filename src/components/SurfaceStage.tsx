@@ -42,7 +42,7 @@ export interface SurfaceStageProps {
 
 const isLockedControl = (t: EventTarget | null): boolean =>
   t instanceof Element && !t.closest('summary, .fp-options, [data-testid^="provenance-trigger-"]') &&
-  Boolean(t.closest('button, input, select, textarea, [role="slider"], [role="switch"], [role="checkbox"], [role="radio"], [data-measure-plot], [data-spatial-item], .fm-plane, .dy-track, .rd-face, .forma-range'));
+  Boolean(t.closest('button, input, select, textarea, [role="slider"], [role="switch"], [role="checkbox"], [role="radio"], [data-measure-plot], [data-spatial-item], .fm-plane, .dy-track, .rd-face, .forma-range-wrap, .fs-day-plot'));
 
 /** The living surface of the visible workspace, with its own run state, provenance, and in-place impact simulation. */
 export function SurfaceStage({

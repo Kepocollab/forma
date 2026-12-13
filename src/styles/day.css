@@ -168,7 +168,7 @@
 @media (pointer: coarse) { .forma-day .dy-preset { min-height: 44px; padding-inline: 14px; } }
 .dy-composer {
   display: grid; grid-template-columns: minmax(0, 1fr) 84px auto; align-items: center; gap: 8px;
-  background: var(--surface-alt); padding: 6px 8px; border-radius: 18px;
+  background: var(--surface-alt); border: 1px solid var(--line); padding: 6px 8px; border-radius: 18px;
 }
 .forma-day .dy-new {
   background: transparent; width: 100%; padding: 6px 12px; font-size: 15px; border-radius: 14px;

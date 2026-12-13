@@ -216,12 +216,12 @@ export const ProjectionChart = defineComponent({
           </div>
           <svg
             viewBox={layout.viewBox} preserveAspectRatio="none" style={{ height: svgHeight }}
-            aria-label={`${props.title} projection curve`}
+            aria-label={fr ? `${props.title} — courbe de projection` : `${props.title} projection curve`}
             {...(scrubbable ? {
               role: "slider", tabIndex: 0, "aria-orientation": "horizontal" as const,
               "aria-valuemin": 0, "aria-valuemax": m.last, "aria-valuenow": m.index ?? m.last,
-              "aria-valuetext": `${m.index === null ? "Final" : Number.isInteger(m.index) ? `Point ${m.index + 1} of ${m.count}, ${when}` : when}: ${money(m.value)}`
-                + (reference ? `, ${props.baselineLabel ?? "Base"}: ${reference}, Δ ${spread}` : ""),
+              "aria-valuetext": `${m.index === null ? (fr ? "Fin" : "Final") : Number.isInteger(m.index) ? (fr ? `Point ${m.index + 1} sur ${m.count}, ${when}` : `Point ${m.index + 1} of ${m.count}, ${when}`) : when}: ${money(m.value)}`
+                + (reference ? `, ${effectiveBaseLabel ?? "Base"}: ${reference}, Δ ${spread}` : ""),
             } : { role: "img" })}
             className="forma-focus-glow w-full overflow-visible aria-[orientation=horizontal]:cursor-crosshair touch-pan-y select-none rounded-[8px] outline-none"
             {...(scrubbable ? projectionScrub(m.index, m.last, dragging, setActive) : {})}

@@ -195,7 +195,7 @@
 .fl-personal { align-items: start; gap: clamp(24px, 5cqi, 60px); }
 .fl-account, .fl-editor { min-width: 0; }
 .fl-account { display: flex; flex-direction: column; gap: 24px; }
-.fl-account .fl-budget { align-items: start; flex-direction: column; }
+.fl-account .fl-budget { flex-direction: row; align-items: center; justify-content: space-between; }
 .fl-account .fl-budget label { font-size: 14px; }
 .fl-account .fl-budget label > span { min-height: 44px; }
 .fl-account .fl-budget p { font-size: 14px; }
@@ -281,12 +281,12 @@
   @container ledger (min-width: 671px) {
     .fl-body.fl-personal { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); grid-template-rows: auto 1fr; gap: 16px clamp(20px, 4cqi, 44px); margin-top: 16px; }
     .fl-personal > .fl-account { display: contents; }
-    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-editor { grid-column: 1; grid-row: 1; }
-    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-overview { grid-column: 1; grid-row: 2; }
-    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-groups { grid-column: 2; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-editor { grid-column: 1; grid-row: 1 / span 2; }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-overview { grid-column: 2; grid-row: 1; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 14px 16px; box-shadow: var(--shadow-card); }
+    .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-groups { grid-column: 2; grid-row: 2; }
     .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-editor { grid-column: 1; grid-row: 1 / span 2; }
     .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; grid-column: 2; grid-row: 1 / span 2; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); padding: clamp(16px, 2.4cqi, 22px); box-shadow: var(--shadow-card); }
-    .fl-personal:not(:has(.fl-editor)) > .fl-account > .fl-overview { grid-column: 1; grid-row: 1; }
+    .fl-personal:not(:has(.fl-editor)) > .fl-account > .fl-overview { grid-column: 1; grid-row: 1; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 14px 16px; box-shadow: var(--shadow-card); }
     .fl-personal:not(:has(.fl-editor)) > .fl-account > :is(.fl-groups, .fl-local) { grid-column: 2; grid-row: 1; }
     .fl-personal .fl-overview { gap: 12px; }
     .fl-personal .fl-purchase { padding: 16px 18px; gap: 12px; }

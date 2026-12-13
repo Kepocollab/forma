@@ -194,10 +194,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
     event.preventDefault();
     const res = validateOptionInput(name, ctx.criteria.map((_, i) => (scores[i] ?? "").trim()), lang);
     if (!res.ok) { setError(res.error); return; }
-    const wasSelected = ctx.selected === candidate.id;
-    ctx.removeCustomCandidate(candidate.id);
-    ctx.addCandidate({ ...candidate, name: res.name, meta: meta.trim(), scores: res.scores, isCustom: true });
-    if (wasSelected) ctx.select(candidate.id);
+    ctx.updateCustomCandidate({ ...candidate, name: res.name, meta: meta.trim(), scores: res.scores, isCustom: true });
     setEditing(false);
   };
   if (editing) {

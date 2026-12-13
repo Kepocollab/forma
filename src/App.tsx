@@ -274,7 +274,7 @@ export function App() {
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
       {session.toast && !compareOpen && !connectOpen ? (
-        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[102px] z-40 flex justify-center px-4">
+        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 bottom-[76px] z-40 flex justify-center px-4">
           <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
             className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]">
             <span className="truncate">{session.toast.message}</span>
