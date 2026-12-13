@@ -179,7 +179,7 @@ export function WeightedSpotlight() {
         </p>
       )}
 
-      {!isLeader && (showHighlight || showTradeoff) ? (
+      {showHighlight || showTradeoff ? (
         <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5">
           {showHighlight ? (
             <span title={highlightText} className="line-clamp-2 text-[12px] leading-4 text-[var(--fg)]">{highlightText}</span>
@@ -196,6 +196,8 @@ export function WeightedSpotlight() {
           type="button"
           aria-pressed={balancedActive}
           onPointerEnter={() => ctx.setPreviewRawWeights(criteria.map(() => 50))}
+          onFocus={() => ctx.setPreviewRawWeights(criteria.map(() => 50))}
+          onBlur={() => ctx.setPreviewRawWeights(null)}
           onClick={() => applyAndClear(criteria.map(() => 100))}
           className={pillClass(balancedActive)}
         >
@@ -211,6 +213,14 @@ export function WeightedSpotlight() {
               ctx.setPreviewRawWeights(criteria.map((_, other) => (other === index ? 100 : 20)));
             }}
             onPointerLeave={() => ctx.setHoveredCriterionIndex(null)}
+            onFocus={() => {
+              ctx.setHoveredCriterionIndex(index);
+              ctx.setPreviewRawWeights(criteria.map((_, other) => (other === index ? 100 : 20)));
+            }}
+            onBlur={() => {
+              ctx.setHoveredCriterionIndex(null);
+              ctx.setPreviewRawWeights(null);
+            }}
             onClick={() => focusCriterion(index)}
             className={pillClass(criterionActiveIndex === index)}
           >
@@ -224,6 +234,8 @@ export function WeightedSpotlight() {
               data-testid="forma-make-winner"
               title={labels.minimumShift(winAnalysis.keyCriterionLabel)}
               onPointerEnter={() => ctx.setPreviewRawWeights(winAnalysis.rawWeights)}
+              onFocus={() => ctx.setPreviewRawWeights(winAnalysis.rawWeights)}
+              onBlur={() => ctx.setPreviewRawWeights(null)}
               onClick={handleMakeWinner}
               className="forma-press forma-focus-glow min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)]"
             >
@@ -236,6 +248,8 @@ export function WeightedSpotlight() {
               type="button"
               data-testid="forma-restore-weights"
               onPointerEnter={() => ctx.setPreviewRawWeights(restoreWeights)}
+              onFocus={() => ctx.setPreviewRawWeights(restoreWeights)}
+              onBlur={() => ctx.setPreviewRawWeights(null)}
               onClick={handleRestore}
               className="forma-press forma-focus-glow min-h-11 min-w-11 max-w-full cursor-pointer rounded-lg border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-2 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg)] transition-colors duration-[160ms] hover:bg-[var(--surface-hover)]"
             >

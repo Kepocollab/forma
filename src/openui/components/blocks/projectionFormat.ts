@@ -1,11 +1,28 @@
 import { formatNumber } from "../../format";
 
-export function breakEvenLabel(horizon: string, fraction: number, crossings: number): string {
-  const marker = crossings > 1 ? "First break-even" : "Break-even";
-  const years = /(\d+)\s*years?/i.exec(horizon)?.[1];
-  if (years) return `${marker} · Yr ${(Number(years) * fraction).toFixed(1)}`;
-  const months = /(\d+)\s*months?/i.exec(horizon)?.[1];
-  if (months) return `${marker} · Mo ${Math.round(Number(months) * fraction)}`;
+export type ProjectionLang = "fr" | "en";
+
+export function parsePinnedBaseline(raw: unknown): number[] | null {
+  const value =
+    raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw
+      ? (raw as { value: unknown }).value
+      : raw;
+  if (!Array.isArray(value) || value.length < 2) return null;
+  return value.every((item) => typeof item === "number" && Number.isFinite(item)) ? value : null;
+}
+
+export function breakEvenLabel(
+  horizon: string,
+  fraction: number,
+  crossings: number,
+  lang: ProjectionLang = "en",
+): string {
+  const fr = lang === "fr";
+  const marker = crossings > 1 ? (fr ? "Premier seuil" : "First break-even") : fr ? "Seuil" : "Break-even";
+  const years = /(\d+)\s*(?:years?|ans?|ann[eé]es?)/i.exec(horizon)?.[1];
+  if (years) return `${marker} · ${fr ? "An" : "Yr"} ${(Number(years) * fraction).toFixed(1)}`;
+  const months = /(\d+)\s*(?:months?|mois)/i.exec(horizon)?.[1];
+  if (months) return `${marker} · ${fr ? "Mois" : "Mo"} ${Math.round(Number(months) * fraction)}`;
   return `${marker} · ${Math.round(fraction * 100)}%`;
 }
 

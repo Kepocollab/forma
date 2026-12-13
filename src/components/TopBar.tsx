@@ -102,15 +102,18 @@ export function TopBar(props: TopBarProps) {
                 : status === "pending" ? fr ? "Enregistrement…" : "Saving…"
                 : draft ? fr ? "Brouillon dans l’onglet" : "Draft in this tab" : fr ? "Enregistré ici" : "Saved here"}</span>
             </span>)}
-        {editable && (editable.canUndo || editable.canRedo) &&
-          <button type="button" className="fs-icon forma-press fm-history-step"
-            data-testid={editable.canUndo ? "space-undo" : "space-redo"}
-            aria-keyshortcuts={editable.canUndo ? "Meta+Z Control+Z" : "Meta+Shift+Z Control+Shift+Z"}
-            aria-label={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
-            title={editable.canUndo ? copy.undo : fr ? "Rétablir" : "Redo"}
-            onClick={editable.canUndo ? editable.undo : editable.redo}>
-            {editable.canUndo ? <Undo2 size={17} aria-hidden/> : <Redo2 size={17} aria-hidden/>}
-          </button>}
+        {editable?.canUndo && (
+          <button type="button" className="fs-icon forma-press fm-history-step" data-testid="space-undo"
+            aria-keyshortcuts="Meta+Z Control+Z" aria-label={copy.undo} title={copy.undo} onClick={editable.undo}>
+            <Undo2 size={17} aria-hidden />
+          </button>
+        )}
+        {editable?.canRedo && (
+          <button type="button" className="fs-icon forma-press fm-history-step" data-testid="space-redo"
+            aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z" aria-label={fr ? "Rétablir" : "Redo"} title={fr ? "Rétablir" : "Redo"} onClick={editable.redo}>
+            <Redo2 size={17} aria-hidden />
+          </button>
+        )}
         <button ref={moreRef} type="button" className="fs-icon forma-press" data-testid="space-more"
           aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
           {showHome ? <Settings2 size={18}/> : <Ellipsis size={21}/>}

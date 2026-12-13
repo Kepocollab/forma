@@ -15,7 +15,7 @@ import { DayWindow } from "./DayWindow";
 import { latestStart } from "./latestStart";
 import { busyText, dayProgress, readDay, tasksText, verdict } from "./program";
 import { scheduleDay, trimOption, type DayTask } from "./schedule";
-import { proposedTask } from "./taskInput";
+import { proposedTask, toggleDayCheck } from "./taskInput";
 
 const DURATION_PRESETS = [
   { minutes: 15, label: "15m" },
@@ -64,9 +64,15 @@ export const DayPlanner = defineComponent({
     const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
       : result.ready && progress.count ? progress.summary : verdict(result, fr);
     const draftMinutes = proposedTask(day.draft ?? { label: "", minutes: 30 }).minutes;
-    const nextTask = day.tasks.find((task) => !task.completedOn?.includes(day.date));
+    const nextTaskIdx = day.tasks.findIndex((task) => !task.completedOn?.includes(day.date));
+    const nextTask = nextTaskIdx >= 0 ? day.tasks[nextTaskIdx] : undefined;
+    const canMarkNextDone = !readOnly && Boolean(nextTask && day.date && nextTask.label.trim() && nextTask.minutes);
     function setTasks(next: DayTask[]) {
       if (!readOnly) tasks.setValue(tasksText(next, day.draft));
+    }
+    function markNextDone() {
+      if (!canMarkNextDone || nextTaskIdx < 0 || !nextTask) return;
+      setTasks(day.tasks.map((task, i) => (i === nextTaskIdx ? toggleDayCheck(task, day.date) : task)));
     }
     function applyPreset(minutes: number) {
       if (readOnly) return;
@@ -87,6 +93,7 @@ export const DayPlanner = defineComponent({
       : "";
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
+        data-compact={day.tasks.length > 0 && day.tasks.length <= 2}
         className={`forma-day forma-reveal ${patchClass(isPatched, pulseKey)}`} lang={day.lang}>
         <div className="dy-cockpit">
           <header className="dy-head">
@@ -147,7 +154,8 @@ export const DayPlanner = defineComponent({
               onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
           </fieldset>
           {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
-            <DayFocusBar fr={fr} nextTaskLabel={nextTask?.label} />
+            <DayFocusBar fr={fr} workspaceId={host?.workspaceId} nextTaskLabel={nextTask?.label}
+              onMarkDone={canMarkNextDone ? markNextDone : undefined} />
             <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
               <CalendarArrowDown size={16} aria-hidden="true" />
               {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")

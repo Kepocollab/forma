@@ -234,8 +234,8 @@ export const ReviewDeck = defineComponent({
         <button type="button" className="rd-tool forma-press" aria-label={c.next} disabled={disabled || editing || position === queue.length - 1}
           onClick={() => update({ type: "step", by: 1 })}><ArrowRight size={17} aria-hidden/></button>
         <div className="rd-tally-wrap">
-          <p className="rd-tally" role="status" aria-label={c.position(position + 1, queue.length) + " · " + c.progress(state.known.length)}>
-            {position + 1} / {queue.length}<span aria-hidden="true"> · </span>{c.progress(state.known.length)}
+          <p className="rd-tally" role="status" aria-label={c.position(position + 1, queue.length)}>
+            {position + 1} / {queue.length}
           </p>
           {!disabled && <p className="rd-keys" aria-hidden="true">
             <kbd>Space</kbd> {fr ? "retourner" : "flip"} · <kbd>←</kbd>/<kbd>→</kbd> {fr ? "naviguer" : "step"}

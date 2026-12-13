@@ -72,8 +72,9 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
     );
   }
 
+  const groupCount = view.groups.length + view.excludedGroups.length;
   if (!detail) return (
-    <section className="fl-groups" ref={list} tabIndex={-1} aria-labelledby={titleId}>
+    <section className="fl-groups" data-count={groupCount} ref={list} tabIndex={-1} aria-labelledby={titleId}>
       <div className="fl-table-head">
         <h3 id={titleId}>{fr ? "Catégories" : "Categories"}</h3>
         {undo}
@@ -87,7 +88,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
   const latest = new Map([...view.groups, ...view.excludedGroups].flatMap(group => group.entries.map(row => [rowId(row), row] as const)));
   const entries = detail.rows.map(id => latest.get(id)).filter((row): row is LedgerRow => !!row);
   return (
-    <section className="fl-groups fl-drill" aria-labelledby={titleId}
+    <section className="fl-groups fl-drill" data-count={groupCount} aria-labelledby={titleId}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <div className="fl-table-head">
         <button type="button" className="fl-back forma-press" ref={back} onClick={close}

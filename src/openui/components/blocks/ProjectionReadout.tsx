@@ -58,20 +58,61 @@ export function ProjectionTip({
   );
 }
 
-const UNITS: Record<string, string> = { y: "yr", m: "mo", w: "wk", d: "d" };
+const UNITS_EN: Record<string, string> = { y: "yr", m: "mo", w: "wk", d: "d" };
+
+function resolveUnitKey(raw: string): "y" | "m" | "w" | "d" | undefined {
+  const token = raw.toLowerCase();
+  if (/^[ya]/.test(token)) return "y";
+  if (token.startsWith("m")) return "m";
+  if (/^[ws]/.test(token)) return "w";
+  if (/^[dj]/.test(token)) return "d";
+  return undefined;
+}
+
+function formatAxisUnit(key: "y" | "m" | "w" | "d", value: number, lang: "fr" | "en"): string {
+  if (lang !== "fr") return UNITS_EN[key]!;
+  if (key === "y") return value > 1 ? "ans" : "an";
+  if (key === "m") return "mois";
+  if (key === "w") return "sem";
+  return "j";
+}
 
 /** Axis labels at 0, ¼, ½, ¾ and the end of the horizon ("Start", "9 mo", "18 mo", "27 mo", "36 mo"). */
-export function axisLabels(horizon: string): string[] {
-  const time = /(\d+(?:\.\d+)?)\s*[- ]?\s*(year|yr|month|mo|week|wk|day)s?\b/i.exec(horizon);
+export function axisLabels(horizon: string, lang: "fr" | "en" = "en"): string[] {
+  const fr = lang === "fr";
+  const time = /(\d+(?:\.\d+)?)\s*[- ]?\s*(year|yr|month|mo|week|wk|day|an|ann[eé]e|mois|semaine|sem|jour|j)s?\b/i.exec(horizon);
   const total = time ? Number(time[1]) : NaN;
-  const unit = time?.[2] ? UNITS[time[2][0]!.toLowerCase()] : undefined;
-  if (!unit || !Number.isFinite(total) || total <= 0) return ["Start", "25%", "50%", "75%", horizon || "End"];
-  return ["Start", ...[0.25, 0.5, 0.75, 1].map((f) => `${Number((total * f).toFixed(1))} ${unit}`)];
+  const rawKey = time?.[2] ? resolveUnitKey(time[2]) : undefined;
+  if (!rawKey || !Number.isFinite(total) || total <= 0) {
+    return [fr ? "Début" : "Start", "25%", "50%", "75%", horizon || (fr ? "Fin" : "End")];
+  }
+  const useMonths = rawKey === "y" && (total * 10) % 4 !== 0 && Number.isInteger(total * 3);
+  const unitKey = useMonths ? "m" : rawKey;
+  const span = useMonths ? total * 12 : total;
+  return [
+    fr ? "Début" : "Start",
+    ...[0.25, 0.5, 0.75, 1].map((f) => {
+      const value = Number((span * f).toFixed(1));
+      return `${value} ${formatAxisUnit(unitKey, value, lang)}`;
+    }),
+  ];
 }
 
 /** Labels sit under their real abscissa on the plot (plot bounds given as fractions of the box). */
-export function ProjectionAxis({ horizon, from, to, compact }: { horizon: string; from: number; to: number; compact?: boolean }) {
-  const labels = axisLabels(horizon);
+export function ProjectionAxis({
+  horizon,
+  from,
+  to,
+  compact,
+  lang = "en",
+}: {
+  horizon: string;
+  from: number;
+  to: number;
+  compact?: boolean;
+  lang?: "fr" | "en";
+}) {
+  const labels = axisLabels(horizon, lang);
   return (
     <div className="relative h-4 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
       {labels.map((label, index) => {

@@ -24,7 +24,7 @@
 }
 .forma-day button:enabled:active { transform: scale(0.96); }
 .forma-day button svg { flex-shrink: 0; }
-.forma-day .dy-remove { width: 28px; min-height: 30px; padding: 0; }
+.forma-day .dy-remove { width: 44px; min-height: 44px; height: 44px; padding: 0; }
 .dy-head, .dy-result, .dy-limits, .dy-window, .dy-blocks, .dy-block > div, .dy-add, .dy-add-block,
 .dy-task-head, .dy-switch, .dy-foot, .dy-task-head h3, .dy-count { display: flex; align-items: center; }
 .dy-head, .dy-foot, .dy-task-head { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -84,10 +84,10 @@
 }
 .dy-switch input:checked::before { transform: translateX(10px); }
 .dy-row {
-  display: grid; grid-template-columns: 30px minmax(185px, 26%) 1fr 85px 28px;
-  align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-block: 4px;
+  display: grid; grid-template-columns: 44px minmax(175px, 26%) 1fr 85px 44px;
+  align-items: center; gap: 4px; border-top: 1px solid var(--line); padding-block: 4px;
 }
-.forma-day .dy-check { width: 30px; height: 34px; padding: 0; }
+.forma-day .dy-check { width: 44px; height: 44px; padding: 0; }
 .dy-row[data-done=true] .dy-task-label { text-decoration: line-through; color: var(--fg-muted); }
 .dy-row[data-done=true] .dy-interval { opacity: .38; }
 .dy-row[data-done=true] .dy-track { pointer-events: none; }
@@ -141,12 +141,16 @@
 }
 .dy-focus-bar[data-running=true] { border-color: color-mix(in srgb, var(--signal) 42%, var(--line-strong)); }
 .dy-focus-meta, .dy-focus-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.dy-focus-meta { justify-content: space-between; font-size: 12px; color: var(--fg-muted); }
-.dy-focus-task { color: var(--fg); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24ch; }
+.dy-focus-meta { justify-content: space-between; font-size: 12px; color: var(--fg-muted); gap: 8px; }
+.dy-focus-task-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.dy-focus-task { color: var(--fg); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.dy-focus-status { color: var(--positive); font-weight: 600; }
 .dy-focus-clock { margin-inline: auto 2px; font-size: 15px; font-weight: 620; color: var(--fg); font-variant-numeric: tabular-nums; }
-.forma-day .dy-focus-btn { min-height: 32px; padding: 6px 12px; background: var(--surface-alt); color: var(--fg); border: 1px solid var(--line-strong); }
-.dy-focus-bar[data-running=true] .dy-focus-btn { background: var(--signal-soft); color: var(--signal-ink, var(--signal)); border-color: transparent; }
-.forma-day .dy-focus-reset { min-height: 32px; width: 32px; padding: 0; background: transparent; color: var(--fg-muted); }
+.forma-day .dy-focus-btn { min-height: 44px; min-width: 44px; padding: 8px 14px; background: var(--surface-alt); color: var(--fg); border: 1px solid var(--line-strong); }
+.dy-focus-bar[data-running=true] .dy-focus-btn { background: var(--warning-soft); color: var(--fg); border-color: color-mix(in srgb, var(--warning) 62%, transparent); }
+.forma-day .dy-focus-reset { min-height: 44px; width: 44px; padding: 0; background: transparent; color: var(--fg-muted); }
+.dy-focus-controls .dy-preset, .forma-day .dy-focus-done { min-height: 44px; min-width: 44px; padding: 8px 12px; }
+.forma-day .dy-focus-done { background: var(--positive-soft); color: var(--positive); border: 1px solid color-mix(in srgb, var(--positive) 42%, transparent); font-size: 12px; }
 .forma-day :disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
 .dy-row:focus-within .dy-interval:not([data-late=true]) { background: var(--signal); box-shadow: 0 0 10px color-mix(in srgb, var(--signal) 40%, transparent); }
 
@@ -221,7 +225,7 @@
 @media (min-width: 820px) {
   .forma-day[data-empty=false] .dy-cockpit {
     grid-template-columns: minmax(264px, 320px) minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr; align-items: start; gap: 10px 20px;
+    grid-template-rows: auto auto 1fr; align-items: start; gap: 12px 20px;
   }
   .forma-day[data-empty=false] .dy-head { grid-column: 1; grid-row: 1; margin: 0; min-height: 0; }
   .forma-day[data-empty=false] .dy-compose-group { grid-column: 1; grid-row: 2; }
@@ -229,10 +233,16 @@
   .forma-day[data-empty=false] .dy-composer .dy-new { grid-column: 1 / -1; padding: 6px 10px; font-size: 14px; }
   .forma-day[data-empty=false] .dy-composer .dy-minutes { justify-self: start; padding-inline: 8px; }
   .forma-day[data-empty=false] .dy-foot { grid-column: 1; grid-row: 3; justify-content: flex-start; margin-top: 2px; padding-top: 10px; }
-  .forma-day[data-empty=false] .dy-cockpit-main { grid-column: 2; grid-row: 1 / -1; container: day-main / inline-size; }
+  .forma-day[data-empty=false][data-compact=true] .dy-foot { grid-column: 1 / -1; grid-row: 3; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
+  .forma-day[data-empty=false][data-compact=true] .dy-focus-bar { flex: 1 1 auto; width: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .forma-day[data-empty=false] .dy-cockpit-main {
+    grid-column: 2; grid-row: 1 / -1; container: day-main / inline-size;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 18px; box-shadow: var(--shadow-card);
+  }
+  .forma-day[data-empty=false][data-compact=true] .dy-cockpit-main { grid-row: 1 / 3; }
 }
 @container day-main (max-width: 520px) {
-  .dy-row { grid-template-columns: 30px 1fr 76px 28px; gap: 0 4px; }
+  .dy-row { grid-template-columns: 44px 1fr 76px 44px; gap: 0 4px; }
   .dy-track { grid-row: 2; grid-column: 1 / -1; height: 30px; margin: 2px 5px 0; }
   .dy-track > .dy-interval { top: 8px; bottom: 8px; }
   .dy-grip::before { top: 10px; height: 8px; }
@@ -262,7 +272,7 @@
   .dy-blocks { gap: 4px; }
   .dy-block > div { gap: 4px; }
   .forma-day .dy-block input { flex: 1; width: 0; }
-  .dy-row { grid-template-columns: 30px 1fr 76px 28px; gap: 0 4px; }
+  .dy-row { grid-template-columns: 44px 1fr 76px 44px; gap: 0 4px; }
   .dy-track { grid-row: 2; grid-column: 1 / -1; height: 30px; margin: 2px 5px 0; }
   .dy-track > .dy-interval { top: 8px; bottom: 8px; }
   .dy-grip::before { top: 10px; height: 8px; }
@@ -280,7 +290,7 @@
   .forma-day input[type=time] { padding-inline: 4px; }
   .forma-day input[type=time]::-webkit-calendar-picker-indicator { display: none; }
   .dy-task-head { display: grid; gap: 0; }
-  .dy-row { grid-template-columns: 28px minmax(0, 1fr) 68px 28px; }
+  .dy-row { grid-template-columns: 44px minmax(0, 1fr) 68px 44px; }
   .dy-composer { grid-template-columns: 1fr 1fr; }
   .dy-composer .dy-new { grid-column: 1 / -1; }
   .dy-composer button span { display: inline; }

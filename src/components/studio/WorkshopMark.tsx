@@ -234,7 +234,11 @@ export function WorkshopMark({ fr, phrase, caret, interrupted, onAdjust, onPrevi
             <button type="button" className="forma-press forma-focus-glow" data-testid="dial-reset" disabled={!canUndo} onClick={reset}
               aria-label={fr ? "Annuler le réglage" : "Undo adjustment"}><Undo2 size={17} /></button>
           </>
-        ) : !interrupted && open ? <span role="status">{tip}</span> : null}
+        ) : !interrupted ? (
+          open ? <span role="status">{tip}</span> : (
+            <span className="text-[12px] opacity-80">{fr ? "Choisis une phrase ou écris un chiffre" : "Pick a phrase or type a number"}</span>
+          )
+        ) : null}
       </div>
     </div>
   );

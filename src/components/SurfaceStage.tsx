@@ -40,6 +40,10 @@ export interface SurfaceStageProps {
   onClickCapture?: (event: ReactMouseEvent<HTMLElement>) => void; onOpenConnectLive?: () => void;
 }
 
+const isLockedControl = (t: EventTarget | null): boolean =>
+  t instanceof Element && !t.closest('summary, .fp-options, [data-testid^="provenance-trigger-"]') &&
+  Boolean(t.closest('button, input, select, textarea, [role="slider"], [role="switch"], [role="checkbox"], [role="radio"], [data-measure-plot], [data-spatial-item], .fm-plane, .dy-track, .rd-face, .forma-range'));
+
 /** The living surface of the visible workspace, with its own run state, provenance, and in-place impact simulation. */
 export function SurfaceStage({
   session,
@@ -54,6 +58,7 @@ export function SurfaceStage({
   const [dragOver, setDragOver] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const localDrag = useRef(false);
+  const lockedNoticeRef = useRef(0);
   const [holdingBefore, setHoldingBefore] = useState(false);
   const prevSnap = session.previousSnapshot ?? null;
   const canHoldBefore = Boolean(prevSnap && !session.isStreaming && (!hostContext?.proposal || hostContext.proposal.status === "applied"));
@@ -173,6 +178,13 @@ export function SurfaceStage({
     if (text && onDropText) onDropText(text);
   }
 
+  const notifyLocked = () => {
+    const now = Date.now();
+    if (now - lockedNoticeRef.current < 1800) return;
+    lockedNoticeRef.current = now;
+    session.notify(lang === "fr" ? "Espace verrouillé · Déverrouille-le pour modifier." : "Space is locked · Unlock to make changes.");
+  };
+  const lockPassive = Boolean(host.readOnly && !reviewing && !holdingBefore && !simulatingInPlace);
   return (
     <SurfaceErrorBoundary resetKey={session.renderKey} lang={lang}>
       {interrupted ? (
@@ -188,6 +200,8 @@ export function SurfaceStage({
       <div
         ref={stageRef}
         onClickCapture={onClickCapture}
+        onPointerDownCapture={(e) => { if (lockPassive && isLockedControl(e.target)) notifyLocked(); }}
+        onKeyDownCapture={(e) => { if (lockPassive && (e.key === "Enter" || e.key === " " || e.key.startsWith("Arrow")) && isLockedControl(e.target)) notifyLocked(); }}
         onDragStartCapture={() => { localDrag.current = true; }}
         onDragEndCapture={() => { localDrag.current = false; setDragOver(false); }}
         onDragOver={(e) => { if (acceptsSource(e)) { e.preventDefault(); setDragOver(true); } }}
@@ -196,15 +210,9 @@ export function SurfaceStage({
         data-holding-before={showBefore ? "true" : "false"}
         data-building={(creating && surfaceReady) || undefined}
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
-        className={`relative min-w-0 ${dragOver ? "outline-2 outline-offset-2 outline-[var(--fg)]" : ""}`}
+        className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--signal)] shadow-[var(--focus-ring-glow)]" : ""}`}
       >
-        {surfaceReady ? (
-          <ToolThemeBackdrop
-            title={saved?.title}
-            code={effectiveCode || saved?.code || session.code}
-            scenarioId={saved?.scenarioId}
-          />
-        ) : null}
+        {surfaceReady ? <ToolThemeBackdrop title={saved?.title} code={effectiveCode || saved?.code || session.code} scenarioId={saved?.scenarioId} /> : null}
         {showBefore && <div className="fs-before relative z-[1]">
           <span>{lang === "fr" ? "Version précédente" : "Previous version"}</span>
           {reviewing && <button type="button" className="fs-return forma-press" data-testid="space-return-current" onClick={onEndReview}>
@@ -214,39 +222,16 @@ export function SurfaceStage({
         {showImpactCard && proposal && hostContext && !showBefore ? (
           <div className={`relative z-[1] ${hideDuplicatePlan ? "p-3 sm:p-5" : "border-b border-[var(--line)] p-3 sm:p-4"}`}>
             {proposal.kind === "plan" && !appliedManual ? (
-              <ImpactPlanBar
-                proposal={proposal}
-                briefQuote={hostContext.briefQuote}
-                targetDate={hostContext.targetDate}
-                onPreview={hostContext.previewImpact}
-                onApply={hostContext.applyImpact}
-                onRevert={hostContext.revertImpact}
-                onUndo={hostContext.undoAppliedImpact}
-                onSavePlanB={hostContext.keepAsPlanB}
-                onRecalculate={hostContext.recalculateImpact}
-                onToggleParallel={hostContext.toggleParallel}
-                onSetParallelOverlap={hostContext.setParallelOverlap}
-                onInspectProvenance={hostContext.inspectProvenance}
-                onInspectBrief={() => hostContext.openSource(hostContext.briefSourceId)}
-              />
+              <ImpactPlanBar proposal={proposal} briefQuote={hostContext.briefQuote} targetDate={hostContext.targetDate}
+                onPreview={hostContext.previewImpact} onApply={hostContext.applyImpact} onRevert={hostContext.revertImpact}
+                onUndo={hostContext.undoAppliedImpact} onSavePlanB={hostContext.keepAsPlanB} onRecalculate={hostContext.recalculateImpact}
+                onToggleParallel={hostContext.toggleParallel} onSetParallelOverlap={hostContext.setParallelOverlap}
+                onInspectProvenance={hostContext.inspectProvenance} onInspectBrief={() => hostContext.openSource(hostContext.briefSourceId)} />
             ) : (
-              <ImpactGenericCard
-                proposal={proposal}
-                onPreview={hostContext.previewImpact}
-                onApply={hostContext.applyImpact}
-                onRevert={hostContext.revertImpact}
-                onUndo={hostContext.undoAppliedImpact}
-                onSavePlanB={hostContext.keepAsPlanB}
-                onRecalculate={hostContext.recalculateImpact}
-                onResolveChoice={(choice) =>
-                  hostContext.resolveAmbiguity({
-                    taskId: choice.taskId,
-                    daysDelta: choice.daysDelta,
-                    endDateIso: choice.endDateIso,
-                  })
-                }
-                onInspectProvenance={hostContext.inspectProvenance}
-              />
+              <ImpactGenericCard proposal={proposal} onPreview={hostContext.previewImpact} onApply={hostContext.applyImpact}
+                onRevert={hostContext.revertImpact} onUndo={hostContext.undoAppliedImpact} onSavePlanB={hostContext.keepAsPlanB}
+                onRecalculate={hostContext.recalculateImpact} onInspectProvenance={hostContext.inspectProvenance}
+                onResolveChoice={(c) => hostContext.resolveAmbiguity({ taskId: c.taskId, daysDelta: c.daysDelta, endDateIso: c.endDateIso })} />
             )}
           </div>
         ) : null}
@@ -256,16 +241,8 @@ export function SurfaceStage({
             {showBefore && prevSnap ? (
               <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
                 <FormaHostContext.Provider value={beforeHost}>
-                  <Renderer
-                    key={`${session.renderKey}:hold-before`}
-                    response={withoutRetiredPromotion(beforeCode)}
-                    library={formaLibrary}
-                    isStreaming={false}
-                    initialState={prevSnap.state}
-                    publishObservability={false}
-                    onAction={() => undefined}
-                    onStateUpdate={() => undefined}
-                  />
+                  <Renderer key={`${session.renderKey}:hold-before`} response={withoutRetiredPromotion(beforeCode)} library={formaLibrary}
+                    isStreaming={false} initialState={prevSnap.state} publishObservability={false} onAction={() => undefined} onStateUpdate={() => undefined} />
                 </FormaHostContext.Provider>
               </fieldset>
             ) : null}
@@ -274,16 +251,11 @@ export function SurfaceStage({
               <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
                 <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
                   <Renderer
-                    key={effectiveRenderKey}
-                    response={withoutRetiredPromotion(effectiveCode)}
-                    library={formaLibrary}
-                    isStreaming={Boolean(creating || session.isStreaming)}
-                    initialState={previewState}
-                    publishObservability={false}
-                    onAction={simulatingInPlace || host.readOnly || creating ? () => undefined : session.handleAction}
-                    onStateUpdate={simulatingInPlace || host.readOnly ? () => undefined : onStateUpdate}
-                    onParseResult={session.handleParseResult}
-                    onError={session.handleErrors}
+                    key={effectiveRenderKey} response={withoutRetiredPromotion(effectiveCode)} library={formaLibrary}
+                    isStreaming={Boolean(creating || session.isStreaming)} initialState={previewState} publishObservability={false}
+                    onAction={simulatingInPlace || creating ? () => undefined : host.readOnly ? () => notifyLocked() : session.handleAction}
+                    onStateUpdate={simulatingInPlace ? () => undefined : host.readOnly ? () => notifyLocked() : onStateUpdate}
+                    onParseResult={session.handleParseResult} onError={session.handleErrors}
                   />
                 </FormaHostContext.Provider>
               </PatchHighlightProvider>

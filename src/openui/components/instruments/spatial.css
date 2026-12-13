@@ -245,6 +245,18 @@
 .fm-spatial-status:empty { block-size: 0; min-block-size: 0; overflow: hidden; margin: 0; }
 .fm-section-label { color: var(--fg-muted); font-weight: 560; margin-block-start: 2px; }
 .fm-format-note { margin-block-start: 4px; }
+.fm-spatial-size-disclosure { margin-block-start: 2px; }
+.fm-size-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-block-size: 44px; list-style: none; cursor: pointer; border-radius: 10px;
+}
+.fm-size-summary::-webkit-details-marker { display: none; }
+.fm-size-chip {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-alt); color: var(--fg); font-size: 12px; font-weight: 560; line-height: 1.2;
+}
+.fm-spatial-size-disclosure[open] .fm-size-summary { margin-block-end: 6px; }
+.fm-spatial-remove { color: var(--fg-muted); }
 .fm-spatial-tip { color: var(--fg-muted); }
 @container room (max-width: 690px) {
   .fm-spatial-grid { grid-template-columns: minmax(0,1fr); }

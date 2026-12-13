@@ -94,7 +94,7 @@ export const MetricTile = defineComponent({
 function gridClass(count: number): string {
   if (count <= 1) return "grid grid-cols-1 gap-2 sm:gap-2.5";
   if (count === 2) return "grid grid-cols-2 gap-2 sm:gap-2.5";
-  if (count === 3) return "grid grid-cols-3 gap-1.5 sm:grid-cols-3 sm:gap-2.5";
+  if (count === 3) return "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1";
   return "grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5";
 }
 

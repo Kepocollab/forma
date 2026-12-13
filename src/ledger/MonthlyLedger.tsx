@@ -105,7 +105,7 @@ export const MonthlyLedger = defineComponent({
             setBatches={batches.setValue} setRules={rules.setValue} setCurrency={currency.setValue}
             canChooseCurrency={!data?.currency} />
         ) : view.net !== null && (
-          <div className="fl-body">
+          <div className="fl-body" data-sparse={view.groups.length + view.excludedGroups.length <= 1 ? "true" : undefined}>
             <LedgerOverview view={view} readOnly={readOnly} setBudget={budget.setValue} />
             <LedgerGroups key={view.month} view={view} readOnly={readOnly} rules={rules.value ?? []} setRules={rules.setValue} />
           </div>

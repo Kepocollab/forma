@@ -26,9 +26,17 @@ export function markerAt(series: readonly PlotPoint[], pos: number | null): Plot
   return { x: a.x + (b.x - a.x) * (pos - i), y: sampleAt(series, pos, point => point.y) };
 }
 
-export function readHorizon(label: string, fraction: number): string {
-  const time = /(\d+(?:\.\d+)?)\s*[- ]?\s*(year|yr|month|mo|week|wk|day)s?\b/i.exec(label);
+export function readHorizon(label: string, fraction: number, lang: "fr" | "en" = "en"): string {
+  const time = /(\d+(?:\.\d+)?)\s*[- ]?\s*(year|yr|month|mo|week|wk|day|an|ann[eé]e|mois|semaine|sem|jour|j)s?\b/i.exec(label);
   if (!time?.[2]) return (fraction * 100).toFixed(1) + "%";
-  const unit = { y: "Year", m: "Month", w: "Week", d: "Day" }[time[2][0]!.toLowerCase()];
+  const token = time[2].toLowerCase();
+  const fr = lang === "fr";
+  const unit = /^[ya]/.test(token)
+    ? (fr ? "An" : "Year")
+    : token.startsWith("m")
+      ? (fr ? "Mois" : "Month")
+      : /^[ws]/.test(token)
+        ? (fr ? "Semaine" : "Week")
+        : (fr ? "Jour" : "Day");
   return unit + " " + (Number(time[1]) * fraction).toFixed(1);
 }

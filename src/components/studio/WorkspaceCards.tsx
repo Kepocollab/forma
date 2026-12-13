@@ -9,7 +9,7 @@ import { requestPlacement } from "@/composition/assignmentReturn";
 import { placementLabel } from "./PlacementStamp";
 import { requestTableLine } from "./tableLine";
 import { requestPinnedInstrument } from "./pinnedInstrument";
-import { ArrowUpRight, Pin, Plus, Minus, RotateCw, Check, Lock, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Pin, Plus, Minus, RotateCw, Check, Lock, StickyNote, Undo2, X } from "lucide-react";
 import { workspaceInk, type Ink } from "@/openui/workspaceInk";
 import type { HomePreview } from "@/engine/homePreview";
 import { TabRunIndicator } from "../TabRunIndicator";
@@ -186,8 +186,11 @@ function WorkspaceCard({ card, fr, onOpen, onRemove, featured }: {
   const baseMeta = ready ? (role ? readyLabel + " · " + role : readyLabel) : role;
   const meta = baseMeta && age ? `${baseMeta} · ${age}` : baseMeta || age;
   const caption = chart?.type === "day" && !card.recovering ? chart.caption : secondary;
+  const noteText = !pending && !failed && !choice && card.note ? card.note : undefined;
   const extra = choice ? choice.count + (fr ? " villes possibles" : " possible cities")
     : !resume && !centre && !pending && primary && caption && primary !== caption && normalize(caption) !== normalize(role) ? caption : undefined;
+  const subline = noteText ?? extra;
+  const showMeta = (meta || pin || progress) && !(noteText && action && !ready);
 
   return <div className="fs-work-item" data-featured={featured} data-day={!!quick} data-pin={!!pin} data-ink={tone} data-review={deck} data-plot={chart?.type} data-opens={id}>
     <div className={quick || deck || card.onUndoHome ? "fs-quick-heading" : undefined}>
@@ -199,14 +202,16 @@ function WorkspaceCard({ card, fr, onOpen, onRemove, featured }: {
         </span>
         <span className="fs-card-body" id={"card-" + id} data-kind={kind}>
           <span className="fs-card-fact" aria-live={phase !== "streaming" && (run || quick || deck) ? "polite" : undefined}>
-            {(meta || pin || progress) && <span className="fs-card-context">
+            {showMeta && <span className="fs-card-context">
               {progress && leaves && <span className="sr-only">{progress.done} / {progress.total}</span>}
               {!!progress?.total && !leaves && <span data-progress-origin=""><CompletionCount done={progress.done} total={progress.total} lang={fr ? "fr" : "en"} /></span>}
               {meta && (!leaves || ready) && <span className="fs-card-tool" data-index-arrival={ready || undefined}>{meta}</span>}
               {pin && <span className="fs-pin-label"><Pin size={14} fill="currentColor" aria-hidden="true" /><span>{fr ? "Épinglé" : "Pinned"}</span></span>}
             </span>}
             {run?.phase === "streaming" ? <TabRunIndicator run={run} /> : fact && <strong>{fact}</strong>}
-            {extra && <small>{extra}</small>}
+            {subline && <small data-testid={noteText ? "home-card-note" : undefined} title={noteText} className={noteText ? "line-clamp-1" : undefined}>
+              {noteText ? <><StickyNote size={12} aria-hidden="true" className="mr-1 inline-block align-[-1.5px]" />{noteText}</> : subline}
+            </small>}
             {action && <span className="fs-return-action" data-place-choice={!!choice}>{action}<ArrowUpRight size={16} aria-hidden="true" /></span>}
             {failed && <small role="status">{fr ? "Non enregistré" : "Not saved"}</small>}
           </span>

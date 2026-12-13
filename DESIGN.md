@@ -4,11 +4,11 @@
 
 Web design is art. **Forma** pairs deep obsidian black (`#06070B`) in Dark mode (default) and crisp porcelain white (`#F8FAFC`) in Light mode as museum-grade, high-contrast stages so saturated luminous accents, optical rim-lit glass, filled glowing charts, and living motion pop unmistakably — with zero fake affordances and 120 Hz tactile precision.
 
-- **Clarity in 2 Seconds:** Clear typographic hierarchy (`Plus Jakarta Sans` display + `Geist` body & `tabular-nums`), generous whitespace, saturated data anchors, and immediate interactive handles.
+- **Clarity in 2 Seconds:** Clear typographic hierarchy (`Geist Variable` display & body + `tabular-nums`), generous whitespace, saturated data anchors, and immediate interactive handles.
 - **Tactile Affordance Truth:** Non-clickable KPI cards (`MetricTile`, read-only summary cells) MUST NEVER hover-lift or pretend to be buttons. Reserve lift, luminance bloom, magnetic focus glows (never sharp Windows XP outline boxes), `360deg` arrow spin-and-return on Send, and breathing Stop squares strictly for real interactive controls.
 - **Zero AI Slop:** No cluttered text walls, no decorative sparkle badges, no bounce/overshoot, no unnecessary subtitles under headings/cards, and no box-inside-box borders.
 - **Direct Manipulation First:** Every generated surface invites immediate clicking, dragging, filtering, toggling, and chaining into the next surface without retyping.
-- **Typography:** `Plus Jakarta Sans` (`--font-display`) for hero/section titles; `Geist` (`--font-sans`) for UI/prose and **all** numbers (`tabular-nums`, `-0.025em` on hero figures); `ui-monospace` (`--font-mono`) reserved strictly for OpenUI Lang in `</>` and CLI snippets — never for KPIs or currency.
+- **Typography:** `Geist Variable` (`--font-display` / `--font-sans`) for display headings, UI/prose, and **all** numbers (`tabular-nums`, `-0.025em` on hero figures); `ui-monospace` (`--font-mono`) reserved strictly for OpenUI Lang in `</>` and CLI snippets — never for KPIs or currency.
 
 ---
 
@@ -21,11 +21,11 @@ Each workspace anchors its primary curve, radar fill, active rail, and preview t
 
 | Workspace | Ink | Light | Dark |
 | :--- | :--- | :--- | :--- |
-| Day, available time | Solar Amber | `#B45309` (`--warning`: `#D97706`) | `#FBBF24` |
-| Accounts, spending | Electric Cyan / Steel | `#0284C7` | `#38BDF8` |
+| Day, available time | Solar Amber | `#B45309` | `#FBBF24` |
+| Accounts, spending | Electric Cyan / Steel | `#0369A1` | `#38BDF8` |
 | Projects, plans, films | Luminous Violet / Iris | `#7C3AED` | `#C084FC` (`--violet`: `#A855F7`) |
-| Quotes, comparisons | Signal Emerald / Teal | `#059669` | `#2DD4BF` |
-| Variance, overrun, patch | Vivid Coral | `#E11D48` | `#FB7185` |
+| Quotes, comparisons | Signal Emerald / Teal | `#047857` | `#2DD4BF` |
+| Variance, overrun, patch | Vivid Coral | `#BE123C` | `#FB7185` |
 
 ### Core Stage & Signal Tokens (`src/styles/tokens.css`)
 
@@ -41,11 +41,11 @@ Each workspace anchors its primary curve, radar fill, active rail, and preview t
 | `--line-strong` | `rgba(15, 23, 42, 0.18)` | `rgba(248, 250, 252, 0.18)` | Interactive input & active rim edge |
 | `--control-edge` | `#64748B` | `#7A8699` | AA-contrasted control edges (`>= 3:1` across all surfaces) |
 | `--accent` / `--accent-fg` | `#06070B` / `#F8FAFC` | `#F8FAFC` / `#06070B` | Primary high-contrast CTA pair |
-| `--signal` / `--signal-ink` | `#0284C7` / `#0369A1` | `#38BDF8` / `#7DD3FC` | Focus glow, active controls, Electric Cyan highlights |
+| `--signal` / `--signal-ink` | `#0369A1` / `#0369A1` | `#38BDF8` / `#7DD3FC` | Focus glow, active controls, Electric Cyan highlights |
 | `--signal-soft` | `rgba(2, 132, 199, 0.12)` | `rgba(56, 189, 248, 0.16)` | Signal wash backgrounds |
-| `--positive` / `--positive-soft` | `#059669` / `rgba(5, 150, 105, 0.12)` | `#34D399` / `rgba(52, 211, 153, 0.16)` | Signal Emerald gains & confirmations |
-| `--warning` / `--warning-soft` | `#D97706` / `rgba(217, 119, 6, 0.12)` | `#FBBF24` / `rgba(251, 191, 36, 0.16)` | Solar Amber cautions & trade-offs |
-| `--prism-warm` / `--prism-warm-soft` | `#E11D48` / `rgba(225, 29, 72, 0.12)` | `#FB7185` / `rgba(251, 113, 133, 0.16)` | Vivid Coral `mergeStatements` patch halo & divergence shading |
+| `--positive` / `--positive-soft` | `#047857` / `rgba(4, 120, 87, 0.10)` | `#34D399` / `rgba(52, 211, 153, 0.16)` | Signal Emerald gains & confirmations |
+| `--warning` / `--warning-soft` | `#B45309` / `rgba(217, 119, 6, 0.09)` | `#FBBF24` / `rgba(251, 191, 36, 0.16)` | Solar Amber cautions & trade-offs |
+| `--prism-warm` / `--prism-warm-soft` | `#BE123C` / `rgba(225, 29, 72, 0.11)` | `#FB7185` / `rgba(251, 113, 133, 0.16)` | Vivid Coral `mergeStatements` patch halo & divergence shading |
 | `--violet` / `--violet-soft` | `#7C3AED` / `rgba(124, 58, 237, 0.12)` | `#A855F7` / `rgba(168, 85, 247, 0.16)` | Luminous Violet secondary series & prismatic lattice bloom |
 | `--chart-area-op` / `--chart-win-*` | `0.24` / `0.22 -> 0.02` | `0.36` / `0.28 -> 0.02` | Multi-stop vertical chart area gradient opacities |
 | `--chart-pre-op` | `0.12` | `0.16` | Pre-crossing / divergence region shading |
@@ -62,7 +62,7 @@ Each workspace anchors its primary curve, radar fill, active rail, and preview t
 
 ## 3. Typography Scale & Floor
 
-- **Families:** `--font-display: "Plus Jakarta Sans Variable", var(--font-sans);` · `--font-sans: "Geist Variable", system-ui, sans-serif;` · `--font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;`
+- **Families:** `--font-display: var(--font-sans);` · `--font-sans: "Geist Variable", system-ui, sans-serif;` · `--font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;`
 - **Strict Monospace Ban on Numerals:** Never use monospace fonts for user-facing numbers, KPIs, currency, percentages, or slider values.
 - **Scale Across `<640` / `640–1099` / `>=1100px`:**
   - Hero: `40/40`, `56/55`, `78/74` (`font-weight: 700`, `-0.04em` to `-0.065em`).

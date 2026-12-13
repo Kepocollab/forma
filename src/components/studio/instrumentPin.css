@@ -4,7 +4,7 @@
 .fs-instrument-pin > button {
   display:inline-grid; place-items:center;
   inline-size:var(--fs-pin-height); block-size:var(--fs-pin-height); min-inline-size:var(--fs-pin-height);
-  padding:0; border-radius:999px; flex:none; color:var(--fg-muted); opacity:0.5; cursor:pointer;
+  padding:0; border-radius:999px; flex:none; color:var(--fg-muted); opacity:0.78; cursor:pointer;
 }
 .fs-instrument-pin > button[aria-pressed=true] {
   opacity:1; color:var(--signal-ink, var(--signal)); background:var(--signal-soft);
@@ -78,6 +78,36 @@
 }
 .forma-tool-block[data-tool-tranche="timeline"]:has(> .fs-instrument-pin) .fs-timeline-heading {
   padding-inline-end:var(--tranche-slot);
+}
+.forma-tool-block[data-tool-tranche="matrix"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="budget"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="places"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="comparison"] > .fs-instrument-pin,
+.forma-tool-block[data-tool-tranche="instrument"] > .fs-instrument-pin {
+  inset-block-start:0;
+}
+.forma-tool-block[data-tool-tranche="matrix"]:has(> .fs-instrument-pin) > section > div:first-child,
+.forma-tool-block[data-tool-tranche="budget"]:has(> .fs-instrument-pin) > section > div:first-child,
+.forma-tool-block[data-tool-tranche="places"]:has(> .fs-instrument-pin) .geo-top,
+.forma-tool-block[data-tool-tranche="instrument"]:has(> .fs-instrument-pin) .fm-instrument-head {
+  padding-inline-end:var(--tranche-slot); min-block-size:36px;
+}
+.forma-tool-block[data-tool-tranche="comparison"]:has(> .fs-instrument-pin) > section > h3:first-child {
+  padding-inline-end:var(--tranche-slot); min-block-size:36px; display:flex; align-items:center;
+}
+.forma-tool-block[data-tool-tranche="spatial"]:has(> .fs-instrument-pin) .fm-spatial-head {
+  padding-inline-end:var(--tranche-slot); min-block-size:44px;
+}
+.forma-tool-block[data-tool-tranche="ledger"]:has(> .fs-instrument-pin) .fl-head,
+.forma-tool-block[data-tool-tranche="evidence"]:has(> .fs-instrument-pin) .ev-answer,
+.forma-tool-block[data-tool-tranche="story"]:has(> .fs-instrument-pin) .fs-head,
+.forma-tool-block[data-tool-tranche="project"]:has(> .fs-instrument-pin) .fp-head,
+.forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .dy-head {
+  padding-inline-end:var(--tranche-slot);
+}
+@media (min-width:820px) {
+  .forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .forma-day[data-empty="false"] .dy-head { padding-inline-end:0; }
+  .forma-tool-block[data-tool-tranche="day"]:has(> .fs-instrument-pin) .forma-day[data-empty="false"] .dy-limits { padding-inline-end:var(--tranche-slot); }
 }
 .fs-timeline-heading {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;

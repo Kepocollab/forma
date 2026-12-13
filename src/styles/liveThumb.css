@@ -38,6 +38,8 @@
   transition: none !important;
   pointer-events: none !important;
 }
+.fs-live-thumb-stage [data-surface-header],
+.fs-live-thumb-stage .forma-tool-block:has(> header),
 .fs-live-thumb-stage .fs-instrument-pin,
 .fs-live-thumb-stage [data-testid="projection-pin-baseline"],
 .fs-live-thumb-stage [data-testid="budget-preset-equal"],

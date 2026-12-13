@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
-import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Plus } from "lucide-react";
+import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { useFormaHost } from "../../hostContext";
 import { byKind, collisions, groupPieces, isFitting, movePiece, readLayout, siblings, size, staged, validId, type Piece, type Pieces } from "./spatialModel";
 import { SpatialFloor } from "./SpatialFloor";
@@ -133,6 +133,22 @@ export const SpatialBoard = defineComponent({
       save({...fixed,[newId]:nextPiece},newId);
       setNewLabel("");
     }
+    const isCustom = !propIds.has(id);
+    function removeCustomItem() {
+      if (locked || !isCustom) return;
+      const nextPieces = Object.fromEntries(
+        Object.entries(fixed)
+          .filter(([key]) => key !== id)
+          .map(([key, p]) => [key, p.group === id ? { ...p, group: undefined } : p]),
+      );
+      for (const key of Object.keys(nextPieces)) {
+        if (nextPieces[key]?.group && siblings(nextPieces, key).length <= 1) {
+          nextPieces[key] = { ...nextPieces[key]!, group: undefined };
+        }
+      }
+      const remaining = items.filter(item => item.id !== id);
+      save(nextPieces, remaining[0]?.id ?? "");
+    }
     return <section className="fm-spatial" data-testid="spatial-board" aria-labelledby={uid} {...bindSource?.()}>
       <div className="fm-spatial-head">
         <h2 id={uid}>{props.title}</h2>
@@ -177,6 +193,9 @@ export const SpatialBoard = defineComponent({
               onKeyDown={e=>{ if(e.key==="Enter"){e.preventDefault(); e.currentTarget.blur();} if(e.key==="Escape"){e.stopPropagation();setRename(undefined);} }}/>
             <button type="button" className="forma-press" disabled={!canRotate}
               aria-label={fr?"Tourner de 90 degrés":"Rotate 90 degrees"} title={fr?"Tourner (R)":"Rotate (R)"} onClick={()=>edit({w:piece.h,h:piece.w})}><RotateCw size={17}/><kbd className="fm-keycap">R</kbd></button>
+            {!locked && isCustom && <button type="button" className="forma-press fm-spatial-remove" data-testid="spatial-remove"
+              aria-label={fr?"Supprimer cet objet":"Remove item"} title={fr?"Supprimer cet objet":"Remove item"}
+              onClick={removeCustomItem}><Trash2 size={16} aria-hidden="true"/></button>}
           </div>
           <div className="fm-spatial-actions">
             <button type="button" disabled={locked} className="forma-press" data-primary={!confirmed} data-testid="spatial-place"
@@ -201,11 +220,26 @@ export const SpatialBoard = defineComponent({
               value={Math.round(piece.y * 1000) / 1000}
               onChange={y => { if (y !== null) save(movePiece(fixed, id, piece.x, y, width, height)); }} />
           </div>
-          <p className="fm-section-label fm-format-note">{piece.w && piece.h ? (fr?"Dimensions au sol":"Footprint") : fr?"Format non renseigné":"Size not provided"}</p>
-          <div className="fm-spatial-sizes" key={id}>
-            <MeasureInput label={fr?"Largeur (m)":"Width (m)"} fr={fr} max={width} locked={locked} value={piece.w} onChange={w=>edit({w})}/>
-            <MeasureInput label={fr?"Profondeur (m)":"Depth (m)"} fr={fr} max={height} locked={locked} value={piece.h} onChange={h=>edit({h})}/>
-          </div>
+          {piece.w !== null || piece.h !== null ? (
+            <>
+              <p className="fm-section-label fm-format-note">{fr ? "Dimensions au sol" : "Footprint"}</p>
+              <div className="fm-spatial-sizes" key={id}>
+                <MeasureInput label={fr?"Largeur (m)":"Width (m)"} fr={fr} max={width} locked={locked} value={piece.w} onChange={w=>edit({w})}/>
+                <MeasureInput label={fr?"Profondeur (m)":"Depth (m)"} fr={fr} max={height} locked={locked} value={piece.h} onChange={h=>edit({h})}/>
+              </div>
+            </>
+          ) : (
+            <details className="fm-spatial-size-disclosure" key={`${id}-size`}>
+              <summary className="fm-size-summary">
+                <span className="fm-section-label">{fr ? "Format non renseigné" : "Size not provided"}</span>
+                {!locked && <span className="fm-size-chip">{fr ? "Définir" : "Set size"}</span>}
+              </summary>
+              <div className="fm-spatial-sizes" key={id}>
+                <MeasureInput label={fr?"Largeur (m)":"Width (m)"} fr={fr} max={width} locked={locked} value={piece.w} onChange={w=>edit({w})}/>
+                <MeasureInput label={fr?"Profondeur (m)":"Depth (m)"} fr={fr} max={height} locked={locked} value={piece.h} onChange={h=>edit({h})}/>
+              </div>
+            </details>
+          )}
           {(link || combined.length > 1) && (
             <p className="fm-spatial-tip">{link ? (fr ? "Sélectionne le deuxième objet." : "Select a second item.") : combined.map(name).join(" + ")}</p>
           )}

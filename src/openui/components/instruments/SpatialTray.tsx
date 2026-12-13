@@ -12,7 +12,7 @@ const fmtDim = (n: number, fr: boolean) => n.toLocaleString(fr ? "fr-FR" : "en-U
 function SymbolMark({kind,index}:{kind:string; index:number}) {
   return <span aria-hidden="true" className="fm-piece-mark">
     <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round">
-      {kind==="wall" ? <path d="M3 11H29V21H3ZM3 16H29"/> :
+      {kind==="wall" ? <path d="M3 9H29V23H3ZM8 9V11.5M24 9V11.5M8 20.5V23M24 20.5V23"/> :
         kind==="fixture" ? <rect x="4" y="6" width="24" height="20" rx="4"/> :
         kind==="zone" ? <><circle cx="16" cy="16" r="12" strokeDasharray="4 3"/><circle cx="16" cy="16" r="4"/></> :
         <rect x="5" y="4" width="22" height="24" rx="4"/>}

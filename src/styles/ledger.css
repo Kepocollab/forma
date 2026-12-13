@@ -31,7 +31,7 @@
   color: var(--fg-muted);
 }
 .fl-action, .fl-pick select, .fl-choice select, .fl-budget label > span {
-  min-height: 36px;
+  min-height: 44px;
   border-radius: 999px;
   background: var(--surface-alt);
   padding: 8px 14px;
@@ -54,6 +54,11 @@
   gap: clamp(20px, 4.5cqi, 52px);
   align-items: start;
   margin-top: 18px;
+}
+.fl-body[data-sparse="true"]:not(.fl-personal):not(:has(.fl-drill)) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 44rem;
+  gap: 16px;
 }
 .fl-overview { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .fl-lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
@@ -91,18 +96,20 @@
 .fl-budget label { flex-wrap: wrap; gap: 6px 12px; }
 .fl-budget strong, .fl-budget p { color: var(--fg); font-weight: 500; }
 .fl-budget p[data-over="true"], .fl-budget [role="alert"] { color: var(--prism-warm); }
-.fl-budget label > span { padding-block: 4px; font-size: 12px; }
+.fl-budget label > span { min-height: 44px; padding: 6px 12px; font-size: 12px; border: 1px solid var(--line); }
 .fl-budget input {
-  width: 9ch;
-  min-width: 0;
-  text-align: right;
+  width: 6.5ch;
+  min-width: 3.2ch;
+  max-width: 12ch;
+  field-sizing: content;
+  text-align: center;
   font-size: 14px;
   background: transparent;
   border-radius: 4px;
 }
 .fl-budget input::placeholder { color: var(--fg-muted); opacity: 1; }
 
-.fl-groups { min-width: 0; border-radius: 14px; }
+.fl-groups { min-width: 0; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 12px 14px; box-shadow: var(--shadow-card); }
 .fl-table-head, .fl-group { padding-inline: 10px; }
 .fl-table-head { min-height: 36px; margin-bottom: 4px; }
 .fl-table-head h3, .fl-back strong { font-size: 15px; letter-spacing: -.01em; }
@@ -126,7 +133,7 @@
 .fl-group[data-outside="true"] :is(strong,span) { font-weight: 450; font-size: 13px; }
 .fl-delta { text-align: right; }
 .fl-chevron { color: var(--fg-muted); transition: transform var(--dur-hover) var(--ease-morph); }
-.fl-back, .fl-undo { min-height: 36px; border-radius: 8px; }
+.fl-back, .fl-undo { min-height: 44px; padding-inline: 6px; border-radius: 8px; }
 .fl-back + .fl-undo { margin-inline-start: auto; }
 .fl-repeat, .fl-drill p { padding: 6px 10px; font-size: 12px; }
 .fl-repeat input { width: 15px; height: 15px; accent-color: var(--fg); }
@@ -183,21 +190,16 @@
 .fl-period { gap: 3px; max-width: 100%; color: var(--fg-muted); }
 .fl-period > span { min-width: 116px; text-align: center; }
 .fl-period button, .fl-purchase header button {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  justify-content: center;
-  color: var(--fg);
-  flex-shrink: 0;
+  width: 44px; height: 44px; border-radius: 50%; justify-content: center; color: var(--fg); flex-shrink: 0;
 }
 .fl-personal { align-items: start; gap: clamp(24px, 5cqi, 60px); }
 .fl-account, .fl-editor { min-width: 0; }
 .fl-account { display: flex; flex-direction: column; gap: 24px; }
 .fl-account .fl-budget { align-items: start; flex-direction: column; }
 .fl-account .fl-budget label { font-size: 14px; }
-.fl-account .fl-budget label > span { min-height: 40px; }
+.fl-account .fl-budget label > span { min-height: 44px; }
 .fl-account .fl-budget p { font-size: 14px; }
-.fl-account .fl-table-head, .fl-account .fl-group { padding-inline: 0; }
+.fl-account .fl-table-head, .fl-account .fl-group { padding-inline: 6px; }
 .fl-account .fl-group { min-height: 46px; }
 .fl-local { font-size: 13px; color: var(--fg-muted); }
 .fl-purchase, .fl-match {
@@ -283,8 +285,7 @@
     .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-overview { grid-column: 1; grid-row: 2; }
     .fl-personal:has(.fl-editor):has(.fl-groups) > .fl-account > .fl-groups { grid-column: 2; grid-row: 1 / span 2; }
     .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-editor { grid-column: 1; grid-row: 1 / span 2; }
-    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account > .fl-overview { grid-column: 2; grid-row: 1; }
-    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account > .fl-local { grid-column: 2; grid-row: 2; }
+    .fl-personal:has(.fl-editor):not(:has(.fl-groups)) > .fl-account { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; grid-column: 2; grid-row: 1 / span 2; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); padding: clamp(16px, 2.4cqi, 22px); box-shadow: var(--shadow-card); }
     .fl-personal:not(:has(.fl-editor)) > .fl-account > .fl-overview { grid-column: 1; grid-row: 1; }
     .fl-personal:not(:has(.fl-editor)) > .fl-account > :is(.fl-groups, .fl-local) { grid-column: 2; grid-row: 1; }
     .fl-personal .fl-overview { gap: 12px; }

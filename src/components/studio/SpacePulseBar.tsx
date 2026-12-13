@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
 import { comparableWorkspaces } from "@/engine/workspaceComparison";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
+import { nextForkLabel } from "@/hooks/sessionHelpers";
 
 export interface SpacePulseBarProps {
   workspace: SavedWorkspace;
@@ -15,11 +16,11 @@ export interface SpacePulseBarProps {
 }
 
 const BTN =
-  "forma-press inline-flex min-h-8 items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]";
+  "forma-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-transparent px-3 py-1.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]";
 
 /**
  * Quiet continuity strip above an active space: keeps the decision note,
- * Plan B branching, sibling comparison, and Decided lock within one click.
+ * Plan B/C branching, sibling comparison, and Locked status within one click.
  */
 export const SpacePulseBar = memo(function SpacePulseBar({
   workspace,
@@ -38,6 +39,10 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   const hasComparable = useMemo(
     () => comparableWorkspaces(workspaces, workspace).length > 0,
     [workspaces, workspace],
+  );
+  const forkLabel = useMemo(
+    () => nextForkLabel(workspace.title, workspaces.map((w) => w.title)),
+    [workspace.title, workspaces],
   );
 
   useEffect(() => {
@@ -81,7 +86,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
                   setEditing(false);
                 }
               }}
-              className="forma-focus-glow h-8 min-w-0 flex-1 rounded-lg border border-[color:var(--line-strong)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+              className="forma-focus-glow h-11 min-w-0 flex-1 rounded-lg border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
             />
           </form>
         ) : (
@@ -103,7 +108,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
       <div className="flex shrink-0 flex-wrap items-center gap-1">
         <button type="button" data-testid="space-quick-fork" onClick={onFork} className={BTN}>
           <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
-          <span>Plan B</span>
+          <span>{forkLabel}</span>
         </button>
         {hasComparable ? (
           <button type="button" data-testid="space-quick-compare" onClick={onCompare} className={BTN}>
@@ -119,7 +124,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
           className={`${BTN} ${locked ? "border-[color:var(--line-strong)] bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}
         >
           {locked ? <Lock size={13} strokeWidth={1.7} aria-hidden="true" /> : <LockOpen size={13} strokeWidth={1.6} aria-hidden="true" />}
-          <span>{locked ? (fr ? "Décidé" : "Decided") : (fr ? "En cours" : "Exploring")}</span>
+          <span>{locked ? (fr ? "Verrouillé" : "Locked") : (fr ? "En cours" : "Exploring")}</span>
         </button>
       </div>
     </div>

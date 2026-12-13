@@ -46,23 +46,59 @@ export function revealMapPin(point:Position,zoom:number,size:{width:number;heigh
   const next=clipOffset(zoom,size,reveal(point.x,offset.x,size.width),reveal(point.y,offset.y,size.height));
   return next.x===offset.x && next.y===offset.y ? offset : next;
 }
-function placeLabels(points:Position[],pins:Pin[],selected:string, size:{width:number;height:number}) {
-  type Box={x:number;y:number;w:number;h:number};
+type Box = { x: number; y: number; w: number; h: number };
+
+function hitsSegment(b: Box, a: Position, c: Position): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = c.x - a.x, dy = c.y - a.y;
+  const edges: [number, number][] = [
+    [-dx, a.x - (b.x - 3)], [dx, b.x + b.w + 3 - a.x],
+    [-dy, a.y - (b.y - 3)], [dy, b.y + b.h + 3 - a.y],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) { if (q < 0) return false; }
+    else {
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+  }
+  return t0 <= t1;
+}
+
+function placeLabels(points:Position[],pins:Pin[],selected:string, size:{width:number;height:number}, activeIdx:number) {
   const visible=(p:Position)=>p.x>=0 && p.y>=0 && p.x<=size.width && p.y<=size.height;
-  const occupied:Box[]=points.filter(visible).map(p=>({x:p.x-21,y:p.y-21,w:42,h:42}));
+  const pinBoxes:Box[]=points.filter(visible).map(p=>({x:p.x-22,y:p.y-22,w:44,h:44}));
+  const labelBoxes:Box[]=[];
+  const segments:[Position,Position,boolean][]=[];
+  for (let i=1;i<points.length;i++) segments.push([points[i-1]!,points[i]!,i===activeIdx]);
   const labels=new Map<string,Box>();
   const order=pins.map((pin,i)=>({pin,point:points[i]!})).sort((a,b)=>Number(b.pin.id===selected)-Number(a.pin.id===selected));
   for (const {pin,point} of order) {
     if(!visible(point)) continue;
-    const w=Math.min(size.width-12,Math.min(150,Math.max(52,10+pin.label.length*8))), h=23;
+    const w=Math.min(size.width-12,Math.min(156,Math.max(52,16+pin.label.length*7.6))), h=23;
     const centre=Math.max(4,Math.min(size.width-w-4,point.x-w/2));
-    const candidates=[{x:point.x+23,y:point.y-h/2},{x:point.x-w-23,y:point.y-h/2},
-      {x:centre,y:point.y+24},{x:centre,y:point.y-h-24}];
-    const label=candidates.find(({x,y})=>x>=3 && y>=3 && x+w<=size.width-3 && y+h<=size.height-3 &&
-      occupied.every(b=>b.x>=x+w || b.x+b.w<=x || b.y>=y+h || b.y+b.h<=y));
-    if(!label) continue;
-    const box={...label,w,h};
-    labels.set(pin.id,box);occupied.push(box);
+    const pad=25, diag=20, wide=34;
+    const candidates=[
+      {x:point.x+pad,y:point.y-h/2,bias:0},{x:point.x-w-pad,y:point.y-h/2,bias:1},
+      {x:centre,y:point.y+pad,bias:2},{x:centre,y:point.y-h-pad,bias:3},
+      {x:point.x+diag,y:point.y-h-diag,bias:5},{x:point.x-w-diag,y:point.y-h-diag,bias:6},
+      {x:point.x+diag,y:point.y+diag,bias:7},{x:point.x-w-diag,y:point.y+diag,bias:8},
+      {x:point.x+wide,y:point.y-h/2,bias:12},{x:point.x-w-wide,y:point.y-h/2,bias:13},
+      {x:centre,y:point.y+wide,bias:14},{x:centre,y:point.y-h-wide,bias:15},
+    ];
+    let best:{x:number;y:number;score:number}|undefined;
+    for (const c of candidates) {
+      if (c.x<4 || c.y<4 || c.x+w>size.width-4 || c.y+h>size.height-4) continue;
+      if (pinBoxes.some(b=>b.x<c.x+w && b.x+b.w>c.x && b.y<c.y+h && b.y+b.h>c.y)) continue;
+      if (labelBoxes.some(b=>b.x<c.x+w+4 && b.x+b.w+4>c.x && b.y<c.y+h+4 && b.y+b.h+4>c.y)) continue;
+      const cross=segments.reduce((n,[a,b,act])=>n+(hitsSegment({x:c.x,y:c.y,w,h},a,b)?(act?2000:1000):0),0);
+      const score=cross+c.bias;
+      if (!best || score<best.score) best={x:c.x,y:c.y,score};
+    }
+    if(!best) continue;
+    const box={x:best.x,y:best.y,w,h};
+    labels.set(pin.id,box);labelBoxes.push(box);
   }
   return labels;
 }
@@ -84,7 +120,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
     ? `M${projection.points[activeIdx - 1]!.x.toFixed(2)} ${projection.points[activeIdx - 1]!.y.toFixed(2)}L${projection.points[activeIdx]!.x.toFixed(2)} ${projection.points[activeIdx]!.y.toFixed(2)}`
     : "";
   const labels=useMemo(()=>placeLabels(projection.points.map(p=>({x:p.x*zoom-offset.x,y:p.y*zoom-offset.y})),
-    pins,selected,size),[projection,zoom,offset,pins,selected,size]);
+    pins,selected,size,activeIdx),[projection,zoom,offset,pins,selected,size,activeIdx]);
 
   useLayoutEffect(() => {
     const node = view.current;

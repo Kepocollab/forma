@@ -160,7 +160,7 @@ export const Disclosure = defineComponent({
   props: z.object({ label: z.string(), items: z.array(contentUnion) }),
   component: ({ props, renderNode, bindSource }) => (
     <details {...(bindSource?.() ?? {})} className="min-w-0 rounded-xl bg-[var(--surface-alt)] px-3 py-2">
-      <summary className="min-h-8 content-center text-sm font-medium focus-visible:outline-2">{props.label}</summary>
+      <summary className="forma-focus-glow min-h-8 content-center rounded-lg text-sm font-medium">{props.label}</summary>
       <div className="mt-2 flex min-w-0 flex-col gap-3 pb-2">{renderNode(props.items)}</div>
     </details>
   ),
@@ -199,6 +199,26 @@ function pinFor(node: unknown) {
 }
 
 
+const TRANCHE_BY_TYPE: Record<string, string> = {
+  ReviewDeck: "review",
+  DataTable: "table",
+  ChecklistBoard: "list",
+  TimelineBoard: "timeline",
+  AssignmentBoard: "assignment",
+  WeightedMatrix: "matrix",
+  BudgetSplit: "budget",
+  DayPlanner: "day",
+  MonthlyLedger: "ledger",
+  PlaceBoard: "places",
+  SpatialBoard: "spatial",
+  ComparisonBoard: "comparison",
+  EnvelopeBoard: "instrument",
+  MarkupBoard: "instrument",
+  EvidenceGrid: "evidence",
+  StoryBoard: "story",
+  ProjectPlan: "project",
+};
+
 export const Surface = defineComponent({
   name: "Surface",
   description:
@@ -227,7 +247,7 @@ export const Surface = defineComponent({
     >
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;
-        const tranche=type==="ReviewDeck" ? "review" : type==="DataTable" ? "table" : type==="ChecklistBoard" ? "list" : type==="TimelineBoard" ? "timeline" : type==="AssignmentBoard" ? "assignment" : undefined;
+        const tranche=type ? TRANCHE_BY_TYPE[type] : undefined;
         return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={blockKey(node,i)}>
           {pinFor(node)}{renderNode(node)}
         </div>;

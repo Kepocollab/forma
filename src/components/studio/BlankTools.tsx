@@ -11,7 +11,7 @@ const STARTERS: readonly EverydayTool[] = ["map", "room", "review", "budget", "m
 export function BlankTools({fr,onCreate}:{fr:boolean;onCreate:(id:EverydayTool)=>void}) {
   const [open,setOpen]=useState(false);
   const anchor=useRef<HTMLButtonElement>(null);
-  const heading = fr ? "Outils complets" : "Blank tools";
+  const heading = fr ? "Outils prêts" : "Starter tools";
   const draft = !!tabDrafts("home").quotes;
   const labels: Record<EverydayTool, string> = {
     day: fr ? "Ma journée" : "My day",

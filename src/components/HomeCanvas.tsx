@@ -18,6 +18,9 @@ import type { ContextLang } from "@/context/types";
 import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
+const DIAL_CHIPS_EN = ["$2,500 emergency fund", "€4,500 Japan trip", "45 min focus"] as const;
+const DIAL_CHIPS_FR = ["2 500 € fonds d’urgence", "4 500 € voyage Japon", "45 min concentration"] as const;
+
 export interface HomeSourceProps {
   issue?: string;
   onWorkingCopy?: (preserveDraft: boolean) => void;
@@ -255,13 +258,20 @@ export function HomeCanvas({
               </div>
               {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
             </form>
+            {!returning && !isStreaming && (
+              <div className="forma-home-stagger mt-2.5 flex flex-wrap items-center gap-1.5" style={{ "--stagger-index": 4 } as CSSProperties}>
+                {(fr ? DIAL_CHIPS_FR : DIAL_CHIPS_EN).map((chip, i) => (
+                  <button key={chip} type="button" data-testid={`home-dial-chip-${i}`}
+                    onClick={() => { updatePrompt(chip); setCaret(chip.length); sourceSlot?.clearIssue?.(); inputRef.current?.focus({ preventScroll: true }); }}
+                    className="forma-press forma-focus-glow min-h-9 cursor-pointer rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] [@media(pointer:coarse)]:min-h-11">
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
             {onCreate && onCompareManual && !isStreaming && (
               <div className="forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
-                <BlankTools fr={fr} onCreate={(id) => {
-                  sourceSlot?.clearIssue?.();
-                  if (id === "quotes") setQuotes(true);
-                  else onCreate(id);
-                }} />
+                <BlankTools fr={fr} onCreate={(id) => { sourceSlot?.clearIssue?.(); if (id === "quotes") setQuotes(true); else onCreate(id); }} />
               </div>
             )}
             {offline && (

@@ -43,6 +43,7 @@ export type LivePreviewChart =
 export interface HomePreview {
   id: string;
   title: string;
+  note?: string;
   primary?: string;
   secondary?: string;
   kind?: EverydayTool | "other" | "evidence";
@@ -211,7 +212,9 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
   const displayTitle = title === "Daily planner" && !ws.localOnly && ws.prompt?.trim()
     ? ws.prompt.trim().replace(/\s+/gu, " ").slice(0, 72)
     : title;
-  const base = { id, title: displayTitle, locked: ws.status === "locked", ...(hasNamedSection(ws, pin) ? { pin } : {}) };
+  const rawNote = ws.note?.trim().replace(/\s+/gu, " ");
+  const note = rawNote ? (rawNote.length > 72 ? `${rawNote.slice(0, 71).trimEnd()}…` : rawNote) : undefined;
+  const base = { id, title: displayTitle, locked: ws.status === "locked", ...(note ? { note } : {}), ...(hasNamedSection(ws, pin) ? { pin } : {}) };
   const fr = lang === "fr";
   const instrument = composedPreview(ws, fr, pin);
   if (instrument) return { ...base, ...instrument };
@@ -283,7 +286,7 @@ export function previewOf(ws: SavedWorkspace, lang: ContextLang, now = new Date(
     }
   }
 
-  const value = deriveWorkspaceVerdict(ws);
+  const value = deriveWorkspaceVerdict(ws, lang);
   const wantsData = code.includes("EvidenceGrid(");
   const primary = value.pill || "";
   const secondary = value.headline === title || value.headline === primary ? "" : value.headline;

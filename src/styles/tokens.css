@@ -22,25 +22,25 @@
   --accent-fg: var(--bg-canvas);
   --accent-edge: rgba(15, 23, 42, 0.24);
 
-  --signal: #0284C7;
+  --signal: #0369A1;
   --signal-ink: #0369A1;
   --signal-soft: rgba(2, 132, 199, 0.12);
-  --positive: #059669;
-  --positive-soft: rgba(5, 150, 105, 0.12);
-  --warning: #D97706;
-  --warning-soft: rgba(217, 119, 6, 0.12);
-  --prism-warm: #E11D48;
-  --prism-warm-soft: rgba(225, 29, 72, 0.12);
+  --positive: #047857;
+  --positive-soft: rgba(4, 120, 87, 0.10);
+  --warning: #B45309;
+  --warning-soft: rgba(217, 119, 6, 0.09);
+  --prism-warm: #BE123C;
+  --prism-warm-soft: rgba(225, 29, 72, 0.11);
   --violet: #7C3AED;
   --violet-soft: rgba(124, 58, 237, 0.12);
   --cyan: #0891B2;
   --scrim: rgba(6, 7, 11, 0.52);
 
   --ink-amber: #B45309;
-  --ink-steel: #0284C7;
+  --ink-steel: #0369A1;
   --ink-iris: #7C3AED;
-  --ink-teal: #059669;
-  --ink-coral: #E11D48;
+  --ink-teal: #047857;
+  --ink-coral: #BE123C;
   --allocation-secondary: var(--control-edge);
   --chart-area-op: 0.24;
   --chart-win-from: var(--ink-data, var(--signal));

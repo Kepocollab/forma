@@ -135,7 +135,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Comparer les espaces" : "Compare workspaces"}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label={fr ? "Fermer la comparaison" : "Close compare dialog"} className="forma-press forma-ghost inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]"><X size={16} strokeWidth={1.8} aria-hidden="true" /></button>
+          <button type="button" onClick={onClose} aria-label={fr ? "Fermer la comparaison" : "Close compare dialog"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]"><X size={16} strokeWidth={1.8} aria-hidden="true" /></button>
         </header>
 
         {left ? (
@@ -178,29 +178,40 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                   <CompareSplitCanvas key={left.id + ":" + right.id} left={left} right={right} lang={lang} />
 
                   <div className="px-4 pb-3.5 sm:px-5">
-                    <table className="w-full table-fixed border-collapse text-[14px]">
-                      <thead>
-                        <tr className="text-left text-[12px] font-medium text-[var(--fg-muted)]">
-                          <th className="w-[34%] pb-2 pr-3 font-medium">{fr ? "Paramètre" : "Parameter"}</th>
-                          <th className="w-[33%] truncate pb-2 pr-3 font-medium" title={left.title}>{left.title}</th>
-                          <th className="w-[33%] truncate pb-2 font-medium" title={right.title}>{right.title}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visibleRows.map((row, i) => (
-                          <tr key={row.label + i} style={slotStyle(i + 2)} className="forma-reveal transition-colors duration-150">
-                            <th scope="row" className="border-t border-[var(--line)] py-2 pr-3 text-left text-[14px] font-normal text-[var(--fg-muted)]"><span className="block break-words">{row.label}</span></th>
-                            <td className="border-t border-[var(--line)] py-2 pr-3 align-middle"><ValuePill value={row.left} differs={row.differs} /></td>
-                            <td className="border-t border-[var(--line)] py-2 align-middle"><ValuePill value={row.right} differs={row.differs} /></td>
+                    {visibleRows.length > 0 ? (
+                      <table className="w-full table-fixed border-collapse text-[14px]">
+                        <thead>
+                          <tr className="text-left text-[12px] font-medium text-[var(--fg-muted)]">
+                            <th className="w-[34%] pb-2 pr-3 font-medium">{fr ? "Paramètre" : "Parameter"}</th>
+                            <th className="w-[33%] truncate pb-2 pr-3 font-medium" title={left.title}>{left.title}</th>
+                            <th className="w-[33%] truncate pb-2 font-medium" title={right.title}>{right.title}</th>
                           </tr>
-                        ))}
-                        {visibleRows.length === 0 ? (
-                          <tr><td colSpan={3} className="border-t border-[var(--line)] py-4 text-center text-[14px] text-[var(--fg-muted)]">{!comparison || !rows.length
+                        </thead>
+                        <tbody>
+                          {visibleRows.map((row, i) => (
+                            <tr key={row.label + i} style={slotStyle(i + 2)} className="forma-reveal transition-colors duration-150">
+                              <th scope="row" className="border-t border-[var(--line)] py-2 pr-3 text-left text-[14px] font-normal text-[var(--fg-muted)]"><span className="block break-words">{row.label}</span></th>
+                              <td className="border-t border-[var(--line)] py-2 pr-3 align-middle"><ValuePill value={row.left} differs={row.differs} /></td>
+                              <td className="border-t border-[var(--line)] py-2 align-middle"><ValuePill value={row.right} differs={row.differs} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 rounded-[14px] border border-[var(--line)] bg-[var(--surface-alt)] px-4 py-5 text-center">
+                        <p className="text-[14px] text-[var(--fg-muted)]">
+                          {!comparison || !rows.length
                             ? (fr ? "Aucune valeur comparable." : "No comparable values.")
-                            : (fr ? "Aucun écart parmi les valeurs comparées." : "No differences in the values compared.")}</td></tr>
+                            : (fr ? "Aucun écart parmi les valeurs comparées." : "No differences in the values compared.")}
+                        </p>
+                        {diffOnly && rows.length > 0 ? (
+                          <button type="button" onClick={() => setDiffOnly(false)}
+                            className="forma-press forma-focus-glow inline-flex min-h-11 items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]">
+                            {fr ? "Afficher tous les paramètres" : "Show all parameters"}
+                          </button>
                         ) : null}
-                      </tbody>
-                    </table>
+                      </div>
+                    )}
                   </div>
                 </>
               ) : (
@@ -209,7 +220,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                   <p className="max-w-[38ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Créez un Plan B pour comparer deux versions du même outil côte à côte." : "Create Plan B to compare two versions of this tool side by side."}</p>
                   {onCreateVariant && (
                     <button type="button" data-testid="compare-create-variant" onClick={() => onCreateVariant(left.id)}
-                      className="forma-press mt-1 inline-flex min-h-10 items-center rounded-full bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)]">
+                      className="forma-press mt-1 inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)]">
                       {fr ? "Créer Plan B" : "Create Plan B"}
                     </button>
                   )}
@@ -221,11 +232,13 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
               <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[12px] tabular-nums text-[var(--fg-muted)]">{differences} {fr ? (differences === 1 ? "différence" : "différences") : (differences === 1 ? "difference" : "differences")}</span>
-                  <button type="button" aria-pressed={diffOnly} onClick={() => setDiffOnly((value) => !value)} className={`forma-press forma-ghost inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3.5 text-[14px] font-medium transition-colors duration-200 ${diffOnly ? "bg-[var(--surface-alt)] text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{fr ? "Différences uniquement" : "Changes only"}</button>
+                  {rows.length > 0 && (
+                    <button type="button" aria-pressed={diffOnly} onClick={() => setDiffOnly((value) => !value)} className={`forma-press forma-ghost inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3.5 text-[14px] font-medium transition-colors duration-200 ${diffOnly ? "bg-[var(--surface-alt)] text-[var(--fg)]" : "text-[var(--fg-muted)]"}`}>{fr ? "Différences uniquement" : "Changes only"}</button>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => openWorkspace(left.id)} className="forma-press forma-ghost inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-3.5 text-[14px] font-medium text-[var(--fg)] transition-colors duration-200 hover:bg-[var(--surface-hover)]">{fr ? `Ouvrir ${leftTag}` : `Open ${leftTag}`}<ArrowRight size={13} strokeWidth={1.8} aria-hidden="true" /></button>
-                  <button type="button" onClick={() => openWorkspace(right.id)} className="forma-press forma-ghost inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-3.5 text-[14px] font-medium text-[var(--fg)] transition-colors duration-200 hover:bg-[var(--surface-hover)]">{fr ? `Ouvrir ${rightTag}` : `Open ${rightTag}`}<ArrowRight size={13} strokeWidth={1.8} aria-hidden="true" /></button>
+                  <button type="button" onClick={() => openWorkspace(left.id)} className="forma-press forma-ghost inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-3.5 text-[14px] font-medium text-[var(--fg)] transition-colors duration-200 hover:bg-[var(--surface-hover)]">{fr ? `Ouvrir ${leftTag}` : `Open ${leftTag}`}<ArrowRight size={13} strokeWidth={1.8} aria-hidden="true" /></button>
+                  <button type="button" onClick={() => openWorkspace(right.id)} className="forma-press forma-ghost inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-3.5 text-[14px] font-medium text-[var(--fg)] transition-colors duration-200 hover:bg-[var(--surface-hover)]">{fr ? `Ouvrir ${rightTag}` : `Open ${rightTag}`}<ArrowRight size={13} strokeWidth={1.8} aria-hidden="true" /></button>
                 </div>
               </footer>
             ) : null}

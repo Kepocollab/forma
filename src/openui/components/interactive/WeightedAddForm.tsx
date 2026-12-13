@@ -3,7 +3,25 @@ import { useWeightedMatrix } from "./weightedContext";
 import { matrixLabels } from "./matrixLabels";
 
 const inputClass =
-  "w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]";
+  "forma-focus-glow w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none";
+
+export function validateOptionInput(
+  rawName: string,
+  rawScores: string[],
+  lang: "fr" | "en",
+): { ok: true; name: string; scores: number[] } | { ok: false; error: string } {
+  const fr = lang === "fr";
+  const label = rawName.trim();
+  if (!label) return { ok: false, error: fr ? "Entre un nom d’option." : "Enter an option name." };
+  const anyScore = rawScores.some(Boolean);
+  if (anyScore && !rawScores.every(Boolean)) {
+    return { ok: false, error: fr ? "Note chaque critère ou laisse toutes les notes vides." : "Score every criterion or leave all scores blank." };
+  }
+  if (anyScore && !rawScores.every((raw) => { const n = Number(raw); return Number.isInteger(n) && n >= 0 && n <= 100; })) {
+    return { ok: false, error: fr ? "Les notes doivent être des entiers entre 0 et 100." : "Scores must be whole numbers from 0 to 100." };
+  }
+  return { ok: true, name: label, scores: anyScore ? rawScores.map(Number) : [] };
+}
 
 /**
  * Compact `+ Add option` composer. The candidate is handed to WeightedMatrix,
@@ -21,6 +39,7 @@ export function WeightedAddForm() {
   const [meta, setMeta] = useState("");
   const [highlight, setHighlight] = useState("");
   const [scores, setScores] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
   // Focus one frame after the liquid wrapper starts opening (1fr), never into
   // the collapsed form; cancelled on close/unmount (StrictMode-safe).
@@ -53,20 +72,22 @@ export function WeightedAddForm() {
     setMeta("");
     setHighlight("");
     setScores({});
+    setError(null);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const label = name.trim();
-    if (!label) return;
-    const entered = criteria.map(criterion => (scores[criterion.id] ?? "").trim());
-    if (entered.some(Boolean) && !entered.every(raw => raw !== "" && Number.isInteger(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 100)) return;
-    const parsed = entered.some(Boolean) ? entered.map(Number) : [];
+    const res = validateOptionInput(name, criteria.map((c) => (scores[c.id] ?? "").trim()), ctx.lang);
+    if (!res.ok) {
+      setError(res.error);
+      if (!name.trim()) nameInputRef.current?.focus({ preventScroll: true });
+      return;
+    }
     ctx.addCandidate({
       id: `custom-${Date.now().toString(36)}`,
-      name: label,
+      name: res.name,
       meta: meta.trim(),
-      scores: parsed,
+      scores: res.scores,
       highlight: highlight.trim(),
       tradeoff: "",
       isCustom: true,
@@ -81,7 +102,7 @@ export function WeightedAddForm() {
           type="button"
           ref={opener}
           onClick={() => setOpen(true)}
-          className="forma-press min-h-11 min-w-11 cursor-pointer rounded-xl border border-dashed border-[color:var(--control-edge)] px-3 py-2 text-base font-medium leading-snug text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+          className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-xl border border-dashed border-[color:var(--control-edge)] px-3 py-2 text-base font-medium leading-snug text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)]"
         >
           {fr ? "+ Ajouter une option" : "+ Add option"}
         </button>
@@ -94,6 +115,7 @@ export function WeightedAddForm() {
       >
         <div className="forma-liquid-inner">
           <form
+            noValidate
             onSubmit={submit}
             aria-label={labels.addForm}
             onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }}
@@ -103,7 +125,7 @@ export function WeightedAddForm() {
               <input
                 ref={nameInputRef}
                 value={name}
-                onChange={(event) => setName(event.currentTarget.value)}
+                onChange={(event) => { setName(event.currentTarget.value); if (error) setError(null); }}
                 placeholder={fr ? "Nom" : "Name"}
                 aria-label={labels.name}
                 className={inputClass}
@@ -142,26 +164,27 @@ export function WeightedAddForm() {
                     onChange={(event) => {
                       const next = event.currentTarget.value;
                       setScores((prev) => ({ ...prev, [criterion.id]: next }));
+                      if (error) setError(null);
                     }}
                     placeholder="—"
                     aria-label={labels.note(criterion.label)}
-                    className="min-h-11 w-[4.5rem] max-w-full rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-base font-medium leading-snug tabular-nums text-[var(--fg)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--signal)]"
+                    className="forma-focus-glow min-h-11 w-[4.5rem] max-w-full rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-base font-medium leading-snug tabular-nums text-[var(--fg)] outline-none"
                   />
                 </label>
               ))}
             </div>
+            {error ? <p role="alert" className="text-[12px] font-medium leading-4 text-[var(--prism-warm)]">{error}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={close}
-                className="min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+                className="forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)]"
               >
                 {fr ? "Annuler" : "Cancel"}
               </button>
               <button
                 type="submit"
-                disabled={!name.trim() || criteria.some(c => scores[c.id]?.trim()) && criteria.some(c => !scores[c.id]?.trim())}
-                className="forma-press min-h-11 min-w-11 cursor-pointer rounded-xl bg-[var(--accent)] px-4 py-2 text-base font-medium leading-snug text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+                className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-xl bg-[var(--accent)] px-4 py-2 text-base font-medium leading-snug text-[var(--accent-fg)]"
               >
                 {fr ? "Ajouter" : "Add option"}
               </button>

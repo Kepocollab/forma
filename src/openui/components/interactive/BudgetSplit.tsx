@@ -1,8 +1,9 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { formatCentsValue } from "../../contextFunctions";
 import { clamp, formatNumber } from "../../format";
+import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import {
   BudgetContext,
@@ -30,6 +31,8 @@ export const BudgetSlice = defineComponent({
     tone: z.enum(["neutral", "positive", "signal", "warning"]).optional(),
   }),
   component: ({ props, bindSource }) => {
+    const lang = useFormaHost()?.lang ?? "en";
+    const fr = lang === "fr";
     const field = useStateField(props.id, props.pct);
     const ctx = useBudget();
     const control = useContext(BudgetControlContext);
@@ -37,6 +40,12 @@ export const BudgetSlice = defineComponent({
       control ? control.subscribeHover : () => () => undefined,
       control ? control.getHovered : () => null,
       () => null,
+    );
+    const id = props.id;
+    const sliceColor = useSyncExternalStore(
+      control ? control.subscribe : () => () => undefined,
+      control ? () => control.colorForId(id) : () => sliceColorForIndex(0),
+      () => sliceColorForIndex(0),
     );
     const pct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const originRef = useRef<number | null>(null);
@@ -56,7 +65,6 @@ export const BudgetSlice = defineComponent({
       m.register?.({ id: m.id, label: m.label, pct: next, tone: m.tone });
       setValueRef.current(next);
     }, []);
-    const id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
     useLayoutEffect(() => {
       register?.({ id, label: props.label, pct, tone });
@@ -71,18 +79,20 @@ export const BudgetSlice = defineComponent({
     };
 
     const amount = ((ctx?.total ?? 0) * pct) / 100;
-    const share = ctx?.symbol && ctx?.unit?.trim() === "/ mo" && !Number.isInteger(amount)
+    const unitTrimmed = ctx?.unit?.trim();
+    const share = ctx?.symbol && (unitTrimmed === "/ mo" || unitTrimmed === "/ mois") && !Number.isInteger(amount)
       ? formatCentsValue(Math.round(Math.round(ctx.total * 100) * pct / 100), ctx.symbol)
       : formatShare(amount, ctx?.symbol ?? "", ctx?.unit ?? "");
     const target = typeof props.targetPct === "number" && Number.isFinite(props.targetPct) ? props.targetPct : null;
     const targetMarks = useMemo(() => (target !== null ? [{ value: target, kind: "target" as const }] : undefined), [target]);
-    const sliceColor = control?.colorForId(id) ?? sliceColorForIndex(0);
     const isHighlighted = hoveredId === id;
     const isDimmed = hoveredId !== null && hoveredId !== id;
+    const editLabel = fr ? `Modifier le pourcentage de ${props.label}` : `Edit ${props.label} percentage`;
 
     return (
       <div
         {...(bindSource ? bindSource() : {})}
+        style={{ "--ink-data": sliceColor } as CSSProperties}
         onPointerEnter={() => control?.setHovered(id)}
         onPointerLeave={() => { if (control?.getHovered() === id) control.setHovered(null); }}
         className={`flex flex-col gap-1.5 px-4 py-2 transition-[background-color,opacity] duration-150 ${
@@ -101,7 +111,9 @@ export const BudgetSlice = defineComponent({
           />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{props.label}</span>
           {target !== null && Math.round(pct) !== Math.round(target) ? (
-            <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">target {Math.round(target)}%</span>
+            <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
+              {fr ? `cible ${Math.round(target)} %` : `target ${Math.round(target)}%`}
+            </span>
           ) : null}
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums">
             <span className="font-medium text-[var(--fg-muted)]">{share}</span>
@@ -109,7 +121,7 @@ export const BudgetSlice = defineComponent({
             {editing ? (
               <input
                 type="number" inputMode="decimal" min={0} max={100} step={1} value={draft} autoFocus
-                aria-label={`Edit ${props.label} percentage`}
+                aria-label={editLabel}
                 onFocus={(event) => event.currentTarget.select()}
                 onChange={(event) => setDraft(event.currentTarget.value)}
                 onBlur={commitEdit}
@@ -123,11 +135,11 @@ export const BudgetSlice = defineComponent({
               <button
                 type="button"
                 onClick={beginEdit}
-                title="Click to type exact percentage"
-                aria-label={`Edit ${props.label} percentage`}
+                title={fr ? "Cliquer pour saisir un pourcentage exact" : "Click to type exact percentage"}
+                aria-label={editLabel}
                 className="forma-focus-glow inline-flex min-h-[28px] min-w-[3.6ch] shrink-0 cursor-text items-center justify-end rounded-[8px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-right text-[13px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 hover:border-[color:var(--line-strong)] hover:bg-[var(--surface-hover)]"
               >
-                {Math.round(pct)}%
+                {fr ? `${Math.round(pct)} %` : `${Math.round(pct)}%`}
               </button>
             )}
           </span>
@@ -138,30 +150,33 @@ export const BudgetSlice = defineComponent({
   },
 });
 
-function allocationStatus(sumPct: number): { label: string; settled: boolean } {
+function allocationStatus(sumPct: number, lang: "fr" | "en"): { label: string; settled: boolean } {
+  const fr = lang === "fr";
   const gap = Math.abs(sumPct - 100);
-  if (gap < 0.01) return { label: "100% allocated", settled: true };
+  if (gap < 0.01) return { label: fr ? "100 % alloué" : "100% allocated", settled: true };
   const amount = formatNumber(gap, Number.isInteger(gap) ? 0 : 1);
+  if (fr) return { label: sumPct < 100 ? `Reste ${amount} %` : `Dépassement de ${amount} %`, settled: false };
   return { label: `${sumPct < 100 ? "Under" : "Over"} by ${amount}%`, settled: false };
 }
 
 /** The only subscriber to the slice store: status pill + luminous stacked bar. */
-function BudgetStatusBar({ store }: { store: SliceStore }) {
+function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr" | "en" }) {
+  const fr = lang === "fr";
   const slices = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   const hoveredId = useSyncExternalStore(store.subscribeHover, store.getHovered, () => null);
   const sumPct = slices.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
   const barTotal = Math.max(sumPct, 100);
-  const status = allocationStatus(sumPct);
+  const status = allocationStatus(sumPct, lang);
 
   return (
     <>
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">Allocation</span>
+        <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{fr ? "Répartition" : "Allocation"}</span>
         <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
           {slices.length > 1 ? (
             <button type="button" data-testid="budget-preset-equal" onClick={() => store.applyPreset("equal")}
               className="forma-press forma-focus-glow cursor-pointer rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)] hover:border-[color:var(--line-strong)] hover:text-[var(--fg)]">
-              Equal
+              {fr ? "Égal" : "Equal"}
             </button>
           ) : null}
           {slices.length === 3 ? (
@@ -179,7 +194,7 @@ function BudgetStatusBar({ store }: { store: SliceStore }) {
               onClick={() => store.balance()}
               className="forma-press forma-focus-glow cursor-pointer rounded-full border border-[color:color-mix(in_srgb,var(--signal)_40%,transparent)] bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--signal-ink)] transition-colors duration-150 hover:bg-[color:color-mix(in_srgb,var(--signal)_20%,transparent)]"
             >
-              Auto-balance 100%
+              {fr ? "Équilibrer à 100 %" : "Auto-balance 100%"}
             </button>
           ) : null}
         </span>
@@ -225,6 +240,7 @@ export const BudgetSplit = defineComponent({
     symbol: z.string().optional(),
   }),
   component: ({ props, renderNode, bindSource }) => {
+    const lang = useFormaHost()?.lang ?? "en";
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const storeRef = useRef<SliceStore | null>(null);
     if (!storeRef.current) storeRef.current = createSliceStore();
@@ -252,7 +268,7 @@ export const BudgetSplit = defineComponent({
           <span className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
         </div>
         <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-3 px-4 py-3"><BudgetStatusBar store={store} /></div>
+          <div className="flex flex-col gap-3 px-4 py-3"><BudgetStatusBar store={store} lang={lang} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}>
               <BudgetControlContext.Provider value={store}>
