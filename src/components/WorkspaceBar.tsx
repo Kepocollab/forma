@@ -83,7 +83,7 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
       })}
     </div>
     {onNew && <button type="button" onClick={onNew} className="fs-item fs-divider" aria-label={fr ? "Nouvel espace" : "+ New"}>
-      <Plus size={16}/>{fr ? "Nouvel espace" : "New space"}
+      <Plus size={16}/><span>{fr ? "Nouvel espace" : "New space"}</span>
     </button>}
   </div>;
 }

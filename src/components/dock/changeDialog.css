@@ -40,7 +40,14 @@
 .fc-change footer button:active:not(:disabled) { transform:scale(.975); }
 .fc-change :focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
 @media (hover:hover) {
-  .fc-change :is(summary,button:not(:disabled),label):hover { text-decoration:underline; text-underline-offset:.2em; }
+  .fc-change :is(summary,button:not(:disabled),label) {
+    background-image:linear-gradient(currentColor,currentColor); background-repeat:no-repeat;
+    background-position:100% calc(100% - 8px); background-size:0% 1.25px;
+    transition:background-size 240ms var(--ease-morph), transform 150ms var(--ease-tactile);
+  }
+  .fc-change :is(summary,button:not(:disabled):not([type=submit]),label):hover {
+    background-position:0% calc(100% - 8px); background-size:100% 1.25px;
+  }
 }
 @media (max-width:385px) {
   .fc-change h2,.fc-change-body,.fc-change footer { padding-inline:14px; }

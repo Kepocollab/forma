@@ -208,12 +208,21 @@
 .fs-home :is(.fs-card,.fs-offline button,.fs-quick-day button,.fs-quick-card,.fs-blank-link,.fs-workshop-mark,.fc-attach-btn,.forma-send-orb):focus-visible {
   outline:2px solid var(--fg); outline-offset:3px;
 }
+.fs-home :is(.fs-card .fs-card-name span, .fs-offline button, .fs-blank-link > span) {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 100% 100%;
+  background-size: 0% 1.25px;
+  padding-block-end: 1px;
+  transition: background-size 260ms var(--ease-morph);
+}
 @media (hover:hover) {
-  .fs-home :is(.fs-card:hover .fs-card-name span,.fs-offline button:hover,.fs-blank-link:hover) {
-    text-decoration:underline; text-underline-offset:.22em;
+  .fs-home :is(.fs-card:hover .fs-card-name span, .fs-offline button:hover, .fs-blank-link:hover > span) {
+    background-position: 0% 100%;
+    background-size: 100% 1.25px;
   }
   .fs-home :is(.fc-attach-btn,.fs-quick-day button:enabled,.fs-quick-card):hover { outline:1px solid var(--fg); outline-offset:-1px; }
-  .fs-card:hover .fs-card-name svg:last-child { transform:translate(2px,-2px); color:var(--fg); }
+  .fs-card:hover .fs-card-name svg:last-child { transform:translate(3px,-3px); color:var(--fg); }
 }
 @media (max-width:700px) {
   .fs-home .fs-card, .fs-home .fs-card[data-featured=true] {

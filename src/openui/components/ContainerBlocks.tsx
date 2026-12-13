@@ -34,6 +34,7 @@ import { ReviewDeck } from "./instruments/ReviewDeck";
 import { MarkupBoard } from "./instruments/MarkupBoard";
 import { SpatialBoard } from "./instruments/SpatialBoard";
 import { InstrumentPin } from "@/components/studio/InstrumentPin";
+import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
 /** Blocks that can sit inside a Surface, a SectionGrid or a ControlPanel. */
 const contentBlocks = [
@@ -65,10 +66,13 @@ export const ControlPanel = defineComponent({
     "A group of related content blocks with calm vertical spacing and no extra card border. Title is optional and discreet (omit or empty for no heading). Use to organise two or more controls or metrics.",
   props: z.object({ title: z.string().optional().default(""), items: z.array(contentUnion) }),
   component: ({ props, renderNode, bindSource }) => {
+    const panelRef = useRef<HTMLElement>(null);
+    useLayoutContinuity(panelRef);
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const title = (props.title ?? "").trim();
     return (
       <section
+        ref={panelRef}
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
@@ -93,12 +97,15 @@ export const SectionGrid = defineComponent({
     children: z.array(gridChildUnion),
   }),
   component: ({ props, renderNode, bindSource }) => {
+    const gridRef = useRef<HTMLDivElement>(null);
+    useLayoutContinuity(gridRef);
     const colClass =
       props.columns === "3"
         ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
         : "grid-cols-1 lg:grid-cols-2 lg:items-start";
     return (
       <div
+        ref={gridRef}
         {...(bindSource ? bindSource() : {})}
         className={`forma-reveal grid gap-5 sm:gap-6 ${colClass}`}
       >
@@ -160,6 +167,8 @@ export const Surface = defineComponent({
   props: z.object({ children: z.array(surfaceUnion) }),
   component: ({ props, renderNode, bindSource }) => {
     const host=useFormaHost();
+    const surfaceRef = useRef<HTMLElement>(null);
+    useLayoutContinuity(surfaceRef, host?.workspaceId);
     const layout=useRef<"keep" | RedundantHeaderProof | undefined>(undefined);
     const children=props.children??[];
     const previous=layout.current;
@@ -173,6 +182,7 @@ export const Surface = defineComponent({
     },[children,visible,proof]);
 
     return <article
+      ref={surfaceRef}
       {...(bindSource ? bindSource() : {})}
       className="forma-surface flex min-w-0 flex-col gap-9 sm:gap-12"
     >

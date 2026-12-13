@@ -31,6 +31,8 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   align?: "start" | "end"; label: string; wide?: boolean; open?: boolean; kind?: "dialog" | "menu"; testId?: string; id?: string; variant?: "plan"; page?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const prevHeightRef = useRef<number>(0);
+  const heightAnimRef = useRef<Animation | null>(null);
   const dismiss = useRef(close);
   dismiss.current = close;
   const present = usePanelPresence(open);
@@ -109,11 +111,24 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   }, [align, anchor, kind, open]);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (open && root && page) {
+    if (!open || !root) { prevHeightRef.current = 0; return; }
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (page) {
       root.scrollTop = 0;
       if (!root.contains(document.activeElement)) {
         (root.querySelector<HTMLElement>("button.fs-back") ?? root).focus({ preventScroll: true });
       }
+    }
+    heightAnimRef.current?.cancel();
+    heightAnimRef.current = null;
+    const nextHeight = root.getBoundingClientRect().height;
+    const prevHeight = prevHeightRef.current;
+    prevHeightRef.current = nextHeight;
+    if (!reduced && prevHeight > 0 && Math.abs(nextHeight - prevHeight) >= 4 && typeof root.animate === "function") {
+      heightAnimRef.current = root.animate(
+        [{ height: `${prevHeight}px`, overflow: "clip" }, { height: `${nextHeight}px`, overflow: "clip" }],
+        { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
+      );
     }
   }, [open, page]);
   if (!present || typeof document === "undefined") return null;

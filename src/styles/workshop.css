@@ -12,8 +12,11 @@
 .fs-file-tools .fc-chip-strip { flex: 0 1 auto; min-width: min(138px, 100%); max-width: calc(100% - 145px); }
 .fs-file-tools .fc-source-chip { max-width: min(210px, 100%); }
 .fs-copy-table { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px;
-  color: var(--fg); font: 550 .8125rem/1.125rem var(--font-sans); }
-.fs-copy-table:hover, .fs-copy-table:focus-visible { text-decoration: underline; text-underline-offset: .22em; }
+  color: var(--fg); font: 550 .8125rem/1.125rem var(--font-sans);
+  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
+  background-position: 100% calc(100% - 10px); background-size: 0% 1.25px;
+  transition: background-size 240ms var(--ease-morph); }
+.fs-copy-table:hover, .fs-copy-table:focus-visible { background-position: 0% calc(100% - 10px); background-size: 100% 1.25px; }
 @media (prefers-reduced-motion: no-preference) {
   .fs-copy-table svg { transition: transform 150ms var(--ease-morph); }
   .fs-copy-table:active svg { transform: scale(.91); }

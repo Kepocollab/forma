@@ -22,6 +22,7 @@ import { PatchHighlightProvider } from "@/openui/patchHighlight";
 import { storyboardProgress } from "@/plan/storyboard";
 import { readQuotes } from "@/context/impact/quoteModel";
 import { localEditors } from "./localEditors";
+import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
 type Session = ReturnType<typeof useFormaSession>;
 
@@ -50,6 +51,7 @@ export function SurfaceStage({
   onClickCapture,
 }: SurfaceStageProps) {
   const [dragOver, setDragOver] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const localDrag = useRef(false);
   const [holdingBefore, setHoldingBefore] = useState(false);
   const prevSnap = session.previousSnapshot ?? null;
@@ -72,6 +74,7 @@ export function SurfaceStage({
     return () => { window.removeEventListener("keydown", onDown); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
   }, [canHoldBefore]);
   const activeId = session.activeWorkspaceId;
+  useLayoutContinuity(stageRef, activeId);
   const saved = session.workspaces.find((item) => item.id === activeId);
   const run = session.registry.get(activeId);
   const surfaceReady = hasRenderableSurface(session.code);
@@ -181,6 +184,7 @@ export function SurfaceStage({
           }) : undefined}/>
       ) : null}
       <div
+        ref={stageRef}
         onClickCapture={onClickCapture}
         onDragStartCapture={() => { localDrag.current = true; }}
         onDragEndCapture={() => { localDrag.current = false; setDragOver(false); }}

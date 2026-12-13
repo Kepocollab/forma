@@ -72,8 +72,16 @@
   transition: border-color 160ms var(--ease-morph), transform 180ms var(--ease-morph), opacity 160ms var(--ease-morph);
 }
 .forma-dock-snap-guide[data-active=true] { border-color: var(--accent); transform: scale(1.03); }
+.forma-capsule-pill > span { position: relative; padding-block-end: 2px; }
+.forma-capsule-pill > span::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.25px;
+  background: currentColor; pointer-events: none;
+  transform: scaleX(0); transform-origin: right center;
+  transition: transform 240ms var(--ease-morph);
+}
 @media (hover: hover) {
-  .forma-capsule-stop:hover, .forma-capsule-pill:hover { text-decoration: underline; text-underline-offset: .22em; }
+  .forma-capsule-pill:hover > span::after { transform: scaleX(1); transform-origin: left center; }
+  .forma-capsule-stop:hover { background: var(--surface-hover); }
   .forma-send-orb:enabled:hover { transform: scale(1.04); }
   .forma-dock-grip:hover { outline: 1px solid var(--control-edge); outline-offset: -4px; color: var(--fg); }
 }
