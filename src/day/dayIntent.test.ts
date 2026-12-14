@@ -21,3 +21,16 @@ describe("dayIntent", () => {
     expect(dayIntent("Meeting at 15:00", today)).toBeNull();
   });
 });
+
+describe("intendedDay", () => {
+  it("fills the start the preview shows when only a deadline was given", async () => {
+    const { intendedDay } = await import("./dayIntent");
+    const now = new Date(2026, 11, 14, 15, 2, 30);
+    const plan = intendedDay("Can I finish my video by 18:00? Editing 90 min, subtitles 30 min, export 25 min", now);
+    expect(plan?.start).toBe(15 * 60 + 5);
+  });
+  it("keeps an explicit start", async () => {
+    const { intendedDay } = await import("./dayIntent");
+    expect(intendedDay("from 14:00 until 18:00: editing 90 min", new Date(2026, 11, 14, 9))?.start).toBe(14 * 60);
+  });
+});

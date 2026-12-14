@@ -2,6 +2,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
+import { useLocalDate } from "@/day/useLocalDate";
 import { useFormaHost } from "@/openui/hostContext";
 import { decodeLedger } from "./batches";
 import { monthLabel } from "./format";
@@ -34,6 +35,8 @@ export const MonthlyLedger = defineComponent({
     const rules = useStateField("rules", props.rules);
     const direction = useStateField("direction", props.direction);
     const currency = useStateField("currency", props.currency);
+    const plans = useStateField("plans", props.plans);
+    const today = useLocalDate();
     const [review, setReview] = useState("");
     const data = useMemo(() => decodeLedger(batches.value), [batches.value]);
     const view = useMemo(() => ledgerView({
@@ -102,9 +105,10 @@ export const MonthlyLedger = defineComponent({
         )}
         {view.personal ? (
           <PersonalLedger key={view.month} view={view} readOnly={readOnly} batches={batches.value}
-            rules={rules.value ?? []} setMonth={month.setValue} setBudget={budget.setValue}
-            setBatches={batches.setValue} setRules={rules.setValue} setCurrency={currency.setValue}
-            canChooseCurrency={!data?.currency} />
+            rules={rules.value ?? []} plans={plans.value ?? []} today={today}
+            setMonth={month.setValue} setBudget={budget.setValue}
+            setBatches={batches.setValue} setRules={rules.setValue} setPlans={plans.setValue}
+            setCurrency={currency.setValue} canChooseCurrency={!data?.currency} />
         ) : view.net !== null && (
           <div className="fl-body" data-sparse={view.groups.length + view.excludedGroups.length <= 1 ? "true" : undefined}>
             <LedgerOverview view={view} readOnly={readOnly} setBudget={budget.setValue} />

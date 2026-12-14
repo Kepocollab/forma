@@ -7,9 +7,11 @@ interface OverviewProps {
   view: LedgerView;
   readOnly: boolean;
   setBudget: (cents: number) => void;
+  /** The safe-to-spend screen keeps the net figure and the inline budget, not the old curve. */
+  compact?: boolean;
 }
 
-function Budget({ view, setBudget, readOnly }: OverviewProps) {
+function Budget({ view, setBudget, readOnly, compact }: OverviewProps) {
   const fr = view.lang === "fr";
   const label = fr ? "Budget mensuel" : "Monthly budget";
   const [draft, setDraft] = useState<string | null>(null);
@@ -42,7 +44,7 @@ function Budget({ view, setBudget, readOnly }: OverviewProps) {
           </span>
         )}
       </label>
-      {invalid ? <p role="alert">{fr ? "Montant à vérifier" : "Check the amount"}</p> : view.left !== null && (
+      {invalid ? <p role="alert">{fr ? "Montant à vérifier" : "Check the amount"}</p> : !compact && view.left !== null && (
         <p data-over={view.left < 0} aria-live="polite">
           {money(Math.abs(view.left), view)}{" "}
           {view.left < 0 ? fr ? "de dépassement" : "over budget" : fr ? "disponibles" : "left"}
@@ -104,20 +106,20 @@ function SpendingCurve({ view }: { view: LedgerView }) {
 }
 
 export function LedgerOverview(props: OverviewProps) {
-  const { view } = props;
+  const { view, compact } = props;
   const fr = view.lang === "fr";
   if (view.net === null) return null;
   return (
-    <div className="fl-overview">
+    <div className={compact ? "fl-overview fl-account-strip" : "fl-overview"}>
       <div className="fl-lead">
         <p>{view.personal ? fr ? "Dépenses saisies" : "Spending recorded" : fr ? "Dépenses nettes" : "Net spending"}</p>
         <strong key={view.net} data-testid="ledger-net">{money(view.net, view)}</strong>
-        {view.delta !== null && view.previousMonth && (
+        {!compact && view.delta !== null && view.previousMonth && (
           <p>{money(view.delta, view, true)} vs {monthLabel(view.previousMonth, view.lang, true)}</p>
         )}
       </div>
       {view.personal && <Budget {...props} />}
-      {(!view.personal || view.daily.filter((value, i) => i && value !== view.daily[i - 1]).length > 1) &&
+      {!compact && (!view.personal || view.daily.filter((value, i) => i && value !== view.daily[i - 1]).length > 1) &&
         <SpendingCurve view={view} key={view.month} />}
       {view.refunds > 0 && (
         <p className="fl-refunds">

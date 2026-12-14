@@ -1,5 +1,6 @@
 import { Check, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { entryDraft } from "@/engine/formDrafts";
 import { useFormaHost } from "@/openui/hostContext";
 import { readTabDraft, setTabDraft } from "@/engine/tabDraft";
@@ -20,6 +21,34 @@ interface Props {
   canChooseCurrency: boolean;
 }
 
+/** Escape is the one keyboard exit from the expense panel, wherever focus sits inside it. */
+export function panelKeyHandler(onClose: () => void) {
+  return (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
+}
+
+/** Overlay shell for the expense form: centered on desktop, a scrollable bottom sheet at 420 px. */
+export function ExpenseSheet({ label, closing, onClose, children }: {
+  label: string; closing: boolean; onClose: () => void; children: ReactNode;
+}) {
+  const closingAttr = closing ? "true" : "false";
+  const sheet = (
+    <div className="fl-sheet-layer">
+      <button type="button" aria-hidden tabIndex={-1} data-closing={closingAttr}
+        className="fl-sheet-scrim" onClick={onClose} />
+      <div className="fl-sheet forma-ledger" role="dialog" aria-modal="true" aria-label={label}
+        data-closing={closingAttr} onKeyDown={panelKeyHandler(onClose)}>
+        {children}
+      </div>
+    </div>
+  );
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
+}
+
 export function ExpenseForm({ view, batches, editing, onSave, onCancel, onRemove, setCurrency, canChooseCurrency }: Props) {
   const fr = view.lang === "fr";
   const id = useFormaHost()?.workspaceId ?? "";
@@ -38,7 +67,8 @@ export function ExpenseForm({ view, batches, editing, onSave, onCancel, onRemove
   const [notice, setNotice] = useState<"duplicate" | "invalid" | "capacity" | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (editing) { input.current?.focus(); input.current?.select(); }
+    input.current?.focus();
+    if (editing) input.current?.select();
   }, [editing]);
 
   function submit() {
@@ -52,19 +82,15 @@ export function ExpenseForm({ view, batches, editing, onSave, onCancel, onRemove
     setAmount("");
     setNotice(null);
     onSave(result.batches, date.slice(0, 7));
-    if (!editing) input.current?.focus({ preventScroll: true });
   }
 
   return (
     <form className="fl-purchase" aria-label={fr ? "Dépense" : "Expense"}
       onChange={() => setNotice(null)}
-      onSubmit={event => { event.preventDefault(); submit(); }}
-      onKeyDown={e => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (editing) cancel(); else setNotice(null); }
-      }}>
+      onSubmit={event => { event.preventDefault(); submit(); }}>
       <header>
         <h3>{editing ? fr ? "Modifier la dépense" : "Edit expense" : fr ? "Nouvelle dépense" : "New expense"}</h3>
-        {editing && <button className="forma-press" type="button" aria-label={fr ? "Annuler" : "Cancel"} onClick={cancel}><X size={16} aria-hidden /></button>}
+        <button className="forma-press" type="button" aria-label={fr ? "Annuler" : "Cancel"} onClick={cancel}><X size={16} aria-hidden /></button>
       </header>
       <div className="fl-inputs">
         <label>

@@ -1,0 +1,264 @@
+/* Live intent preview on the first-run home: mirrors, chips and the local day plan. */
+.intent-layer {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  contain: layout paint style;
+}
+.intent-layer[data-ready=false] { visibility: hidden; }
+.intent-layer-text { display: block; min-width: 0; will-change: transform; }
+.intent-token {
+  color: var(--ink-amber);
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 2px;
+  padding-bottom: 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: intent-underline 340ms var(--ease-morph) both;
+}
+.intent-token[data-kind=start] {
+  background-image: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 10px);
+}
+.intent-token[data-kind=duration] {
+  background-image: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 4px);
+  background-size: 100% 1.5px;
+}
+@keyframes intent-underline { from { background-size: 0% 2px; } }
+.forma-home-bar:has(.intent-layer) textarea { position: relative; z-index: 1; }
+
+.intent-chips {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-morph);
+}
+.intent-chips[data-open=true] { grid-template-rows: 1fr; }
+.intent-chips-clip { overflow: hidden; min-height: 0; }
+.intent-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+.intent-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: min(280px, 80vw);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--fg);
+  font: 560 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: intent-chip-in 220ms var(--ease-morph) both;
+  transition: background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph), transform 150ms var(--ease-tactile);
+}
+.intent-chip::after { content: ""; position: absolute; inset: -6px -2px; border-radius: inherit; }
+.intent-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.intent-chip-value { flex: none; color: var(--fg-muted); font-weight: 520; }
+.intent-chip[data-kind=deadline] {
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--ink-amber) 28%, transparent);
+}
+.intent-chip[data-kind=deadline] .intent-chip-value { color: var(--fg); }
+.intent-chip-assumed {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--fg-muted);
+}
+.intent-chip-more { color: var(--fg-muted); font: 560 12px/18px var(--font-sans); padding-inline: 4px; }
+button.intent-chip { cursor: pointer; }
+button.intent-chip:active { transform: scale(0.97); }
+@keyframes intent-chip-in { from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.97); } }
+@media (hover: hover) {
+  button.intent-chip:hover { border-color: var(--line-strong); background: var(--surface-hover); }
+  button.intent-chip[data-kind=deadline]:hover { background: var(--warning-soft); border-color: var(--ink-amber); }
+}
+
+.intent-stage {
+  display: grid;
+  grid-template-areas: "intent";
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.intent-stage > * { grid-area: intent; min-width: 0; }
+.intent-stage-layer {
+  transition: opacity 320ms var(--ease-morph), visibility 0s linear 320ms;
+}
+.intent-stage-layer[data-active=true] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 320ms var(--ease-morph);
+}
+.intent-stage-layer[data-active=false] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.intent-stage-fallback { display: flex; align-items: center; justify-content: center; }
+
+.intent-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: min(560px, 100%);
+  margin-inline: auto;
+  padding: clamp(16px, 2.2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--fg);
+  font: 500 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  --ink-data: var(--ink-amber);
+}
+.intent-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font: 500 12px/16px var(--font-sans);
+}
+.intent-preview-kicker { color: var(--fg-muted); }
+.intent-preview-head b { color: var(--ink-amber); font-weight: 620; letter-spacing: -0.01em; }
+.intent-answer {
+  margin: 2px 0 0;
+  color: var(--fg);
+  font: 680 clamp(1.5rem, 5.2cqi, 2rem)/1.12 var(--font-display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.intent-answer-detail {
+  color: var(--fg-muted);
+  font: 520 clamp(0.8125rem, 2.6cqi, 0.875rem)/1.4 var(--font-sans);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.intent-preview[data-tone=late] .intent-answer,
+.intent-preview[data-tone=passed] .intent-answer { color: var(--prism-warm); }
+
+.intent-ribbon { display: flex; flex-direction: column; gap: 6px; min-height: 46px; margin-top: 2px; }
+.intent-task-lane { position: relative; width: 100%; height: 10px; contain: layout; }
+.intent-task-block {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--ink-amber);
+  transform-origin: left center;
+  clip-path: inset(0 1px round 4px);
+  will-change: transform;
+}
+.intent-ribbon-track { display: block; height: 10px; border-radius: 4px; background: var(--surface-alt); }
+.intent-preview .fs-day-ruler { max-inline-size: none; color: var(--fg-muted); }
+.intent-preview .fs-day-ruler-reading,
+.intent-preview .fs-day-ruler-limit { display: none; }
+
+.intent-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.intent-tasks li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding-block: 7px;
+  border-bottom: 1px solid var(--line);
+  font: 500 13px/18px var(--font-sans);
+}
+.intent-tasks li:last-child { border-bottom: 0; }
+.intent-task-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.intent-task-minutes { flex: none; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.intent-task-more { justify-content: flex-start; color: var(--fg-muted); font: 500 12px/16px var(--font-sans); }
+.intent-hint {
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--fg-muted);
+  font: 500 12px/17px var(--font-sans);
+  text-wrap: pretty;
+}
+.intent-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-muted);
+  font: 500 12px/16px var(--font-sans);
+}
+.intent-caption kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--fg);
+  font: 600 12px/1 var(--font-sans);
+}
+
+@media (max-width: 639px) {
+  .intent-preview { padding: 14px 16px; gap: 10px; border-radius: 18px; }
+  .intent-preview .fs-day-ruler-drawing { height: 38px; }
+}
+@media (max-width: 520px) {
+  .intent-preview-kicker { display: none; }
+  .intent-tasks,
+  .intent-hint,
+  .intent-caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .intent-answer { font-size: clamp(1.3rem, 6cqi, 1.6rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intent-stage-layer[data-active] { transition: none; }
+  .intent-token { animation: none; background-size: 100% 2px; }
+  .intent-token[data-kind=duration] { background-size: 100% 1.5px; }
+  .intent-chip { animation: none; transition: none; }
+  .intent-chips { transition: none; }
+  .intent-task-block { transition: none; }
+}
+@media (forced-colors: active) {
+  .intent-layer { display: none; }
+  .intent-chip { border-color: ButtonText; }
+  .intent-task-block { background: CanvasText; }
+}

@@ -1,26 +1,42 @@
-import { Undo2 } from "lucide-react";
-import { useState } from "react";
+import { Plus, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useFormaHost } from "@/openui/hostContext";
-import type { LedgerEntry } from "./batches";
 import { categoryName, displayLabel } from "./classify";
-import { ExpenseForm } from "./ExpenseForm";
+import { ExpenseForm, ExpenseSheet } from "./ExpenseForm";
 import { money } from "./format";
 import { LedgerGroups } from "./LedgerGroups";
 import { LedgerOverview } from "./LedgerOverview";
 import { removeExpense } from "./manual";
-import { type LedgerView, resolveDuplicate } from "./model";
+import { type LedgerRow, type LedgerView, resolveDuplicate } from "./model";
+import { PaceChart } from "./PaceChart";
+import { PlanChips } from "./PlanChips";
+import { SafeEquation } from "./SafeEquation";
+import { SafeHero } from "./SafeHero";
+import { safeToSpend } from "./safeToSpend";
 
 interface Props {
   view: LedgerView;
   readOnly: boolean;
   batches: string[];
   rules: string[];
+  plans: string[];
+  today: string;
   canChooseCurrency?: boolean;
   setBatches: (values: string[]) => void;
   setRules: (values: string[]) => void;
+  setPlans: (values: string[]) => void;
   setMonth: (month: string) => void;
   setBudget: (amount: number) => void;
   setCurrency: (currency: string) => void;
+}
+
+export type ExpensePanelState = { kind: "new" } | { kind: "edit"; row: LedgerRow } | null;
+export type ExpensePanelAction = { type: "new" } | { type: "edit"; row: LedgerRow } | { type: "close" };
+
+/** The expense panel opens from the secondary button or a row, and Escape/save closes it. */
+export function expensePanel(_state: ExpensePanelState, action: ExpensePanelAction): ExpensePanelState {
+  if (action.type === "close") return null;
+  return action.type === "new" ? { kind: "new" } : { kind: "edit", row: action.row };
 }
 
 function Reconciliation({ view, batches, rules, readOnly, setBatches, setRules }: Props) {
@@ -56,50 +72,111 @@ function Reconciliation({ view, batches, rules, readOnly, setBatches, setRules }
 }
 
 export function PersonalLedger(props: Props) {
-  const { view, readOnly, batches, rules, setBatches, setMonth, setBudget, setRules, setCurrency } = props;
-  const [editing, setEditing] = useState<LedgerEntry>();
-  const [removed, setRemoved] = useState<string[] | null>(null);
+  const { view, readOnly, batches, rules, plans, today, setBatches, setMonth, setBudget, setRules, setPlans, setCurrency } = props;
   const fr = view.lang === "fr";
-  if (view.pending) return <Reconciliation {...props} />;
-  if (view.net === null) return null;
+  const [panel, dispatch] = useReducer(expensePanel, null);
+  const [closing, setClosing] = useState(false);
+  const [removed, setRemoved] = useState<string[] | null>(null);
+  const [announce, setAnnounce] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const zone = useRef<SVGRectElement>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const safe = useMemo(() => safeToSpend(view, plans, rules, today), [view, plans, rules, today]);
+  useEffect(() => () => { if (closeTimer.current) window.clearTimeout(closeTimer.current); }, []);
+  useEffect(() => {
+    if (safe.state !== "ok" && safe.state !== "over" && safe.state !== "futureMonth") {
+      setAnnounce("");
+      return;
+    }
+    const message = safe.state === "over"
+      ? fr ? `Dépassement de ${money(safe.overCents, view)}` : `${money(safe.overCents, view)} over this month`
+      : fr ? `${money(safe.allowanceCents, view)} par jour` : `${money(safe.allowanceCents, view)} safe per day`;
+    const timer = window.setTimeout(() => setAnnounce(message), 600);
+    return () => window.clearTimeout(timer);
+  }, [fr, safe.allowanceCents, safe.overCents, safe.state, view.currency]);
+
+  function openPanel(action: ExpensePanelAction) {
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    opener.current = active instanceof HTMLElement && active !== document.body ? active : trigger.current;
+    dispatch(action);
+  }
+
+  function closePanel() {
+    if (!panel || closing) return;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => {
+      dispatch({ type: "close" });
+      setClosing(false);
+      const target = opener.current?.isConnected ? opener.current : trigger.current;
+      target?.focus({ preventScroll: true });
+    }, 200);
+  }
+
   const save = (next: string[], month: string) => {
     if (readOnly) return;
     setBatches(next);
     if (view.currency) setCurrency(view.currency);
     if (view.month !== month) setMonth(month);
-    setEditing(undefined);
     setRemoved(null);
+    closePanel();
   };
+
+  if (view.pending) return <Reconciliation {...props} />;
+  if (view.net === null) return null;
+  const editing = panel?.kind === "edit" ? panel.row : undefined;
+  const budgeted = view.budget >= 0;
+
   return (
-    <div className="fl-body fl-personal">
-      <div className="fl-account">
-        <LedgerOverview view={view} readOnly={readOnly} setBudget={amount => {
+    <div className="fl-safe">
+      <p className="sr-only" role="status" aria-live="polite">{announce}</p>
+      <div className="fl-safe-strip">
+        <LedgerOverview compact view={view} readOnly={readOnly} setBudget={amount => {
           if (amount >= 0 && view.currency) setCurrency(view.currency);
           setBudget(amount);
         }} />
-        {view.empty ? <p className="fl-local">
-          {fr ? "Tes opérations restent sur cet appareil." : "Your entries stay on this device."}
-        </p> : (
-          <LedgerGroups view={view} readOnly={readOnly} rules={rules} setRules={setRules} onEdit={setEditing} />
+        {!readOnly && (
+          <button ref={trigger} type="button" className="fl-action forma-press forma-focus-glow"
+            data-testid="ledger-add-expense" onClick={() => openPanel({ type: "new" })}>
+            <Plus size={15} aria-hidden />{fr ? "Ajouter la dépense" : "Add expense"}
+          </button>
+        )}
+        {removed && (
+          <div className="fl-removed" role="status">
+            {fr ? "Dépense retirée" : "Expense removed"}
+            <button type="button" className="fl-undo forma-press"
+              onClick={() => { setBatches(removed); setRemoved(null); }}>
+              <Undo2 size={14} aria-hidden />{fr ? "Annuler" : "Undo"}
+            </button>
+          </div>
         )}
       </div>
-      {!readOnly && <div className="fl-editor">
-        <ExpenseForm key={editing?.row ?? "new"} view={view} editing={editing} batches={batches}
-          setCurrency={setCurrency} canChooseCurrency={!!props.canChooseCurrency}
-          onSave={save} onCancel={() => setEditing(undefined)}
-          onRemove={id => {
-            setRemoved(batches);
-            setBatches(removeExpense(batches, id));
-            setEditing(undefined);
-          }} />
-        {removed && <div className="fl-removed" role="status">
-          {fr ? "Dépense retirée" : "Expense removed"}
-          <button type="button" className="fl-undo forma-press"
-            onClick={() => { setBatches(removed); setRemoved(null); }}>
-            <Undo2 size={14} aria-hidden />{fr ? "Annuler" : "Undo"}
-          </button>
-        </div>}
-      </div>}
+      <SafeHero view={view} safe={safe} readOnly={readOnly}
+        onUseBudget={cents => { if (view.currency) setCurrency(view.currency); setBudget(cents); }} />
+      {budgeted && (
+        <SafeEquation view={view} safe={safe} rules={rules} readOnly={readOnly} setRules={setRules} />
+      )}
+      {budgeted && <PaceChart view={view} safe={safe} today={today} zoneRef={zone} />}
+      {budgeted && (
+        <PlanChips view={view} safe={safe} plans={plans} readOnly={readOnly} setPlans={setPlans} zoneRef={zone} />
+      )}
+      {!view.empty && (
+        <LedgerGroups view={view} readOnly={readOnly} rules={rules} setRules={setRules}
+          onEdit={row => openPanel({ type: "edit", row })} />
+      )}
+      {!readOnly && panel && (
+        <ExpenseSheet closing={closing} onClose={closePanel}
+          label={editing ? fr ? "Modifier la dépense" : "Edit expense" : fr ? "Nouvelle dépense" : "New expense"}>
+          <ExpenseForm key={editing?.row ?? "new"} view={view} editing={editing} batches={batches}
+            setCurrency={setCurrency} canChooseCurrency={!!props.canChooseCurrency}
+            onSave={save} onCancel={closePanel}
+            onRemove={id => {
+              setRemoved(batches);
+              setBatches(removeExpense(batches, id));
+              closePanel();
+            }} />
+        </ExpenseSheet>
+      )}
     </div>
   );
 }
