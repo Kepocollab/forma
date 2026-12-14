@@ -2,7 +2,7 @@ import "@/styles/workshop.css";
 import "@/styles/workIndex.css";
 import "@/styles/listReturn.css";
 import { ArrowUp, Table2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { singleWorkingSelection } from "@/context/impact/tableRequest";
 import { quickStart } from "@/engine/quickStart";
 import { homeDialChips } from "@/engine/homeChips";
@@ -43,11 +43,15 @@ export interface HomeCanvasProps {
   onCreate?: (id: EverydayTool | StarterToolId) => void;
   onCompareManual?: (csv: string, goal: string) => void;
   openQuotesKey?: number;
+  /** Morning briefing that replaces the returning "My spaces" heading. */
+  todaySlot?: ReactNode;
+  /** First-run invitation to open an example morning. */
+  exampleSlot?: ReactNode;
 }
 
 export function HomeCanvas({
   onSubmitPrompt, isStreaming = false, lang = "en", recentWorkspaces = [],
-  onSelectRecent, onRemoveRecent, sourceSlot, offline, onUseAI, onCreate, onCompareManual, openQuotesKey = 0,
+  onSelectRecent, onRemoveRecent, sourceSlot, offline, onUseAI, onCreate, onCompareManual, openQuotesKey = 0, todaySlot, exampleSlot,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
   const returning = recentWorkspaces.length > 0;
@@ -157,11 +161,13 @@ export function HomeCanvas({
       <div className="fs-workshop relative z-[1]">
         <div className="fs-home-inputs">
           <div className="fs-workshop-heading">
-            <h1>
-              <span className="forma-mask-clip">
-                <span className="forma-home-mask-roll">{returning ? (fr ? "Mes espaces" : "My spaces") : copy.homeHeading}</span>
-              </span>
-            </h1>
+            {returning && todaySlot ? todaySlot : (
+              <h1>
+                <span className="forma-mask-clip">
+                  <span className="forma-home-mask-roll">{returning ? (fr ? "Mes espaces" : "My spaces") : copy.homeHeading}</span>
+                </span>
+              </h1>
+            )}
             {!returning && (
               <p>
                 {fr ? "Écris-le comme tu le dirais. L’outil prend forme pendant que tu tapes."
@@ -234,6 +240,7 @@ export function HomeCanvas({
                 <BlankTools fr={fr} onCreate={(id) => { sourceSlot?.clearIssue?.(); if (id === "quotes") setQuotes(true); else onCreate(id); }} />
               </div>
             )}
+            {!returning && !isStreaming && exampleSlot}
             {offline && (
               <div className="fs-offline forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
                 <span>{fr ? "Hors ligne" : "Offline"}</span>

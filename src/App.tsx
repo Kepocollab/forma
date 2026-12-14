@@ -1,6 +1,7 @@
 import { runThemeWave } from "@/components/studio/themeWave";
 import { SpacePulseBar } from "@/components/studio/SpacePulseBar";
 import { useStudioTravel } from "@/components/studio/creationMotion";
+import { useHomeToday } from "@/hooks/useHomeToday";
 import { useStudioHome } from "@/hooks/useStudioHome";
 import { useAppShortcuts, useCommandPaletteActions, useDockHeight, useIdlePrefetch } from "@/hooks/useCommandPaletteActions";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
@@ -124,6 +125,7 @@ export function App() {
   const [review, setReview] = useState<"before" | "plan" | null>(null);
   useEffect(() => setReview(null), [session.activeWorkspaceId, session.showHome, ctx.activeProposal?.id]);
   const home = useStudioHome(session, workspaceItems, ctx.lang);
+  const today = useHomeToday(session, ctx.lang);
   const travel = useStudioTravel(session.showHome ? "" : session.activeWorkspaceId);
   const canCompare = session.workspaces.length >= 2;
   const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
@@ -177,6 +179,7 @@ export function App() {
               offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
               onSelectRecent={(id) => { travel.open(id); session.selectWorkspace(id); }}
               onRemoveRecent={session.removeWorkspace} onCreate={home.create} onCompareManual={ctx.compareManual} openQuotesKey={quotesTrigger}
+              todaySlot={today.header} exampleSlot={today.example}
               sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
                 onWorkingCopy: (preserve) => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
