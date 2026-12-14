@@ -1,16 +1,19 @@
-import type { LocalSource, RetentionMode, SourceExcerpt, SourceKind } from "../types";
+import type { ContextLang, LocalSource, RetentionMode, SourceExcerpt, SourceKind } from "../types";
 import { readCsvSource } from "./csvReader";
 import { readImageSource } from "./imageReader";
 import {
   MAX_FILE_BYTES,
   MAX_TEXT_BYTES,
   computeFingerprint,
+  decodeLocalText,
   detectMagicKind,
+  fileExtensionName,
   makeSourceId,
   utf8ByteLength,
 } from "./limits";
+import { readIcsSource } from "./icsReader";
 import { readPdfSource } from "./pdfReader";
-import { readTextSource } from "./textReader";
+import { emailToText, htmlToText, readTextSource } from "./textReader";
 
 export interface ImportedSourceResult {
   source: LocalSource;
@@ -46,12 +49,13 @@ function makeErrorSource(params: {
 
 /**
  * Unified local file importer: validates size + magic bytes and dispatches to
- * `pdfReader`, `imageReader`, `csvReader`, or `textReader` without ever sending bytes remotely.
+ * `pdfReader`, `imageReader`, `csvReader`, `icsReader`, or `textReader` without ever sending bytes remotely.
  */
 export async function importLocalFile(
   file: File,
   ownerWorkspaceId: string,
   retention: RetentionMode = "memory",
+  lang: ContextLang = "fr",
 ): Promise<ImportedSourceResult> {
   const title = file.name.trim() || "Document local";
   if (file.size > MAX_FILE_BYTES) {
@@ -61,14 +65,14 @@ export async function importLocalFile(
       kind: "text",
       sizeBytes: file.size,
       fingerprint: computeFingerprint(`oversize:${file.size}`),
-      errorMessage: "Le fichier dépasse la limite locale de 10 Mo.",
+      errorMessage: lang === "en" ? "The file exceeds the local 10 MB limit." : "Le fichier dépasse la limite locale de 10 Mo.",
       retention,
     });
   }
 
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
-  const detected = detectMagicKind(bytes, title, file.type);
+  const detected = detectMagicKind(bytes, title, file.type, lang);
 
   if (!detected.ok) {
     return makeErrorSource({
@@ -103,19 +107,86 @@ export async function importLocalFile(
     });
   }
 
-  if (bytes.byteLength > MAX_TEXT_BYTES) {
+  const ext = fileExtensionName(title);
+  const isMail = ext === "eml";
+  const isHtml = ext === "html" || ext === "htm";
+  const isIcs = detected.mimeType === "text/calendar";
+  const largeText = lang === "en"
+    ? "The text file exceeds the local 512 KB limit."
+    : "Le fichier texte dépasse la limite locale de 512 Ko.";
+
+  if (!isMail && !isHtml && !isIcs && bytes.byteLength > MAX_TEXT_BYTES) {
     return makeErrorSource({
       ownerWorkspaceId,
       title,
       kind: detected.kind,
       sizeBytes: bytes.byteLength,
       fingerprint: computeFingerprint(bytes),
-      errorMessage: "Le fichier texte dépasse la limite locale de 512 Ko.",
+      errorMessage: largeText,
       retention,
     });
   }
 
-  const rawText = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const rawText = decodeLocalText(bytes);
+
+  if (isIcs) {
+    if (utf8ByteLength(rawText) > MAX_TEXT_BYTES) {
+      return makeErrorSource({
+        ownerWorkspaceId,
+        title,
+        kind: "text",
+        sizeBytes: bytes.byteLength,
+        fingerprint: computeFingerprint(bytes),
+        errorMessage: largeText,
+        retention,
+      });
+    }
+    return readIcsSource({
+      ownerWorkspaceId,
+      title,
+      rawText,
+      sizeBytes: bytes.byteLength,
+      retention,
+      lang,
+    });
+  }
+
+  // Email and HTML payloads are reduced to their readable text BEFORE the 512 KB cap,
+  // so a 600 KB email with an inline logo signature is never rejected.
+  if (isMail || isHtml) {
+    const extracted = isMail ? emailToText(rawText) : htmlToText(rawText);
+    if (extracted.trim().length === 0) {
+      return makeErrorSource({
+        ownerWorkspaceId,
+        title,
+        kind: "text",
+        sizeBytes: bytes.byteLength,
+        fingerprint: computeFingerprint(rawText),
+        errorMessage: lang === "en" ? "No readable text in this file." : "Aucun texte lisible dans ce fichier.",
+        retention,
+      });
+    }
+    if (utf8ByteLength(extracted) > MAX_TEXT_BYTES) {
+      return makeErrorSource({
+        ownerWorkspaceId,
+        title,
+        kind: "text",
+        sizeBytes: bytes.byteLength,
+        fingerprint: computeFingerprint(extracted.slice(0, 1024)),
+        errorMessage: largeText,
+        retention,
+      });
+    }
+    return readTextSource({
+      ownerWorkspaceId,
+      title,
+      rawText: extracted,
+      kind: "text",
+      sizeBytes: utf8ByteLength(extracted),
+      retention,
+    });
+  }
+
   if (detected.kind === "csv") {
     return readCsvSource({
       ownerWorkspaceId,
@@ -218,6 +289,7 @@ export function getSelectedExcerptsText(
 export * from "./limits";
 export * from "./csvReader";
 export * from "./textReader";
+export * from "./icsReader";
 export * from "./pdfReader";
 export * from "./imageReader";
 export * from "./workspaceMention";

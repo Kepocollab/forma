@@ -149,6 +149,22 @@ describe("OpenUI DayPlanner", () => {
     expect(render({ ...state, $dayDate: "2026-12-13" })).not.toContain('aria-checked="true"');
   });
 
+  it("names a blocked slot and reorders tasks with plain Up / Down buttons", () => {
+    const html = render();
+    expect(html).toContain("Tâches du jour");
+    expect(html).toContain("Couper autour des réunions");
+    expect(html).toContain('aria-label="Nom du créneau 1"');
+    expect(html).toContain('value="Réunion"');
+    expect(html).toContain('aria-label="Monter Montage"');
+    expect(html).toContain('aria-label="Descendre Sous-titres"');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Monter Montage"/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Descendre Publication"/);
+    const english = render({ $dayLang: "en" });
+    expect(english).toMatch(/Today(?:'|&#x27;|’)s tasks/);
+    expect(english).toContain("Split around meetings");
+    expect(render({}, true)).toMatch(/<button[^>]*disabled[^>]*aria-label="Monter Montage"/);
+  });
+
   it("has a real end state with no phantom calendar events or unnecessary edits", () => {
     const html = render({ $dayDate: "2026-12-12", $dayTasks: "15!2026-12-12 Envoi" });
     expect(html).toContain("Journée terminée");

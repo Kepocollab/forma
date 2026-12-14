@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { SampleBanner } from "@/components/studio/SampleBanner";
 import { ExampleMorningLink, TodayHeader } from "@/components/studio/TodayHeader";
 import {
-  SAMPLE_IDS, exampleMorning, isSampleDismissed, isSampleWorkspaceId, markSampleDismissed,
+  SAMPLE_IDS, exampleMorning, isHiddenSampleHelperId, isSampleDismissed, isSampleWorkspaceId, markSampleDismissed,
+  onlyHiddenSamplesRemain,
 } from "@/engine/exampleSpaces";
 import type { OpenLoop } from "@/engine/todayDigest";
 import { carryableTasks, taskKey } from "@/day/carryOver";
@@ -106,6 +107,24 @@ export function useHomeToday(session: HomeTodaySession, lang: "fr" | "en"): { he
     session.openNewHome();
     if (!left) session.notify(lang === "fr" ? "Aperçu effacé · Prêt à commencer" : "Sample cleared · Ready to start");
   }
+
+  // Deleting the three visible cards one by one leaves yesterday's hidden helper alone:
+  // the grid is empty but Home still counts a card. Retire it so the blank desk is real.
+  const orphanedHelper = onlyHiddenSamplesRemain(session.workspaces);
+  useEffect(() => {
+    if (!orphanedHelper) return;
+    markSampleDismissed(true);
+    carried.current = null;
+    let cleared = true;
+    for (const ws of session.workspaces) {
+      if (!isHiddenSampleHelperId(ws.id)) continue;
+      session.removeWorkspace(ws.id);
+      if (session.currentWorkspace(ws.id)) cleared = false;
+    }
+    if (cleared) session.notify(lang === "fr" ? "Aperçu effacé · Prêt à commencer" : "Sample cleared · Ready to start");
+    // Only the boolean matters: it flips once, then the helper is gone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orphanedHelper]);
 
   /** A sample carry lands in Today itself; anything else keeps the engine path. */
   function carry(loop: OpenLoop): boolean {

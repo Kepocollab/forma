@@ -1,4 +1,4 @@
-import { ClipboardPaste, FileText, FileUp, Layers, Plus } from "lucide-react";
+import { CalendarDays, ClipboardPaste, FileText, FileUp, Layers, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import { Popup } from "../studio/Popup";
 import type { ContextLang } from "@/context/types";
@@ -35,8 +35,10 @@ export function SourceAttachButton({
   onTrySampleBrief,
 }: SourceAttachButtonProps) {
   const copy = getSourceCopy(lang);
+  const fr = lang === "fr";
   const [open, setOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const icsRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -51,7 +53,17 @@ export function SourceAttachButton({
         ref={fileRef}
         data-testid="source-file-input"
         type="file"
-        accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg"
+        accept=".txt,.md,.csv,.tsv,.pdf,.png,.jpg,.jpeg,.eml,.html,.htm,.ics,.ical,.vcs"
+        multiple
+        onChange={handleFileChange}
+        className="sr-only"
+        tabIndex={-1}
+      />
+      <input
+        ref={icsRef}
+        data-testid="source-ics-input"
+        type="file"
+        accept=".ics,.ical,.vcs,text/calendar"
         multiple
         onChange={handleFileChange}
         className="sr-only"
@@ -91,6 +103,16 @@ export function SourceAttachButton({
                 >
                   <ClipboardPaste size={14} strokeWidth={1.8} aria-hidden="true" />
                   <span>{copy.pasteExcerpt}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-attach-ics"
+                  onClick={() => { setOpen(false); icsRef.current?.click(); }}
+                  className="fs-item forma-press"
+                >
+                  <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{fr ? "Importer un agenda (.ics)" : "Import a calendar (.ics)"}</span>
                 </button>
                 <button
                   type="button"

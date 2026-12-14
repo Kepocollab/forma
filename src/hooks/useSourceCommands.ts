@@ -6,19 +6,16 @@ import { canShareSelection, type ConsentScope } from "./consentOwnership";
 import { instrumentRequest } from "@/composition/instruments";
 import { applyHomeRoute, routeHomePrompt } from "@/engine/homeRouter";
 import { supportsLocalPrompt } from "@/engine/scenarios";
-import { classifyPlanCommand, planRefine } from "@/plan/planRefine";
-import { readPlanFromCode } from "@/plan/planCode";
-import { foldKey } from "@/plan/planTokens";
-import { assignmentRequest, assignmentRefine } from "@/composition/program";
-import { refinePlaceBoard } from "@/geography/refinePlaces";
+import { assignmentRequest } from "@/composition/program";
 import { placeProgramFromPrompt } from "@/geography/program";
-import { createCustomWorkspaceId, isPrivateWorkspace } from "@/engine/workspaceStore";
+import { createCustomWorkspaceId } from "@/engine/workspaceStore";
 import { buildWorkingTable } from "@/context/impact/workingTable";
 import { requestsPlainTable, singleWorkingSelection } from "@/context/impact/tableRequest";
 import { approvedContext } from "./approvedContext";
+import { localAnswerAllowed } from "./autoLive";
+import { runLocalRefine } from "./sourceCommandLocal";
 import { setTabDraft } from "@/engine/tabDraft";
 import { analyzeSourcesForWorkspace, buildApprovedRemotePayload, buildRemoteConsentRequest } from "@/context/impact";
-import { createPastedTextSource } from "@/context/sources";
 import { readCsvSource } from "@/context/sources/csvReader";
 import type { LocalSource, RemoteConsentRequest, SourceExcerpt, WorkspaceContextRecord } from "@/context/types";
 import type { useFormaSession } from "@/hooks/useFormaSession";
@@ -89,6 +86,28 @@ export function useSourceCommands(args: Args) {
     return true;
   }
 
+  function runPromptLocalBuild(clean: string): "stream" | "local" | "preserve" | "unresolved" {
+    const instruments = instrumentRequest(clean);
+    if (instruments) {
+      if ("issue" in instruments) { setSourceIssue(instruments.issue); return "preserve"; }
+      clearDraft();
+      void session.runSurface({ prompt: clean, pushHistory: false, localOnly: true, instantStarter: true });
+      return "stream";
+    }
+    const seating = assignmentRequest(clean);
+    if (seating && "issue" in seating) {
+      setSourceIssue(seating.issue);
+      return "preserve";
+    }
+    const composed = seating ?? placeProgramFromPrompt(clean);
+    if (composed) {
+      session.openLocalSurface({ scenarioId: composed.id, title: composed.title, code: composed.code, localOnly: true, submittedPrompt: clean });
+      clearDraft();
+      return "local";
+    }
+    return "unresolved";
+  }
+
   function compareManual(rawText: string, goal: string) {
     const { source, excerpts } = readCsvSource({ ownerWorkspaceId: "draft", title: goal, rawText, sizeBytes: new Blob([rawText]).size });
     if (!executeLocalCreation(goal, [source], excerpts, true)) setSourceIssue(frUI() ? "Vérifiez les deux offres et leurs montants." : "Check both offers and their amounts.");
@@ -118,9 +137,16 @@ export function useSourceCommands(args: Args) {
   function submitPromptWithSources(prompt: string, isRefine: boolean): "stream" | "local" | "preserve" {
     const clean = prompt.trim();
     clearIssue();
+    const fr = frUI();
+    const hasSources = draftSources.length > 0;
+    const keyReady = scope.status.available && scope.status.provider !== "none";
+    const liveReady = session.mode === "live" && keyReady;
+    const keyNeeded = fr
+      ? "Cette création libre demande une IA. Ta demande reste ici — ajoute une clé dans Réglages."
+      : "This open-ended creation needs AI. Your request stays here — add a key in Settings.";
     // A complete day request is answered exactly by the local planner the home preview shows,
     // even when the live provider is unavailable.
-    const day = !(isRefine && session.code.length > 0) && !draftSources.length ? intendedDay(clean) : null;
+    const day = !(isRefine && session.code.length > 0) && !hasSources ? intendedDay(clean) : null;
     if (day) {
       const program = dayProgramFor(day);
       session.openLocalSurface({ scenarioId: "day", title: program.title, code: program.code, state: program.initialState, localOnly: true, submittedPrompt: clean });
@@ -128,91 +154,36 @@ export function useSourceCommands(args: Args) {
       return "local";
     }
     // A clear update to an existing open space belongs there, not in a duplicate surface.
-    const routed = session.showHome && !isRefine && !draftSources.length && clean ? routeHomePrompt({ prompt: clean, workspaces: session.workspaces, lang: frUI() ? "fr" : "en" }) : null;
+    const routed = session.showHome && !isRefine && !hasSources && clean ? routeHomePrompt({ prompt: clean, workspaces: session.workspaces, lang: fr ? "fr" : "en" }) : null;
     if (routed && applyHomeRoute(session, routed)) { clearDraft(); return "local"; }
-    if (routed) { session.notify(frUI() ? "Modification non enregistrée. Ta demande reste ici." : "Change not saved. Your request is still here."); return "preserve"; }
-    if (session.mode === "live" && (!scope.status.available || scope.status.provider==="none") && (clean || draftSources.length)) {
-      const unavailable = frUI() ? "IA indisponible. Ta demande reste ici." : "AI is unavailable. Your request is still here.";
-      if (isRefine) session.notify(unavailable);
-      else setSourceIssue(unavailable);
-      return "preserve";
-    }
+    if (routed) { session.notify(fr ? "Modification non enregistrée. Ta demande reste ici." : "Change not saved. Your request is still here."); return "preserve"; }
     if (isRefine && session.code.length > 0) {
-      const workspace = session.workspaces.find((w) => w.id === activeWsId);
-      const local = workspace && isPrivateWorkspace(workspace);
-      if (workspace?.status === "locked") {
-        session.notify(frUI() ? "Déverrouillez cet espace pour le modifier." : "Unlock this space to edit.");
-        return "preserve";
-      }
-      if (session.code.includes("AssignmentBoard(")) {
-        if (!assignmentRefine(session.code, clean, session.liveState)) {
-          session.notify(frUI() ? "Nomme le champ à ajouter, ou modifie les groupes dans l’espace." : "Name the field to add, or edit the groups on the board.");
-          return "preserve";
-        }
-        void session.refineSurface(clean);
-        return "stream";
-      }
-      if (/^[ \t]*[\w$]+[ \t]*=[ \t]*PlaceBoard\s*\(/mu.test(session.code)) {
-        const change=refinePlaceBoard(session.code, session.liveState, clean);
-        const fr=frUI();
-        if (change?.kind === "apply") {
-          if (session.commitLocalPatch({ stateChanges:change.stateChanges, label:fr?"Lieux mis à jour":"Places updated" })) return "local";
-          session.notify(fr?"Modification non enregistrée. Ta demande reste ici.":"Change not saved. Your request is still here.");
-        } else session.notify(change?.message ?? (fr?"Précise le lieu à modifier.":"Name the place to edit."));
-        return "preserve";
-      }
-      if (session.code.includes("QuoteDecision(") || /(?:MonthlyLedger|DayPlanner|EvidenceGrid)\(/.test(session.code)) {
-        const { source, excerpts } = createPastedTextSource({ ownerWorkspaceId: activeWsId, rawText: clean });
-        return impact.evaluateIncomingForActive(source, excerpts) ? "local" : "preserve";
-      }
-      if (activeRecord?.hasPrivateSources || local) {
-        if (session.code.includes("ProjectPlan(")) {
-          // A typed instruction is not a document. A new task must never be sent
-          // down the delay-preview path for the named predecessor.
-          const command = classifyPlanCommand(clean);
-          if (command.kind === "question") {
-            const phrase = " " + foldKey(clean).replace(/[^a-z0-9]+/g, " ") + " ";
-            const named = readPlanFromCode(session.code,session.liveState)?.tasks.filter(task =>
-              phrase.includes(" " + foldKey(task.name).replace(/[^a-z0-9]+/g, " ").trim() + " "));
-            const task = named?.length === 1 ? named[0] : undefined;
-            session.notify(task ? task.name + " : " + task.days + (frUI() ? " jour" : " day") + (task.days > 1 ? "s" : "")
-              : frUI() ? "Pour lire sa durée, nomme une seule tâche." : "Name one task to check its duration.");
-            return "preserve";
-          }
-          const planEdit = planRefine(session.code, clean, session.liveState);
-          if (command.kind !== "none" && (!planEdit || planEdit.kind === "error")) {
-            session.notify(planEdit?.message ?? (frUI() ? "Précise la modification souhaitée." : "Specify the change to make."));
-            return "preserve";
-          }
-          if (command.kind === "add-task" || command.kind === "duration" && command.op === "set"
-            || !activeRecord?.hasPrivateSources && !workspace?.localOnly && planEdit) {
-            void session.refineSurface(clean);
-            return "stream";
-          }
-          const { source, excerpts } = createPastedTextSource({ ownerWorkspaceId: activeWsId, rawText: clean });
-          if (impact.evaluateIncomingForActive(source, excerpts, true)) return "local";
-          if (planEdit) {
-            void session.refineSurface(clean);
-            return "stream";
-          }
-        }
-        if (session.mode === "live") consent(clean, true);
-        else if (!activeRecord?.hasPrivateSources && !session.code.includes("ProjectPlan(")) {
-          // While offline, the built-in editor can still change an existing value.
-          // Never send the code of a local tool to the patch endpoint.
-          void session.refineSurface(clean);
-          return "stream";
-        } else session.notify(frUI() ? "Précise l’élément à modifier, ou modifie-le dans l’espace." : "Name the item to change, or edit it in the tool.");
-        return "preserve";
-      }
-      void session.refineSurface(clean);
-      return "stream";
+      return runLocalRefine({
+        instruction: clean, fr, workspaceId: activeWsId, code: session.code, state: session.liveState,
+        workspace: session.workspaces.find((w) => w.id === activeWsId),
+        hasPrivateSources: Boolean(activeRecord?.hasPrivateSources),
+        mode: session.mode, available: keyReady,
+        notify: session.notify,
+        refine: (instruction) => { void session.refineSurface(instruction); },
+        impact: (source, excerpts, planOnly) => impact.evaluateIncomingForActive(source, excerpts, planOnly),
+        commit: (stateChanges, label) => session.commitLocalPatch({ stateChanges, label }),
+        consent: (instruction) => consent(instruction, true),
+        keyNeeded: fr
+          ? "Cette modification demande une IA. Ton espace reste intact — ajoute une clé dans Réglages."
+          : "This change needs AI. Your workspace is unchanged — add a key in Settings.",
+      });
     }
-    if (!clean && !draftSources.length) return "preserve";
-    if (session.mode === "live") {
-      if (draftSources.length) {
+    if (!clean && !hasSources) return "preserve";
+    // An explicit table request is private editing, never an AI destination.
+    if (singleWorkingSelection(draftSources, draftExcerpts) && requestsPlainTable(clean))
+      return openWorkingCopy(false, clean) ? "local" : "preserve";
+    // Deterministic local execution always runs first: a recognised ledger, quote
+    // table, brief or calendar is built in milliseconds, before consent or a key.
+    if (hasSources && executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
+    if (liveReady) {
+      if (hasSources) {
         if (draftExcerpts.some(e => e.selected)) consent(clean, false);
-        else setSourceIssue(frUI()
+        else setSourceIssue(fr
           ? "Sélectionne les passages à envoyer, ou détache le fichier."
           : "Select the passages to send, or detach the file.");
         return "preserve";
@@ -220,37 +191,27 @@ export function useSourceCommands(args: Args) {
       void session.runSurface({ prompt: clean, pushHistory: false });
       return "stream";
     }
-    if (!draftSources.length) {
-      // Only after the explicit offline choice; never replace an AI request or forward local data.
-      const instruments = instrumentRequest(clean);
-      if (instruments) {
-        if ("issue" in instruments) { setSourceIssue(instruments.issue); return "preserve"; }
-        clearDraft();
-        void session.runSurface({ prompt: clean, pushHistory: false, localOnly: true, instantStarter: true });
-        return "stream";
-      }
-      const seating = assignmentRequest(clean);
-      if (seating && "issue" in seating) {
-        setSourceIssue(seating.issue);
+    // No verified AI destination: every built-in editor still answers silently.
+    if (!hasSources) {
+      const local = runPromptLocalBuild(clean);
+      if (local !== "unresolved") return local;
+      if (executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
+    }
+    if (session.mode === "live") {
+      if (hasSources) {
+        setSourceIssue(!draftExcerpts.some(e => e.selected)
+          ? fr ? "Sélectionne le passage ou les colonnes à utiliser." : "Select the passage or columns to use."
+          : fr ? "Ce fichier reste joint. Son analyse libre demande une IA — ajoute une clé dans Réglages."
+            : "Your file stays attached. Open-ended analysis needs AI — add a key in Settings.");
         return "preserve";
       }
-      const composed = seating ?? placeProgramFromPrompt(clean);
-      if (composed) {
-        session.openLocalSurface({ scenarioId: composed.id, title: composed.title, code: composed.code, localOnly: true, submittedPrompt: clean });
-        clearDraft();
-        return "local";
-      }
-    }
-    if (singleWorkingSelection(draftSources, draftExcerpts) && requestsPlainTable(clean))
-      return openWorkingCopy(false, clean) ? "local" : "preserve";
-    if (executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
-    if (draftSources.length > 0) {
-      if (!draftExcerpts.some((e) => e.selected)) setSourceIssue(frUI() ? "Sélectionne le passage ou les colonnes à utiliser." : "Select the passage or columns to use.");
-      else setSourceIssue(frUI() ? "Je ne peux pas faire cette analyse hors ligne. Ton fichier reste joint." : "I can’t run this analysis offline. Your file is still attached.");
-      return "preserve";
+      if (!localAnswerAllowed(keyReady, supportsLocalPrompt(clean))) { setSourceIssue(keyNeeded); return "preserve"; }
+      clearDraft();
+      void session.runSurface({ prompt: clean, pushHistory: false, localOnly: true, instantStarter: true });
+      return "stream";
     }
     if (!supportsLocalPrompt(clean)) {
-      setSourceIssue(frUI() ? "Je ne peux pas créer cet outil hors ligne. Ta demande est intacte." : "I can’t build this tool offline. Your request is unchanged.");
+      setSourceIssue(fr ? "Je ne peux pas créer cet outil hors ligne. Ta demande est intacte." : "I can’t build this tool offline. Your request is unchanged.");
       return "preserve";
     }
     clearDraft();

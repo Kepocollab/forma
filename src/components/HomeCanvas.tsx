@@ -2,14 +2,13 @@ import "@/styles/workshop.css";
 import "@/styles/workIndex.css";
 import "@/styles/listReturn.css";
 import { ArrowUp, Table2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { singleWorkingSelection } from "@/context/impact/tableRequest";
 import { quickStart } from "@/engine/quickStart";
 import { homeDialChips } from "@/engine/homeChips";
 import { getChromeCopy } from "@/components/chromeCopy";
 import { BlankTools } from "./studio/BlankTools";
 import { EnterQuotes } from "./studio/EnterQuotes";
-import { RgbPixelBackdrop } from "./studio/RgbPixelBackdrop";
 import type { HomePreview, EverydayTool } from "@/engine/homePreview";
 import type { StarterToolId } from "@/engine/starterTools";
 import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from "@/engine/tabDraft";
@@ -22,6 +21,7 @@ import { IntentLayer } from "./studio/IntentLayer";
 import { IntentPreview } from "./studio/IntentPreview";
 import type { ContextLang } from "@/context/types";
 import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
+import { meaningfulClipboardText } from "@/context/sources/textReader";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
 export interface HomeSourceProps {
@@ -127,16 +127,36 @@ export function HomeCanvas({
     onSubmitPrompt(prompt);
   }
 
-  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+  function handlePaste(event: ReactClipboardEvent<HTMLTextAreaElement>): void {
     if (!sourceSlot) return;
-    const files = event.clipboardData?.files;
-    if (files && files.length > 0) { event.preventDefault(); sourceSlot.composer.onAddFiles(files); return; }
-    const text = event.clipboardData?.getData("text/plain") ?? "";
+    const data = event.clipboardData;
+    const text = meaningfulClipboardText(data.getData("text/plain"), data.getData("text/html"));
+    if (!text && data.files.length > 0) { event.preventDefault(); sourceSlot.composer.onAddFiles(data.files); return; }
     if (!text) return;
     volatilePrompt.current = true;
     const field = event.currentTarget;
     sourceSlot.onOfferPlainText(preparePasteOffer(text, field.value, field.selectionStart, field.selectionEnd, { multiline: true, maxLength: field.maxLength }));
   }
+
+  // A multi-line email, table or list pasted anywhere on the Home desk becomes a ready source pill.
+  // Editable fields, open dialogs and other screens are never hijacked.
+  const pasteAsSource = sourceSlot?.composer.onPasteTextAsSource;
+  useEffect(() => {
+    if (!pasteAsSource) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as Element | null;
+      if (!homeRef.current?.getClientRects().length || event.defaultPrevented ||
+        target?.closest("input, textarea, select, [contenteditable], [role='textbox']") ||
+        document.querySelector("dialog[open], [role='dialog'], [aria-modal='true']")) return;
+      const data = event.clipboardData;
+      const text = data ? meaningfulClipboardText(data.getData("text/plain"), data.getData("text/html")) : "";
+      if (!/(?:\n|\r|\t)/.test(text) || text.trim().length < 12) return;
+      event.preventDefault();
+      pasteAsSource(text);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [pasteAsSource]);
 
   function handleDrop(event: DragEvent<HTMLFormElement>): void {
     if (!sourceSlot) return;
@@ -155,7 +175,6 @@ export function HomeCanvas({
     return (
       <section className="fs-home" data-testid="forma-home-canvas" data-returning="true" data-has-sources={hasSources}
         onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing && !e.defaultPrevented) cancelQuotes(); }}>
-        <RgbPixelBackdrop />
         <div className="relative z-[1]">
           <h1>{fr ? "Comparer des devis" : "Compare quotes"}</h1>
           <EnterQuotes fr={fr} compare={onCompareManual} cancel={cancelQuotes} />
@@ -170,7 +189,6 @@ export function HomeCanvas({
       : fr ? "Écris ta demande…" : "Write your request…";
   return (
     <section ref={homeRef} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
-      <RgbPixelBackdrop />
       <div className="fs-workshop relative z-[1]">
         <div className="fs-home-inputs">
           <div className="fs-workshop-heading">

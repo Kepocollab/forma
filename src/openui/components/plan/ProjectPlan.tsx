@@ -2,6 +2,7 @@ import { TrialContext } from "./TrialContext";
 import { MAX_TASK_DAYS } from "@/plan/planSchedule";
 import { blockScale } from "@/plan/planProgram";
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isReactiveAssign } from "@openuidev/lang-core";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
@@ -73,7 +74,10 @@ export const ProjectPlan = defineComponent({
     const scale = typeof props.scale === "number" && props.scale >= 4
       ? Math.min(MAX_TASK_DAYS, Math.round(props.scale))
       : Math.min(MAX_TASK_DAYS, blockScale(model.entries));
-    const view: PlanView = isPlanView(viewField.value) ? viewField.value : "diagram";
+    // A reactive $view is still unhydrated in a static render; let the person's own
+    // plan start on the readable planning view when no view binding is supplied.
+    const boundView = isReactiveAssign(props.view);
+    const view: PlanView = isPlanView(viewField.value) ? viewField.value : boundView ? "diagram" : "planning";
     const writeViewRef = useRef(viewField.setValue);
     writeViewRef.current = viewField.setValue;
     const setView = useCallback((next: PlanView) => writeViewRef.current(next), []);

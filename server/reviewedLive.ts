@@ -1,10 +1,31 @@
 import { createHmac } from "node:crypto";
+import { PROVIDER_PRESETS, presetForBaseUrl } from "../src/engine/providerCatalog.js";
 
 type Provider = "openui-gateway" | "openai-compatible";
 export type ReviewedRoute = { origin: string; provider: Provider; model: string; source: "env" | "session"; revision: string };
 type ResolvedTarget = { provider: Provider; baseUrl: string; defaultModel: string; apiKey: string; byok?: boolean };
 type ReviewedRequest = { route: ReviewedRoute; input: string };
-const ORIGINS: Record<Provider, string> = { "openui-gateway": "https://api.thesys.dev", "openai-compatible": "https://api.openai.com" };
+const CURATED_ENDPOINTS = new Set(PROVIDER_PRESETS.flatMap((preset) => preset.baseUrl ? [preset.baseUrl.replace(/\/+$/u, "")] : []));
+const CURATED_ORIGINS = new Set(PROVIDER_PRESETS.flatMap((preset) => preset.baseUrl ? [new URL(preset.baseUrl).origin] : []));
+const RESERVED_HOST = [".localhost", ".local", ".internal", ".test", ".example", ".invalid"];
+const privateIpv4 = (host: string): boolean => {
+  const parts = host.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b] = parts as [number, number, number, number];
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 168 || b === 0)) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0);
+};
+/** Only a real public HTTPS endpoint is reviewed; reserved demo hosts and private IPs never are. */
+function publicHttpsEndpoint(value: string): URL | undefined {
+  let url: URL;
+  try { url = new URL(value); } catch { return; }
+  if (url.protocol !== "https:" || url.username.length > 0 || url.password.length > 0 || url.search.length > 0 || url.hash.length > 0) return;
+  const host = url.hostname.toLowerCase().replace(/\.$/u, "");
+  if (host.length === 0 || host === "localhost" || host.includes(":") || RESERVED_HOST.some((suffix) => host.endsWith(suffix))) return;
+  if (/^\d+\.\d+\.\d+\.\d+$/u.test(host)) return privateIpv4(host) ? undefined : url;
+  return host.includes(".") && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(host) ? url : undefined;
+}
 const APPROVED_FIELD_KEYS = new Set(["approvedField", "currentCode", "model"]);
 const ROUTE_KEYS = ["origin", "provider", "model", "source", "revision"] as const;
 const UNSAFE_VALUE = /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u;
@@ -18,9 +39,17 @@ export function describeReviewedRoute(
   serverDefaultModel: string = target.defaultModel,
 ): ReviewedRoute | undefined {
   const { provider, defaultModel: model, apiKey } = target;
-  const origin = ORIGINS[provider];
   const endpoint = target.baseUrl.replace(/\/+$/u, "");
-  if (target.byok || endpoint !== origin + "/v1" || !model || model.length > 128) return;
+  if (target.byok || !model || model.length > 128) return;
+  // Every curated official provider is reviewable, as is an explicitly
+  // configured public HTTPS endpoint. A curated host keeps its exact path.
+  const preset = presetForBaseUrl(endpoint);
+  if (preset.wireProvider !== provider) return;
+  const url = publicHttpsEndpoint(endpoint);
+  if (!url) return;
+  const origin = url.origin;
+  if (provider === "openui-gateway" && !CURATED_ENDPOINTS.has(endpoint)) return;
+  if (CURATED_ORIGINS.has(origin) && !CURATED_ENDPOINTS.has(endpoint)) return;
   // Only substantial server credentials qualify. A weak setup key never
   // becomes the key for this public, opaque tag.
   if (apiKey.length < 12 || apiKey.length > 512 || new Set(apiKey).size < 8) return;

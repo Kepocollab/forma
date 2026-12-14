@@ -37,11 +37,13 @@ export function ModeSafetyBanner({ workspace, lang, hasComparable, onToggleLock,
       >
         <div className="forma-mode-banner-clip">
           <div className="forma-mode-banner-body">
-            <Lock size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
-            <p className="min-w-0 flex-1">
-              {fr ? "Mode lecture seule · Protégé contre les modifications accidentelles" : "Read-only mode · Protected from accidental edits"}
-            </p>
-            <button type="button" className={ACTION} onClick={onToggleLock}>
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <Lock size={14} strokeWidth={1.6} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <p className="min-w-0">
+                {fr ? "Mode lecture seule · Protégé contre les modifications accidentelles" : "Read-only mode · Protected from accidental edits"}
+              </p>
+            </div>
+            <button type="button" className={ACTION} onClick={onToggleLock} data-testid={locked ? "space-quick-lock" : undefined}>
               <LockOpen size={13} strokeWidth={1.7} aria-hidden="true" />
               <span>{fr ? "Déverrouiller" : "Unlock"}</span>
             </button>
@@ -58,12 +60,14 @@ export function ModeSafetyBanner({ workspace, lang, hasComparable, onToggleLock,
       >
         <div className="forma-mode-banner-clip">
           <div className="forma-mode-banner-body">
-            <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
-            <p className="min-w-0 flex-1">
-              {fr ? "Simulation Plan B · Votre espace d'origine reste intact" : "Plan B simulation · Your original space stays untouched"}
-            </p>
-            {hasComparable ? (
-              <button type="button" className={ACTION} onClick={onCompare}>
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <p className="min-w-0">
+                {fr ? "Simulation Plan B · Votre espace d'origine reste intact" : "Plan B simulation · Your original space stays untouched"}
+              </p>
+            </div>
+            {planB && hasComparable ? (
+              <button type="button" className={ACTION} onClick={onCompare} data-testid="space-quick-compare">
                 <Columns2 size={13} strokeWidth={1.6} aria-hidden="true" />
                 <span>{fr ? "Comparer à l'original" : "Compare with original"}</span>
               </button>

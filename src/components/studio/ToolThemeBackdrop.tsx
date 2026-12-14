@@ -17,26 +17,18 @@ interface ToolThemeBackdropProps {
   scenarioId?: string | null;
 }
 
-interface DomainTheme {
-  primary: string;
-  secondary: string;
-  topLight: string;
-  pattern: "grid" | "dots" | "blueprint";
-}
+type AtelierTexture = "grid" | "dots" | "blueprint";
 
-const lightFor = (token: string) =>
-  `radial-gradient(64% 38% at 50% 0%, color-mix(in srgb, ${token} 5.5%, transparent), transparent 78%)`;
-
-const DOMAIN_THEMES: Record<ToolThemeDomain, DomainTheme> = {
-  finance: { primary: "var(--signal)", secondary: "var(--positive)", topLight: lightFor("var(--signal)"), pattern: "dots" },
-  travel: { primary: "var(--ink-teal)", secondary: "var(--signal)", topLight: lightFor("var(--ink-teal)"), pattern: "dots" },
-  planning: { primary: "var(--violet)", secondary: "var(--signal)", topLight: lightFor("var(--violet)"), pattern: "grid" },
-  spatial: { primary: "var(--ink-iris)", secondary: "var(--warning)", topLight: lightFor("var(--ink-iris)"), pattern: "blueprint" },
-  decision: { primary: "var(--positive)", secondary: "var(--violet)", topLight: lightFor("var(--positive)"), pattern: "dots" },
-  learning: { primary: "var(--warning)", secondary: "var(--violet)", topLight: lightFor("var(--warning)"), pattern: "dots" },
-  health: { primary: "var(--positive)", secondary: "var(--cyan)", topLight: lightFor("var(--positive)"), pattern: "dots" },
-  creative: { primary: "var(--prism-warm)", secondary: "var(--violet)", topLight: lightFor("var(--prism-warm)"), pattern: "blueprint" },
-  general: { primary: "var(--ink-data, var(--signal))", secondary: "var(--violet)", topLight: lightFor("var(--ink-data, var(--signal))"), pattern: "dots" },
+const TEXTURES: Record<ToolThemeDomain, AtelierTexture> = {
+  finance: "dots",
+  travel: "dots",
+  planning: "grid",
+  spatial: "blueprint",
+  decision: "dots",
+  learning: "dots",
+  health: "dots",
+  creative: "blueprint",
+  general: "grid",
 };
 
 export function classifyToolTheme(title = "", code = "", scenarioId?: string | null): ToolThemeDomain {
@@ -71,48 +63,48 @@ export function classifyToolTheme(title = "", code = "", scenarioId?: string | n
 }
 
 /**
- * Generative domain-tailored ambient backdrop rendered behind open workspaces.
- * Uses bounded aurora washes and subtle architectural micro-grids so foreground
- * cards and text always maintain >= 4.5:1 WCAG AA legibility.
+ * Warm Atelier drafting paper behind open workspaces: one ink wash and one
+ * calibrated hairline register, both drawn from `--fg` so vellum light and
+ * charcoal dark stay warm and hueless. Bounded to <= 4% opacity: the stage
+ * reads as paper, never as light, and foreground contrast never moves.
  */
 export function ToolThemeBackdrop({ title, code, scenarioId }: ToolThemeBackdropProps) {
   const domain = useMemo(() => classifyToolTheme(title, code, scenarioId), [title, code, scenarioId]);
-  const theme = DOMAIN_THEMES[domain];
-  const patternId = `forma-ambient-${domain}`;
+  const texture = TEXTURES[domain];
+  const step = texture === "blueprint" ? 40 : texture === "grid" ? 32 : 24;
+  const patternId = `forma-atelier-${domain}`;
 
   return (
     <div
       aria-hidden="true"
       data-testid="tool-theme-backdrop"
       data-domain={domain}
+      data-texture={texture}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
       <div
-        className="absolute inset-0 transition-opacity duration-500"
-        style={{ backgroundImage: theme.topLight }}
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(78% 52% at 50% 0%, color-mix(in srgb, var(--fg) 3.6%, transparent), transparent 82%)",
+        }}
       />
       <svg
-        className="absolute inset-0 h-full w-full opacity-[0.025] dark:opacity-[0.035]"
+        className="absolute inset-0 h-full w-full text-[var(--fg)] opacity-[0.028] dark:opacity-[0.045]"
         style={{
-          color: theme.primary,
-          maskImage: "radial-gradient(ellipse 85% 75% at 50% 28%, black 15%, transparent 92%)",
-          WebkitMaskImage: "radial-gradient(ellipse 85% 75% at 50% 28%, black 15%, transparent 92%)",
+          maskImage: "radial-gradient(ellipse 88% 78% at 50% 24%, black 10%, transparent 90%)",
+          WebkitMaskImage: "radial-gradient(ellipse 88% 78% at 50% 24%, black 10%, transparent 90%)",
         }}
       >
         <defs>
-          {theme.pattern === "grid" || theme.pattern === "blueprint" ? (
-            <pattern id={patternId} width={theme.pattern === "blueprint" ? 40 : 32} height={theme.pattern === "blueprint" ? 40 : 32} patternUnits="userSpaceOnUse">
-              <path
-                d={theme.pattern === "blueprint" ? "M 40 0 L 0 0 0 40" : "M 32 0 L 0 0 0 32"}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="0.7"
-              />
-              {theme.pattern === "blueprint" && <circle cx="0" cy="0" r="1.2" fill={theme.secondary} />}
+          {texture === "dots" ? (
+            <pattern id={patternId} width={step} height={step} patternUnits="userSpaceOnUse">
+              <circle cx="1.2" cy="1.2" r="0.85" fill="currentColor" />
             </pattern>
           ) : (
-            <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="1.5" cy="1.5" r="1.05" fill="currentColor" />
+            <pattern id={patternId} width={step} height={step} patternUnits="userSpaceOnUse">
+              <path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke="currentColor" strokeWidth="0.7" />
+              {texture === "blueprint" ? <path d={`M ${step - 3} 0 L ${step} 0 0 3`} fill="none" stroke="currentColor" strokeWidth="0.7" /> : null}
             </pattern>
           )}
         </defs>

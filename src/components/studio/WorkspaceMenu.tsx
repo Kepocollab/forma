@@ -128,9 +128,9 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         "Storage unavailable. Back up this space before closing."}</p>}
     </>}
     {page === "advanced" && <>
-      <Item label={h.inspectorOpen ? c.closeInspectorAria : c.openInspectorAria} test="space-inspector"
-        onClick={act(h.onToggleInspector)}>{h.inspectorOpen ? c.closeInspectorAria : (fr ? "Inspecter OpenUI" : "Inspect OpenUI")}</Item>
-      <p className="fs-caption text-[12px] leading-snug">{fr ? "Voir le code qui relie les objets à leurs valeurs." : "View the code linking objects to their values."}</p>
+      <Item label={h.inspectorOpen ? c.closeInspectorAria : (fr ? "Voir le code OpenUI Lang" : "View OpenUI Lang code")} test="space-inspector"
+        onClick={act(h.onToggleInspector)}>{h.inspectorOpen ? c.closeInspectorAria : (fr ? "Voir le code" : "View code")}</Item>
+      <p className="fs-caption text-[12px] leading-snug">{fr ? "Inspecter OpenUI Lang révèle le code qui relie les objets à leurs valeurs." : "Inspect OpenUI Lang shows the code linking objects to their values."}</p>
     </>}
     {page === "history" && s && <>
       {s.history.length ? <Item onClick={act(s.goBack)}>{fr ? "Espace précédent" : "Previous space"}</Item> : null}
@@ -171,7 +171,7 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.mode === "live" ? (fr ? "Travailler hors ligne" : "Work offline") : (fr ? "Reprendre avec l’IA" : "Resume with AI")}
       </Item>}
       <hr />
-      <Item test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Importer .forma / .openui" : "Import .forma / .openui"}</Item>
+      <Item test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Restaurer une sauvegarde (.forma)" : "Restore backup (.forma)"}</Item>
       <input type="file" accept=".forma,.openui" hidden ref={input} onChange={(e) => { void choose(e.target.files?.[0]); }} />
       {!showHome && !h.isStreaming && <>
         {h.canReset && <Item onClick={() => go("reset")}>{c.resetAria}</Item>}

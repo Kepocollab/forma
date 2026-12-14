@@ -272,3 +272,28 @@ describe("@workspace mention snapshots & contextDb retention", () => {
     expect(FUTURE_CONNECTORS.map((c) => c.id)).toEqual(["calendar", "drive", "gmail", "notion"]);
   });
 });
+
+describe("Real-world bank exports and legacy encodings", () => {
+  it("skips BNP-style metadata rows, reads TSV, UTF-16 and Windows-1252 accents", async () => {
+    const bank = "Compte courant;FR76 3000\nSolde au;01/12/2026;1 234,56\n\nDate;Libellé;Montant\n02/12/2026;Boulangerie;-4,50\n03/12/2026;Crème fraîche;-2,10";
+    const parsed = parseCsvText(bank);
+    expect([parsed.headers, parsed.rows.length, parsed.rows[1]]).toEqual([["Date", "Libellé", "Montant"], 2, ["03/12/2026", "Crème fraîche", "-2,10"]]);
+    expect(parseCsvText("Date\tLibellé\tMontant\n02/12/2026\tCafé\t-3,20").delimiter).toBe("\t");
+    const utf16 = new Uint8Array([0xff, 0xfe, ..."Date;Libellé\n01/12/2026;Café".split("").flatMap((char) => [char.charCodeAt(0) & 0xff, char.charCodeAt(0) >> 8])]);
+    const unicode = await importLocalFile(new File([utf16], "fr.csv", { type: "text/csv" }), "ws-enc");
+    expect([unicode.source.availability, unicode.source.csvHeaders]).toEqual(["ready", ["Date", "Libellé"]]);
+    const cp1252 = Uint8Array.from([...new TextEncoder().encode("Date;Libell"), 0xe9, ...new TextEncoder().encode("\n01/12/2026;Caf")]);
+    const legacy = await importLocalFile(new File([cp1252], "legacy.csv", { type: "text/csv" }), "ws-enc");
+    expect(legacy.source.csvHeaders).toEqual(["Date", "Libellé"]);
+  });
+  it("extracts saved email and HTML text without base64 attachments or scripts", async () => {
+    const head = "Subject: =?UTF-8?Q?Re=C3=A7u_devis?=\nFrom: Camille <c@example.fr>\nContent-Type: multipart/mixed; boundary=XYZ\n\n";
+    const body = "--XYZ\nContent-Type: text/html; charset=utf-8\n\n<p>Total&nbsp;: <b>980,50 &euro;</b></p><table><tr><td>A</td><td>B</td></tr></table>\n" +
+      "--XYZ\nContent-Type: image/png\nContent-Transfer-Encoding: base64\nContent-Disposition: inline\n\niVBORw0KGgo=\n--XYZ--\n";
+    const eml = await importLocalFile(new File([head + body], "devis.eml", { type: "message/rfc822" }), "ws-enc", "memory", "en");
+    expect([eml.source.availability, eml.source.rawText?.includes("Subject: Reçu devis"),
+      eml.source.rawText?.includes("Total"), eml.source.rawText?.includes("iVBORw0KGgo")]).toEqual(["ready", true, true, false]);
+    const html = await importLocalFile(new File(["<style>p{}</style><p>Ligne&nbsp;1</p><table><tr><td>A</td><td>B</td></tr></table><script>x()</script>"], "recu.html"), "ws-enc");
+    expect([html.source.rawText?.includes("Ligne 1"), html.source.rawText?.includes("x()")]).toEqual([true, false]);
+  });
+});

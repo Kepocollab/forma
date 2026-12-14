@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from "react";
 import { preparePasteOffer } from "@/engine/composerDrafts";
+import { meaningfulClipboardText } from "@/context/sources/textReader";
 import {
   ProvenancePopover,
   RemoteConsentModal,
@@ -39,14 +40,23 @@ export function buildComposerProps(ctx: ContextHook): Omit<SourceComposerBarProp
   };
 }
 
+/** Excel/Sheets/Slack copy a table AND an image: the real text always wins over an empty-OCR capture. */
 export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInputElement>): void {
-  if (e.clipboardData.files.length > 0) {
+  const data = e.clipboardData;
+  const plain = data.getData("text/plain");
+  const table = meaningfulClipboardText(plain, data.getData("text/html"));
+  if (!table && data.files.length > 0) {
     e.preventDefault();
-    ctx.onAddFiles(e.clipboardData.files);
+    ctx.onAddFiles(data.files);
+    return;
+  }
+  if (!plain && table) {
+    e.preventDefault();
+    ctx.onPasteTextAsSource(table);
     return;
   }
   const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
-  ctx.setPastedOffer(preparePasteOffer(e.clipboardData.getData("text/plain"), value, selectionStart, selectionEnd, { multiline: false, maxLength }));
+  ctx.setPastedOffer(preparePasteOffer(plain, value, selectionStart, selectionEnd, { multiline: false, maxLength }));
 }
 
 /** Hosts floating source previews, the resizable reader drawer, provenance popover, and remote consent modal. */

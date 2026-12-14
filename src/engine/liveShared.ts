@@ -1,15 +1,35 @@
 import type { LiveErrorInfo, LiveKeyConfig, LiveKeySource, LiveStatus, ReviewedRoute, BrowserRoute, ApprovedDestination } from "./types";
 import { extractVisibleToolTitle } from "./toolTitle";
-import { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, isTrustedProviderOrigin, presetForBaseUrl } from "./providerCatalog";
+import { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, PROVIDER_PRESETS, isTrustedProviderOrigin, presetForBaseUrl } from "./providerCatalog";
 export { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL };
 
-export const DEFAULT_LIVE_STATUS: LiveStatus = {
-  available: false,
-  provider: "none",
-  model: "google/gemini-4-neon-free",
-  models: [],
-  source: "none",
+export const DEFAULT_LIVE_STATUS: LiveStatus = { available: false, provider: "none", model: "google/gemini-4-neon-free", models: [], source: "none" };
+
+/** Every curated HTTPS origin, derived from the read-only provider catalog. */
+const CURATED_ORIGINS = new Set(PROVIDER_PRESETS.flatMap((preset) => preset.baseUrl ? [new URL(preset.baseUrl).origin] : []));
+const privateIpv4 = (host: string): boolean => {
+  const parts = host.split(".").map(Number); if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b] = parts as [number, number, number, number];
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 168 || b === 0)) || (a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0);
 };
+/** A signed origin is exactly an HTTPS origin on a public host, never a path. */
+export function isPublicHttpsOrigin(value: string): boolean {
+  let url: URL; try { url = new URL(value); } catch { return false; }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/u, "");
+  if (url.protocol !== "https:" || url.username.length > 0 || url.password.length > 0 || url.origin !== value) return false;
+  if (host.length === 0 || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.includes(":")) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/u.test(host)) return !privateIpv4(host);
+  return host.includes(".") && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(host);
+}
+/** An explicit provider base: a curated official endpoint or a public HTTPS host. */
+export function isVerifiedHttpsEndpoint(value: string): boolean {
+  if (isTrustedProviderOrigin(value)) return true;
+  try { const url = new URL(value); return url.protocol === "https:" && url.username.length === 0 && url.password.length === 0 && url.search.length === 0 && url.hash.length === 0 && isPublicHttpsOrigin(url.origin); } catch { return false; }
+}
+/** The gateway keeps its exact official host; every direct provider may be curated or public. */
+export function isReviewedOrigin(origin: string, provider: LiveKeyConfig["provider"]): boolean {
+  return provider === "openui-gateway" ? origin === new URL(GATEWAY_BASE_URL).origin : CURATED_ORIGINS.has(origin) || isPublicHttpsOrigin(origin);
+}
 
 /** `LiveStatus` plus the stateless-proxy marker and per-model signed routes served by `api/live.ts`. */
 export type LiveStatusInfo = LiveStatus & {
@@ -69,7 +89,7 @@ export function readReviewedRoute(raw:unknown, status?:LiveStatus):ReviewedRoute
   if ((provider!=="openui-gateway" && provider!=="openai-compatible") || (source!=="env" && source!=="session") ||
       typeof model!=="string" || !model.trim() || model.length>128 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(model) ||
       typeof revision!=="string" || !/^[A-Za-z0-9_-]{20,128}$/u.test(revision)) return;
-  if (typeof origin!=="string" || origin+"/v1"!==(provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL)) return;
+  if (typeof origin!=="string" || !isReviewedOrigin(origin,provider)) return;
   if (status && (!status.available || status.source!==source || status.model!==model || status.provider!==provider)) return;
   return Object.freeze({origin,provider,model,source,revision});
 }
@@ -156,7 +176,8 @@ export function browserRoute(config:LiveKeyConfig) {
   const fallback=provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
   const endpoint=(config.baseUrl?.trim() || preset.baseUrl || fallback).replace(/\/+$/u,"");
   const model=config.model?.trim() || preset.defaultModel || defaultModelFor(provider);
-  if (preset.wireProvider!==provider || !isTrustedProviderOrigin(endpoint) ||
+  if (preset.wireProvider!==provider || !isVerifiedHttpsEndpoint(endpoint) ||
+      provider==="openui-gateway" && !isTrustedProviderOrigin(endpoint) ||
       model.length>128 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(model)) return;
   const route=Object.freeze({source:"browser" as const,provider,model,origin:new URL(endpoint).origin});
   byKey.set(config,route);

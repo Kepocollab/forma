@@ -41,6 +41,14 @@ export function isHiddenSampleHelperId(id: string): boolean {
   return id === SAMPLE_YESTERDAY_ID;
 }
 
+/**
+ * True when only hidden helpers remain: the grid is visually empty, so Home
+ * must retire them instead of counting a card the person cannot see.
+ */
+export function onlyHiddenSamplesRemain(workspaces: readonly { id: string }[]): boolean {
+  return workspaces.length > 0 && workspaces.every((workspace) => isHiddenSampleHelperId(workspace.id));
+}
+
 /** A dismissed sample morning never comes back on reload, even with an empty mirror. */
 export function isSampleDismissed(): boolean {
   try {
@@ -55,8 +63,6 @@ export function markSampleDismissed(dismissed: boolean): void {
     else localStorage.removeItem(SAMPLE_DISMISSED_KEY);
   } catch { /* Blocked storage: the session keeps working in memory. */ }
 }
-
-const CURRENCY = "EUR";
 
 function isoDay(month: string, day: number): string {
   return `${month}-${String(day).padStart(2, "0")}`;
@@ -137,23 +143,24 @@ function todayDay(lang: ContextLang, now: Date): ExampleSurface {
 /** A real manual ledger: budget, twelve expenses this month, two bills seen last month. */
 function exampleLedger(lang: ContextLang, now: Date): ExampleSurface {
   const fr = lang === "fr";
+  const currency = fr ? "EUR" : "USD";
   const template = buildEmptyLedger(lang, now);
   const month = localToday(now).slice(0, 7);
   const lastMonth = changeMonth(month, -1);
   const days = monthDays(12, now.getDate());
   const current: Expense[] = [
-    { date: isoDay(month, days[0]!), cents: 4230, category: "groceries", currency: CURRENCY },
-    { date: isoDay(month, days[1]!), cents: 1850, category: "transport", currency: CURRENCY },
-    { date: isoDay(month, days[2]!), cents: 2640, category: "dining", currency: CURRENCY },
-    { date: isoDay(month, days[3]!), cents: 3175, category: "groceries", currency: CURRENCY },
-    { date: isoDay(month, days[4]!), cents: 1590, category: "leisure", currency: CURRENCY },
-    { date: isoDay(month, days[5]!), cents: 4890, category: "shopping", currency: CURRENCY },
-    { date: isoDay(month, days[6]!), cents: 1240, category: "health", currency: CURRENCY },
-    { date: isoDay(month, days[7]!), cents: 64000, category: "housing", currency: CURRENCY },
-    { date: isoDay(month, days[8]!), cents: 2880, category: "groceries", currency: CURRENCY },
-    { date: isoDay(month, days[9]!), cents: 2100, category: "transport", currency: CURRENCY },
-    { date: isoDay(month, days[10]!), cents: 3490, category: "dining", currency: CURRENCY },
-    { date: isoDay(month, days[11]!), cents: 5200, category: "shopping", currency: CURRENCY },
+    { date: isoDay(month, days[0]!), cents: 4230, category: "groceries", currency },
+    { date: isoDay(month, days[1]!), cents: 1850, category: "transport", currency },
+    { date: isoDay(month, days[2]!), cents: 2640, category: "dining", currency },
+    { date: isoDay(month, days[3]!), cents: 3175, category: "groceries", currency },
+    { date: isoDay(month, days[4]!), cents: 1590, category: "leisure", currency },
+    { date: isoDay(month, days[5]!), cents: 4890, category: "shopping", currency },
+    { date: isoDay(month, days[6]!), cents: 1240, category: "health", currency },
+    { date: isoDay(month, days[7]!), cents: 64000, category: "housing", currency },
+    { date: isoDay(month, days[8]!), cents: 2880, category: "groceries", currency },
+    { date: isoDay(month, days[9]!), cents: 2100, category: "transport", currency },
+    { date: isoDay(month, days[10]!), cents: 3490, category: "dining", currency },
+    { date: isoDay(month, days[11]!), cents: 5200, category: "shopping", currency },
   ];
   let batches = template.initialState.$ledger as string[];
   for (const draft of current) {
@@ -167,7 +174,7 @@ function exampleLedger(lang: ContextLang, now: Date): ExampleSurface {
   ];
   const existing = decodeLedger(batches);
   if (existing) {
-    const merged = mergeRows(existing.rows, { lang, currency: CURRENCY, rows: billRows }, "example-bills");
+    const merged = mergeRows(existing.rows, { lang, currency, rows: billRows }, "example-bills");
     if (!("error" in merged)) batches = [...batches, merged.batch];
   }
   return {
@@ -180,7 +187,7 @@ function exampleLedger(lang: ContextLang, now: Date): ExampleSurface {
       $ledger: batches,
       $ledgerMonth: month,
       $ledgerBudget: 180000,
-      $ledgerCurrency: CURRENCY,
+      $ledgerCurrency: currency,
     },
     localOnly: true,
   };

@@ -1,5 +1,5 @@
 import type { LocalSource, RetentionMode, SourceExcerpt } from "../types";
-import { computeFingerprint, makeSourceId } from "./limits";
+import { computeFingerprint, decodeLocalText, makeSourceId } from "./limits";
 
 export interface ParsedMessageMeta {
   author?: string;
@@ -13,9 +13,103 @@ const EXCLUDED_NOTE_RE =
 const MESSAGE_HEADER_RE =
   /^([^\n·•|—–-]{2,60}?)\s*(?:[·•|—–]| - )\s*((?:\d{1,2}[:h]\d{2}(?:\s?(?:AM|PM))?)|(?:hier|aujourd'hui|today|yesterday)[^\n]{0,20})$/i;
 
+const HTML_ENTITIES: Record<string, string> = {
+  nbsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", eacute: "é", egrave: "è", agrave: "à",
+  ccedil: "ç", ecirc: "ê", ugrave: "ù", ocirc: "ô", icirc: "î", euro: "€", hellip: "…", rsquo: "’",
+  lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—",
+};
+
 function normalizeText(raw: string): string {
-  const noBom = raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
-  return noBom.replace(/\r\n?/g, "\n");
+  return (raw.startsWith("\uFEFF") ? raw.slice(1) : raw).replace(/\r\n?/g, "\n");
+}
+function decodeEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (match, entity: string) => {
+    if (entity.startsWith("#")) {
+      const code = entity[1]?.toLowerCase() === "x" ? Number.parseInt(entity.slice(2), 16) : Number.parseInt(entity.slice(1), 10);
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    }
+    return HTML_ENTITIES[entity.toLowerCase()] ?? match;
+  });
+}
+/** Turns saved or pasted HTML (emails, receipts, web tables) into readable text with tab-separated columns. */
+export function htmlToText(html: string): string {
+  const body = html
+    .replace(/<(script|style|head|noscript|template)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<\/(?:td|th)\s*>/gi, "\t")
+    .replace(/<\/(?:tr|p|div|li|h[1-6]|blockquote|section|article|table)\s*>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n");
+  return decodeEntities(body.replace(/<[^>]+>/g, " "))
+    .replace(/[ \t\u00a0]+\n/g, "\n")
+    .replace(/\t{2,}/g, "\t")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^[ \t]+|[ \t]+$/gm, "")
+    .trim();
+}
+
+function quotedPrintableBytes(text: string): Uint8Array {
+  const clean = text.replace(/=\r?\n/g, "");
+  const bytes: number[] = [];
+  for (let i = 0; i < clean.length; i += 1) {
+    const hex = clean[i] === "=" ? clean.slice(i + 1, i + 3) : "";
+    if (/^[0-9a-f]{2}$/i.test(hex)) { bytes.push(Number.parseInt(hex, 16)); i += 2; }
+    else bytes.push(...new TextEncoder().encode(clean[i] ?? ""));
+  }
+  return Uint8Array.from(bytes);
+}
+function decodeMimeWords(value: string): string {
+  return value.replace(/=\?([^?]+)\?([bq])\?([^?]+)\?=/gi,
+    (_match, _charset: string, encoding: string, payload: string) => {
+      try {
+        const bytes = encoding.toLowerCase() === "b"
+          ? Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))
+          : quotedPrintableBytes(payload.replace(/_/g, " "));
+        return decodeLocalText(bytes);
+      } catch {
+        return payload;
+      }
+    });
+}
+
+function mimeBlocks(body: string): { head: string; payload: string }[] {
+  return body.split(/\r?\n--[^\r\n]*/).map((block) => {
+    const split = /\r?\n\r?\n/.exec(block);
+    return split ? { head: block.slice(0, split.index).toLowerCase(), payload: block.slice(split.index + split[0].length) }
+      : { head: "", payload: block };
+  });
+}
+/** Attachments, inline images and base64 blobs never become user text. */
+function mimeText({ head, payload }: { head: string; payload: string }): string {
+  if (/content-disposition:\s*attachment/.test(head) ||
+    /content-type:\s*(?:image|application|audio|video)\//.test(head)) return "";
+  const encoding = /content-transfer-encoding:\s*([^\r\n;]+)/.exec(head)?.[1]?.trim().toLowerCase();
+  if (encoding === "base64") return "";
+  const decoded = encoding === "quoted-printable" ? decodeLocalText(quotedPrintableBytes(payload)) : payload;
+  return /content-type:\s*text\/html/.test(head) ? htmlToText(decoded) : /content-type:\s*text\/plain/.test(head) ? decoded : "";
+}
+
+/** Extracts the readable text of a saved email: useful headers first, then the richest text part. */
+export function emailToText(raw: string): string {
+  const split = /\r?\n\r?\n/.exec(raw);
+  const head = (split ? raw.slice(0, split.index) : raw).replace(/\r?\n[ \t]+/g, " ");
+  const fields = new Map<string, string>();
+  for (const line of head.split(/\r?\n/)) {
+    const colon = line.indexOf(":");
+    if (colon > 0) fields.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+  }
+  const body = split ? raw.slice(split.index + split[0].length) : "";
+  const readable = (name: string) => decodeMimeWords(fields.get(name) ?? "").trim();
+  const header = [["Subject", readable("subject")], ["From", readable("from")], ["Date", readable("date")]]
+    .filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`).join("\n");
+  const typed = mimeBlocks(body).filter((block) => /content-type:/.test(block.head));
+  const top = `content-type: ${fields.get("content-type") ?? "text/plain"}\ncontent-transfer-encoding: ${fields.get("content-transfer-encoding") ?? ""}`;
+  const texts = (typed.length ? typed : [{ head: top, payload: body }]).map(mimeText).filter((text) => text.trim().length > 0);
+  return [header, (texts.sort((a, b) => a.length - b.length).at(-1) ?? "").trim()].filter(Boolean).join("\n\n");
+}
+/** Excel/Sheets and Slack put both a table and an image on the clipboard; keep the real text. */
+export function meaningfulClipboardText(plain: string, html: string): string {
+  if (plain.trim().length > 0) return plain;
+  return /<table[\s>]/i.test(html) ? htmlToText(html) : "";
 }
 
 /**

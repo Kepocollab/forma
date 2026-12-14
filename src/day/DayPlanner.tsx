@@ -1,13 +1,15 @@
 import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
-import { CalendarArrowDown, RotateCcw, Scissors } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { CalendarArrowDown, CalendarPlus, Copy, RotateCcw, Scissors } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
+import { parseIcsBusy } from "@/context/sources/icsReader";
+import { decodeLocalText } from "@/context/sources/limits";
 import { downloadTextFile } from "@/engine/exportSurface";
 import { useFormaHost } from "@/openui/hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
 import { dayCalendar } from "./calendar";
-import { clock, timeLabel } from "./clock";
+import { clock, localToday, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
 import { DayConstraints } from "./DayConstraints";
 import { DayFocusBar } from "./DayFocusBar";
@@ -83,6 +85,52 @@ export const DayPlanner = defineComponent({
     function addStarter() {
       if (readOnly) return;
       setTasks([...day.tasks, { label: fr ? "Concentration" : "Focus block", minutes: 30 }]);
+    }
+    const icsInput = useRef<HTMLInputElement>(null);
+    const [notice, setNotice] = useState("");
+    useEffect(() => {
+      if (!notice) return;
+      const id = window.setTimeout(() => setNotice(""), 3200);
+      return () => window.clearTimeout(id);
+    }, [notice]);
+    function importIcs(file: File) {
+      const target = day.date || localToday();
+      void file.arrayBuffer().then((buffer) => {
+        if (readOnly) return;
+        const slots = parseIcsBusy(decodeLocalText(new Uint8Array(buffer)), target);
+        if (!slots.length) { setNotice(fr ? `Aucun créneau le ${target}.` : `No busy slot on ${target}.`); return; }
+        const known = new Set(day.busy.map((span) => `${span.start}-${span.end}-${span.label}`));
+        const added = slots.filter((slot) => !known.has(`${slot.start}-${slot.end}-${slot.label}`));
+        if (!added.length) { setNotice(fr ? "Agenda déjà intégré." : "Calendar already imported."); return; }
+        const room = Math.max(0, 24 - day.busy.length);
+        if (!room) { setNotice(fr ? "24 créneaux maximum." : "24 busy slots maximum."); return; }
+        const next = added.slice(0, room);
+        busy.setValue(busyText([...day.busy, ...next]));
+        setNotice(fr ? `${next.length} créneau${next.length > 1 ? "x" : ""} importé${next.length > 1 ? "s" : ""}`
+          : `${next.length} busy slot${next.length > 1 ? "s" : ""} imported`);
+      }).catch(() => setNotice(fr ? "Fichier .ics illisible." : "Unreadable .ics file."));
+    }
+    function copyStandUp() {
+      const planned = result.ready
+        ? result.slots.filter(({ task }) => !day.tasks[task]?.completedOn?.includes(day.date))
+          .map(({ task, start, end }) => `${clock(start)}-${clock(end)} ${day.tasks[task]?.label ?? ""}`.trim()) : [];
+      const text = [`${fr ? "Mon stand-up" : "My stand-up"} · ${day.date}`, ...planned,
+        result.ready ? `${fr ? "Fin" : "Finish"} ${timeLabel(result.finish, fr)}` : ""].filter(Boolean).join("\n");
+      const done = () => setNotice(fr ? "Stand-up copié" : "Stand-up copied");
+      const fallback = () => {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        let copied = false;
+        try { copied = document.execCommand("copy"); } finally { area.remove(); }
+        if (copied) done();
+        else setNotice(fr ? "Copie impossible" : "Copy failed");
+      };
+      if (!navigator.clipboard?.writeText) { fallback(); return; }
+      void navigator.clipboard.writeText(text).then(done, fallback);
     }
     function download() {
       const file = dayCalendar(day, host?.workspaceId ?? "day");
@@ -168,11 +216,30 @@ export const DayPlanner = defineComponent({
           {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
             <DayFocusBar fr={fr} workspaceId={host?.workspaceId} nextTaskLabel={nextTask?.label}
               onMarkDone={canMarkNextDone ? markNextDone : undefined} />
-            <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
-              <CalendarArrowDown size={16} aria-hidden="true" />
-              {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
-                : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!readOnly && <input ref={icsInput} type="file" accept=".ics,.ical,.vcs,text/calendar" multiple
+                className="sr-only" tabIndex={-1} data-testid="day-import-ics-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) importIcs(file);
+                  event.target.value = "";
+                }} />}
+              {!readOnly && <button type="button" className="dy-calendar forma-press" data-testid="day-import-ics"
+                onClick={() => icsInput.current?.click()}>
+                <CalendarPlus size={16} aria-hidden="true" />
+                {fr ? "Importer .ics" : "Import .ics"}
+              </button>}
+              <button type="button" className="dy-calendar forma-press" data-testid="day-copy-standup" onClick={copyStandUp}>
+                <Copy size={16} aria-hidden="true" />
+                {fr ? "Copier mon stand-up" : "Copy stand-up"}
+              </button>
+              <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
+                <CalendarArrowDown size={16} aria-hidden="true" />
+                {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
+                  : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
+              </button>
+            </div>
+            {notice && <span role="status" aria-live="polite" className="dy-eval" data-testid="day-ics-notice">{notice}</span>}
           </footer>}
         </div>
       </section>

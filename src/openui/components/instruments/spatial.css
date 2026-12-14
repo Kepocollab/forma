@@ -285,8 +285,11 @@
   .fm-spatial input, .fm-spatial textarea, .fm-spatial select { font-size: max(16px, 1em); }
   .fm-plot-label, .fm-plot-dims, .fm-slot-label { overflow-wrap: anywhere; }
 }
-@container room (max-width: 340px) {
+/* At phone widths the door labels move inside the plate so they can never bleed sideways. */
+@container room (max-width: 420px) {
   .fm-floor-mat { padding: 32px 20px 20px; }
+  .fm-entry:is([data-side=east],[data-side=west]) { top: auto; bottom: 4px; writing-mode: horizontal-tb; rotate: none; translate: none; }
+  .fm-entry[data-side=west] { left: 6px; right: auto; } .fm-entry[data-side=east] { left: auto; right: 6px; }
 }
 @media (forced-colors: active) {
   .fm-plot[aria-pressed=true], .fm-slot[aria-pressed=true] { outline: 2px solid Highlight; }

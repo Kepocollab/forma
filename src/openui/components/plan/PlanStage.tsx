@@ -228,6 +228,12 @@ export function PlanStage(props: StageProps) {
                 <span className="fp-delta-wrap">
                   <span className="fp-delta" data-tone={deltaTone} data-interactive={canSeek ? "true" : undefined}>
                     <span>{pillText || labels.targetDate}</span>
+                    {canSeek ? (
+                      <span aria-hidden="true"
+                        className="border-l border-[var(--line-strong)] pl-1.5 text-[12px] font-medium leading-none opacity-70">
+                        {fr ? "Modifier" : "Set"}
+                      </span>
+                    ) : null}
                     {canSeek ? <ChevronDown size={14} strokeWidth={2} aria-hidden="true" /> : null}
                   </span>
                   {canSeek ? (

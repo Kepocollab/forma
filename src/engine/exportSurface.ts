@@ -145,14 +145,41 @@ export function buildMarkdownExport(workspace: SavedWorkspace): string {
 /** Creates a Blob download without leaking the temporary object URL. */
 export function downloadTextFile(filename: string, content: string, mime = "text/markdown;charset=utf-8"): void {
   if (typeof document === "undefined" || typeof URL === "undefined") return;
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.rel = "noopener";
+  anchor.href = url; anchor.download = filename; anchor.rel = "noopener";
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Write plain text with a hidden-textarea fallback for insecure or older contexts. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (typeof document === "undefined") return false;
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* use the legacy path below */ }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
+    document.body.appendChild(area); area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+  } catch { return false; }
+}
+
+/** One paste-ready project line, derived only from the live schedule: no invented figures. */
+export function planStatusUpdate(input: { title: string; finish: string; deltaDays: number | null; done: number; total: number; lang: "en" | "fr" }): string {
+  const { title, finish, deltaDays, done, total, lang } = input;
+  const fr = lang === "fr";
+  const tasks = Math.max(0, total);
+  const complete = Math.min(Math.max(0, done), tasks);
+  const pct = tasks > 0 ? Math.round((complete / tasks) * 100) : 0;
+  const parts = [title, `${fr ? "fin" : "finish"} ${finish}`];
+  if (deltaDays !== null) parts.push(deltaDays === 0 ? (fr ? "à la cible" : "on target")
+    : `${deltaDays > 0 ? "+" : "−"}${Math.abs(deltaDays)} ${fr ? "j" : "d"} ${fr ? "vs cible" : "vs target"}`);
+  parts.push(fr ? `${complete}/${tasks} tâches terminées (${pct} %)` : `${complete}/${tasks} tasks done (${pct}%)`);
+  return parts.join(" · ");
 }

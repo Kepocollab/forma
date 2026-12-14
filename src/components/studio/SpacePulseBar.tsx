@@ -1,11 +1,11 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Check, Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
+import { Check, Columns2, GitBranch, LockOpen, StickyNote } from "lucide-react";
 import { comparableWorkspaces } from "@/engine/workspaceComparison";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import { nextForkLabel } from "@/hooks/sessionHelpers";
 import { formatShortcut } from "@/utils/platformShortcut";
 import { KbdHint } from "./KbdHint";
-import { ModeSafetyBanner } from "./ModeSafetyBanner";
+import { isPlanBWorkspace, ModeSafetyBanner } from "./ModeSafetyBanner";
 
 export interface SpacePulseBarProps {
   workspace: SavedWorkspace;
@@ -42,6 +42,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   const [draft, setDraft] = useState(note);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const locked = workspace.status === "locked";
+  const planB = isPlanBWorkspace(workspace);
   const hasComparable = useMemo(
     () => comparableWorkspaces(workspaces, workspace).length > 0,
     [workspaces, workspace],
@@ -141,7 +142,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
           <span>{forkLabel}</span>
           <KbdHint shortcut={{ alt: true, key: "B" }} />
         </button>
-        {hasComparable ? (
+        {hasComparable && !planB ? (
           <button type="button" disabled={streaming} data-testid="space-quick-compare" onClick={onCompare}
             title={`${fr ? "Comparer" : "Compare"} (${compareKey})`} aria-keyshortcuts="Alt+C" className={BTN}>
             <Columns2 size={13} strokeWidth={1.6} aria-hidden="true" />
@@ -149,20 +150,20 @@ export const SpacePulseBar = memo(function SpacePulseBar({
             <KbdHint shortcut={{ alt: true, key: "C" }} />
           </button>
         ) : null}
-        <button
-          type="button"
-          disabled={streaming}
-          data-testid="space-quick-lock"
-          aria-pressed={locked}
-          title={locked
-            ? (fr ? "Déverrouiller · autoriser les modifications" : "Unlock · allow edits")
-            : (fr ? "Verrouiller · protège des modifications accidentelles" : "Lock · protects against accidental edits")}
-          onClick={onToggleLock}
-          className={`${BTN} ${locked ? "border-[color:var(--line-strong)] bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}
-        >
-          {locked ? <Lock size={13} strokeWidth={1.7} aria-hidden="true" /> : <LockOpen size={13} strokeWidth={1.6} aria-hidden="true" />}
-          <span>{locked ? (fr ? "Verrouillé" : "Locked") : (fr ? "Verrouiller" : "Lock")}</span>
-        </button>
+        {!locked ? (
+          <button
+            type="button"
+            disabled={streaming}
+            data-testid="space-quick-lock"
+            aria-pressed={false}
+            title={fr ? "Verrouiller · protège des modifications accidentelles" : "Lock · protects against accidental edits"}
+            onClick={onToggleLock}
+            className={BTN}
+          >
+            <LockOpen size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>{fr ? "Verrouiller" : "Lock"}</span>
+          </button>
+        ) : null}
       </div>
     </div>
     </>

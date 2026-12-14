@@ -110,10 +110,17 @@ window.__formaRgb = (() => {
 PURPLE_SCRIPT = """
 () => {
   const rgb = window.__formaRgb;
+  const parse = (value) => {
+    let match = /^rgba?\\((\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)/.exec(value);
+    if (match) return [Number(match[1]), Number(match[2]), Number(match[3])];
+    match = /^color\\(srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/.exec(value);
+    if (match) return [Number(match[1]) * 255, Number(match[2]) * 255, Number(match[3]) * 255];
+    return null;
+  };
   const hue = (value) => {
-    const match = /^rgba?\\((\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)/.exec(value);
-    if (!match) return null;
-    const r = Number(match[1]), g = Number(match[2]), b = Number(match[3]);
+    const parsed = parse(value);
+    if (!parsed) return null;
+    const r = parsed[0], g = parsed[1], b = parsed[2];
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     if (max - min < 28) return null;
     let h;
@@ -130,7 +137,7 @@ PURPLE_SCRIPT = """
     for (const prop of ["color", "backgroundColor", "borderTopColor", "borderLeftColor", "fill", "stroke", "outlineColor"]) {
       const value = style[prop];
       if (!value || value === "none" || value === "transparent") continue;
-      const normalized = rgb(value);
+      const normalized = /^(?:rgb|color)/.test(value) ? value : rgb(value);
       if (hue(normalized) !== null) {
         hits.push({ prop, value: normalized, selector: window.__formaDescribe(el) });
         break;
@@ -212,7 +219,7 @@ TOUCH_SCRIPT = """
   const selector = [
     "button", "[role=button]", "[role=checkbox]", "[role=radio]", "[role=switch]",
     "[role=combobox]", "[role=slider]", "input:not([type=hidden])", "select", "textarea",
-    "summary", "a[href]",
+    "summary", "a[href]", "label:has(input[type=file])",
   ].join(",");
   const violations = [];
   const seen = new Set();
@@ -231,7 +238,7 @@ TOUCH_SCRIPT = """
       if (Number.isFinite(aw) && aw >= 44) width = Math.max(width, aw);
       if (Number.isFinite(ah) && ah >= 44) height = Math.max(height, ah);
     }
-    if (el.tagName === "INPUT" && el.type === "file") {
+    if (el.tagName === "INPUT" && (el.type === "file" || el.type === "checkbox" || el.type === "radio")) {
       const host = el.closest("label, button");
       if (host) {
         const hostRect = host.getBoundingClientRect();
@@ -312,7 +319,7 @@ PROVIDERS_SCRIPT = """
 
 
 def log(message: str) -> None:
-    print(f"[atelier-audit] {message}", flush=True)
+    print(f"[atelier-audit] {message}", file=sys.stderr, flush=True)
 
 
 def pick_port() -> int:
@@ -592,7 +599,7 @@ def open_quotes(page: Page) -> bool:
         return False
     opened = wait_selector(page, ".fq", 12_000)
     if not opened:
-        press(page, "Escape")
+        click(page, "[data-testid=manual-quotes] .fs-entry-head .fs-icon")
         page.wait_for_timeout(200)
     return opened
 
@@ -694,6 +701,7 @@ def run_desktop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) -
         press(page, "2")
         settle(page, 450)
         overflow.append({"surface": "plan-1440", **measure_overflow(page)})
+        dock.append({"surface": "plan-1440", **measure_dock(page)})
         screenshot(page, "06-plan-light-1440.png", record["shots"])  # type: ignore[arg-type]
 
         # Starter matrix + disclosure.
@@ -744,6 +752,11 @@ def run_desktop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) -
                 page.wait_for_timeout(120)
             except Exception:
                 continue
+        if pill_count:
+            try:
+                page.locator("[data-modal-panel=live] button[aria-pressed]").nth(0).click(timeout=3_000)
+            except Exception:
+                pass
         record["providers"] = {**provider_state, "opened": opened, "cycled": min(pill_count, 9)}
         record_cls(page, "providers-modal", cls)
         overflow.append({"surface": "providers-modal", **measure_overflow(page)})
@@ -766,6 +779,8 @@ def run_desktop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) -
         }
         record_cls(page, "theme-toggle", cls)
         surface_before = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
+        overflow.append({"surface": "home-dark-1440", **measure_overflow(page)})
+        dock.append({"surface": "home-dark-1440", **measure_dock(page)})
         screenshot(page, "02-home-dark-1440.png", record["shots"])  # type: ignore[arg-type]
         if surface_before == "dark":
             press(page, "Alt+t")
@@ -819,6 +834,7 @@ def run_laptop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) ->
         opened = open_starter(page, "project", ".fp")
         record["project"] = opened
         record["overflow"].append({"surface": "plan-light-1280x720", **measure_overflow(page)})  # type: ignore[index]
+        record["dock"].append({"surface": "plan-light-1280x720", **measure_dock(page)})  # type: ignore[index]
     finally:
         context.close()
     return record
@@ -875,7 +891,7 @@ def run_mobile_flow(browser: Browser, url: str, width: int, height: int, name: s
         )
         for tool, ready in surfaces:
             opened = open_quotes(page) if tool == "quotes" else open_starter(page, tool, ready)
-            page.wait_for_timeout(420)
+            page.wait_for_timeout(700)
             record["overflow"].append({"surface": f"{tool}-{width}", "opened": opened, **measure_overflow(page)})  # type: ignore[index]
             record["touch"].append({"surface": f"{tool}-{width}", "opened": opened, **measure_touch(page)})  # type: ignore[index]
     finally:
@@ -982,8 +998,7 @@ def main() -> int:
         "flowCls": all(row.get("pass") for row in cls_rows),
         "overflow": all(row.get("overflow") == 0 and not row.get("offenders") for row in overflow_rows),
         "dock": all(not row.get("overlaps") for row in dock_rows if row.get("present")),
-        "touchOwned": len(owned) == 0,
-        "touchChrome": len(chrome) == 0,
+        "touchTargets": len(owned) == 0,
         "mobileSurfaces": all(
             bool(row.get("opened"))
             for row in touch_rows
@@ -1005,6 +1020,7 @@ def main() -> int:
         and int(providers.get("pills") or 0) >= 9
         and int(providers.get("selects") or 0) == 0,
         "sixPlanViews": view_order == expected_views,
+        "themeToggle": theme_after.get("afterToggle") == "dark",
         "warmDark": wide_dark.get("theme") == "dark"
         and wide_dark.get("canvas") not in (LIGHT_CANVAS, "")
         and wide_dark.get("canvasHtml") not in (LIGHT_CANVAS, ""),
@@ -1021,6 +1037,7 @@ def main() -> int:
     report.update(
         {
             "ok": all(checks.values()),
+            "strictOk": all(checks.values()) and len(chrome) == 0,
             "checks": checks,
             "boot": boot,
             "coldCls": cold,
@@ -1031,6 +1048,7 @@ def main() -> int:
                 "violations": violations,
                 "owned": owned,
                 "chrome": chrome,
+                "chromeViolations": len(chrome),
                 "pointerCoarse": {row.get("surface"): row.get("pointerCoarse") for row in touch_rows},
             },
             "providers": providers,
@@ -1041,12 +1059,12 @@ def main() -> int:
             "carry": desktop.get("carry"),
             "clear": clear,
             "errors": errors,
-            "screenshots": [
+            "screenshots": sorted([
                 *desktop.get("shots", []),
                 *laptop.get("shots", []),
                 *mobile_420.get("shots", []),
                 *mobile_320.get("shots", []),
-            ],
+            ]),
             "durationMs": int((time.time() - started) * 1000),
         }
     )

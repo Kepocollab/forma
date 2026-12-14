@@ -12,7 +12,7 @@ import { readPlanFromCode } from "@/plan/planCode";
 import { addDays } from "@/plan/planDates";
 import {
   SAMPLE_DISMISSED_KEY, SAMPLE_ID_PREFIX, SAMPLE_IDS, SAMPLE_YESTERDAY_ID, exampleMorning,
-  isHiddenSampleHelperId, isSampleDismissed, isSampleWorkspaceId, markSampleDismissed,
+  isHiddenSampleHelperId, isSampleDismissed, isSampleWorkspaceId, markSampleDismissed, onlyHiddenSamplesRemain,
 } from "./exampleSpaces";
 
 const NOW = new Date(2026, 11, 14, 8, 12);
@@ -63,6 +63,13 @@ describe("the example morning", () => {
     expect(isHiddenSampleHelperId(SAMPLE_IDS.yesterday)).toBe(true);
     expect(isHiddenSampleHelperId(SAMPLE_IDS.today)).toBe(false);
     expect(isHiddenSampleHelperId("forma-sample-other")).toBe(false);
+  });
+
+  it("retires an orphaned helper once no visible sample card is left", () => {
+    expect(onlyHiddenSamplesRemain([{ id: SAMPLE_IDS.yesterday }])).toBe(true);
+    expect(onlyHiddenSamplesRemain([{ id: SAMPLE_IDS.yesterday }, { id: SAMPLE_IDS.today }])).toBe(false);
+    expect(onlyHiddenSamplesRemain([{ id: "ws-custom-person" }])).toBe(false);
+    expect(onlyHiddenSamplesRemain([])).toBe(false);
   });
 
   it("remembers a dismissed sample without ever throwing on blocked storage", () => {
@@ -132,7 +139,7 @@ describe("the example morning", () => {
   it("builds a real ledger with a budget, twelve expenses and two bills from last month", () => {
     const [, , ledger] = exampleMorning("en", NOW);
     const data = decodeLedger(ledger!.state.$ledger);
-    expect(data).toMatchObject({ personal: true, currency: "EUR" });
+    expect(data).toMatchObject({ personal: true, currency: "USD" });
     const month = localToday(NOW).slice(0, 7);
     const current = data!.rows.filter(row => row.date.startsWith(month));
     const previous = data!.rows.filter(row => !row.date.startsWith(month));
@@ -141,13 +148,17 @@ describe("the example morning", () => {
     expect(previous.map(row => row.category).sort()).toEqual(["bills", "subscriptions"]);
     expect(previous.every(row => row.sourceId.startsWith("csv-") && row.merchant.length > 0 && row.amount < 0)).toBe(true);
     expect(current.every(row => row.sourceId === "manual")).toBe(true);
-    expect(ledger!.state).toMatchObject({ $ledgerMonth: month, $ledgerBudget: 180000, $ledgerCurrency: "EUR" });
+    expect(ledger!.state).toMatchObject({ $ledgerMonth: month, $ledgerBudget: 180000, $ledgerCurrency: "USD" });
     const view = ledgerView(ledger!.state);
-    expect(view).toMatchObject({ month, budget: 180000, lang: "en", currency: "EUR" });
+    expect(view).toMatchObject({ month, budget: 180000, lang: "en", currency: "USD" });
     expect(view!.groups.length).toBeGreaterThan(2);
     const bills = expectedBills(view!, localToday(NOW), []);
     expect(bills.map(bill => bill.cents).sort((a, b) => a - b)).toEqual([1299, 3500]);
     expect(bills.every(bill => bill.ignored === false)).toBe(true);
+    // The French morning keeps euros, so a sample never silently switches currency.
+    const french = exampleMorning("fr", NOW)[2]!;
+    expect(decodeLedger(french.state.$ledger)).toMatchObject({ currency: "EUR" });
+    expect(ledgerView(french.state)).toMatchObject({ currency: "EUR" });
   });
 
   it("lands a manual project on a real launch milestone in the planning view", () => {

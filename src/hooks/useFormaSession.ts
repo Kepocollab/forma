@@ -188,7 +188,7 @@ export function useFormaSession() {
     userActedRef.current = true; settlePendingSave("flush");
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
     const locked = saved.status !== "locked";
-    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
+    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Workspace unlocked");
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
     const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(french() ? "Fichier OpenUI invalide. Vérifie le format et sa taille." : `Invalid .openui: ${result.error}`); return; }

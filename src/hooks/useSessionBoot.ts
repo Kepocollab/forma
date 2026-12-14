@@ -5,6 +5,7 @@ import { migrateLegacyRentWorkspace } from "@/engine/rentHorizonMigration";
 import { createCustomWorkspaceId, readLocalWorkspaceMirror, type SavedWorkspace } from "@/engine/workspaceStore";
 import type { EngineSource, LiveStatus, StreamMode } from "@/engine/types";
 import { resolveBootMode, reloadingWorkspace } from "./autoLive";
+import { isFrenchLanguageSelected } from "./sessionHelpers";
 import type { RunRegistry } from "./runRegistry";
 import type { useWorkspacePersistence } from "./useWorkspacePersistence";
 
@@ -33,11 +34,12 @@ export function useSessionBoot({
     if (restoredLocal) restoreWorkspace(localFirst, "local-fallback"); else if (!hasShare) setShowHome(true);
     if (hasShare) {
       userActedRef.current = true;
+      const fr = isFrenchLanguageSelected();
       void statusPromise.then(() => (controller.signal.aborted ? null : decodeShareHash(shareHash))).then((res) => {
         if (!res || controller.signal.aborted) return;
-        clearShareHashFromUrl(); if (!res.ok) { notify("This share link could not be opened."); setShowHome(true); return; }
+        clearShareHashFromUrl(); if (!res.ok) { notify(fr ? "Ce lien de partage n’a pas pu s’ouvrir." : "This share link could not be opened."); setShowHome(true); return; }
         const shared: SavedWorkspace = migrateLegacyRentWorkspace({ id: createCustomWorkspaceId(), scenarioId: res.scenarioId, title: res.title, code: res.code, state: res.state ?? {}, status: "exploring", patchCount: 0, updatedAt: Date.now(), ...(res.note ? { note: res.note } : {}) });
-        restoreWorkspace(shared, "local-fallback"); persistNow(shared); notify(`Opened shared workspace · ${res.title}`);
+        restoreWorkspace(shared, "local-fallback"); persistNow(shared); notify(fr ? `Espace partagé ouvert · ${res.title}` : `Opened shared workspace · ${res.title}`);
       });
     }
     void (async () => {

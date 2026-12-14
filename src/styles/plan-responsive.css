@@ -71,8 +71,12 @@
   .fp .fp-project .fp-select.fp-select,
   .fp .fs-trial-action { min-width: 44px; min-height: 44px; }
   .fp .fp-days-entry { padding-inline: 12px; }
+  .forma-day :is(.dy-switch, label.dy-next-day):is(label) { min-block-size: 44px; }
   /* iOS Safari never zooms a focused field when it renders at 16px or more. */
   .fp input, .fp textarea, .fp select { font-size: max(16px, 1em); }
+  /* Diagram nodes keep a 44px finger target even when a short bar renders thinner. */
+  .fp .fp-node-hit { position: relative; }
+  .fp .fp-node-hit::after { content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; inline-size: max(100%, 44px); block-size: max(100%, 44px); }
 }
 /* 220ms colour glide on hover; borders already exist, so the pointer adds 0px CLS. */
 .fp .fp-check, .fp .fp-bottom-check, .fp .fp-round, .fp .fp-progress-pill, .fp .fp-mind-fold {

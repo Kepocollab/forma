@@ -1,5 +1,9 @@
 import type { ContextLang, ImpactProposal, LocalSource, SourceExcerpt, WorkspaceContextRecord } from "@/context/types";
 import { serializeCsvColumns } from "@/context/sources/csvReader";
+import { parseIcsBusy } from "@/context/sources/icsReader";
+import { localToday } from "@/day/clock";
+import { buildEmptyDay, busyText, dayProgramFor, readDay } from "@/day/program";
+import type { DayPlan } from "@/day/schedule";
 import { readPlanFromCode } from "@/plan/planCode";
 import { detectLang } from "@/plan/planPrompt";
 import { tokenize } from "@/plan/planTokens";
@@ -19,6 +23,58 @@ export type SourceDispatchResult =
   | { mode: "create"; domain: "activity"; actionLabel: string; lang: ContextLang; surface: ActivitySurfaceResult }
   | { mode: "impact"; domain: "plan" | "quotes" | "activity" | "utility"; actionLabel: string; lang: ContextLang; proposal: ImpactProposal }
   | { mode: "generic"; domain: "generic"; actionLabel: string; lang: ContextLang; combinedText: string };
+
+/**
+ * A dropped `.ics` calendar becomes real blocked time: a new DayPlanner on creation,
+ * or an isolated busy-slot proposal on an open planner (tasks are never erased).
+ */
+function dispatchIcsDay(
+  params: { workspaceId: string; requestId: string; currentCode?: string; currentState?: Record<string, unknown>; contextRecord?: WorkspaceContextRecord },
+  source: LocalSource,
+  excerpt: SourceExcerpt,
+  lang: ContextLang,
+): SourceDispatchResult {
+  const fr = lang === "fr";
+  const known = params.contextRecord?.targetDate;
+  const targetDate = known && /^\d{4}-\d{2}-\d{2}$/.test(known) ? known : localToday();
+  const slots = parseIcsBusy(source.rawText ?? "", targetDate);
+  const count = slots.length;
+  if (!count) {
+    return {
+      mode: "attention", domain: "sources", lang,
+      actionLabel: fr ? `Aucun créneau occupé le ${targetDate} dans ce fichier.`
+        : `No busy slot on ${targetDate} in this file.`,
+    };
+  }
+  const plural = count > 1 ? "s" : "";
+  if (params.currentCode?.includes("DayPlanner(") && params.currentState) {
+    const day = readDay(params.currentState);
+    const existing = day.busy.flatMap((span) => span.start !== null && span.end !== null && span.end > span.start
+      ? [{ label: span.label, start: span.start, end: span.end }] : []);
+    const proposal: ImpactProposal = {
+      id: `impact-${params.requestId}`, workspaceId: params.workspaceId, requestId: params.requestId,
+      baseRevision: params.contextRecord?.revision ?? 0, sourceVersions: { [source.id]: source.version },
+      sourceId: source.id, sourceFingerprint: source.fingerprint, excerptId: excerpt.id,
+      kind: "utility", lang: day.lang, status: "preview",
+      title: fr ? `${count} créneau${count > 1 ? "x" : ""} importé${plural}` : `${count} busy slot${plural} imported`,
+      summary: fr ? `Journée du ${targetDate}` : `Day of ${targetDate}`,
+      messageText: "", highlightQuote: "", explanation: "",
+      stateChanges: { $dayBusy: busyText([...existing, ...slots].slice(0, 24)) }, addedProvenance: [],
+    };
+    return { mode: "impact", domain: "utility", actionLabel: proposal.title, lang: proposal.lang, proposal };
+  }
+  const day: DayPlan = { ...readDay(buildEmptyDay(lang).initialState), date: targetDate, busy: slots.map((slot) => ({ ...slot })) };
+  const program = dayProgramFor(day);
+  return {
+    mode: "create", domain: "day", lang,
+    actionLabel: fr ? "Voir ma journée" : "Open my day",
+    surface: {
+      ...program,
+      title: fr ? `Agenda · ${count} créneau${count > 1 ? "x" : ""}` : `Calendar · ${count} busy slot${plural}`,
+      facts: [], provenance: [],
+    },
+  };
+}
 
 /**
  * Unified dispatcher: routes selected sources + prompt to either an isolated impact proposal
@@ -49,6 +105,11 @@ export function analyzeSourcesForWorkspace(params: {
   const lang: ContextLang = /[àâçéèêëîïôùûüœ]|\b(activite|duree|termine|devis|livraison|fournisseur|lancement|preparer|seance)\b/i.test(combinedForLang)
     ? "fr"
     : detectLang(tokenize(combinedForLang));
+
+  const calendar = readySources.find((source) => source.mimeType === "text/calendar" &&
+    selectedExcerpts.length > 0 && selectedExcerpts.every((excerpt) => excerpt.sourceId === source.id));
+  const calendarExcerpt = calendar ? selectedExcerpts.find((excerpt) => excerpt.sourceId === calendar.id) : undefined;
+  if (calendar && calendarExcerpt) return dispatchIcsDay(params, calendar, calendarExcerpt, lang);
 
   const physicalAmounts = readySources.some(s => (!params.incomingSourceId || s.id === params.incomingSourceId)
     && hasMeasuredAmounts(s, selectedExcerpts));

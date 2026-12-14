@@ -227,7 +227,7 @@
 .forma-blueprint-sheet::before, .forma-blueprint-sheet::after { content: ""; position: absolute; inline-size: 12px; block-size: 12px; border: 0 solid var(--line-strong); pointer-events: none; }
 .forma-blueprint-sheet::before { inset: 7px auto auto 7px; border-block-start-width: 1px; border-inline-start-width: 1px; }
 .forma-blueprint-sheet::after { inset: auto 7px 7px auto; border-block-end-width: 1px; border-inline-end-width: 1px; }
-.fs-make-receipt > .forma-blueprint-sheet { margin-block-start: 16px; text-align: start; }
+.fs-make-receipt > .forma-blueprint-sheet { margin-block-start: 16px; text-align: start; inline-size: 100%; }
 .forma-blueprint-silhouette { position: relative; z-index: 0; display: flex; flex-direction: column; gap: 10px; }
 .forma-blueprint-shimmer {
   position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translate3d(-100%, 0, 0); animation: forma-blueprint-sweep 1.8s linear infinite;

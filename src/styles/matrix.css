@@ -275,9 +275,13 @@
 /* Phones and coarse pointers: 44px presets, 16px add fields, nothing spills at 320px. */
 @media (max-width: 640px), (pointer: coarse) {
   .matrix-explainer .matrix-preset,
-  .matrix-explainer .matrix-preset-action { min-width: 44px; min-height: 44px; }
+  .matrix-explainer .matrix-preset-action,
+  .matrix-ranking button,
+  .matrix-explainer .matrix-details-toggle,
+  .matrix-criterion .forma-range-input { min-width: 44px; min-height: 44px; }
   .matrix-add-row form input, .matrix-add-row form textarea,
-  .matrix-add-row form select { font-size: max(16px, 1em); }
+  .matrix-add-row form select,
+  .matrix-ranking input, .matrix-ranking select, .matrix-ranking textarea { font-size: max(16px, 1em); }
   .matrix-criterion-label, .matrix-legend-name { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
