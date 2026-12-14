@@ -5,8 +5,8 @@ import type { ContextLang } from "@/context/types";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import type { MentionWorkspaceItem } from "./SourceAttachMenu";
 import { formatRelativeDate, getSourceCopy } from "./contextLabels";
-import { FactRows, PickupPreview, WorkspaceFactChoice, pickupWitness, samePickup,
-  type PickupWitness, type WorkspaceValuePickup } from "./WorkspaceFactChoice";
+import { EASE, FactRows, PickupPreview, SCROLL, WorkspaceFactChoice, pickupWitness, reducedMotion,
+  samePickup, useChooserMotion, type ChooserMotion, type PickupWitness, type WorkspaceValuePickup } from "./WorkspaceFactChoice";
 export { displayedFactValue } from "./WorkspaceFactChoice";
 
 export interface WorkspaceMentionMenuProps {
@@ -43,20 +43,23 @@ function knownFacts(facts: readonly WorkspaceFact[] | undefined): WorkspaceFact[
 const same = (a: WorkspaceFact, b?: WorkspaceFact) =>
   !!b && a.label === b.label && a.value === b.value && a.hint === b.hint && a.reviewKey === b.reviewKey;
 
+/** Presence + exit glide live together: the host only unmounts once the close has played. */
 export function WorkspaceMentionMenu({ open, lang, workspaces, getFacts, onSelect, onClose, pickup }: WorkspaceMentionMenuProps) {
+  const motion = useChooserMotion(open);
   // Remount the chooser state on dismissal, even when its host keeps it mounted.
-  return open && typeof document !== "undefined"
-    ? <OpenMention lang={lang} workspaces={workspaces} getFacts={getFacts} onSelect={onSelect} onClose={onClose} pickup={pickup} />
+  return motion.present && typeof document !== "undefined"
+    ? <OpenMention motion={motion} lang={lang} workspaces={workspaces} getFacts={getFacts}
+        onSelect={onSelect} onClose={onClose} pickup={pickup} />
     : null;
 }
 
-function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: Omit<WorkspaceMentionMenuProps,"open">) {
+function OpenMention({ motion, lang, workspaces, getFacts, onSelect, onClose, pickup }: Omit<WorkspaceMentionMenuProps,"open"> & { motion: ChooserMotion }) {
+  const { panel, closing, leave } = motion;
   const copy = getSourceCopy(lang);
   const t = words[lang];
   const headerId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const dismiss = useRef(onClose);
@@ -80,8 +83,8 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
   const changed = stale || targetChanged;
 
   function close(restore = true) {
+    if (!leave(() => dismiss.current())) return;
     if (restore && returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true });
-    dismiss.current();
   }
 
   useLayoutEffect(() => {
@@ -105,7 +108,7 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
       const rect = anchor?.getBoundingClientRect();
       const before = rect ? Math.max(0, rect.top - top - 16) : 0;
       const after = rect ? Math.max(0, top + height - rect.bottom - 16) : 0;
-      const wide = Math.max(1, Math.min(344, width - 20, Math.max(300, rect?.width ?? 0)));
+      const wide = Math.max(1, Math.min(360, width - 20, Math.max(312, rect?.width ?? 0)));
       const x = Math.max(left + 10, Math.min(rect?.left ?? left + 10, left + width - wide - 10));
       root.style.width = wide + "px";
       root.style.left = x + "px";
@@ -114,16 +117,17 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
           side = before > after ? "above" : "below";
         root.style.top = side === "above" ? "auto" : rect.bottom + 6 + "px";
         root.style.bottom = side === "above" ? window.innerHeight - rect.top + 6 + "px" : "auto";
-        root.style.maxHeight = Math.min(412, side === "above" ? before : after) + "px";
+        root.style.maxHeight = Math.min(428, side === "above" ? before : after) + "px";
       } else {
         root.style.top = top + 10 + "px";
         root.style.bottom = "auto";
-        root.style.maxHeight = Math.max(1, Math.min(412, height - 20)) + "px";
+        root.style.maxHeight = Math.max(1, Math.min(428, height - 20)) + "px";
       }
+      root.style.transformOrigin = side === "above" ? "bottom center" : "top center";
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.contains(event.target)) dismiss.current();
+      if (event.target instanceof Node && !root.contains(event.target)) close(false);
     };
     place();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
@@ -145,6 +149,8 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
   }, [pickupAnchor]);
 
   const workspaceId = picked?.id;
+  const glide = useRef(1);
+  const intro = useRef(true);
   useLayoutEffect(() => {
     function focusFirst() {
       const target = workspaceId ? body.current?.querySelector<HTMLElement>("input:not(:disabled)") :
@@ -152,6 +158,14 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
       (target ?? heading.current)?.focus({ preventScroll: true });
     }
     focusFirst();
+    // Key-based glide between the workspace list and a fact panel; first paint rides the shell.
+    if (!intro.current && body.current && typeof body.current.animate === "function" && !reducedMotion()) {
+      body.current.animate([
+        { opacity: 0, transform: `translate3d(${glide.current * 12}px, 0, 0)` },
+        { opacity: 1, transform: "none" },
+      ], { duration: 180, easing: EASE });
+    }
+    intro.current = false;
     const frame = requestAnimationFrame(() => {
       if (!panel.current?.contains(document.activeElement)) focusFirst();
     });
@@ -176,6 +190,7 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
     const facts = knownFacts(getFacts?.(id)).map(fact => ({ ...fact }));
     // Stable within each class; a suggested field is only first, never checked.
     facts.sort((a,b) => Number(Boolean(b.preferred)) - Number(Boolean(a.preferred)));
+    glide.current = 1;
     pick({ id, title, facts });
     setChecked(new Set());
     acceptProjection(null);
@@ -183,6 +198,7 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
     if (body.current) body.current.scrollTop = 0;
   }
   function back() {
+    glide.current = -1;
     pick(undefined);
     setChecked(new Set());
     acceptProjection(null);
@@ -222,7 +238,8 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
   return <>
     <span hidden ref={marker} />
     {createPortal(<div ref={panel} role="dialog" aria-labelledby={headerId} data-forma-portal="mention-menu"
-      data-testid="workspace-mention-menu" data-pickup={!!pickup || undefined} className="fc-popover fc-mention-menu"
+      data-testid="workspace-mention-menu" data-pickup={!!pickup || undefined} data-closing={closing || undefined}
+      inert={closing} style={{ animation: "none", pointerEvents: closing ? "none" : undefined }} className="fc-popover fc-mention-menu"
       onKeyDown={event => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           event.preventDefault(); event.stopPropagation(); close();
@@ -237,7 +254,7 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
       </div>
       {pickup && <PickupPreview pickup={pickup} choice={acceptedProjection} />}
       {picked ? <section data-testid="workspace-facts" className="fc-mention-contents">
-        <div ref={body} className="fc-mention-body" role={pickup ? "radiogroup" : "group"} aria-label={pickup ? t.choose : t.available}>
+        <div ref={body} style={SCROLL} className="fc-mention-body" role={pickup ? "radiogroup" : "group"} aria-label={pickup ? t.choose : t.available}>
           {changed && <div className="fc-mention-message" role="status">
             <span>{pickup ? t.pickupChanged : t.changed}</span>
             <button type="button" className="fc-mention-refresh forma-press"
@@ -252,12 +269,13 @@ function OpenMention({ lang, workspaces, getFacts, onSelect, onClose, pickup }: 
           {failure && !changed && <p role="status" className="fc-mention-message">{pickup ? t.retry : t.failure}</p>}
         </div>
         <div className="fc-mention-foot">
-          <button type="button" className="fc-btn-primary forma-press" data-testid="workspace-facts-join"
+          <button type="button" className="fc-btn-primary forma-press transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] enabled:hover:scale-[1.015] motion-reduce:transition-none motion-reduce:transform-none"
+            data-testid="workspace-facts-join"
             aria-label={pickup ? t.insertInto + pickup.name : undefined}
             disabled={!selected.length || changedSelection || !!(pickup && (!acceptedProjection || changed)) ||
               !workspaces.some(ws => ws.id===picked.id)} onClick={join}>{joinLabel}</button>
         </div>
-      </section> : <div ref={body} className="fc-mention-body" role="listbox" aria-label={copy.workspacesTitle} onKeyDown={browse}>
+      </section> : <div ref={body} style={SCROLL} className="fc-mention-body" role="listbox" aria-label={copy.workspacesTitle} onKeyDown={browse}>
         {workspaces.length === 0 ? <p className="fc-mention-message">{copy.workspacesEmpty}</p> : workspaces.map((ws, idx) => {
           const dateLabel = formatRelativeDate(ws.updatedAt, lang);
           return <button key={ws.id} type="button" role="option" tabIndex={idx === currentRow ? 0 : -1}

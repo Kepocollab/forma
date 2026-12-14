@@ -1,0 +1,264 @@
+import { clamp } from "./traitPhysics";
+import { TraitRig, wait, type TraitMode } from "./traitRig";
+import type { TraitBase, TraitCueKind } from "./traitCues";
+
+const KNOCKED: readonly TraitMode[] = ["fall", "tumble", "dizzy", "getup"];
+const DEG = 180 / Math.PI;
+
+/** Every pose of the Trait. Each sequence owns a token; any newer pose cancels it. */
+export class TraitActor extends TraitRig {
+  private lastClick = 0;
+  private lastPulse = 0;
+  private dragStage: HTMLElement | null = null;
+
+  override destroy(): void {
+    this.clearDragStage();
+    super.destroy();
+  }
+
+  private clearDragStage(): void {
+    if (this.dragStage) {
+      delete this.dragStage.dataset.draggingCompanion;
+      this.dragStage = null;
+    }
+  }
+
+  setBase(base: TraitBase): void {
+    if (base === this.base) return;
+    this.base = base;
+    if (this.isBase()) { this.token += 1; this.rest(); }
+    this.wake();
+  }
+
+  cue(kind: TraitCueKind): void {
+    if (this.held() && kind !== "shrink" && kind !== "grow") return;
+    this.wake();
+    if (kind === "enter") void this.enter();
+    else if (kind === "wink") void this.wink();
+    else if (kind === "done") void this.done();
+    else if (kind === "oops") void this.oops();
+    else if (kind === "stopped") void this.stopped();
+    else if (kind === "shrink") void this.resize(0.72);
+    else void this.resize(1.32);
+  }
+
+  /** One streamed line: a nod and a pencil stroke while drawing. */
+  pulse(): void {
+    const now = performance.now();
+    if (this.mode !== "work" || now - this.lastPulse < 170) return;
+    this.lastPulse = now;
+    const s = this.s;
+    s.sy.vel -= 1.6; s.sx.vel += 1.2; s.oy.vel += 26;
+    this.flash("scribble", 560);
+    this.wake();
+  }
+
+  private held(): boolean { return this.mode === "hold" || this.mode === "drag"; }
+
+  private begin(mode: TraitMode): number {
+    this.token += 1; this.omega = 0; this.combo = 0;
+    this.reset(); this.mode = mode;
+    this.wake();
+    return this.token;
+  }
+
+  private async w(ms: number, tk: number): Promise<boolean> { await wait(ms); return !this.dead && this.token === tk; }
+
+  private async enter(): Promise<void> {
+    const tk = this.begin("enter"), s = this.s;
+    if (this.reduced) { this.rest(); return; }
+    s.sz.snap(0.3); s.sz.tune(240, 9); s.sz.t = 1; s.oy.snap(-24); s.oy.t = 0; s.sy.v = 1.2; s.sx.v = 0.85;
+    this.face("wide", "o");
+    if (!await this.w(300, tk)) return;
+    s.sy.vel -= 5; s.sx.vel += 4.5; this.flash("dust", 600); this.face("happy", "smile");
+    if (!await this.w(380, tk)) return;
+    this.rest();
+  }
+
+  private async wink(): Promise<void> {
+    if (!this.isBase()) return;
+    const tk = this.token;
+    this.face("neutral", "smile"); this.flash("wink", 430);
+    if (await this.w(760, tk) && this.isBase()) this.rest();
+  }
+
+  private async done(): Promise<void> {
+    const tk = this.begin("done"), s = this.s;
+    this.face("happy", "grin");
+    if (this.reduced) { this.flash("done", 1800); if (await this.w(1600, tk)) this.rest(); return; }
+    s.sy.t = 0.8; s.sx.t = 1.16;
+    if (!await this.w(140, tk)) return;
+    s.sy.t = 1.12; s.sx.t = 0.92; s.oy.t = -20; this.flash("done", 1800);
+    if (!await this.w(200, tk)) return;
+    s.sy.t = 1; s.sx.t = 1; s.oy.t = 0;
+    if (!await this.w(200, tk)) return;
+    s.sy.vel -= 5; s.sx.vel += 4.5;
+    if (!await this.w(1100, tk)) return;
+    this.face("neutral", "smile");
+    if (await this.w(500, tk)) this.rest();
+  }
+
+  private async oops(): Promise<void> {
+    const tk = this.begin("oops"), s = this.s;
+    this.face("wide", "flat", "worried"); this.state("sweat", true);
+    s.sy.t = 0.92; s.sx.t = 1.06; s.oy.t = 3;
+    if (!await this.w(260, tk)) return;
+    this.face("neutral", "wavy", "worried"); s.rot.tune(420, 11);
+    for (const a of [-8, 7, -5, 3, 0]) { s.rot.t = a; if (!await this.w(90, tk)) return; }
+    if (await this.w(1500, tk)) this.rest();
+  }
+
+  private async stopped(): Promise<void> {
+    const tk = this.begin("oops");
+    this.face("neutral", "flat"); this.s.oy.vel += 40;
+    if (await this.w(900, tk)) this.rest();
+  }
+
+  /** Mimes a resize request: shrink (inhale, compress) or grow (crouch, jelly), then pops back. */
+  private async resize(factor: number): Promise<void> {
+    const tk = this.begin(factor < 1 ? "shrink" : "grow"), s = this.s;
+    if (factor < 1) {
+      this.face("squeeze", "flat"); this.state("sweat", true);
+      s.sz.t = 1.08; s.sy.t = 1.05;
+      if (!await this.w(320, tk)) return;
+      this.flash("comp", 700); s.sz.tune(560, 28); s.sz.t = factor; s.sx.t = 1.15; s.sy.t = 0.8;
+      if (!await this.w(170, tk)) return;
+      s.sx.t = 1; s.sy.t = 1; s.sx.vel -= 2; s.sy.vel += 2.5;
+      if (!await this.w(220, tk)) return;
+      this.state("sweat", false); this.face("wide", "o");
+    } else {
+      this.face("wide", "bigo"); s.sy.t = 0.84; s.sx.t = 1.12;
+      if (!await this.w(280, tk)) return;
+      this.flash("burst", 820); s.sz.tune(240, 7); s.sz.t = factor;
+      s.sx.tune(300, 6); s.sy.tune(300, 6); s.sx.t = 1; s.sy.t = 1; s.sy.vel += 4; s.sx.vel -= 3;
+      if (!await this.w(700, tk)) return;
+      this.face("happy", "grin");
+    }
+    if (!await this.w(850, tk)) return;
+    s.sz.tune(300, 13); s.sz.t = 1; this.face("neutral", "smile");
+    if (await this.w(520, tk)) this.rest();
+  }
+
+  /** Pointer down: an immediate tactile squash before anything is decided. */
+  press(): void {
+    if (this.mode === "spin" || KNOCKED.includes(this.mode)) return;
+    this.s.sy.t = 0.93; this.s.sx.t = 1.06;
+    this.wake();
+  }
+
+  unpress(): void { if (!this.held()) { this.s.sx.t = 1; this.s.sy.t = 1; this.wake(); } }
+
+  /** Picked up at (x, y): caches stage bounds once, notifies stage, and pivots at 120 Hz. */
+  grab(x: number, y: number): void {
+    const s = this.s;
+    this.token += 1; this.omega = 0; this.combo = 0;
+    for (const name of ["think", "work", "ground"] as const) this.state(name, false);
+    this.normRot();
+    const r = this.refreshSlotRect();
+    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    const [bx, by] = this.bodyOffset(false, 0);
+    const hang = this.size * 0.52 * s.sz.v;
+    const pivotX = x - this.slotX, pivotY = y - this.slotY;
+    this.mode = "hold"; this.look = null;
+    this.drag.x = x; this.drag.y = y;
+    const stageEl = this.opts.bounds ? this.slot.closest<HTMLElement>(this.opts.bounds) : null;
+    this.dragStage = stageEl;
+    if (stageEl) stageEl.dataset.draggingCompanion = "true";
+    this.drag.bounds = stageEl?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    s.px.snap(pivotX); s.py.snap(pivotY); s.px.tune(1100, 66); s.py.tune(1100, 66);
+    this.drag.pend.theta = clamp(-s.rot.v / DEG, -1, 1); this.drag.pend.omega = 0;
+    this.drag.resX = bx - pivotX - hang * Math.sin(this.drag.pend.theta);
+    this.drag.resY = by - pivotY - hang * Math.cos(this.drag.pend.theta);
+    s.an.t = -1; this.face("wide", "o", "worried"); this.state("sweat", true);
+    this.ink = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || this.ink;
+    this.wake();
+  }
+
+  move(x: number, y: number): void {
+    if (!this.held()) return;
+    this.drag.x = x; this.drag.y = y;
+    this.mode = "drag";
+    this.wake();
+  }
+
+  /** Let go: the swing's momentum carries into a short glide, then it lands and heads home. */
+  async release(): Promise<void> {
+    this.clearDragStage();
+    if (!this.held()) return;
+    const s = this.s, pend = this.drag.pend, hang = this.size * 0.52 * s.sz.v;
+    const [bx, by] = this.bodyOffset(true, hang);
+    const th = this.reduced ? 0 : pend.theta, w = this.reduced ? 0 : pend.omega;
+    const vx = s.px.vel + hang * Math.cos(th) * w, vy = s.py.vel - hang * Math.sin(th) * w;
+    s.px.snap(bx); s.py.snap(by); s.px.vel = vx; s.py.vel = vy;
+    this.drag.resX = 0; this.drag.resY = 0;
+    const tk = ++this.token;
+    this.mode = "land"; s.an.t = 1; this.state("sweat", false);
+    s.rot.reset(); s.rot.t = 0; s.oy.t = 0; s.sy.t = 1; s.sx.t = 1;
+    this.face("happy", "smile"); this.blinkNow(); this.wake();
+    if (this.opts.tether === "leash") { s.px.tune(260, 15); s.py.tune(260, 15); s.px.t = 0; s.py.t = 0; this.mode = "home"; return; }
+    const b = this.drag.bounds, S = this.size * s.sz.v;
+    s.px.tune(160, 24); s.py.tune(160, 24);
+    s.px.t = b ? clamp(this.slotX + bx + vx * 0.1, b.left + S * 0.6, b.right - S * 0.6) - this.slotX : bx;
+    s.py.t = b ? clamp(this.slotY + by + vy * 0.1, b.top + S * 0.6, b.bottom - S * 1.1) - this.slotY : by;
+    if (!await this.w(170, tk)) return;
+    s.sy.vel -= 4.5; s.sx.vel += 4;
+    if (!await this.w(950, tk)) return;
+    this.mode = "home"; this.face("neutral", "smile");
+    s.px.tune(90, 17); s.py.tune(90, 17); s.px.t = 0; s.py.t = 0; s.oy.t = -10;
+    if (await this.w(180, tk)) s.oy.t = 0;
+  }
+
+  /** A click spins it; quick repeats spin faster until it falls over. Returns the combo count. */
+  click(): number {
+    const s = this.s;
+    this.wake();
+    if (KNOCKED.includes(this.mode)) { s.sx.vel += 3; s.sy.vel -= 3; return 0; }
+    const now = performance.now();
+    this.combo = now - this.lastClick < 700 ? this.combo + 1 : 1;
+    this.lastClick = now;
+    const c = this.combo;
+    s.sx.t = 1; s.sy.t = 1;
+    if (this.reduced) { void this.done(); return c; }
+    if (this.mode !== "spin") {
+      this.token += 1; this.look = null; s.an.t = 1; s.oy.t = 0; this.normRot();
+      for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
+      if (this.mode !== "settle") this.omega = 0;
+    }
+    this.mode = "spin";
+    this.omega = Math.min(3600, Math.max(0, this.omega) + 560 + c * 140);
+    this.face(c >= 6 ? "squeeze" : c >= 3 ? "wide" : "happy", c >= 6 ? "wavy" : c >= 3 ? "bigo" : "grin");
+    s.sy.vel -= 2.2; s.sx.vel += 2;
+    if (c >= 8) void this.fall();
+    return c;
+  }
+
+  /** Keyboard activation: one friendly turn, never a combo. */
+  nudge(): void { this.lastClick = 0; this.click(); }
+
+  private async fall(): Promise<void> {
+    const tk = ++this.token, s = this.s;
+    this.mode = "fall"; this.face("spiral", "wavy");
+    if (!await this.w(700, tk)) return;
+    const base = Math.ceil(s.rot.v / 360) * 360, k = s.sz.v;
+    this.fallBase = base; this.mode = "tumble";
+    s.rot.vel = this.omega; this.omega = 0; s.rot.tune(60, 8); s.rot.t = base + 100;
+    s.sx.t = 1; s.ox.t = 6; s.oy.tune(320, 8); s.oy.t = 22;
+    this.ground.setAttribute("d", `M${50 - 44 * k} ${72 + 43 * k} q${44 * k} 2 ${88 * k} -1`);
+    this.state("ground", true);
+    if (!await this.w(150, tk)) return;
+    s.sy.vel -= 7; s.sx.vel += 6; this.flash("dust", 600);
+    if (!await this.w(420, tk)) return;
+    this.mode = "dizzy";
+    if (!await this.w(2700, tk)) return;
+    this.mode = "getup"; this.face("squeeze", "flat");
+    s.oy.tune(220, 15); s.oy.t = -16; s.ox.t = 0; s.rot.tune(110, 12); s.rot.t = base + 360;
+    if (!await this.w(260, tk)) return;
+    s.oy.t = 0; this.state("ground", false);
+    if (!await this.w(260, tk)) return;
+    s.sy.vel -= 4; s.sx.vel += 3.5; this.face("neutral", "flat"); s.rot.tune(420, 11);
+    for (const a of [14, -12, 9, -6, 3, 0]) { s.rot.t = base + 360 + a; if (!await this.w(85, tk)) return; }
+    this.blinkNow(); this.face("neutral", "smile");
+    if (!await this.w(700, tk)) return;
+    this.combo = 0; this.rest();
+  }
+}

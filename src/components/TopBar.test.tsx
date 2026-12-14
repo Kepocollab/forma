@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TopBar, type TopBarProps } from "@/components/TopBar";
 import { KbdHint } from "@/components/studio/KbdHint";
+import { WorkspaceMenu } from "@/components/studio/WorkspaceMenu";
 
 const baseProps: TopBarProps = {
   theme: "light",
@@ -54,6 +55,21 @@ describe("TopBar chrome purity (LOT 27)", () => {
     expect(markup).toContain('data-testid="space-home"');
     expect(markup).not.toContain('role="tablist"');
     expect(markup.match(/<header/g)).toHaveLength(1);
+  });
+
+  it("keeps WorkspaceMenu settings focused without offline toggle or bottom status line", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const html = renderToStaticMarkup(
+        <WorkspaceMenu header={{ ...baseProps, lang, showHome: true, onLanguage: () => undefined }} page="settings" go={() => undefined} close={() => undefined} status="saved" />,
+      );
+      expect(html).toContain('data-testid="toggle-theme"');
+      expect(html).toContain('data-testid="toggle-language"');
+      expect(html).toContain('data-testid="forma-connection-settings"');
+      expect(html).toContain('data-testid="restore-backup"');
+      expect(html).not.toContain('data-testid="forma-offline-setting"');
+      expect(html).not.toContain('data-testid="connection-scope"');
+      expect(html).not.toMatch(/Work offline|Travailler hors ligne|Resume with AI|Reprendre avec l’IA|Saved locally|Enregistré localement/);
+    }
   });
 });
 

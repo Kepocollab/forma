@@ -2,7 +2,8 @@ import { runThemeWave } from "@/components/studio/themeWave";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useHomeToday } from "@/hooks/useHomeToday";
 import { useStudioHome } from "@/hooks/useStudioHome";
-import { useAppShortcuts, useCommandPaletteActions, useDockHeight, useIdlePrefetch, useNarrowViewport } from "@/hooks/useCommandPaletteActions";
+import { useAppShortcuts, useCommandPaletteActions, useDockHeight, useIdlePrefetch } from "@/hooks/useCommandPaletteActions";
+import { FormaToast, type FormaToastData } from "@/components/studio/FormaToast";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
 import { isManualProject } from "@/plan/manualProject";
@@ -50,6 +51,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMounted, setPaletteMounted] = useState(false);
   const [quotesTrigger, setQuotesTrigger] = useState(0);
+  const [toastNotice, setToastNotice] = useState<FormaToastData | null>(null);
+  const toastSeqRef = useRef(0);
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
@@ -63,12 +66,38 @@ export function App() {
   inspectorOpenRef.current = inspectorOpen;
   const dockWrapRef = useRef<HTMLDivElement | null>(null);
   const clearToast = session.clearToast;
+  const clearToastRef = useRef(clearToast);
+  clearToastRef.current = clearToast;
+  const sessionUndoRef = useRef(session.undo);
+  sessionUndoRef.current = session.undo;
+  const dismissToast = useCallback(() => { setToastNotice(null); clearToastRef.current(); }, []);
+  const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number) => {
+    setToastNotice({
+      id: ++toastSeqRef.current,
+      message,
+      undoable: Boolean(undoable && onUndo),
+      durationMs: durationMs ?? (undoable ? 5000 : 2800),
+      onUndo: onUndo ? () => { setToastNotice(null); onUndo(); } : undefined,
+    });
+  }, []);
+  useEffect(() => { setToastNotice(null); }, [session.activeWorkspaceId, session.showHome]);
+  useEffect(() => {
+    if (session.toast) pushToast(session.toast.message, session.toast.undoable, session.toast.undoable ? () => sessionUndoRef.current() : undefined);
+  }, [session.toast, pushToast]);
+  useEffect(() => {
+    const onNotify = (event: Event) => {
+      const d = (event as CustomEvent<{ message?: string; undoable?: boolean; durationMs?: number; onUndo?: () => void }>).detail;
+      if (d?.message) pushToast(d.message, d.undoable, d.onUndo, d.durationMs);
+    };
+    window.addEventListener("forma:notify", onNotify);
+    return () => window.removeEventListener("forma:notify", onNotify);
+  }, [pushToast]);
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
     if (connectOpen) setConnectMounted(true);
     if (compareOpen) setCompareMounted(true);
     if (paletteOpen) setPaletteMounted(true);
-    if (compareOpen || connectOpen || paletteOpen) clearToast();
+    if (compareOpen || connectOpen || paletteOpen) { setToastNotice(null); clearToast(); }
   }, [inspectorOpen, connectOpen, compareOpen, paletteOpen, clearToast]);
 
   useIdlePrefetch(!session.showHome, loadSurfaceStage);
@@ -103,6 +132,13 @@ export function App() {
     const refine = session.code.length > 0;
     const owner = session.activeWorkspaceId;
     const draft = composerDrafts.correction(owner);
+    const dayCommand: { prompt: string; handled?: boolean } = { prompt };
+    window.dispatchEvent(new CustomEvent("forma:day-command", { detail: dayCommand }));
+    if (dayCommand.handled) {
+      composerDrafts.completeCorrection(owner, draft);
+      if (selection.items.length > 0) selection.clear();
+      return "local" as const;
+    }
     const previous = session.registry.get(owner)?.requestId;
     if (refine && selection.items.length && session.mode === "live") { session.change.propose(selection.decoratePrompt(prompt), "edit"); return "preserve" as const; }
     const result = ctx.submitPromptWithSources(refine ? selection.decoratePrompt(prompt) : prompt, refine);
@@ -124,7 +160,8 @@ export function App() {
   const [review, setReview] = useState<"before" | "plan" | null>(null);
   useEffect(() => setReview(null), [session.activeWorkspaceId, session.showHome, ctx.activeProposal?.id]);
   const home = useStudioHome(session, workspaceItems, ctx.lang);
-  const today = useHomeToday(session, ctx.lang);
+  // Seeding still runs on first visit: the three sample morning spaces become the real background previews.
+  useHomeToday(session, ctx.lang);
   const travel = useStudioTravel(session.showHome ? "" : session.activeWorkspaceId);
   const canCompare = session.workspaces.length >= 2;
   const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
@@ -132,7 +169,6 @@ export function App() {
   const surfaceReady = hasRenderableSurface(session.code);
   const canReset = session.code.length > 0 && !session.showHome && !local && active?.status !== "locked";
   const showDock = !session.showHome && (session.isStreaming || surfaceReady);
-  const narrowViewport = useNarrowViewport(479);
   useDockHeight(dockWrapRef, showDock, session.activeWorkspaceId);
 
   const paletteProps = useCommandPaletteActions({
@@ -141,13 +177,6 @@ export function App() {
     onToggleTheme: toggleTheme, onToggleInspector: toggleInspector, onRequestQuotes: requestQuotes,
   });
   const liveModels = session.liveStatus.models.length ? session.liveStatus.models : DEFAULT_GATEWAY_MODELS;
-  const activeToast = session.toast && !compareOpen && !connectOpen && !paletteOpen ? (
-    <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
-      className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3 py-1.5 text-[12px] font-medium text-[var(--fg)] sm:px-3.5">
-      <span className="truncate">{session.toast.message}</span>
-      {session.toast.undoable ? <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button> : null}
-    </div>
-  ) : null;
 
   return (
     <FieldScope session={session} lang={ctx.lang} allowReference={ctx.activeRecord?.hasPrivateSources === false}>
@@ -168,6 +197,8 @@ export function App() {
           onExport={session.exportActiveWorkspace} onImportOpenUi={session.importOpenUiSnapshot}
           showHome={session.showHome} onLogoClick={() => { travel.back(); session.openNewHome(); }} lang={ctx.lang}
           paletteOpen={paletteOpen} onOpenPalette={openPalette}
+          onAddFiles={ctx.onAddFiles} onPasteTextAsSource={ctx.onPasteTextAsSource}
+          onOpenPasteModal={() => ctx.setPasteModalOpen(true)}
         />
       </div>
 
@@ -183,9 +214,9 @@ export function App() {
               onSubmitPrompt={(prompt) => { travel.open(); ctx.submitPromptWithSources(prompt, false); }}
               isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
               offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
-              onSelectRecent={(id) => { travel.open(id); session.selectWorkspace(id); }}
-              onRemoveRecent={session.removeWorkspace} onCreate={home.create} onCompareManual={ctx.compareManual} openQuotesKey={quotesTrigger}
-              todaySlot={today.header} exampleSlot={today.example}
+              onCreate={home.create} onCompareManual={ctx.compareManual} openQuotesKey={quotesTrigger}
+              workspaces={session.workspaces} liveAvailable={session.liveStatus.available} onOpenConnect={openConnect}
+              onQuickConnectKey={(apiKey) => session.connectLiveKey({ provider: "openui-gateway", baseUrl: "https://api.thesys.dev/v1/embed", model: DEFAULT_GATEWAY_MODELS[0] ?? "google/gemini-4-neon-free", apiKey }, ctx.lang)}
               sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
                 onWorkingCopy: (preserve) => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
             />
@@ -210,7 +241,6 @@ export function App() {
 
       {showDock ? (
       <div ref={dockWrapRef} className="forma-arrive-dock shrink-0 overflow-x-clip">
-        {narrowViewport && activeToast ? <div className="forma-toast-anchor flex justify-center px-3 pt-1.5">{activeToast}</div> : null}
         <FieldQuery session={session} lang={ctx.lang}>
         <CommandDock key={session.activeWorkspaceId} workspaceId={session.activeWorkspaceId} intent={dockIntent(session.code, ctx.lang, session.mode)}
           onSubmitPrompt={handleSubmitPrompt} isStreaming={session.isStreaming} onStop={session.stop} mode={session.mode} canRefine={surfaceReady}
@@ -250,11 +280,7 @@ export function App() {
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
-      {activeToast && !(narrowViewport && showDock) ? (
-        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 top-[62px] z-40 flex justify-center px-4">
-          {activeToast}
-        </div>
-      ) : null}
+      <FormaToast toast={compareOpen || connectOpen || paletteOpen ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />
     </div>
     </FieldScope>
   );

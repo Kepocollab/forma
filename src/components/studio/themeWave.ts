@@ -57,8 +57,11 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
   document.documentElement.dataset.themeWave = "true";
 
   const vt = startVt.call(document, () => {
-    flushSync(applyReactState);
     applyDomTheme(nextTheme);
+    flushSync(() => {
+      applyReactState();
+      window.dispatchEvent(new CustomEvent("forma:theme-sync", { detail: nextTheme }));
+    });
   });
 
   vt.ready.then(() => {

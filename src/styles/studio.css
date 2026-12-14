@@ -1,6 +1,6 @@
 /* Atelier Forma: one line of navigation. The space below belongs to the tool. */
 :root { --header-h: 57px; }
-.fs-header, .fs-actions, .fs-logo, .fs-icon, .fs-space-name, .fs-item, .fs-rename, .fs-before,
+.fs-header, .fs-actions, .fs-logo, .fs-icon, .fs-space-name, .fs-spaces-trigger, .fs-item, .fs-rename, .fs-before,
 .fs-option, .fs-saved, .fs-unsaved, .fs-write div { display: flex; align-items: center; }
 .fs-header {
   min-height: var(--header-h); max-width: 1440px; margin: 0 auto; padding: 6px clamp(10px,2vw,32px); gap: 10px;
@@ -34,6 +34,22 @@
   border-color: var(--line-strong); background: var(--surface-alt);
 }
 .fs-item[role=menuitemradio][aria-checked=true]::after { content: "✓"; margin-inline-start: auto; font-size: 15px; }
+/* Home: one whisper-quiet door to saved spaces, right beside the wordmark. */
+.fs-spaces-trigger {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 1 auto; min-width: 0; height: 36px; gap: 4px; padding-inline: 12px 10px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface-alt); color: var(--fg-muted);
+  font-size: 13px; font-weight: 552; letter-spacing: -.01em;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.fs-spaces-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
+.fs-spaces-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-spaces-trigger > svg { flex: none; transition: transform var(--dur-hover) var(--ease-hover); }
+.fs-spaces-trigger[aria-expanded=true] {
+  font-weight: 552; color: var(--fg); border-color: var(--line-strong); background: var(--surface-hover);
+}
+.fs-spaces-trigger[aria-expanded=true] > svg { transform: rotate(180deg); }
 
 .fs-popup {
   position: fixed; z-index: 108; width: min(320px, calc(100vw - 20px)); border-radius: 16px; padding: 8px;
@@ -76,7 +92,13 @@
 .fs-rename:has(:focus-visible) { border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .fs-rename input { padding: 8px 2px; min-width: 0; flex: 1; font-weight: 560; border-radius: 7px; }
 .fs-rename input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
-.fs-scroll { display: grid; gap: 2px; overflow-y: auto; max-height: 43dvh; }
+.fs-scroll {
+  display: grid; gap: 2px; overflow-y: auto; max-height: 43dvh; overscroll-behavior: contain;
+  padding-inline-end: 6px; scrollbar-gutter: stable; scrollbar-width: thin;
+}
+.fs-item .fs-item-name { flex: 1 1 auto; }
+.fs-kind-icon { align-self: center; }
+.fs-item[aria-selected=true] .fs-kind-icon { color: var(--fg); }
 .fs-before { justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; font-size: 14px; }
 .fs-return { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
 .fs-write { padding: 6px; }
@@ -107,6 +129,7 @@
 @media (hover: hover) {
   .fs-item:enabled:hover { background: var(--surface-hover); }
   .fs-space-name:hover, .fs-return:hover { background: var(--surface-hover); }
+  .fs-spaces-trigger:enabled:hover { background: var(--surface-hover); color: var(--fg); }
   .fs-icon:enabled:hover, .fs-unsaved:enabled:hover, .fs-model-select:enabled:hover {
     border-color: var(--line-strong); background: var(--surface-hover);
   }
@@ -140,6 +163,8 @@
 @media (max-width: 640px) {
   .fs-header { gap: 4px; }
   .fs-header .fs-space-name { max-width: 52vw; }
+  .fs-spaces-trigger { height: 44px; padding-inline: 10px 8px; }
+  .fs-spaces-trigger::after { inset: 0; }
   .fs-rename input { font-size: 16px; }
   .fs-saved > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .fs-saved[data-status]:not([data-status=saved]) > svg { display: block; }
@@ -150,16 +175,41 @@
   .fs-actions { gap: 2px; }
   .fs-sep { display: none; }
 }
+@media (max-width: 380px) {
+  .fs-header:has(.fs-spaces-trigger) .fs-logo span { display: none; }
+}
+.forma-close-x {
+  touch-action: manipulation;
+  transition: background-color var(--dur-hover) var(--ease-hover), color var(--dur-hover) var(--ease-hover), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.forma-close-x svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+@media (hover: hover) {
+  .forma-close-x:enabled:hover svg { transform: rotate(90deg); }
+}
+.forma-close-x:enabled:active { transform: scale(0.95); }
+.forma-close-x:enabled:active svg,
+.forma-close-x[data-closing="true"] svg,
+[data-closing="true"] .forma-close-x svg {
+  transform: rotate(-90deg) scale(0.92);
+}
 @media (prefers-reduced-motion: reduce) {
-  .fs-space-name > span::after, .fs-return > span::after { transition: none; }
+  .fs-space-name > span::after, .fs-return > span::after, .forma-close-x, .forma-close-x svg, .fs-spaces-trigger > svg { transition: none; }
+  .forma-close-x:enabled:hover svg,
+  .forma-close-x:enabled:active,
+  .forma-close-x:enabled:active svg,
+  .forma-close-x[data-closing="true"] svg,
+  [data-closing="true"] .forma-close-x svg { transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fs-logo, .fs-space-name, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return, .fs-model-select {
+  .fs-logo, .fs-space-name, .fs-spaces-trigger, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return, .fs-model-select {
     transition: transform 240ms var(--ease-hover), background-color var(--dur-hover) var(--ease-hover),
       color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover),
       box-shadow var(--dur-hover) var(--ease-hover);
   }
-  .fs-logo:active, .fs-space-name:active, .fs-return:active { transform: scale(0.975); }
+  .fs-logo:active, .fs-space-name:active, .fs-spaces-trigger:active, .fs-return:active { transform: scale(0.975); }
   .fs-icon:enabled:active, .fs-unsaved:enabled:active, .fs-primary:enabled:active { transform: scale(0.95); }
   .fs-item:enabled:active { transform: scale(0.985); }
   .fs-space-name svg:last-child { transition: transform var(--dur-hover) var(--ease-hover); }

@@ -1,0 +1,82 @@
+/* Git & GitHub pill trigger plus the shared Settings-style menu rows. */
+
+.gt-menu-wrap { position: relative; flex: none; display: inline-flex; align-items: center; }
+
+.gt-trigger {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-alt); color: #181613;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms var(--ease-tactile), box-shadow var(--dur-hover) var(--ease-hover);
+}
+.gt-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
+
+.gt-cluster { position: relative; display: inline-flex; align-items: center; pointer-events: none; }
+.gt-trigger .gt-icon-git,
+.gt-trigger .gt-icon-github {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.gt-trigger .gt-icon-git {
+  position: relative; z-index: 1;
+  transform: translate3d(0, 0, 0) rotate(-7deg);
+}
+.gt-trigger .gt-icon-github {
+  position: relative; z-index: 2; margin-inline-start: -1.5px;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: drop-shadow(0 1px 2px rgba(24, 22, 19, 0.22));
+}
+:root.dark .gt-trigger .gt-icon-github, [data-theme="dark"] .gt-trigger .gt-icon-github {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+}
+.gt-item .gt-icon-github { color: #181613; }
+:root.dark .gt-trigger, [data-theme="dark"] .gt-trigger,
+:root.dark .gt-item .gt-icon-github, [data-theme="dark"] .gt-item .gt-icon-github { color: #F5F1E9; }
+
+@media (hover: hover) {
+  .gt-trigger:enabled:hover {
+    background: var(--surface-hover); border-color: var(--line-strong);
+  }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover {
+    transform: translate3d(0, -1.5px, 0) scale(1.03);
+    box-shadow: var(--shadow-card);
+  }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-git {
+    transform: translate3d(-3.5px, -1.5px, 0) rotate(-11deg) scale(1.07);
+  }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-github {
+    transform: translate3d(3.5px, -1.5px, 0) rotate(9deg) scale(1.07);
+  }
+}
+.gt-trigger[aria-expanded="true"] {
+  background: var(--surface-hover); border-color: var(--line-strong);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.gt-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
+.gt-trigger:enabled:active .gt-icon-git,
+.gt-trigger[aria-expanded="true"] .gt-icon-git { transform: translate3d(0, 0, 0) rotate(-7deg) scale(1); }
+.gt-trigger:enabled:active .gt-icon-github,
+.gt-trigger[aria-expanded="true"] .gt-icon-github { transform: translate3d(0, 0, 0) scale(1); }
+
+.gt-menu-list { min-width: 196px; }
+.gt-item { gap: 12px; min-height: 44px; font-weight: 520; }
+.gt-item-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
+
+@media (max-width: 639px), (pointer: coarse) {
+  .gt-trigger { height: 44px; padding: 0 12px; }
+  .gt-trigger::after { inset: 0; }
+}
+@media (max-width: 380px) {
+  .gt-trigger { padding: 0 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-trigger, .gt-trigger .gt-icon-git, .gt-trigger .gt-icon-github { animation: none; transition: none; }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover { transform: none; box-shadow: none; }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-git,
+  .gt-trigger:enabled:active .gt-icon-git { transform: translate3d(0, 0, 0) rotate(-7deg) scale(1); }
+  .gt-trigger:enabled:not([aria-expanded="true"]):hover .gt-icon-github,
+  .gt-trigger:enabled:active .gt-icon-github { transform: translate3d(0, 0, 0) scale(1); }
+}

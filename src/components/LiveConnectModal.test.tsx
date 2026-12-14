@@ -102,4 +102,22 @@ describe("LiveConnectModal provider hub", () => {
     expect(keyView).not.toContain("<select");
     expect(keyView).not.toContain('id="live-base-url"');
   });
+
+  it("omits heading and disclaimer copy while preserving steady provider slots, unclipped focus gutters, and animated close button", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const html = renderModal({ liveAvailable: false, lang });
+      expect(html).not.toContain("Connect live OpenUI");
+      expect(html).not.toContain("Connexion IA");
+      expect(html).not.toContain("live-connect-title");
+      expect(html).not.toContain("live-key-note");
+      expect(html).not.toContain("Your key stays in session memory");
+      expect(html).not.toContain("Clé en mémoire pour cette session");
+      expect(html).toContain('aria-label="' + (lang === "fr" ? "Paramètres du fournisseur IA" : "AI provider settings") + '"');
+      expect(html).toContain("forma-close-x");
+      expect(html).toContain("min-h-[68px]");
+      expect(html).toContain("min-h-[44px]");
+      expect(html).toContain("overflow-clip");
+      expect(html).toContain("-mx-1.5 px-1.5");
+    }
+  });
 });

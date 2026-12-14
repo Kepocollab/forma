@@ -3,6 +3,7 @@
 //! `cargo run --manifest-path engine-rs/Cargo.toml`
 //! Binds 127.0.0.1:4319 (override with FORMA_RUST_PORT).
 
+mod entities;
 mod env_config;
 mod http;
 mod json;
@@ -43,7 +44,8 @@ fn main() {
         .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(".forma-data"));
-    let store = Arc::new(workspaces::WorkspaceStore::new(data_dir));
+    let store = Arc::new(workspaces::WorkspaceStore::new(data_dir.clone()));
+    let entity_store = Arc::new(entities::EntityStore::new(data_dir));
     println!(
         "forma-engine v{} listening on http://127.0.0.1:{port}",
         env!("CARGO_PKG_VERSION")
@@ -52,8 +54,9 @@ fn main() {
         match incoming {
             Ok(stream) => {
                 let store = Arc::clone(&store);
+                let entity_store = Arc::clone(&entity_store);
                 std::thread::spawn(move || {
-                    if let Err(error) = handle(stream, &store) {
+                    if let Err(error) = handle(stream, &store, &entity_store) {
                         eprintln!("forma-engine: connection error: {error}");
                     }
                 });
@@ -63,9 +66,14 @@ fn main() {
     }
 }
 
-fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Result<()> {
+fn handle(
+    mut stream: TcpStream,
+    store: &workspaces::WorkspaceStore,
+    entity_store: &entities::EntityStore,
+) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let query = entities::peek_query(&stream);
     let request = http::read_request(&stream)?;
     let cors_origin = request
         .origin
@@ -81,6 +89,18 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         }
         ("GET", "/api/workspaces") => {
             http::write_json(&mut stream, 200, &store.list_json(), cors_origin)
+        }
+        ("GET", "/api/entities") => {
+            entities::handle_get(&mut stream, entity_store, query.as_deref(), cors_origin)
+        }
+        ("POST", "/api/entities/action") => {
+            entities::handle_action(&mut stream, entity_store, &request.body, cors_origin)
+        }
+        ("POST", "/api/entities/undo") => {
+            entities::handle_undo(&mut stream, entity_store, &request.body, cors_origin)
+        }
+        ("POST", "/api/entities/redo") => {
+            entities::handle_redo(&mut stream, entity_store, &request.body, cors_origin)
         }
         ("GET", "/api/live/status") => live::handle_status(&mut stream, cors_origin),
         ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body, cors_origin),
@@ -98,6 +118,12 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         ("POST", "/api/stream") => stream_scenario(&mut stream, &request.body, cors_origin),
         ("POST", "/api/patch") => stream_patch(&mut stream, &request.body, cors_origin),
         (_, "/api/workspaces") => {
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
+        }
+        (_, "/api/entities")
+        | (_, "/api/entities/action")
+        | (_, "/api/entities/undo")
+        | (_, "/api/entities/redo") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
         (_, "/api/live") | (_, "/api/live/status") | (_, "/api/live/config") => {

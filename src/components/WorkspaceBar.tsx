@@ -2,6 +2,8 @@ import { Check, Lock, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ContextLang } from "@/context/types";
 import type { WorkspaceStatus } from "@/engine/workspaceStore";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { SpaceKindIcon } from "./studio/spaceIcons";
 import { TabRunIndicator, TabRunRetryButton, type TabRun } from "./TabRunIndicator";
 
 export interface WorkspaceBarItem {
@@ -46,6 +48,8 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
   const changed = text.trim() && text.trim() !== current?.title;
   const title = useRef<HTMLInputElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const roving = useRovingHighlight('[role="tab"]');
+  const stop = Math.max(0, spaces.findIndex((item) => item.id === activeId));
   function move(event: KeyboardEvent, index: number) {
     const next = resolveTabTargetIndex(index, event.key, spaces.length);
     if (next === null) return;
@@ -67,13 +71,18 @@ export function WorkspaceBar({ items, activeId, onSelect, onRename, onNew, onRet
         <Check size={16} aria-hidden="true" />
       </button>}
     </form>}
-    <div role="tablist" aria-orientation="vertical" aria-label={fr ? "Mes espaces" : "Saved workspaces"} className="fs-scroll">
+    <div role="tablist" aria-orientation="vertical" aria-label={fr ? "Mes espaces" : "Saved workspaces"}
+      className="fs-scroll forma-roving-host" ref={roving.containerRef}
+      onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+      onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+      <RovingPill style={roving.pillStyle} />
       {spaces.map((item, index) => {
         const active = item.id === activeId;
         return <div key={item.id} className="fs-option">
           <button type="button" className="fs-item text-[14px]" ref={(el) => { tabRefs.current[index] = el; }}
             onKeyDown={(event) => move(event, index)} onClick={() => onSelect(item.id)} role="tab"
-            tabIndex={active ? 0 : -1} aria-selected={active}>
+            tabIndex={index === stop ? 0 : -1} aria-selected={active}>
+            <SpaceKindIcon scenarioId={item.scenarioId} title={item.title} />
             <span className="fs-item-name">{item.title}</span>
             {item.run && <TabRunIndicator run={item.run} />}
             {item.verdict && <small data-testid="workspace-verdict" className="text-[12px] tabular-nums">{item.verdict}</small>}

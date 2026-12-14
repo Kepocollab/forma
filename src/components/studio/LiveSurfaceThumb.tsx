@@ -22,13 +22,15 @@ interface LiveSurfaceThumbProps {
   id: string;
   code: string;
   state: Record<string, unknown>;
+  /** Render now instead of waiting to scroll into view (the caller already paces it). */
+  eager?: boolean;
 }
 
 /** Non-interactive scaled live `<Renderer />` preview of a workspace surface, lazy-loaded when visible. */
-export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state }: LiveSurfaceThumbProps) {
+export const LiveSurfaceThumb = memo(function LiveSurfaceThumb({ id, code, state, eager = false }: LiveSurfaceThumbProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [boxWidth, setBoxWidth] = useState(354);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  const [visible, setVisible] = useState(() => eager || typeof IntersectionObserver === "undefined");
 
   useEffect(() => {
     if (visible) return;

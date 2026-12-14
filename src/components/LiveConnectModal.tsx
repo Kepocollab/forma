@@ -1,9 +1,8 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, Copy, X } from "lucide-react";
-import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
 import { useTravelLens } from "@/hooks/useTravelLens";
-import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { DEFAULT_GATEWAY_MODELS, PROVIDER_PRESETS, presetById, presetForBaseUrl, presetForModels, type ProviderPreset } from "@/engine/providerCatalog";
+import { ApiKeyField, KEY_COMMAND, LIVE_FIELD_CLASS, LIVE_LABEL_CLASS, LiveModalRow, ProviderGrid } from "./LiveConnectFields";
 import { FormaModelPicker } from "./studio/FormaModelPicker";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
@@ -32,13 +31,8 @@ export interface LiveConnectModalProps {
   onSelectModel?: (model: string) => void;
 }
 
-const KEY_COMMAND = "npx @openuidev/cli@latest generate-api-key";
-const FIELD = "forma-focus-glow min-h-11 w-full rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--signal)]";
 const MODE_BUTTON = "forma-press me-auto inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)]";
-const LABEL = "mb-1.5 block text-[12px] font-medium text-[var(--fg-muted)]";
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-const PILL = "forma-press relative z-10 inline-flex min-h-11 items-center justify-center rounded-full px-3 text-[12px] font-medium";
-const ROW = "grid transition-[grid-template-rows] duration-300 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none";
 
 function isInsecureRemoteHttp(value: string): boolean {
   try { const url = new URL(value.trim()); return url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1"; } catch { return false; }
@@ -52,13 +46,6 @@ function resolveInitialPreset(baseUrl?: string, provider?: LiveProviderId, model
   const match = model?.trim() ? PROVIDER_PRESETS.find((preset) =>
     preset.id !== "custom" && preset.id !== "openui-gateway" && preset.defaultModel === model.trim()) : undefined;
   return match ?? presetById("custom");
-}
-
-/** 0fr ↔ 1fr grid rows keep every view mounted while its height glides. */
-function Row({ open, children }: { open: boolean; children: ReactNode }) {
-  return <div aria-hidden={!open || undefined} className={`${ROW} ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
-    <div inert={!open} className="min-h-0 overflow-hidden"><div className="pb-3.5">{children}</div></div>
-  </div>;
 }
 
 export function LiveConnectModal({
@@ -84,13 +71,11 @@ export function LiveConnectModal({
   const copyTimer = useRef<number | null>(null);
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const lens = useTravelLens(preset.id, String(open && editKey));
-  const copyWave = useOpticalWave("positive");
   const submittingRef = useRef(false);
   const wasOpenRef = useRef(open);
   const copyRef = useRef<HTMLButtonElement | null>(null);
   const customDraft = useRef({ base: started.id === "custom" ? (defaultBaseUrl ?? "") : "", model: started.id === "custom" ? (defaultModel ?? "") : "" });
   const closeEvent = useEffectEvent(onClose);
-  useWidthMorph(copyRef, copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy"));
 
   const requestClose = useEffectEvent(() => {
     const el = dialogRef.current;
@@ -129,6 +114,7 @@ export function LiveConnectModal({
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (liveAvailable && !startWithKeyForm) dialogRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    else dialogRef.current?.querySelector<HTMLElement>("#live-api-key")?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); requestClose(); return; }
@@ -189,79 +175,63 @@ export function LiveConnectModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={requestClose} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
-      <form ref={dialogRef} onSubmit={(event) => void handleConnect(event)} role="dialog" aria-modal="true" aria-labelledby="live-connect-title"
+      <form ref={dialogRef} onSubmit={(event) => void handleConnect(event)} role="dialog" aria-modal="true"
+        aria-label={fr ? "Paramètres du fournisseur IA" : "AI provider settings"}
         data-closing={closing ? "true" : "false"} data-modal-panel="live" style={{ backgroundColor: "var(--glass-modal, var(--glass-surface))" }}
         className={`forma-modal-sheet forma-glass-modal relative flex max-h-[calc(100dvh-24px)] w-full max-w-[460px] flex-col overflow-y-auto overscroll-contain rounded-[24px] border border-[var(--line-strong)] p-5 ${closing ? "pointer-events-none" : ""}`}>
-        <div className="mb-3.5 flex items-center justify-between gap-3">
-          <h2 id="live-connect-title" className="min-w-0 text-[15px] font-semibold tracking-[-0.01em] text-[var(--fg)]">{fr ? "Connexion IA" : "Connect live OpenUI"}</h2>
-          <button type="button" onClick={requestClose} aria-label={fr ? "Fermer la connexion IA" : "Close connection settings"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
-            <X size={16} strokeWidth={1.8} aria-hidden="true" />
+        <div className="-mt-1.5 -mr-1.5 mb-0.5 flex justify-end">
+          <button type="button" onClick={requestClose} data-closing={closing ? "true" : "false"}
+            aria-label={fr ? "Fermer les paramètres du fournisseur IA" : "Close AI provider settings"}
+            className="forma-close-x forma-ghost forma-focus-glow inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] hover:text-[var(--fg)]">
+            <X size={16} strokeWidth={1.85} aria-hidden="true" />
           </button>
         </div>
-        <Row open={!editKey}>
+        <LiveModalRow open={!editKey}>
           <p className="truncate text-[13px] font-medium text-[var(--fg)]">{fr ? preset.labelFr : preset.label}</p>
           <p className="mt-1 truncate text-[12px] text-[var(--fg-muted)]">{preset.baseUrl || (fr ? "Endpoint personnalisé" : "Custom endpoint")}</p>
-        </Row>
-        <Row open={editKey}>
-          <div ref={lens.containerRef} role="group" aria-label={fr ? "Fournisseur" : "Live provider"} className="forma-lens-group relative grid grid-cols-2 gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1 sm:grid-cols-3">
-            {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
-            {PROVIDER_PRESETS.map((option) => (
-              <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => choosePreset(option)} aria-pressed={preset.id === option.id}
-                className={`${PILL} ${preset.id === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
-                {fr ? option.labelFr : option.label}
-              </button>
-            ))}
-          </div>
-          {preset.id === "custom" ? null : <button type="button" aria-expanded={advancedEndpoint} aria-controls="live-base-url" onClick={() => setAdvancedEndpoint((value) => !value)}
-            className="forma-press mt-1 inline-flex min-h-11 items-center text-[12px] text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]">
-            {fr ? "Endpoint avancé" : "Custom endpoint"}
-          </button>}
-          {editableEndpoint ? <div className="mt-1">
-            <label className={LABEL} htmlFor="live-base-url">{fr ? "Adresse du fournisseur" : "Base URL"}</label>
-            <input id="live-base-url" value={baseUrl} onChange={(event) => changeBase(event.target.value)} placeholder={preset.baseUrl || "https://api.example.com/v1"} autoComplete="off" spellCheck={false} className={FIELD} />
-          </div> : null}
-        </Row>
-        <div className="pb-3.5">
-          <span className={LABEL}>{fr ? "Modèle" : "Model"}</span>
+        </LiveModalRow>
+        <LiveModalRow open={editKey}>
+          <ProviderGrid
+            fr={fr}
+            lens={lens}
+            preset={preset}
+            advancedEndpoint={advancedEndpoint}
+            editableEndpoint={editableEndpoint}
+            baseUrl={baseUrl}
+            onChoosePreset={choosePreset}
+            onToggleAdvanced={() => setAdvancedEndpoint((value) => !value)}
+            onChangeBase={changeBase}
+          />
+        </LiveModalRow>
+        <div className="pb-2">
+          <label className={LIVE_LABEL_CLASS} htmlFor={preset.id === "custom" && editKey ? "live-model" : (editKey ? "live-key-model" : "live-connected-model")}>{fr ? "Modèle" : "Model"}</label>
           {preset.id === "custom" && editKey ? (
-            <input id="live-model" value={model} onChange={(event) => changeModel(event.target.value)} placeholder={preset.defaultModel} autoComplete="off" spellCheck={false} className={FIELD} />
+            <input id="live-model" value={model} onChange={(event) => changeModel(event.target.value)} placeholder={preset.defaultModel} autoComplete="off" spellCheck={false} className={LIVE_FIELD_CLASS} />
           ) : (
             <FormaModelPicker id={editKey ? "live-key-model" : "live-connected-model"} testId="live-model-select" ariaLabel={fr ? "Modèle" : "Model"}
               value={model} options={editKey ? modelChoices : overviewModels} lang={lang}
               onChange={(nextModel) => { changeModel(nextModel); if (!editKey) onSelectModel?.(nextModel); }} />
           )}
         </div>
-        <Row open={editKey}>
-          <div>
-            <label className={LABEL} htmlFor="live-api-key">{fr ? "Clé API" : "API key"}</label>
-            <input id="live-api-key" autoFocus type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={fr ? "Colle ta clé" : preset.keyPlaceholder} autoComplete="off" spellCheck={false} aria-describedby="live-key-note" className={FIELD} />
-            {preset.id === "openui-gateway" && <details className="group mt-2 text-[12px] text-[var(--fg-muted)]">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden">
-                <span>{fr ? "Obtenir une clé" : "Get a key"}</span>
-                <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1">
-                <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
-                <button ref={copyRef} type="button" onPointerDown={copyWave.onPointerDown} onClick={(event) => { copyWave.trigger(event, "positive"); void copyCommand(); }}
-                  aria-label={fr ? "Copier la commande" : "Copy API key command"}
-                  className={`forma-press forma-wave-host inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium ${copied ? "text-[var(--positive)]" : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
-                  {copied ? <Check size={12} strokeWidth={2} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.8} aria-hidden="true" />}
-                  {copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier" : "Copy")}
-                </button>
-              </div>
-              <a href="https://console.thesys.dev/keys" target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center whitespace-nowrap text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Ouvrir la console" : "Open console"} →</a>
-            </details>}
-            <p id="live-key-note" className="mt-1.5 text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Clé en mémoire pour cette session. Lors de l’envoi, elle passe par le relais de Forma vers le fournisseur choisi." : "Your key stays in session memory. When you send a request, it can pass through Forma’s proxy to your provider."}</p>
-          </div>
-        </Row>
-        <Row open={!editKey}>
+        <LiveModalRow open={editKey}>
+          <ApiKeyField
+            fr={fr}
+            preset={preset}
+            apiKey={apiKey}
+            copied={copied}
+            copyRef={copyRef}
+            onChangeApiKey={setApiKey}
+            onCopyCommand={() => { void copyCommand(); }}
+          />
+        </LiveModalRow>
+        <LiveModalRow open={!editKey}>
           <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{isLiveMode
             ? (fr ? "L’IA recevra ta demande libre. Tu choisis les extraits à joindre." : "Free-form prompts go to AI. You choose which excerpts to include.")
             : (fr ? "Sur cet appareil. Tes demandes restent locales tant que tu n’actives pas l’IA." : "On this device. Requests stay local until you turn on AI.")}</p>
           <button type="button" className="forma-press inline-flex min-h-11 items-center underline underline-offset-4" onClick={() => setCustom(true)}>
             {connected ? (fr ? "Changer ma clé" : "Change my key") : (fr ? "Utiliser ma clé" : "Use my key")}
           </button>
-        </Row>
+        </LiveModalRow>
         {error ? <p role="alert" className="mb-3.5 rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {!editKey && isLiveMode && onUseOfflineInstant ? (

@@ -133,8 +133,8 @@ describe("Control is retained throughout a run", () => {
     expect(page("main")).not.toContain("Inspecter OpenUI");
     expect(page("main")).toContain("Avancé");
     expect(page("advanced")).toContain("Inspecter OpenUI");
-    expect(page("settings")).toMatch(/localement|navigateur/i);
-    expect(page("settings")).toMatch(/fournisseur/i);
+    expect(page("settings")).toMatch(/fournisseur ia/i);
+    expect(page("settings")).not.toMatch(/Travailler hors ligne|Reprendre avec l’IA|Enregistré localement|connection-scope|forma-offline-setting/);
     expect(render(<TopBar {...header} showHome />)).not.toContain("space-undo");
   });
 

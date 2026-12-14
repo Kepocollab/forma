@@ -1,6 +1,7 @@
 import { CalendarDays, ClipboardPaste, FileText, FileUp, Layers, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import { Popup } from "../studio/Popup";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import type { ContextLang } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 import { PasteExcerptModal, type PasteExcerptModalProps } from "./PasteExcerptModal";
@@ -40,6 +41,7 @@ export function SourceAttachButton({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const icsRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const roving = useRovingHighlight(".fs-item");
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
     const files = event.target.files;
@@ -63,7 +65,7 @@ export function SourceAttachButton({
         ref={icsRef}
         data-testid="source-ics-input"
         type="file"
-        accept=".ics,.ical,.vcs,text/calendar"
+        accept=".ics,.ical,.vcs,.pdf,.doc,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,text/calendar"
         multiple
         onChange={handleFileChange}
         className="sr-only"
@@ -84,6 +86,9 @@ export function SourceAttachButton({
       </button>
 
       <Popup anchor={buttonRef} close={() => setOpen(false)} label={copy.attachAria} align="start" open={open} kind="menu" testId="source-attach-menu">
+        <div ref={roving.containerRef} className="fc-attach-menu-list relative forma-roving-host" onPointerMove={roving.onPointerMove}
+          onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+          <RovingPill style={roving.pillStyle} />
                 <button
                   type="button"
                   role="menuitem"
@@ -112,7 +117,7 @@ export function SourceAttachButton({
                   className="fs-item forma-press"
                 >
                   <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{fr ? "Importer un agenda (.ics)" : "Import a calendar (.ics)"}</span>
+                  <span>{fr ? "Importer un calendrier" : "Import a calendar"}</span>
                 </button>
                 <button
                   type="button"
@@ -136,6 +141,7 @@ export function SourceAttachButton({
                     <span>{copy.trySampleBrief}</span>
                   </button>
                 ) : null}
+        </div>
       </Popup>
     </div>
   );

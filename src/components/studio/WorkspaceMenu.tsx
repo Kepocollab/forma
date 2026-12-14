@@ -146,10 +146,6 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
       onExport={(kind) => { close(); h.onExport?.(kind); }} />}
     {page === "note" && s && <DecisionNoteBar note={s.decisionNote} lang={lang} onSave={(text) => { close(); s.updateWorkspaceNote(text); }} />}
     {(page === "settings" || homeSettings) && <>
-      <Item test="toggle-theme" keys="Alt+T" hint={<KbdHint shortcut={{ alt: true, key: "T" }} />} onClick={act(h.onToggleTheme)}>
-        {h.theme === "dark" ? (fr ? "Passer en mode clair" : "Switch to light theme") : (fr ? "Passer en mode sombre" : "Switch to dark theme")}
-      </Item>
-      {h.onLanguage && <Item onClick={act(h.onLanguage)} test="toggle-language">{fr ? "English" : "Français"}</Item>}
       {s && (
         <div className="fs-model-row">
           <span className="fs-model-label">{fr ? "Modèle" : "Model"}</span>
@@ -163,13 +159,14 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
           />
         </div>
       )}
+      <Item test="toggle-theme" keys="Alt+T" hint={<KbdHint shortcut={{ alt: true, key: "T" }} />} onClick={act(h.onToggleTheme)}>
+        {h.theme === "dark" ? (fr ? "Passer en mode clair" : "Switch to light theme") : (fr ? "Passer en mode sombre" : "Switch to dark theme")}
+      </Item>
+      {h.onLanguage && <Item onClick={act(h.onLanguage)} test="toggle-language">{fr ? "English" : "Français"}</Item>}
       <Item test="forma-connection-settings" label={c.connectionSettings}
         live={h.mode === "live" && h.liveAvailable ? "live" : "offline"} onClick={act(h.onOpenConnectLive)}>
         {fr ? "Fournisseur IA" : "AI provider"}
       </Item>
-      {s && <Item test="forma-offline-setting" onClick={act(() => s.setMode(h.mode === "live" ? "instant" : "live"))}>
-        {h.mode === "live" ? (fr ? "Travailler hors ligne" : "Work offline") : (fr ? "Reprendre avec l’IA" : "Resume with AI")}
-      </Item>}
       <hr />
       <Item test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Restaurer une sauvegarde (.forma)" : "Restore backup (.forma)"}</Item>
       <input type="file" accept=".forma,.openui" hidden ref={input} onChange={(e) => { void choose(e.target.files?.[0]); }} />
@@ -177,11 +174,6 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         {h.canReset && <Item onClick={() => go("reset")}>{c.resetAria}</Item>}
         {!locked && <Item test="space-delete" onClick={() => go("delete")}>{names.delete}</Item>}
       </>}
-      <p className="fs-caption text-[12px] leading-snug" data-testid="connection-scope">
-        {h.mode === "live"
-          ? (fr ? "Enregistré localement · Fournisseur IA actif." : "Saved locally · AI provider active.")
-          : (fr ? "Enregistré localement · Hors ligne." : "Saved locally · Offline.")}
-      </p>
     </>}
     {(page === "delete" || page === "reset") && item && s && <>
       <p className="fs-caption text-[12px] leading-snug [overflow-wrap:anywhere]"><strong>{item.title}</strong><br />

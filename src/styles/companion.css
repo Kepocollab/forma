@@ -1,0 +1,191 @@
+/* Forma companion — Trait d’atelier sizing + Liquid Glass droplet morph.
+   Warm Atelier tokens only; motion stays strictly on transform / opacity. */
+
+/* ── Companion stage layout (edge-to-edge full viewport for Light & Dark) ─ */
+.forma-main-stage:has(> .fm-companion-stage) {
+  max-width: none; min-height: 100%; padding: 0; display: flex; flex-direction: column;
+}
+.forma-main-stage:has(> .fm-companion-stage) > :not(.fm-companion-stage) {
+  width: min(100% - 28px, 1220px); margin: 10px auto 0;
+}
+.fs-home.fm-companion-stage, .fs-home.fm-companion-stage[data-returning] {
+  position: relative; isolation: isolate; flex: 1 1 auto; width: 100%; max-width: none;
+  min-height: 100%; margin: 0; padding: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.fs-home.fm-companion-stage:has(> .fm-companion-quotes) { justify-content: flex-start; min-height: calc(100dvh - 64px); }
+.fm-companion-center {
+  position: relative; z-index: 2; width: min(100%, 520px); margin: 0 auto; padding-inline: 12px;
+  display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center;
+}
+
+/* ── Trait d’atelier companion: 52px mobile / 56px tablet / 60px desktop ── */
+.fm-companion-trait { --s: 52px; }
+@media (min-width: 640px) { .fm-companion-trait { --s: 56px; } }
+@media (min-width: 1100px) { .fm-companion-trait { --s: 60px; } }
+
+/* The Trait stays a light paper figure in dark mode: cream fill, graphite ink. */
+:root.dark .fm-companion-trait, [data-theme="dark"] .fm-companion-trait { --fg: #181613; --surface: #FFFFFF; }
+
+/* ── Discreet Liquid Glass prompt capsule + 2-stage droplet morph ───────── */
+.forma-lq {
+  --lq-h: 46px; --lq-glass-bg: rgba(255, 253, 248, 0.72); --lq-glass-border: rgba(24, 22, 19, 0.14);
+  --lq-rim-top: rgba(255, 255, 255, 0.88); --lq-rim-spec: rgba(255, 253, 248, 0.52); --lq-rim-bot: rgba(24, 22, 19, 0.06);
+  --lq-neck-ink: rgba(255, 253, 248, 0.62); --lq-input-well: rgba(255, 253, 248, 0.56);
+  --lq-shadow: 0 10px 28px rgba(43, 33, 22, 0.1), 0 2px 6px rgba(43, 33, 22, 0.05);
+  position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; contain: layout style; transform: translateZ(0);
+}
+:root.dark .forma-lq, [data-theme="dark"] .forma-lq {
+  --lq-glass-bg: rgba(18, 17, 15, 0.72); --lq-glass-border: rgba(245, 241, 233, 0.22);
+  --lq-rim-top: rgba(255, 253, 248, 0.36); --lq-rim-spec: rgba(255, 253, 248, 0.14); --lq-rim-bot: rgba(0, 0, 0, 0.36);
+  --lq-neck-ink: rgba(245, 241, 233, 0.26); --lq-input-well: rgba(26, 24, 21, 0.58);
+  --lq-shadow: 0 14px 34px rgba(6, 5, 4, 0.58), 0 2px 8px rgba(6, 5, 4, 0.32);
+}
+.forma-lq-dock { position: relative; width: min(92vw, 430px); max-width: 100%; transform-origin: 50% 0; }
+.forma-lq-bar-wrap { position: relative; width: 100%; min-height: var(--lq-h); }
+.forma-lq-bar {
+  position: relative; display: flex; align-items: flex-end; gap: 6px; width: 100%; min-height: var(--lq-h);
+  padding: 5px 5px 5px 6px; border-radius: 999px; border: 1px solid var(--lq-glass-border); background: var(--lq-glass-bg);
+  box-shadow: var(--lq-shadow), inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec), inset 0 -1px 0 var(--lq-rim-bot);
+  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+  transform-origin: 50% 50%; isolation: isolate;
+  transition: box-shadow 200ms var(--ease-morph), border-color 200ms var(--ease-morph), border-radius 180ms var(--ease-morph);
+}
+.forma-lq:is([data-phase="opening"], [data-phase="closing"]) :is(.forma-lq-bar, .forma-lq-drop) {
+  will-change: transform, opacity;
+}
+.forma-lq-bar[data-multiline="true"] { border-radius: 24px; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .forma-lq-bar, .forma-lq-bubble { background: var(--glass-surface); } }
+.forma-lq-bar:focus-within { border-color: var(--control-edge); }
+.forma-lq:is([data-phase="opening"], [data-phase="closing"]) .forma-lq-bar {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-modal);
+  box-shadow: inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec), inset 0 -1px 0 var(--lq-rim-bot);
+}
+.forma-lq[data-phase="opening"] .forma-lq-bar { animation: forma-lq-morph-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.forma-lq[data-phase="closing"] .forma-lq-bar { animation: forma-lq-morph-out 300ms cubic-bezier(0.4, 0, 0.2, 1) both; pointer-events: none; }
+.forma-lq[data-phase="opening"] .forma-lq-bar > * { animation: forma-lq-content-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 190ms both; }
+.forma-lq[data-phase="closing"] .forma-lq-bar > * { animation: none; opacity: 0; transition: opacity 90ms linear; }
+
+/* Circular droplet specular bead & liquid bridge connecting the companion. */
+.forma-lq-drop {
+  position: absolute; top: 0; left: 50%; width: var(--lq-h); height: var(--lq-h); margin-left: calc(var(--lq-h) / -2);
+  border-radius: 999px; border: 1px solid var(--lq-glass-border);
+  box-shadow: inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec);
+  opacity: 0; pointer-events: none; z-index: 2;
+}
+.forma-lq[data-phase="opening"] .forma-lq-drop { animation: forma-lq-drop-in 480ms both; }
+.forma-lq[data-phase="closing"] .forma-lq-drop { animation: forma-lq-drop-out 360ms both; }
+.forma-lq-neck {
+  position: absolute; top: -22px; left: 50%; width: 24px; height: 28px; margin-left: -12px; border-radius: 999px;
+  background: linear-gradient(180deg, transparent, var(--lq-neck-ink) 44%, var(--lq-neck-ink) 74%, transparent),
+    radial-gradient(38% 44% at 50% 42%, rgba(255, 253, 248, 0.78), transparent 76%);
+  opacity: 0; transform-origin: 50% 100%; pointer-events: none;
+}
+.forma-lq[data-phase="opening"] .forma-lq-neck { animation: forma-lq-neck 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.forma-lq[data-phase="closing"] .forma-lq-neck { animation: forma-lq-neck 320ms cubic-bezier(0.22, 1, 0.36, 1) reverse both; }
+.forma-lq[data-has-sources="true"] .forma-lq-neck { display: none; }
+.forma-lq-sources { width: 100%; margin-bottom: 6px; transition: opacity 150ms var(--ease-morph), transform 150ms var(--ease-morph); }
+.forma-lq-sources .fc-composer-bar { margin-bottom: 0; }
+.forma-lq[data-phase="opening"] .forma-lq-sources { animation: forma-lq-content-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both; }
+.forma-lq[data-phase="closing"] .forma-lq-sources { opacity: 0; transform: translate3d(0, 6px, 0); }
+
+.fs-home .forma-lq-bar .fc-attach-btn { width: 34px; height: 34px; min-height: 34px; border: 1px solid transparent; }
+.fs-home .forma-lq-bar textarea.forma-lq-input[data-testid] {
+  flex: 1 1 auto; min-width: 0; min-height: 34px; max-height: 140px; padding: 6px 2px; border: 0; outline: none;
+  resize: none; background: transparent; color: var(--fg); font-family: var(--font-sans); font-size: 14.5px; font-weight: 500;
+  line-height: 22px; letter-spacing: -0.012em;
+}
+.fs-home .forma-lq-bar textarea.forma-lq-input[data-testid]:placeholder-shown { field-sizing: fixed; height: 34px; min-height: 34px; }
+.forma-lq-input::placeholder { color: var(--fg-muted); opacity: 1; }
+.forma-lq-input:disabled { color: var(--fg-muted); }
+.forma-lq-send {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--accent-edge); background: var(--accent); color: var(--accent-fg); cursor: pointer;
+  box-shadow: 0 2px 6px rgba(43, 33, 22, 0.16), inset 0 1px 0 rgba(255, 253, 248, 0.28);
+  transition: transform 150ms var(--ease-tactile), background-color 200ms var(--ease-morph);
+}
+.forma-lq-send svg { translate: 0 0.5px; }
+.forma-lq-send:enabled:active { transform: scale(0.92); }
+.forma-lq-send:focus-visible { outline: none; box-shadow: var(--focus-ring-glow); }
+.forma-lq-send:disabled { background: var(--surface-alt); border-color: var(--line); color: var(--fg-muted); box-shadow: none; cursor: not-allowed; }
+@media (hover: hover) { .forma-lq-send:enabled:hover { transform: translate3d(0, -1px, 0); } }
+
+/* ── Compact frosted Liquid Glass API-key onboarding droplet ───────────── */
+.forma-lq-bubble {
+  position: absolute; top: calc(100% + 8px); left: 50%; translate: -50% 0; z-index: 3;
+  width: min(92vw, 310px); padding: 12px 13px; border-radius: 20px;
+  border: 1px solid var(--lq-glass-border); background: var(--lq-glass-bg);
+  box-shadow: var(--lq-shadow), inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec), inset 0 -1px 0 var(--lq-rim-bot);
+  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+  transform-origin: 50% 0; animation: forma-lq-droplet 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.forma-lq-bubble-line { margin: 0; color: var(--fg); font-size: 13px; font-weight: 560; line-height: 1.38; letter-spacing: -0.01em; }
+.forma-lq-bubble-row { display: flex; gap: 6px; margin-top: 9px; }
+.forma-lq-key {
+  flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 11px; border-radius: 12px; border: 1px solid var(--line-strong);
+  background: var(--lq-input-well); color: var(--fg); font-family: var(--font-sans); font-size: 13px; font-weight: 500;
+}
+.forma-lq-key::placeholder { color: var(--fg-muted); opacity: 1; }
+.forma-lq-key:focus-visible { outline: none; border-color: var(--ink-steel); box-shadow: var(--focus-ring-glow); }
+.forma-lq-provider {
+  flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg); font-family: var(--font-sans); font-size: 13px; font-weight: 600;
+  letter-spacing: -0.01em; box-shadow: 0 2px 6px rgba(43, 33, 22, 0.16), inset 0 1px 0 rgba(255, 253, 248, 0.24);
+  transition: transform 150ms var(--ease-tactile), background-color 200ms var(--ease-morph);
+}
+.forma-lq-provider:enabled:active { transform: scale(0.96); }
+.forma-lq-provider:focus-visible { outline: none; box-shadow: var(--focus-ring-glow); }
+.forma-lq-provider:disabled { background: var(--surface-alt); color: var(--fg-muted); box-shadow: none; cursor: not-allowed; }
+.forma-lq-provider[data-busy="true"] { cursor: progress; }
+.forma-lq-bubble-links { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 7px; }
+.forma-lq-ghost {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--fg-muted); font-family: var(--font-sans); font-size: 12.5px; font-weight: 500;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); transition: color 180ms var(--ease-morph);
+}
+.forma-lq-ghost:focus-visible { outline: none; box-shadow: var(--focus-ring-glow); border-radius: 6px; }
+@media (hover: hover) { .forma-lq-ghost:hover { color: var(--fg); } }
+.forma-lq-error { margin: 7px 0 0; color: var(--ink-coral); font-size: 12.5px; line-height: 1.35; }
+
+/* ── Silky 2-stage droplet morph keyframes (Open 480ms / Close 360ms) ───── */
+@keyframes forma-lq-morph-in {
+  from { transform: translate3d(0, -30px, 0) scale3d(0.42, 0.6, 1); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes forma-lq-morph-out {
+  from { transform: none; opacity: 1; }
+  to { transform: translate3d(0, -30px, 0) scale3d(0.42, 0.6, 1); opacity: 0; }
+}
+@keyframes forma-lq-drop-in {
+  0% { transform: translate3d(0, -34px, 0) scale3d(0.32, 0.32, 1); opacity: 0; animation-timing-function: cubic-bezier(0.32, 0.72, 0.35, 1); }
+  18% { transform: translate3d(0, -15px, 0) scale3d(0.7, 0.86, 1); opacity: 1; animation-timing-function: cubic-bezier(0.22, 0.85, 0.36, 1); }
+  38% { transform: translate3d(0, 0, 0) scale3d(0.92, 1.06, 1); opacity: 1; } 54%, 100% { transform: translate3d(0, 0, 0) scale3d(1.18, 1, 1); opacity: 0; }
+}
+@keyframes forma-lq-drop-out {
+  0%, 44% { transform: translate3d(0, 0, 0) scale3d(1.16, 1, 1); opacity: 0; }
+  62% { transform: translate3d(0, 0, 0) scale3d(0.92, 1.05, 1); opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.7, 0.2); }
+  100% { transform: translate3d(0, -34px, 0) scale3d(0.28, 0.28, 1); opacity: 0; }
+}
+@keyframes forma-lq-content-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
+@keyframes forma-lq-neck { 0% { opacity: 0; transform: scale3d(0.32, 0.25, 1); } 34% { opacity: 0.76; transform: scale3d(0.9, 1, 1); } 68% { opacity: 0.36; transform: scale3d(1.4, 0.48, 1); } 100% { opacity: 0; transform: scale3d(1.8, 0.1, 1); } }
+@keyframes forma-lq-droplet {
+  from { transform: translate3d(0, -24px, 0) scale3d(0.42, 0.6, 1); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* ── Responsive & reduced-motion parity ────────────────────────────────── */
+@media (max-width: 639px) {
+  .forma-lq { --lq-h: 54px; }
+  .forma-lq-bar { padding: 4px; }
+  .fs-home .forma-lq-bar .fc-attach-btn, .forma-lq-send { width: 44px; height: 44px; min-height: 44px; }
+  .fs-home .forma-lq-bar textarea.forma-lq-input[data-testid] { min-height: 44px; padding: 10px 2px; font-size: 16px; line-height: 24px; }
+  .fs-home .forma-lq-bar textarea.forma-lq-input[data-testid]:placeholder-shown { height: 44px; min-height: 44px; }
+  .forma-lq-key, .forma-lq-provider { height: 44px; font-size: 16px; }
+  .forma-lq-ghost { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forma-lq-bar, .forma-lq-bar > *, .forma-lq-drop, .forma-lq-neck, .forma-lq-bubble { animation: none !important; transition: none !important; }
+  .forma-lq-drop, .forma-lq-neck { opacity: 0 !important; display: none; }
+  .forma-lq-bar, .forma-lq-bubble { transform: none !important; opacity: 1 !important; }
+  .forma-lq-bar > * { opacity: 1 !important; }
+}

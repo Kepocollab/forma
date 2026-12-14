@@ -18,7 +18,7 @@ const room: HomePreview = {
 };
 
 const show = (cards: HomePreview[], lang: "fr" | "en" = "fr") =>
-  render(<HomeCanvas lang={lang} onSubmitPrompt={() => {}} onSelectRecent={() => {}} recentWorkspaces={cards} />);
+  render(<HomeCanvas lang={lang} onSubmitPrompt={() => {}} recentWorkspaces={cards} />);
 
 describe("return index separates new intent from resumable work", () => {
   it("labels the existing B draft as a new request without relabeling A or making the label ornamental", () => {
@@ -74,11 +74,11 @@ describe("return index separates new intent from resumable work", () => {
 
   it("keeps the sample notice inside the living briefing, never on the clean home", () => {
     const banner = <SampleBanner lang="fr" onClear={() => {}} />;
-    const living = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}} onSelectRecent={() => {}}
+    const living = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
       recentWorkspaces={[recovered]} todaySlot={banner} />);
     expect(living).toContain('data-testid="clear-sample-morning"');
     expect(living).toContain("Effacer et partir de zéro");
-    const clean = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}} onSelectRecent={() => {}}
+    const clean = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
       todaySlot={banner} />);
     expect(clean).not.toContain('data-testid="clear-sample-morning"');
     expect(clean).toContain("forma-home-input");

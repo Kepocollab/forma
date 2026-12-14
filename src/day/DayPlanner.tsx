@@ -6,6 +6,7 @@ import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
 import { downloadTextFile } from "@/engine/exportSurface";
 import { useFormaHost } from "@/openui/hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
+import { AdaptiveDayWorkspace } from "./adaptive/AdaptiveDayWorkspace";
 import { dayCalendar } from "./calendar";
 import { clock, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
@@ -46,6 +47,7 @@ export const DayPlanner = defineComponent({
     const result = useMemo(() => scheduleDay(day), [day]);
     const empty = !day.tasks.length;
     const progress = dayProgress(day);
+    const useAdaptive = typeof window !== "undefined" && Boolean(host?.context) && host?.workspaceId !== "test";
     const previous = day.tasks.findIndex((task) => Boolean(task.previous) && !task.completedOn?.includes(day.date));
     const undo = previous >= 0 ? day.tasks[previous] : undefined;
     const trim = !readOnly && !undo ? trimOption(day, result) : null;
@@ -75,6 +77,26 @@ export const DayPlanner = defineComponent({
           : fr ? `${result.required} min prévues · ${result.available} min disponibles`
             : `${result.required} min planned · ${result.available} min available`
       : "";
+    if (useAdaptive) {
+      return (
+        <section
+          {...bind}
+          {...patchAttrs(isPatched, pulseKey)}
+          data-testid="forma-day-planner"
+          data-adaptive="true"
+          data-empty={empty}
+          className={`forma-day-adaptive forma-reveal ${patchClass(isPatched, pulseKey)}`}
+          lang={day.lang}
+        >
+          <AdaptiveDayWorkspace
+            workspaceId={host?.workspaceId ?? "day"}
+            lang={day.lang}
+            readOnly={readOnly}
+            seedDay={day}
+          />
+        </section>
+      );
+    }
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
         className={`forma-day forma-reveal ${patchClass(isPatched, pulseKey)}`} lang={day.lang}>

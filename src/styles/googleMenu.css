@@ -1,0 +1,85 @@
+/* Google Workspace pill trigger, matched Settings circle, and shared Settings-style menu items. */
+
+.fs-header { position: relative; z-index: 35; }
+.gw-menu-wrap { position: relative; flex: none; display: inline-flex; align-items: center; }
+
+.gw-trigger {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  height: 36px; padding: 0 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-alt); color: var(--fg-muted);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms var(--ease-tactile), box-shadow var(--dur-hover) var(--ease-hover);
+}
+.gw-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
+
+.fs-header .fs-icon.gw-settings-btn {
+  position: relative; width: 36px; height: 36px;
+  background: var(--surface-alt); border: 1px solid var(--line); border-radius: 999px; color: var(--fg);
+}
+.fs-header .fs-icon.gw-settings-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; }
+
+@media (hover: hover) {
+  .gw-trigger:enabled:hover,
+  .fs-header .fs-icon.gw-settings-btn:enabled:hover {
+    background: var(--surface-hover); border-color: var(--line-strong); color: var(--fg);
+  }
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover {
+    transform: translate3d(0, -1.5px, 0) scale(1.03);
+    box-shadow: var(--shadow-card);
+  }
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-drive {
+    transform: translate3d(-4px, -1.5px, 0) rotate(-13deg) scale(1.07);
+  }
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-gmail {
+    transform: translate3d(0, -2.5px, 0) scale(1.08);
+  }
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-calendar {
+    transform: translate3d(4px, -1.5px, 0) rotate(13deg) scale(1.07);
+  }
+}
+.gw-trigger[aria-expanded="true"],
+.fs-header .fs-icon.gw-settings-btn[aria-expanded="true"] {
+  background: var(--surface-hover); border-color: var(--line-strong); color: var(--fg);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.gw-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
+.gw-trigger:enabled:active .gw-icon-drive,
+.gw-trigger[aria-expanded="true"] .gw-icon-drive { transform: translate3d(0, 0, 0) rotate(-7deg) scale(1); }
+.gw-trigger:enabled:active .gw-icon-gmail,
+.gw-trigger[aria-expanded="true"] .gw-icon-gmail { transform: translate3d(0, 0, 0) scale(1); }
+.gw-trigger:enabled:active .gw-icon-calendar,
+.gw-trigger[aria-expanded="true"] .gw-icon-calendar { transform: translate3d(0, 0, 0) rotate(7deg) scale(1); }
+
+.gw-cluster { position: relative; display: inline-flex; align-items: center; pointer-events: none; }
+.gw-icon-drive,
+.gw-icon-gmail,
+.gw-icon-calendar {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.gw-icon-drive { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(-7deg); }
+.gw-icon-gmail {
+  position: relative; z-index: 2; margin-inline: -1px;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: drop-shadow(0 1px 2px rgba(24, 22, 19, 0.22));
+}
+:root.dark .gw-icon-gmail, [data-theme="dark"] .gw-icon-gmail {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+}
+.gw-icon-calendar { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(7deg); }
+
+.gw-menu-list { min-width: 214px; }
+.gw-item { gap: 12px; min-height: 44px; font-weight: 520; }
+.gw-item-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
+
+@media (max-width: 639px), (pointer: coarse) {
+  .gw-trigger { height: 44px; padding: 0 13px; }
+  .gw-trigger::after, .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
+  .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar { animation: none; transition: none; }
+}

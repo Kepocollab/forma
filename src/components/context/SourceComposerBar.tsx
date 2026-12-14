@@ -58,6 +58,15 @@ export interface SourceComposerBarProps {
 
 const VISIBLE_CHIP_LIMIT = 3;
 
+/** Only the explicit synthetic sample brief may suggest a next surface.
+ * A user's own attachment (`.md`, `.txt`, CSV…) stays a calm pill with
+ * zero unsolicited banners, whatever the dispatcher computes locally. */
+const SAMPLE_TITLE = /\s\((?:exemple|sample)\)$/iu;
+function isExplicitSample(sources: ReadonlyArray<LocalSource>): boolean {
+  const only = sources.length === 1 ? sources[0] : undefined;
+  return Boolean(only) && SAMPLE_TITLE.test((only?.title ?? "").trim());
+}
+
 function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, reviews }: {
   reviews?: readonly FactReview[];
   source: LocalSource; excerpts: readonly SourceExcerpt[]; lang: ContextLang;
@@ -138,7 +147,9 @@ export function SourceComposerBar({
 
   const hasSources = sources.length > 0;
   const hasPasteOffer = Boolean(pastedPlainText && pastedPlainText.trim().length > 0 && onConvertPastedToSource);
-  const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && hasSources);
+  // Unsolicited actions were the loudest complaint when attaching a `.md`: the
+  // tray now only proposes a sample-brief next step, never one for user files.
+  const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && isExplicitSample(sources));
 
   const mention = mentionOpen ? (
     <WorkspaceMentionMenu open lang={lang} workspaces={mentionWorkspaces} getFacts={getMentionFacts}
@@ -156,7 +167,7 @@ export function SourceComposerBar({
 
       {hasSources ? (
         <div className={fileAction ? "fs-file-tools" : undefined}>
-        <div className="fc-chip-strip" role="list" aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
+        <div className="fc-chip-strip" role="list" data-count={visibleSources.length} aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
           {visibleSources.map((source) => (
             <div key={source.id} role="listitem" className="min-w-0">
               {source.kind === "workspace" ? <WorkspaceFactChip source={source} excerpts={excerpts} lang={lang} reviews={factReviews?.get(source.id)}

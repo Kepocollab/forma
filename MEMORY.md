@@ -7,6 +7,10 @@
 
 ---
 
+## Queued Features (User Roadmap — Later)
+- **Google Workspace AI Connector:** Top-bar Google pill (`Gmail`, `Google Drive`, `Google Calendar`) is visual-only for now (using the shared Settings `Popup` + `RovingPill` motion). Later wire real OAuth/MCP connectors so Forma's AI can read context and act across Gmail, Drive, and Calendar.
+- **AI-Driven Settings:** Let users ask the AI companion in natural language to change app settings/actions (theme, language, Plan B, export, etc.) instead of navigating manual settings menus.
+
 ## Launch and date reversal (2026-12-12)
 - The empty local home uses a real manual `ProjectPlan` via `Renderer`. No space until Open project; typing hides it without resetting its bindings. Returning users keep their spaces. Fixed example dates are not user data.
 - `taskFloat` and `releaseSeek` account for edge overlaps at both ends. Inverse search changes one unstarted duration and keeps dates of begun work. Precompute piecewise end bounds on open; confirm the selected candidate with `schedulePlan`. Keep previews out of history and storage until Apply. Date feasibility is arithmetic, not a productivity prediction.
@@ -136,3 +140,6 @@
 - **Benchmark 120 Hz strictly on production `vite preview` (not dev `<StrictMode>`):** `scripts/verify-live.py` serves `dist/` via `npx vite preview` proxying `/api` to `rust_proc` so rAF sweeps measure the real minified production bundle (`2.6–4.3 ms` p95) and catch single-mount production bugs without `<StrictMode>` 2× dev double-render overhead.
 - **`reactive(z.T().optional())` vs `reactive(z.T()).optional()` in `@openuidev/lang-core@1.3.0`:** `isReactiveSchema()` checks a `WeakSet` on the **outer** Zod schema without unwrapping `ZodOptional`. Always write `reactive(z.number().optional())` (NEVER `reactive(z.number()).optional()`), otherwise `$binding` props silently evaluate to static literals and fail to write back to `$state`.
 - **`jiti` alias in `scripts/sync-openui-prompts.mjs`:** Pass `alias: { "@": path.join(root, "src") }` to `createJiti` so OpenUI components importing `@/hooks/*` resolve cleanly during prompt generation.
+- **Trait d’atelier companion (`src/components/companion/trait/`):** hand-drawn SVG rig driven by one rAF loop per instance (springs + hanging pendulum for drag, `traitRig.ts`; poses in `traitActor.ts`). Home uses it through `FormaOrb` (mood → base pose); the dock uses `DockCompanion`, fed by `src/hooks/runSignals.ts` (registry emits `chunk`/`end` per workspace, no prompt/code text). Local instant runs finish in ~150 ms, so think/work only show on real Live streams.
+- **Home gallery boot pacing (`src/components/companion/galleryMount.ts`):** only the first marquee copy of each card runs OpenUI; repeats clone its DOM. Live renders mount one per two frames, clones in 6 ms batches; the grid stays hidden until `galleryReady()`, then fades in whole. Entrances wait for `galleryCalm()`. Smoothness gotchas behind the heavy gallery: never read layout inside rAF after writes (Trait uses `SlotRect`, flashes use `addFresh`); move cards with Web Animations, not per-frame JS; no hidden `backdrop-filter` on tiles; never insert/remove elements mid-motion (intro ring is pre-mounted).
+- **Home gallery is decorative:** miniatures are `inert` and click-through; hover only pauses the marquee and reveals titles. The API-key bubble is absolutely positioned under the capsule so it never pushes the orb (an in-flow bubble moved the orb ~40 px).

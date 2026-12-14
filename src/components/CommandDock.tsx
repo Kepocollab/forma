@@ -9,6 +9,7 @@ import type { ContextLang } from "@/context/types";
 import type { StreamMode } from "@/engine/types";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 import { LiquidMergeOverlay } from "@/components/dock/LiquidDockFilters";
+import { DockCompanion } from "@/components/companion/DockCompanion";
 
 export interface CommandDockProps {
   workspaceId: string;
@@ -38,6 +39,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   const [floatPos, setFloatPos] = useState<DockPoint | null>(null); const [anchorId, setAnchorId] = useState<DockAnchorId | "free">("bottom-center");
   const [dragging, setDragging] = useState(false); const [redocking, setRedocking] = useState(false);
   const [snapId, setSnapId] = useState<DockAnchorId | null>(null); const [dragBox, setDragBox] = useState<DragBox | null>(null);
+  const [submitted, setSubmitted] = useState<{ prompt: string; key: number } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null); const inputRef = useRef<HTMLInputElement | null>(null);
   const basePhaseRef = useRef<BasePhase>("retracted");
   const focusBack = useRef(false);
@@ -95,6 +97,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
     if (!value && !hasDraftSources) { retract(); return; }
     const result = onSubmitPrompt(value);
     if (result === "preserve") return;
+    setSubmitted((prev) => ({ prompt: value, key: (prev?.key ?? 0) + 1 }));
     retract();
   }
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
@@ -246,6 +249,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
           data-floating={floatPos !== null} data-dragging={dragging}
           data-redocking={redocking} data-anchor={anchorId}
           style={floatPos ? { transform: `translate3d(${floatPos.x}px, ${floatPos.y}px, 0)` } : undefined}>
+          <DockCompanion workspaceId={workspaceId} isStreaming={isStreaming} streamPhase={streamPhase} lang={lang} submitted={submitted} onActivate={expand} />
           <div className="forma-crisp-layer min-w-0 max-w-full">
             {effectivePhase === "merging" ? <LiquidMergeOverlay /> : null}
             {effectivePhase === "retracted" || effectivePhase === "merging" ? (

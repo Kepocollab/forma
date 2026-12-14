@@ -1,0 +1,76 @@
+/* Forma — Expressive TopBar-Corridor Frosted Toast with Hover-Pause & Reverse Exit */
+.forma-toast-anchor, .forma-toast-layer {
+  position: fixed; inset-inline: 0; top: 7px; z-index: 45;
+  display: flex; justify-content: center; padding-inline: 16px; pointer-events: none;
+}
+.forma-toast {
+  position: relative; overflow: hidden; pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 9px;
+  height: 42px; min-height: 40px; max-width: min(460px, calc(100vw - 360px)); padding: 0 14px;
+  border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--glass-surface); color: var(--fg);
+  font-size: 13.5px; font-weight: 520; line-height: 1.3; font-variant-numeric: tabular-nums;
+  -webkit-backdrop-filter: blur(14px) saturate(135%); backdrop-filter: blur(14px) saturate(135%);
+  box-shadow: var(--shadow-z2), inset 0 1px 0 var(--rim-top);
+  transition: transform 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph), border-color 200ms var(--ease-morph);
+}
+@media (max-width: 639px) {
+  .forma-toast-anchor, .forma-toast-layer { top: calc(var(--header-h, 57px) + 6px); padding-inline: 12px; }
+  .forma-toast { height: auto; min-height: 42px; max-width: min(460px, calc(100vw - 24px)); padding: 8px 14px; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .forma-toast { background: var(--surface); }
+}
+@media (hover: hover) {
+  .forma-toast:not([data-closing="true"]):hover {
+    transform: translate3d(0, -1px, 0) scale(1.02);
+    box-shadow: var(--shadow-z3), inset 0 1px 0 var(--rim-top);
+    border-color: var(--control-edge);
+  }
+}
+.forma-toast-icon {
+  display: inline-grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 999px; flex: none; background: var(--positive-soft); color: var(--positive);
+}
+.forma-toast-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forma-toast-undo {
+  flex: none; min-height: 30px; padding: 4px 11px; border-radius: 999px; border: 0;
+  background: var(--signal-soft); color: var(--signal-ink);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color 160ms var(--ease-hover), transform 140ms var(--ease-tactile);
+}
+.forma-toast-undo:active { transform: scale(0.96); }
+@media (hover: hover) {
+  .forma-toast-undo:hover { background: color-mix(in srgb, var(--signal) 20%, transparent); }
+}
+.forma-toast-close {
+  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px;
+  margin-inline-end: -6px; border-radius: 999px; border: 0;
+  background: transparent; color: var(--fg-muted); cursor: pointer;
+}
+.forma-toast-progress {
+  position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 999px;
+  background: var(--signal); opacity: 0.42; pointer-events: none; transform-origin: left center;
+  animation: forma-toast-drain var(--toast-duration, 3000ms) linear forwards;
+}
+.forma-toast[data-paused="true"] .forma-toast-progress { animation-play-state: paused; opacity: 0.72; }
+@media (prefers-reduced-motion: no-preference) {
+  .forma-toast { animation: forma-toast-in 240ms var(--ease-morph) both; }
+  .forma-toast[data-closing="true"] { pointer-events: none; animation: forma-toast-out 220ms var(--ease-tactile) both; }
+}
+@keyframes forma-toast-in {
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes forma-toast-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.96); }
+}
+@keyframes forma-toast-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forma-toast, .forma-toast[data-closing="true"], .forma-toast-progress { animation: none; transition: none; }
+  .forma-toast:not([data-closing="true"]):hover { transform: none; }
+}

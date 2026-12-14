@@ -1,0 +1,36 @@
+/* Home entrance: an overlay Trait plays over the real companion, which stays hidden until it ends. */
+.fm-companion-anchor { position: relative; display: grid; place-items: center; }
+.fm-companion-anchor[data-intro] > .trait-slot .trait-body { opacity: 0 !important; }
+.intro-stage { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 4; }
+.intro-stage .trait-body { left: 0; top: 0; }
+.intro-stage[data-playing] :is(.trait-root-layer, .intro-back-layer) { will-change: transform; }
+.intro-stage:not([data-playing]) { visibility: hidden; }
+.fm-companion-anchor[data-waiting] > .trait-slot .trait-body { opacity: 0 !important; }
+.intro-stage .trait-hit { pointer-events: none; }
+
+/* Glove: one ink silhouette, porcelain fill, front fingertips redrawn on top. */
+.intro-glove { opacity: 0; }
+.intro-glove > [data-glove] { display: none; }
+.intro-glove[data-pose="pinch"] > [data-glove="pinch"], .intro-glove[data-pose="snap"] > [data-glove="snap"],
+.intro-glove[data-pose="wave"] > [data-glove="wave"] { display: inline; }
+.intro-glove .g-ink { fill: var(--fg); stroke: var(--fg); }
+.intro-glove .g-fill { fill: var(--surface); stroke: var(--surface); transition: fill .35s, stroke .35s; }
+.intro-glove .g-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.intro-glove .g-faint { opacity: .5; }
+.intro-sparks path { stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.f-snap .intro-sparks path { animation: trait-draw-flash .6s var(--trait-ease, ease-out) both; }
+.f-snap .intro-sparks path:nth-child(2) { animation-delay: .03s; }
+.f-snap .intro-sparks path:nth-child(3) { animation-delay: .06s; }
+
+/* The question above the Trait. */
+.intro-q { stroke-width: 3.4; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .42s var(--trait-ease, ease-out), opacity .2s; }
+.intro-q-dot { opacity: 0; scale: .2; transform-box: fill-box; transform-origin: center; transition: opacity .15s .3s, scale .3s .3s cubic-bezier(.34, 1.56, .64, 1); }
+.q-on .intro-q { stroke-dashoffset: 0; opacity: 1; }
+.q-on .intro-q-dot { opacity: 1; scale: 1; }
+
+/* The snap's crisp pencil ring in Light Mode (no SVG filter overhead). */
+.intro-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
+.intro-ring circle { fill: none; stroke: var(--ink-amber); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1; vector-effect: non-scaling-stroke; }
+
+/* Gallery while the intro plays: the marquee waits, tiles take their transforms straight from the script. */
+.fm-bg-field[data-intro] .fm-bg-track { animation-play-state: paused; }

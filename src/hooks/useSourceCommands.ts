@@ -1,5 +1,6 @@
 import { intendedDay } from "@/day/dayIntent";
-import { dayProgramFor } from "@/day/program";
+import { buildEmptyDay, dayProgramFor } from "@/day/program";
+import { quickStart } from "@/engine/quickStart";
 import { useLayoutEffect, useState } from "react";
 import { destinationLabel, variantDestination } from "@/engine/liveShared";
 import { canShareSelection, type ConsentScope } from "./consentOwnership";
@@ -147,8 +148,9 @@ export function useSourceCommands(args: Args) {
     // A complete day request is answered exactly by the local planner the home preview shows,
     // even when the live provider is unavailable.
     const day = !(isRefine && session.code.length > 0) && !hasSources ? intendedDay(clean) : null;
-    if (day) {
-      const program = dayProgramFor(day);
+    const quickDay = !day && !(isRefine && session.code.length > 0) && !hasSources && quickStart(clean) === "day";
+    if (day || quickDay) {
+      const program = day ? dayProgramFor(day) : buildEmptyDay(fr ? "fr" : "en");
       session.openLocalSurface({ scenarioId: "day", title: program.title, code: program.code, state: program.initialState, localOnly: true, submittedPrompt: clean });
       clearDraft();
       return "local";
