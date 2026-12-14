@@ -145,6 +145,7 @@ export const MonthlyLedger = defineLazy(
     rules: reactive(z.array(z.string())),
     direction: reactive(z.string()),
     currency: reactive(z.string()),
+    plans: reactive(z.array(z.string()).optional()),
   }),
   () => Promise.all([import("@/ledger/MonthlyLedger"), import("@/styles/ledger.css")]).then(([m]) => m.MonthlyLedger.component),
 );
