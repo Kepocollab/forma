@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { Pencil, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
@@ -8,6 +8,7 @@ import type { ActionValue } from "../../types";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
 import { FormaRange } from "./FormaRange";
 import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
+import { useMatrixTipping } from "./matrixTipping";
 import { CheckGlyph } from "./CheckGlyph";
 import { validateOptionInput } from "./WeightedAddForm";
 
@@ -79,6 +80,7 @@ export const MatrixCriterion = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.id, props.weight);
     const ctx = useWeightedMatrix();
+    const tipping = useMatrixTipping();
     const labels = matrixLabels[ctx?.lang ?? "en"];
     const weight = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const originRef = useRef<number | null>(null);
@@ -96,34 +98,57 @@ export const MatrixCriterion = defineComponent({
     const index = ctx?.criteria.findIndex((entry) => entry.id === id) ?? -1;
     const share = index >= 0 ? Math.round((ctx?.normalizedWeights[index] ?? 0) * 100) : 0;
     const previewShare = index >= 0 && ctx?.previewWeights && ctx.previewWeights[index] !== undefined ? Math.round(ctx.previewWeights[index]! * 100) : null;
-    const tips = index >= 0 ? ctx?.tippingByCriterion[index] : undefined;
-    const tipMarks = useMemo(() => tips && tips.length > 0 ? tips.map((tip) => ({ value: tip.weight, kind: "tipping" as const, label: labels.tip(tip.challengerName, tip.direction, tip.weight) })) : undefined, [tips, labels]);
-    const tipTitle = tipMarks?.[0]?.label;
+    const tips = index >= 0 ? tipping.byCriterion[index] ?? [] : [];
+    const nearestTip = index >= 0 ? tipping.nearest[index] ?? null : null;
+    const ink = nearestTip !== null && tipping.nearestCriterionIndex === index;
+    const tipLabel = nearestTip ? labels.tip(nearestTip.challengerName, nearestTip.direction, nearestTip.share) : undefined;
     const isLinked = index >= 0 && ctx?.hoveredCriterionIndex === index;
+    const tipTx = nearestTip && nearestTip.rawWeight > 62 ? "calc(-100% + 8px)" : nearestTip && nearestTip.rawWeight < 20 ? "-8px" : "-50%";
 
     if (ctx?.criterionCount === 1) return (
-      <div {...(bindSource ? bindSource() : {})} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5">
+      <div {...(bindSource ? bindSource() : {})} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3.5 py-3">
         <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{props.label}</span>
         <span className="text-sm leading-snug text-[var(--fg-muted)]">{labels.sole}</span>
       </div>
     );
 
     return (
-      <div {...(bindSource ? bindSource() : {})} title={tipTitle}
+      <div {...(bindSource ? bindSource() : {})} title={tipLabel} data-matrix-criterion=""
+        data-linked={isLinked ? "true" : "false"}
         onPointerEnter={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
         onPointerLeave={() => { if (ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
         onFocus={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
-        className={`flex min-w-0 flex-col gap-1.5 rounded-xl border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 py-2.5 transition-[box-shadow,border-color] duration-[180ms] ${isLinked ? "border-[var(--signal)] shadow-[var(--shadow-card)]" : ""}`}>
-        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-          <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug text-[var(--fg-muted)]">{props.label}</span>
-          <span className={`shrink-0 text-base font-semibold leading-snug tabular-nums transition-colors duration-[160ms] ${previewShare !== null && previewShare !== share ? "text-[var(--signal-ink)]" : "text-[var(--fg)]"}`}>
+        className="matrix-criterion">
+        <div className="matrix-criterion-head">
+          <span className="matrix-criterion-label">{props.label}</span>
+          <span className="matrix-criterion-share" data-preview={previewShare !== null && previewShare !== share ? "true" : "false"}>
             {previewShare !== null ? labels.share(previewShare) : labels.share(share)}
           </span>
         </div>
-        <FormaRange min={0} max={100} step={5} value={weight} defaultValue={originRef.current ?? undefined} marks={tipMarks}
-          previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null} marksDimmed={ctx?.selectedDominated ?? false}
-          ariaLabel={labels.weight(props.label)} ariaValuetext={tipTitle ? `${labels.share(share)}, ${tipTitle}` : labels.share(share)} onChange={handleRangeChange} />
+        <div className="matrix-track">
+          <FormaRange min={0} max={100} step={5} value={weight} defaultValue={originRef.current ?? undefined}
+            previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null} marksDimmed={ctx?.selectedDominated ?? false}
+            ariaLabel={labels.weight(props.label)} ariaValuetext={tipLabel ? `${labels.share(share)}, ${tipLabel}` : labels.share(share)}
+            onChange={handleRangeChange} />
+          {tips.length > 0 ? (
+            <span aria-hidden="true" className="matrix-tip-rail">
+              {tips.map((tip) => (
+                <span key={tip.direction} className="matrix-tip-tick"
+                  data-tone={tip === nearestTip && ink ? "ink" : "muted"}
+                  style={{ left: `${tip.rawWeight}%`, "--tip-index": index } as CSSProperties} />
+              ))}
+            </span>
+          ) : null}
+        </div>
+        <div className="matrix-tip-row">
+          {nearestTip && tipLabel ? (
+            <span className="matrix-tip-label" data-tone={ink ? "ink" : "muted"} title={tipLabel}
+              style={{ "--tip-ratio": nearestTip.rawWeight / 100, "--tip-tx": tipTx, "--tip-index": index } as CSSProperties}>
+              {tipLabel}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
   },

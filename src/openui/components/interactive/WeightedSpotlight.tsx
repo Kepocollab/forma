@@ -1,43 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hasScores, useWeightedMatrix, weightedScore } from "./weightedContext";
 import { solveWinningWeights } from "./weightedSensitivity";
-import { radarReady, SpotlightRadar } from "./SpotlightRadar";
 import { AnimatedValue } from "../blocks/AnimatedValue";
-import { matrixLabels } from "./matrixLabels";
+import { ContributionBars } from "./ContributionBars";
+import { defaultWhyOpen, WhyLeader } from "./WhyLeader";
+import { contributionRows, whyBreakdown } from "./matrixTipping";
+import { isNearDuplicate, matrixLabels } from "./matrixLabels";
 
-const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
-
-function normalizeSentence(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
-}
-
-function sentenceTokens(value: string): Set<string> {
-  return new Set(normalizeSentence(value).split(/[^a-z0-9%]+/).filter((token) => token.length > 2));
-}
-
-function isNearDuplicate(a: string, b: string): boolean {
-  const left = normalizeSentence(a);
-  const right = normalizeSentence(b);
-  if (!left || !right) return false;
-  if (left === right || left.includes(right) || right.includes(left)) return true;
-  const leftTokens = sentenceTokens(a);
-  const rightTokens = sentenceTokens(b);
-  if (leftTokens.size === 0 || rightTokens.size === 0) return false;
-  let shared = 0;
-  for (const token of leftTokens) if (rightTokens.has(token)) shared += 1;
-  if (shared === 0) return false;
-  const overlap = shared / Math.min(leftTokens.size, rightTokens.size);
-  return shared / (leftTokens.size + rightTokens.size - shared) >= 0.6 || overlap >= 0.85;
-}
+const isGenericMeta = (meta: string): boolean => /^option\s+\d+$/i.test(meta.trim());
 
 /**
- * Right-hand finalist scorecard: live score, linked interactive radar, inverse
- * goal-seeking ("Make #1" via Dykstra minimum-perturbation projection), and
- * speculative hover preview on weight presets.
+ * Right-hand finalist scorecard: live score, stacked contribution bars, a
+ * disclosure explaining what #1 wins on, inverse goal-seeking ("Make #1" via
+ * Dykstra minimum-perturbation projection) and speculative weight presets.
  */
 export function WeightedSpotlight() {
   const ctx = useWeightedMatrix();
   const [restoreWeights, setRestoreWeights] = useState<number[] | null>(null);
+  const [whyOpen, setWhyOpen] = useState(() =>
+    defaultWhyOpen(typeof window === "undefined" ? null : window.innerHeight));
   const criteriaKey = ctx?.criteria.map((c) => `${c.id}:${c.weight}`).join("|") ?? "";
   const clearPreviewRef = useRef(ctx?.setPreviewRawWeights);
   clearPreviewRef.current = ctx?.setPreviewRawWeights;
@@ -49,6 +30,7 @@ export function WeightedSpotlight() {
   const canWeigh = (ctx?.criterionCount ?? 0) > 1 && criteria.length > 1;
   const candidates = ctx?.candidates ?? [];
   const normalizedWeights = ctx?.normalizedWeights ?? [];
+  const activeWeights = ctx?.previewWeights ?? normalizedWeights;
   const leader = ctx?.ranked[0] ?? null;
   const current = candidates.find((candidate) => candidate.id === ctx?.selected) ?? leader ?? candidates[0];
   const isLeader = leader?.id === current?.id;
@@ -62,6 +44,15 @@ export function WeightedSpotlight() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canWeigh, current?.id, complete, criteriaKey, candidates],
   );
+  const contributions = useMemo(
+    () => contributionRows(ctx?.ranked ?? [], activeWeights),
+    [ctx?.ranked, activeWeights],
+  );
+  const reasons = useMemo(
+    () => whyBreakdown(ctx?.ranked[0] ?? null, ctx?.ranked[1] ?? null, criteria, activeWeights),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ctx?.ranked, criteriaKey, activeWeights],
+  );
 
   if (!ctx) return null;
   // The add action is already beside the empty list; a second empty panel adds nothing.
@@ -72,7 +63,6 @@ export function WeightedSpotlight() {
     <p>{labels.unscored}</p>
   </aside>;
 
-  const activeWeights = ctx.previewWeights ?? normalizedWeights;
   const score = weightedScore(current.scores, activeWeights);
   const rivalScore = rival ? weightedScore(rival.scores, activeWeights) : null;
   const delta = rivalScore === null ? null : score - rivalScore;
@@ -111,7 +101,6 @@ export function WeightedSpotlight() {
     setRestoreWeights(null);
     applyAndClear(prev, false);
   };
-  const hasRadar = canWeigh && radarReady(criteria.length, current.scores);
   const focusCriterion = (index: number) => {
     const next = criteria.map((_, other) => (other === index ? 100 : 20));
     if (next.some((value, i) => value !== rawWeights[i])) setRestoreWeights(rawWeights);
@@ -128,7 +117,7 @@ export function WeightedSpotlight() {
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 key={current.id} className="forma-blur-swap min-w-0 [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-base font-semibold leading-snug tracking-[-0.01em] text-[var(--fg)]">
+            <h4 key={current.id} title={current.name} className="forma-blur-swap min-w-0 truncate font-[family-name:var(--font-display)] text-base font-semibold leading-snug tracking-[-0.01em] text-[var(--fg)]">
               {current.name}
             </h4>
             {canWeigh && !isLeader ? (
@@ -138,7 +127,7 @@ export function WeightedSpotlight() {
             ) : null}
           </div>
           {metaText ? (
-            <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{metaText}</span>
+            <span title={metaText} className="min-w-0 truncate text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{metaText}</span>
           ) : null}
         </div>
         {canWeigh && (!isLeader || ctx.previewWeights) ? (
@@ -153,31 +142,30 @@ export function WeightedSpotlight() {
         ) : null}
       </div>
 
-      {hasRadar && <SpotlightRadar
-        lang={lang}
-        labels={criteria.map((criterion) => criterion.label)}
-        currentScores={current.scores}
-        runnerUpScores={rival ? rival.scores : null}
-        primaryLabel={current.name}
-        secondaryLabel={rival?.name}
-        prioritizedAxis={criterionActiveIndex}
-        highlightedAxis={ctx.hoveredCriterionIndex}
-        onHoverAxis={index => {
-          ctx.setHoveredCriterionIndex(index);
-          ctx.setPreviewRawWeights(index === null ? null : criteria.map((_, other) => other === index ? 100 : 20));
-        }}
-        onClickAxis={focusCriterion}
-      />}
+      {canWeigh && contributions.rows.length > 1 ? (
+        <ContributionBars
+          rows={contributions.rows} criteria={criteria} selectedId={current.id}
+          activeCriterion={ctx.hoveredCriterionIndex} lang={lang}
+          hidden={contributions.hidden} hiddenNames={contributions.hiddenNames}
+        />
+      ) : null}
 
-      {(delta !== null && rival || canWeigh) && (
+      {canWeigh && reasons && leader ? (
+        <WhyLeader
+          breakdown={reasons} leaderName={leader.name} runnerUpName={ctx.ranked[1]?.name ?? ""}
+          open={whyOpen} onToggle={() => setWhyOpen((open) => !open)} lang={lang}
+        />
+      ) : null}
+
+      {!rival ? (
+        <p className="text-sm leading-snug tabular-nums text-[var(--fg-muted)]">{labels.noOptions}</p>
+      ) : delta !== null && !isLeader ? (
         <p className="text-sm leading-snug tabular-nums text-[var(--fg-muted)]">
-          {delta !== null && rival ? (
-            <span className={delta > 0 ? "text-[var(--positive)]" : delta < 0 ? "text-[var(--warning)]" : undefined}>
-              {labels.against(delta, rival.name)}{isDominated ? " · " + labels.dominated : null}
-            </span>
-          ) : labels.noOptions}
+          <span className={delta > 0 ? "text-[var(--positive)]" : delta < 0 ? "text-[var(--warning)]" : undefined}>
+            {labels.against(delta, rival.name)}{isDominated ? " · " + labels.dominated : null}
+          </span>
         </p>
-      )}
+      ) : null}
 
       {showHighlight || showTradeoff ? (
         <div key={current.id} className="forma-blur-swap flex flex-col gap-1.5 rounded-[12px] bg-[var(--surface-alt)] px-3.5 py-2.5">
@@ -203,7 +191,7 @@ export function WeightedSpotlight() {
         >
           {labels.balance}
         </button>
-        {!hasRadar && criteria.map((criterion, index) => (
+        {criteria.map((criterion, index) => (
           <button
             key={criterion.id}
             type="button"

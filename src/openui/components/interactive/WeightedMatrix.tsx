@@ -1,13 +1,6 @@
+import "@/styles/matrix.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  defineComponent,
-  isReactiveAssign,
-  reactive,
-  useFormName,
-  useGetFieldValue,
-  useStateField,
-  useTriggerAction,
-} from "@openuidev/react-lang";
+import { defineComponent, isReactiveAssign, reactive, useFormName, useGetFieldValue, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
@@ -16,129 +9,107 @@ import { CustomCandidateRow, MatrixCandidate, MatrixCriterion } from "./MatrixRo
 import { WeightedAddForm } from "./WeightedAddForm";
 import { WeightedSpotlight } from "./WeightedSpotlight";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
+import { useRankFlip } from "./ContributionBars";
 import {
-  hasScores,
-  normalizeWeights,
-  parseStoredCandidates,
-  rankCandidates,
-  sameScores,
-  upsertEntry,
-  WeightedMatrixContext,
-  weightedScore,
-  type WeightedCandidate,
-  type WeightedCriterion,
-  type WeightedMatrixState,
+  hasScores, normalizeWeights, parseStoredCandidates, rankCandidates, sameScores, upsertEntry,
+  WeightedMatrixContext, weightedScore, type WeightedCandidate, type WeightedCriterion, type WeightedMatrixState,
 } from "./weightedContext";
-import { computeCriterionTippingPoints, solveWinningWeights } from "./weightedSensitivity";
+import { solveWinningWeights, type TippingPoint } from "./weightedSensitivity";
+import { matrixLabels } from "./matrixLabels";
+import { buildTipping, computeGridTippingPoints, headlineKind, MatrixTippingContext, rankingRobustness } from "./matrixTipping";
 
 export { MatrixCandidate, MatrixCriterion, parseStoredCandidates };
-
 const STORAGE_KEY = "weightedMatrix.customCandidates";
 
 export const WeightedMatrix = defineComponent({
   name: "WeightedMatrix",
   description:
     "A live multi-criteria decision matrix: MatrixCriterion weight sliders renormalize shares and lift the current leader instantly. Bind selected to a $variable; clicking a MatrixCandidate writes it and fires that row's onSelect.",
-  props: z.object({
-    title: z.string(),
-    selected: reactive(z.string()),
-    criteria: z.array(MatrixCriterion.ref),
-    items: z.array(MatrixCandidate.ref),
-  }),
+  props: z.object({ title: z.string(), selected: reactive(z.string()), criteria: z.array(MatrixCriterion.ref), items: z.array(MatrixCandidate.ref) }),
   component: ({ props, renderNode, bindSource }) => {
     const lang = useFormaHost()?.lang ?? (typeof document !== "undefined" && /^fr(?:-|$)/i.test(document.documentElement.lang) ? "fr" : "en");
-    const criterionCount = props.criteria?.length ?? 0;
+    const labels = matrixLabels[lang], criterionCount = props.criteria?.length ?? 0;
     const field = useStateField("selected", props.selected);
-    const triggerAction = useTriggerAction();
-    const formName = useFormName();
-    const getField = useGetFieldValue();
+    const triggerAction = useTriggerAction(), formName = useFormName(), getField = useGetFieldValue();
     const { bind, isPatched, pulseKey } = usePatchHighlight(bindSource);
     const [criteria, setCriteria] = useState<WeightedCriterion[]>([]);
     const [registered, setRegistered] = useState<WeightedCandidate[]>([]);
     const [hoveredCriterionIndex, setHoveredCriterionIndex] = useState<number | null>(null);
+    const [announcement, setAnnouncement] = useState("");
     const [previewRawWeights, setPreviewRawWeights] = useState<readonly number[] | null>(null);
     const { value: customCandidates, edit, canEdit } =
       useImmediateInstrumentField("WeightedMatrix", STORAGE_KEY, bind["data-openui-source"], parseStoredCandidates);
 
     const registerCriterion = useCallback((entry: WeightedCriterion) => {
-      setCriteria((prev) =>
-        upsertEntry(prev, entry, (a, b) => a.label === b.label && a.weight === b.weight),
-      );
+      setCriteria((prev) => upsertEntry(prev, entry, (a, b) => a.label === b.label && a.weight === b.weight));
     }, []);
     const removeCriterion = useCallback((id: string) => {
-      setCriteria((prev) =>
-        prev.some((entry) => entry.id === id) ? prev.filter((entry) => entry.id !== id) : prev,
-      );
+      setCriteria((prev) => (prev.some((entry) => entry.id === id) ? prev.filter((entry) => entry.id !== id) : prev));
     }, []);
     const registerCandidate = useCallback((entry: WeightedCandidate) => {
-      setRegistered((prev) =>
-        upsertEntry(
-          prev,
-          entry,
-          (a, b) =>
-            a.name === b.name &&
-            a.meta === b.meta &&
-            a.highlight === b.highlight &&
-            a.tradeoff === b.tradeoff &&
-            a.tag === b.tag &&
-            sameScores(a.scores, b.scores),
-        ),
-      );
+      setRegistered((prev) => upsertEntry(prev, entry, (a, b) =>
+        a.name === b.name && a.meta === b.meta && a.highlight === b.highlight &&
+        a.tradeoff === b.tradeoff && a.tag === b.tag && sameScores(a.scores, b.scores)));
     }, []);
     const removeCandidate = useCallback((id: string) => {
-      setRegistered((prev) =>
-        prev.some((entry) => entry.id === id) ? prev.filter((entry) => entry.id !== id) : prev,
-      );
+      setRegistered((prev) => (prev.some((entry) => entry.id === id) ? prev.filter((entry) => entry.id !== id) : prev));
     }, []);
     const addCandidate = useCallback((candidate: WeightedCandidate) => {
-      edit(list => list.some(entry => entry.id === candidate.id) ? list : [...list, candidate]);
+      edit(list => (list.some(entry => entry.id === candidate.id) ? list : [...list, candidate]));
     }, [edit]);
     const updateCustomCandidate = useCallback((candidate: WeightedCandidate) => {
-      edit(list => list.some(entry => entry.id === candidate.id) ? list.map(entry => entry.id === candidate.id ? candidate : entry) : list);
+      edit(list => (list.some(entry => entry.id === candidate.id) ? list.map(entry => (entry.id === candidate.id ? candidate : entry)) : list));
     }, [edit]);
 
-    const candidates = useMemo(
-      () => [...registered, ...customCandidates],
-      [registered, customCandidates],
-    );
+    const candidates = useMemo(() => [...registered, ...customCandidates], [registered, customCandidates]);
     const normalizedWeights = useMemo(() => normalizeWeights(criteria), [criteria]);
-    const ranked = useMemo(
-      () => rankCandidates(candidates, normalizedWeights),
-      [candidates, normalizedWeights],
-    );
+    const ranked = useMemo(() => rankCandidates(candidates, normalizedWeights), [candidates, normalizedWeights]);
     const rankedIds = useMemo(() => ranked.map((entry) => entry.id), [ranked]);
     const leader = useMemo(() => {
       const top = ranked[0];
-      return top
-        ? { id: top.id, name: top.name, score: weightedScore(top.scores, normalizedWeights) }
-        : null;
+      return top ? { id: top.id, name: top.name, score: weightedScore(top.scores, normalizedWeights) } : null;
     }, [ranked, normalizedWeights]);
-    const tippingByCriterion = useMemo(
-      () => criterionCount > 1 ? criteria.map((_, index) => computeCriterionTippingPoints(index, criteria, candidates, leader?.id ?? null)) : [],
-      [criterionCount, criteria, candidates, leader?.id],
-    );
-    const flipCriterion = useMemo(() => {
-      const idx = tippingByCriterion.findIndex((tips) => tips.length > 0);
-      return idx >= 0 ? criteria[idx]?.label ?? null : null;
-    }, [tippingByCriterion, criteria]);
-    const applyPreset = useCallback(
-      (weights: number[]) => {
-        if (criterionCount <= 1 || !canEdit()) return;
-        criteria.forEach((criterion, index) => {
-          const next = weights[index];
-          if (typeof next === "number" && Number.isFinite(next)) criterion.setWeight?.(next);
-        });
-      },
-      [criterionCount, criteria, canEdit],
-    );
+    const candidatesSig = useMemo(() => candidates.map((c) => `${c.id}:${c.scores.join(",")}`).join("|"), [candidates]);
+    const tipCacheRef = useRef(new Map<string, TippingPoint[]>());
+    const tippingByCriterion = useMemo(() => {
+      if (criterionCount <= 1) return [];
+      const lid = leader?.id ?? "";
+      return criteria.map((criterion, index) => {
+        const others = criteria.map((c, j) => (j === index ? "_" : c.weight)).join(",");
+        const key = `${index}|${lid}|${others}|${candidatesSig}`;
+        const hit = tipCacheRef.current.get(key);
+        const cur = Number.isFinite(criterion.weight) ? criterion.weight : 0;
+        if (hit && hit.every((t) => (t.direction === "down" ? t.weight < cur : t.weight > cur))) return hit;
+        const fresh = computeGridTippingPoints(index, criteria, candidates, lid || null);
+        if (tipCacheRef.current.size > 48) tipCacheRef.current.clear();
+        tipCacheRef.current.set(key, fresh);
+        return fresh;
+      });
+    }, [criterionCount, criteria, candidates, candidatesSig, leader?.id]);
+    const tipping = useMemo(() => buildTipping(criteria, tippingByCriterion), [criteria, tippingByCriterion]);
+    const robustness = useMemo(() => rankingRobustness(ranked, normalizedWeights), [ranked, normalizedWeights]);
+    const applyPreset = useCallback((weights: number[]) => {
+      if (criterionCount <= 1 || !canEdit()) return;
+      criteria.forEach((criterion, index) => {
+        const next = weights[index];
+        if (typeof next === "number" && Number.isFinite(next)) criterion.setWeight?.(next);
+      });
+    }, [criterionCount, criteria, canEdit]);
 
     const selected = typeof field.value === "string" ? field.value : "";
     const activeTargetId = candidates.some((c) => c.id === selected) ? selected : (leader?.id ?? "");
-    const selectedDominated = useMemo(
-      () => (criterionCount > 1 && activeTargetId && candidates.some(c => c.id === activeTargetId && hasScores(c.scores, criteria.length))
-        ? solveWinningWeights(activeTargetId, criteria, candidates).status === "dominated" : false),
-      [criterionCount, activeTargetId, criteria, candidates],
-    );
+    const dominatedIds = useMemo(() => {
+      const out = new Set<string>();
+      if (criterionCount <= 1 || candidates.length < 2) return out;
+      const stub = Array.from({ length: criterionCount }, (_, idx) => ({ id: String(idx), label: String(idx), weight: 50 }));
+      for (const candidate of candidates) {
+        if (hasScores(candidate.scores, criterionCount) && solveWinningWeights(candidate.id, stub, candidates).status === "dominated") {
+          out.add(candidate.id);
+        }
+      }
+      return out;
+    }, [criterionCount, candidates]);
+    const selectedDominated = dominatedIds.has(activeTargetId);
     const previewWeights = useMemo(() => {
       if (criterionCount <= 1 || !previewRawWeights || previewRawWeights.length === 0) return null;
       const sum = previewRawWeights.reduce((acc, w) => acc + Math.max(0, w), 0);
@@ -160,6 +131,47 @@ export const WeightedMatrix = defineComponent({
       },
       [canEdit, setSelected, triggerAction, formName],
     );
+
+    // One leader announcement per change, debounced so a drag never speaks every frame.
+    // The first leader is adopted silently: mounting a workspace must stay quiet.
+    const leaderId = leader?.id ?? "";
+    const announcedRef = useRef<string | null>(null);
+    const leaderRef = useRef(leader);
+    leaderRef.current = leader;
+    const labelsRef = useRef(labels);
+    labelsRef.current = labels;
+    useEffect(() => {
+      if (!leaderId) return;
+      if (announcedRef.current === null || announcedRef.current === leaderId) {
+        announcedRef.current = leaderId;
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        const current = leaderRef.current;
+        if (!current) return;
+        announcedRef.current = leaderId;
+        setAnnouncement(labelsRef.current.newLeader(current.name, current.score));
+      }, 400);
+      return () => window.clearTimeout(timer);
+    }, [leaderId]);
+
+    const tip = tipping.nearestTip;
+    const kind = headlineKind({
+      criterionCount,
+      rankedCount: ranked.length,
+      tied: Boolean(robustness?.tied),
+      hasTip: tip !== null,
+    });
+    const headline = !leader || kind === "none" ? null
+      : kind === "sole" ? { lead: null, detail: labels.oneCriterion(criteria[0]?.label ?? "") }
+        : kind === "tied" ? { lead: labels.tiedAt(robustness?.leaderScore ?? 0), detail: null }
+          : !robustness ? null
+            : {
+              lead: labels.leaderBy(robustness.leaderName, robustness.margin),
+              detail: kind === "holds" && tip
+                ? labels.holdsWhile(criteria[tip.criterionIndex]?.label ?? "", tip.direction, tip.share, tip.currentShare)
+                : labels.noSingleFlip,
+            };
 
     const value: WeightedMatrixState = useMemo(
       () => ({
@@ -196,55 +208,8 @@ export const WeightedMatrix = defineComponent({
       ],
     );
 
-    // Real FLIP, two passes: READ all tops first, then WRITE via WAAPI
-    // only — zero `offsetHeight` reads inside the loop, zero reflow.
     const listRef = useRef<HTMLDivElement | null>(null);
-    const prevTops = useRef(new Map<string, number>());
-    const flipAnims = useRef(new Map<string, Animation>());
-    useEffect(() => () => {
-      flipAnims.current.forEach((anim) => anim.cancel());
-      flipAnims.current.clear();
-    }, []);
-    const orderKey = rankedIds.join("|");
-    useLayoutEffect(() => {
-      const list = listRef.current;
-      if (!list) return;
-      const reduce =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const rows = list.querySelectorAll<HTMLElement>("[data-candidate-id]");
-      // Pass 1 — READ ONLY: collect tops and deltas before any write.
-      const moved: { row: HTMLElement; dy: number; id: string }[] = [];
-      const nextTops = new Map<string, number>();
-      for (const row of rows) {
-        const id = row.dataset.candidateId;
-        if (!id) continue;
-        const top = row.offsetTop;
-        nextTops.set(id, top);
-        if (reduce) continue;
-        const previous = prevTops.current.get(id);
-        if (previous === undefined) continue;
-        const dy = previous - top;
-        if (Math.abs(dy) >= 2) moved.push({ row, dy, id });
-      }
-      prevTops.current = nextTops;
-      // Pass 2 — WRITE ONLY: WAAPI replay, no forced synchronous reflow.
-      if (reduce) return;
-      for (const { row, dy, id } of moved) {
-        if (typeof row.animate !== "function") continue;
-        // Cancel the row's previous FLIP first: rapid re-ranks restart clean
-        // from the measured delta instead of stacking WAAPI animations.
-        flipAnims.current.get(id)?.cancel();
-        const anim = row.animate(
-          [
-            { transform: `translate3d(0, ${dy}px, 0)` },
-            { transform: "translate3d(0, 0, 0)" },
-          ],
-          { duration: 280, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
-        );
-        flipAnims.current.set(id, anim);
-      }
-    }, [orderKey]);
+    useRankFlip(listRef, rankedIds.join("|"));
 
     return (
       <section
@@ -253,43 +218,45 @@ export const WeightedMatrix = defineComponent({
         aria-label={props.title}
         className={`forma-reveal @container flex min-w-0 flex-col gap-4 px-1 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-0.5">
+        <div className="flex flex-col gap-1 px-0.5">
           <h3 className="min-w-0 [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[15px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">
             {props.title}
           </h3>
-          {leader && ranked.length > 1 ? (
-            <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium leading-4 tabular-nums text-[var(--fg-muted)]">
-              <span className="text-[var(--fg)]">#1 {leader.name} · {leader.score}/100</span>
-              {flipCriterion ? <span>· {lang === "fr" ? `Basculer via ${flipCriterion}` : `Flips via ${flipCriterion}`}</span> : null}
-            </span>
+          {headline ? (
+            <p className="matrix-headline">
+              {leader ? <span className="sr-only">{labels.rankSummary(leader.name, leader.score)}</span> : null}
+              {headline.lead ? <span className="matrix-headline-lead">{headline.lead}</span> : null}
+              {headline.lead && headline.detail ? " " : null}
+              {headline.detail ? <span className="matrix-headline-detail">{headline.detail}</span> : null}
+            </p>
           ) : null}
+          <p aria-live="polite" className="sr-only">{announcement}</p>
         </div>
-        <WeightedMatrixContext.Provider value={value}>
-          <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>
-            <div className="flex min-w-0 flex-col gap-3">
-              <div className={criterionCount === 3
-                ? "grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 min-[360px]:[&>*:last-child]:col-span-2 @min-[52em]:grid-cols-3 @min-[52em]:[&>*:last-child]:col-span-1"
-                : criterionCount === 2 || criterionCount === 4
-                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
-                  : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2"}>
-                {renderNode(props.criteria ?? [])}
+        <MatrixTippingContext.Provider value={tipping}>
+          <WeightedMatrixContext.Provider value={value}>
+            <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>
+              <div className="flex min-w-0 flex-col gap-3">
+                {criterionCount > 0 ? (
+                  <div style={{ contain: "layout style" }} className="matrix-criteria">{renderNode(props.criteria ?? [])}</div>
+                ) : null}
+                <div
+                  ref={listRef}
+                  role="radiogroup"
+                  aria-label={props.title}
+                  style={{ contain: "layout style" }}
+                  className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)]"
+                >
+                  {renderNode(props.items ?? [])}
+                  {customCandidates.map((candidate) => (
+                    <CustomCandidateRow key={candidate.id} candidate={candidate} />
+                  ))}
+                </div>
+                <WeightedAddForm />
               </div>
-              <div
-                ref={listRef}
-                role="radiogroup"
-                aria-label={props.title}
-                className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)]"
-              >
-                {renderNode(props.items ?? [])}
-                {customCandidates.map((candidate) => (
-                  <CustomCandidateRow key={candidate.id} candidate={candidate} />
-                ))}
-              </div>
-              <WeightedAddForm />
+              <WeightedSpotlight />
             </div>
-            <WeightedSpotlight />
-          </div>
-        </WeightedMatrixContext.Provider>
+          </WeightedMatrixContext.Provider>
+        </MatrixTippingContext.Provider>
       </section>
     );
   },
