@@ -1,5 +1,6 @@
 .forma-tool-block:has(> .fs-instrument-pin) { position: relative; scroll-margin-block-start: 10px; }
-.fs-instrument-pin { --fs-pin-height:36px; min-block-size:var(--fs-pin-height); display:flex; align-items:center; justify-content:flex-end; gap:6px; min-width:0; }
+.fs-instrument-pin { display:none !important; }
+.forma-tool-block[data-tool-tranche] { --tranche-slot:0px; min-inline-size:0; }
 .fs-instrument-pin > span { color:var(--warning); font-size:13px; overflow-wrap:anywhere; }
 .fs-instrument-pin > button {
   display:inline-grid; place-items:center;

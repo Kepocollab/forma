@@ -272,7 +272,6 @@ describe("@workspace mention snapshots & contextDb retention", () => {
     expect(FUTURE_CONNECTORS.map((c) => c.id)).toEqual(["calendar", "drive", "gmail", "notion"]);
   });
 });
-
 describe("Real-world bank exports and legacy encodings", () => {
   it("skips BNP-style metadata rows, reads TSV, UTF-16 and Windows-1252 accents", async () => {
     const bank = "Compte courant;FR76 3000\nSolde au;01/12/2026;1 234,56\n\nDate;Libellé;Montant\n02/12/2026;Boulangerie;-4,50\n03/12/2026;Crème fraîche;-2,10";

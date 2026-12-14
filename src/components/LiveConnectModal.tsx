@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, Copy, X } from "lucide-react";
+import { Check, ChevronDown, Copy, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { useWidthMorph } from "@/hooks/useWidthMorph";
@@ -203,7 +203,7 @@ export function LiveConnectModal({
           <p className="mt-1 truncate text-[12px] text-[var(--fg-muted)]">{preset.baseUrl || (fr ? "Endpoint personnalisé" : "Custom endpoint")}</p>
         </Row>
         <Row open={editKey}>
-          <div ref={lens.containerRef} role="group" aria-label={fr ? "Fournisseur" : "Live provider"} className="forma-lens-group relative flex flex-wrap gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1">
+          <div ref={lens.containerRef} role="group" aria-label={fr ? "Fournisseur" : "Live provider"} className="forma-lens-group relative grid grid-cols-2 gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1 sm:grid-cols-3">
             {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
             {PROVIDER_PRESETS.map((option) => (
               <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => choosePreset(option)} aria-pressed={preset.id === option.id}
@@ -235,8 +235,11 @@ export function LiveConnectModal({
           <div>
             <label className={LABEL} htmlFor="live-api-key">{fr ? "Clé API" : "API key"}</label>
             <input id="live-api-key" autoFocus type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={fr ? "Colle ta clé" : preset.keyPlaceholder} autoComplete="off" spellCheck={false} aria-describedby="live-key-note" className={FIELD} />
-            {preset.id === "openui-gateway" && <details className="mt-2 text-[12px] text-[var(--fg-muted)]">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center">{fr ? "Obtenir une clé" : "Get a key"}</summary>
+            {preset.id === "openui-gateway" && <details className="group mt-2 text-[12px] text-[var(--fg-muted)]">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden">
+                <span>{fr ? "Obtenir une clé" : "Get a key"}</span>
+                <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180" />
+              </summary>
               <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-alt)] px-3 py-1">
                 <code className="forma-mono min-w-0 truncate text-[12px] text-[var(--fg-muted)]">{KEY_COMMAND}</code>
                 <button ref={copyRef} type="button" onPointerDown={copyWave.onPointerDown} onClick={(event) => { copyWave.trigger(event, "positive"); void copyCommand(); }}

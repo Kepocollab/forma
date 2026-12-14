@@ -50,7 +50,7 @@ export function TodaySentence({ clauses, since = [], lang, reducedMotion, onOpen
         const change = since.find(entry => entry.workspaceId === clause.workspaceId);
         const ink = inkFor?.(clause.workspaceId) ?? clauseInk(clause);
         const name = clauseName(clause, lang);
-        const text = clauseText(clause, index);
+        const text = clauseText(clause, index, index > 0 ? visible[index - 1] : undefined);
         return (
           <span key={`${clause.kind}:${clause.workspaceId}`} className="today-clause-wrap" data-testid="today-clause-wrap">
             {index > 0 && (
@@ -58,12 +58,15 @@ export function TodaySentence({ clauses, since = [], lang, reducedMotion, onOpen
                 {clauseConnector(index, visible.length, lang)}
               </span>
             )}
-            <button type="button" className={reducedMotion ? "today-token forma-focus-glow" : "today-token today-rise forma-focus-glow"}
+            <span role="button" tabIndex={0} className={reducedMotion ? "today-token forma-focus-glow" : "today-token today-rise forma-focus-glow"}
               data-ink={ink} data-workspace={clause.workspaceId} data-testid="today-clause"
               style={{ "--i": index } as CSSProperties} title={name} aria-label={name}
-              onClick={clauseHandler(onOpen, clause.workspaceId)}>
+              onClick={clauseHandler(onOpen, clause.workspaceId)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(clause.workspaceId); }
+              }}>
               <span className="today-token-text"><TokenBody text={text} cents={clause.cents} /></span>
-            </button>
+            </span>
             {change && <SinceChip change={change} lang={lang} reducedMotion={reducedMotion} />}
           </span>
         );

@@ -68,8 +68,11 @@
   .fp .fp-round, .fp .fp-bottom-check, .fp .fp-progress-pill, .fp .fp-mind-fold,
   .fp .fp-days-entry, .fp .fp-view-trigger, .fp .fp-select,
   .fp .fp-project :is(.fp-project-form, .fp-project-tools) button,
+  .fp .fp-project-date button, .fp .fp-project-week button,
   .fp .fp-project .fp-select.fp-select,
   .fp .fs-trial-action { min-width: 44px; min-height: 44px; }
+  .fp .fp-project-week { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+  .fp .fp-project-week button { flex: 1 0 44px; }
   .fp .fp-days-entry { padding-inline: 12px; }
   .forma-day :is(.dy-switch, label.dy-next-day):is(label) { min-block-size: 44px; }
   /* iOS Safari never zooms a focused field when it renders at 16px or more. */
@@ -89,7 +92,7 @@
   .fs-home [data-testid^="home-dial-chip"], .today-loop-action, .today-loop-undo,
   .today-example, .today-token { min-width: 44px; min-height: 44px; }
   /* Inline sentence tokens grow their hit box without moving the line: padding is refunded by margin. */
-  .today-head .today-token { padding-block: 10px; margin-block: -10px; }
+  .today-head .today-token { padding-block: 13px; margin-block: -13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fp *, .fp *::before, .fp *::after { transition: none !important; animation: none !important; }

@@ -112,7 +112,8 @@ function todayDay(lang: ContextLang, now: Date): ExampleSurface {
   const template = buildEmptyDay(lang, now);
   const minute = now.getHours() * 60 + now.getMinutes();
   const finished = minute >= 20 * 60;
-  const start = Math.max(0, Math.floor((minute - 15) / 5) * 5);
+  // Before 07:55 (night sessions), keep a realistic afternoon schedule rather than 300+ min blocks.
+  const start = minute < 475 ? 13 * 60 + 30 : Math.max(0, Math.floor((minute - 15) / 5) * 5);
   const deadline = Math.min(23 * 60 + 55, Math.max(18 * 60, minute + 240));
   const total = Math.max(30, deadline - start - 20);
   const first = Math.round(total * 0.4);

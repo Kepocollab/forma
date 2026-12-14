@@ -53,7 +53,7 @@ export const MonthlyLedger = defineComponent({
     return (
       <section {...bindSource?.()} className="forma-ledger" data-testid="forma-ledger">
         <header className="fl-head">
-          <h2>{fr ? view.personal ? "Mes comptes du mois" : "Dépenses mensuelles" : "Monthly spending"}</h2>
+          {!view.personal && <h2>{fr ? "Dépenses mensuelles" : "Monthly spending"}</h2>}
           <div className="fl-period">
           {view.personal && !readOnly && <button className="forma-press forma-focus-glow" type="button" aria-label={fr ? "Mois précédent" : "Previous month"}
             onClick={() => month.setValue(changeMonth(view.month, -1))}><ChevronLeft size={16} aria-hidden /></button>}
@@ -72,7 +72,7 @@ export const MonthlyLedger = defineComponent({
               <Plus size={15} aria-hidden />{fr ? "Saisir une dépense" : "Enter an expense"}
             </button>
           )}
-          {add && !readOnly && (
+          {add && !readOnly && !view.personal && (
             <button type="button" className="fl-action forma-press forma-focus-glow" onClick={add}>
               <Plus size={15} aria-hidden />{fr ? "Ajouter un relevé" : "Add statement"}
             </button>

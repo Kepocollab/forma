@@ -35,7 +35,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = pathlib.Path(os.environ.get("FORMA_AUDIT_DIST") or ROOT / "dist").resolve()
 OUT = pathlib.Path(os.environ.get("FORMA_AUDIT_SHOTS") or "/tmp/forma-atelier-audit")
 HEADED = os.environ.get("FORMA_AUDIT_HEADED") == "1"
-CLS_GATE = 0.05
+CLS_GATE = 0.02
 LIGHT_CANVAS = "#faf7f2"
 
 CLS_SCRIPT = """
@@ -549,7 +549,9 @@ def screenshot(page: Page, name: str, shots: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / name
     try:
-        page.evaluate("() => window.scrollTo(0, 0)")
+        page.evaluate(
+            "() => { window.scrollTo(0, 0); document.querySelectorAll('.forma-arrive-stage').forEach((el) => { el.scrollTop = 0; }); }"
+        )
         page.wait_for_timeout(80)
         page.screenshot(path=str(target), animations="disabled")
         shots.append(name)
@@ -685,6 +687,7 @@ def run_desktop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) -
         screenshot(page, "04-day-light-1440.png", record["shots"])  # type: ignore[arg-type]
 
         # Product launch sample, all six perspectives with the 1-6 keys.
+        go_home(page)
         cls_reset(page)
         opened = open_card(page, "forma-sample-project", ".fp")
         record["plan"] = {"open": opened}
@@ -786,33 +789,43 @@ def run_desktop_flow(browser: Browser, url: str, errors: list[dict[str, str]]) -
             press(page, "Alt+t")
             page.wait_for_timeout(320)
 
-        # Clear the sample morning; reload must stay cleared.
-        cls_reset(page)
-        cleared = click(page, "[data-testid=clear-sample-morning]")
-        page.wait_for_timeout(420)
-        record["clear"] = {
-            "clicked": cleared,
-            "cards": page.locator(".fs-work-item").count(),
-            "banner": page.locator("[data-testid=sample-banner]").count(),
-            "compass": page.locator("[data-testid=workshop-object]").count(),
-        }
-        record_cls(page, "clear-sample-morning", cls)
-        page.reload(wait_until="domcontentloaded")
-        wait_selector(page, "[data-testid=forma-home-canvas]", 12_000)
-        settle(page, 600)
-        blank = page.evaluate(
-            """() => ({
-              cards: document.querySelectorAll(".fs-work-item").length,
-              banner: document.querySelectorAll("[data-testid=sample-banner]").length,
-              input: Boolean(document.querySelector("[data-testid=forma-home-input]")),
-              compass: Boolean(document.querySelector("[data-testid=workshop-object]")),
-              returning: document.querySelector("[data-testid=forma-home-canvas]")?.getAttribute("data-returning"),
-            })"""
-        )
-        record["clear"]["afterReload"] = blank
-        screenshot(page, "10-home-blank-compass-light.png", record["shots"])  # type: ignore[arg-type]
-        overflow.append({"surface": "blank-home-1440", **measure_overflow(page)})
-        dock.append({"surface": "blank-home-1440", **measure_dock(page)})
+        # Clear the sample morning in a clean first-visit context; reload must stay blank with compass.
+        clear_ctx = make_context(browser, 1440, 900)
+        block_external(clear_ctx, url)
+        clear_page = clear_ctx.new_page()
+        wire_page(clear_page, errors, "desktop-1440-clear")
+        try:
+            goto_app(clear_page, url)
+            wait_count(clear_page, ".fs-work-item", 3, 10_000)
+            settle(clear_page, 400)
+            cls_reset(clear_page)
+            cleared = click(clear_page, "[data-testid=clear-sample-morning]")
+            clear_page.wait_for_timeout(420)
+            record["clear"] = {
+                "clicked": cleared,
+                "cards": clear_page.locator(".fs-work-item").count(),
+                "banner": clear_page.locator("[data-testid=sample-banner]").count(),
+                "compass": clear_page.locator("[data-testid=workshop-object]").count(),
+            }
+            record_cls(clear_page, "clear-sample-morning", cls)
+            clear_page.reload(wait_until="domcontentloaded")
+            wait_selector(clear_page, "[data-testid=forma-home-canvas]", 12_000)
+            settle(clear_page, 600)
+            blank = clear_page.evaluate(
+                """() => ({
+                  cards: document.querySelectorAll(".fs-work-item").length,
+                  banner: document.querySelectorAll("[data-testid=sample-banner]").length,
+                  input: Boolean(document.querySelector("[data-testid=forma-home-input]")),
+                  compass: Boolean(document.querySelector("[data-testid=workshop-object]")),
+                  returning: document.querySelector("[data-testid=forma-home-canvas]")?.getAttribute("data-returning"),
+                })"""
+            )
+            record["clear"]["afterReload"] = blank
+            screenshot(clear_page, "10-home-blank-compass-light.png", record["shots"])  # type: ignore[arg-type]
+            overflow.append({"surface": "blank-home-1440", **measure_overflow(clear_page)})
+            dock.append({"surface": "blank-home-1440", **measure_dock(clear_page)})
+        finally:
+            clear_ctx.close()
     finally:
         context.close()
     return record
@@ -914,14 +927,15 @@ def main() -> int:
         return 2
 
     errors: list[dict[str, str]] = []
+    external_url = os.environ.get("FORMA_AUDIT_URL", "").strip()
     port = pick_port()
-    origin = f"http://127.0.0.1:{port}"
-    url = origin + "/"
+    url = (external_url.rstrip("/") + "/") if external_url else f"http://127.0.0.1:{port}/"
     log(f"preview {url} (dist={DIST})")
     server = None
     browser = None
     try:
-        server = start_preview(port)
+        if not external_url:
+            server = start_preview(port)
         if not wait_for_server(url):
             report["error"] = "vite preview did not answer in time"
             print(json.dumps(report, indent=2, ensure_ascii=False))

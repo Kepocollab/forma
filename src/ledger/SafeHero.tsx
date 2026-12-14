@@ -140,14 +140,17 @@ export function SafeHero({ view, safe, readOnly, onUseBudget }: Props) {
   }
 
   const over = safe.leftTodayCents < 0;
+  const spentToday = safe.leftTodayCents < safe.allowanceCents;
   return (
     <section className="fl-safe-hero" data-testid="safe-hero">
       <Figure cents={safe.allowanceCents} view={view} label={fr ? "à dépenser aujourd’hui" : "safe to spend today"} />
-      <p className="fl-safe-sub" data-over={over}>
-        {over
-          ? fr ? `${money(-safe.leftTodayCents, view)} de trop aujourd’hui` : `${money(-safe.leftTodayCents, view)} over today`
-          : fr ? `${money(safe.leftTodayCents, view)} restants aujourd’hui` : `${money(safe.leftTodayCents, view)} left today`}
-      </p>
+      {(over || spentToday) && (
+        <p className="fl-safe-sub" data-over={over}>
+          {over
+            ? fr ? `${money(-safe.leftTodayCents, view)} de trop aujourd’hui` : `${money(-safe.leftTodayCents, view)} over today`
+            : fr ? `${money(safe.leftTodayCents, view)} restants aujourd’hui après dépenses du jour` : `${money(safe.leftTodayCents, view)} left after today’s spending`}
+        </p>
+      )}
     </section>
   );
 }

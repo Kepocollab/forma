@@ -1,5 +1,4 @@
 import { runThemeWave } from "@/components/studio/themeWave";
-import { SpacePulseBar } from "@/components/studio/SpacePulseBar";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useHomeToday } from "@/hooks/useHomeToday";
 import { useStudioHome } from "@/hooks/useStudioHome";
@@ -134,7 +133,7 @@ export function App() {
   const canReset = session.code.length > 0 && !session.showHome && !local && active?.status !== "locked";
   const showDock = !session.showHome && (session.isStreaming || surfaceReady);
   const narrowViewport = useNarrowViewport(479);
-  const dockHeight = useDockHeight(dockWrapRef, showDock, session.activeWorkspaceId);
+  useDockHeight(dockWrapRef, showDock, session.activeWorkspaceId);
 
   const paletteProps = useCommandPaletteActions({
     session, ctx, home, travel, theme, paletteOpen, inspectorOpen, surfaceReady, canCompare, canReset, active,
@@ -142,7 +141,6 @@ export function App() {
     onToggleTheme: toggleTheme, onToggleInspector: toggleInspector, onRequestQuotes: requestQuotes,
   });
   const liveModels = session.liveStatus.models.length ? session.liveStatus.models : DEFAULT_GATEWAY_MODELS;
-  const toastBottomPx = showDock ? Math.max(76, dockHeight + 12) : 24;
   const activeToast = session.toast && !compareOpen && !connectOpen && !paletteOpen ? (
     <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
       className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3 py-1.5 text-[12px] font-medium text-[var(--fg)] sm:px-3.5">
@@ -193,11 +191,6 @@ export function App() {
             />
           ) : null}
 
-          {!session.showHome && surfaceReady && active ? (
-            <SpacePulseBar workspace={active} workspaces={session.workspaces} note={session.decisionNote} lang={ctx.lang} streaming={session.isStreaming}
-              onSaveNote={session.updateWorkspaceNote} onFork={() => session.duplicateWorkspace(active.id)}
-              onCompare={openCompare} onToggleLock={() => session.toggleWorkspaceStatus(active.id)} />
-          ) : null}
           {!session.showHome ? (
             <Suspense fallback={null}>
               <SurfaceStage session={session} onStateUpdate={handleStateUpdate} hostContext={ctx.hostContext} lang={ctx.lang}
@@ -258,7 +251,7 @@ export function App() {
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
       {activeToast && !(narrowViewport && showDock) ? (
-        <div style={{ bottom: `${toastBottomPx}px` }} className="forma-toast-anchor pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4">
+        <div className="forma-toast-anchor pointer-events-none fixed inset-x-0 top-[62px] z-40 flex justify-center px-4">
           {activeToast}
         </div>
       ) : null}

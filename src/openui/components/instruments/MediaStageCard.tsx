@@ -24,6 +24,42 @@ interface MediaStageCardProps {
 
 const TITLE_INPUT = "box-border h-[18px] w-full rounded-[6px] border border-[var(--line-strong)] bg-[var(--surface)] px-1.5 py-0 text-[14px] font-semibold leading-[16px] text-[var(--fg)] [font-family:inherit] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-[16px]";
 
+/** Local architectural study plate shown until a real photo/video is attached. */
+function MediaSpecimenPlate({ variant, video }: { variant: number; video: boolean }) {
+  return (
+    <svg viewBox="0 0 160 88" className="fm-media-specimen" aria-hidden="true" fill="none">
+      <rect x="10" y="8" width="140" height="72" rx="8" stroke="var(--line-strong)" strokeWidth="1" strokeDasharray="3 3" />
+      {video ? (
+        <>
+          <rect x="26" y="20" width="108" height="48" rx="6" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="1" />
+          <path d="M74 36l16 8-16 8V36z" fill="var(--ink-data, var(--fg-muted))" opacity="0.72" />
+          <path d="M36 62h88" stroke="var(--line-strong)" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M36 62h34" stroke="var(--ink-data, var(--fg))" strokeWidth="2" strokeLinecap="round" />
+        </>
+      ) : variant % 3 === 0 ? (
+        <>
+          <rect x="26" y="18" width="60" height="52" rx="5" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="1" />
+          <path d="M34 56l14-16 11 11 9-9 10 14" stroke="var(--ink-data, var(--fg))" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="44" cy="30" r="4" fill="var(--warning)" opacity="0.6" />
+          <path d="M98 28h36M98 38h28M98 48h32M98 58h20" stroke="var(--line-strong)" strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      ) : variant % 3 === 1 ? (
+        <>
+          <path d="M22 64c24-22 44-32 64-18s32 4 52-20" stroke="var(--ink-data, var(--fg))" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M22 68h116" stroke="var(--line-strong)" strokeWidth="1" />
+          <circle cx="114" cy="28" r="8" fill="var(--surface)" stroke="var(--warning)" strokeWidth="1.2" />
+        </>
+      ) : (
+        <>
+          <rect x="24" y="20" width="44" height="48" rx="5" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="1" />
+          <rect x="74" y="20" width="62" height="22" rx="5" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="1" />
+          <rect x="74" y="46" width="62" height="22" rx="5" fill="color-mix(in srgb, var(--ink-data, var(--signal)) 12%, var(--surface))" stroke="var(--ink-data, var(--line-strong))" strokeWidth="1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function MediaStageCard({
   workspaceId, entry, index, total, posterUrl, fresh = false, webFailed = false, fr, locked,
   onInspect, onAttachFile, onMove, onRemove, onQuickEdit,
@@ -95,7 +131,7 @@ export function MediaStageCard({
       ? (fr ? "Photo web indisponible" : "Web photo unavailable")
       : entry.remoteUrl
         ? (fr ? "Photo indisponible" : "Photo unavailable")
-        : (fr ? "Aucun aperçu local" : "Local preview empty");
+        : (fr ? "Glisser ou joindre un média" : "Drop or attach media");
 
   return (
     <article
@@ -128,7 +164,7 @@ export function MediaStageCard({
             />
           ) : (
             <span className="fm-media-empty-slot" data-testid={`media-fallback-${entry.id}`}>
-              {entry.kind === "video" ? <Film size={22} aria-hidden="true" /> : <ImagePlus size={22} aria-hidden="true" />}
+              <MediaSpecimenPlate variant={index} video={entry.kind === "video"} />
               <span>{emptyLabel}</span>
             </span>
           )}

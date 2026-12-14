@@ -29,12 +29,12 @@ export function ProjectStart({ lang, value, onChange }: Props) {
         </label>
         {valid ? (
           <span>
-            <button type="button" aria-label={fr ? "Reculer d’une semaine" : "Move back one week"}
+            <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center" aria-label={fr ? "Reculer d’une semaine" : "Move back one week"}
               onClick={() => onChange(addDays(value, -7))} disabled={!parseIsoDay(addDays(value, -7))}>
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <span aria-live="polite">{monthLabel(value, lang)}</span>
-            <button type="button" aria-label={fr ? "Avancer d’une semaine" : "Move forward one week"}
+            <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center" aria-label={fr ? "Avancer d’une semaine" : "Move forward one week"}
               onClick={() => onChange(addDays(value, 7))} disabled={!parseIsoDay(addDays(value, 7))}>
               <ChevronRight size={16} aria-hidden="true" />
             </button>

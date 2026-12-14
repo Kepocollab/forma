@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, GripVertical, MoveVertical } from "lucide-react";
+import { ArrowUpRight, ChevronDown, MoveVertical } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { dayDiff, formatDay } from "@/plan/planDates";
 import { shiftedStarts } from "@/plan/releaseSeek";
@@ -153,7 +153,7 @@ export function PlanStage(props: StageProps) {
   const fr = lang === "fr";
   const mobile = width <= 520;
   const [ticket, setTicket] = useState("");
-  const hintGone = useGestureHint(schedule, !!model.draft);
+  useGestureHint(schedule, !!model.draft);
   const proof = usePlanProof(schedule, labels, lang, !!seek.active);
   useEffect(() => setTicket(""), [model.selected]);
   // 1–6 snap between the six perspectives on desktop; never while goal-seek or a trial is open.
@@ -231,7 +231,7 @@ export function PlanStage(props: StageProps) {
                     {canSeek ? (
                       <span aria-hidden="true"
                         className="border-l border-[var(--line-strong)] pl-1.5 text-[12px] font-medium leading-none opacity-70">
-                        {fr ? "Modifier" : "Set"}
+                        {fr ? "Modifier" : "Change"}
                       </span>
                     ) : null}
                     {canSeek ? <ChevronDown size={14} strokeWidth={2} aria-hidden="true" /> : null}
@@ -251,11 +251,13 @@ export function PlanStage(props: StageProps) {
               </>
             ) : null}
           </div>
-          <p className="fp-verdict" data-tone={deltaTone} data-live={proof ? "true" : undefined} data-plan-verdict="true">
-            {proof
-              ? <span role="status" data-testid="plan-eval-proof">{proof}</span>
-              : <span>{verdict}</span>}
-          </p>
+          {(proof || delta !== 0) ? (
+            <p className="fp-verdict" data-tone={deltaTone} data-live={proof ? "true" : undefined} data-plan-verdict="true">
+              {proof
+                ? <span role="status" data-testid="plan-eval-proof">{proof}</span>
+                : <span>{verdict}</span>}
+            </p>
+          ) : null}
         </div>
         {seek.active ? <SeekActions seek={seek} fr={fr} /> : (
           <div className="fp-options">
@@ -277,12 +279,6 @@ export function PlanStage(props: StageProps) {
       </header>
       {seek.active && <SeekPanel seek={seek} lang={lang} />}
       {model.issues > 0 ? <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p> : null}
-      {model.readOnly ? null : (
-        <p className="fp-gesture" data-view={view} data-gone={hintGone || !!seek.active ? "true" : "false"} aria-hidden={hintGone || !!seek.active || undefined}>
-          <GripVertical size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>{labels.gestures[view]}</span>
-        </p>
-      )}
       <fieldset disabled={model.readOnly || !!seek.active} className="fp-body">
         {view === "diagram" || view === "planning" ? <DiagramView {...viewProps} /> : null}
         {view === "blocks" ? <BlocksView {...viewProps} /> : null}

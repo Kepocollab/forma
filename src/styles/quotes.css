@@ -258,7 +258,7 @@
   .fq-tools button { min-width: 44px; min-height: 44px; }
   .fq-name span { gap: 2px; }
   .fq-footer { align-items: stretch; gap: 2px; flex-direction: column; }
-  .fq-footer .fq-btn { justify-content: flex-start; min-height: 40px; padding-inline: 7px; }
+  .fq-footer .fq-btn { justify-content: flex-start; min-height: 44px; padding-inline: 7px; }
   .fq-footer .fq-btn:last-child { margin-left: 0; }
   .fq-amount { min-width: 38px; }
 }
@@ -277,7 +277,7 @@
 /* Phones and coarse pointers: every quote control reaches 44px, fields render at 16px. */
 @media (pointer: coarse), (max-width: 640px) {
   .fq-cols button, .fq-row button, .fq-icon, .fq-step button, .fq-step label,
-  .fq-btn, .fq-dialog .fq-icon, .fq-tools button { min-width: 44px; min-height: 44px; }
+  .fq-btn, .fq-footer .fq-btn, .fq-headline, .fq-dialog .fq-icon, .fq-tools button { min-width: 44px; min-height: 44px; }
   .fq-search, .fq select, .fq-dialog input, .fq-dialog textarea,
   .fq-step input, .fq-budget input { min-height: 44px; }
   .fq-name span, .fq-headline, .fq-dialog h3 { overflow-wrap: anywhere; }

@@ -191,7 +191,7 @@ function WorkspaceCard({ card, fr, onOpen, onRemove, featured }: {
   const extra = choice ? choice.count + (fr ? " villes possibles" : " possible cities")
     : !resume && !centre && !pending && primary && caption && primary !== caption && normalize(caption) !== normalize(role) ? caption : undefined;
   const subline = noteText ?? extra;
-  const showMeta = (meta || pin || progress) && !(noteText && action && !ready);
+  const showMeta = Boolean(pin || ready || (progress?.total && !leaves)) && !(noteText && action && !ready);
   // The remove control floats over the top-right corner; keep the title clear of it.
   const clearRemove = Boolean(onRemove) && !locked && !quick && !deck && !card.onUndoHome;
 

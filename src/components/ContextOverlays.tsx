@@ -50,7 +50,7 @@ export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInput
     ctx.onAddFiles(data.files);
     return;
   }
-  if (!plain && table) {
+  if (!plain.trim() && table) {
     e.preventDefault();
     ctx.onPasteTextAsSource(table);
     return;

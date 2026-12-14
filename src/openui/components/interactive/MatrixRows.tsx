@@ -82,7 +82,7 @@ export function CandidateRowBody({
   const words = [meta, tied && !(isLeader && leadDelta === 0) ? labels.tiedRow : ""].filter(Boolean);
   return (
     <>
-      {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--signal)] shadow-[0_0_10px_var(--signal)]" /> : null}
+      {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--ink-data,var(--signal))]" /> : null}
       <span aria-hidden="true" className="w-6 shrink-0 pt-0.5 text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
@@ -228,7 +228,7 @@ export const MatrixCandidate = defineComponent({
       <button {...(bindSource ? bindSource() : {})} type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} data-candidate-id={props.id}
         style={{ order: rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0) }} onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
-        className={`forma-wave-row forma-row-hover forma-focus-glow relative flex min-h-11 w-full cursor-pointer items-start gap-2 px-3 py-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+        className={`forma-wave-row forma-row-hover forma-focus-glow relative flex min-h-11 w-full cursor-pointer items-start gap-2 px-3 py-2 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
         <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
           meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx?.hoveredCriterionIndex ?? null} lang={lang} />
       </button>

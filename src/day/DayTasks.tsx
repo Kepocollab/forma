@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { CheckGlyph } from "@/openui/components/interactive/CheckGlyph";
@@ -18,30 +18,15 @@ interface TaskProps {
   onSplit: (value: boolean) => void;
 }
 
-const REORDER = "forma-press forma-focus-glow inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] disabled:opacity-30 [@media(pointer:coarse)]:min-h-11";
-const REORDER_STYLE = { padding: 0 } as const;
-
-export function DayTasks({ day, result, readOnly, dragging, onDrag, onChange, onSplit }: TaskProps) {
+export function DayTasks({ day, result, readOnly, dragging, onDrag, onChange }: TaskProps) {
   const { tasks } = day;
   const fr = day.lang === "fr";
   const span = dragging ?? (result.ready ? Math.max(result.finish, result.deadline ?? result.finish) - result.start : 1);
   const wave = useOpticalWave();
-  const done = tasks.filter((task) => task.completedOn?.includes(day.date)).length;
   const [removed, setRemoved] = useState<{ index: number; task: DayTask } | null>(null);
   const [last, setLast] = useState("");
   function update(index: number, patch: Partial<DayTask>) {
     onChange(tasks.map((task, i) => i === index ? { ...task, ...patch } : task));
-  }
-  /** One click moves a task up or down; the schedule below reflows in the same pass. */
-  function reorder(from: number, to: number) {
-    if (readOnly || to < 0 || to >= tasks.length || from === to) return;
-    const next = [...tasks];
-    const [held] = next.splice(from, 1);
-    if (!held) return;
-    next.splice(to, 0, held);
-    setRemoved(null);
-    onChange(next);
-    setLast(fr ? "Ordre ajusté" : "Order changed");
   }
   function restore() {
     if (!removed) return;
@@ -55,23 +40,7 @@ export function DayTasks({ day, result, readOnly, dragging, onDrag, onChange, on
   const proof = last ? `${last} · ${result.ready ? `${fr ? "Fin à" : "Finish"} ${timeLabel(result.finish, fr)} · ${verdict(result, fr)}` : verdict(result, fr)}${late ? (fr ? " · retire ou décale une tâche" : " · trim or move one task") : ""}` : "";
   return (
     <section className="dy-tasks">
-      {tasks.length > 0 && <div className="dy-task-head">
-        <h3>{fr ? "Tâches du jour" : "Today's tasks"}
-          <span className="dy-count" role="status" aria-atomic="true">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" strokeWidth="2" aria-hidden="true">
-              <circle cx="8" cy="8" r="6" stroke="var(--line-strong)" />
-              <circle cx="8" cy="8" r="6" stroke="var(--fg)" pathLength="1" strokeDasharray="1"
-                strokeDashoffset={1 - done / tasks.length} transform="rotate(-90 8 8)" />
-            </svg>
-            <span className="forma-mask-clip"><span className="forma-mask-roll" key={done}>{done}/{tasks.length}</span></span>
-          </span>
-        </h3>
-        <label className="dy-switch">
-          <input type="checkbox" checked={day.split} onChange={(e) => onSplit(e.target.checked)} />
-          {fr ? "Couper autour des réunions" : "Split around meetings"}
-        </label>
-      </div>}
-      {(tasks.length > 0 || proof) && <p className="dy-eval" role="status" aria-live="polite" aria-atomic="true" data-testid="day-eval-proof">{proof}</p>}
+      {proof && <p className="dy-eval" role="status" aria-live="polite" aria-atomic="true" data-testid="day-eval-proof">{proof}</p>}
       <div data-dragging={dragging !== null}>
         {tasks.map((task, i) => {
           const slots = result.ready ? result.slots.filter((slot) => slot.task === i) : [];
@@ -95,22 +64,8 @@ export function DayTasks({ day, result, readOnly, dragging, onDrag, onChange, on
                 <CheckGlyph checked={checked} shape="circle" />
               </button>
               <div className="dy-task">
-                <div className="flex min-w-0 items-center gap-1">
-                  <input className="dy-task-label min-w-0 flex-1" aria-label={label} value={task.label} placeholder={label} maxLength={100}
-                    onChange={(e) => update(i, { label: e.target.value })} />
-                  <span className="inline-flex shrink-0 items-center gap-0.5">
-                    <button type="button" className={REORDER} style={REORDER_STYLE} disabled={readOnly || i === 0}
-                      aria-label={fr ? `Monter ${name}` : `Move ${name} up`} title={fr ? "Monter" : "Move up"}
-                      onClick={() => reorder(i, i - 1)}>
-                      <ArrowUp size={14} aria-hidden="true" />
-                    </button>
-                    <button type="button" className={REORDER} style={REORDER_STYLE} disabled={readOnly || i === tasks.length - 1}
-                      aria-label={fr ? `Descendre ${name}` : `Move ${name} down`} title={fr ? "Descendre" : "Move down"}
-                      onClick={() => reorder(i, i + 1)}>
-                      <ArrowDown size={14} aria-hidden="true" />
-                    </button>
-                  </span>
-                </div>
+                <input className="dy-task-label" aria-label={label} value={task.label} placeholder={label} maxLength={100}
+                  onChange={(e) => update(i, { label: e.target.value })} />
                 <span>{times}</span>
               </div>
               {result.ready && task.minutes !== null ? (

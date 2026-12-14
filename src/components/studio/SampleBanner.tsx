@@ -16,7 +16,7 @@ export function SampleBanner({ lang, onClear }: SampleBannerProps) {
   return (
     <div className="today-sample-banner" data-testid="sample-banner">
       <p>
-        {fr ? "Aperçu d’une matinée · Modifiable tout de suite" : "Sample morning · Edit anything or try a request"}
+        {fr ? "Aperçu modifiable · Tout reste sur cet appareil" : "Editable sample · Everything stays on this device"}
       </p>
       <button type="button" className="today-sample-clear forma-focus-glow forma-press min-h-11"
         data-testid="clear-sample-morning" onClick={onClear}>

@@ -98,7 +98,7 @@
 .forma-range-wrap[data-settling="true"] .forma-range-carrier { will-change: transform; }
 .forma-range-thumb {
   position: absolute; left: 0; top: 50%; width: 18px; height: 18px;
-  border-radius: 999px; border: 1.5px solid var(--thumb-border);
+  border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--ink-data, var(--thumb-border)) 55%, var(--thumb-border));
   background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
   transform: translate3d(-50%, -50%, 0);
   transition:
@@ -115,7 +115,7 @@
 @media (hover: hover) {
   .forma-range-wrap:hover .forma-range-thumb {
     transform: translate3d(-50%, -50%, 0) scale(1.1);
-    border-color: var(--signal);
+    border-color: var(--ink-data, var(--signal));
   }
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-thumb,

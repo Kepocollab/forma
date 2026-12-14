@@ -16,8 +16,8 @@ interface Point { d: number; v: number }
 
 const W = 640;
 const H = 280;
-const PAD = { l: 6, r: 6, t: 12, b: 24 };
-const NEXT = 58;
+const PAD = { l: 48, r: 10, t: 14, b: 28 };
+const NEXT_WIDTH = 58;
 const DAMPING = 18;
 const REST = 0.5;
 const MONTH = /^([1-9]\d{3})-(0[1-9]|1[0-2])$/;
@@ -142,7 +142,8 @@ export function PaceChart({ view, safe, today, zoneRef }: Props) {
   const peak = Math.max(1, budget, ...actual.map((point) => point.v), ...projection.map((point) => point.v),
     ...(view.previousDaily ?? []).slice(0, days + 1));
   const maxY = peak * 1.06;
-  const plotW = W - PAD.l - PAD.r - NEXT;
+  const hasPlans = safe.plans.length + safe.nextMonthPlans.length > 0;
+  const plotW = W - PAD.l - PAD.r - (hasPlans ? NEXT_WIDTH : 0);
   const x = (day: number) => PAD.l + (clamp(day, 0, days) / days) * plotW;
   const y = (value: number) => PAD.t + (1 - clamp(value / maxY, 0, 1)) * (H - PAD.t - PAD.b);
   const base = y(0);
@@ -153,8 +154,8 @@ export function PaceChart({ view, safe, today, zoneRef }: Props) {
     : "";
   const projectionPath = shown.length > 1 ? smoothPath(shown, x, y) : "";
   const prior = (view.previousDaily ?? []).slice(0, days + 1);
-  const priorPath = prior.length > 1 ? smoothPath(actualPoints(prior, prior.length - 1), x, y) : "";
-  const bills = safe.bills.filter((bill) => !bill.ignored);
+  const priorSteps = prior.filter((amount, idx) => idx > 0 && amount !== prior[idx - 1]).length;
+  const priorPath = prior.length > 1 && priorSteps >= 3 ? smoothPath(actualPoints(prior, prior.length - 1), x, y) : "";
   const canScrub = actual.length > 1;
   const [day, setDay] = useState<number | null>(null);
   const current = day === null ? null : clamp(day, 0, lastActual);
@@ -166,10 +167,7 @@ export function PaceChart({ view, safe, today, zoneRef }: Props) {
   return (
     <section className="fl-pace" data-testid="pace-chart">
       <header className="fl-pace-head">
-        <div>
-          <p className="fl-pace-title">{fr ? "Dépensé ce mois-ci" : "Spent this month"}</p>
-          <p className="fl-pace-readout" data-testid="pace-readout">{readout}</p>
-        </div>
+        {current !== null ? <p className="fl-pace-readout" data-testid="pace-readout">{readout}</p> : <span />}
         <span className="fl-pace-legend" aria-hidden>
           <span><i />{fr ? "Réel" : "Actual"}</span>
           <span><i className="is-proj" />{fr ? "Au rythme actuel" : "At today's pace"}</span>
@@ -184,21 +182,22 @@ export function PaceChart({ view, safe, today, zoneRef }: Props) {
               <stop offset="100%" style={{ stopColor: "var(--chart-win-to, var(--bg-canvas))", stopOpacity: "var(--chart-win-to-op, 0.02)" }} />
             </linearGradient>
           </defs>
-          <rect className="fl-next-zone" ref={zoneRef} x={x(days)} y={PAD.t}
-            width={W - x(days) - 2} height={H - PAD.t - PAD.b} rx={8} />
+          <rect className="fl-next-zone" data-idle={!hasPlans ? "true" : undefined} ref={zoneRef} x={x(days)} y={PAD.t}
+            width={Math.max(0, W - x(days) - 2)} height={H - PAD.t - PAD.b} rx={8} />
           <line className="fl-pace-grid" x1={x(0)} x2={x(days)} y1={base} y2={base} />
+          <text className="fl-pace-axis" x={PAD.l - 6} y={base + 3} textAnchor="end">{money(0, view)}</text>
+          {budget > 0 && <text className="fl-pace-axis" x={PAD.l - 6} y={y(budget) + 4} textAnchor="end">{money(budget, view)}</text>}
+          <text className="fl-pace-axis" x={x(0)} y={H - 8} textAnchor="start">1</text>
+          {isCurrent && todayDay > 3 && todayDay < days - 3 && (
+            <text className="fl-pace-axis" x={x(todayDay)} y={H - 8} textAnchor="middle">{fr ? "Auj." : "Today"}</text>
+          )}
+          <text className="fl-pace-axis" x={x(days)} y={H - 8} textAnchor="end">{days}</text>
           {priorPath && <path className="fl-pace-prior" d={priorPath} />}
           {budget > 0 && <line className="fl-pace-budget" x1={x(0)} x2={x(days)} y1={y(budget)} y2={y(budget)} />}
           <line className="fl-pace-even" x1={x(0)} x2={x(days)} y1={y(0)} y2={y(budget)} />
           {areaPath && <path d={areaPath} fill={`url(#pace-${gradient})`} />}
           {actualPath && <path className="fl-pace-actual" d={actualPath} />}
           {projectionPath && <path className="fl-pace-proj" d={projectionPath} />}
-          {bills.map((bill) => (
-            <line key={bill.key} className="fl-pace-bill" x1={x(bill.day)} x2={x(bill.day)}
-              y1={base + 1} y2={base + 7}>
-              <title>{`${bill.label} · ${money(bill.cents, view)}`}</title>
-            </line>
-          ))}
           {isCurrent && actual.length > 1 && (
             <>
               <line className="fl-pace-today" x1={x(todayDay)} x2={x(todayDay)} y1={PAD.t} y2={base} />
@@ -206,7 +205,7 @@ export function PaceChart({ view, safe, today, zoneRef }: Props) {
             </>
           )}
         </svg>
-        <span className="fl-next-label" aria-hidden>{fr ? "Mois prochain" : "Next month"}</span>
+        {hasPlans && <span className="fl-next-label" aria-hidden>{fr ? "Mois prochain" : "Next month"}</span>}
         {canScrub && (
           <input type="range" className="fl-pace-scrub" min={0} max={lastActual} value={current ?? lastActual}
             aria-label={fr ? "Cumul des dépenses par jour" : "Cumulative spending by day"}

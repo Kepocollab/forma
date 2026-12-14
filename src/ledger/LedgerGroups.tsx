@@ -54,11 +54,13 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit, onRemove
     </button>
   );
 
+  const hasBaselineDelta = Boolean(view.previousMonth && view.groups.filter(g => g.delta !== null && g.delta !== g.net).length >= 2);
+
   function renderGroup(group: Bucket, outside = false) {
     const key = group.category;
     const credit = key === "credit";
     const name = label(key);
-    const showDelta = !outside && group.delta !== null;
+    const showDelta = !outside && hasBaselineDelta && group.delta !== null && group.delta !== group.net;
     const single = group.entries.length === 1 && group.entries[0]?.sourceId === "manual" ? group.entries[0] : null;
     const direct = single && onEdit && !readOnly;
     return (
@@ -80,7 +82,7 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit, onRemove
       <div className="fl-table-head">
         <h3 id={titleId}>{fr ? "Catégories" : "Categories"}</h3>
         {undo}
-        {view.previousMonth && <span>{fr ? "Écart" : "Change"}</span>}
+        {hasBaselineDelta && <span>{fr ? "Écart" : "Change"}</span>}
       </div>
       {view.groups.map(group => renderGroup(group))}
       {view.excludedGroups.map(group => renderGroup(group, true))}

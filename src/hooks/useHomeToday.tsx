@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { SampleBanner } from "@/components/studio/SampleBanner";
 import { ExampleMorningLink, TodayHeader } from "@/components/studio/TodayHeader";
 import {
@@ -87,8 +87,8 @@ export function useHomeToday(session: HomeTodaySession, lang: "fr" | "en"): { he
     seedSpaces();
   }
 
-  // First visit only: decide once, then never repopulate a home the person emptied.
-  useEffect(() => {
+  // First visit only: seed before first paint so Home opens directly on the desk with 0 CLS.
+  useLayoutEffect(() => {
     if (seeded.current) return;
     seeded.current = true;
     if (isSampleDismissed()) return;

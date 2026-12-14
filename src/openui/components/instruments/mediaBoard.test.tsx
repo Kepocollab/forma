@@ -113,7 +113,7 @@ describe("MediaStageCard", () => {
     const html = cardHtml();
     expect(html).not.toContain("<img");
     expect(html).toContain('data-testid="media-fallback-hero"');
-    expect(html).toContain("Local preview empty");
+    expect(html).toContain("Drop or attach media");
   });
 
   it("shows a calm shimmer while a declared imageQuery resolves", () => {

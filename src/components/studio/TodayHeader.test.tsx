@@ -198,14 +198,14 @@ describe("the returning home briefing", () => {
     const english = renderToStaticMarkup(<TodayHeader {...props} reducedMotion
       sampleBanner={<SampleBanner lang="en" onClear={clear} />} />);
     expect(english).toContain('data-testid="sample-banner"');
-    expect(english).toContain("Sample morning · Edit anything or try a request");
+    expect(english).toContain("Editable sample · Everything stays on this device");
     expect(english).toContain('data-testid="clear-sample-morning"');
     expect(english).toContain("Clear &amp; start fresh");
     expect(english.indexOf("today-sample-banner")).toBeLessThan(english.indexOf("today-greet"));
     expect(english).not.toContain("●");
 
     const french = renderToStaticMarkup(<SampleBanner lang="fr" onClear={clear} />);
-    expect(french).toContain("Aperçu d’une matinée · Modifiable tout de suite");
+    expect(french).toContain("Aperçu modifiable · Tout reste sur cet appareil");
     expect(french).toContain("Effacer et partir de zéro");
     expect(french).toContain("min-h-11");
 
@@ -220,8 +220,8 @@ describe("the briefing layout rules", () => {
     expect(todayCss).toMatch(/\.today-token \{[^}]*color: var\(--ink-data, var\(--fg\)\)/u);
     expect(todayCss).toMatch(/\.today-token \{[^}]*text-decoration-style: dotted/u);
     expect(todayCss).toMatch(/text-decoration-thickness: 1px/u);
-    expect(todayCss).toMatch(/text-underline-offset: 4px/u);
-    expect(todayCss).toMatch(/text-decoration-color: color-mix\(in srgb, currentColor 40%, transparent\)/u);
+    expect(todayCss).toMatch(/text-underline-offset: 5px/u);
+    expect(todayCss).toMatch(/text-decoration-color: color-mix\(in srgb, currentColor 22%, transparent\)/u);
     expect(todayCss).toContain(".today-token:hover { text-decoration-style: solid; text-decoration-color: currentColor; }");
     expect(todayCss).not.toMatch(/\.today-token-text \{[^}]*background-size/u);
   });

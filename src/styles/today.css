@@ -1,8 +1,8 @@
 /* 01 · Today — one answer on the returning home, in each space's own ink. */
 .today-head {
-  --today-brief: clamp(2.05rem, 1.3rem + 2.4vw, 3.1rem);
-  --today-leading: 1.15;
-  display: grid; gap: 14px; width: 100%; max-width: 980px; min-width: 0;
+  --today-brief: clamp(1.78rem, 1.15rem + 1.95vw, 2.55rem);
+  --today-leading: 1.16;
+  display: grid; gap: 10px; width: 100%; max-width: 100%; min-width: 0;
   color: var(--fg); text-align: start;
 }
 .today-head[data-empty="true"] { gap: 0; }
@@ -40,12 +40,13 @@
 .today-join { display: inline; color: var(--fg-muted); font: inherit; letter-spacing: inherit; }
 
 .today-token {
-  display: inline-block; max-width: calc(100% - 2.75em); margin: 0; padding: 0; border: 0;
+  display: inline; max-width: none; margin: 0; padding: 0; border: 0;
   border-radius: 6px; background: none; color: var(--ink-data, var(--fg)); font: inherit;
   font-variant-numeric: tabular-nums; letter-spacing: inherit; line-height: inherit;
   text-align: start; vertical-align: baseline; cursor: pointer;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
   text-decoration-line: underline; text-decoration-style: dotted; text-decoration-thickness: 1px;
-  text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, currentColor 22%, transparent);
 }
 @media (hover: hover) {
   .today-token:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
@@ -67,9 +68,9 @@
 
 /* Waiting on you: one architectural paper ledger card, one honest action per row. */
 .today-loops {
-  display: grid; gap: 4px; max-width: 560px; min-width: 0; margin-top: 10px;
-  padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px;
-  background: var(--surface); box-shadow: var(--shadow-card);
+  display: grid; gap: 2px; max-width: 760px; min-width: 0; margin-top: 2px;
+  padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: transparent; box-shadow: none;
 }
 .today-head .today-loops-label {
   display: flex; align-items: baseline; gap: 8px; margin: 0 0 2px;
@@ -140,18 +141,18 @@
 /* Synthetic morning strip: one quiet line, a hairline, one crisp reset. */
 .today-sample-banner {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
-  margin-block-end: 2px; padding-block-end: 12px; border-block-end: 1px solid var(--line);
+  margin-block-end: 0; padding-block-end: 10px; border-block-end: 1px solid var(--line);
   color: var(--fg-muted); font: 500 0.8125rem/1.35 var(--font-sans);
 }
 .today-sample-banner > p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .today-sample-banner button {
   display: inline-flex; align-items: center; justify-content: center; margin-inline-start: auto;
-  min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px;
-  background: var(--surface); color: var(--fg);
-  font: 600 0.75rem/1rem var(--font-sans); white-space: nowrap;
+  min-height: 44px; padding: 0 4px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--fg-muted); text-decoration: underline; text-underline-offset: 4px;
+  font: 500 0.75rem/1rem var(--font-sans); white-space: nowrap;
 }
 @media (hover: hover) {
-  .today-sample-banner button:hover { background: var(--surface-alt); border-color: var(--fg-muted); }
+  .today-sample-banner button:hover { color: var(--fg); }
 }
 /* The strip owns the rule while it is shown: one hairline, never two. */
 .today-head:has(> .today-sample-banner) .today-greet {
@@ -209,21 +210,27 @@
 }
 
 @media (max-width: 640px) {
-  .today-head { gap: 12px; }
+  .today-head { gap: 8px; }
   .today-head h1.today-sentence,
   .fs-home .today-head h1.today-sentence {
-    font-size: clamp(1.6rem, 1.3rem + 1.6vw, 1.95rem);
-    letter-spacing: -0.02em; line-height: 1.18;
+    font-size: clamp(1.26rem, 1rem + 1.5vw, 1.68rem);
+    letter-spacing: -0.02em; line-height: 1.24;
   }
-  .today-loop-text { font-size: 0.8125rem; }
-  .today-loops { padding: 10px 12px; }
+  .today-loop-text { font-size: 0.8125rem; white-space: normal; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .today-loop-row { gap: 8px; padding-block: 4px; }
+  .today-loop-action { padding: 0 10px; }
+  .today-loops { padding: 8px 12px; gap: 2px; margin-top: 2px; }
+  .today-sample-banner { gap: 4px 8px; padding-block-end: 6px; font-size: 0.75rem; }
+  .today-sample-banner button { padding: 0 11px; }
 }
 
 /* Laptop 720/768 px: keep greeting, carryovers, prompt and the top of all three
    desk plates inside the first frame — the hero gives back height before the desk does. */
 @media (min-width: 880px) and (max-height: 820px) {
-  .today-head { --today-brief: clamp(1.9rem, 1.2rem + 1.9vw, 2.45rem); gap: 12px; }
-  .today-head .today-greet { padding-block-start: 11px; }
-  .today-loops { margin-top: 6px; padding: 10px 14px; }
-  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose { margin-top: 4px; }
+  .today-head { --today-brief: clamp(1.52rem, 1.02rem + 1.4vw, 1.96rem); gap: 6px; }
+  .today-head .today-greet { padding-block-start: 6px; }
+  .today-sample-banner { padding-block-end: 6px; }
+  .today-loops { margin-top: 2px; padding: 6px 12px; }
+  .today-loop-row { min-height: 36px; }
+  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose { margin-top: 2px; }
 }

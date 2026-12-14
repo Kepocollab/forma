@@ -1,25 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Copy, Minus, Plus } from "lucide-react";
-import { copyToClipboard, planStatusUpdate } from "@/engine/exportSurface";
+import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import { taskFloat } from "@/plan/taskFloat";
-import { dayDiff, formatDay, formatRange } from "@/plan/planDates";
+import { formatRange } from "@/plan/planDates";
 import { MAX_TASK_DAYS } from "@/plan/planSchedule";
 import { TASK_STATUSES, type TaskStatus } from "@/plan/planTypes";
 import { DurationEntry } from "./DurationEntry";
-import { PlanCheckButton } from "./PlanCheckButton";
 import type { ViewProps } from "./PlanStage";
 
-/**
- * Selected task bar, split into two unmistakable chunks so no text ever collides:
- * left  — the 1-click Done checkbox, task title and date range;
- * right — the one-click status update, consequence badge, then the − N days + duration capsule.
- */
-export function PlanFooter({ model, view, labels, lang, ticket, openTrial, title, baseline }: ViewProps) {
+/** Selected task bar: 1-click Done + task title on the left, consequence + duration capsule on the right. */
+export function PlanFooter({ model, view, labels, lang, ticket, openTrial }: ViewProps) {
   const schedule = model.schedule;
-  const fr = lang === "fr";
-  const [copied, setCopied] = useState(false);
-  const proofTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(proofTimer.current), []);
   if (!schedule) return null;
   const id = view === "kanban" ? ticket : model.selected;
   const task = schedule.byId.get(id) ?? schedule.tasks.find((item) => !item.fixed) ?? schedule.tasks[0];
@@ -35,33 +24,10 @@ export function PlanFooter({ model, view, labels, lang, ticket, openTrial, title
   };
   const kanban = view === "kanban";
   const done = task.status === "done";
-  const copyStatus = () => {
-    const text = planStatusUpdate({
-      title, finish: `${formatDay(schedule.release, lang, false)} ${schedule.release.slice(0, 4)}`,
-      deltaDays: baseline ? dayDiff(baseline, schedule.release) : null,
-      done: schedule.tasks.filter((item) => item.status === "done").length,
-      total: schedule.tasks.length,
-      lang,
-    });
-    void copyToClipboard(text).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      window.clearTimeout(proofTimer.current);
-      proofTimer.current = window.setTimeout(() => setCopied(false), 1800);
-    });
-  };
 
   return (
     <footer className="fp-bottom" data-view={view}>
       <div className="fp-bottom-lead">
-        <PlanCheckButton
-          task={task}
-          lang={lang}
-          readOnly={model.readOnly}
-          onToggle={(next) => model.setStatus(task.id, next)}
-          label={done ? labels.markedDone : labels.markDone}
-          className="fp-bottom-check"
-        />
         <div className="fp-task">
           <div className="fp-task-text">
             <span className="fp-title forma-strike-text" data-done={done ? "true" : "false"}>{task.name}</span>
@@ -70,27 +36,9 @@ export function PlanFooter({ model, view, labels, lang, ticket, openTrial, title
         </div>
       </div>
       <div className="fp-bottom-actions">
-        {/* A role=button stays live inside PlanStage's read-only fieldset: sharing status never edits the plan. */}
-        <div
-          role="button"
-          tabIndex={0}
-          data-testid="plan-copy-status"
-          onClick={copyStatus}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); copyStatus(); }
-          }}
-          aria-label={fr ? "Copier le point projet" : "Copy status update"}
-          className="forma-press inline-flex min-h-11 cursor-pointer select-none items-center gap-1.5 rounded-full border border-[color:var(--fp-hair)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg-muted)] transition-colors duration-150 hover:text-[var(--fg)]"
-        >
-          {copied ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.6} aria-hidden="true" />}
-          <span role="status" aria-live="polite">
-            {copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier le point projet" : "Copy status update")}
-          </span>
-        </div>
-        {!openTrial ? (
+        {!openTrial && !done ? (
           <span className="fp-float" data-tone={slackTone}>{slackText}</span>
         ) : null}
-        {!openTrial ? <span className="fp-bottom-rule" aria-hidden="true" /> : null}
         <div className="fp-edit" role="group" aria-label={labels.durationGroup} data-testid="plan-duration">
           {kanban ? (
             <>

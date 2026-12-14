@@ -66,7 +66,7 @@ fn approved_edit_only_sends_the_exact_agreed_program_and_instruction() {
         let Some(Json::Arr(messages)) = provider.get("messages") else { panic!("messages"); };
         assert_eq!(messages.len(), 3);
         let system = messages[0].get("content").and_then(Json::as_str).expect("OpenUI");
-        assert!(system.contains("ReviewDeck") && system.contains("PATCH MODE") && system.contains("]]>openui:config"));
+        assert!(system.contains("WeightedMatrix") && system.contains("PATCH MODE") && system.contains("]]>openui:config"));
         assert_eq!(messages[1].get("role").and_then(Json::as_str), Some("assistant"));
         assert_eq!(messages[1].get("content").and_then(Json::as_str), Some(PROGRAM));
         assert_eq!(messages[2].get("role").and_then(Json::as_str), Some("user"));

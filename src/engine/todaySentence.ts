@@ -127,13 +127,19 @@ export function projectFacts(title: string, date: string, upcoming: boolean, lan
   const fr = lang === "fr";
   const name = projectName(title, lang);
   const verb = fr ? (upcoming ? " tient toujours le " : " se termine le ") : (upcoming ? " still holds " : " ends ");
-  const build = (value: string) => `${value}${verb}${date}`;
+  const build = (value: string, join = verb) => `${value}${join}${date}`;
   const full = build(name);
   if (full.length <= MAX_CLAUSE_CHARS) return { fact: full, lead: full };
+  if (fr && upcoming) {
+    const compact = build(name, " tient le ");
+    if (compact.length <= MAX_CLAUSE_CHARS) return { fact: compact, lead: compact };
+  }
   const keep = name.length - (full.length - MAX_CLAUSE_CHARS) - 1;
   if (keep >= 4) {
-    const short = `${name.slice(0, keep).trimEnd()}…`;
-    const fitted = build(short);
+    const cut = name.slice(0, keep);
+    const space = cut.lastIndexOf(" ");
+    const base = space >= 4 ? cut.slice(0, space) : cut.trimEnd();
+    const fitted = build(`${base}…`);
     if (fitted.length <= MAX_CLAUSE_CHARS) return { fact: fitted, lead: fitted };
   }
   return { fact: full, lead: full };
@@ -156,9 +162,17 @@ export function clauseConnector(index: number, total: number, lang: DigestLang):
   return total === 2 ? (fr ? " et\u00A0" : " and\u00A0") : (fr ? ", et\u00A0" : ", and\u00A0");
 }
 
+const SHARED_MODAL = /^(?:vous pouvez|you can)\b/iu;
+
 /** The clause as it reads in the sentence: opening form, then joined forms. */
-export function clauseText(clause: { lead: string; fact: string }, index: number): string {
-  return index === 0 ? sentenceStart(clause.lead) : clause.fact;
+export function clauseText(
+  clause: { lead: string; fact: string },
+  index: number,
+  previous?: { lead: string; fact: string },
+): string {
+  if (index === 0) return sentenceStart(clause.lead);
+  if (previous && !SHARED_MODAL.test(previous.lead)) return clause.lead;
+  return clause.fact;
 }
 
 /** The whole briefing as one sentence, exactly as the eye reads it. */
@@ -166,5 +180,5 @@ export function sentenceText(clauses: readonly { lead: string; fact: string }[],
   const visible = clauses.slice(0, 3);
   if (!visible.length) return "";
   return `${visible.map((clause, index) =>
-    `${clauseConnector(index, visible.length, lang)}${clauseText(clause, index)}`).join("")}.`;
+    `${clauseConnector(index, visible.length, lang)}${clauseText(clause, index, index > 0 ? visible[index - 1] : undefined)}`).join("")}.`;
 }

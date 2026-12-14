@@ -8,6 +8,7 @@ import {
   decodeLocalText,
   detectMagicKind,
   fileExtensionName,
+  isUtf16Bom,
   makeSourceId,
   utf8ByteLength,
 } from "./limits";
@@ -108,14 +109,12 @@ export async function importLocalFile(
   }
 
   const ext = fileExtensionName(title);
-  const isMail = ext === "eml";
-  const isHtml = ext === "html" || ext === "htm";
+  const isMail = ext === "eml" || detected.mimeType === "message/rfc822";
+  const isHtml = ext === "html" || ext === "htm" || detected.mimeType === "text/html";
   const isIcs = detected.mimeType === "text/calendar";
-  const largeText = lang === "en"
-    ? "The text file exceeds the local 512 KB limit."
-    : "Le fichier texte dépasse la limite locale de 512 Ko.";
+  const largeText = lang === "en" ? "The text file exceeds the local 512 KB limit." : "Le fichier texte dépasse la limite locale de 512 Ko.";
 
-  if (!isMail && !isHtml && !isIcs && bytes.byteLength > MAX_TEXT_BYTES) {
+  if (!isMail && !isHtml && !isIcs && bytes.byteLength > (isUtf16Bom(bytes) ? MAX_TEXT_BYTES * 2 + 2 : MAX_TEXT_BYTES)) {
     return makeErrorSource({
       ownerWorkspaceId,
       title,

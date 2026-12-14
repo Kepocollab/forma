@@ -108,8 +108,7 @@ export function emailToText(raw: string): string {
 }
 /** Excel/Sheets and Slack put both a table and an image on the clipboard; keep the real text. */
 export function meaningfulClipboardText(plain: string, html: string): string {
-  if (plain.trim().length > 0) return plain;
-  return /<table[\s>]/i.test(html) ? htmlToText(html) : "";
+  return plain.trim().length > 0 ? plain : /<table[\s>]/i.test(html) ? htmlToText(html) : "";
 }
 
 /**

@@ -46,7 +46,7 @@ function headerScore(cells: string[], modal: number): number {
   if (filled.length < 2) return 0;
   const labels = filled.filter((cell) => !NUMERIC_CELL.test(cell.trim()));
   if (labels.length < Math.max(2, Math.ceil(filled.length / 2))) return 0;
-  return (filled.length === modal ? 10 : 0) + Math.min(4, labels.filter((cell) => HEADER_HINT.test(cell.trim())).length) * 6 + labels.length;
+  return (filled.length === modal ? 20 : -10) + Math.min(4, labels.filter((cell) => HEADER_HINT.test(cell.trim())).length) * 6 + labels.length;
 }
 
 /**

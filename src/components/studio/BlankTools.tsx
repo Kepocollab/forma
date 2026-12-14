@@ -8,8 +8,7 @@ import type { EverydayTool } from "@/engine/homePreview";
 import type { StarterToolId } from "@/engine/starterTools";
 import { tabDrafts } from "@/engine/tabDraft";
 
-const EVERYDAY: readonly EverydayTool[] = ["day", "ledger", "project", "quotes"];
-const STARTERS: readonly (EverydayTool | StarterToolId)[] = ["map", "room", "media", "budget", "matrix", "projection", "review"];
+const EVERYDAY: readonly EverydayTool[] = ["day", "ledger", "project"];
 const EDGE = 10;
 const GAP = 6;
 const MIN_BELOW = 180;
@@ -164,8 +163,6 @@ export function BlankTools({fr,onCreate}:{fr:boolean;onCreate:(id:EverydayTool)=
         onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
         <RovingPill style={roving.pillStyle} />
         {EVERYDAY.map(item)}
-        <hr className="fs-blank-divider" aria-hidden="true"/>
-        {STARTERS.map(item)}
       </div>, document.body)}
   </>;
 }

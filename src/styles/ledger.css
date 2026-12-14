@@ -1,4 +1,4 @@
-.forma-ledger { container: ledger / inline-size; min-width: 0; color: var(--fg); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.forma-ledger { container: ledger / inline-size; min-width: 0; padding-bottom: 84px; color: var(--fg); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .forma-ledger :is(button, select, input[type="checkbox"]):enabled { cursor: pointer; }
 .forma-ledger :is(button, select, input, [tabindex]):focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .fl-curve:has(input:focus-visible) { outline: none; border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
@@ -58,7 +58,7 @@
 .fl-budget input { width: 6.5ch; min-width: 3.2ch; max-width: 12ch; field-sizing: content; text-align: center; font-size: 14px; background: transparent; border-radius: 4px; }
 .fl-budget input::placeholder { color: var(--fg-muted); opacity: 1; }
 
-.fl-groups { min-width: 0; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 12px 14px; box-shadow: var(--shadow-card); }
+.fl-groups { min-width: 0; border-top: 1px solid var(--line); background: transparent; padding: 12px 0 0; }
 .fl-table-head, .fl-group { padding-inline: 10px; }
 .fl-table-head { min-height: 36px; margin-bottom: 4px; }
 .fl-table-head h3, .fl-back strong { font-size: 15px; letter-spacing: -.01em; }
@@ -152,8 +152,8 @@
 /* Safe to spend — one big answer, one main gesture, collapsible details */
 .fl-safe { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 18px; align-items: start; margin-top: 18px; }
 .fl-safe-strip { grid-column: 1 / -1; order: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.fl-safe-strip .fl-overview { flex: 1 1 300px; }
-.fl-account-strip { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; border: 1px solid var(--line); background: var(--surface); border-radius: 16px; padding: 8px 12px; }
+.fl-safe-strip .fl-overview { flex: 0 1 auto; }
+.fl-account-strip { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 18px; border: 0; background: transparent; border-radius: 0; padding: 0; }
 .fl-account-strip .fl-lead { gap: 2px 10px; } .fl-account-strip .fl-lead > :first-child { flex-basis: auto; }
 .fl-account-strip .fl-lead strong { font-size: 20px; }
 .fl-safe-strip .fl-action { margin-inline-start: auto; } .fl-safe-strip .fl-removed { flex-basis: 100%; margin: 0; }
@@ -171,7 +171,7 @@
 .fl-safe-figure .fl-safe-cents { font-size: .42em; line-height: 1; letter-spacing: -.03em; opacity: .74; }
 .fl-safe-figure[data-long="true"] { font-size: clamp(38px, 5.6cqi, 64px); }
 .fl-safe-label { font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--fg); }
-.fl-safe-sub { font-size: 13px; color: var(--fg-muted); }
+.fl-safe-sub { font-size: 14px; font-weight: 560; color: var(--fg); }
 .fl-safe-sub[data-over="true"] { color: var(--prism-warm); }
 .fl-safe-over { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; color: var(--prism-warm); font-size: clamp(30px, 4.6cqi, 44px); line-height: 1.08; letter-spacing: -.04em; }
 .fl-safe-over strong { font-weight: 700; }
@@ -196,7 +196,7 @@
 .fl-eq-ignore { min-height: 44px; padding-inline: 6px; color: var(--fg-muted); font-size: 12px; font-weight: 500; }
 .fl-eq-bill[data-ignored="true"] .fl-eq-bill-value { text-decoration: line-through; } .fl-eq-divider { height: 1px; background: var(--line); margin-block: 4px; }
 .fl-eq-row[data-final="true"] .v { color: var(--ink-steel); font-size: 14px; }
-.fl-pace { order: 2; min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); padding: 14px 16px 10px; }
+.fl-pace { order: 2; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 4px 0; }
 .fl-pace-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
 .fl-pace-title { font-size: 13px; font-weight: 550; }
 .fl-pace-readout { font-size: 12px; color: var(--fg-muted); }
@@ -215,7 +215,10 @@
 .fl-pace-today { stroke: var(--fg); stroke-width: 1.2; opacity: .75; }
 .fl-pace-dot { fill: var(--ink-steel); stroke: var(--surface); stroke-width: 2; }
 .fl-pace-bill { stroke: var(--warning); stroke-width: 2; stroke-linecap: round; }
-.fl-next-zone { fill: var(--surface-alt); stroke: var(--line-strong); stroke-width: 1; opacity: .6; transition: opacity 220ms var(--ease-morph); } .fl-next-zone[data-hot="true"] { opacity: 1; stroke: var(--ink-steel); stroke-width: 1.2; }
+.fl-pace-axis { fill: var(--fg-muted); font: 500 11px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.fl-next-zone { fill: var(--surface-alt); stroke: var(--line-strong); stroke-width: 1; opacity: .6; transition: opacity 220ms var(--ease-morph); }
+.fl-next-zone[data-idle="true"] { opacity: 0; stroke: transparent; pointer-events: none; }
+.fl-next-zone[data-hot="true"] { opacity: 1; stroke: var(--ink-steel); stroke-width: 1.2; }
 .fl-next-label { position: absolute; inset-inline-end: 4px; bottom: 0; font-size: 12px; color: var(--fg-muted); pointer-events: none; }
 .fl-pace-scrub { position: absolute; inset: 0 9% 0 0; opacity: 0; cursor: crosshair; touch-action: none; } .fl-pace-plot:has(input:focus-visible) { border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .fl-pace-plot input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
@@ -279,8 +282,8 @@
   .fl-remove:hover { color: var(--fg); }
   .fl-use-budget:hover { opacity: .9; }
 }
-@media (pointer: coarse) {
-  .fl-budget input, .fl-inputs :is(select, input[type="date"]), .fl-amount > input, .fl-quick-add input { font-size: max(16px, 1em); }
+@media (pointer: coarse), (max-width: 640px) {
+  .fl-budget input, .fl-inputs :is(select, input[type="date"]), .fl-amount > input, .fl-quick-add input { font-size: max(16px, 1em); min-height: 44px; }
   .fl-quick-chip, .fl-quick-add { min-height: 44px; } .fl-entry-x, .fl-quick-add button { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {

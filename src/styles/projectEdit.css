@@ -254,6 +254,9 @@
   .fp-project-fields { gap: 8px; }
   .fp-project-fields select { padding-inline: 6px; }
 }
+@media (max-width: 640px), (pointer: coarse) {
+  .fp .fp-project .fp-project-date > span button { min-width: 44px; min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .fp .fp-project :is(button, .fp-project-form) { transition: none; animation: none; }
   .fp .fp-project button:active { transform: none; }

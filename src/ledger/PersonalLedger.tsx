@@ -202,12 +202,6 @@ export function PersonalLedger(props: Props) {
           if (amount >= 0 && view.currency) setCurrency(view.currency);
           setBudget(amount);
         }} />
-        {!readOnly && (
-          <button ref={trigger} type="button" className="fl-action forma-press forma-focus-glow"
-            data-testid="ledger-add-expense" onClick={() => openPanel({ type: "new" })}>
-            <Plus size={15} aria-hidden />{fr ? "Ajouter la dépense" : "Add expense"}
-          </button>
-        )}
         {removed && (
           <div className="fl-removed" role="status">
             {fr ? "Dépense retirée" : "Expense removed"}

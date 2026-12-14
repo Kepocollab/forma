@@ -3,7 +3,7 @@ import {
   type ClipboardEvent, type DragEvent, type FormEvent,
 } from "react";
 import { defineComponent, reactive, useFormName, useStateField, useTriggerAction } from "@openuidev/react-lang";
-import { Globe2, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowUpDown, Globe2, Plus, Search } from "lucide-react";
 import { z } from "zod";
 import { searchWebImages, type WebImageResult } from "@/engine/webImageSearch";
 import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
@@ -214,9 +214,9 @@ export const MediaBoard = defineComponent({
                     <span>{fr ? "Photo web" : "Web photo"}</span>
                   </button>
                   {entries.length >= 2 ? (
-                    <button type="button" className="fm-media-btn fm-media-btn-square forma-press forma-focus-glow" title={organizeLabel} aria-label={organizeLabel}
+                    <button type="button" className="fm-media-btn forma-press forma-focus-glow" title={organizeLabel} aria-label={organizeLabel}
                       onClick={() => void triggerAction(organizeLabel, formName, { type: "PatchSurface", params: { patchId: "media-arrange", label: organizeLabel } })}>
-                      <Sparkles size={15} aria-hidden="true" />
+                      <ArrowUpDown size={15} aria-hidden="true" /><span>{fr ? "Organiser" : "Organize"}</span>
                     </button>
                   ) : null}
                 </>

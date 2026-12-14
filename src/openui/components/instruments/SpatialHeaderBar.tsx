@@ -48,7 +48,7 @@ export function MeasureInput({ value, label, max, onChange, fr, locked, allowZer
   );
 }
 
-const ROOM_INPUT = "[&_input]:h-9 [&_input]:w-14 [&_input]:rounded-lg [&_input]:border [&_input]:border-[var(--line)] [&_input]:bg-[var(--surface)] [&_input]:px-1 [&_input]:text-center [&_input]:text-[12px] [&_input]:text-[var(--fg)]";
+const ROOM_INPUT = "[&_input]:h-9 [@media(pointer:coarse)]:[&_input]:h-11 [@media(max-width:640px)]:[&_input]:h-11 [&_input]:w-14 [&_input]:rounded-lg [&_input]:border [&_input]:border-[var(--line)] [&_input]:bg-[var(--surface)] [&_input]:px-1 [&_input]:text-center [&_input]:text-[12px] [&_input]:text-[var(--fg)]";
 
 interface HeaderProps {
   title: string; uid: string; fr: boolean; locked: boolean; width: number; height: number; summary: string;

@@ -15,7 +15,7 @@
   font: 400 var(--body-size)/var(--body-leading) var(--font-sans);
   letter-spacing: -.018em; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
 }
-article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg, transparent); }
+article:has(> .fp) { padding: 0; gap: 0; overflow: clip; border: 0 !important; box-shadow: none !important; background: transparent !important; }
 .fp *, .fp *::before, .fp *::after { box-sizing: border-box; }
 .fp [hidden] { display: none !important; }
 .fp button {
@@ -128,7 +128,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 }
 .fp-task { gap: 10px; min-width: 0; flex: 1; }
 .fp-task-text { min-width: 0; display: grid; gap: 5px; }
-.fp-title { display: block; font-weight: 600; font-size: 15px; letter-spacing: -.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-title { display: inline-block; justify-self: start; max-width: 100%; font-weight: 600; font-size: 15px; letter-spacing: -.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-range { display: block; color: var(--fp-grey); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-bottom-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-left: auto; }
 .fp-float {
@@ -140,7 +140,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-float[data-tone="critical"] { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
 /* Distinct chunking: consequence badge | duration capsule, never glued together. */
 .fp-bottom-rule { flex-shrink: 0; align-self: center; width: 1px; height: 24px; background: var(--fp-edge); }
-.fp-edit { gap: 4px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface-alt); }
+.fp-edit { gap: 4px; padding: 2px; border: 0; border-radius: 999px; background: transparent; }
 .fp-duration { min-width: 82px; text-align: center; font-size: 14px; font-weight: 550; white-space: nowrap; }
 .fp .fp-bottom .fp-days-entry {
   min-height: 40px; padding: 0 14px; border-radius: 999px;

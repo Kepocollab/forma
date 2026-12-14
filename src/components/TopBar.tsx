@@ -1,10 +1,9 @@
-import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Search, Settings2, TriangleAlert, Undo2 } from "lucide-react";
+import { ChevronDown, Clock3, Ellipsis, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatShortcut } from "@/utils/platformShortcut";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
 import { getChromeCopy } from "./chromeCopy";
-import { hasTabDraft, watchTabDrafts } from "@/engine/tabDraft";
 import { WorkspaceBar, type WorkspaceBarProps } from "./WorkspaceBar";
 import { KbdHint } from "./studio/KbdHint";
 import { Popup } from "./studio/Popup";
@@ -60,8 +59,6 @@ export function TopBar(props: TopBarProps) {
   const status = useSyncExternalStore(watchStorage, () => localStatus(current?.id ?? ""), () => "saved" as const);
   const desk = useContext(FieldContext);
   const unsaved = useSyncExternalStore(desk?.subscribe ?? noFields, () => !!current && !!desk?.unsaved(current.id), () => false);
-  const inTab = useSyncExternalStore(watchTabDrafts, () => hasTabDraft(current?.id ?? ""), () => false);
-  const draft = unsaved || inTab;
   const fr = lang === "fr";
   const warning = fr
     ? "Brouillon non enregistré. Il sera perdu si tu fermes ou recharges cet onglet."
@@ -81,10 +78,8 @@ export function TopBar(props: TopBarProps) {
   }, [more]);
   useEffect(() => { previousMenu.current = "main"; setOpen(null); }, [showHome, spaces?.activeId]);
   const close = () => setOpen(null);
-  const paletteHint = formatShortcut({ mod: true, shift: true, key: "K" });
   const undoHint = formatShortcut({ mod: true, key: "Z" });
   const redoHint = formatShortcut({ mod: true, shift: true, key: "Z" });
-  const paletteLabel = fr ? `Palette de commandes (/ ou ${paletteHint})` : `Command palette (/ or ${paletteHint})`;
 
   return (
     <header className="fs-header" data-testid="space-header">
@@ -108,27 +103,15 @@ export function TopBar(props: TopBarProps) {
         </Popup>
       </>}
       <div className="fs-actions">
-        {!showHome && current && (!props.session || props.session.code) && (status === "failed"
-          ? <button className="fs-unsaved forma-focus-glow text-[12px] tabular-nums" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
-              <TriangleAlert size={14} aria-hidden="true" /><span role="alert" className="max-[380px]:sr-only">{fr ? "Non enregistré" : "Not saved"}</span>
-            </button>
-          : <span className="fs-saved text-[12px] tabular-nums" data-testid="space-save-status" data-status={draft && status === "saved" ? "draft" : status}
-                role="status" aria-label={unsaved ? warning : undefined}
-                title={unsaved ? warning : status === "saved" && !draft ? (fr ? "Enregistré dans ce navigateur" : "Saved in this browser") : undefined}>
-              {status === "pending" || draft ? <Clock3 size={13} aria-hidden /> : <Check size={13} aria-hidden />}
-              <span>{unsaved ? (fr ? "Brouillon non enregistré" : "Unsaved draft")
-                : status === "pending" ? (fr ? "Enregistrement…" : "Saving…")
-                : draft ? (fr ? "Brouillon dans l’onglet" : "Draft in this tab") : (fr ? "Enregistré ici" : "Saved here")}</span>
-            </span>)}
-        {props.onOpenPalette && (
-          <button type="button" data-testid="space-command-palette"
-            onClick={() => { close(); props.onOpenPalette?.(); }}
-            aria-haspopup="dialog" aria-expanded={props.paletteOpen} aria-keyshortcuts="/ Control+Shift+K Meta+Shift+K"
-            aria-label={paletteLabel} title={paletteLabel}
-            className="forma-press forma-focus-glow inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] sm:w-auto sm:px-3">
-            <Search size={16} strokeWidth={1.8} aria-hidden="true" />
-            <KbdHint label="/" />
+        {!showHome && current && (!props.session || props.session.code) && status === "failed" && (
+          <button className="fs-unsaved forma-focus-glow text-[12px] tabular-nums" type="button" aria-label={fr ? "Non enregistré · Sauvegarder une copie" : "Not saved · Back up a copy"} onClick={() => setOpen("export")}>
+            <TriangleAlert size={14} aria-hidden="true" /><span role="alert" className="max-[380px]:sr-only">{fr ? "Non enregistré" : "Not saved"}</span>
           </button>
+        )}
+        {!showHome && current && unsaved && status !== "failed" && (
+          <span className="fs-saved text-[12px] tabular-nums" data-testid="space-save-status" data-status="draft" role="status" aria-label={warning} title={warning}>
+            <Clock3 size={13} aria-hidden /><span>{fr ? "Brouillon non enregistré" : "Unsaved draft"}</span>
+          </span>
         )}
         {editable?.canUndo && (
           <button type="button" className="fs-icon forma-press forma-focus-glow fm-history-step sm:w-auto! sm:gap-1.5 sm:px-2.5" data-testid="space-undo"

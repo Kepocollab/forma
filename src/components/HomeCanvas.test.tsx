@@ -57,7 +57,7 @@ describe("The home is for free creation and the person's real work", () => {
       }}/>);
     expect(html).toContain('data-has-sources="true"');
     expect(html).toContain('data-testid="forma-home-recent-saved"');
-    expect(html).toContain('data-testid="open-blank-tools"');
+    expect(html).not.toContain('data-testid="open-blank-tools"');
   });
   it("reveals offline only after deliberate selection", () => {
     expect(work(true)).toContain("Qu’est-ce que tu cherches à savoir\u202F?");
@@ -95,10 +95,10 @@ describe("The home is for free creation and the person's real work", () => {
   it("invites a natural update on the living desk and keeps the blank prompt for a first run", () => {
     const returningEn = renderToStaticMarkup(<HomeCanvas lang="en" onSubmitPrompt={() => {}}
       recentWorkspaces={[{ id:"saved",title:"Mon outil" }]} />);
-    expect(returningEn).toContain("Update a space or create a new tool…");
+    expect(returningEn).toContain("Update or build…");
     const returningFr = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
       recentWorkspaces={[{ id:"saved",title:"Mon outil" }]} />);
-    expect(returningFr).toContain("Mettre à jour un espace ou créer un outil…");
+    expect(returningFr).toContain("Modifier ou créer…");
     expect(work()).toContain("Write your request…");
     expect(work(true)).toContain("Écris ta demande…");
   });

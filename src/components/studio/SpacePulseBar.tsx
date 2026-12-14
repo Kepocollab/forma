@@ -119,7 +119,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
               setDraft(note);
               setEditing(true);
             }}
-            className={`${BTN} h-11 min-w-0 max-w-full`}
+            className={`${BTN} h-11 min-w-11 max-w-full`}
           >
             <StickyNote size={13} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
             <span className="truncate">{note || (fr ? "Ajouter une note" : "Add note")}</span>

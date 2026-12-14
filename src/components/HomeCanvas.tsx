@@ -15,7 +15,6 @@ import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from 
 import { preparePasteOffer, stripPastedOffer, withoutAt, type PasteOffer } from "@/engine/composerDrafts";
 import { WorkspaceCards } from "./studio/WorkspaceCards";
 import { WorkshopMark } from "./studio/WorkshopMark";
-import { QuickMagicStrip } from "./studio/QuickMagicStrip";
 import { IntentChips } from "./studio/IntentChips";
 import { IntentLayer } from "./studio/IntentLayer";
 import { IntentPreview } from "./studio/IntentPreview";
@@ -120,13 +119,6 @@ export function HomeCanvas({
     onSubmitPrompt(value);
   }
 
-  function magicPrompt(prompt: string): void {
-    updatePrompt("");
-    sourceSlot?.clearIssue?.();
-    window.dispatchEvent(new CustomEvent("forma:rgb-pulse"));
-    onSubmitPrompt(prompt);
-  }
-
   function handlePaste(event: ReactClipboardEvent<HTMLTextAreaElement>): void {
     if (!sourceSlot) return;
     const data = event.clipboardData;
@@ -144,7 +136,7 @@ export function HomeCanvas({
   useEffect(() => {
     if (!pasteAsSource) return;
     const onPaste = (event: ClipboardEvent) => {
-      const target = event.target as Element | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (!homeRef.current?.getClientRects().length || event.defaultPrevented ||
         target?.closest("input, textarea, select, [contenteditable], [role='textbox']") ||
         document.querySelector("dialog[open], [role='dialog'], [aria-modal='true']")) return;
@@ -185,7 +177,7 @@ export function HomeCanvas({
   }
 
   const placeholder = hasSources ? copy.placeholderHomeAttached
-    : returning ? (fr ? "Mettre à jour un espace ou créer un outil…" : "Update a space or create a new tool…")
+    : returning ? (fr ? "Modifier ou créer…" : "Update or build…")
       : fr ? "Écris ta demande…" : "Write your request…";
   return (
     <section ref={homeRef} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
@@ -228,7 +220,6 @@ export function HomeCanvas({
                   if (rest === null || sourceSlot.composer.onConvertPastedToSource?.() !== true) return false;
                   updatePrompt(rest); return true;
                 }} />}
-              {returning && <label htmlFor={requestId} className="fs-new-request-label">{fr ? "Nouvelle demande" : "New request"}</label>}
               <div className="forma-home-prompt-wrap" data-has-text={canSend}>
                 <div className="forma-glass-bar forma-home-bar forma-focus-glow forma-bar-unroll">
                   {sourceSlot && <SourceAttachButton lang={lang} isHome onAddFiles={sourceSlot.composer.onAddFiles}
@@ -247,14 +238,13 @@ export function HomeCanvas({
                       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
                     }}
                     onPaste={handlePaste} enterKeyHint="send" autoComplete="off" disabled={isStreaming}
-                    placeholder={placeholder} aria-label={returning ? undefined : copy.askForma} />
+                    placeholder={placeholder} aria-label={copy.askForma} />
                 </div>
                 <button type="submit" data-testid="forma-home-send-orb" data-has-text={canSend} aria-label={copy.sendPrompt}
                   disabled={isStreaming || !canSend || turn !== undefined} className="forma-send-orb forma-send-spin forma-orb-arrive forma-press">
                   <ArrowUp size={19} strokeWidth={2.1} aria-hidden="true" />
                 </button>
               </div>
-              {returning && !isStreaming && !hasSources && <QuickMagicStrip fr={fr} onCreate={onCreate} onSubmitPrompt={magicPrompt} />}
               {!returning && <IntentChips text={turn ?? prompt} lang={lang} textareaRef={inputRef}
                 onSelectToken={(start, end) => { inputRef.current?.focus({ preventScroll: true }); inputRef.current?.setSelectionRange(start, end); setCaret(start); }} />}
               {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
@@ -270,7 +260,7 @@ export function HomeCanvas({
                 ))}
               </div>
             )}
-            {onCreate && onCompareManual && !isStreaming && (
+            {!returning && onCreate && onCompareManual && !isStreaming && (
               <div className="forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
                 <BlankTools fr={fr} onCreate={(id) => { sourceSlot?.clearIssue?.(); if (id === "quotes") setQuotes(true); else onCreate(id); }} />
               </div>

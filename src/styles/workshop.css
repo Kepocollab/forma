@@ -2,7 +2,7 @@
 .fs-home { position: relative; }
 .fs-home[data-returning] {
   width: min(100%, 1160px);
-  margin: clamp(20px, 5dvh, 56px) auto 48px;
+  margin: clamp(12px, 2.4dvh, 28px) auto 40px;
   color: var(--fg);
   text-align: left;
   font: 1rem/1.5 var(--font-sans);
@@ -30,8 +30,8 @@
 /* 1280×720 and 1366×768 laptops: greeting, carryovers, prompt and the top of all
    three desk plates land in the first frame. The hero yields height before the desk. */
 @media (min-width: 880px) and (max-height: 820px) {
-  .fs-home[data-returning] { margin-top: clamp(14px, 3dvh, 40px); margin-bottom: 32px; }
-  .fs-home[data-returning=true] .fs-collection { margin-block-start: 14px; }
+  .fs-home[data-returning] { margin-top: 8px; margin-bottom: 24px; }
+  .fs-home[data-returning=true] .fs-collection { margin-block-start: 10px; }
 }
 .fs-home button:not(:disabled) { cursor: pointer; }
 .fs-file-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
