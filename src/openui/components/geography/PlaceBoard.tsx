@@ -2,6 +2,7 @@ import { defineComponent, reactive, useIsStreaming, useStateField } from "@openu
 import { Plus, RotateCcw } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { z } from "zod";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import {
   addPlace, deletePlace, editPlace, fullName, MAX_PLACES, movePlace, readPlaces, resolvePlace,
@@ -40,6 +41,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
   const [focusRequest, refocus] = useReducer((n: number) => n + 1, 0);
   const [viewSelection, setViewSelection] = useState("");
   const [issue, setIssue] = useState("");
+  const [evaluation, setEvaluation] = useState("");
   const activePanel = useRef<HTMLElement>(null);
   const rows = state.rows;
   const list = useRef<HTMLDivElement>(null);
@@ -88,7 +90,43 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
     save(JSON.stringify(next));
     setEditing(null);
     setIssue("");
+    setEvaluation("");
     return true;
+  }
+  function announce(label: string, index: number, total: number, km: number | null = null) {
+    const amount = km === null ? "" : ` · +${km.toLocaleString(fr ? "fr-FR" : "en-US")} km`;
+    setEvaluation(`${label} · ${fr ? "étape" : "stop"} ${index}/${total}${amount}`);
+  }
+  function announcePin(id: string) {
+    select(id);
+    const at = pins.findIndex((pin) => pin.id === id);
+    const pin = pins[at];
+    if (pin) announce(pin.label, pin.index, rows.length, at > 0 ? Math.round(haversineKm(pins[at - 1]!.point.xy, pin.point.xy)) : null);
+  }
+  function addPoint(point: PointFeature) {
+    const next = addPlace(state, fullName(point));
+    if (!change(next)) { setIssue(duplicate); setEvaluation(""); return; }
+    const km = pins.length ? Math.round(haversineKm(pins.at(-1)!.point.xy, point.xy)) : null;
+    announce(fullName(point), next.rows.length, next.rows.length, km);
+  }
+  function add() {
+    if (!draft.trim()) return;
+    const next = addPlace(state, draft);
+    if (!change(next)) { setIssue(duplicate); setEvaluation(""); return; }
+    setDraft("");
+    const row = next.rows.at(-1);
+    if (!row) return;
+    const point = (source ? resolvePlace(row, source) : resolveCity(row, atlas)).point;
+    announce(row.label, next.rows.length, next.rows.length,
+      point && pins.length ? Math.round(haversineKm(pins.at(-1)!.point.xy, point.xy)) : null);
+  }
+  function reorder(nextIndex: number) {
+    if (!activeRow) return;
+    const order = pins.filter((pin) => pin.id !== activeRow.id);
+    const moved = pins.find((pin) => pin.id === activeRow.id);
+    if (moved) order.splice(nextIndex, 0, moved);
+    if (!change(movePlace(state, activeRow.id, nextIndex))) return;
+    setEvaluation(`${activeRow.label} · ${fr ? "étape" : "stop"} ${nextIndex + 1}/${rows.length} · ${Math.round(routeDistanceKm(order)).toLocaleString(fr ? "fr-FR" : "en-US")} km`);
   }
   function select(id: string) {
     refocus();
@@ -140,7 +178,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
   );
   const mapPane = (
     <div className="geo-side" key="map-pane">
-      {mapSource && pins.length > 0 && <PlaceMap source={mapSource} pins={pins} selected={active} fr={fr} select={select} focusRequest={focusRequest}
+      {mapSource && pins.length > 0 && <PlaceMap source={mapSource} pins={pins} selected={active} fr={fr} select={announcePin} focusRequest={focusRequest}
         key={source ? "file" : "atlas"} owner={!source && !disabled && space && symbol ? { space, symbol } : undefined} />}
       {!source && !pins.length && <p className="geo-text">
         {fr ? "Aucun lieu reconnu dans la carte locale. Temps de trajet inconnu." : "No matching place in the local map. Travel time unknown."}
@@ -158,6 +196,8 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
           {pins.length >= 2 && totalRouteKm >= 450 && formatFlightEstimate(totalRouteKm, fr)}
         </span>
       </div>
+      <p className="geo-text geo-command-status tabular-nums" role="status" aria-live="polite" aria-atomic="true"
+        data-testid="geo-eval" style={{ fontSize: 12 }}>{evaluation}</p>
       <div className="geo-split" data-map={pins.length > 0} data-active={Boolean(activeRow && activeResult)}>
         {pins.length > 0 && mapPane}
         {hasActivePanel && activeRow && activeResult && (
@@ -174,7 +214,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
                 {!disabled && (
                   <div className="geo-active-tools">
                     {rows.length > 1 && <PlaceOrderMenu value={selectedIndex} count={rows.length} labels={rows.map((entry) => entry.label)}
-                      fr={fr} onChange={(nextIdx) => change(movePlace(state, activeRow.id, nextIdx))} />}
+                      fr={fr} onChange={reorder} />}
                     {rowActions(activeRow, "map")}
                   </div>
                 )}
@@ -186,12 +226,7 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
         )}
         <div className="geo-list" ref={list} key="place-list">
           {hasRoom && (
-            <form className="geo-edit" onSubmit={(e) => {
-              e.preventDefault();
-              if (!draft.trim()) return;
-              if (change(addPlace(state, draft))) setDraft("");
-              else setIssue(duplicate);
-            }}>
+            <form className="geo-edit" onSubmit={(e) => { e.preventDefault(); add(); }}>
               <input list={suggestionsId} value={draft} maxLength={256} onChange={(e) => { setDraft(e.currentTarget.value); if (issue) setIssue(""); }}
                 aria-label={fr ? "Ajouter un lieu" : "Add a place"} placeholder={fr ? "Ville, lieu ou adresse…" : "City, place or address…"} />
               <datalist id={suggestionsId}>{suggestions.map((option) => <option key={option} value={option} />)}</datalist>
@@ -199,14 +234,13 @@ function Board({ fr, names, value, save, disabled, space, symbol }: BoardProps) 
             </form>
           )}
           {hasRoom && source && (
-            <select className="geo-choice" aria-label={fr ? "Ajouter depuis le fichier" : "Add from file"} value=""
-              onChange={(e) => {
-                const point = source.points.find((p) => p.id === e.currentTarget.value);
-                if (point && !change(addPlace(state, fullName(point)))) setIssue(duplicate);
-              }}>
-              <option value="">{fr ? "Ajouter depuis le fichier…" : "Add from file…"}</option>
-              {source.points.map((p) => <option key={p.id} value={p.id}>{fullName(p)} · #{p.index}</option>)}
-            </select>
+            <AtelierSelect className="geo-choice" ariaLabel={fr ? "Ajouter depuis le fichier" : "Add from file"}
+              value="" placeholder={fr ? "Ajouter depuis le fichier…" : "Add from file…"}
+              options={source.points.map((point) => ({ value: point.id, label: `${fullName(point)} · #${point.index}` }))}
+              onChange={(id) => {
+                const point = source.points.find((entry) => entry.id === id);
+                if (point) addPoint(point);
+              }} />
           )}
           <p className="geo-text geo-command-status" role="status">{issue}</p>
           {rows.map((row, i) => (

@@ -89,7 +89,7 @@
   border-radius: 999px;
   color: var(--fg);
   background: var(--surface-alt);
-  transition: background-color 140ms ease, color 140ms ease, transform 150ms var(--ease-press);
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), transform 150ms var(--ease-press);
 }
 .fq-btn:enabled:active, .fq-step button:enabled:active, .fq-icon:enabled:active { transform: scale(0.96); }
 .fq-btn svg { flex-shrink: 0; }
@@ -129,7 +129,7 @@
     background: currentColor;
     border-radius: 50%;
     transform: translate(-50%, -50%);
-    transition: transform 200ms var(--ease-morph), box-shadow 200ms var(--ease-morph);
+    transition: transform 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
   }
   [data-selected="true"] .fq-track span {
     background: var(--ink-data, var(--signal));
@@ -191,7 +191,7 @@
 .fq-cols { padding-block: 0 7px; }
 .fq-cols button { display: inline-flex; white-space: nowrap; justify-content: flex-end; gap: 4px; align-items: center; }
 .fq-cols button:first-child { justify-content: flex-start; }
-.fq-row { min-height: 61px; border-radius: 13px; font-size: 14px; font-weight: 480; transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph); }
+.fq-row { min-height: 61px; border-radius: 13px; font-size: 14px; font-weight: 480; transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)); }
 .fq-row + .fq-row { margin-top: 2px; }
 .fq-row[data-selected="true"] { background: var(--surface-alt); font-weight: 590; }
 .fq-row[data-excluded="true"] { color: var(--fg-muted); }
@@ -263,7 +263,7 @@
   .fq-amount { min-width: 38px; }
 }
 @container decision (max-width: 320px) {
-  .fq-grid { grid-template-columns: minmax(0, 1fr) 42px minmax(64px, auto) 44px; gap: 4px; }
+  .fq-grid { grid-template-columns: minmax(0, 1fr) 44px minmax(64px, auto) 44px; gap: 4px; }
   .fq-cols button:nth-child(2) span:first-child { display: none; }
   .fq-cols .fq-short { display: inline; }
   .fq-name span svg { display: none; }
@@ -272,6 +272,15 @@
   .fq-controls { padding-inline: 8px; }
 }
 @media (pointer: coarse) {
+  .fq-search, .fq-dialog input, .fq-dialog textarea, .fq-step input, .fq-budget input, .fq select { font-size: max(16px, 1em); }
+}
+/* Phones and coarse pointers: every quote control reaches 44px, fields render at 16px. */
+@media (pointer: coarse), (max-width: 640px) {
+  .fq-cols button, .fq-row button, .fq-icon, .fq-step button, .fq-step label,
+  .fq-btn, .fq-dialog .fq-icon, .fq-tools button { min-width: 44px; min-height: 44px; }
+  .fq-search, .fq select, .fq-dialog input, .fq-dialog textarea,
+  .fq-step input, .fq-budget input { min-height: 44px; }
+  .fq-name span, .fq-headline, .fq-dialog h3 { overflow-wrap: anywhere; }
   .fq-search, .fq-dialog input, .fq-dialog textarea, .fq-step input, .fq-budget input, .fq select { font-size: max(16px, 1em); }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -4,6 +4,8 @@ import { Renderer } from "@openuidev/react-lang";
 import { isManualProject } from "@/plan/manualProject";
 import { ImpactGenericCard, ImpactPlanBar } from "@/components/context";
 import { GenerationBlueprint } from "@/components/GenerationBlueprint";
+import { StreamTailGhost } from "@/components/studio/BlueprintGhost";
+import { isPlanBWorkspace } from "@/components/studio/ModeSafetyBanner";
 import { ToolThemeBackdrop } from "@/components/studio/ToolThemeBackdrop";
 import { RunNotice } from "@/components/RunNotice";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
@@ -230,6 +232,8 @@ export function SurfaceStage({
         onDrop={handleDrop}
         data-holding-before={showBefore ? "true" : "false"}
         data-building={(creating && surfaceReady) || undefined}
+        data-refining={run?.phase === "streaming" && run.kind === "refine" ? "true" : undefined}
+        data-mode={host.readOnly ? "locked" : isPlanBWorkspace(saved) ? "plan-b" : "live"}
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
         className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--signal)] shadow-[var(--focus-ring-glow)]" : ""}`}
       >
@@ -259,7 +263,7 @@ export function SurfaceStage({
 
         <div className="relative grid min-w-0">
           {!surfaceReady && interrupted ? null : (!surfaceReady || blueprintExiting) ? (
-            <GenerationBlueprint key={activeId} exiting={surfaceReady} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
+            <GenerationBlueprint key={activeId} exiting={surfaceReady} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} partialCode={session.code} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
           ) : null}
           {surfaceReady ? (
             <>
@@ -287,6 +291,7 @@ export function SurfaceStage({
               </fieldset>
             </>
           ) : null}
+          {surfaceReady ? <StreamTailGhost active={creating} prompt={canShowRequest ? session.activePrompt : ""} code={session.code} /> : null}
         </div>
       </div>
     </SurfaceErrorBoundary>

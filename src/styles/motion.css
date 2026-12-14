@@ -21,7 +21,7 @@
 }
 
 .forma-focus-glow {
-  transition: box-shadow 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
+  transition: box-shadow var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover);
 }
 .forma-focus-glow:focus-visible,
 .forma-focus-glow:has(:focus-visible) {
@@ -32,6 +32,14 @@
   outline: none;
   box-shadow: none;
 }
+
+/* Silky roving highlight: GPU pill, zero CLS, first-entry snap then a 220ms glide. */
+.forma-roving-host { position: relative; }
+.forma-roving-pill {
+  position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
+  border: 0; border-radius: 10px; background: var(--surface-hover); will-change: transform, opacity;
+}
+.forma-roving-pill.forma-roving-flush { border-radius: 0; }
 
 .forma-arrive-stage, .forma-arrive-dock, .forma-main-stage, .forma-dock-shell,
 .forma-main-stage :is(article, fieldset) { min-inline-size: 0; }
@@ -55,8 +63,7 @@
 .forma-stream-block .forma-stream-block,
 .forma-stream-block .forma-reveal { animation: none; }
 @keyframes forma-reveal {
-  from { opacity: 0; transform: translate3d(0, 10px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 /* Attached & remote imagery: warm matte settle and calm progressive sheen. */
@@ -170,21 +177,18 @@
 
 .forma-mark--streaming { animation: forma-mark-breathe 2.8s var(--ease-morph) infinite alternate; }
 @keyframes forma-mark-breathe {
-  from { opacity: 0.72; transform: translate3d(0, 0.45px, 0); }
-  to { opacity: 1; transform: translate3d(0, -0.45px, 0); }
+  from { opacity: 0.72; transform: translate3d(0, 0.45px, 0); } to { opacity: 1; transform: translate3d(0, -0.45px, 0); }
 }
 
 .forma-stop-breathe { animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate; }
 @keyframes forma-stop-breathe {
-  from { transform: scale(0.92); opacity: 0.78; }
-  to { transform: scale(1.06); opacity: 1; }
+  from { transform: scale(0.92); opacity: 0.78; } to { transform: scale(1.06); opacity: 1; }
 }
 
 /* Sculpted bar sweep & living SVG curve draw-in. */
 .forma-bar-grow { animation: forma-bar-grow 280ms var(--ease-morph) backwards; }
 @keyframes forma-bar-grow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(var(--bar-scale, 1)); }
+  from { transform: scaleX(0); } to { transform: scaleX(var(--bar-scale, 1)); }
 }
 .forma-chart-stroke, .forma-chart-endpoint, .forma-chart-fade {
   animation: forma-chart-fade 340ms var(--ease-morph) backwards;
@@ -222,19 +226,15 @@
   border-inline-start: 2px solid var(--prism-warm);
 }
 
-.forma-press { touch-action: manipulation; transition: transform 150ms var(--ease-tactile); }
-.forma-press:not(:disabled):active { transform: scale(0.97); }
+.forma-press { touch-action: manipulation; transition: transform 240ms var(--ease-hover); }
+.forma-press:not(:disabled):active { transform: scale(0.97); transition: transform 150ms var(--ease-tactile); }
 .forma-ember, .forma-caret { opacity: 1; }
 
 .forma-drawer-enter {
-  opacity: 0; pointer-events: none;
-  transform: translate3d(100%, 0, 0);
+  opacity: 0; pointer-events: none; transform: translate3d(100%, 0, 0);
   transition: transform 320ms var(--ease-morph), opacity 280ms var(--ease-morph);
 }
-.forma-drawer-enter[data-open="true"] {
-  opacity: 1; pointer-events: auto;
-  transform: translate3d(0, 0, 0);
-}
+.forma-drawer-enter[data-open="true"] { opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0); }
 
 .forma-arrive-stage { transition: opacity 260ms var(--ease-morph); scrollbar-gutter: stable; overflow-anchor: auto; }
 

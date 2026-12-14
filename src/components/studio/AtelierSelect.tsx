@@ -2,6 +2,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { popupPosition, usePanelPresence } from "./Popup";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 export interface AtelierOption { value: string; label: string; disabled?: boolean }
 export interface AtelierSelectProps {
   id?: string; testId?: string; ariaLabel?: string; value: string; options: ReadonlyArray<AtelierOption>;
@@ -62,7 +63,10 @@ export function AtelierSelect({
   const [open, setOpen] = useState(false);
   const present = usePanelPresence(open, 160);
   const [highlighted, setHighlighted] = useState(0);
-  const [highlight, setHighlight] = useState({ y: 0, h: 0 });
+  const roving = useRovingHighlight('[role="option"]');
+  const { showAt, clear } = roving;
+  // The portal unmounts between opens: never re-mount a stale pill.
+  useLayoutEffect(() => { if (!present) clear(); }, [present, clear]);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null), optionRefs = useRef<Array<HTMLDivElement | null>>([]);
   const current = selectedIndex(options, value), display = (current >= 0 ? options[current]?.label : undefined) ?? placeholder ?? value;
@@ -101,12 +105,13 @@ export function AtelierSelect({
     if (!open) return;
     const element = optionRefs.current[highlighted], list = listRef.current;
     if (!element) return;
-    setHighlight({ y: element.offsetTop, h: element.offsetHeight });
-    if (!list) return;
-    const item = element.getBoundingClientRect(), box = list.getBoundingClientRect();
-    if (item.top < box.top) list.scrollTop -= box.top - item.top + 6;
-    else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom + 6;
-  }, [open, highlighted]);
+    if (list) {
+      const item = element.getBoundingClientRect(), box = list.getBoundingClientRect();
+      if (item.top < box.top) list.scrollTop -= box.top - item.top + 6;
+      else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom + 6;
+    }
+    showAt(element);
+  }, [open, highlighted, showAt]);
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -147,9 +152,9 @@ export function AtelierSelect({
           data-forma-portal="" data-open={open} data-closing={!open || undefined}
           data-testid={testId ? `${testId}-menu` : "atelier-select-menu"}
           className="fs-popup forma-select-menu overflow-y-auto overscroll-contain rounded-[16px] p-1.5 shadow-[var(--shadow-z3)] [animation-timing-function:var(--ease-morph)]!">
-          <div className="relative">
-            <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0"
-              style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />
+          <div ref={roving.containerRef} className="relative forma-roving-host"
+            onPointerMove={roving.onPointerMove} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+            <RovingPill style={roving.pillStyle} />
             {options.map((option, index) => (
               <AtelierOptionRow key={`${option.value}-${index}`} option={option} id={optionId(index)}
                 selected={option.value === value} active={index === highlighted}

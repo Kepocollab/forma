@@ -10,8 +10,9 @@
   display:grid; grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
   grid-template-areas:"title plot" "value plot" "keys plot"; grid-template-rows:auto minmax(0,1fr) auto;
   min-inline-size:0; column-gap:clamp(10px,2vw,30px); row-gap:10px;
-  padding:clamp(12px,2.6vw,32px); background:var(--surface-alt); border-radius:12px;
-  border:1px solid var(--line-strong);
+  padding:clamp(14px,2.6vw,30px); background:var(--surface); border-radius:14px;
+  border:1px solid var(--line);
+  box-shadow:inset 0 3px 0 var(--ink-data, var(--line-strong)), var(--shadow-card);
 }
 .fm-measure-info { display:contents; }
 .fm-measure-info h2 { grid-area:title; margin:0; align-self:start; overflow-wrap:anywhere; }
@@ -91,7 +92,11 @@
   .fm-measure[data-grab=true] .fm-measure-bar,
   .fm-measure[data-grab=true] .fm-measure-lens { transition:transform 160ms var(--ease-morph), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph), box-shadow 160ms var(--ease-morph); }
   .fm-measure[data-grab=true] .fm-measure-lens { transform:scale(1.04); }
-  .fm-measure-actions button { transition:transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph); }
+  .fm-measure-actions button {
+    transition: transform 140ms var(--ease-tactile),
+      background-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1));
+  }
   .fm-measure-actions button:enabled:active { transform:scale(0.94); }
   .fm-marks input { transition:transform 150ms var(--ease-tactile), background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph); }
   .fm-marks label:active input { transform:scale(0.9); }
@@ -130,4 +135,75 @@
 @media (forced-colors:active) {
   .fm-measure-bar,.fm-measure-lens::after { background:Highlight; }
   .fm-measure-lens,.fm-measure-trough { border:1px solid CanvasText; }
+}
+
+/*
+ * ── Folio surface hierarchy ───────────────────────────────────────────────────
+ * One hairline language for every generated surface: an editorial title anchored
+ * on an architectural rule, a KPI rail divided by hairlines instead of mini-cards,
+ * and warm instrument plates. Unlayered on purpose: these rules own the structure,
+ * so the block components keep only layout and semantics.
+ */
+[data-surface-header] { padding-block-end: 12px; border-block-end: 1px solid var(--line); }
+[data-surface-header] h2 {
+  font-family: var(--font-editorial); font-size: clamp(1.6rem, 2.4vw, 2.25rem);
+  font-weight: 460; letter-spacing: -0.025em; line-height: 1.12;
+}
+[data-surface-header] > button {
+  border: 1px solid var(--line-strong); border-radius: 10px; background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-surface-header] > button {
+    transition: transform 240ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1)),
+      background-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1));
+  }
+}
+@media (hover:hover) {
+  [data-surface-header] > button:hover:not(:disabled) {
+    background: var(--surface-alt); border-color: var(--fg-muted);
+  }
+}
+
+/* The KPI rail: a single contour, 1 px dividers, no lift on a read-only tile. */
+[data-metric-strip] {
+  gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px;
+  background: color-mix(in srgb, var(--fg) 13%, var(--surface-alt));
+}
+[data-metric-strip]:empty { display: none; }
+[data-metric-tile] {
+  background: var(--surface-alt);
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1));
+}
+@media (max-width: 639px) {
+  [data-metric-strip] > [data-metric-tile]:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  [data-metric-strip] > [data-metric-tile]:first-child [data-metric-figure] {
+    font-size: clamp(1.3rem, 5.4vw, 1.6rem);
+  }
+}
+@media (hover: hover) {
+  [data-metric-tile][data-interactive="true"]:hover { background: var(--surface-hover); }
+}
+/* The lead verdict is the answer, read in half a second; followers stay smaller. */
+[data-metric-strip] > [data-metric-tile]:first-child [data-metric-figure] {
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem); font-weight: 620;
+  line-height: 1.08; letter-spacing: -0.035em;
+}
+
+/* Instruments keep the folio rhythm; their lazy sheets still own layout and gestures. */
+:root .fm-envelope-row { border-color: var(--line-strong); }
+:root .fm-envelope-card { border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root .fm-envelope-card {
+    transition: transform 150ms var(--ease-tactile),
+      background-color 220ms var(--ease-hover, cubic-bezier(.22, 1, .36, 1));
+  }
+}
+@media (hover: hover) {
+  :root .fm-envelope-card:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+}
+:root :is(.fm-envelope, .fm-markup, .rd-deck, .rd-face, .rd-empty) { color: var(--fg); }
+:root :is(.rd-face, .rd-empty) { border-radius: 14px; }
+@media (hover: hover) {
+  .fm-measure-actions button:enabled:hover { background: var(--surface-alt); border-color: var(--fg-muted); }
 }

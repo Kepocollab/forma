@@ -1,9 +1,9 @@
-import { ArrowUpRight, ChevronDown, MoveVertical } from "lucide-react";
+import { ArrowUpRight, ChevronDown, GripVertical, MoveVertical } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { dayDiff, formatDay } from "@/plan/planDates";
 import { shiftedStarts } from "@/plan/releaseSeek";
 import { TrialContext } from "./TrialContext";
-import type { PlanLang, PlanView, PlanSchedule } from "@/plan/planTypes";
+import type { PlanLang, PlanView, PlanSchedule, TaskStatus } from "@/plan/planTypes";
 import { BlocksView } from "./BlocksView";
 import { CalendarView } from "./CalendarView";
 import { DiagramView } from "./DiagramView";
@@ -40,10 +40,79 @@ const VIEW_SHORTCUTS: Readonly<Record<string, PlanView>> = {
   "1": "diagram", "2": "planning", "3": "blocks", "4": "kanban", "5": "calendar", "6": "mindmap",
 };
 
+const GESTURE_KEY = "forma-plan-gesture-seen";
+const PROOF_MS = 2800;
+
 /** Digits never steal focus from fields, editors or the goal-seek slider. */
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"));
+}
+
+/** Tab-scoped memory: returning experts keep an uncluttered stage (low floor, high ceiling). */
+function gestureAlreadySeen(): boolean {
+  try {
+    return typeof window !== "undefined" && window.sessionStorage.getItem(GESTURE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberGesture(): void {
+  try {
+    window.sessionStorage.setItem(GESTURE_KEY, "1");
+  } catch {
+    /* Current tab only. */
+  }
+}
+
+/**
+ * The one-line gesture hint retires after the first real edit — a drag that commits or a
+ * checkbox toggle — never mid-gesture, so the stage never shifts under the pointer.
+ */
+function useGestureHint(schedule: PlanSchedule | null, drafting: boolean): boolean {
+  const [dismissed, setDismissed] = useState(gestureAlreadySeen);
+  const snapshot = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!schedule || drafting) return;
+    const next = new Map(schedule.tasks.map((task) => [task.id, `${task.days}:${task.status}`]));
+    const before = snapshot.current;
+    snapshot.current = next;
+    if (!before || dismissed) return;
+    for (const [id, value] of next) {
+      if (!before.has(id) || before.get(id) === value) continue;
+      setDismissed(true);
+      rememberGesture();
+      return;
+    }
+  }, [schedule, drafting, dismissed]);
+  return dismissed;
+}
+
+/** Turns every duration/status edit into a plain-words consequence for ~2.8s (zero gulf of evaluation). */
+function usePlanProof(schedule: PlanSchedule | null, labels: PlanLabels, lang: PlanLang, paused: boolean): string | null {
+  const [proof, setProof] = useState<string | null>(null);
+  const before = useRef<Map<string, { days: number; status: TaskStatus }>>(new Map());
+  const timer = useRef(0);
+  useEffect(() => {
+    if (!schedule || paused) return;
+    const previous = before.current;
+    before.current = new Map(schedule.tasks.map((task) => [task.id, { days: task.days, status: task.status }]));
+    if (!previous.size) return;
+    const edited = schedule.tasks.find((task) => {
+      const prior = previous.get(task.id);
+      return !!prior && (prior.days !== task.days || prior.status !== task.status);
+    });
+    if (!edited) return;
+    const done = schedule.tasks.filter((task) => task.status === "done").length;
+    setProof(previous.get(edited.id)?.status === edited.status
+      ? labels.evalDays(edited.name, edited.days, formatDay(schedule.release, lang, false))
+      : labels.evalStatus(edited.name, edited.status, done, schedule.tasks.length));
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setProof(null), PROOF_MS);
+  }, [schedule, labels, lang, paused]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return proof;
 }
 
 function TrialHint({ schedule, lang }: { schedule: PlanSchedule; lang: PlanLang }) {
@@ -84,6 +153,8 @@ export function PlanStage(props: StageProps) {
   const fr = lang === "fr";
   const mobile = width <= 520;
   const [ticket, setTicket] = useState("");
+  const hintGone = useGestureHint(schedule, !!model.draft);
+  const proof = usePlanProof(schedule, labels, lang, !!seek.active);
   useEffect(() => setTicket(""), [model.selected]);
   // 1–6 snap between the six perspectives on desktop; never while goal-seek or a trial is open.
   useEffect(() => {
@@ -124,6 +195,14 @@ export function PlanStage(props: StageProps) {
       : canSeek
         ? labels.targetDate
         : "";
+  // Tesler: one plain-human verdict instead of a cryptic fragment.
+  const verdict = !baseline
+    ? labels.verdictComputed
+    : delta === 0
+      ? labels.verdictOnTarget
+      : delta > 0
+        ? labels.verdictLate(delta)
+        : labels.verdictEarly(-delta);
 
   return (
     <div
@@ -166,6 +245,11 @@ export function PlanStage(props: StageProps) {
               </>
             ) : null}
           </div>
+          <p className="fp-verdict" data-tone={deltaTone} data-live={proof ? "true" : undefined} data-plan-verdict="true">
+            {proof
+              ? <span role="status" data-testid="plan-eval-proof">{proof}</span>
+              : <span>{verdict}</span>}
+          </p>
         </div>
         {seek.active ? <SeekActions seek={seek} fr={fr} /> : (
           <div className="fp-options">
@@ -187,6 +271,12 @@ export function PlanStage(props: StageProps) {
       </header>
       {seek.active && <SeekPanel seek={seek} lang={lang} />}
       {model.issues > 0 ? <p role="status" data-testid="plan-invalid-notice" className="fp-invalid">{labels.invalidPlan}</p> : null}
+      {model.readOnly ? null : (
+        <p className="fp-gesture" data-view={view} data-gone={hintGone || !!seek.active ? "true" : "false"} aria-hidden={hintGone || !!seek.active || undefined}>
+          <GripVertical size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>{labels.gestures[view]}</span>
+        </p>
+      )}
       <fieldset disabled={model.readOnly || !!seek.active} className="fp-body">
         {view === "diagram" || view === "planning" ? <DiagramView {...viewProps} /> : null}
         {view === "blocks" ? <BlocksView {...viewProps} /> : null}

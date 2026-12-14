@@ -4,6 +4,7 @@ import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, RetentionMode, SourceExcerpt } from "@/context/types";
 import { formatBytes, formatSourceKindLabel, getSourceCopy } from "./contextLabels";
 import { useReaderPresence } from "./useReaderPresence";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { SourceReaderContent } from "./SourceReaderContent";
 
 export interface SourceReaderDrawerProps {
@@ -34,27 +35,23 @@ const MIN_WIDTH = 320;
 const MAX_WIDTH = 640;
 
 export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
-  const {open,closing,
-  source,
-  excerpts,
-  highlightedExcerptId,
-  mode,
-  lang,
-  triggerEl,
-  workspaceHasUpdates, draftReview,
-  onClose,
-  onChangeRetention,
-  onRemoveSource,
-  onForgetSource,
-  onReattachSource,
-  onChangeIncludedPages,
-  onChangeIncludedColumns,
-  onToggleExcerpt,
-  onUpdateExcerptText,
-  onUpdateImageRegion,
-  onViewWorkspaceChanges,
-  }=useReaderPresence(props);
+  const live = useReaderPresence(props);
+  const { open } = live;
+  const presence = usePanelPresence(open, 240);
+  const retained = useRef(live);
+  const removed = useRef(false);
+  if (live.source) retained.current = live;
+  if (open) removed.current = false;
+  const view = live.source ? live : retained.current;
+  const compact = Boolean(view.draftReview);
+  const {
+    source, excerpts, highlightedExcerptId, mode, lang, triggerEl, workspaceHasUpdates, draftReview,
+    onChangeRetention, onRemoveSource, onForgetSource, onReattachSource, onChangeIncludedPages,
+    onChangeIncludedColumns, onToggleExcerpt, onUpdateExcerptText, onUpdateImageRegion, onViewWorkspaceChanges,
+  } = view;
+  const onClose = live.onClose;
   const copy = getSourceCopy(lang);
+  const removeAndClose = (action: () => void) => { removed.current = true; action(); onClose(); };
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -96,7 +93,11 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
     };
   }, [open, triggerEl]);
 
-  if (!source || (!open && !closing)) return null;
+  const mounted = !removed.current && (open || live.closing || (!compact && presence));
+  const exiting = !open && !compact;
+  const exitShift = typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches
+    ? "translate3d(0, 100%, 0)" : "translate3d(100%, 0, 0)";
+  if (!source || !mounted) return null;
 
   const isDeviceRetained = source.retention === "device";
   const isDetached = source.availability === "detached";
@@ -140,13 +141,13 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
   }
 
   return (
-    <div className="fc-drawer-layer" data-open={open} inert={closing} aria-hidden={closing||undefined}>
+    <div className="fc-drawer-layer" data-open={open} inert={!open} aria-hidden={!open || undefined}>
       <button
         type="button"
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
-        data-closing={closing} className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
+        data-closing={!open ? "true" : "false"} className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
       />
       <aside
         ref={drawerRef}
@@ -154,8 +155,8 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
         aria-modal="true"
         aria-labelledby="fc-reader-title"
         data-testid={open ? "source-reader-drawer" : undefined} data-compact={Boolean(draftReview)}
-        data-resizing={resizing}
-        style={{ "--fc-drawer-w": `${width}px` } as React.CSSProperties}
+        data-resizing={resizing} data-closing={!open ? "true" : "false"}
+        style={{ "--fc-drawer-w": `${width}px`, transform: exiting ? exitShift : undefined, opacity: exiting ? 0 : undefined, transition: compact ? undefined : "transform 220ms var(--ease-morph), opacity 200ms var(--ease-morph)" } as React.CSSProperties}
         className="fc-reader-drawer"
       >
         <div
@@ -270,7 +271,7 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
               <button
                 type="button"
                 data-testid="reader-remove-draft-btn"
-                onClick={() => { onRemoveSource(source.id); onClose(); }}
+                onClick={() => removeAndClose(() => onRemoveSource(source.id))}
                 className="fc-btn-secondary forma-press"
               >
                 <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -280,7 +281,7 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
               <button
                 type="button"
                 data-testid="reader-forget-btn"
-                onClick={() => { onForgetSource(source.id); onClose(); }}
+                onClick={() => removeAndClose(() => onForgetSource(source.id))}
                 className="fc-btn-secondary forma-press"
               >
                 <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />

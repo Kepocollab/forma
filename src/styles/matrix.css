@@ -103,7 +103,7 @@
   background: var(--ink-data, var(--signal));
   opacity: 0;
   transform: scaleY(0.6);
-  transition: opacity 180ms var(--ease-morph), transform 240ms var(--ease-morph);
+  transition: opacity 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), transform 240ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .matrix-criterion[data-linked="true"]::before { opacity: 1; transform: none; }
 
@@ -121,7 +121,7 @@
   line-height: 18px;
   font-weight: 500;
   color: var(--fg-muted);
-  transition: color 160ms var(--ease-morph);
+  transition: color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .matrix-criterion:is([data-linked="true"], :focus-within) .matrix-criterion-label { color: var(--fg); }
 .matrix-criterion-share {
@@ -131,7 +131,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--fg);
-  transition: color 160ms var(--ease-morph);
+  transition: color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .matrix-criterion-share[data-preview="true"] { color: var(--signal-ink); }
 
@@ -258,7 +258,7 @@
   line-height: 18px;
   font-weight: 500;
   color: var(--fg-muted);
-  transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph);
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .matrix-add-row > div > button:hover { background: var(--surface-hover); color: var(--fg); }
 .matrix-add-row form { padding: 14px; border-radius: 0; background: var(--surface-alt); }
@@ -272,6 +272,14 @@
   to { opacity: 1; transform: translate3d(var(--tip-tx, -50%), 0, 0); }
 }
 
+/* Phones and coarse pointers: 44px presets, 16px add fields, nothing spills at 320px. */
+@media (max-width: 640px), (pointer: coarse) {
+  .matrix-explainer .matrix-preset,
+  .matrix-explainer .matrix-preset-action { min-width: 44px; min-height: 44px; }
+  .matrix-add-row form input, .matrix-add-row form textarea,
+  .matrix-add-row form select { font-size: max(16px, 1em); }
+  .matrix-criterion-label, .matrix-legend-name { overflow-wrap: anywhere; }
+}
 @media (prefers-reduced-motion: reduce) {
   .matrix-tip-tick,
   .matrix-tip-label { animation: none; }

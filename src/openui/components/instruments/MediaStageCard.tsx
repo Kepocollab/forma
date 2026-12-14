@@ -18,17 +18,25 @@ interface MediaStageCardProps {
   onAttachFile: (id: string, file: File) => void;
   onMove: (id: string, delta: number) => void;
   onRemove: (id: string, isExtra: boolean) => void;
+  /** Optional inline rename: without it the title stays a plain heading. */
+  onQuickEdit?: (id: string, patch: { title?: string; caption?: string }) => void;
 }
+
+const TITLE_INPUT = "box-border h-[18px] w-full rounded-[6px] border border-[var(--line-strong)] bg-[var(--surface)] px-1.5 py-0 text-[14px] font-semibold leading-[16px] text-[var(--fg)] [font-family:inherit] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-[16px]";
 
 export function MediaStageCard({
   workspaceId, entry, index, total, posterUrl, fresh = false, webFailed = false, fr, locked,
-  onInspect, onAttachFile, onMove, onRemove,
+  onInspect, onAttachFile, onMove, onRemove, onQuickEdit,
 }: MediaStageCardProps) {
   const [hovered, setHovered] = useState(false);
   const [previewVideo, setPreviewVideo] = useState(false);
   const [image, setImage] = useState<{ src: string; state: "loading" | "ready" | "error" }>({ src: "", state: "loading" });
+  const [title, setTitle] = useState<string | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const inspectRef = useRef<HTMLButtonElement | null>(null);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const cancelTitle = useRef(false);
+  const editable = !locked && Boolean(onQuickEdit);
   const webUrl = entry.remoteUrl && isAllowedWebImageUrl(entry.remoteUrl) ? entry.remoteUrl : undefined;
   const imageSrc = posterUrl || webUrl;
   const isWeb = Boolean(webUrl && !posterUrl);
@@ -42,6 +50,21 @@ export function MediaStageCard({
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches !== true;
 
   const videoUrl = useMediaAssetUrl(workspaceId, entry.ref?.assetId, Boolean(canHoverVideo && previewVideo));
+
+  useEffect(() => {
+    if (title === null) return;
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.select();
+  }, [title]);
+
+  /** Enter or blur commits; Escape reverts, so a rename never needs the inspector form. */
+  function commitTitle() {
+    if (title === null) return;
+    const next = title.trim().slice(0, 80);
+    if (cancelTitle.current) cancelTitle.current = false;
+    else if (next && next !== entry.title) onQuickEdit?.(entry.id, { title: next });
+    setTitle(null);
+  }
 
   useEffect(() => {
     if (!canHoverVideo || !hovered) {
@@ -143,7 +166,24 @@ export function MediaStageCard({
       </div>
 
       <div className="fm-media-body">
-        <h3 className="fm-media-card-title">{entry.title}</h3>
+        {title !== null ? (
+          <input ref={titleRef} value={title} maxLength={80} className={TITLE_INPUT}
+            aria-label={fr ? "Titre du média" : "Media title"}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+              else if (event.key === "Escape") { event.preventDefault(); cancelTitle.current = true; setTitle(null); }
+            }} />
+        ) : editable ? (
+          <button type="button" className="fm-media-card-title w-full cursor-text truncate border-0 bg-transparent p-0 text-left text-[var(--fg)] [font-family:inherit] [@media(pointer:coarse)]:min-h-11"
+            aria-label={fr ? `Renommer ${entry.title}` : `Rename ${entry.title}`}
+            onClick={() => setTitle(entry.title)}>
+            {entry.title}
+          </button>
+        ) : (
+          <h3 className="fm-media-card-title">{entry.title}</h3>
+        )}
         {metaLine ? <p className="fm-media-caption">{metaLine}</p> : null}
         {entry.caption && entry.tags.length > 0 ? <span className="fm-media-tags">{entry.tags.slice(0, 2).join(" · ")}</span> : null}
       </div>

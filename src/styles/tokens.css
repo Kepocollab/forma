@@ -56,8 +56,10 @@
   --ease-out: var(--ease-morph);
   --ease-tactile: cubic-bezier(.22, .61, .36, 1);
   --ease-press: var(--ease-tactile);
+  --ease-hover: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-tactile: 150ms;
-  --dur-hover: 180ms;
+  --dur-hover: 220ms;
   --dur-menu: 180ms;
   --dur-drop: 260ms;
   --dur-surface: 300ms;

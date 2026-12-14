@@ -1,5 +1,6 @@
-import { ArrowLeft, ChevronRight, Undo2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, Undo2, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { AtelierSelect, type AtelierOption } from "@/components/studio/AtelierSelect";
 import { useFormaHost } from "@/openui/hostContext";
 import { categories, categoryName, displayLabel } from "./classify";
 import { money } from "./format";
@@ -11,6 +12,7 @@ interface GroupsProps {
   rules: string[];
   setRules: (rules: string[]) => void;
   onEdit?: (row: LedgerRow) => void;
+  onRemove?: (row: LedgerRow) => void;
 }
 
 type Bucket = LedgerView["groups"][number];
@@ -18,7 +20,7 @@ const rowId = (row: LedgerRow) => `${row.sourceId}.${row.row}`;
 const PAGE = 15;
 
 /** Freeze the list being reviewed. Editing a category must not move focus into another row. */
-export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: GroupsProps) {
+export function LedgerGroups({ view, readOnly, rules, setRules, onEdit, onRemove }: GroupsProps) {
   const host = useFormaHost();
   const fr = view.lang === "fr";
   const label = (key: GroupKey) => key === "credit" ? fr ? "Entrées" : "Deposits"
@@ -113,27 +115,37 @@ export function LedgerGroups({ view, readOnly, rules, setRules, onEdit }: Groups
           const labelText = manual ? fr ? "Saisie" : "Manual" : displayLabel(text, entry.merchant) ?? `${fr ? "Ligne" : "Row"} ${entry.row + 2}`;
           const day = fr ? `${entry.date.slice(-2)}/${entry.date.slice(5, 7)}` : `${entry.date.slice(5, 7)}/${entry.date.slice(-2)}`;
           const name = `${day} · ${labelText}`;
+          const options: AtelierOption[] = [
+            ...(entry.amount > 0 ? [{ value: "credit", label: label("credit") }] : []),
+            ...categories.map(category => ({ value: category, label: categoryName(category, view.lang) })),
+            ...(entry.corrected ? [{ value: "", label: fr ? "Rétablir" : "Reset" }] : []),
+          ];
           return (
             <div className="fl-entry" key={rowId(entry)}>
               <div><span title={name}>{name}</span><strong>{money(entry.amount, view, true)}</strong></div>
               {readOnly ? <span>{label(entry.group)}</span> : manual && onEdit ? (
-                <button type="button" className="fl-action" onClick={() => { setDetail(null); onEdit(entry); }}
-                  aria-label={`${fr ? "Modifier la dépense" : "Edit expense"} · ${day} · ${money(-entry.amount, view)}`}>
-                  {fr ? "Modifier" : "Edit"}
-                </button>
+                <div className="fl-entry-actions">
+                  <button type="button" className="fl-action" onClick={() => { setDetail(null); onEdit(entry); }}
+                    aria-label={`${fr ? "Modifier la dépense" : "Edit expense"} · ${day} · ${money(-entry.amount, view)}`}>
+                    {fr ? "Modifier" : "Edit"}
+                  </button>
+                  {onRemove && (
+                    <button type="button" className="fl-entry-x forma-press"
+                      aria-label={`${fr ? "Supprimer la dépense" : "Remove expense"} · ${day} · ${money(-entry.amount, view)}`}
+                      onClick={() => onRemove(entry)}>
+                      <X size={14} aria-hidden />
+                    </button>
+                  )}
+                </div>
               ) : (
-                <label className="fl-pick">
-                  <select aria-label={`${fr ? "Catégorie" : "Category"} ${name}`} value={entry.group}
-                    onChange={e => {
+                <div className="fl-pick">
+                  <AtelierSelect value={entry.group} ariaLabel={`${fr ? "Catégorie" : "Category"} ${name}`}
+                    testId={`ledger-category-${entry.sourceId}-${entry.row}`} options={options} className="fl-cat"
+                    onChange={next => {
                       setPrevious(rules);
-                      setRules(setCategory(rules, entry, e.target.value as GroupKey, repeat));
-                    }}>
-                    {entry.amount > 0 && <option value="credit">{label("credit")}</option>}
-                    {categories.map(category => <option key={category} value={category}>{categoryName(category, view.lang)}</option>)}
-                    {entry.corrected && <option value="">{fr ? "Rétablir" : "Reset"}</option>}
-                  </select>
-                  <ChevronRight size={14} aria-hidden />
-                </label>
+                      setRules(setCategory(rules, entry, next as GroupKey | "", repeat));
+                    }} />
+                </div>
               )}
             </div>
           );

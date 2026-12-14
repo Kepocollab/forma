@@ -38,6 +38,7 @@ export default function MediaLightbox({
   const [tagsDraft, setTagsDraft] = useState((entry?.tags ?? []).join(", "));
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const assetUrl = useMediaAssetUrl(workspaceId, entry?.ref?.assetId, Boolean(entry?.ref?.assetId));
   const poster = entry ? posterUrls[entry.id] : undefined;
@@ -57,8 +58,10 @@ export default function MediaLightbox({
     if (closing) return;
     setClosing(true);
     const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    window.setTimeout(onClose, reduced ? 0 : 175);
+    closeTimerRef.current = window.setTimeout(onClose, reduced ? 0 : 190);
   }
+
+  useEffect(() => () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); }, []);
 
   useEffect(() => {
     closeBtnRef.current?.focus({ preventScroll: true });
@@ -108,6 +111,7 @@ export default function MediaLightbox({
       className="fm-media-scrim"
       data-testid="media-lightbox"
       data-closing={closing ? "true" : undefined}
+      inert={closing}
       onMouseDown={(e) => { if (e.target === e.currentTarget) beginClose(); }}
     >
       <div

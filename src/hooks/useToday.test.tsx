@@ -115,7 +115,7 @@ describe("the hook build", () => {
     const html = renderToStaticMarkup(<Probe data={session} />);
     expect(html).toContain('data-date="2026-12-14"');
     expect(html).toContain('data-reduced="false"');
-    expect(html).toContain("Done by 10:00");
-    expect(html).toContain("You can spend €18 today");
+    expect(html).toContain("you can finish by 10:00");
+    expect(html).toContain("you have €18 safe to spend today");
   });
 });

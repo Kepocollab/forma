@@ -186,7 +186,18 @@ const surfaceUnion = z.union([
   Disclosure.ref,
 ]);
 
-const blockKey = (node: unknown, fallback: number) => isElementNode(node) ? node.statementId ?? node.componentId ?? fallback : fallback;
+/** Stable identities across progressive headers/removals: no replay of mounted entrances. */
+function blockKeys(nodes: readonly unknown[]): string[] {
+  const seen = new Map<string, number>();
+  return nodes.map((node, index) => {
+    const base = isElementNode(node)
+      ? node.statementId ?? node.componentId ?? `${node.typeName}:${String(node.props.title ?? "")}`
+      : `block:${index}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}#${count}`;
+  });
+}
 
 // Named, actionable objects only. Never pin a title, decorative line or generic description.
 const pinnable = new Set([
@@ -236,6 +247,7 @@ export const Surface = defineComponent({
     const previous=layout.current;
     const proof=previous && previous!=="keep" ? previous : host?.headerProof;
     const visible=visibleSurfaceChildren(children,proof,previous==="keep");
+    const keys=blockKeys(visible);
 
     useLayoutEffect(()=>{
       // Once an instrument has painted, neither a late proof nor an incomplete
@@ -251,7 +263,7 @@ export const Surface = defineComponent({
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;
         const tranche=type ? TRANCHE_BY_TYPE[type] : undefined;
-        return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={blockKey(node,i)}>
+        return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={keys[i]}>
           {pinFor(node)}{renderNode(node)}
         </div>;
       })}

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import type { ContextLang } from "@/context/types";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import { formatShortcut } from "@/utils/platformShortcut";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { usePanelPresence } from "./Popup";
 import { buildPaletteLists, foldPaletteText, type PaletteGroup, type PaletteItem, type StarterLaunchId } from "./paletteItems";
 
@@ -59,6 +60,10 @@ export function CommandPalette(props: CommandPaletteProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const roving = useRovingHighlight(".forma-cmd-item");
+  const { showAt, clear } = roving;
+  // The sheet unmounts between opens: never re-mount a stale pill.
+  useLayoutEffect(() => { if (!mounted) clear(); }, [mounted, clear]);
   const closeEvent = useEffectEvent(props.onClose);
   const dismiss = (viaPointer = false) => {
     skipRestoreRef.current = false;
@@ -171,7 +176,12 @@ export function CommandPalette(props: CommandPaletteProps) {
   const flatItems = useMemo(() => filteredGroups.flatMap((g) => g.items), [filteredGroups]);
   const safeIndex = flatItems.length === 0 ? -1 : Math.min(activeIndex, flatItems.length - 1);
   const activeItem = safeIndex >= 0 ? flatItems[safeIndex] : undefined;
-  useEffect(() => { if (open && activeItem) itemRefs.current.get(activeItem.id)?.scrollIntoView({ block: "nearest" }); }, [open, activeItem]);
+  useEffect(() => {
+    if (!open) return;
+    const element = activeItem ? itemRefs.current.get(activeItem.id) ?? null : null;
+    element?.scrollIntoView({ block: "nearest" });
+    showAt(element);
+  }, [open, activeItem, showAt]);
   if (!mounted) return null;
 
   const execute = (item: PaletteItem) => {
@@ -210,7 +220,9 @@ export function CommandPalette(props: CommandPaletteProps) {
             <X size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
-        <div id="forma-cmd-listbox" role="listbox" aria-label={fr ? "Résultats" : "Results"} className="forma-cmd-list" onPointerMove={() => { pointerActiveRef.current = true; }}>
+        <div id="forma-cmd-listbox" role="listbox" aria-label={fr ? "Résultats" : "Results"} className="forma-cmd-list forma-roving-host" ref={roving.containerRef}
+          onPointerMove={(event) => { pointerActiveRef.current = true; roving.onPointerMove(event); }}>
+          <RovingPill style={roving.pillStyle} />
           {trimmedQuery && nonPromptMatches === 0 && (
             <p data-testid="command-palette-empty" role="status" className="forma-cmd-empty">
               {fr ? `Aucun espace ni action pour « ${trimmedQuery} »` : `No matching space, action, or tool for "${trimmedQuery}"`}

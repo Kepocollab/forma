@@ -16,6 +16,7 @@ import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from 
 import { preparePasteOffer, stripPastedOffer, withoutAt, type PasteOffer } from "@/engine/composerDrafts";
 import { WorkspaceCards } from "./studio/WorkspaceCards";
 import { WorkshopMark } from "./studio/WorkshopMark";
+import { QuickMagicStrip } from "./studio/QuickMagicStrip";
 import { IntentChips } from "./studio/IntentChips";
 import { IntentLayer } from "./studio/IntentLayer";
 import { IntentPreview } from "./studio/IntentPreview";
@@ -117,6 +118,13 @@ export function HomeCanvas({
       return;
     }
     onSubmitPrompt(value);
+  }
+
+  function magicPrompt(prompt: string): void {
+    updatePrompt("");
+    sourceSlot?.clearIssue?.();
+    window.dispatchEvent(new CustomEvent("forma:rgb-pulse"));
+    onSubmitPrompt(prompt);
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
@@ -228,6 +236,7 @@ export function HomeCanvas({
                   <ArrowUp size={19} strokeWidth={2.1} aria-hidden="true" />
                 </button>
               </div>
+              {returning && !isStreaming && !hasSources && <QuickMagicStrip fr={fr} onCreate={onCreate} onSubmitPrompt={magicPrompt} />}
               {!returning && <IntentChips text={turn ?? prompt} lang={lang} textareaRef={inputRef}
                 onSelectToken={(start, end) => { inputRef.current?.focus({ preventScroll: true }); inputRef.current?.setSelectionRange(start, end); setCaret(start); }} />}
               {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}

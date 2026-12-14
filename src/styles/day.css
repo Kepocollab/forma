@@ -62,6 +62,7 @@
 .dy-task-head {
   min-height: 32px; gap: 5px; padding: 2px 0 6px; color: var(--fg-muted);
 }
+.dy-eval { min-height: 18px; margin: 0 0 2px; font-size: 12px; line-height: 1.45; color: var(--fg-muted); overflow-wrap: anywhere; }
 .dy-task-head h3 { font-weight: 500; gap: 12px; }
 .dy-count { font-size: 12px; color: var(--fg); gap: 5px; }
 .dy-count svg circle { transition: stroke-dashoffset 280ms var(--ease-morph); }
@@ -76,22 +77,21 @@
   transform: translateX(0); transition: transform 230ms var(--ease-morph);
 }
 .dy-switch input:checked::before { transform: translateX(10px); }
-.dy-row {
-  display: grid; grid-template-columns: 44px minmax(175px, 26%) 1fr 85px 44px;
-  align-items: center; gap: 4px; border-top: 1px solid var(--line); padding-block: 4px; transition: background-color 160ms var(--ease-morph);
-}
-.forma-day .dy-check { width: 44px; height: 44px; padding: 0; }
+.dy-row { display: grid; grid-template-columns: 44px minmax(175px, 26%) 1fr 85px 44px; align-items: center; gap: 4px; border-top: 1px solid var(--line); padding-block: 6px; transition: background-color 160ms var(--ease-morph); }
+.forma-day .dy-check { width: 44px; height: 44px; padding: 0; border-radius: 999px; transition: background-color 220ms var(--ease-morph), transform 140ms var(--ease-tactile); }
 .forma-day .dy-check:enabled:active { transform: scale(0.84); }
+.dy-row[data-done=true] .dy-check { background-color: var(--positive-soft); }
 .dy-row[data-done=true] .dy-task-label { text-decoration: line-through; color: var(--fg-muted); }
 .dy-row[data-done=true] .dy-interval { opacity: .38; }
 .dy-row[data-done=true] .dy-track { pointer-events: none; }
 .dy-task { min-width: 0; display: grid; gap: 1px; }
 .forma-day .dy-task-label { display: block; min-width: 0; width: 100%; margin-left: -4px; padding: 2px 4px; font-size: 14px; font-weight: 540; border-radius: 6px; }
-.dy-task span { font-size: 12px; color: var(--fg-muted); min-height: 17px; overflow-wrap: anywhere; }
+.dy-task span { font-size: 12px; color: var(--fg-muted); min-height: 17px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .dy-minutes {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   border-radius: 11px; background: var(--surface-alt); font-size: 12px; color: var(--fg-muted);
-  min-height: 34px; cursor: text;
+  min-height: 34px; cursor: text; box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
 }
 .forma-day .dy-minutes:has(input:focus-visible) { box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 .forma-day .dy-minutes input:is(:focus, :focus-visible),
@@ -103,10 +103,7 @@
   font-weight: 540; font-variant-numeric: tabular-nums; color: var(--fg);
 }
 .dy-minutes input::-webkit-inner-spin-button, .dy-minutes input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.dy-track {
-  position: relative; margin-inline: 8px 18px; height: 34px; min-width: 0; isolation: isolate; overflow: clip;
-  border-radius: 7px; user-select: none; -webkit-user-select: none;
-}
+.dy-track { position: relative; margin-inline: 8px 18px; height: 34px; min-width: 0; isolation: isolate; overflow: clip; border-radius: 7px; user-select: none; -webkit-user-select: none; }
 .dy-track[role=slider] { cursor: ew-resize; touch-action: none; }
 .dy-track > span { position: absolute; inset: 0; pointer-events: none; }
 .dy-track::before {
@@ -126,10 +123,7 @@
 .dy-add, .dy-add-block { flex-wrap: wrap; gap: 6px; }
 .dy-add { margin: 4px 0 0 -7px; }
 .dy-foot { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--line); justify-content: flex-end; gap: 10px; }
-.dy-focus-bar {
-  display: grid; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 16px;
-  border: 1px solid var(--line); background: var(--surface-alt);
-}
+.dy-focus-bar { display: grid; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-alt); }
 .dy-focus-bar[data-running=true] {
   border-color: color-mix(in srgb, var(--signal) 46%, var(--line-strong));
   background: color-mix(in srgb, var(--signal) 9%, var(--surface-alt));
@@ -137,7 +131,8 @@
 .dy-focus-meta, .dy-focus-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .dy-focus-meta { justify-content: space-between; font-size: 12px; color: var(--fg-muted); gap: 8px; }
 .dy-focus-task-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.dy-focus-task { color: var(--fg); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.dy-focus-task { color: var(--fg); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
+.dy-focus-kicker { color: var(--fg-muted); font-weight: 500; }
 .dy-focus-status { color: var(--positive); font-weight: 600; }
 .dy-focus-clock { margin-inline: auto 2px; font-size: 15px; font-weight: 620; color: var(--fg); font-variant-numeric: tabular-nums; }
 .forma-day .dy-focus-btn { min-height: 44px; min-width: 44px; padding: 8px 14px; background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); }
@@ -176,8 +171,10 @@
 .forma-day[data-empty=true] .dy-head { margin: 4px 0 10px; }
 .forma-day[data-empty=true] .dy-composer { padding: 8px; border-radius: 20px; }
 .forma-day[data-empty=true] .dy-composer :is(.dy-minutes, button) { min-height: 40px; }
+.dy-window-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 4px 0 0; color: var(--fg-muted); font-size: 12px; line-height: 1.4; }
+.dy-window-summary strong { color: var(--fg); font-size: 13px; font-weight: 560; letter-spacing: -.02em; }
 .dy-day-rail {
-  position: relative; min-width: 0; margin-top: 8px; height: 72px;
+  position: relative; min-width: 0; margin-top: 0; height: 72px;
   animation: dy-settle 260ms var(--ease-morph) backwards;
 }
 .dy-day-ticks {
@@ -215,6 +212,7 @@
   .forma-day input:not([type=checkbox], [type=range], .dy-new):not(:disabled):hover { background-color: var(--surface-hover); color: var(--fg); }
   .dy-row:hover:not([data-done=true]) { background-color: color-mix(in srgb, var(--surface-alt) 66%, transparent); }
   .dy-row:hover .dy-interval:not([data-late=true]) { background: var(--fg); }
+  .dy-minutes:hover { background-color: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--line-strong); }
 }
 @media (min-width: 820px) {
   .forma-day[data-empty=false] .dy-cockpit {
@@ -243,6 +241,7 @@
 }
 @media (pointer: coarse) {
   .forma-day .dy-new, .forma-day .dy-minutes input, .forma-day :is(input[type=time], input[type=date]), .forma-day .dy-task-label { font-size: max(16px, 1em); }
+  .forma-day .dy-minutes { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .forma-day *, .forma-day *::before { animation: none; transition: none; }

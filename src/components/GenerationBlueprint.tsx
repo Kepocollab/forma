@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { RgbPixelBackdrop } from "./studio/RgbPixelBackdrop";
 import { ReceiptEngine } from "./studio/ReceiptEngine";
+import { BlueprintGhost } from "./studio/BlueprintGhost";
 import type { ContextLang } from "@/context/types";
 
 export interface GenerationBlueprintProps {
@@ -10,6 +11,7 @@ export interface GenerationBlueprintProps {
   lang?: ContextLang;
   compact?: boolean;
   prompt?: string;
+  partialCode?: string;
   hasFirstChunk?: boolean;
   linesReceived?: number;
   onContinueElsewhere?: () => void;
@@ -45,6 +47,7 @@ export function GenerationBlueprint({
   lang = "en",
   compact,
   prompt,
+  partialCode,
   hasFirstChunk,
   linesReceived,
   onContinueElsewhere,
@@ -94,6 +97,7 @@ export function GenerationBlueprint({
               {fr ? "Parcourir mes espaces pendant la construction" : "Browse spaces while building"}
             </button>
           )}
+          <BlueprintGhost prompt={text} partialCode={partialCode} />
         </div>
       )}
     </div>

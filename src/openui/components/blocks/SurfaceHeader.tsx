@@ -41,14 +41,15 @@ export const SurfaceHeader = defineComponent({
       <header
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        className={`forma-reveal flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 ${patchClass(isPatched, pulseKey)}`}
+        data-surface-header=""
+        className={`forma-reveal flex flex-wrap items-end justify-between gap-x-3 gap-y-2 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="min-w-0 text-balance font-[family-name:var(--font-display)] text-[clamp(1.65rem,2.3vw,1.95rem)] font-semibold leading-[1.15] tracking-[-0.03em] text-[var(--fg)] [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 items-baseline gap-x-2.5">
+          <h2 className="min-w-0 text-balance text-[var(--fg)] [overflow-wrap:anywhere]">
             {props.title}
           </h2>
           {props.badge ? (
-            <span className="max-w-[14rem] shrink-0 truncate whitespace-nowrap rounded-full bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+            <span className="max-w-[14rem] shrink-0 truncate whitespace-nowrap border-s border-[color:var(--line-strong)] ps-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
               <span className="forma-mask-clip">
                 <span key={badgeText ?? ""} className="forma-mask-roll">
                   {badgeText}
@@ -62,7 +63,7 @@ export const SurfaceHeader = defineComponent({
             type="button"
             onClick={handlePress}
             disabled={isStreaming || readOnly}
-            className="forma-press forma-focus-glow inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-[var(--surface-alt)] px-4 text-[13px] font-medium leading-none text-[var(--fg)] transition-colors duration-[180ms] hover:border-[color:var(--line)] hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-40"
+            className="forma-press forma-focus-glow inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-medium leading-none text-[var(--fg)] disabled:cursor-default disabled:opacity-40"
           >
             {props.actionLabel}
           </button>

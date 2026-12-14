@@ -192,13 +192,15 @@ function WorkspaceCard({ card, fr, onOpen, onRemove, featured }: {
     : !resume && !centre && !pending && primary && caption && primary !== caption && normalize(caption) !== normalize(role) ? caption : undefined;
   const subline = noteText ?? extra;
   const showMeta = (meta || pin || progress) && !(noteText && action && !ready);
+  // The remove control floats over the top-right corner; keep the title clear of it.
+  const clearRemove = Boolean(onRemove) && !locked && !quick && !deck && !card.onUndoHome;
 
   return <div className="fs-work-item" data-featured={featured} data-day={!!quick} data-pin={!!pin} data-ink={tone} data-review={deck} data-plot={chart?.type} data-opens={id}>
     <div className={quick || deck || card.onUndoHome ? "fs-quick-heading" : undefined}>
       <button type="button" className="fs-card forma-press" data-featured={featured} data-ink={tone} data-testid={"forma-home-recent-" + id}
         data-has-art={hasArt} data-returns={leaves ? "list" : undefined} data-spatial={chart?.type === "spatial"} onClick={open}
         aria-label={(fr ? "Ouvrir " : "Open ") + title} aria-describedby={"card-" + id}>
-        <span className="fs-card-name"><span>{title}</span>
+        <span className={clearRemove ? "fs-card-name pe-7 [@media(pointer:coarse)]:pe-[42px]" : "fs-card-name"}><span>{title}</span>
           {locked && <Lock size={15} aria-label={fr ? "Verrouillé" : "Locked"} />}{!leaves && !action && <ArrowUpRight size={17} aria-hidden="true" />}
         </span>
         <span className="fs-card-body" id={"card-" + id} data-kind={kind}>

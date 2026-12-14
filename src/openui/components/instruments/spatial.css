@@ -249,23 +249,44 @@
   .fm-slot:hover:enabled, .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button:hover:enabled:not([data-primary=true]) {
     background: var(--surface-hover); color: var(--fg);
   }
+  .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button:enabled {
+    transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+  }
   .fm-plane:hover .fm-crosshair { stroke-width: 1.5px; stroke-opacity: 1; }
-  .fm-plot:not(:disabled):hover { transform: scale(1.03); }
+  .fm-plot:not(:disabled):hover {
+    transform: scale(1.03);
+    transition: transform 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button, .fm-slot {
-    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph);
+    transition: transform 150ms var(--ease-tactile), background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
   }
   .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button:enabled:active { transform: scale(0.96); }
   .fm-slot:active .fm-piece-mark { transform: scale(0.93); }
-  .fm-plot { transition: transform 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph); }
+  .fm-plot { transition: transform 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)); }
   .fm-spatial-grid[data-gesture=true] .fm-plot[aria-pressed=true] {
-    transform: scale(1.06); box-shadow: var(--shadow-z2); transition: transform 140ms var(--ease-tactile), box-shadow 160ms var(--ease-morph);
+    transform: scale(1.06); box-shadow: var(--shadow-z2); transition: transform 150ms var(--ease-tactile), box-shadow 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
   }
   .fm-spatial-grid:not([data-gesture=true]) .fm-plot[aria-pressed=true][data-confirmed=true] .fm-piece-mark {
     animation: fm-rest 260ms var(--ease-morph) both;
   }
   @keyframes fm-rest { from { transform: scale(1.11); } }
+}
+/* Phones and coarse pointers: 44px room toolbar targets, a canvas that fits 320px, no bleed. */
+@media (max-width: 640px), (pointer: coarse) {
+  .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button,
+  .fm-slot, .fm-size-summary { min-inline-size: 44px; min-block-size: 44px; }
+  .fm-spatial-head, .fm-spatial-actions { flex-wrap: wrap; }
+  .fm-spatial input, .fm-spatial textarea, .fm-spatial select { font-size: max(16px, 1em); }
+  .fm-plot-label, .fm-plot-dims, .fm-slot-label { overflow-wrap: anywhere; }
+}
+@container room (max-width: 340px) {
+  .fm-floor-mat { padding: 32px 20px 20px; }
 }
 @media (forced-colors: active) {
   .fm-plot[aria-pressed=true], .fm-slot[aria-pressed=true] { outline: 2px solid Highlight; }

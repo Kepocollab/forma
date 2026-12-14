@@ -6,6 +6,7 @@ import { defineComponent, reactive, useFormName, useStateField, useTriggerAction
 import { Globe2, Plus, Search, Sparkles } from "lucide-react";
 import { z } from "zod";
 import { searchWebImages, type WebImageResult } from "@/engine/webImageSearch";
+import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
 import { useFormaHost } from "../../hostContext";
 import {
   attachRemoteMedia, parseMediaBoardState, pendingRemoteQueries, mergeRemotePhotos, remoteMediaFrom, removeMediaItem, reorderMediaItem,
@@ -76,6 +77,7 @@ export const MediaBoard = defineComponent({
     const [freshId, setFreshId] = useState("");
     const [webFailed, setWebFailed] = useState<Record<string, boolean>>({});
     const searchCtrl = useRef<AbortController | null>(null);
+    const uploadRef = useRef<HTMLInputElement | null>(null);
     const finderInputRef = useRef<HTMLInputElement | null>(null);
     const finderToggleRef = useRef<HTMLButtonElement | null>(null);
     const lastTriggerRef = useRef<HTMLElement | null>(null);
@@ -169,11 +171,9 @@ export const MediaBoard = defineComponent({
       setSearchNote("");
       searchCtrl.current?.abort();
     }
-
     function handlePaste(event: ClipboardEvent<HTMLElement>) {
-      if (locked) return;
       const files = event.clipboardData?.files;
-      if (files && files.length > 0) { event.preventDefault(); void ingestFiles(files); }
+      if (!locked && files?.length) { event.preventDefault(); void ingestFiles(files); }
     }
     function handleDrop(event: DragEvent<HTMLDivElement>) {
       event.preventDefault();
@@ -182,12 +182,10 @@ export const MediaBoard = defineComponent({
     }
 
     const openLightbox = (id: string, trigger: HTMLElement | null) => { lastTriggerRef.current = trigger; setLightboxId(id); };
-    const closeLightbox = () => {
-      setLightboxId(null);
-      window.requestAnimationFrame(() => lastTriggerRef.current?.focus({ preventScroll: true }));
-    };
+    const closeLightbox = () => { setLightboxId(null); window.requestAnimationFrame(() => lastTriggerRef.current?.focus({ preventScroll: true })); };
     const countLabel = `${entries.length} ${fr ? (entries.length <= 1 ? "média" : "médias") : (entries.length === 1 ? "item" : "items")}`;
     const organizeLabel = fr ? "Organiser les médias" : "Organize media";
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     return (
       <MediaBoardContext.Provider value={ctxValue}>
         <div hidden aria-hidden="true">{renderNode(props.items)}</div>
@@ -207,23 +205,17 @@ export const MediaBoard = defineComponent({
                   <label className="fm-media-btn forma-press">
                     <Plus size={15} aria-hidden="true" />
                     <span>{busy ? (fr ? "Import…" : "Adding…") : (fr ? "Ajouter média" : "Add media")}</span>
-                    <input
-                      type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                      onChange={(event) => { if (event.target.files?.length) void ingestFiles(event.target.files); event.target.value = ""; }}
-                    />
+                    <input ref={uploadRef} type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                      onChange={(event) => { if (event.target.files?.length) void ingestFiles(event.target.files); event.target.value = ""; }} />
                   </label>
-                  <button
-                    type="button" className="fm-media-btn forma-press forma-focus-glow" data-testid="media-web-toggle" ref={finderToggleRef}
-                    aria-expanded={finderOpen} aria-controls={`${uid}-finder`} onClick={toggleFinder}
-                  >
+                  <button type="button" className="fm-media-btn forma-press forma-focus-glow" data-testid="media-web-toggle" ref={finderToggleRef}
+                    aria-expanded={finderOpen} aria-controls={`${uid}-finder`} onClick={toggleFinder}>
                     <Globe2 size={15} aria-hidden="true" />
                     <span>{fr ? "Photo web" : "Web photo"}</span>
                   </button>
                   {entries.length >= 2 ? (
-                    <button
-                      type="button" className="fm-media-btn fm-media-btn-square forma-press forma-focus-glow" title={organizeLabel} aria-label={organizeLabel}
-                      onClick={() => void triggerAction(organizeLabel, formName, { type: "PatchSurface", params: { patchId: "media-arrange", label: organizeLabel } })}
-                    >
+                    <button type="button" className="fm-media-btn fm-media-btn-square forma-press forma-focus-glow" title={organizeLabel} aria-label={organizeLabel}
+                      onClick={() => void triggerAction(organizeLabel, formName, { type: "PatchSurface", params: { patchId: "media-arrange", label: organizeLabel } })}>
                       <Sparkles size={15} aria-hidden="true" />
                     </button>
                   ) : null}
@@ -232,34 +224,42 @@ export const MediaBoard = defineComponent({
             </div>
           </header>
 
-          <div className="fm-media-finder" id={`${uid}-finder`} data-testid="media-web-finder" data-open={finderOpen} inert={!finderOpen} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); toggleFinder(); } }}>
-            <form className="fm-media-finder-form" onSubmit={runSearch}>
-              <Search size={15} aria-hidden="true" className="fm-media-finder-icon" />
-              <input
-                ref={finderInputRef} type="text" value={query} maxLength={120} enterKeyHint="search" autoComplete="off" onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchNote(""); searchCtrl.current?.abort(); setSearching(false); }}
-                placeholder={fr ? "Kyoto, intérieur en cèdre" : "Kyoto cedar room"}
-                aria-label={fr ? "Rechercher des photos publiques vérifiées" : "Search verified public photos"}
-              />
-              <button type="submit" className="fm-media-btn forma-press" disabled={searching || query.trim().length < 2}>
-                {searching ? (fr ? "Recherche…" : "Searching…") : (fr ? "Chercher" : "Search")}
-              </button>
-            </form>
-            {searchNote ? <p role="status" className="fm-media-note">{searchNote}</p> : null}
-            {results.length > 0 ? (
-              <div className="fm-media-results" data-testid="media-web-results" aria-live="polite">
-                {results.map((photo) => (
-                  <button key={photo.thumbUrl} type="button" className="fm-media-result forma-press forma-focus-glow" onClick={() => addWebPhoto(photo)} aria-label={`${fr ? "Ajouter" : "Add"} ${photo.title}`}>
-                    <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
-                    <span>{photo.credit || "Wikimedia Commons"}</span>
-                  </button>
-                ))}
+          <div className="min-h-0" id={`${uid}-finder`} data-testid="media-web-finder" data-open={finderOpen} inert={!finderOpen}
+            aria-hidden={!finderOpen || undefined}
+            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); toggleFinder(); } }}
+            style={{ display: "grid", gridTemplateRows: finderOpen ? "1fr" : "0fr", opacity: finderOpen ? 1 : 0, transition: reduced ? undefined : "grid-template-rows 220ms var(--ease-morph), opacity 180ms var(--ease-morph)" }}>
+            <div className="min-h-0 overflow-hidden">
+              <div className="fm-media-finder" data-open="true">
+                <form className="fm-media-finder-form" onSubmit={runSearch}>
+                  <Search size={15} aria-hidden="true" className="fm-media-finder-icon" />
+                  <input ref={finderInputRef} type="text" value={query} maxLength={120} enterKeyHint="search" autoComplete="off"
+                    onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchNote(""); searchCtrl.current?.abort(); setSearching(false); }}
+                    placeholder={fr ? "Kyoto, intérieur en cèdre" : "Kyoto cedar room"}
+                    aria-label={fr ? "Rechercher des photos publiques vérifiées" : "Search verified public photos"} />
+                  <button type="submit" className="fm-media-btn forma-press" disabled={searching || query.trim().length < 2}>{searching ? (fr ? "Recherche…" : "Searching…") : (fr ? "Chercher" : "Search")}</button>
+                </form>
+                {searchNote ? <p role="status" className="fm-media-note">{searchNote}</p> : null}
+                {results.length > 0 ? (
+                  <div className="fm-media-results" data-testid="media-web-results" aria-live="polite">
+                    {results.map((photo) => (
+                      <button key={photo.thumbUrl} type="button" className="fm-media-result forma-press forma-focus-glow" onClick={() => addWebPhoto(photo)} aria-label={`${fr ? "Ajouter" : "Add"} ${photo.title}`}>
+                        <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
+                        <span>{photo.credit || "Wikimedia Commons"}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
+            </div>
           </div>
           <div className="fm-media-drop" data-drag-over={dragOver} onDragOver={(event) => { if (!locked) { event.preventDefault(); setDragOver(true); } }} onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
             {entries.length === 0 ? (
-              <div className="fm-media-empty-slot min-h-[160px]">
-                <p>{fr ? "Glisse ou colle des médias, ou cherche une photo." : "Drop or paste media, or search a photo."}</p>
+              <div className="fm-media-empty-slot min-h-[160px]" data-testid="media-empty">
+                <EmptyStatePlate variant="media" testId="media-empty-plate"
+                  title={fr ? "Le mur attend sa première image" : "The wall is waiting for its first image"}
+                  hint={fr ? "Dépose un fichier, colle une capture, ou choisis une photo vérifiée du web." : "Drop a file, paste a screenshot, or pick a verified web photo."}
+                  actionLabel={locked ? undefined : fr ? "Ajouter un fichier" : "Add a file"} onAction={locked ? undefined : () => uploadRef.current?.click()}
+                  secondaryLabel={locked ? undefined : fr ? "Chercher une photo web" : "Find a web photo"} onSecondary={locked ? undefined : () => setFinderOpen(true)} />
               </div>
             ) : boardState.view === "arc" ? (
               <Suspense fallback={<div className="fm-media-empty-slot min-h-[260px]">…</div>}>
@@ -274,6 +274,7 @@ export const MediaBoard = defineComponent({
                     onInspect={(btn) => openLightbox(entry.id, btn)}
                     onAttachFile={(id, file) => void ingestFiles([file], id)}
                     onMove={(id, delta) => commitState(reorderMediaItem(entries, boardState, id, delta))}
+                    onQuickEdit={(id, meta) => commitState(upsertMediaMeta(boardState, id, meta))}
                     onRemove={(id, isExtra) => commitState(removeMediaItem(boardState, id, isExtra))}
                   />
                 ))}
@@ -285,10 +286,9 @@ export const MediaBoard = defineComponent({
             <Suspense fallback={null}>
               <LazyMediaLightbox
                 workspaceId={workspaceId} entries={entries} activeId={lightboxId} posterUrls={posterUrls} fr={fr} locked={locked}
-                onSelectId={setLightboxId}
+                onSelectId={setLightboxId} onClose={closeLightbox}
                 onSaveMeta={(id: string, meta: MediaItemMeta) => commitState(upsertMediaMeta(boardState, id, meta))}
                 onRemove={(id, isExtra) => commitState(removeMediaItem(boardState, id, isExtra))}
-                onClose={closeLightbox}
               />
             </Suspense>
           ) : null}

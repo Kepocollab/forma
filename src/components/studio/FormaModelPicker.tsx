@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from "react-dom";
 import type { ContextLang } from "@/context/types";
 import { popupPosition, usePanelPresence } from "./Popup";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 
 export interface FormaModelPickerProps {
   id?: string;
@@ -52,7 +53,10 @@ export function FormaModelPicker({
   const [open, setOpen] = useState(false);
   const present = usePanelPresence(open, 180);
   const [highlighted, setHighlighted] = useState(Math.max(0, selectedIndex));
-  const [highlight, setHighlight] = useState({ y: 0, h: 0 });
+  const roving = useRovingHighlight('[role="option"]');
+  const { showAt, clear } = roving;
+  // The portal unmounts between opens: never re-mount a stale pill.
+  useLayoutEffect(() => { if (!present) clear(); }, [present, clear]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -92,8 +96,8 @@ export function FormaModelPicker({
   useLayoutEffect(() => {
     if (!open) return;
     const el = optionRefs.current[highlighted];
-    if (el) setHighlight({ y: el.offsetTop, h: el.offsetHeight });
-  }, [open, highlighted, normalized.length]);
+    if (el) showAt(el);
+  }, [open, highlighted, normalized.length, showAt]);
 
   useEffect(() => { setHighlighted((idx) => clamp(idx)); }, [normalized.length]);
 
@@ -161,9 +165,9 @@ export function FormaModelPicker({
         <div ref={listRef} inert={!open} data-closing={!open || undefined} data-forma-portal="" id={listboxId} role="listbox"
           aria-label={ariaLabel} data-testid={testId ? `${testId}-menu` : "forma-model-menu"} style={{ backgroundColor: "var(--glass-modal)" }}
           className="forma-select-menu forma-glass-modal fixed z-[120] max-h-[min(360px,60dvh)] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
-          <div className="relative">
-            <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0"
-              style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />
+          <div ref={roving.containerRef} className="relative forma-roving-host"
+            onPointerMove={roving.onPointerMove} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+            <RovingPill style={roving.pillStyle} />
             {normalized.map((modelId, index) => {
               const selected = modelId === activeValue;
               return (

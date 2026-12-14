@@ -2,6 +2,7 @@ import { defineComponent, reactive, useIsStreaming, useStateField } from "@openu
 import { CalendarArrowDown, RotateCcw, Scissors } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
 import { downloadTextFile } from "@/engine/exportSurface";
 import { useFormaHost } from "@/openui/hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
@@ -79,6 +80,10 @@ export const DayPlanner = defineComponent({
       const label = day.draft ? proposedTask(day.draft).label : "";
       tasks.setValue(tasksText(day.tasks, { label, minutes }));
     }
+    function addStarter() {
+      if (readOnly) return;
+      setTasks([...day.tasks, { label: fr ? "Concentration" : "Focus block", minutes: 30 }]);
+    }
     function download() {
       const file = dayCalendar(day, host?.workspaceId ?? "day");
       if (file) downloadTextFile(`forma-${day.date}.ics`, file, "text/calendar;charset=utf-8");
@@ -150,6 +155,13 @@ export const DayPlanner = defineComponent({
             <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
               startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
             {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
+            {empty && (
+              <EmptyStatePlate variant="day" testId="day-empty-plate"
+                title={fr ? "Ta journée est encore ouverte" : "Your day is still open"}
+                hint={fr ? "Ajoute une première tâche ou choisis un créneau pour voir l’heure de fin en direct." : "Add a first task or set your window to see your finish time live."}
+                actionLabel={readOnly ? undefined : fr ? "Ajouter ma 1ʳᵉ tâche (30 min)" : "Add a 30 min focus block"}
+                onAction={readOnly ? undefined : addStarter} />
+            )}
             <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
               onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
           </fieldset>

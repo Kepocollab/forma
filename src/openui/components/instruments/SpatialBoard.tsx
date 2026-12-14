@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
-import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Plus, Trash2 } from "lucide-react";
+import { Link2, Unlink, Undo2, LocateFixed, RotateCw, AlertTriangle, Check, Plus, Trash2 } from "lucide-react";
 import { useFormaHost } from "../../hostContext";
 import { byKind, collisions, effectiveFootprint, groupPieces, isFitting, movePiece, readLayout, rotatePiece, siblings, size, staged, validId, type Piece, type Pieces } from "./spatialModel";
 import { SpatialFloor } from "./SpatialFloor";
@@ -51,6 +51,8 @@ export const SpatialBoard = defineComponent({
     const [preview, setPreview] = useState<{ pieces: Pieces; id: string }>();
     const [rename, setRename] = useState<string>();
     const [newLabel, setNewLabel] = useState("");
+    const [touched, setTouched] = useState(false);
+    const [proof, setProof] = useState("");
     const width = size(props.widthM), height = size(props.heightM);
     const entries = Array.isArray(props.items) ? props.items.filter((item) => item && typeof item.kind === "string") : [];
     const door = entries.find((item) => /^door-(north|south|east|west)$/.test(item.kind));
@@ -68,9 +70,7 @@ export const SpatialBoard = defineComponent({
       return (
         <section className="fm-spatial" {...bindSource?.()}>
           <h2>{props.title}</h2>
-          <p role="status">
-            {fr ? "Indique la largeur, la profondeur et le nom des objets à placer." : "Enter the room dimensions and name the items to place."}
-          </p>
+          <p role="status">{fr ? "Indique la largeur, la profondeur et le nom des objets à placer." : "Enter the room dimensions and name the items to place."}</p>
         </section>
       );
     }
@@ -81,7 +81,8 @@ export const SpatialBoard = defineComponent({
     const countable = subjects.length ? subjects : items;
     const current = items.find((item) => item.id === (draft?.id ?? active ?? saved.selected)) ?? countable[0]!;
     const id = current.id, piece = pieces[id]!, confirmed = fixed[id]!.placed;
-    const name = (key: string) => pieces[key]?.name || items.find((item) => item.id === key)?.label || key;
+    const labelOf = (set: Pieces, key: string) => set[key]?.name || items.find((item) => item.id === key)?.label || key;
+    const name = (key: string) => labelOf(pieces, key);
     const placed = countable.filter((item) => fixed[item.id]?.placed).length;
     const fittings = subjects.length ? items.filter((item) => isFitting(item.kind)) : [];
     const fitted = fittings.filter((item) => fixed[item.id]?.placed).length;
@@ -96,7 +97,11 @@ export const SpatialBoard = defineComponent({
       if (locked) return;
       const raw = JSON.stringify({ pieces: next, selected });
       if (field.value !== raw) { setUndo(field.value); field.setValue(raw); }
-      setActive(selected); setLink(false);
+      setActive(selected); setLink(false); setTouched(true);
+      const moved = next[selected], who = labelOf(next, selected) || "Plan";
+      setProof(collisions(next).length || !moved?.placed ? "" : moved.w && moved.h
+        ? `${who} · ${fmt(moved.w, fr)} m × ${fmt(moved.h, fr)} m · ${fr ? "Aucun conflit" : "Clear fit"}`
+        : `${who} · ${fr ? "position ajustée · aucun conflit" : "position adjusted · clear fit"}`);
     }
     function edit(changes: Partial<Piece>) {
       const updated = { ...fixed[id]!, ...changes };
@@ -124,8 +129,8 @@ export const SpatialBoard = defineComponent({
       else { setLink(false); setActive(key); }
     }
     const warning = pairs[0]
-      ? name(pairs[0][0]) + " / " + name(pairs[0][1]) + (fr ? " : chevauchement" : " overlap") + (pairs.length > 1 ? " +" + (pairs.length - 1) : "")
-      : outside ? name(outside.id) + (fr ? " : dépasse les limites" : " exceeds boundaries") : "";
+      ? `${fr ? "Chevauchement entre" : "Overlap between"} ${name(pairs[0][0])} ${fr ? "et" : "and"} ${name(pairs[0][1])}${pairs.length > 1 ? ` +${pairs.length - 1}` : ""}`
+      : outside ? `${name(outside.id)} ${fr ? "dépasse les limites du plan" : "exceeds the plan boundaries"}` : "";
     const selectedTint = String(Math.max(0, items.findIndex((item) => item.id === id)) % 5);
     const roomArea = width * height;
     const placedArea = items.reduce((sum, item) => {
@@ -136,8 +141,7 @@ export const SpatialBoard = defineComponent({
     function addCustomItem() {
       const label = newLabel.trim().slice(0, 64);
       if (!label || locked || items.length >= 48) return;
-      let n = 1;
-      while (ids.has(`c${n}`)) n++;
+      let n = 1; while (ids.has(`c${n}`)) n++;
       const newId = `c${n}`;
       save({ ...fixed, [newId]: { x: Math.round((width! / 2) * 100) / 100, y: Math.round((height! / 2) * 100) / 100, placed: false, w: null, h: null, name: label } }, newId);
       setNewLabel("");
@@ -168,6 +172,13 @@ export const SpatialBoard = defineComponent({
             <Undo2 size={16} aria-hidden="true" />
           </button>
         </div>
+        {!locked && (
+          <p data-testid="spatial-gesture-hint" aria-hidden={touched || undefined}
+            className="motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-[var(--ease-morph)]"
+            style={{ margin: "0 0 10px", fontSize: 12, lineHeight: 1.45, color: "var(--fg-muted)", opacity: touched ? 0 : 1, pointerEvents: touched ? "none" : undefined }}>
+            {fr ? "Glisse un objet pour le placer · Les collisions s'allument en direct · Flèches pour ajuster." : "Drag any piece to place it · Overlaps highlight live · Arrow keys nudge cleanly."}
+          </p>
+        )}
         <div className="fm-spatial-grid" data-gesture={draft !== undefined}>
           <SpatialFloor
             items={items} width={width} height={height} door={door} current={id} members={combined}
@@ -242,8 +253,11 @@ export const SpatialBoard = defineComponent({
                 </button>
               )}
             </div>
-            <p className="fm-spatial-status" aria-live="polite" data-testid="spatial-conflicts" data-conflicts={pairs.length} data-warning={!!pairs.length || !!outside}>
-              {warning ? <><AlertTriangle size={15} aria-hidden="true" /><span>{warning}</span></> : null}
+            <p className="fm-spatial-status" role="status" aria-live="polite" data-testid="spatial-eval-proof"
+              data-warning={!!warning} data-conflicts={pairs.length}
+              style={{ display: warning || proof ? "flex" : "none", color: warning ? undefined : "var(--positive)" }}>
+              {warning ? <AlertTriangle size={15} aria-hidden="true" /> : proof ? <Check size={15} aria-hidden="true" /> : null}
+              <span data-testid="spatial-conflicts" data-conflicts={pairs.length} data-warning={!!warning}>{warning || proof}</span>
             </p>
             <p className="fm-section-label">{fr ? "Position" : "Position"}</p>
             <div className="fm-spatial-sizes" key={`${id}-pos`}>

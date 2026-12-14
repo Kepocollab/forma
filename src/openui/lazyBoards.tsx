@@ -209,7 +209,7 @@ export const MarkupBoard = defineLazy(
 
 export const MediaItem = defineLazy(
   "MediaItem",
-  'One image or video entry inside MediaBoard: unique id, short title, kind ("image" | "video"), optional caption, tags (up to 4 short labels), aspect ("auto" | "square" | "landscape" | "portrait"), optional note, and optional imageQuery (short descriptive web photo search query resolved client-side via Wikimedia Commons when the user asks for real imagery). Do not pass arbitrary raw external URLs.',
+  'One image or video entry inside MediaBoard: unique id, short title, kind ("image" | "video"), optional caption, tags (up to 4 short labels), aspect ("auto" | "square" | "landscape" | "portrait"), optional note, and optional imageQuery: a short 2-4 word subject such as "Kyoto cedar room" that resolves one verified public Wikimedia Commons photo when no local file is attached. Never pass URLs. Full example: MediaItem("kyoto", "Cedar room", "image", "Quiet joinery", ["calm"], "landscape", "", "Kyoto cedar room").',
   z.object({
     id: z.string(),
     title: z.string(),
@@ -225,7 +225,7 @@ export const MediaItem = defineLazy(
 
 export const MediaBoard = defineLazy(
   "MediaBoard",
-  'An interactive local image & video board. Users can upload, drop, or paste private photos/videos (stored locally in IndexedDB, never sent as raw files), switch Grid / Arc views, inspect in a lightbox, edit captions/tags, and ask AI to group or reorder items in place via boardState. Bind boardState to a fresh empty string $state.',
+  'An interactive local image & video board. Users can upload, drop, or paste private photos/videos (stored locally in IndexedDB, never sent as raw files), search verified public web photos (Wikimedia Commons, short query only), switch Grid / Arc views, inspect in a lightbox, edit captions/tags, and ask AI to group or reorder items in place via boardState. Bind boardState to a fresh empty string $state.',
   z.object({
     title: z.string(),
     items: z.array(MediaItem.ref),

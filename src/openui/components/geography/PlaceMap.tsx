@@ -39,6 +39,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const view = useRef<HTMLDivElement>(null);
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
   const [size, setSize] = useState({ width: 400, height: 300 });
+  const [touched, setTouched] = useState(false);
   const positions = useMemo(() => pins.map((pin) => pin.point.xy), [pins]);
   const atlas = "atlas" in source ? (source as Atlas) : null;
   const mapPadding = size.width < 390 ? 20 : 88;
@@ -47,6 +48,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const active = projection.points[activeIdx];
   const viewport = usePlaceViewport(owner, size, focusRequest, active);
   const { zoom, offset, camera, animate } = viewport;
+  const zoomText = `${zoom.toFixed(1).replace(".", fr ? "," : ".")}×`;
 
   const routePath = useMemo(() => projection.points.length < 2 ? ""
     : projection.points.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(""), [projection.points]);
@@ -79,6 +81,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !e.isPrimary || zoom <= 1.001 || (e.target instanceof Element && e.target.closest("button"))) return;
+    setTouched(true);
     e.currentTarget.setPointerCapture(e.pointerId);
     pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: offset.x, top: offset.y };
   };
@@ -98,6 +101,7 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const handleSectionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+    if (["+", "=", "-", "_", "0", "Home"].includes(event.key)) setTouched(true);
     if (event.key === "+" || event.key === "=") { event.preventDefault(); viewport.closer(); }
     else if (event.key === "-" || event.key === "_") { event.preventDefault(); viewport.farther(); }
     else if (event.key === "0" || event.key === "Home") { event.preventDefault(); viewport.fit(); }
@@ -110,21 +114,27 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
         <div className="geo-buttons">
           <button type="button" className="geo-icon forma-press" disabled={zoom <= 1.001}
             aria-label={fr ? "Dézoomer" : "Zoom out"} aria-keyshortcuts="-" title={fr ? "Dézoomer (-)" : "Zoom out (-)"}
-            onClick={viewport.farther}><Minus size={16} aria-hidden /></button>
+            onClick={() => { setTouched(true); viewport.farther(); }}><Minus size={16} aria-hidden /></button>
           <button type="button" className="geo-icon forma-press" disabled={zoom <= 1.001}
             aria-label={fr ? "Tout cadrer" : "Fit all"} aria-keyshortcuts="0 Home" title={fr ? "Tout cadrer (0)" : "Fit all (0)"}
-            onClick={viewport.fit}><Scan size={16} aria-hidden /></button>
+            onClick={() => { setTouched(true); viewport.fit(); }}><Scan size={16} aria-hidden /></button>
           <button type="button" className="geo-icon forma-press" disabled={zoom >= 16}
             aria-label={fr ? "Zoomer" : "Zoom in"} aria-keyshortcuts="+ =" title={fr ? "Zoomer (+)" : "Zoom in (+)"}
-            onClick={viewport.closer}><Plus size={16} aria-hidden /></button>
+            onClick={() => { setTouched(true); viewport.closer(); }}><Plus size={16} aria-hidden /></button>
+          {zoom > 1.05 && <button type="button" className="geo-action tabular-nums" data-testid="geo-zoom-readout"
+            aria-label={fr ? `Zoom ${zoomText}, revenir au cadrage complet` : `Zoom ${zoomText}, return to full view`}
+            title={fr ? "Revenir à 1,0×" : "Return to 1.0×"}
+            onClick={() => { setTouched(true); viewport.fit(); }}>{zoomText}</button>}
         </div>
       </div>
       <div className="geo-viewport" ref={view} tabIndex={0} role="region"
         data-zoom={Number(zoom.toFixed(2))} data-pan-x={Math.round(offset.x)} data-pan-y={Math.round(offset.y)}
-        aria-label={fr ? "Carte, flèches pour naviguer, + ou - pour zoomer, 0 pour réinitialiser" : "Map, pan with arrow keys, + or - to zoom, 0 to reset"}
+        aria-label={fr ? "Carte, molette ou + et − pour zoomer, flèches pour naviguer, 0 pour réinitialiser" : "Map, scroll or + and − to zoom, pan with arrow keys, 0 to reset"}
+        onWheel={(event) => { if (zoom > 1.001 || event.deltaY < 0) setTouched(true); }}
         onPointerDown={down} onPointerMove={drag} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
         onDoubleClick={(event) => {
           if (event.target instanceof Element && event.target.closest("button")) return;
+          setTouched(true);
           const rect = event.currentTarget.getBoundingClientRect();
           viewport.zoomAt(nextZoomStep(zoom, event.shiftKey ? -1 : 1), { x: event.clientX - rect.left, y: event.clientY - rect.top });
         }}
@@ -190,6 +200,11 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
           </span>
         )}
       </div>
+      <small data-testid="geo-gesture-hint" aria-hidden={touched || undefined}
+        className="motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-[var(--ease-morph)]"
+        style={{ fontSize: 12, color: "var(--fg-muted)", opacity: touched ? 0 : 1, pointerEvents: touched ? "none" : undefined }}>
+        {fr ? "Molette ou +/− pour zoomer · Clic sur un repère pour centrer" : "Scroll or +/− to zoom · Click any pin to focus"}
+      </small>
       {atlas && <small className="geo-atlas-credit">Natural Earth · {fr ? "Centre indicatif" : "Approximate centre"}</small>}
     </section>
   );

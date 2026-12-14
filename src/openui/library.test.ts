@@ -271,7 +271,8 @@ describe("forma library contract", () => {
     );
     expect(html).toContain("Pick one");
     expect(html).toContain("Monthly split");
-    expect(html).toContain("$2,000 / mo");
+    expect(html).toContain("$2,000");
+    expect(html).toContain("/ mo");
     expect(html).toContain("Draft spec");
     expect(html).toContain("Ship slice");
     expect(html).toContain("tabular-nums");

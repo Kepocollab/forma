@@ -8,9 +8,9 @@ import { PlanCheckButton } from "./PlanCheckButton";
 import type { ViewProps } from "./PlanStage";
 
 /**
- * Selected task bar:
- * (a) explicit clickable Done checkbox button, (b) task title & date range,
- * (c) human-readable slack badge, and (d) - N days + duration stepper (or lane stepper on Kanban).
+ * Selected task bar, split into two unmistakable chunks so no text ever collides:
+ * left  — the 1-click Done checkbox, task title and date range;
+ * right — the plain-language consequence badge, then the − N days + duration capsule.
  */
 export function PlanFooter({ model, view, labels, lang, ticket, openTrial }: ViewProps) {
   const schedule = model.schedule;
@@ -31,7 +31,7 @@ export function PlanFooter({ model, view, labels, lang, ticket, openTrial }: Vie
   const done = task.status === "done";
 
   return (
-    <footer className="fp-bottom">
+    <footer className="fp-bottom" data-view={view}>
       <div className="fp-bottom-lead">
         <PlanCheckButton
           task={task}
@@ -52,7 +52,8 @@ export function PlanFooter({ model, view, labels, lang, ticket, openTrial }: Vie
         {!openTrial ? (
           <span className="fp-float" data-tone={slackTone}>{slackText}</span>
         ) : null}
-        <div className="fp-edit">
+        {!openTrial ? <span className="fp-bottom-rule" aria-hidden="true" /> : null}
+        <div className="fp-edit" role="group" aria-label={labels.durationGroup} data-testid="plan-duration">
           {kanban ? (
             <>
               <button type="button" className="fp-round" aria-label={labels.previousStep} disabled={lane <= 0} onClick={() => moveLane(-1)}>
@@ -68,7 +69,7 @@ export function PlanFooter({ model, view, labels, lang, ticket, openTrial }: Vie
               <button type="button" className="fp-round" aria-label={labels.shorter} disabled={task.fixed || task.days <= 1} onClick={() => model.setDays(task.id, task.days - 1)}>
                 <Minus aria-hidden="true" width={17} height={17} strokeWidth={1.75} />
               </button>
-              {task.fixed || model.readOnly ? <span className="fp-duration">{labels.days(task.days)}</span> : (
+              {task.fixed || model.readOnly ? <span className="fp-duration" aria-live="polite">{labels.days(task.days)}</span> : (
                 <DurationEntry
                   key={task.id}
                   name={task.name}

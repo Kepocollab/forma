@@ -27,10 +27,12 @@
 .fp-block-head { display: flex; align-items: center; justify-content: flex-start; min-height: 44px; }
 .fp-clamp-pill {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none;
-  font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 12px; text-align: center;
   background: var(--warning-soft); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); color: var(--warning);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card); animation: fp-clamp-in 180ms var(--ease-hover) both;
 }
+.fp-clamp-pill .fp-clamp-hint { display: block; margin-top: 2px; font-style: normal; font-weight: 500; font-size: 12px; opacity: .9; }
+@keyframes fp-clamp-in { from { opacity: 0; transform: translate(-50%, -3px); } }
 .fp .fp-block-col .fp-tower {
   flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 10px;
   min-width: 0; width: 100%; padding: 0; border-radius: var(--fp-round); touch-action: none; cursor: ns-resize;
@@ -42,10 +44,10 @@
 }
 .fp-block-bar {
   position: relative; width: 100%; min-height: 36px; border-radius: 10px 10px 6px 6px;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 6px 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 6px 7px;
   background: var(--surface); border: 1px solid var(--fp-hair);
   box-shadow: var(--shadow-card), inset 0 1px 0 var(--rim-top);
-  transition: background-color 160ms var(--fp-tactile), border-color 160ms var(--fp-tactile);
+  transition: background-color 220ms var(--ease-hover), border-color 220ms var(--ease-hover);
 }
 .fp-block-col[data-selected="true"] .fp-block-bar {
   background: color-mix(in srgb, var(--fp-ink) 11%, var(--surface));
@@ -56,10 +58,14 @@
   background: color-mix(in srgb, var(--positive) 8%, var(--surface));
   border-color: color-mix(in srgb, var(--positive) 45%, transparent);
 }
-.fp-block-grip { width: 28px; height: 4px; border-radius: 999px; background: var(--control-edge); opacity: .65; flex-shrink: 0; }
-.fp-block-col[data-selected="true"] .fp-block-grip { background: var(--fp-ink); opacity: 1; }
+.fp-block-grip { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex-shrink: 0; }
+.fp-block-grip i {
+  display: block; width: 24px; height: 2px; border-radius: 999px; background: var(--control-edge); opacity: .72;
+  transition: background-color 220ms var(--ease-hover), opacity 220ms var(--ease-hover), transform 220ms var(--ease-hover);
+}
+.fp-block-col[data-selected="true"] .fp-block-grip i { background: var(--fp-ink); opacity: 1; }
 .fp-block-dur { font-size: 13px; font-weight: 600; color: var(--fg); white-space: nowrap; }
-.fp-block-meta { display: grid; gap: 2px; text-align: center; padding-inline: 2px; min-width: 0; }
+.fp-block-meta { display: grid; gap: 4px; text-align: center; padding-inline: 2px; min-width: 0; }
 .fp .fp-block-col .fp-tower[aria-pressed="true"] b { text-decoration: none; color: var(--fg); }
 .fp-block-meta b { font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fp-block-range { font-size: 12px; color: var(--fp-grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -77,7 +83,7 @@
 .fp-ticket-card {
   display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 4px;
   background: var(--surface); border: 1px solid var(--fp-hair); border-radius: 12px;
-  box-shadow: var(--shadow-card); transition: transform 150ms var(--fp-tactile), border-color 160ms var(--fp-morph), background-color 160ms var(--fp-morph);
+  box-shadow: var(--shadow-card); transition: transform 220ms var(--ease-hover), border-color 220ms var(--ease-hover), background-color 220ms var(--ease-hover);
 }
 .fp-ticket-card[data-selected="true"] {
   border: 1.5px solid var(--fp-ink);
@@ -104,6 +110,7 @@
 .fp-cal-task {
   display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 8px; border-radius: 10px;
   background: var(--surface); border: 1px solid var(--fp-hair); color: var(--fg); box-shadow: var(--shadow-card);
+  transition: background-color 220ms var(--ease-hover), border-color 220ms var(--ease-hover);
 }
 .fp-cal-task[data-selected="true"] {
   border: 1.5px solid var(--fp-ink);
@@ -128,6 +135,7 @@
 .fp .fp-mind-task {
   flex: 1; min-width: 0; height: 44px; padding: 0 12px; gap: 8px; justify-content: space-between;
   border-radius: 12px; background: var(--surface); border: 1px solid var(--fp-hair); box-shadow: var(--shadow-card);
+  transition: background-color 220ms var(--ease-hover), border-color 220ms var(--ease-hover);
 }
 .fp .fp-mind-task[aria-pressed="true"] {
   border: 1.5px solid var(--fp-ink);
@@ -157,5 +165,6 @@
   .fp .fp-ticket-card:not([data-selected="true"]):hover, .fp .fp-mind-task:not([aria-pressed="true"]):hover { background: var(--surface-hover); }
   .fp .fp-cal-task:not([data-selected="true"]):hover { background: var(--surface-hover); }
   .fp .fp-block-col:not([data-selected="true"]) .fp-block-bar:hover { border-color: var(--control-edge); }
+  .fp .fp-block-col .fp-tower:hover .fp-block-grip i { opacity: 1; background: var(--fg); transform: scaleX(1.14); }
 }
 @media (prefers-reduced-motion: reduce) { .fp-view-chevron { transition: none; } }

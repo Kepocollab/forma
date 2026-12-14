@@ -1,5 +1,6 @@
 import { Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import { projectDraft } from "@/engine/formDrafts";
 import { useFormaHost } from "@/openui/hostContext";
 import { readTabDraft, setTabDraft } from "@/engine/tabDraft";
@@ -123,12 +124,15 @@ export function ManualProjectForm({ plan, mode, commit, cancel: close }: Props) 
       ) : null}
       {mode === "edit" ? (
         <label className="fp-project-picker">
-          {fr ? "Tâche à modifier" : "Task to edit"}
-          <select value={task.id} disabled={confirm} onChange={(event) => {
-            setTask(fields(tasks.find((item) => item.id === event.target.value)));
-          }}>
-            {tasks.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>)}
-          </select>
+          <span>{fr ? "Tâche à modifier" : "Task to edit"}</span>
+          <AtelierSelect
+            value={task.id ?? ""}
+            disabled={confirm}
+            ariaLabel={fr ? "Tâche à modifier" : "Task to edit"}
+            className="fp-select"
+            options={tasks.map((item, index) => ({ value: item.id, label: `${index + 1}. ${item.name}` }))}
+            onChange={(next) => setTask(fields(tasks.find((item) => item.id === next)))}
+          />
         </label>
       ) : null}
       {mode !== "project" && !confirm ? (
@@ -148,12 +152,15 @@ export function ManualProjectForm({ plan, mode, commit, cancel: close }: Props) 
             </label>
             <label>
               {fr ? "Statut" : "Status"}
-              <select name="status" value={task.status} onChange={(event) => {
-                const status = event.target.value;
-                if (isTaskStatus(status)) setTask({ ...task, status });
-              }}>
-                {TASK_STATUSES.map((status) => <option key={status} value={status}>{labels.lanes[status]}</option>)}
-              </select>
+              <AtelierSelect
+                value={task.status}
+                ariaLabel={fr ? "Statut de la tâche" : "Task status"}
+                className="fp-select"
+                options={TASK_STATUSES.map((status) => ({ value: status, label: labels.lanes[status] }))}
+                onChange={(next) => {
+                  if (isTaskStatus(next)) setTask({ ...task, status: next });
+                }}
+              />
             </label>
           </div>
           {parents.length ? (

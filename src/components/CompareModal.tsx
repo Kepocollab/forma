@@ -4,6 +4,7 @@ import { CompareSplitCanvas } from "@/components/CompareSplitCanvas";
 import type { ContextLang } from "@/context/types";
 import { areComparableWorkspaces, comparableWorkspaces, comparisonPair } from "@/engine/workspaceComparison";
 import { compareForDisplay } from "./CompareInstruments";
+import { EmptyStatePlate } from "./studio/EmptyStatePlate";
 import { AtelierSelect } from "./studio/AtelierSelect";
 import { usePanelPresence } from "./studio/Popup";
 import { formatSignedDelta, type WorkspaceVerdict } from "@/engine/workspaceVerdict";
@@ -224,15 +225,12 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-10 text-center" data-testid="compare-no-peer">
-                  <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? `Aucune variante comparable pour « ${left.title} ».` : `No comparable plan yet for "${left.title}".`}</p>
-                  <p className="max-w-[38ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Crée un Plan B pour comparer deux versions du même outil côte à côte." : "Create Plan B to compare two versions of this tool side by side."}</p>
-                  {onCreateVariant && (
-                    <button type="button" data-testid="compare-create-variant" onClick={() => onCreateVariant(left.id)}
-                      className="forma-press mt-1 inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)]">
-                      {fr ? "Créer Plan B" : "Create Plan B"}
-                    </button>
-                  )}
+                <div className="px-4 py-6 sm:px-5">
+                  <EmptyStatePlate variant="compare" testId="compare-no-peer" actionTestId="compare-create-variant"
+                    title={fr ? `Aucun Plan B pour « ${left.title} »` : `No Plan B for “${left.title}” yet`}
+                    hint={fr ? "Crée un Plan B pour voir deux versions du même espace côte à côte." : "Create a Plan B to see two versions of this space side by side."}
+                    actionLabel={onCreateVariant ? (fr ? "Créer un Plan B" : "Create a Plan B") : undefined}
+                    onAction={onCreateVariant ? () => onCreateVariant(left.id) : undefined} />
                 </div>
               )}
             </div>
@@ -253,9 +251,10 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
             ) : null}
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
-            <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}</p>
-            <p className="max-w-[36ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Enregistre deux espaces — ou duplique-en un et ajuste une hypothèse — pour les comparer côte à côte." : "Save two workspaces — or duplicate one and tweak a hypothesis — to see them side by side."}</p>
+          <div className="px-4 py-6 sm:px-5">
+            <EmptyStatePlate variant="compare" testId="compare-empty"
+              title={fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}
+              hint={fr ? "Enregistre deux espaces — ou duplique celui-ci et ajuste une hypothèse." : "Save two spaces — or duplicate this one and tweak an assumption."} />
           </div>
         )}
       </div>

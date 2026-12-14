@@ -56,7 +56,10 @@
 .geo-place-actions { display: flex; align-items: center; flex: none; gap: 6px; }
 .geo-active .geo-proof > summary { font-weight: 550; color: var(--fg); }
 .geo-coordinates { scroll-margin-block-end: 12px; }
-.geo-row { position: relative; min-width: 0; padding: 6px 8px; border-radius: 12px; transition: background 160ms var(--ease-tactile); }
+.geo-row {
+  position: relative; min-width: 0; padding: 6px 8px; border-radius: 12px;
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
 .geo-row[data-selected="true"] { background: var(--surface-alt); }
 .geo-row[data-selected="true"]::before {
   content: ""; position: absolute; inset-block: 10px; inset-inline-start: 4px;
@@ -69,9 +72,11 @@
 }
 .geo-order-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 50px; padding-inline: 10px; font-weight: 600; font-size: 14px; line-height: 1.2;
+  min-width: 50px; min-height: 44px; padding-inline: 10px; font-weight: 600; font-size: 14px; line-height: 1.2;
   background: var(--surface-alt); border: 1px solid var(--control-edge);
-  transition: border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph), transform 140ms var(--ease-tactile);
+  transition: border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 150ms var(--ease-tactile);
 }
 .geo-order-btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 .geo-row .geo-choice { margin: 8px 0 4px; }
@@ -111,7 +116,9 @@
 .geo-pin > span {
   position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
   background: var(--surface); color: var(--fg); border: 1.5px solid var(--fg); box-shadow: var(--shadow-thumb);
-  transition: transform 160ms var(--ease-tactile), border-color 180ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
+  transition: transform 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .geo-pin:is([aria-pressed="true"], :focus-visible) { z-index: 1; }
 .geo-pin[aria-pressed="true"]::after {
@@ -133,10 +140,33 @@
   .geo-pin[aria-pressed="true"] > span { border-width: 2.5px; }
 }
 @media (hover: hover) {
+  .forma-geo .geo-choose {
+    border: 1px solid transparent;
+    transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+  .forma-geo :is(.geo-icon, .geo-action) {
+    transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+  }
   .forma-geo :is(.geo-icon, .geo-action, .geo-choose, .geo-order-btn):hover { background-color: var(--surface-hover); }
   .geo-order-btn:hover { border-color: var(--line-strong); }
   .geo-pin:hover > span { transform: scale(1.12); }
   .geo-homonyms button:hover { background: var(--surface-hover); }
+}
+/* Phones and coarse pointers: map zoom, stop order, edit/delete and homonyms all keep 44px. */
+@media (max-width: 640px), (pointer: coarse) {
+  .geo-icon, .geo-action, .geo-order, .geo-order-btn, .geo-homonyms button,
+  .geo-place-actions .geo-icon, .forma-geo details summary { min-width: 44px; min-height: 44px; }
+  .geo-buttons { gap: 6px; }
+  .geo-top, .geo-edit, .geo-active-heading, .geo-choice-line { min-width: 0; }
+  .geo-edit { width: 100%; }
+  .geo-edit input { flex: 1 1 8rem; }
+  .geo-split, .geo-list, .geo-side, .geo-source, .geo-map, .geo-active { min-width: 0; }
+  .geo-choose, .geo-text, .geo-active-heading strong { overflow-wrap: anywhere; }
+  .forma-geo :is(input, select, textarea) { font-size: max(16px, 1em); }
 }
 @media (prefers-reduced-motion: reduce) {
   .geo-row, .geo-pin > span, .geo-order-btn { transition: none; }
@@ -180,7 +210,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .geo-map { animation: geo-appear 300ms var(--ease-morph) both; }
   .geo-active { animation: geo-appear 220ms var(--ease-morph) backwards; }
-  .forma-geo :is(.geo-icon, .geo-action, .geo-choose) { transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph); }
+  .forma-geo :is(.geo-icon, .geo-action, .geo-choose) {
+    transition: transform 150ms var(--ease-tactile),
+      background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+      border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+  }
   .forma-geo :is(.geo-icon, .geo-action, .geo-order-btn):enabled:active { transform: scale(0.95); }
 }
 @keyframes geo-appear { from { opacity: .45; transform: translate3d(0, 5px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }

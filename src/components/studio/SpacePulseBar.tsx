@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
+import { Check, Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
 import { comparableWorkspaces } from "@/engine/workspaceComparison";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import { nextForkLabel } from "@/hooks/sessionHelpers";
 import { formatShortcut } from "@/utils/platformShortcut";
 import { KbdHint } from "./KbdHint";
+import { ModeSafetyBanner } from "./ModeSafetyBanner";
 
 export interface SpacePulseBarProps {
   workspace: SavedWorkspace;
@@ -39,6 +40,7 @@ export const SpacePulseBar = memo(function SpacePulseBar({
   const fr = lang === "fr";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const locked = workspace.status === "locked";
   const hasComparable = useMemo(
     () => comparableWorkspaces(workspaces, workspace).length > 0,
@@ -56,17 +58,27 @@ export const SpacePulseBar = memo(function SpacePulseBar({
     else if (!editing) setDraft(note);
   }, [note, editing, streaming, workspace.id]);
 
+  useEffect(() => {
+    if (savedAt === null) return;
+    const timer = window.setTimeout(() => setSavedAt(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [savedAt]);
+
   function commit() {
     setEditing(false);
     const trimmed = draft.trim();
-    if (trimmed !== note) onSaveNote(trimmed);
+    if (trimmed === note) return;
+    onSaveNote(trimmed);
+    setSavedAt(Date.now());
   }
 
   return (
+    <>
+      <ModeSafetyBanner workspace={workspace} lang={lang} hasComparable={hasComparable} onToggleLock={onToggleLock} onCompare={onCompare} />
     <div
       data-testid="space-pulse-bar"
       aria-busy={streaming || undefined}
-      className="relative z-[1] mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] pb-2"
+      className="relative z-[1] mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] pb-2"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {editing && !streaming ? (
@@ -106,12 +118,20 @@ export const SpacePulseBar = memo(function SpacePulseBar({
               setDraft(note);
               setEditing(true);
             }}
-            className={`${BTN} min-w-0 max-w-full`}
+            className={`${BTN} h-11 min-w-0 max-w-full`}
           >
             <StickyNote size={13} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
             <span className="truncate">{note || (fr ? "Ajouter une note" : "Add note")}</span>
           </button>
         )}
+        <span className="forma-note-proof" role="status" aria-live="polite">
+          {savedAt !== null ? (
+            <>
+              <Check size={12} strokeWidth={2} aria-hidden="true" />
+              {fr ? "Enregistré" : "Saved"}
+            </>
+          ) : null}
+        </span>
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-1">
@@ -134,13 +154,17 @@ export const SpacePulseBar = memo(function SpacePulseBar({
           disabled={streaming}
           data-testid="space-quick-lock"
           aria-pressed={locked}
+          title={locked
+            ? (fr ? "Déverrouiller · autoriser les modifications" : "Unlock · allow edits")
+            : (fr ? "Verrouiller · protège des modifications accidentelles" : "Lock · protects against accidental edits")}
           onClick={onToggleLock}
           className={`${BTN} ${locked ? "border-[color:var(--line-strong)] bg-[var(--surface-alt)] text-[var(--fg)]" : ""}`}
         >
           {locked ? <Lock size={13} strokeWidth={1.7} aria-hidden="true" /> : <LockOpen size={13} strokeWidth={1.6} aria-hidden="true" />}
-          <span>{locked ? (fr ? "Verrouillé" : "Locked") : (fr ? "En cours" : "Exploring")}</span>
+          <span>{locked ? (fr ? "Verrouillé" : "Locked") : (fr ? "Verrouiller" : "Lock")}</span>
         </button>
       </div>
     </div>
+    </>
   );
 });

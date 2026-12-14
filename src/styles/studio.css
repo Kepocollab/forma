@@ -27,11 +27,11 @@
 .fs-space-name[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 .fs-actions { flex: none; margin-inline-start: auto; gap: 5px; }
 .fs-saved, .fs-unsaved { color: var(--fg-muted); font-size: 13px; gap: 5px; white-space: nowrap; }
-.fs-unsaved { color: var(--fg); min-width: 44px; min-height: 44px; border-radius: 999px; padding-inline: 8px; justify-content: center; }
-.fs-icon { height: 44px; width: 44px; flex: none; justify-content: center; border-radius: 999px; }
+.fs-unsaved { color: var(--fg); min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: 999px; padding-inline: 8px; justify-content: center; }
+.fs-icon { height: 44px; width: 44px; flex: none; justify-content: center; border: 1px solid transparent; border-radius: 999px; }
 .fs-header [aria-expanded=true], .fs-item:is([aria-selected=true],[aria-checked=true]) { font-weight: 640; }
 .fs-header .fs-icon[aria-expanded=true] {
-  border: 1px solid var(--line-strong); background: var(--surface-alt);
+  border-color: var(--line-strong); background: var(--surface-alt);
 }
 .fs-item[role=menuitemradio][aria-checked=true]::after { content: "✓"; margin-inline-start: auto; font-size: 15px; }
 
@@ -107,14 +107,29 @@
 @media (hover: hover) {
   .fs-item:enabled:hover { background: var(--surface-hover); }
   .fs-space-name:hover, .fs-return:hover { background: var(--surface-hover); }
-  .fs-icon:hover, .fs-unsaved:hover, .fs-model-select:enabled:hover { border: 1px solid var(--line-strong); background: var(--surface-hover); }
+  .fs-icon:enabled:hover, .fs-unsaved:enabled:hover, .fs-model-select:enabled:hover {
+    border-color: var(--line-strong); background: var(--surface-hover);
+  }
 }
+/* Roving hosts: the compositor pill paints the hover, rows stay transparent above it. */
+.fs-popup.forma-roving-host { position: fixed; }
+.forma-roving-host :is(.fs-item, .forma-cmd-item, .forma-wave-row) {
+  position: relative; z-index: 1; background-color: transparent;
+}
+.forma-roving-host .fs-item:enabled:hover,
+.forma-roving-host .forma-cmd-item[data-active="true"],
+.forma-roving-host .forma-cmd-item[data-active="true"]:hover,
+.forma-roving-host .forma-row-hover:hover,
+.forma-roving-host .forma-wave-row:hover { background-color: transparent; }
+.forma-roving-host .forma-cmd-item[data-active="true"] { border-color: transparent; }
+.forma-roving-host .forma-cmd-group { position: relative; z-index: 1; }
+.forma-roving-host .forma-wave-row[aria-checked="true"] { background-color: var(--surface-alt); }
 .fs-space-name > span, .fs-return > span { position: relative; padding-block-end: 2px; }
 .fs-space-name > span::after, .fs-return > span::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.25px;
   background: currentColor; pointer-events: none;
   transform: scaleX(0); transform-origin: right center;
-  transition: transform 240ms var(--ease-morph);
+  transition: transform var(--dur-hover) var(--ease-hover);
 }
 @media (hover: hover) {
   .fs-space-name:hover > span::after,
@@ -139,13 +154,15 @@
   .fs-space-name > span::after, .fs-return > span::after { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fs-logo, .fs-space-name, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return {
-    transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), color 160ms var(--ease-morph);
+  .fs-logo, .fs-space-name, .fs-icon, .fs-unsaved, .fs-item, .fs-primary, .fs-return, .fs-model-select {
+    transition: transform 240ms var(--ease-hover), background-color var(--dur-hover) var(--ease-hover),
+      color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover),
+      box-shadow var(--dur-hover) var(--ease-hover);
   }
   .fs-logo:active, .fs-space-name:active, .fs-return:active { transform: scale(0.975); }
   .fs-icon:enabled:active, .fs-unsaved:enabled:active, .fs-primary:enabled:active { transform: scale(0.95); }
   .fs-item:enabled:active { transform: scale(0.985); }
-  .fs-space-name svg:last-child { transition: transform 200ms var(--ease-morph); }
+  .fs-space-name svg:last-child { transition: transform var(--dur-hover) var(--ease-hover); }
   .fs-popup { animation: fs-studio-open 150ms var(--ease-morph) both; }
   .fs-popup[data-closing=true] { animation: fs-studio-close 120ms var(--ease-tactile) both; }
   .fs-menu-page { animation: fs-page-enter 220ms var(--ease-morph) both; }

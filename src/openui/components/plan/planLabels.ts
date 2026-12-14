@@ -27,6 +27,20 @@ export interface PlanLabels {
   milestoneHint: (other: string) => string;
   sceneLabel: string;
   invalidPlan: string;
+  /** One plain-human verdict, never a cryptic fragment. */
+  verdictLate: (n: number) => string;
+  verdictEarly: (n: number) => string;
+  verdictOnTarget: string;
+  verdictComputed: string;
+  /** One calm, restrained gesture hint per perspective. */
+  gestures: Record<PlanView, string>;
+  /** Live consequence of a duration edit, in plain words. */
+  evalDays: (name: string, days: number, date: string) => string;
+  /** Live consequence of a status edit, with the running completion count. */
+  evalStatus: (name: string, status: TaskStatus, done: number, total: number) => string;
+  durationGroup: string;
+  /** Poka-yoke: what to do when a drag stops at the visible scale. */
+  stepHint: string;
 }
 
 const FR: PlanLabels = {
@@ -60,6 +74,22 @@ const FR: PlanLabels = {
   milestoneHint: (other) => `passer en ${other.toLowerCase()}`,
   sceneLabel: "Dépendances du projet",
   invalidPlan: "Planning invalide",
+  verdictLate: (n) => `${n} ${n === 1 ? "jour" : "jours"} de retard sur la cible`,
+  verdictEarly: (n) => `${n} ${n === 1 ? "jour" : "jours"} d’avance sur la cible`,
+  verdictOnTarget: "Pile sur la cible",
+  verdictComputed: "Fin calculée d’après les durées",
+  gestures: {
+    diagram: "Tire le bord d’une barre pour ajuster la durée · Clic pour inspecter.",
+    planning: "Tire le bord d’une barre pour ajuster la durée · Coche pour valider.",
+    blocks: "Tire le haut d’une colonne pour changer sa durée, ou coche pour valider.",
+    kanban: "Glisse une carte d’une colonne à l’autre, ou coche pour valider.",
+    calendar: "Clique un bloc pour le sélectionner, ou coche pour valider.",
+    mindmap: "Coche une tâche pour la valider, ou clique pour la sélectionner.",
+  },
+  evalDays: (name, days, date) => `${name} : ${days} j · Livraison le ${date}`,
+  evalStatus: (name, status, done, total) => `${name} ${status === "done" ? "terminée" : status === "doing" ? "en cours" : "à refaire"} (${done}/${total})`,
+  durationGroup: "Durée",
+  stepHint: "Utilise + pour aller plus loin",
 };
 
 const EN: PlanLabels = {
@@ -93,6 +123,22 @@ const EN: PlanLabels = {
   milestoneHint: (other) => `switch to ${other.toLowerCase()}`,
   sceneLabel: "Project dependencies",
   invalidPlan: "Invalid plan",
+  verdictLate: (n) => `${n} ${n === 1 ? "day" : "days"} behind target`,
+  verdictEarly: (n) => `${n} ${n === 1 ? "day" : "days"} ahead of target`,
+  verdictOnTarget: "Right on target",
+  verdictComputed: "Finish computed from task durations",
+  gestures: {
+    diagram: "Drag any bar edge to resize · Click to inspect.",
+    planning: "Drag a bar edge to resize · Check to complete.",
+    blocks: "Drag a column top to resize duration, or check off a task.",
+    kanban: "Drag a card between columns, or check it off.",
+    calendar: "Click a block to select it, or check it off.",
+    mindmap: "Check a task to complete it, or click to select.",
+  },
+  evalDays: (name, days, date) => `${name}: ${days} d · Finish ${date}`,
+  evalStatus: (name, status, done, total) => `${name} ${status === "done" ? "done" : status === "doing" ? "in progress" : "reopened"} (${done}/${total})`,
+  durationGroup: "Duration",
+  stepHint: "Use + to go further",
 };
 
 export function planLabels(lang: PlanLang): PlanLabels {

@@ -219,6 +219,7 @@ export function DiagramView(props: ViewProps) {
                 className="fp-node-check"
               />
             ) : null}
+            {task.fixed || b.w < 40 ? null : <span className="fp-node-grip" aria-hidden="true"><i /><i /></span>}
           </div>
         );
       })}

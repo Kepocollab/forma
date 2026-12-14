@@ -1,33 +1,36 @@
 /* 01 · Today — one answer on the returning home, in each space's own ink. */
 .today-head {
-  --today-brief: clamp(1.75rem, 1.1rem + 2vw, 2.5rem);
-  --today-leading: 1.22;
+  --today-brief: clamp(2.05rem, 1.3rem + 2.4vw, 3.1rem);
+  --today-leading: 1.15;
   display: grid; gap: 14px; width: 100%; max-width: 980px; min-width: 0;
   color: var(--fg); text-align: start;
 }
 .today-head[data-empty="true"] { gap: 0; }
 
-/* Watchmaker rule: one calibrated 34 px hairline, never a boxed badge. */
+/* Folio rule: one hairline across the whole briefing, calibrated by a 12 px ink notch.
+   Its left end, the sentence's first stem and the desk plates share one plumb line. */
 .today-head .today-greet {
   position: relative; display: flex; flex-wrap: wrap; align-items: baseline;
-  gap: 4px 12px; max-width: none; margin: 0; padding-block-start: 11px;
+  gap: 4px 12px; max-width: none; margin: 0; padding-block-start: 13px;
+  border-block-start: 1px solid var(--line-strong);
   color: var(--fg-muted); font: 500 0.8125rem/1.125rem var(--font-sans);
   letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
 }
 .today-head .today-greet::before {
-  content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 0;
-  width: 34px; height: 2px; border-radius: 2px; opacity: 0.62; pointer-events: none;
-  background: linear-gradient(90deg, var(--fg) 0 14px, var(--line-strong) 14px 100%);
-}
-.today-greet-word { color: var(--fg); font-weight: 600; }
+  content: ""; position: absolute; inset-block-start: -1px; inset-inline-start: 0;
+  width: 12px; height: 3px; pointer-events: none; background: var(--fg);
+}.today-greet-word { color: var(--fg); font-weight: 600; }
 .today-greet-date { white-space: nowrap; text-transform: none; }
 
-/* One paragraph in Newsreader: serial warmth, not a headline stack. */
+/* One paragraph in Newsreader: editorial poster scale, never a headline stack.
+   The -0.5 px start is a serif side-bearing correction so the ink, not the box,
+   sits exactly on the folio rule. */
 .today-head h1.today-sentence,
 .fs-home .today-head h1.today-sentence {
-  max-width: 100%; margin: 0; color: var(--fg); font-family: var(--font-editorial);
-  font-size: var(--today-brief); font-weight: 450; line-height: var(--today-leading);
-  letter-spacing: -0.022em; font-variant-numeric: tabular-nums;
+  max-width: 100%; margin: 0; translate: -0.5px 0;
+  color: var(--fg); font-family: var(--font-editorial);
+  font-size: var(--today-brief); font-weight: 430; line-height: var(--today-leading);
+  letter-spacing: -0.024em; font-variant-numeric: tabular-nums;
   text-wrap: balance; overflow-wrap: break-word;
 }
 .today-fallback { margin: 0; }
@@ -151,7 +154,9 @@
   .today-sample-banner button:hover { background: var(--surface-alt); border-color: var(--fg-muted); }
 }
 /* The strip owns the rule while it is shown: one hairline, never two. */
-.today-head:has(> .today-sample-banner) .today-greet { padding-block-start: 0; }
+.today-head:has(> .today-sample-banner) .today-greet {
+  padding-block-start: 0; border-block-start-color: transparent;
+}
 .today-head:has(> .today-sample-banner) .today-greet::before { display: none; }
 
 /* Calm transitions only: every one of them is skipped, not shortened, when asked. */
@@ -207,9 +212,18 @@
   .today-head { gap: 12px; }
   .today-head h1.today-sentence,
   .fs-home .today-head h1.today-sentence {
-    font-size: clamp(1.5rem, 1.1rem + 2vw, 1.75rem);
-    letter-spacing: -0.018em; line-height: 1.22;
+    font-size: clamp(1.6rem, 1.3rem + 1.6vw, 1.95rem);
+    letter-spacing: -0.02em; line-height: 1.18;
   }
   .today-loop-text { font-size: 0.8125rem; }
   .today-loops { padding: 10px 12px; }
+}
+
+/* Laptop 720/768 px: keep greeting, carryovers, prompt and the top of all three
+   desk plates inside the first frame — the hero gives back height before the desk does. */
+@media (min-width: 880px) and (max-height: 820px) {
+  .today-head { --today-brief: clamp(1.9rem, 1.2rem + 1.9vw, 2.45rem); gap: 12px; }
+  .today-head .today-greet { padding-block-start: 11px; }
+  .today-loops { margin-top: 6px; padding: 10px 14px; }
+  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose { margin-top: 4px; }
 }

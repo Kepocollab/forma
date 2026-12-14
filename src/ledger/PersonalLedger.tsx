@@ -1,12 +1,13 @@
 import { Plus, Undo2 } from "lucide-react";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { useFormaHost } from "@/openui/hostContext";
-import { categoryName, displayLabel } from "./classify";
+import { budgetInput } from "./budget";
+import { type Category, categoryName, displayLabel } from "./classify";
 import { ExpenseForm, ExpenseSheet } from "./ExpenseForm";
 import { money } from "./format";
 import { LedgerGroups } from "./LedgerGroups";
 import { LedgerOverview } from "./LedgerOverview";
-import { removeExpense } from "./manual";
+import { entryDay, removeExpense, saveExpense } from "./manual";
 import { type LedgerRow, type LedgerView, resolveDuplicate } from "./model";
 import { PaceChart } from "./PaceChart";
 import { PlanChips } from "./PlanChips";
@@ -33,6 +34,13 @@ interface Props {
 
 export type ExpensePanelState = { kind: "new" } | { kind: "edit"; row: LedgerRow } | null;
 export type ExpensePanelAction = { type: "new" } | { type: "edit"; row: LedgerRow } | { type: "close" };
+
+/** The three daily expenses worth one gesture; the form keeps dates, categories and refunds. */
+const QUICK_EXPENSES: ReadonlyArray<{ cents: number; category: Category; fr: string; en: string }> = [
+  { cents: 1200, category: "dining", fr: "Repas", en: "Lunch" },
+  { cents: 3500, category: "groceries", fr: "Courses", en: "Groceries" },
+  { cents: 500, category: "dining", fr: "Café", en: "Coffee" },
+];
 
 /** The expense panel opens from the secondary button or a row, and Escape/save closes it. */
 export function expensePanel(_state: ExpensePanelState, action: ExpensePanelAction): ExpensePanelState {
@@ -89,6 +97,8 @@ export function PersonalLedger(props: Props) {
   const [panel, dispatch] = useReducer(expensePanel, null);
   const [closing, setClosing] = useState(false);
   const [removed, setRemoved] = useState<string[] | null>(null);
+  const [quick, setQuick] = useState<{ batches: string[] | null; text: string } | null>(null);
+  const [amount, setAmount] = useState("");
   const [announce, setAnnounce] = useState("");
   const [details, setDetails] = useState(false);
   const moreId = useId();
@@ -96,8 +106,12 @@ export function PersonalLedger(props: Props) {
   const opener = useRef<HTMLElement | null>(null);
   const zone = useRef<SVGRectElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
+  const quickTimer = useRef<number | undefined>(undefined);
   const safe = useMemo(() => safeToSpend(view, plans, rules, today), [view, plans, rules, today]);
-  useEffect(() => () => { if (closeTimer.current) window.clearTimeout(closeTimer.current); }, []);
+  useEffect(() => () => {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    if (quickTimer.current) window.clearTimeout(quickTimer.current);
+  }, []);
   useEffect(() => {
     if (safe.state !== "ok" && safe.state !== "over" && safe.state !== "futureMonth") {
       setAnnounce("");
@@ -133,8 +147,47 @@ export function PersonalLedger(props: Props) {
     if (view.currency) setCurrency(view.currency);
     if (view.month !== month) setMonth(month);
     setRemoved(null);
+    setQuick(null);
     closePanel();
   };
+
+  function showQuick(batches: string[] | null, text: string) {
+    setQuick({ batches, text });
+    if (quickTimer.current) window.clearTimeout(quickTimer.current);
+    quickTimer.current = window.setTimeout(() => setQuick(null), 3500);
+  }
+
+  /** One tap writes today's expense; a deliberate second tap of the same chip is a real duplicate. */
+  function logQuick(cents: number, category: Category): boolean {
+    if (readOnly || !view.currency || !Number.isSafeInteger(cents) || cents <= 0) return false;
+    const draft = { date: entryDay(view.month), cents, category, currency: view.currency };
+    const first = saveExpense(batches, draft);
+    const saved = first.status === "duplicate" ? saveExpense(batches, draft, true) : first;
+    if (saved.status !== "ok") { showQuick(null, fr ? "Non enregistré" : "Not saved"); return false; }
+    setRemoved(null);
+    setBatches(saved.batches);
+    setCurrency(view.currency);
+    showQuick(batches, fr ? `+${money(cents, view)} ajoutés` : `+${money(cents, view)} logged`);
+    return true;
+  }
+
+  function submitQuick() {
+    const cents = budgetInput(amount, view);
+    if (!cents || cents <= 0) { showQuick(null, fr ? "Vérifie le montant" : "Check the amount"); return; }
+    if (logQuick(cents, "other")) setAmount("");
+  }
+
+  function undoQuick() {
+    if (quick?.batches) setBatches(quick.batches);
+    setQuick(null);
+  }
+
+  function quickRemove(row: LedgerRow) {
+    if (readOnly) return;
+    setQuick(null);
+    setRemoved(batches);
+    setBatches(removeExpense(batches, row.row));
+  }
 
   if (view.pending) return <Reconciliation {...props} />;
   if (view.net === null) return null;
@@ -165,6 +218,36 @@ export function PersonalLedger(props: Props) {
           </div>
         )}
       </div>
+      {!readOnly && view.currency && (
+        <div className="fl-quick" data-testid="ledger-quick">
+          {QUICK_EXPENSES.map(item => (
+            <button key={item.cents} type="button" className="fl-quick-chip forma-press forma-focus-glow"
+              data-testid={`ledger-quick-${item.cents}`} onClick={() => logQuick(item.cents, item.category)}>
+              {`+${money(item.cents, view)} ${fr ? item.fr : item.en}`}
+            </button>
+          ))}
+          <div className="fl-quick-add">
+            <input inputMode="decimal" autoComplete="off" maxLength={12} value={amount}
+              data-testid="ledger-quick-amount" aria-label={fr ? "Montant rapide" : "Quick amount"}
+              placeholder={fr ? "Montant" : "Amount"} onChange={event => setAmount(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); submitQuick(); }
+              }} />
+            <button type="button" disabled={!amount.trim()} onClick={submitQuick}
+              aria-label={fr ? "Ajouter ce montant" : "Add this amount"}>
+              <Plus size={14} aria-hidden />
+            </button>
+          </div>
+          <div className="fl-quick-note" data-open={quick ? "true" : "false"} data-testid="ledger-quick-note">
+            <span role="status">{quick?.text ?? ""}</span>
+            {quick?.batches && (
+              <button type="button" className="fl-undo forma-press" onClick={undoQuick}>
+                <Undo2 size={14} aria-hidden />{fr ? "Annuler" : "Undo"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <SafeHero view={view} safe={safe} readOnly={readOnly}
         onUseBudget={cents => { if (view.currency) setCurrency(view.currency); setBudget(cents); }} />
       {budgeted && (
@@ -182,7 +265,7 @@ export function PersonalLedger(props: Props) {
       )}
       {!view.empty && (
         <LedgerGroups view={view} readOnly={readOnly} rules={rules} setRules={setRules}
-          onEdit={row => openPanel({ type: "edit", row })} />
+          onEdit={row => openPanel({ type: "edit", row })} onRemove={quickRemove} />
       )}
       {!readOnly && panel && (
         <ExpenseSheet closing={closing} onClose={closePanel}
@@ -191,6 +274,7 @@ export function PersonalLedger(props: Props) {
             setCurrency={setCurrency} canChooseCurrency={!!props.canChooseCurrency}
             onSave={save} onCancel={closePanel}
             onRemove={id => {
+              setQuick(null);
               setRemoved(batches);
               setBatches(removeExpense(batches, id));
               closePanel();

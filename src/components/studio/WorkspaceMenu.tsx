@@ -1,11 +1,12 @@
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { getChromeCopy } from "../chromeCopy";
 import { DecisionNoteBar } from "../DecisionNoteBar";
 import { ExportMenu } from "../ExportMenu";
 import type { TopBarProps } from "../TopBar";
 import { FormaModelPicker } from "./FormaModelPicker";
 import { KbdHint } from "./KbdHint";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { briefContent, downloadTextFile } from "@/engine/exportSurface";
 import { MAX_BACKUP_BYTES, readBackup, writeBackup } from "@/engine/localBackup";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
@@ -34,6 +35,10 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
   const fr = lang === "fr";
   const c = getChromeCopy(lang);
   const input = useRef<HTMLInputElement>(null);
+  const roving = useRovingHighlight(".fs-item");
+  const { clear: clearRoving } = roving;
+  // A page swap replaces every option: drop the stale pill before Popup refocuses.
+  useLayoutEffect(() => { clearRoving(); }, [page, clearRoving]);
   const item = s?.workspaces.find((w) => w.id === s.activeWorkspaceId);
   const locked = item?.status === "locked";
   const act = (fn?: () => void) => () => { close(); fn?.(); };
@@ -88,7 +93,10 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
   const currentModel = s?.liveStatus.model || baseModels[0] || "";
   const modelOptions = currentModel && !baseModels.includes(currentModel) ? [currentModel, ...baseModels] : baseModels;
 
-  return <div data-testid="space-menu" className="fs-menu" role={page === "note" ? "group" : "menu"} aria-label={names[page]} data-page={page}>
+  return <div data-testid="space-menu" className="fs-menu forma-roving-host" role={page === "note" ? "group" : "menu"} aria-label={names[page]} data-page={page}
+    ref={roving.containerRef} onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+    onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+    <RovingPill style={roving.pillStyle} />
     <div key={page} className="fs-menu-page">
     {page !== "main" && <button type="button" className="fs-item fs-back text-[14px]" role={page === "note" ? undefined : "menuitem"}
       aria-label={(fr ? "Retour : " : "Back to ") + names[parent]} onClick={() => go(parent)}>

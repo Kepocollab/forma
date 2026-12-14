@@ -114,6 +114,8 @@ export function BlocksView(props: ViewProps) {
             : held?.boundary === "min"
               ? `Min · ${labels.daysShort(1)}`
               : null;
+          const columnRoom = props.width / Math.max(1, towers.length);
+          const capped = held?.boundary === "max" && activeLimit < MAX_TASK_DAYS && columnRoom >= 132;
 
           return (
             <div
@@ -151,10 +153,13 @@ export function BlocksView(props: ViewProps) {
                   }}
                 >
                   {boundaryText ? (
-                    <span className="fp-clamp-pill" role="status">{boundaryText}</span>
+                    <span className="fp-clamp-pill" role="status">
+                      {boundaryText}
+                      {capped ? <em className="fp-clamp-hint">{labels.stepHint}</em> : null}
+                    </span>
                   ) : null}
                   <span className="fp-block-bar" style={{ height: `${pct}%` }}>
-                    <span className="fp-block-grip" aria-hidden="true" />
+                    <span className="fp-block-grip" aria-hidden="true"><i /><i /></span>
                     <small className="fp-block-dur">{labels.days(displayDays)}</small>
                   </span>
                 </span>

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { usePanelPresence } from "./Popup";
 import { ToolMark } from "./ToolMark";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import type { EverydayTool } from "@/engine/homePreview";
 import type { StarterToolId } from "@/engine/starterTools";
 import { tabDrafts } from "@/engine/tabDraft";
@@ -43,6 +44,10 @@ export function BlankTools({fr,onCreate}:{fr:boolean;onCreate:(id:EverydayTool)=
   const menu=useRef<HTMLDivElement>(null);
   const menuId=useId();
   const present=usePanelPresence(open,200);
+  const roving = useRovingHighlight(".fs-item");
+  const { clear } = roving;
+  // The portal unmounts between opens: never re-mount a stale pill.
+  useLayoutEffect(() => { if (!present) clear(); }, [present, clear]);
   const heading = fr ? "Outils prêts" : "Starter tools";
   const draft = !!tabDrafts("home").quotes;
   const labels: Record<EverydayTool | StarterToolId, string> = {
@@ -153,8 +158,11 @@ export function BlankTools({fr,onCreate}:{fr:boolean;onCreate:(id:EverydayTool)=
       <span>{heading}</span><ChevronDown size={14} aria-hidden="true"/>
     </button>
     {present && typeof document !== "undefined" && createPortal(
-      <div id={menuId} ref={menu} role="menu" aria-label={heading} data-testid="blank-tools" data-open={open} data-side={side}
-        tabIndex={-1} inert={!open} className="fs-popup fs-blank-menu" onKeyDown={move}>
+      <div id={menuId} ref={(el) => { menu.current = el; roving.containerRef.current = el; }} role="menu" aria-label={heading} data-testid="blank-tools" data-open={open} data-side={side}
+        tabIndex={-1} inert={!open} className="fs-popup fs-blank-menu forma-roving-host" onKeyDown={move}
+        onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+        onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+        <RovingPill style={roving.pillStyle} />
         {EVERYDAY.map(item)}
         <hr className="fs-blank-divider" aria-hidden="true"/>
         {STARTERS.map(item)}

@@ -125,7 +125,9 @@ export function DayFocusBar({ fr, workspaceId, nextTaskLabel, onMarkDone }: DayF
         {nextTaskLabel ? (
           onMarkDone ? (
             <div className="dy-focus-task-row">
-              <span className="dy-focus-task">{nextTaskLabel}</span>
+              <span className="dy-focus-task" title={nextTaskLabel} aria-live="polite" aria-atomic="true">
+                <span className="dy-focus-kicker">{fr ? "À suivre" : "Up next"} · </span>{nextTaskLabel}
+              </span>
               <button type="button" data-testid="day-focus-mark-done" className="dy-focus-done forma-press"
                 aria-label={fr ? `Terminer ${nextTaskLabel}` : `Mark ${nextTaskLabel} done`}
                 onClick={onMarkDone}>
@@ -133,14 +135,14 @@ export function DayFocusBar({ fr, workspaceId, nextTaskLabel, onMarkDone }: DayF
                 <span>{fr ? "Terminer" : "Mark done"}</span>
               </button>
             </div>
-          ) : <span className="dy-focus-task">{nextTaskLabel}</span>
+          ) : <span className="dy-focus-task" title={nextTaskLabel}>{nextTaskLabel}</span>
         ) : null}
       </div>
       <div className="dy-focus-controls">
         {([15, 25] as const).map((min) => (
           <button key={min} type="button" className="dy-preset forma-press" aria-pressed={focus.presetMin === min}
             onClick={() => selectPreset(min)}>
-            {min}m
+            {min} min
           </button>
         ))}
         <span className="dy-focus-clock tabular-nums" data-testid="day-focus-clock">{formatTimer(focus.remainingSec)}</span>
