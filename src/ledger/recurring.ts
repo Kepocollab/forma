@@ -60,11 +60,12 @@ export function expectedBills(view: LedgerView, today: string, ignored: readonly
     if (bucket) bucket.push(row);
     else previous.set(row.merchant, [row]);
   }
-  // Only charges dated up to today count as paid; a future-dated entry must not hide a bill.
+  // Only charges dated before today count as paid: today's payment sits in today's spending, so the
+  // morning allowance (which already reserved the bill) must not change during the day.
   const seen = new Map<string, LedgerRow[]>();
   for (const group of view.groups) {
     for (const row of group.entries) {
-      if (!isBill(row) || row.date > today) continue;
+      if (!isBill(row) || row.date >= today) continue;
       const bucket = seen.get(row.merchant);
       if (bucket) bucket.push(row);
       else seen.set(row.merchant, [row]);

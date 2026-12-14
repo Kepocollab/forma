@@ -61,6 +61,11 @@ export function safeToSpend(view: LedgerView, plansRaw: unknown, ignoredBills: r
     daysLeft = lastDay - time.day + 1;
     spentBeforeCents = cumulative(view.daily, time.day - 1);
     spentTodayCents = cumulative(view.daily, time.day) - spentBeforeCents;
+    // A bill paid today was already reserved in the morning allowance: don't count it twice.
+    const expected = new Set(bills.filter((bill) => !bill.ignored).map((bill) => bill.merchant));
+    for (const row of rows) {
+      if (row.date === today && row.amount < 0 && expected.has(row.merchant)) spentTodayCents += row.amount;
+    }
     spentCount = rows.filter((row) => row.date < today).length;
   } else if (time && time.month > view.month) {
     spentBeforeCents = cumulative(view.daily, lastDay);
@@ -69,7 +74,8 @@ export function safeToSpend(view: LedgerView, plansRaw: unknown, ignoredBills: r
     daysLeft = lastDay;
   }
 
-  const remaining = budgetCents - spentBeforeCents - billCents - plannedCents;
+  // Clamp so floating point never rounds an absurd budget up by a cent.
+  const remaining = Math.min(Number.MAX_SAFE_INTEGER, budgetCents - spentBeforeCents - billCents - plannedCents);
   const state = resolveState(view, time, remaining);
   const computed = state === "ok" || state === "over" || state === "futureMonth";
   const allowanceCents = computed ? Math.max(0, Math.floor(remaining / Math.max(daysLeft, 1))) : 0;
