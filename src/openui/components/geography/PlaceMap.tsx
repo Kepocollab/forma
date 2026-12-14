@@ -1,5 +1,5 @@
 import { Minus, Plus, Scan } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { GeoSource, PointFeature } from "@/geography/geojson";
 import { project } from "@/geography/projection";
 import type { Atlas } from "@/geography/cityAtlas";
@@ -41,7 +41,8 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
   const [size, setSize] = useState({ width: 400, height: 300 });
   const positions = useMemo(() => pins.map((pin) => pin.point.xy), [pins]);
   const atlas = "atlas" in source ? (source as Atlas) : null;
-  const projection = useMemo(() => project(positions, source.lines, size.width, size.height, atlas?.land, 96, atlas?.borders), [positions, source, size, atlas]);
+  const mapPadding = size.width < 390 ? 20 : 88;
+  const projection = useMemo(() => project(positions, source.lines, size.width, size.height, atlas?.land, mapPadding, atlas?.borders), [positions, source, size, atlas, mapPadding]);
   const activeIdx = pins.findIndex((pin) => pin.id === selected);
   const active = projection.points[activeIdx];
   const viewport = usePlaceViewport(owner, size, focusRequest, active);
@@ -94,8 +95,16 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
     else viewport.pan({ x: start.left, y: start.top }, false);
   };
 
+  const handleSectionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+    if (event.key === "+" || event.key === "=") { event.preventDefault(); viewport.closer(); }
+    else if (event.key === "-" || event.key === "_") { event.preventDefault(); viewport.farther(); }
+    else if (event.key === "0" || event.key === "Home") { event.preventDefault(); viewport.fit(); }
+  };
+
   return (
-    <section className="geo-map" data-testid="place-map">
+    <section className="geo-map" data-testid="place-map" onKeyDown={handleSectionKeyDown}>
       <div className="geo-top">
         <span>{atlas ? (fr ? "Carte des villes" : "City map") : (fr ? "Couche du fichier" : "File layer")}</span>
         <div className="geo-buttons">
@@ -120,13 +129,8 @@ export function PlaceMap({ source, pins, selected, select, fr, owner, focusReque
           viewport.zoomAt(nextZoomStep(zoom, event.shiftKey ? -1 : 1), { x: event.clientX - rect.left, y: event.clientY - rect.top });
         }}
         onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-            if (event.key === "+" || event.key === "=") { event.preventDefault(); viewport.closer(); return; }
-            if (event.key === "-" || event.key === "_") { event.preventDefault(); viewport.farther(); return; }
-            if (event.key === "0" || event.key === "Home") { event.preventDefault(); viewport.fit(); return; }
-          }
-          if (zoom <= 1.001) return;
+          const isViewportOrPin = event.target === event.currentTarget || (event.target instanceof Element && event.target.classList.contains("geo-pin"));
+          if (!isViewportOrPin || zoom <= 1.001) return;
           const directions: Record<string, [number, number]> = { ArrowRight: [36, 0], ArrowLeft: [-36, 0], ArrowUp: [0, -36], ArrowDown: [0, 36] };
           const distance = directions[event.key];
           if (!distance) return;

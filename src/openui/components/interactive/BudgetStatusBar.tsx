@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clamp, formatNumber } from "../../format";
 import { useFormaHost } from "../../hostContext";
 import { clampPairSplit, sliceColorForIndex, type SliceStore } from "./budgetContext";
@@ -17,10 +17,13 @@ interface DividerDrag {
   startRightPct: number; barWidth: number; barTotal: number; lastLeft: number; lastRight: number;
 }
 
-/** The only subscriber to the slice store: calm Veto #4 header, GPU transform bar, draggable dividers, 44px presets. */
-export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr" | "en" }) {
+/** Slice-store subscriber: GPU transform bar + draggable carriers with zero per-tick layout thrash. */
+export const BudgetStatusBar = memo(function BudgetStatusBar({
+  store, lang, readOnly: readOnlyProp,
+}: { store: SliceStore; lang: "fr" | "en"; readOnly?: boolean }) {
   const fr = lang === "fr";
-  const readOnly = Boolean(useFormaHost()?.readOnly);
+  const hostReadOnly = Boolean(useFormaHost()?.readOnly);
+  const readOnly = readOnlyProp ?? hostReadOnly;
   useEffect(() => { store.setReadOnly(readOnly); }, [store, readOnly]);
   const slices = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   const hoveredId = useSyncExternalStore(store.subscribeHover, store.getHovered, () => null);
@@ -63,23 +66,24 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
     : [];
 
   const transitionCls = draggingIdx === null && animateBar
-    ? "transition-[transform,opacity,filter] duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none"
+    ? "transition-[transform,opacity] duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none"
     : "transition-none";
+  const activeDragBoundary = draggingIdx !== null ? boundaries[draggingIdx] : undefined;
 
   return (
     <>
-      <div className={`flex min-h-7 items-center justify-between gap-2 transition-opacity duration-150 ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
+      <div className={`flex min-h-7 items-center justify-between gap-2 ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
         <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{fr ? "Répartition" : "Allocation"}</span>
         <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${status.settled ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
           {status.label}
         </span>
       </div>
 
-      <div className="relative">
+      <div className="relative" style={{ contain: "layout style" }}>
         <div
           ref={barRef}
-          style={{ contain: "layout style", boxShadow: "var(--well-inset, inset 0 1px 2px color-mix(in srgb, var(--fg) 16%, transparent))" }}
-          className="relative h-3.5 w-full overflow-hidden rounded-full bg-[var(--surface-alt)] p-[2px]"
+          style={{ contain: "layout style paint" }}
+          className="relative h-3.5 w-full overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] p-[2px]"
         >
           <div className="relative h-full w-full overflow-hidden rounded-full">
             {segments.map(({ slice, index, pct, startFrac, widthFrac }) => {
@@ -96,9 +100,7 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
                   style={{
                     backgroundColor: color,
                     opacity: pct <= 0 ? 0 : dimmed ? 0.42 : 1,
-                    boxShadow: active
-                      ? `0 0 12px ${color}, inset 0 1px 0 var(--rim-top, var(--capsule-rim-top))`
-                      : "inset 0 1px 0 var(--rim-top, var(--capsule-rim-top))",
+                    boxShadow: active ? `0 0 10px ${color}` : undefined,
                     transform: `translate3d(${startFrac * 100}%, 0, 0) scaleX(${visibleFrac})`,
                   }}
                 />
@@ -115,8 +117,18 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
                 </span>
               );
             })}
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[6] h-px bg-[var(--rim-top)] opacity-45" />
           </div>
         </div>
+
+        {activeDragBoundary ? (
+          <div aria-hidden="true" data-testid="budget-bar-drag-pill"
+            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-[color:var(--glass-capsule-border)] bg-[var(--glass-capsule)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] shadow-[var(--shadow-z2)] backdrop-blur-md"
+            style={{ left: `clamp(42px, ${activeDragBoundary.posPct}%, calc(100% - 42px))` }}>
+            {fr ? `${Math.round(activeDragBoundary.leftPct)}\u202f% · ${Math.round(activeDragBoundary.rightPct)}\u202f%`
+              : `${Math.round(activeDragBoundary.leftPct)}% · ${Math.round(activeDragBoundary.rightPct)}%`}
+          </div>
+        ) : null}
 
         {boundaries.length > 0 ? (
           <div className="pointer-events-none absolute inset-x-[2px] inset-y-0">
@@ -141,22 +153,15 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
                 store.rebalancePair(left.id, right.id, nextLeft, nextRight, false);
               };
               return (
-                <div key={`${left.id}-${right.id}`}>
-                  {isDragging ? (
-                    <div aria-hidden="true" data-testid="budget-bar-drag-pill"
-                      className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-[color:var(--glass-capsule-border)] bg-[var(--glass-capsule)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] shadow-[var(--shadow-z2)] backdrop-blur-md"
-                      style={{ left: `clamp(42px, ${posPct}%, calc(100% - 42px))` }}>
-                      {fr ? `${Math.round(leftPct)}\u202f% · ${Math.round(rightPct)}\u202f%` : `${Math.round(leftPct)}% · ${Math.round(rightPct)}%`}
-                    </div>
-                  ) : null}
+                <div key={`${left.id}-${right.id}`} className="pointer-events-none absolute inset-0" style={{ transform: `translate3d(${posPct}%, 0, 0)` }}>
                   <div
                     data-testid={`budget-bar-handle-${index}`} role="separator" aria-orientation="vertical"
                     aria-controls={`${store.domIdFor(left.id)} ${store.domIdFor(right.id)}`}
                     aria-label={fr ? `Ajuster la répartition ${left.label} / ${right.label}` : `Adjust ${left.label} / ${right.label} split`}
                     aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={Math.round(leftPct)}
                     aria-valuetext={`${left.label} ${Math.round(leftPct)}%, ${right.label} ${Math.round(rightPct)}%`}
-                    tabIndex={0} style={{ left: `${posPct}%` }}
-                    className={`group forma-focus-glow pointer-events-auto absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
+                    tabIndex={0}
+                    className={`group forma-focus-glow pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
                     onPointerDown={(event) => {
                       if (readOnly || event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
                       const measured = barRef.current ? Math.max(1, barRef.current.getBoundingClientRect().width - 4) : barWidthRef.current;
@@ -215,7 +220,7 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
           {!status.settled && sumPct > 0 ? (
             <button type="button" disabled={readOnly} onClick={() => store.balance()}
               className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-              <span className="inline-flex items-center rounded-full border border-[color:color-mix(in_srgb,var(--signal)_40%,transparent)] bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--signal-ink)] transition-colors duration-150 group-hover:bg-[color:color-mix(in_srgb,var(--signal)_20%,transparent)]">
+              <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--signal-ink)] transition-colors duration-150 group-hover:bg-[var(--surface-hover)]">
                 {fr ? "Équilibrer à 100\u202f%" : "Auto-balance 100%"}
               </span>
             </button>
@@ -224,4 +229,4 @@ export function BudgetStatusBar({ store, lang }: { store: SliceStore; lang: "fr"
       ) : null}
     </>
   );
-}
+});

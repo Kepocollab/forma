@@ -16,7 +16,7 @@ const PULSE_DURATION_MS = 760;
 const PULSE_MAX_RADIUS = 320;
 const SPREAD = 210;
 const RESTORE = 2.8;
-const DAMP = 2.85;
+const DAMP = 5.2;
 
 /**
  * Adaptive spring-wave RGB pixel lattice backdrop.
@@ -40,7 +40,7 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
     let waveH = new Float32Array(0), waveV = new Float32Array(0);
     let hasWaveEnergy = false;
     let pointerSeen = false, tx = -9999, ty = -9999, px = -9999, py = -9999;
-    let lastPointerMs = -1e9, rafId = 0, lastPaint = performance.now() - 50;
+    let lastPointerMs = -1e9, lastExciteMs = -1e9, rafId = 0, lastPaint = performance.now() - 50;
     const pulses: Pulse[] = [];
 
     const paintBase = () => {
@@ -113,12 +113,12 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
         for (let i = 0; i < waveH.length; i++) {
           let h = clamp(waveH[i]! + waveV[i]! * sdt, -1.5, 2.0);
           const vAbs = Math.abs(waveV[i]!), hAbs = Math.abs(h);
-          if (hAbs < 0.0004 && vAbs < 0.002) { h = 0; waveV[i] = 0; }
+          if (hAbs < 0.004 && vAbs < 0.02) { h = 0; waveV[i] = 0; }
           else { const e = hAbs + vAbs * 0.2; if (e > maxEnergy) maxEnergy = e; }
           waveH[i] = h;
         }
       }
-      hasWaveEnergy = maxEnergy >= 0.001;
+      hasWaveEnergy = maxEnergy >= 0.005;
     };
 
     const renderFrame = (now: number) => {
@@ -126,6 +126,9 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
       if (reduceQuery.matches || document.hidden) { drawStatic(); return; }
       while (pulses.length > 0 && now - pulses[0]!.born > PULSE_DURATION_MS) pulses.shift();
       const pointerHot = pointerSeen && now - lastPointerMs < 1200;
+      if (!active && !pointerHot && pulses.length === 0 && hasWaveEnergy && now - lastExciteMs >= 1400) {
+        waveH.fill(0); waveV.fill(0); hasWaveEnergy = false;
+      }
       const busy = active || hasWaveEnergy || pulses.length > 0 || pointerHot;
       if (!busy) { drawStatic(); return; }
       const minFrameMs = hasWaveEnergy || pulses.length > 0 || pointerHot ? 15.5 : 32;
@@ -200,10 +203,11 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
     };
 
     const wake = () => { if (!reduceQuery.matches && !document.hidden && !rafId) { lastPaint = performance.now() - 50; rafId = window.requestAnimationFrame(renderFrame); } };
-    const setPointer = (x: number, y: number) => { tx = x; ty = y; lastPointerMs = performance.now(); if (!pointerSeen) { px = tx; py = ty; pointerSeen = true; } };
+    const setPointer = (x: number, y: number) => { tx = x; ty = y; lastPointerMs = performance.now(); lastExciteMs = lastPointerMs; if (!pointerSeen) { px = tx; py = ty; pointerSeen = true; } };
     const triggerPulse = (cx: number, cy: number, strength: number, radius: number) => {
+      lastExciteMs = performance.now();
       injectAt(cx, cy, 0, 0, strength, radius);
-      pulses.push({ x: cx, y: cy, born: performance.now() });
+      pulses.push({ x: cx, y: cy, born: lastExciteMs });
       wake();
     };
     const onPointerMove = (e: PointerEvent) => { if (!reduceQuery.matches) { setPointer(e.clientX, e.clientY); wake(); } };

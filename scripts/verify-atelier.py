@@ -385,10 +385,10 @@ def connection_options(page,lang,reduced):
     expect(panel).not_to_be_visible()
     t("space-more").click()
     t("forma-offline-setting").click()
-    expect(t("forma-home-canvas")).to_contain_text("Reprendre avec l’IA" if lang=="fr" else "Resume with AI")
+    expect(t("forma-home-canvas")).to_contain_text("Revenir en ligne" if lang=="fr" else "Go back online")
     t("space-more").click()
     t("forma-offline-setting").click()
-    expect(t("forma-home-canvas")).not_to_contain_text("Reprendre avec l’IA" if lang=="fr" else "Resume with AI")
+    expect(t("forma-home-canvas")).not_to_contain_text("Revenir en ligne" if lang=="fr" else "Go back online")
     width_ok(page)
 
 

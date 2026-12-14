@@ -4,11 +4,14 @@ import type { DayTask } from "@/day/schedule";
 import { readStateDecls } from "@/plan/planCode";
 import { buildPlanProgram } from "@/plan/planProgram";
 import { todayDigest } from "./todayDigest";
+import { sentenceText } from "./todaySentence";
 import { recordWrite } from "./storageStatus";
 import type { SavedWorkspace } from "./workspaceSanitize";
 import type { TodaySnapshot } from "./todaySnapshot";
 
 const NOW = new Date(2026, 11, 14, 8, 12);
+/** The connector glues "and" to its clause with a no-break space; tests read it as a space. */
+const flat = (text: string) => text.replace(/\u00A0/gu, " ");
 const money18 = { workspaceId: "ws-budget", allowanceCents: 1800, currency: "EUR", state: "ok" };
 
 interface DayOptions {
@@ -55,13 +58,19 @@ function projectSpace(options: ProjectOptions = {}): SavedWorkspace {
 }
 
 describe("the morning sentence", () => {
-  it("answers day, money and project in that order", () => {
+  it("answers day, money and project in that order, without their titles", () => {
     const digest = todayDigest({ workspaces: [projectSpace(), daySpace()], lang: "en", now: NOW, money: money18 });
     expect(digest.clauses).toEqual([
-      { kind: "day", workspaceId: "ws-day", text: "Video edit · Done by 10:30", tone: "ok" },
-      { kind: "money", workspaceId: "ws-budget", text: "You can spend €18 today" },
-      { kind: "project", workspaceId: "ws-project", text: "Website launch · Ends December 24" },
+      { kind: "day", workspaceId: "ws-day", title: "Video edit", tone: "ok",
+        fact: "you can finish by 10:30", lead: "you can finish by 10:30" },
+      { kind: "money", workspaceId: "ws-budget", title: "Budget",
+        fact: "have €18 safe to spend today", lead: "you have €18 safe to spend today" },
+      { kind: "project", workspaceId: "ws-project", title: "Website launch",
+        fact: "the website launch still holds December 24", lead: "the website launch still holds December 24" },
     ]);
+    expect(flat(sentenceText(digest.clauses, "en"))).toBe(
+      "You can finish by 10:30, have €18 safe to spend today, and the website launch still holds December 24.",
+    );
   });
 
   it("writes the same answer in French within 48 characters", () => {
@@ -70,24 +79,29 @@ describe("the morning sentence", () => {
       lang: "fr", now: NOW, money: money18,
     });
     expect(digest.clauses.map((clause) => clause.kind)).toEqual(["day", "money", "project"]);
-    expect(digest.clauses[0]?.text).toBe("Montage vidéo · Fin à 10:30");
-    expect(digest.clauses[1]?.text).toMatch(/^Vous pouvez dépenser 18\s€ aujourd’hui$/);
-    expect(digest.clauses[2]?.text).toBe("Lancement site · Fin le 24 décembre");
-    for (const clause of digest.clauses) expect(clause.text.length).toBeLessThanOrEqual(48);
+    expect(digest.clauses[0]?.fact).toBe("vous pouvez finir à 10:30");
+    expect(digest.clauses[1]?.fact).toMatch(/^avoir 18\s€ disponibles aujourd’hui$/);
+    expect(digest.clauses[1]?.lead).toMatch(/^vous avez 18\s€/u);
+    expect(digest.clauses[2]?.fact).toBe("le lancement site tient toujours le 24 décembre");
+    for (const clause of digest.clauses) expect(clause.fact.length).toBeLessThanOrEqual(48);
+    expect(flat(sentenceText(digest.clauses, "fr"))).toMatch(/^Vous pouvez finir à 10:30, avoir 18\s€.*, et le lancement site tient toujours le 24 décembre\.$/u);
   });
 
   it("marks late and complete days, and never invents a missing one", () => {
     const late = todayDigest({ workspaces: [daySpace({ start: "16:00", deadline: "17:00", tasks: [{ label: "Video edit", minutes: 90 }] })], lang: "en", now: NOW });
-    expect(late.clauses[0]).toMatchObject({ tone: "late", text: "Video edit · 30 min late" });
+    expect(late.clauses[0]).toMatchObject({ tone: "late", fact: "you’re 30 min over by 17:00" });
     const done = todayDigest({ workspaces: [daySpace({ tasks: [{ label: "Video edit", minutes: 60, completedOn: ["2026-12-14"] }] })], lang: "en", now: NOW });
-    expect(done.clauses[0]).toMatchObject({ tone: "done", text: "Video edit · Day complete" });
+    expect(done.clauses[0]).toMatchObject({ tone: "done", fact: "your day is done" });
+    const frenchLate = todayDigest({ workspaces: [daySpace({ lang: "fr", start: "16:00", deadline: "17:00", tasks: [{ label: "Montage", minutes: 90 }] })], lang: "fr", now: NOW });
+    expect(frenchLate.clauses[0]?.fact).toBe("vous finissez 30 min après 17:00");
     for (const space of [daySpace({ date: "2026-12-13" }), daySpace({ tasks: [] }), daySpace({ start: "" }), daySpace({ status: "locked" })]) {
       expect(todayDigest({ workspaces: [space], lang: "en", now: NOW }).clauses).toEqual([]);
     }
     const long = daySpace({ title: "A very long workspace title that must never push the sentence past the limit" });
     const clause = todayDigest({ workspaces: [long], lang: "en", now: NOW }).clauses[0];
-    expect(clause?.text.length).toBeLessThanOrEqual(48);
-    expect(clause?.text).toContain("Done by 10:30");
+    expect(clause?.fact.length).toBeLessThanOrEqual(48);
+    expect(clause?.fact).toContain("you can finish by 10:30");
+    expect(clause?.title).toBe("A very long workspace title that must never push the sentence past the limit");
   });
 
   it("keeps one clause per kind and lets the pin answer first", () => {
@@ -106,13 +120,14 @@ describe("the morning sentence", () => {
     expect(todayDigest({ workspaces: [], lang: "en", now: NOW, money: { ...money18, state: "over" } }).clauses).toEqual([]);
     expect(todayDigest({ workspaces: [], lang: "en", now: NOW, money: { ...money18, allowanceCents: Number.NaN } }).clauses).toEqual([]);
     expect(todayDigest({ workspaces: [], lang: "en", now: NOW, money: { ...money18, currency: "" } }).clauses).toEqual([]);
-    expect(todayDigest({ workspaces: [], lang: "en", now: NOW, money: { ...money18, allowanceCents: 1850 } }).clauses[0]?.text)
-      .toBe("You can spend €18.50 today");
+    expect(todayDigest({ workspaces: [], lang: "en", now: NOW, money: { ...money18, allowanceCents: 1850 } }).clauses[0]?.fact)
+      .toBe("have €18 safe to spend today");
     const budget = { ...daySpace({ id: "ws-budget", tasks: [] }), title: "Budget de décembre" };
-    const french = todayDigest({ workspaces: [budget], lang: "fr", now: NOW, money: money18 }).clauses[0]?.text ?? "";
+    const french = todayDigest({ workspaces: [budget], lang: "fr", now: NOW, money: money18 }).clauses[0]?.fact ?? "";
     expect(french.length).toBeLessThanOrEqual(48);
     expect(french).not.toContain("Budget de décembre");
   });
+
 });
 
 describe("waiting on you", () => {
@@ -276,3 +291,4 @@ describe("time, since and speed", () => {
     expect(best).toBeLessThan(10);
   });
 });
+

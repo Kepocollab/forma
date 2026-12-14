@@ -86,11 +86,11 @@ export default function MediaArcDeck({
         {entries.map((entry, idx) => {
           const delta = idx - virtualIndex;
           if (Math.abs(delta) > 2.8) return null;
-          const arcX = Math.sin(delta * 0.55) * 210;
-          const arcY = (1 - Math.cos(delta * 0.5)) * 42;
-          const rot = delta * 5.2;
-          const scale = Math.max(0.76, 1 - Math.abs(delta) * 0.11);
-          const opacity = Math.max(0.25, 1 - Math.abs(delta) * 0.34);
+          const arcX = Math.sin(delta * 0.62) * 245;
+          const arcY = (1 - Math.cos(delta * 0.5)) * 28;
+          const rot = delta * 4.8;
+          const scale = Math.max(0.78, 1 - Math.abs(delta) * 0.1);
+          const opacity = Math.max(0.32, 1 - Math.abs(delta) * 0.28);
           const zIndex = 20 - Math.round(Math.abs(delta) * 5);
           const poster = posterUrls[entry.id];
           const dur = entry.kind === "video" ? formatMediaDuration(entry.ref?.durationSec) : "";

@@ -218,7 +218,7 @@ def assert_home_geometry(page: Page, width: int, height: int, theme: str) -> Non
     tag = f"{width}x{height}-{theme}"
     assert info["bodyBg"] == expected_bg, f"{tag}: expected {expected_bg}, got {info['bodyBg']}"
     assert info["sparklesCount"] == 0, f"{tag}: found forbidden .lucide-sparkles icons ({info['sparklesCount']})"
-    assert info["heading"] == "Build your own tool.", f"{tag}: unexpected heading {info['heading']!r}"
+    assert info["heading"] == "What are you working out?", f"{tag}: unexpected heading {info['heading']!r}"
     for fr_tok in FRENCH_TOKENS:
         assert fr_tok not in info["bodyText"], f"{tag}: French string leaked into EN UI: {fr_tok!r}"
     assert info["canvasOk"], f"{tag}: RgbPixelBackdrop canvas missing or zero-size"
@@ -902,7 +902,7 @@ def run_e2e() -> dict:
 
             # (a) 8 Resolutions Dark & Light on clean HomeCanvas
             page.goto(f"http://127.0.0.1:{preview_port}/", wait_until="domcontentloaded")
-            page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
+            page.get_by_role("heading", name="What are you working out?").wait_for(timeout=10000)
             boot_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
             assert boot_bg == "rgb(0, 0, 0)", f"Clean boot must default to Pure Black (#000000), got {boot_bg}"
 

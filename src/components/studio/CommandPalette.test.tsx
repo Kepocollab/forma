@@ -62,12 +62,35 @@ function renderPalette(overrides: Partial<CommandPaletteProps> = {}): string {
 }
 
 describe("platformShortcut", () => {
-  it("formats Apple shortcuts with ⌘/⇧ and Windows/Linux with Ctrl+Shift", () => {
-    expect(isApplePlatform({ platform: "MacIntel" })).toBe(true);
-    expect(isApplePlatform({ platform: "Win32", userAgent: "Windows NT 10.0" })).toBe(false);
+  it("formats Apple shortcuts with ⌘/⇧ and Windows/Linux with Ctrl+Shift even under macOS userAgentData", () => {
+    expect(isApplePlatform({ platform: "MacIntel", userAgentData: { platform: "macOS" } })).toBe(true);
+    expect(isApplePlatform({ platform: "Win32", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", userAgentData: { platform: "macOS" } })).toBe(false);
+    expect(isApplePlatform({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)", userAgentData: { platform: "macOS" } })).toBe(false);
     expect(formatShortcut({ mod: true, shift: true, key: "k" }, true)).toBe("⌘⇧K");
     expect(formatShortcut({ mod: true, shift: true, key: "k" }, false)).toBe("Ctrl+Shift+K");
     expect(formatShortcut({ mod: true, key: "z" }, false)).toBe("Ctrl+Z");
+  });
+
+  it("renders Ctrl shortcuts across CommandPalette and TopBar when navigator is spoofed to Win32", () => {
+    const origNav = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { platform: "Win32", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", userAgentData: { platform: "macOS" } },
+    });
+    try {
+      const paletteHtml = renderPalette({ lang: "en" });
+      expect(paletteHtml).toContain("Ctrl+Shift+K");
+      expect(paletteHtml).toContain("Ctrl+Z");
+      expect(paletteHtml).not.toContain("⌘");
+      const topBarHtml = renderToStaticMarkup(
+        <TopBar theme="dark" onToggleTheme={() => {}} inspectorOpen={false} onToggleInspector={() => {}}
+          isStreaming={false} onReset={() => {}} canReset={false} mode="live" liveAvailable={true} onOpenPalette={() => {}} />,
+      );
+      expect(topBarHtml).toContain("Ctrl+Shift+K");
+      expect(topBarHtml).not.toContain("⌘");
+    } finally {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: origNav });
+    }
   });
 });
 
@@ -182,55 +205,24 @@ describe("isFrenchLanguageSelected navigator.language fallback", () => {
 
 describe("P0 CommandPalette build-prompt routing & overlay parity", () => {
   it("routes Build new space through submitPromptWithSources(prompt, false) without mutating locked spaces", () => {
-    const runSurface = vi.fn();
-    const notify = vi.fn();
-    const openNewHome = vi.fn();
+    const runSurface = vi.fn(), notify = vi.fn(), openNewHome = vi.fn(), createHomeTool = vi.fn(), onRequestQuotes = vi.fn();
     const submitPromptWithSources = vi.fn(() => "preserve" as const);
-    const createHomeTool = vi.fn();
-    const onRequestQuotes = vi.fn();
     const travel = { open: vi.fn(), back: vi.fn() };
     const props = buildCommandPaletteProps({
       session: {
-        showHome: false,
-        isStreaming: false,
-        canUndo: true,
-        canRedo: true,
-        workspaces: [WORKSPACE_A, WORKSPACE_LOCKED],
-        activeWorkspaceId: WORKSPACE_LOCKED.id,
-        mode: "live",
+        showHome: false, isStreaming: false, canUndo: true, canRedo: true, workspaces: [WORKSPACE_A, WORKSPACE_LOCKED],
+        activeWorkspaceId: WORKSPACE_LOCKED.id, mode: "live",
         liveStatus: { available: false, provider: "none", model: "", models: [], source: "none" },
-        runSurface,
-        notify,
-        openNewHome,
-        selectWorkspace: vi.fn(),
-        undo: vi.fn(),
-        redo: vi.fn(),
-        resetSurface: vi.fn(),
-        exportActiveWorkspace: vi.fn(),
-        duplicateWorkspace: vi.fn(),
-        toggleWorkspaceStatus: vi.fn(),
+        runSurface, notify, openNewHome, selectWorkspace: vi.fn(), undo: vi.fn(), redo: vi.fn(),
+        resetSurface: vi.fn(), exportActiveWorkspace: vi.fn(), duplicateWorkspace: vi.fn(), toggleWorkspaceStatus: vi.fn(),
       } as unknown as Parameters<typeof buildCommandPaletteProps>[0]["session"],
       ctx: {
-        lang: "en",
-        sourceIssue: "",
-        submitPromptWithSources,
-        toggleLanguage: vi.fn(),
+        lang: "en", sourceIssue: "", submitPromptWithSources, toggleLanguage: vi.fn(),
       } as unknown as Parameters<typeof buildCommandPaletteProps>[0]["ctx"],
       home: { create: createHomeTool } as unknown as Parameters<typeof buildCommandPaletteProps>[0]["home"],
-      travel,
-      theme: "dark",
-      paletteOpen: true,
-      inspectorOpen: false,
-      surfaceReady: true,
-      canCompare: true,
-      canReset: false,
-      active: WORKSPACE_LOCKED,
-      onClosePalette: vi.fn(),
-      onOpenCompare: vi.fn(),
-      onOpenConnect: vi.fn(),
-      onToggleTheme: vi.fn(),
-      onToggleInspector: vi.fn(),
-      onRequestQuotes,
+      travel, theme: "dark", paletteOpen: true, inspectorOpen: false, surfaceReady: true, canCompare: true,
+      canReset: false, active: WORKSPACE_LOCKED, onClosePalette: vi.fn(), onOpenCompare: vi.fn(), onOpenConnect: vi.fn(),
+      onToggleTheme: vi.fn(), onToggleInspector: vi.fn(), onRequestQuotes,
     });
 
     expect(props.canUndo).toBe(false);
@@ -251,14 +243,8 @@ describe("P0 CommandPalette build-prompt routing & overlay parity", () => {
 
   it("renders OpenUiInspector with --header-h offset, mobile scrim, wrap toggle, and TopBar size=21 mark", () => {
     const insp = renderToStaticMarkup(
-      <OpenUiInspector
-        open
-        code="root = Surface([])"
-        isStreaming={false}
-        onClose={() => {}}
-        parseErrors={[]}
-        metrics={{ engine: "Instant OpenUI", ttfcMs: 12, totalMs: 24, linesReceived: 1, errorCount: 0 }}
-      />,
+      <OpenUiInspector open code="root = Surface([])" isStreaming={false} onClose={() => {}} parseErrors={[]}
+        metrics={{ engine: "Instant OpenUI", ttfcMs: 12, totalMs: 24, linesReceived: 1, errorCount: 0 }} />,
     );
     expect(insp).toContain("top-[var(--header-h,57px)]");
     expect(insp).toContain('data-testid="forma-inspector-scrim"');
@@ -266,20 +252,11 @@ describe("P0 CommandPalette build-prompt routing & overlay parity", () => {
     expect(insp).toContain("h-11 w-11");
 
     const top = renderToStaticMarkup(
-      <TopBar
-        theme="dark"
-        onToggleTheme={() => {}}
-        inspectorOpen={false}
-        onToggleInspector={() => {}}
-        isStreaming={false}
-        onReset={() => {}}
-        canReset={false}
-        mode="live"
-        liveAvailable
-        onOpenPalette={() => {}}
-      />,
+      <TopBar theme="dark" onToggleTheme={() => {}} inspectorOpen={false} onToggleInspector={() => {}}
+        isStreaming={false} onReset={() => {}} canReset={false} mode="live" liveAvailable onOpenPalette={() => {}} />,
     );
     expect(top).toContain('width="21" height="21"');
     expect(top).toContain('data-testid="space-command-palette"');
+    expect(top).toContain('data-testid="space-more"');
   });
 });

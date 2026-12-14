@@ -148,7 +148,8 @@ export function placeLabels(
   selected: string, size: Size, activeLegToIdx: number, obstacle?: Box | null,
 ): Map<string, Box> {
   const visible = (p: Position) => p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height;
-  const pinBoxes: Box[] = points.filter(visible).map((p) => ({ x: p.x - 22, y: p.y - 22, w: 44, h: 44 }));
+  const pinR = size.width < 390 ? 12 : 22;
+  const pinBoxes: Box[] = points.filter(visible).map((p) => ({ x: p.x - pinR, y: p.y - pinR, w: pinR * 2, h: pinR * 2 }));
   const labelBoxes: Box[] = obstacle ? [obstacle] : [];
   const segments: [Position, Position, boolean][] = [];
   for (let i = 1; i < points.length; i += 1) segments.push([points[i - 1]!, points[i]!, i === activeLegToIdx]);
@@ -158,7 +159,7 @@ export function placeLabels(
     if (!visible(point)) continue;
     const w = Math.min(size.width - 12, Math.min(156, Math.max(52, 16 + pin.label.length * 7.6))), h = 23;
     const centre = Math.max(4, Math.min(size.width - w - 4, point.x - w / 2));
-    const pad = 25, diag = 20, wide = 34;
+    const pad = size.width < 390 ? 15 : 25, diag = size.width < 390 ? 13 : 20, wide = size.width < 390 ? 24 : 34;
     const candidates = [
       { x: point.x + pad, y: point.y - h / 2, bias: 0 }, { x: point.x - w - pad, y: point.y - h / 2, bias: 1 },
       { x: centre, y: point.y + pad, bias: 2 }, { x: centre, y: point.y - h - pad, bias: 3 },

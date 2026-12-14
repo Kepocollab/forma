@@ -41,7 +41,8 @@ function plan(date: string, tasks: DayTask[]): DayPlan {
 
 const NOW = new Date(2026, 11, 14, 8, 12);
 const allTexts = (digest: ReturnType<typeof todayDigest>) => [
-  ...digest.clauses.map((c) => c.text), ...digest.loops.map((l) => l.text), ...digest.since.map((s) => s.label),
+  ...digest.clauses.map((c) => c.fact), ...digest.clauses.map((c) => c.lead),
+  ...digest.loops.map((l) => l.text), ...digest.since.map((s) => s.label),
 ];
 
 describe("adversarial: midnight, DST and calendar edges", () => {
@@ -110,7 +111,7 @@ describe("adversarial: odd day plans", () => {
     const done = daySpace({ tasks: [{ label: "Synthetic alpha", minutes: 30, completedOn: ["2026-12-14"] }] });
     const pastDone = daySpace({ id: "p", date: "2026-12-13", tasks: [{ label: "x", minutes: 30, completedOn: ["2026-12-13"] }] });
     const digest = todayDigest({ workspaces: [done, pastDone], lang: "fr", now: new Date(2026, 11, 14, 21) });
-    expect(digest.clauses[0]).toMatchObject({ tone: "done", text: "Day one · Journée terminée" });
+    expect(digest.clauses[0]).toMatchObject({ tone: "done", fact: "votre journée est terminée", title: "Day one" });
     expect(digest.loops).toEqual([]);
   });
 

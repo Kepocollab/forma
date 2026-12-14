@@ -66,13 +66,8 @@ CURRENT = {"Diagramme": ".fp-graph:not(.fp-time)", "Planning": ".fp-graph.fp-tim
 def choose_view(page: Page, label: str) -> None:
     if page.locator(CURRENT[label]).count() > 0:
         return
-    switch = page.locator(".fp-switch button", has_text=label)
-    if switch.count() > 0:
-        if switch.first.get_attribute("aria-pressed") != "true":
-            switch.first.click()
-    else:
-        page.locator(".fp-view-trigger").click()
-        page.get_by_role("menuitemradio", name=label).click()
+    page.locator(".fp-view-trigger").click()
+    page.get_by_role("menuitemradio", name=label).click()
     page.wait_for_timeout(900)
 
 

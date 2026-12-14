@@ -114,6 +114,11 @@ export function useMapCamera({
     prev.rafId = requestAnimationFrame(tick);
   }, [camera.cx, camera.cy, camera.zoom, animate, size, isDragging, paintData.points, paintData.pins, paintData.selected, paintData.activeLeg]);
 
+  useLayoutEffect(() => {
+    const st = animRef.current;
+    if (st && st.rafId !== null) paintMapCamera(domRefs.current, st.current, paintDataRef.current);
+  });
+
   useEffect(() => () => {
     if (animRef.current?.rafId != null) cancelAnimationFrame(animRef.current.rafId);
   }, []);

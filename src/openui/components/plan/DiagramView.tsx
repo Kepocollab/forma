@@ -206,6 +206,7 @@ export function DiagramView(props: ViewProps) {
                 hasIn={task.after.length > 0}
                 hasOut={links.some((link) => link.from === task.id)}
                 barWidth={planning ? b.w : undefined}
+                outsideLeft={planning && b.x + b.w + 92 > box.w}
               />
             </button>
             {!planning ? (

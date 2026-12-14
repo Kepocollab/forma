@@ -80,7 +80,7 @@ export function usePlaceViewport(owner: MapOwner | undefined, size: Size, reques
   useLayoutEffect(() => {
     if (focus.current === request) return;
     focus.current = request;
-    if (point && zoom > 1.001) focusOn(zoom);
+    if (point) focusOn(zoom > 1.001 ? zoom : 2);
   });
 
   return {

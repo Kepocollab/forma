@@ -238,7 +238,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   }
 
   return (
-    <div onDragOver={(e) => { if (onDropFiles) e.preventDefault(); }} onDrop={handleDockDrop} className="min-w-0 max-w-full shrink-0 overflow-x-clip bg-[var(--bg-canvas)] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
+    <div onDragOver={(e) => { if (onDropFiles) e.preventDefault(); }} onDrop={handleDockDrop} className="min-w-0 max-w-full shrink-0 overflow-x-clip bg-[var(--bg-canvas)] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
       <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] min-w-0 flex-col items-center gap-1.5">
         {sourceTray}
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}

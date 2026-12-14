@@ -110,18 +110,23 @@ export function NodeContent({
   hasIn,
   hasOut,
   barWidth,
+  outsideLeft,
 }: {
   task: ScheduledTask;
   lang: PlanLang;
   hasIn: boolean;
   hasOut: boolean;
   barWidth?: number;
+  outsideLeft?: boolean;
 }) {
   const done = task.status === "done";
   const dur = task.fixed ? (lang === "fr" ? "Jalon" : "Milestone") : durationLabel(task.days, lang);
   const range = formatRange(task.start, task.end, lang);
-  const showBarRange = (barWidth ?? 0) >= 132;
-  const showBarDur = (barWidth ?? 0) >= 42;
+  const w = barWidth ?? 0;
+  const milestoneFitsInside = task.fixed && w >= 104;
+  const durFitsInside = !task.fixed && w >= 54;
+  const showOutside = w > 0 && (task.fixed ? !milestoneFitsInside : !durFitsInside);
+  const showBarRange = !task.fixed && w >= 142;
 
   return (
     <>
@@ -134,9 +139,15 @@ export function NodeContent({
         <small>{range}</small>
       </span>
       <span className="fp-time-label" aria-hidden="true">
-        {showBarDur ? <b>{dur}</b> : null}
+        {task.fixed ? <Flag size={13} strokeWidth={2} className="fp-time-flag" /> : null}
+        {(milestoneFitsInside || durFitsInside) ? <b>{dur}</b> : null}
         {showBarRange ? <small>{range}</small> : null}
       </span>
+      {showOutside ? (
+        <span className="fp-time-outside" data-side={outsideLeft ? "left" : "right"} aria-hidden="true">
+          {dur}
+        </span>
+      ) : null}
       {hasIn ? <span className="fp-port fp-in" /> : null}
       {hasOut ? <span className="fp-port" /> : null}
       {!task.fixed ? <span className="fp-track" /> : null}

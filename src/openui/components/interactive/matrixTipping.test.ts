@@ -3,11 +3,12 @@ import { matrixLabels } from "./matrixLabels";
 import {
   buildTipping,
   computeGridTippingPoints,
-  contributionRows,
+  contributionParts,
   currentShares,
   displayedSharePercent,
   headlineKind,
   rankingRobustness,
+  tiedIds,
   whyBreakdown,
 } from "./matrixTipping";
 import type { TippingPoint } from "./weightedSensitivity";
@@ -118,9 +119,11 @@ describe("matrix tipping points in displayed share", () => {
 
     const tip = buildTipping(CRITERIA, tipsOf(CRITERIA, CANDIDATES)).nearestTip!;
     expect(matrixLabels.en.leaderBy(robustness!.leaderName, robustness!.margin)).toBe("Redesign onboarding leads by 4 points.");
-    expect(matrixLabels.en.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare))
-      .toBe("It holds while Speed stays under 40% (now 25%).");
-    expect(matrixLabels.fr.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare))
+    const holdsEn = matrixLabels.en.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare);
+    expect(holdsEn.map((part) => part.text).join("")).toBe("It holds while Speed stays under 40% (now 25%).");
+    // The criterion and its threshold carry the ink, nothing else.
+    expect(holdsEn.filter((part) => part.tone === "ink").map((part) => part.text)).toEqual(["Speed", "40%"]);
+    expect(matrixLabels.fr.holdsWhile("Speed", tip.direction, tip.share, tip.currentShare).map((part) => part.text).join(""))
       .toBe("Il tient tant que Speed reste sous 40\u202f% (aujourd\u2019hui 25\u202f%).");
 
     // A laptop matrix whose leader dominates every single criterion: no tip anywhere.
@@ -141,7 +144,10 @@ describe("matrix tipping points in displayed share", () => {
     const twinCriteria = [criterion("a", "A", 50), criterion("b", "B", 50)];
     const twinsRobustness = rankingRobustness(rankCandidates(twins, weightsOf(twinCriteria)), weightsOf(twinCriteria));
     expect(twinsRobustness).toMatchObject({ tied: true, margin: 0, leaderScore: 80 });
-    expect(matrixLabels.en.tiedAt(80)).toBe("Tied at 80 — move a weight to break it.");
+    expect(matrixLabels.en.tiedAt(80).map((part) => part.text).join("")).toBe("Tied at 80 — move a weight to break it.");
+    expect(matrixLabels.en.tiedAt(80).find((part) => part.tone === "ink")?.text).toBe("80");
+    expect(matrixLabels.en.tiedBetween("Valencia", "Porto", 79)).toBe("Valencia and Porto are tied at 79.");
+    expect(matrixLabels.fr.tiedBetween("Valencia", "Porto", 79)).toBe("Valencia et Porto sont à égalité à 79.");
     expect(buildTipping(twinCriteria, tipsOf(twinCriteria, twins)).nearestTip).toBeNull();
 
     // Which sentence the matrix prints, including the one-criterion and no-tip states.
@@ -191,19 +197,18 @@ describe("matrix tipping points in displayed share", () => {
     const partial = { ...candidate("partial", "Unscored", [90]), meta: "" };
     const rankedWithPartial = rankCandidates([...CANDIDATES, partial], weightsOf(CRITERIA));
     expect(rankedWithPartial.map((entry) => entry.id)).toEqual(["onboarding", "mobile", "hosting"]);
-    const rowsWithPartial = contributionRows(rankedWithPartial, weightsOf(CRITERIA));
-    expect(rowsWithPartial.rows).toHaveLength(3);
+    expect(contributionParts(CANDIDATES[0]!.scores, weightsOf(CRITERIA))).toHaveLength(4);
     const partialTips = buildTipping(CRITERIA, tipsOf(CRITERIA, [...CANDIDATES, partial]));
     expect(partialTips.nearestTip?.challengerName).toBe("Ship the mobile app");
 
-    // 6+ options: five bars plus an honest "+N more".
-    const many = Array.from({ length: 7 }, (_, index) =>
-      candidate(`o${index}`, `Option ${index + 1}`, [90 - index, 70 + index, 60, 80]));
-    const rankedMany = rankCandidates(many, weightsOf(CRITERIA));
-    const six = contributionRows(rankedMany, weightsOf(CRITERIA));
-    expect(six.rows).toHaveLength(5);
-    expect(six.hidden).toBe(2);
-    expect(six.hiddenNames).toEqual(rankedMany.slice(5).map((entry) => entry.name));
+    // Rounded-score twins carry the "tied" flag; a real margin never does.
+    expect([...tiedIds(rankCandidates(CANDIDATES, weightsOf(CRITERIA)), weightsOf(CRITERIA))].sort())
+      .toEqual(["hosting", "mobile"]);
+    const twins = [candidate("one", "One", [90, 70]), candidate("two", "Two", [90, 70])];
+    const twinCriteria = [criterion("a", "A", 50), criterion("b", "B", 50)];
+    expect([...tiedIds(twins, weightsOf(twinCriteria))].sort()).toEqual(["one", "two"]);
+    const spread = [criterion("a", "A", 80), criterion("b", "B", 10), criterion("c", "C", 10), criterion("d", "D", 0)];
+    expect(tiedIds(rankCandidates(CANDIDATES, weightsOf(spread)), weightsOf(spread)).size).toBe(0);
 
     // A custom option becomes the named challenger the moment its score shifts the tip.
     const custom = candidate("custom-1", "Zenbook S 14", [70, 100, 68, 76]);
@@ -216,11 +221,13 @@ describe("matrix tipping points in displayed share", () => {
 
   it("keeps contribution parts summing to the displayed score", () => {
     const weights = weightsOf(CRITERIA);
-    const { rows } = contributionRows(rankCandidates(CANDIDATES, weights), weights);
-    expect(rows[0]?.score).toBe(83);
-    expect(rows[0]?.parts.reduce((sum, part) => sum + part, 0)).toBeCloseTo(82.7, 6);
-    expect(rows[1]?.score).toBe(79);
+    const ranked = rankCandidates(CANDIDATES, weights);
+    const parts = contributionParts(ranked[0]!.scores, weights);
+    expect(weightedScore(ranked[0]!.scores, weights)).toBe(83);
+    expect(parts.reduce((sum, part) => sum + part, 0)).toBeCloseTo(82.7, 6);
+    expect(weightedScore(ranked[1]!.scores, weights)).toBe(79);
     // Every bar owns exactly one segment per criterion.
-    expect(rows.every((row) => row.parts.length === CRITERIA.length)).toBe(true);
+    expect(parts.length).toBe(CRITERIA.length);
+    expect(contributionParts([120, -5, 60, 80], weights).every((part) => part >= 0 && part <= 100)).toBe(true);
   });
 });

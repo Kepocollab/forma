@@ -37,8 +37,11 @@ describe("BudgetSplit & BudgetStatusBar Veto #4, 44px hit targets, GPU transform
     expect(html).toContain('data-testid="budget-preset-503020"');
     expect(html).toContain("min-h-[44px]");
     expect(html).toContain("translate3d(50%, 0, 0) scaleX(0.3)");
+    expect(html).toContain("translate3d(80%, 0, 0)");
     expect(html).not.toContain("transition-[width");
     expect(html).not.toContain("rgba(");
+    expect(html).not.toContain("var(--violet)");
+    expect(html).not.toContain("color-mix(");
   });
 
   it("uses FR narrow no-break space (\\u202f%) and hides editable presets/dividers when readOnly", () => {

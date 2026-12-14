@@ -27,12 +27,14 @@ export interface SliceStore {
   getSnapshot: () => BudgetSliceEntry[];
   getServerSnapshot: () => BudgetSliceEntry[];
   subscribe: (listener: () => void) => () => void;
+  subscribeOrder: (listener: () => void) => () => void;
   upsert: (entry: BudgetSliceEntry, animate?: boolean) => void;
   remove: (id: string) => void;
   registerSetter: (id: string, setter: (pct: number) => void) => void;
   removeSetter: (id: string) => void;
   colorForId: (id: string) => string;
   getHovered: () => string | null;
+  getHoverState: (id: string) => 0 | 1 | 2;
   setHovered: (id: string | null) => void;
   subscribeHover: (listener: () => void) => () => void;
   shouldAnimateBar: () => boolean;
@@ -43,13 +45,13 @@ export interface SliceStore {
   rebalancePair: (leftId: string, rightId: string, leftPct: number, rightPct: number, animate?: boolean) => void;
 }
 
-/** Distinct vivid harmonious slice hues: cyan, violet, emerald, amber, coral. */
+/** Restrained architectural slice hues: cyan, emerald, amber, coral, slate. */
 export const SLICE_PALETTE = [
   "var(--signal)",
-  "var(--violet)",
   "var(--positive)",
   "var(--warning)",
   "var(--prism-warm)",
+  "var(--fg-muted)",
 ] as const;
 
 export function sliceColorForIndex(index: number): string {
@@ -98,8 +100,10 @@ export function createSliceStore(prefix = "budget-slice"): SliceStore {
   let readOnly = false;
   const setters = new Map<string, (pct: number) => void>();
   const listeners = new Set<() => void>();
+  const orderListeners = new Set<() => void>();
   const hoverListeners = new Set<() => void>();
   const notify = (): void => { listeners.forEach((listener) => listener()); };
+  const notifyOrder = (): void => { orderListeners.forEach((listener) => listener()); };
   const notifyHover = (): void => { hoverListeners.forEach((listener) => listener()); };
   const applyValues = (nextValues: readonly number[], animate: boolean): void => {
     animateBar = animate;
@@ -116,18 +120,25 @@ export function createSliceStore(prefix = "budget-slice"): SliceStore {
     getSnapshot: () => slices,
     getServerSnapshot: () => EMPTY_SLICES,
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    subscribeOrder: (listener) => { orderListeners.add(listener); return () => { orderListeners.delete(listener); }; },
     upsert: (entry, animate = false) => {
+      const hadId = slices.some((item) => item.id === entry.id);
       const next = upsertSlice(slices, entry);
-      if (next === slices) return;
+      if (next === slices) {
+        if (!animate && animateBar) animateBar = false;
+        return;
+      }
       animateBar = animate;
       slices = next;
       notify();
+      if (!hadId) notifyOrder();
     },
     remove: (id) => {
       if (!slices.some((entry) => entry.id === id)) return;
       animateBar = false;
       slices = slices.filter((entry) => entry.id !== id);
       notify();
+      notifyOrder();
     },
     registerSetter: (id, setter) => { setters.set(id, setter); },
     removeSetter: (id) => { setters.delete(id); },
@@ -136,6 +147,7 @@ export function createSliceStore(prefix = "budget-slice"): SliceStore {
       return sliceColorForIndex(idx >= 0 ? idx : 0);
     },
     getHovered: () => hoveredId,
+    getHoverState: (id) => (hoveredId === id ? 1 : hoveredId !== null ? 2 : 0),
     setHovered: (id) => {
       if (hoveredId === id) return;
       hoveredId = id;

@@ -53,12 +53,18 @@ export function CommandPalette(props: CommandPaletteProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const skipRestoreRef = useRef(false);
+  const pointerDismissRef = useRef(false);
+  const triggerFocusVisibleRef = useRef(false);
   const pointerActiveRef = useRef(false);
   const propsRef = useRef(props);
   propsRef.current = props;
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const closeEvent = useEffectEvent(props.onClose);
-  const dismiss = () => { skipRestoreRef.current = false; closeEvent(); };
+  const dismiss = (viaPointer = false) => {
+    skipRestoreRef.current = false;
+    pointerDismissRef.current = viaPointer;
+    closeEvent();
+  };
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -72,7 +78,9 @@ export function CommandPalette(props: CommandPaletteProps) {
   useLayoutEffect(() => {
     if (!open) return;
     skipRestoreRef.current = false;
+    pointerDismissRef.current = false;
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    triggerFocusVisibleRef.current = Boolean(prevFocusRef.current?.matches?.(":focus-visible"));
     setQuery("");
     setActiveIndex(0);
     const raf = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -92,10 +100,10 @@ export function CommandPalette(props: CommandPaletteProps) {
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      if (!skipRestoreRef.current) {
+      if (!skipRestoreRef.current && !pointerDismissRef.current) {
         const fallback = document.querySelector<HTMLElement>('[data-testid="space-command-palette"]');
         const target = prevFocusRef.current?.isConnected ? prevFocusRef.current : fallback;
-        target?.focus({ preventScroll: true });
+        target?.focus({ preventScroll: true, focusVisible: triggerFocusVisibleRef.current } as FocusOptions & { focusVisible?: boolean });
       }
     };
   }, [open]);
@@ -178,7 +186,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   return (
     <div inert={closing} className="forma-cmd-overlay">
-      <button type="button" aria-hidden="true" tabIndex={-1} onClick={dismiss} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
+      <button type="button" aria-hidden="true" tabIndex={-1} onClick={() => dismiss(true)} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
       <div role="dialog" aria-modal="true" aria-label={fr ? "Palette de commandes" : "Command palette"} data-testid="forma-command-palette" data-closing={closing ? "true" : "false"} className={`forma-cmd-sheet forma-modal-sheet forma-glass-modal relative ${closing ? "pointer-events-none" : ""}`}>
         <div className="forma-cmd-head">
           <div className="forma-cmd-input-wrap forma-focus-glow">
@@ -198,7 +206,7 @@ export function CommandPalette(props: CommandPaletteProps) {
                 else if (e.key === "Enter" && activeItem) { e.preventDefault(); execute(activeItem); }
               }} />
           </div>
-          <button ref={closeBtnRef} type="button" onClick={dismiss} aria-label={fr ? "Fermer la palette" : "Close command palette"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+          <button ref={closeBtnRef} type="button" onClick={(e) => dismiss(e.detail > 0)} aria-label={fr ? "Fermer la palette" : "Close command palette"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
             <X size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>

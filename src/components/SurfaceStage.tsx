@@ -104,7 +104,7 @@ export function SurfaceStage({
     }
     if (!prevReady && surfaceReady) {
       setBlueprintExiting(true);
-      const timer = window.setTimeout(() => setBlueprintExiting(false), 210);
+      const timer = window.setTimeout(() => setBlueprintExiting(false), 140);
       return () => window.clearTimeout(timer);
     }
   }, [surfaceReady, creating, activeId]);
@@ -257,37 +257,37 @@ export function SurfaceStage({
           </div>
         ) : null}
 
-        {surfaceReady ? (
-          <div className="relative grid">
-            {blueprintExiting ? (
-              <GenerationBlueprint key={`${activeId}:exit`} exiting onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
-            ) : null}
-            {showBefore && prevSnap ? (
-              <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
-                <FormaHostContext.Provider value={beforeHost}>
-                  <Renderer key={`${session.renderKey}:hold-before`} response={withoutRetiredPromotion(beforeCode)} library={formaLibrary}
-                    isStreaming={false} initialState={prevSnap.state} publishObservability={false} onAction={() => undefined} onStateUpdate={() => undefined} />
-                </FormaHostContext.Provider>
+        <div className="relative grid min-w-0">
+          {!surfaceReady && interrupted ? null : (!surfaceReady || blueprintExiting) ? (
+            <GenerationBlueprint key={activeId} exiting={surfaceReady} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
+          ) : null}
+          {surfaceReady ? (
+            <>
+              {showBefore && prevSnap ? (
+                <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
+                  <FormaHostContext.Provider value={beforeHost}>
+                    <Renderer key={`${session.renderKey}:hold-before`} response={withoutRetiredPromotion(beforeCode)} library={formaLibrary}
+                      isStreaming={false} initialState={prevSnap.state} publishObservability={false} onAction={() => undefined} onStateUpdate={() => undefined} />
+                  </FormaHostContext.Provider>
+                </fieldset>
+              ) : null}
+              <fieldset disabled={((simulatingInPlace && !inlineQuoteImpact) || host.readOnly) && staticSurface(effectiveCode)}
+                className={hideDuplicatePlan || showBefore ? "hidden" : "relative z-[1] min-w-0"}>
+                <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
+                  <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
+                    <Renderer
+                      key={effectiveRenderKey} response={withoutRetiredPromotion(effectiveCode)} library={formaLibrary}
+                      isStreaming={Boolean(creating || session.isStreaming)} initialState={previewState} publishObservability={false}
+                      onAction={simulatingInPlace || creating ? () => undefined : host.readOnly ? () => notifyLocked() : session.handleAction}
+                      onStateUpdate={simulatingInPlace ? () => undefined : host.readOnly ? () => notifyLocked() : onStateUpdate}
+                      onParseResult={session.handleParseResult} onError={session.handleErrors}
+                    />
+                  </FormaHostContext.Provider>
+                </PatchHighlightProvider>
               </fieldset>
-            ) : null}
-            <fieldset disabled={((simulatingInPlace && !inlineQuoteImpact) || host.readOnly) && staticSurface(effectiveCode)}
-              className={hideDuplicatePlan || showBefore ? "hidden" : "relative z-[1] min-w-0"}>
-              <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
-                <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
-                  <Renderer
-                    key={effectiveRenderKey} response={withoutRetiredPromotion(effectiveCode)} library={formaLibrary}
-                    isStreaming={Boolean(creating || session.isStreaming)} initialState={previewState} publishObservability={false}
-                    onAction={simulatingInPlace || creating ? () => undefined : host.readOnly ? () => notifyLocked() : session.handleAction}
-                    onStateUpdate={simulatingInPlace ? () => undefined : host.readOnly ? () => notifyLocked() : onStateUpdate}
-                    onParseResult={session.handleParseResult} onError={session.handleErrors}
-                  />
-                </FormaHostContext.Provider>
-              </PatchHighlightProvider>
-            </fieldset>
-          </div>
-        ) : interrupted ? null : (
-          <GenerationBlueprint key={activeId} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
-        )}
+            </>
+          ) : null}
+        </div>
       </div>
     </SurfaceErrorBoundary>
   );

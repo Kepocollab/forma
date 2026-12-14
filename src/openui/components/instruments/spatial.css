@@ -148,8 +148,13 @@
   font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; line-height: 1;
 }
 .fm-plot[data-measured=true] { container-type: size; }
-@container (max-width: 82px) or (max-height: 46px) { .fm-plot .fm-plot-dims { display: none; } }
-@container (max-width: 56px) or (max-height: 28px) { .fm-plot .fm-plot-label { display: none; } }
+@container (max-width: 82px) or (max-height: 46px) {
+  .fm-plot .fm-plot-dims { display: none; }
+  .fm-plot .fm-plot-inner { padding: 1px 3px; }
+  .fm-plot .fm-plot-head { gap: 3px; }
+  .fm-plot .fm-piece-mark { width: 17px; height: 17px; }
+}
+@container (max-width: 40px) or (max-height: 24px) { .fm-plot .fm-plot-label { display: none; } }
 @container (max-width: 22px) or (max-height: 22px) { .fm-plot .fm-piece-mark { display: none; } }
 .fm-spatial-grid[data-gesture=true] .fm-plot[aria-pressed=true] {
   background: color-mix(in srgb, var(--sp-accent) 26%, var(--surface-hover)); z-index: 7;

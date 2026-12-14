@@ -1,26 +1,27 @@
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { Pencil, X } from "lucide-react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
 import { FormaRange } from "./FormaRange";
-import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
-import { useMatrixTipping } from "./matrixTipping";
+import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
+import { contributionParts, tiedIds, useMatrixTipping } from "./matrixTipping";
 import { CheckGlyph } from "./CheckGlyph";
-import { validateOptionInput } from "./WeightedAddForm";
+import { MatrixContributionBar } from "./ContributionBars";
 
-const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
-const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
+export const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
+export const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
 const LEADER_TAG_TOKENS = new Set(["leader", "front runner", "#1", "en tête", "en tete"]);
-function isLeaderTag(tag: string | undefined): boolean {
+export function isLeaderTag(tag: string | undefined): boolean {
   const normalized = tag?.trim().toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
   return LEADER_TAG_TOKENS.has(normalized);
 }
 
-function computeLeadDelta(ctx: ReturnType<typeof useWeightedMatrix>, id: string, score: number | null, rank: number): number | null {
+export function computeLeadDelta(
+  ctx: ReturnType<typeof useWeightedMatrix>, id: string, score: number | null, rank: number,
+): number | null {
   if (!ctx || rank !== 1 || score === null) return null;
   const weights = ctx.previewWeights ?? ctx.normalizedWeights;
   let bestOther = -Infinity;
@@ -31,18 +32,34 @@ function computeLeadDelta(ctx: ReturnType<typeof useWeightedMatrix>, id: string,
   return bestOther > -Infinity ? score - bestOther : null;
 }
 
-function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): string {
+export function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): string {
   if (leadDelta !== null && leadDelta > 0) return `#1 · +${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
   if (leadDelta === 0) return `#1 · ${lang === "fr" ? "Égalité" : "Tied"}`;
   return "#1";
 }
 
-function CandidateRowBody({
-  name, rank, score, leadDelta, meta, badge, selected, lang,
-}: { name: string; rank: number; score: number | null; leadDelta: number | null; meta: string; badge: string | null; selected: boolean; lang: MatrixLanguage }) {
+export interface CandidateRowBodyProps {
+  name: string;
+  rank: number;
+  score: number | null;
+  leadDelta: number | null;
+  parts: readonly number[];
+  meta: string;
+  badge: string | null;
+  tied: boolean;
+  selected: boolean;
+  activeCriterion: number | null;
+  lang: MatrixLanguage;
+}
+
+/** Shared anatomy: rank, name + meta, one stacked contribution bar, score, radio. */
+export function CandidateRowBody({
+  name, rank, score, leadDelta, parts, meta, badge, tied, selected, activeCriterion, lang,
+}: CandidateRowBodyProps) {
   const labels = matrixLabels[lang];
   const isLeader = rank === 1 && score !== null;
   const showBadge = Boolean(badge && !meta.toLowerCase().startsWith(badge.toLowerCase()));
+  const words = [meta, tied && !(isLeader && leadDelta === 0) ? labels.tiedRow : ""].filter(Boolean);
   return (
     <>
       {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--signal)] shadow-[0_0_10px_var(--signal)]" /> : null}
@@ -58,14 +75,21 @@ function CandidateRowBody({
             </span>
           ) : null}
           {showBadge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
-          {meta && <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">{meta}</span>}
+          {words.length > 0 && (
+            <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium leading-snug tabular-nums text-[var(--fg-muted)]">
+              {words.join(" · ")}
+            </span>
+          )}
         </span>
-        {score === null ? <span className="text-sm text-[var(--fg-muted)]">{labels.unranked}</span> : <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span aria-hidden="true" className="h-2 min-w-5 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
-            <span className={`block h-full w-full origin-left rounded-full transition-transform duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none ${isLeader ? "bg-[var(--ink-data,var(--signal))]" : "bg-[var(--control-edge)] opacity-55"}`} style={{ transform: `scaleX(${score / 100})` }} />
+        {score === null ? <span className="text-sm text-[var(--fg-muted)]">{labels.unranked}</span> : (
+          <span className="flex min-w-0 items-center gap-2.5">
+            <MatrixContributionBar parts={parts} activeCriterion={activeCriterion} />
+            <span className="matrix-row-score">
+              {countText(score, lang)}
+              <span className="matrix-row-score-unit">/100</span>
+            </span>
           </span>
-          <span className="shrink-0 text-sm font-semibold leading-snug tabular-nums text-[var(--fg)]">{score}/100</span>
-        </span>}
+        )}
       </span>
       <CheckGlyph checked={selected} shape="circle" className="mt-0.5 @max-[17rem]:col-start-2 @max-[17rem]:row-start-1" />
     </>
@@ -165,7 +189,10 @@ export const MatrixCandidate = defineComponent({
     const scores = Array.isArray(props.scores) ? props.scores : [], scoresKey = scores.join(",");
     const selected = ctx ? ctx.selected === props.id : false, leader = ctx?.leader?.id === props.id;
     const rank = ctx ? ctx.rankedIds.indexOf(props.id) + 1 : 0;
-    const score = ctx && hasScores(scores, ctx.criteria.length) ? weightedScore(scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
+    const weights = ctx ? ctx.previewWeights ?? ctx.normalizedWeights : [];
+    const score = ctx && hasScores(scores, ctx.criteria.length) ? weightedScore(scores, weights) : null;
+    const parts = ctx && hasScores(scores, ctx.criteria.length) ? contributionParts(scores, weights) : [];
+    const tied = ctx ? tiedIds(ctx.ranked, weights).has(props.id) : false;
     const leadDelta = computeLeadDelta(ctx, props.id, score, rank);
     const latest = useRef<WeightedCandidate>({ id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag });
     latest.current = { id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag };
@@ -176,101 +203,15 @@ export const MatrixCandidate = defineComponent({
     const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
     const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim(), tagText = props.tag?.trim() ?? "";
     const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
-    const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
+    const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", tied ? labels.tiedRow : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
     return (
       <button {...(bindSource ? bindSource() : {})} type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} data-candidate-id={props.id}
         style={{ order: rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0) }} onPointerDown={wave.onPointerDown}
         onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
         className={`forma-wave-row forma-row-hover forma-focus-glow relative flex min-h-11 w-full cursor-pointer items-start gap-2 px-3 py-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-        <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} meta={metaText} badge={badge} selected={selected} lang={lang} />
+        <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
+          meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx?.hoveredCriterionIndex ?? null} lang={lang} />
       </button>
     );
   },
 });
-
-/** User-added option row: identical layout to MatrixCandidate, with inline edit and remove. */
-export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate }) {
-  const ctx = useWeightedMatrix();
-  const wave = useOpticalWave("signal");
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(candidate.name);
-  const [meta, setMeta] = useState(candidate.meta);
-  const [scores, setScores] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  if (!ctx) return null;
-  const lang = ctx.lang, fr = lang === "fr", labels = matrixLabels[lang];
-  const selected = ctx.selected === candidate.id, leader = ctx.leader?.id === candidate.id;
-  const rank = ctx.rankedIds.indexOf(candidate.id) + 1;
-  const score = hasScores(candidate.scores, ctx.criteria.length) ? weightedScore(candidate.scores, ctx.previewWeights ?? ctx.normalizedWeights) : null;
-  const leadDelta = computeLeadDelta(ctx, candidate.id, score, rank);
-  const metaText = isGenericMeta(candidate.meta) ? "" : candidate.meta.trim();
-  const tagText = candidate.tag?.trim() ?? "";
-  const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
-  const ariaLabel = [candidate.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", badge ?? labels.personal, score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
-  const order = rank > 0 ? rank - 1 : ctx.candidates.length;
-  const startEdit = () => {
-    setName(candidate.name);
-    setMeta(candidate.meta);
-    setScores(ctx.criteria.map((_, i) => (candidate.scores[i] !== undefined ? String(candidate.scores[i]) : "")));
-    setError(null);
-    setEditing(true);
-  };
-  const saveEdit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const res = validateOptionInput(name, ctx.criteria.map((_, i) => (scores[i] ?? "").trim()), lang);
-    if (!res.ok) { setError(res.error); return; }
-    ctx.updateCustomCandidate({ ...candidate, name: res.name, meta: meta.trim(), scores: res.scores, isCustom: true });
-    setEditing(false);
-  };
-  if (editing) {
-    const fieldCls = "forma-focus-glow min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--fg)] outline-none";
-    return (
-      <form data-candidate-id={candidate.id} style={{ order }} noValidate onSubmit={saveEdit}
-        onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditing(false); } }}
-        className="flex flex-col gap-2 bg-[var(--surface-alt)] p-3">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
-          <input value={name} autoFocus aria-label={labels.name} placeholder={fr ? "Nom" : "Name"} className={fieldCls}
-            onChange={e => { setName(e.currentTarget.value); if (error) setError(null); }} />
-          <input value={meta} aria-label={labels.context} placeholder={fr ? "Détail (facultatif)" : "Price or context (optional)"} className={fieldCls}
-            onChange={e => setMeta(e.currentTarget.value)} />
-        </div>
-        {ctx.criteria.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {ctx.criteria.map((c, idx) => (
-              <label key={c.id} className="flex items-center gap-1.5">
-                <span className="text-[12px] text-[var(--fg-muted)]">{c.label}</span>
-                <input type="number" min={0} max={100} step={1} value={scores[idx] ?? ""} placeholder="—" aria-label={labels.note(c.label)}
-                  onChange={e => { const v = e.currentTarget.value; setScores(prev => ctx.criteria.map((_, j) => (j === idx ? v : prev[j] ?? ""))); if (error) setError(null); }}
-                  className={`${fieldCls} w-[4.2rem] text-right tabular-nums`} />
-              </label>
-            ))}
-          </div>
-        )}
-        {error ? <p role="alert" className="text-[12px] font-medium text-[var(--prism-warm)]">{error}</p> : null}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setEditing(false)} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-          <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
-        </div>
-      </form>
-    );
-  }
-  return (
-    <div data-candidate-id={candidate.id} style={{ order }}
-      className={`forma-row-hover relative flex w-full min-w-0 items-center transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-      <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected}
-        onPointerDown={wave.onPointerDown}
-        onClick={event => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
-        className="forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-3 pl-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]">
-        <CandidateRowBody name={candidate.name} rank={rank} score={score} leadDelta={leadDelta} meta={metaText} badge={badge} selected={selected} lang={lang} />
-      </button>
-      <button type="button" aria-label={fr ? `Modifier ${candidate.name}` : `Edit ${candidate.name}`} onClick={e => { e.stopPropagation(); startEdit(); }}
-        className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
-        <Pencil aria-hidden className="size-3.5" strokeWidth={2} />
-      </button>
-      <button type="button" aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); ctx.removeCustomCandidate(candidate.id); }}
-        className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
-        <X aria-hidden className="size-4" strokeWidth={2} />
-      </button>
-    </div>
-  );
-}

@@ -71,6 +71,7 @@ export function OpenLoops({
 
   const rows = (frozen ?? loops).slice(0, 3);
   if (!rows.length) return null;
+  const open = rows.filter(loop => !gone.includes(loop.id)).length;
 
   function stopTimer() {
     if (noteTimer.current !== null) {
@@ -127,7 +128,10 @@ export function OpenLoops({
   return (
     <section className={reducedMotion ? "today-loops" : "today-loops today-loops-enter"}
       aria-label={fr ? "En attente" : "Waiting on you"} data-testid="today-loops">
-      <p className="today-loops-label">{fr ? "En attente" : "Waiting on you"}</p>
+      <p className="today-loops-label">
+        <span>{fr ? "En attente" : "Waiting on you"}</span>
+        <span className="today-loops-count" data-testid="today-loops-count">{open}</span>
+      </p>
       <div className="today-loop-list">
         {rows.map(loop => {
           const intent = loopIntent(loop, lang);
@@ -138,7 +142,7 @@ export function OpenLoops({
               <div className="today-loop-clip" inert={hidden}>
                 <div className="today-loop-row">
                   <span className="today-loop-mark" aria-hidden="true" />
-                  <span className="today-loop-text">{loop.text}</span>
+                  <span className="today-loop-text" title={loop.text}>{loop.text}</span>
                   <button type="button" className="today-loop-action forma-focus-glow forma-press"
                     data-action={intent.mutates ? "carry" : "open"} onClick={() => act(loop)}>
                     {intent.label}

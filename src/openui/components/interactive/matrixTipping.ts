@@ -183,28 +183,34 @@ export function rankingRobustness(
   };
 }
 
-export interface ContributionRow {
-  id: string;
-  name: string;
-  /** Displayed weighted score out of 100. */
-  score: number;
-  /** One contribution per criterion: normalized share × score, in score points. */
-  parts: number[];
+/** One candidate's per-criterion contribution, in score points out of 100. */
+export function contributionParts(
+  scores: readonly number[],
+  weights: readonly number[],
+): number[] {
+  return weights.map((share, index) => {
+    const score = scores[index];
+    const safe = typeof score === "number" && Number.isFinite(score) ? Math.min(100, Math.max(0, score)) : 0;
+    return safe * share;
+  });
 }
 
-export function contributionRows(
+/**
+ * Rows whose rounded score equals a direct neighbour's: the list must say
+ * "tied" instead of inventing a #2/#3 order the reader cannot see.
+ */
+export function tiedIds(
   ranked: readonly WeightedCandidate[],
   weights: readonly number[],
-  limit = 5,
-): { rows: ContributionRow[]; hidden: number; hiddenNames: string[] } {
-  const rows = ranked.slice(0, limit).map((candidate) => ({
-    id: candidate.id,
-    name: candidate.name,
-    score: weightedScore(candidate.scores, weights),
-    parts: weights.map((share, index) => (candidate.scores[index] ?? 0) * share),
-  }));
-  const rest = ranked.slice(limit);
-  return { rows, hidden: rest.length, hiddenNames: rest.map((candidate) => candidate.name) };
+): Set<string> {
+  const scores = ranked.map((candidate) => weightedScore(candidate.scores, weights));
+  const tied = new Set<string>();
+  for (let index = 1; index < scores.length; index += 1) {
+    if (scores[index] !== scores[index - 1]) continue;
+    tied.add(ranked[index]!.id);
+    tied.add(ranked[index - 1]!.id);
+  }
+  return tied;
 }
 
 export interface WhyRow {

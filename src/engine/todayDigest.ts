@@ -1,18 +1,19 @@
 import { localToday } from "@/day/clock";
-import { carryableTasks, MAX_DAY_TASKS } from "@/day/carryOver";
 import { readDay } from "@/day/program";
-import type { DayPlan, DayTask } from "@/day/schedule";
-import { money } from "@/ledger/format";
-import { addDays, dayDiff, formatDay, parseIsoDay } from "@/plan/planDates";
-import { previewOf } from "./homePreview";
+import { scheduleDay } from "@/day/schedule";
+import { formatDay } from "@/plan/planDates";
+import { readPlanFromCode } from "@/plan/planCode";
+import { schedulePlan } from "@/plan/planSchedule";
+import { billLoops, carryLoops, tomorrowLoop, type OpenLoop, type TodayBill } from "./todayLoops";
 import {
-  dayHeadline, isBriefingSpace, projectHeadline, sinceChanges, snapshotValues,
+  dayHeadline, isBriefingSpace, sinceChanges, snapshotValues,
   type SinceChange, type TodaySnapshot,
 } from "./todaySnapshot";
-import { durationText, fitTail, fitText, shortLabel } from "./todayText";
+import { dayFacts, moneyFacts, overFacts, projectFacts, type ClauseFacts, type DayTone } from "./todaySentence";
 import type { SavedWorkspace } from "./workspaceSanitize";
 
 export type { SinceChange } from "./todaySnapshot";
+export type { OpenLoop, TodayBill } from "./todayLoops";
 
 /** Supplied by the caller: no budget means no money clause, never a guess. */
 export interface TodayMoney {
@@ -20,17 +21,21 @@ export interface TodayMoney {
   allowanceCents: number;
   currency: string;
   state: string;
+  /** Positive cents already over the month, when the state is "over". */
+  overCents?: number;
+}
+
+/** Every clause names its space for the button, and speaks without it in the sentence. */
+interface TodayClauseBase extends ClauseFacts {
+  workspaceId: string;
+  /** Workspace name, exposed as the button's title and accessible name. */
+  title: string;
 }
 
 export type TodayClause =
-  | { kind: "day"; workspaceId: string; text: string; tone: "ok" | "late" | "done" }
-  | { kind: "money"; workspaceId: string; text: string }
-  | { kind: "project"; workspaceId: string; text: string };
-
-export type OpenLoop =
-  | { kind: "carry"; id: string; workspaceId: string; text: string; count: number; minutes: number }
-  | { kind: "tomorrow"; id: string; workspaceId: string; text: string; count: number }
-  | { kind: "bill"; id: string; workspaceId: string; text: string; day: number };
+  | (TodayClauseBase & { kind: "day"; tone: DayTone })
+  | (TodayClauseBase & { kind: "money" })
+  | (TodayClauseBase & { kind: "project" });
 
 export interface TodayDigest {
   clauses: TodayClause[];
@@ -44,7 +49,7 @@ export interface TodayInput {
   lang: "fr" | "en";
   now: Date;
   money?: TodayMoney | null;
-  bills?: readonly { workspaceId: string; label: string; cents: number; day: number; currency: string }[];
+  bills?: readonly TodayBill[];
   snapshot?: TodaySnapshot | null;
   pinnedId?: string;
 }
@@ -86,11 +91,21 @@ function dayClause(
   const picked = pickSpace(workspaces, pinnedId, (workspace) => {
     if (!isBriefingSpace(workspace) || !workspace.code.includes("DayPlanner(")) return null;
     const day = readDay(workspace.state);
-    return day.date === today ? dayHeadline(day, lang) : null;
+    if (day.date !== today) return null;
+    const headline = dayHeadline(day, lang);
+    const plan = scheduleDay(day);
+    if (!headline || !plan.ready) return null;
+    return { tone: headline.tone, ...dayFacts(headline.tone, plan.finish, plan.deadline, lang) };
   });
   if (!picked) return null;
-  const label = shortLabel(picked.workspace.title, lang === "fr" ? "Journée" : "Day");
-  return { kind: "day", workspaceId: picked.workspace.id, text: fitText(label, picked.value.text), tone: picked.value.tone };
+  return {
+    kind: "day",
+    workspaceId: picked.workspace.id,
+    title: picked.workspace.title,
+    tone: picked.value.tone,
+    fact: picked.value.fact,
+    lead: picked.value.lead,
+  };
 }
 
 function moneyClause(
@@ -98,144 +113,50 @@ function moneyClause(
   workspaces: readonly SavedWorkspace[],
   lang: "fr" | "en",
 ): TodayClause | null {
-  if (!allowance || allowance.state !== "ok" || !Number.isFinite(allowance.allowanceCents) || !allowance.currency) {
-    return null;
-  }
-  let amount: string;
-  try {
-    amount = money(allowance.allowanceCents, { lang, currency: allowance.currency });
-  } catch {
-    return null;
-  }
-  const base = lang === "fr" ? `Vous pouvez dépenser ${amount} aujourd’hui` : `You can spend ${amount} today`;
+  if (!allowance || !allowance.currency) return null;
+  const over = allowance.overCents;
+  const facts = allowance.state === "ok" && Number.isFinite(allowance.allowanceCents)
+    ? moneyFacts(allowance.allowanceCents, allowance.currency, lang)
+    : allowance.state === "over" && typeof over === "number" && Number.isFinite(over) && over > 0
+      ? overFacts(over, allowance.currency, lang)
+      : null;
+  if (!facts) return null;
   const workspace = workspaces.find((item) => item.id === allowance.workspaceId);
-  const label = workspace ? shortLabel(workspace.title, "") : "";
-  return { kind: "money", workspaceId: allowance.workspaceId, text: fitText(label, base) };
+  return {
+    kind: "money",
+    workspaceId: allowance.workspaceId,
+    title: workspace?.title ?? "Budget",
+    ...facts,
+  };
 }
 
 function projectClause(
   workspaces: readonly SavedWorkspace[],
   lang: "fr" | "en",
-  now: Date,
+  today: string,
   pinnedId: string | undefined,
 ): TodayClause | null {
   const picked = pickSpace(workspaces, pinnedId, (workspace) => {
     if (!isBriefingSpace(workspace) || !workspace.code.includes("ProjectPlan(")) return null;
     try {
-      return projectHeadline(previewOf(workspace, lang, now));
+      const plan = readPlanFromCode(workspace.code, workspace.state);
+      if (!plan || plan.tasks.length === 0) return null;
+      const result = schedulePlan(plan.start, plan.tasks);
+      if (!result.ok) return null;
+      const release = result.schedule.release;
+      return projectFacts(workspace.title, formatDay(release, lang), release >= today, lang);
     } catch {
       return null;
     }
   });
   if (!picked) return null;
-  const label = shortLabel(picked.workspace.title, lang === "fr" ? "Projet" : "Project");
-  return { kind: "project", workspaceId: picked.workspace.id, text: fitText(label, picked.value) };
-}
-
-function carryLoops(workspaces: readonly SavedWorkspace[], lang: "fr" | "en", today: string): OpenLoop[] {
-  const fr = lang === "fr";
-  const found: { date: string; updatedAt: number; loop: OpenLoop }[] = [];
-  // A today plan can only be the carry target when it shares this workspace id.
-  const targets = new Map<string, DayTask[]>();
-  const past: { workspace: SavedWorkspace; day: DayPlan }[] = [];
-  for (const workspace of workspaces) {
-    if (!isBriefingSpace(workspace) || !workspace.code.includes("DayPlanner(")) continue;
-    const day = readDay(workspace.state);
-    if (day.date === today) {
-      targets.set(workspace.id, [...(targets.get(workspace.id) ?? []), ...day.tasks]);
-    } else if (parseIsoDay(day.date) && dayDiff(day.date, today) > 0) {
-      past.push({ workspace, day });
-    }
-  }
-  for (const { workspace, day } of past) {
-    const target = targets.get(workspace.id) ?? [];
-    const capacity = Math.max(0, MAX_DAY_TASKS - target.length);
-    const pending = carryableTasks(day, target).slice(0, capacity);
-    if (!pending.length) continue;
-    const minutes = pending.reduce((sum, task) => sum + (task.minutes ?? 0), 0);
-    const when = day.date === addDays(today, -1)
-      ? fr ? "d’hier" : "from yesterday"
-      : fr ? `du ${formatDay(day.date, lang, false)}` : `from ${formatDay(day.date, lang, false)}`;
-    const head = fr
-      ? `${pending.length} ${pending.length > 1 ? "tâches restantes" : "tâche restante"} ${when}`
-      : `${pending.length} ${pending.length === 1 ? "task left" : "tasks left"} ${when}`;
-    found.push({
-      date: day.date,
-      updatedAt: workspace.updatedAt,
-      loop: {
-        kind: "carry", id: `carry:${workspace.id}:${day.date}`, workspaceId: workspace.id,
-        text: minutes > 0 ? `${head} · ${durationText(minutes)}` : head,
-        count: pending.length, minutes,
-      },
-    });
-  }
-  found.sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt || a.loop.id.localeCompare(b.loop.id));
-  return found.map((entry) => entry.loop);
-}
-
-function tomorrowLoop(
-  workspaces: readonly SavedWorkspace[],
-  lang: "fr" | "en",
-  now: Date,
-  today: string,
-): OpenLoop | null {
-  if (now.getHours() < 18) return null;
-  const fr = lang === "fr";
-  let best: { workspace: SavedWorkspace; count: number } | null = null;
-  for (const workspace of workspaces) {
-    if (!isBriefingSpace(workspace) || !workspace.code.includes("DayPlanner(")) continue;
-    const day = readDay(workspace.state);
-    if (day.date !== today) continue;
-    const count = carryableTasks(day).length;
-    if (!count) continue;
-    if (!best || workspace.updatedAt > best.workspace.updatedAt) best = { workspace, count };
-  }
-  if (!best) return null;
-  const text = fr
-    ? `${best.count} ${best.count > 1 ? "tâches restantes" : "tâche restante"} · à demain`
-    : `${best.count} ${best.count === 1 ? "task left" : "tasks left"} · move to tomorrow`;
-  return { kind: "tomorrow", id: `tomorrow:${best.workspace.id}`, workspaceId: best.workspace.id, text, count: best.count };
-}
-
-function dueOffset(today: string, day: number): number | null {
-  if (!Number.isInteger(day) || day < 1 || day > 31) return null;
-  for (let offset = 0; offset <= 3; offset += 1) {
-    if (Number(addDays(today, offset).slice(8, 10)) === day) return offset;
-  }
-  return null;
-}
-
-function billLoops(
-  bills: readonly { workspaceId: string; label: string; cents: number; day: number; currency: string }[],
-  lang: "fr" | "en",
-  today: string,
-): OpenLoop[] {
-  const fr = lang === "fr";
-  const found: { offset: number; loop: OpenLoop }[] = [];
-  for (const bill of bills) {
-    const offset = dueOffset(today, bill.day);
-    if (offset === null || !Number.isFinite(bill.cents) || !bill.currency) continue;
-    let amount: string;
-    try {
-      amount = money(bill.cents, { lang, currency: bill.currency });
-    } catch {
-      continue;
-    }
-    const label = bill.label.replace(/\s+/gu, " ").trim() || (fr ? "Facture" : "Bill");
-    const when = offset === 0 ? fr ? "aujourd’hui" : "today"
-      : offset === 1 ? fr ? "demain" : "tomorrow"
-        : fr ? `dans ${offset} jours` : `in ${offset} days`;
-    // Keep the amount and the due day whole; only the label gives way.
-    const tail = fr ? `à payer ${when} · ${amount}` : `due ${when} · ${amount}`;
-    const text = fitTail(label, tail);
-    const id = `bill:${bill.workspaceId}:${bill.day}:${label.slice(0, 32)}`;
-    found.push({
-      offset,
-      loop: { kind: "bill", id, workspaceId: bill.workspaceId, text, day: bill.day },
-    });
-  }
-  found.sort((a, b) => a.offset - b.offset || a.loop.id.localeCompare(b.loop.id));
-  return found.map((entry) => entry.loop);
+  return {
+    kind: "project",
+    workspaceId: picked.workspace.id,
+    title: picked.workspace.title,
+    fact: picked.value.fact,
+    lead: picked.value.lead,
+  };
 }
 
 /** One sentence across the person's spaces, then at most three open loops. */
@@ -247,7 +168,7 @@ export function todayDigest(input: TodayInput): TodayDigest {
   if (day) clauses.push(day);
   const allowance = moneyClause(input.money, workspaces, lang);
   if (allowance) clauses.push(allowance);
-  const project = projectClause(workspaces, lang, now, input.pinnedId);
+  const project = projectClause(workspaces, lang, today, input.pinnedId);
   if (project) clauses.push(project);
 
   const loops = carryLoops(workspaces, lang, today).slice(0, 3);

@@ -295,7 +295,7 @@ def run() -> dict:
             page.on("requestfailed", lambda req: failed_requests.append(f"{req.method} {req.url} ({req.failure})")
                     if req.url.startswith(f"http://127.0.0.1:{port}") and req.failure != "net::ERR_ABORTED" else None)
             page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
-            page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
+            page.get_by_role("heading", name="What are you working out?").wait_for(timeout=10000)
             result = {
                 "ok": True, "projection": verify_projection(page), "budget": verify_budget(page),
                 "matrix": verify_matrix(page), "worldmap": verify_worldmap(page), "spatial": verify_spatial(page),

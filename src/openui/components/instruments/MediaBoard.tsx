@@ -234,7 +234,7 @@ export const MediaBoard = defineComponent({
                 />
               </Suspense>
             ) : (
-              <div className="fm-media-grid">
+              <div className="fm-media-grid" data-count={entries.length}>
                 {entries.map((entry, idx) => (
                   <MediaStageCard
                     key={entry.id}

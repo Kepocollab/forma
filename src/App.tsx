@@ -3,7 +3,7 @@ import { SpacePulseBar } from "@/components/studio/SpacePulseBar";
 import { useStudioTravel } from "@/components/studio/creationMotion";
 import { useHomeToday } from "@/hooks/useHomeToday";
 import { useStudioHome } from "@/hooks/useStudioHome";
-import { useAppShortcuts, useCommandPaletteActions, useDockHeight, useIdlePrefetch } from "@/hooks/useCommandPaletteActions";
+import { useAppShortcuts, useCommandPaletteActions, useDockHeight, useIdlePrefetch, useNarrowViewport } from "@/hooks/useCommandPaletteActions";
 import { isPrivateWorkspace } from "@/engine/workspaceStore";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
 import { isManualProject } from "@/plan/manualProject";
@@ -133,6 +133,7 @@ export function App() {
   const surfaceReady = hasRenderableSurface(session.code);
   const canReset = session.code.length > 0 && !session.showHome && !local && active?.status !== "locked";
   const showDock = !session.showHome && (session.isStreaming || surfaceReady);
+  const narrowViewport = useNarrowViewport(479);
   const dockHeight = useDockHeight(dockWrapRef, showDock, session.activeWorkspaceId);
 
   const paletteProps = useCommandPaletteActions({
@@ -142,6 +143,13 @@ export function App() {
   });
   const liveModels = session.liveStatus.models.length ? session.liveStatus.models : DEFAULT_GATEWAY_MODELS;
   const toastBottomPx = showDock ? Math.max(76, dockHeight + 12) : 24;
+  const activeToast = session.toast && !compareOpen && !connectOpen && !paletteOpen ? (
+    <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
+      className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3 py-1.5 text-[12px] font-medium text-[var(--fg)] sm:px-3.5">
+      <span className="truncate">{session.toast.message}</span>
+      {session.toast.undoable ? <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button> : null}
+    </div>
+  ) : null;
 
   return (
     <FieldScope session={session} lang={ctx.lang} allowReference={ctx.activeRecord?.hasPrivateSources === false}>
@@ -166,7 +174,7 @@ export function App() {
       </div>
 
       <div ref={travel.stage} className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 py-2.5 sm:px-6 sm:py-3">
+        <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 pt-2.5 pb-7 sm:px-6 sm:pt-3 sm:pb-5">
           <LiveBanner lang={ctx.lang} mode={session.mode} liveStatus={session.liveStatus}
             liveError={session.registry.get(session.activeWorkspaceId)?.phase === "error" ? null : session.liveError}
             onDismissError={session.clearLiveError} onOpenConnectLive={() => { setConnectDirectKey(true); setConnectOpen(true); }}
@@ -209,6 +217,7 @@ export function App() {
 
       {showDock ? (
       <div ref={dockWrapRef} className="forma-arrive-dock shrink-0 overflow-x-clip">
+        {narrowViewport && activeToast ? <div className="forma-toast-anchor flex justify-center px-3 pt-1.5">{activeToast}</div> : null}
         <FieldQuery session={session} lang={ctx.lang}>
         <CommandDock key={session.activeWorkspaceId} workspaceId={session.activeWorkspaceId} intent={dockIntent(session.code, ctx.lang, session.mode)}
           onSubmitPrompt={handleSubmitPrompt} isStreaming={session.isStreaming} onStop={session.stop} mode={session.mode} canRefine={surfaceReady}
@@ -248,13 +257,9 @@ export function App() {
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
-      {session.toast && !compareOpen && !connectOpen && !paletteOpen ? (
+      {activeToast && !(narrowViewport && showDock) ? (
         <div style={{ bottom: `${toastBottomPx}px` }} className="forma-toast-anchor pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4">
-          <div key={session.toast.id} role="status" aria-live="polite" data-testid="forma-toast"
-            className="forma-reveal forma-glass-popover pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-[var(--line-strong)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--fg)]">
-            <span className="truncate">{session.toast.message}</span>
-            {session.toast.undoable ? <button type="button" data-testid="forma-toast-undo" onClick={() => session.undo()} className="forma-press forma-ghost shrink-0 rounded-full px-1.5 text-[12px] font-semibold text-[var(--signal-ink)]">{ctx.lang === "fr" ? "Annuler" : "Undo"}</button> : null}
-          </div>
+          {activeToast}
         </div>
       ) : null}
     </div>

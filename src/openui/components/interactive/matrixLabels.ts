@@ -12,10 +12,6 @@ const integerFormat: Record<MatrixLanguage, Intl.NumberFormat> = {
   en: new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }),
   fr: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }),
 };
-const fixedFormat: Record<MatrixLanguage, Intl.NumberFormat> = {
-  en: new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-  fr: new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-};
 const signedFormat: Record<MatrixLanguage, Intl.NumberFormat> = {
   en: new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "always" }),
   fr: new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "always" }),
@@ -25,10 +21,16 @@ const signedFormat: Record<MatrixLanguage, Intl.NumberFormat> = {
 export const shareText = (value: number, lang: MatrixLanguage): string =>
   tighten(percentFormat[lang].format(Math.max(0, Math.min(100, value)) / 100));
 export const countText = (value: number, lang: MatrixLanguage): string => tighten(integerFormat[lang].format(value));
-export const fixedText = (value: number, lang: MatrixLanguage): string => tighten(fixedFormat[lang].format(value));
 /** Signed one-decimal lead, e.g. +4.1 / −0.6. */
 export const signedText = (value: number, lang: MatrixLanguage): string =>
   tighten(signedFormat[lang].format(Object.is(value, -0) ? 0 : value));
+
+/** One typographic piece of the robustness headline; `ink` carries the decision. */
+export type HeadlineTone = "ink";
+export interface HeadlinePart {
+  text: string;
+  tone?: HeadlineTone;
+}
 
 const normalizeCopy = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
@@ -54,7 +56,7 @@ export function isNearDuplicate(a: string, b: string): boolean {
 
 export const matrixLabels = {
   fr: {
-    sole: "Seul critère", selected: "Choisi", leader: "En tête", personal: "Ajout", unranked: "Non notée",
+    sole: "Seul critère", leader: "En tête", personal: "Ajout", unranked: "Non notée",
     weight: (label: string) => "Poids de " + label,
     share: (value: number) => shareText(value, "fr"),
     score: (value: number) => countText(value, "fr") + " sur 100",
@@ -63,8 +65,9 @@ export const matrixLabels = {
     remove: (name: string) => "Retirer " + name,
     addForm: "Ajouter une option", name: "Nom de l’option", context: "Détail de l’option", highlight: "Point fort de l’option",
     note: (label: string) => "Note pour " + label,
-    unscored: "Option non notée", noOptions: "Ajoute une option pour comparer.",
-    weights: "Priorités", balance: "Équilibrer", makeWinner: "Passer en tête", restore: "Rétablir",
+    weights: "Priorités", balance: "Équilibrer", restore: "Rétablir",
+    makeWinnerFor: (name: string) => "Mettre " + name + " en tête",
+    tiedRow: "Égalité",
     minimumShift: (label: string) => "Ajuste le moins possible les poids en favorisant " + label,
     against: (delta: number, rival: string) => delta === 0 ? "À égalité avec " + rival :
       countText(Math.abs(delta), "fr") + (Math.abs(delta) === 1 ? " point" : " points") +
@@ -72,25 +75,31 @@ export const matrixLabels = {
     dominated: "Ne peut pas passer en tête en changeant les poids.",
     leaderBy: (name: string, points: number) =>
       name + " mène avec " + countText(points, "fr") + (points === 1 ? " point" : " points") + " d’avance.",
-    holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number) =>
-      "Il tient tant que " + criterion + " reste " + (direction === "up" ? "sous " : "au-dessus de ") +
-      shareText(share, "fr") + " (aujourd’hui " + shareText(current, "fr") + ").",
+    holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number): HeadlinePart[] => [
+      { text: "Il tient tant que " },
+      { text: criterion, tone: "ink" },
+      { text: direction === "up" ? " reste sous " : " reste au-dessus de " },
+      { text: shareText(share, "fr"), tone: "ink" },
+      { text: " (aujourd’hui " + shareText(current, "fr") + ")." },
+    ],
     noSingleFlip: "Aucun changement de poids isolé ne peut renverser ce classement.",
-    tiedAt: (score: number) => "Égalité à " + countText(score, "fr") + " — déplacez un poids pour départager.",
+    tiedAt: (score: number): HeadlinePart[] => [
+      { text: "Égalité à " },
+      { text: countText(score, "fr"), tone: "ink" },
+      { text: " — déplacez un poids pour départager." },
+    ],
+    tiedBetween: (first: string, second: string, score: number) =>
+      first + " et " + second + " sont à égalité à " + countText(score, "fr") + ".",
     oneCriterion: (label: string) => "Un seul critère : classement par " + label,
     rankSummary: (name: string, score: number) => "#1 " + name + " · " + countText(score, "fr") + "/100",
     newLeader: (name: string, score: number) => "Nouveau n°1 : " + name + ", " + countText(score, "fr") + "/100.",
     contribution: "Contribution de chaque critère au score",
-    contributionRow: (name: string, score: number, parts: string) =>
-      name + ", " + countText(score, "fr") + " sur 100 : " + parts,
-    part: (label: string, value: number) => label + " " + fixedText(value, "fr"),
     why: "Pourquoi le n°1 mène",
     whyAhead: (name: string) => name + " devant",
     net: "Écart net", units: "points",
-    moreOptions: (count: number) => "+" + countText(count, "fr") + " autres",
   },
   en: {
-    sole: "Only criterion", selected: "Selected", leader: "Leader", personal: "Custom", unranked: "Needs scores",
+    sole: "Only criterion", leader: "Leader", personal: "Custom", unranked: "Needs scores",
     weight: (label: string) => label + " weight",
     share: (value: number) => shareText(value, "en"),
     score: (value: number) => countText(value, "en") + " out of 100",
@@ -99,8 +108,9 @@ export const matrixLabels = {
     remove: (name: string) => "Remove " + name,
     addForm: "Add a decision option", name: "Option name", context: "Option price or meta", highlight: "Option highlight",
     note: (label: string) => label + " score",
-    unscored: "Missing scores: not ranked.", noOptions: "Add another option to compare live.",
-    weights: "Weights", balance: "Balanced", makeWinner: "Make #1", restore: "Restore",
+    weights: "Weights", balance: "Balanced", restore: "Restore",
+    makeWinnerFor: (name: string) => "Make " + name + " #1",
+    tiedRow: "Tied",
     minimumShift: (label: string) => "Minimal weight shift emphasizing " + label,
     against: (delta: number, rival: string) => delta === 0 ? "Level with " + rival :
       countText(Math.abs(delta), "en") + (Math.abs(delta) === 1 ? " point " : " points ") +
@@ -108,21 +118,27 @@ export const matrixLabels = {
     dominated: "Trails on every mix.",
     leaderBy: (name: string, points: number) =>
       name + " leads by " + countText(points, "en") + (points === 1 ? " point." : " points."),
-    holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number) =>
-      "It holds while " + criterion + " stays " + (direction === "up" ? "under " : "over ") +
-      shareText(share, "en") + " (now " + shareText(current, "en") + ").",
+    holdsWhile: (criterion: string, direction: "up" | "down", share: number, current: number): HeadlinePart[] => [
+      { text: "It holds while " },
+      { text: criterion, tone: "ink" },
+      { text: direction === "up" ? " stays under " : " stays over " },
+      { text: shareText(share, "en"), tone: "ink" },
+      { text: " (now " + shareText(current, "en") + ")." },
+    ],
     noSingleFlip: "No single weight change can flip this ranking.",
-    tiedAt: (score: number) => "Tied at " + countText(score, "en") + " — move a weight to break it.",
+    tiedAt: (score: number): HeadlinePart[] => [
+      { text: "Tied at " },
+      { text: countText(score, "en"), tone: "ink" },
+      { text: " — move a weight to break it." },
+    ],
+    tiedBetween: (first: string, second: string, score: number) =>
+      first + " and " + second + " are tied at " + countText(score, "en") + ".",
     oneCriterion: (label: string) => "One criterion: ranked by " + label,
     rankSummary: (name: string, score: number) => "#1 " + name + " · " + countText(score, "en") + "/100",
     newLeader: (name: string, score: number) => "New #1: " + name + ", " + countText(score, "en") + "/100.",
     contribution: "Each criterion's share of the score",
-    contributionRow: (name: string, score: number, parts: string) =>
-      name + ", " + countText(score, "en") + " out of 100: " + parts,
-    part: (label: string, value: number) => label + " " + fixedText(value, "en"),
     why: "Why #1 leads",
     whyAhead: (name: string) => name + " ahead",
     net: "Net", units: "points",
-    moreOptions: (count: number) => "+" + countText(count, "en") + " more",
   },
 } as const;

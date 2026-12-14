@@ -35,7 +35,7 @@ export const PlanTask = defineLazy(
     fixed: z.boolean().optional(),
     overlaps: reactive(z.string().optional()),
   }),
-  () => import("./components/plan/PlanTask").then((m) => m.PlanTask.component),
+  () => import("./components/PlanComponents").then((m) => m.PlanTask.component),
 );
 
 export const PlanIdea = defineLazy(
@@ -46,7 +46,7 @@ export const PlanIdea = defineLazy(
     parent: z.string(),
     label: reactive(z.string()),
   }),
-  () => import("./components/plan/PlanIdea").then((m) => m.PlanIdea.component),
+  () => import("./components/PlanComponents").then((m) => m.PlanIdea.component),
 );
 
 export const ProjectPlan = defineLazy(
@@ -64,7 +64,7 @@ export const ProjectPlan = defineLazy(
     order: reactive(z.string().optional()),
     ideas: z.array(PlanIdea.ref).optional(),
   }),
-  () => import("./components/plan/ProjectPlan").then((m) => m.ProjectPlan.component),
+  () => import("./components/PlanComponents").then((m) => m.ProjectPlan.component),
 );
 
 export const StoryShot = defineLazy(
@@ -77,7 +77,7 @@ export const StoryShot = defineLazy(
     kind: z.enum(["prompt", "diagram", "schedule", "board", "blocks"]),
     caption: z.string().optional(),
   }),
-  () => import("./components/story/StoryShot").then((m) => m.StoryShot.component),
+  () => import("./components/PlanComponents").then((m) => m.StoryShot.component),
 );
 
 export const StoryBoard = defineLazy(
@@ -90,7 +90,7 @@ export const StoryBoard = defineLazy(
     shots: z.array(StoryShot.ref),
     lang: z.string().optional(),
   }),
-  () => Promise.all([import("./components/story/StoryBoard"), import("@/styles/story.css")]).then(([m]) => m.StoryBoard.component),
+  () => Promise.all([import("./components/PlanComponents"), import("@/styles/story.css")]).then(([m]) => m.StoryBoard.component),
 );
 
 export const QuoteDecision = defineLazy(

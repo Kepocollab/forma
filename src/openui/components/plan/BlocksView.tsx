@@ -85,6 +85,7 @@ export function BlocksView(props: ViewProps) {
   };
 
   const midTick = Math.max(1, Math.round(maxAllowed / 2));
+  const showMidTick = maxAllowed >= 4 && midTick > 1 && midTick < maxAllowed - 1 && (H - 110) >= 84;
 
   return (
     <div
@@ -95,7 +96,7 @@ export function BlocksView(props: ViewProps) {
     >
       <div className="fp-blocks-guides" aria-hidden="true">
         <span className="fp-guide-line fp-guide-top"><em>{labels.daysShort(maxAllowed)}</em></span>
-        <span className="fp-guide-line fp-guide-mid"><em>{labels.daysShort(midTick)}</em></span>
+        {showMidTick ? <span className="fp-guide-line fp-guide-mid"><em>{labels.daysShort(midTick)}</em></span> : null}
         <span className="fp-guide-line fp-guide-base"><em>{labels.daysShort(1)}</em></span>
       </div>
       <div className="fp-blocks-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, towers.length)}, minmax(0, 1fr))` }}>
@@ -130,7 +131,6 @@ export function BlocksView(props: ViewProps) {
                   onToggle={(next) => model.setStatus(task.id, next)}
                   className="fp-block-check"
                 />
-                <span className="fp-block-days-top">{labels.daysShort(displayDays)}</span>
               </div>
               <button
                 type="button"

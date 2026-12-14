@@ -14,6 +14,7 @@
 [data-ink] .fl-curve:is(:focus-within, :active) .fl-marker { scale: 1.3; transform-origin: 0 0; }
 
 /* Dependency path and handles, not the node labels, task cards or progress. */
+[data-ink="iris"] .fp { --ink-data: var(--ink-steel); }
 [data-ink] .fp-map :is(.fp-pulse, .fp-route) { stroke: var(--ink-data); }
 [data-ink] .fp-node[aria-pressed="true"] .fp-port,
 [data-ink] .fp .fp-time .fp-node[aria-pressed="true"] { background: var(--ink-data); }

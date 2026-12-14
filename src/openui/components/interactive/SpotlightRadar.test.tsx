@@ -17,6 +17,7 @@ describe("criterion radar", () => {
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain("var(--ink-data, var(--signal))");
     expect(html).toContain('stroke-dasharray="3 3"');
+    expect(html).not.toContain("var(--violet");
   });
 
   it("never draws an absent rival or an invalid primary score", () => {

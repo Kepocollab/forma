@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { project } from "@/geography/projection";
 import {
   cameraErrorPx,
   cameraFromOffset,
   offsetFromCamera,
+  placeLabels,
   placeLegBadge,
   revealMapPin,
   stepCamera,
@@ -57,5 +59,37 @@ describe("120Hz rAF camera interpolation & leg badge collision rules", () => {
     const badge = placeLegBadge(wide[0]!, wide[1]!, "343 km", wide, size);
     expect(badge).not.toBeNull();
     expect(badge?.label).toBe("343 km");
+  });
+
+  it("animates Fit all (zoom 2 -> 1) smoothly across >= 20 rAF frames without snapping", () => {
+    const cur = { cx: 300, cy: 170, zoom: 2 };
+    const fitTarget = { cx: size.width / 2, cy: size.height / 2, zoom: 1 };
+    let ticks = 0;
+    while (!stepCamera(cur, fitTarget, 16.67, size) && ticks < 200) ticks += 1;
+    expect(ticks).toBeGreaterThanOrEqual(20);
+    expect(cur).toEqual(fitTarget);
+  });
+
+  it("keeps Paris and Lisbon pins separated (>24px) and places non-overlapping labels at 420x844 narrow width", () => {
+    const narrow = { width: 356, height: 248 };
+    const coords: [number, number][] = [[2.35, 48.85], [139.69, 35.69], [-74.0, 40.71], [-9.14, 38.72]];
+    const proj = project(coords, [], narrow.width, narrow.height, [coords], 20);
+    const paris = proj.points[0]!;
+    const lisbon = proj.points[3]!;
+    expect(Math.hypot(paris.x - lisbon.x, paris.y - lisbon.y)).toBeGreaterThan(24);
+    const pins = [
+      { id: "p1", label: "Paris" }, { id: "p2", label: "Tokyo" },
+      { id: "p3", label: "New York" }, { id: "p4", label: "Lisbon" },
+    ];
+    const labels = placeLabels(proj.points, pins, "p1", narrow, 1);
+    expect(labels.size).toBe(4);
+    const boxes = [...labels.values()];
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i]!, b = boxes[j]!;
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        expect(overlap).toBe(false);
+      }
+    }
   });
 });

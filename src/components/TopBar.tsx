@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Clock3, Ellipsis, Lock, Redo2, Search, Settings2, TriangleAlert, Undo2 } from "lucide-react";
-import { useContext, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatShortcut } from "@/utils/platformShortcut";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
@@ -71,7 +71,14 @@ export function TopBar(props: TopBarProps) {
   const more = open !== null && open !== "spaces";
   const editable = !showHome && current && current.status !== "locked" && !props.isStreaming ? props.session : undefined;
   const previousMenu = useRef<MenuPage>("main");
+  const menuPage: MenuPage = more ? open : previousMenu.current;
   if (more) previousMenu.current = open;
+  useEffect(() => {
+    if (more) return;
+    const timer = window.setTimeout(() => { previousMenu.current = "main"; }, 220);
+    return () => window.clearTimeout(timer);
+  }, [more]);
+  useEffect(() => { previousMenu.current = "main"; setOpen(null); }, [showHome, spaces?.activeId]);
   const close = () => setOpen(null);
   const paletteHint = formatShortcut({ mod: true, shift: true, key: "K" });
   const undoHint = formatShortcut({ mod: true, key: "Z" });
@@ -135,11 +142,12 @@ export function TopBar(props: TopBarProps) {
           </button>
         )}
         <button ref={moreRef} type="button" className="fs-icon forma-press forma-focus-glow" data-testid="space-more"
-          aria-haspopup="dialog" aria-expanded={more} aria-label={label} onClick={() => setOpen(more ? null : "main")}>
+          aria-haspopup="dialog" aria-expanded={more} aria-label={label}
+          onClick={() => { if (more) { setOpen(null); return; } previousMenu.current = "main"; setOpen("main"); }}>
           {showHome ? <Settings2 size={18} aria-hidden="true" /> : <Ellipsis size={21} aria-hidden="true" />}
         </button>
-        <Popup anchor={moreRef} close={close} label={label} open={more} page={previousMenu.current}>
-          <WorkspaceMenu header={props} page={previousMenu.current} go={setOpen} close={close} status={status} />
+        <Popup anchor={moreRef} close={close} label={label} open={more} page={menuPage}>
+          <WorkspaceMenu header={props} page={menuPage} go={setOpen} close={close} status={status} />
         </Popup>
       </div>
     </header>

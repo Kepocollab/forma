@@ -13,6 +13,13 @@ export const SPECIAL_CHARTS = new Set(["spatial", "places", "placement", "quotes
 export function CurveSnapshot({ data, baseline }: { data: number[]; baseline?: number[] }) {
   const gradId = useId();
   const all = baseline ? [...data, ...baseline] : data;
+  if (!baseline && all.every((v) => v === 0)) {
+    return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+      {[12, 22, 32].map((y) => <path key={y} d={`M3 ${y}H97`} stroke="var(--line)" strokeWidth="0.7" strokeDasharray={y < 32 ? "2 2" : undefined} />)}
+      <path d="M3 32H97" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.58" />
+      <circle cx="97" cy="32" r="2.4" fill="currentColor" stroke="var(--bg-canvas)" strokeWidth="1" />
+    </svg>;
+  }
   const low = Math.min(0, ...all), span = Math.max(1, Math.max(...all) - low);
   const pt = (v: number, i: number, len: number) => [3 + (i * 94) / Math.max(1, len - 1), 43 - ((v - low) * 37) / span] as const;
   const pts = data.map((v, i) => pt(v, i, data.length));
@@ -47,7 +54,7 @@ export function CardSnapshot({ chart, atlas, question, liveSnap, id }: {
   if (chart.type === "stacked") {
     const total = Math.max(1, chart.slices.reduce((s, item) => s + item.value, 0));
     let cursor = 4;
-    return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+  return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
       <rect x="4" y="9" width="92" height="10" rx="5" fill="var(--surface-hover)" />
       {chart.slices.map((s, i) => { const w = Math.max(4, (s.value / total) * 92), x = cursor; cursor += w; return <rect key={i} x={x} y="9" width={Math.max(2, w - 1)} height="10" rx="3" fill={STACK_PALETTE[i % STACK_PALETTE.length]} />; })}
       {chart.slices.slice(0, 3).map((s, i) => <g key={i} transform={`translate(4 ${27 + i * 7})`}><rect x="0" y="0.5" width="4" height="3" rx="1.5" fill={STACK_PALETTE[i % STACK_PALETTE.length]} /><rect x="8" y="0.5" width={Math.max(14, (s.value / total) * 74)} height="3" rx="1.5" fill="var(--fg-muted)" opacity="0.55" /></g>)}
@@ -57,7 +64,7 @@ export function CardSnapshot({ chart, atlas, question, liveSnap, id }: {
     const maxScore = Math.max(1, ...chart.bars.map((b) => b.score));
     const radar = chart.radar ?? [0.85, 0.72, 0.9, 0.65, 0.78];
     const poly = radar.map((v, i) => { const a = (i * Math.PI * 2) / radar.length - Math.PI / 2, r = 4 + v * 13; return `${(80 + Math.cos(a) * r).toFixed(1)},${(24 + Math.sin(a) * r).toFixed(1)}`; }).join(" ");
-    return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+  return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
       {chart.bars.slice(0, 4).map((b, i) => <g key={i} transform={`translate(4 ${8 + i * 9})`}><rect width="54" height="5" rx="2.5" fill="var(--surface-hover)" /><rect width={Math.max(6, (b.score / maxScore) * 54)} height="5" rx="2.5" fill={b.chosen ? "currentColor" : "var(--fg-muted)"} opacity={b.chosen ? 1 : 0.55} /></g>)}
       <circle cx="80" cy="24" r="15" fill="none" stroke="var(--line-strong)" strokeWidth="0.7" />
       <polygon points={poly} fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.4" />
@@ -78,7 +85,7 @@ export function CardSnapshot({ chart, atlas, question, liveSnap, id }: {
   </svg>;
   if (chart.type === "day") return <DayRuler chart={chart} />;
   if (chart.type === "structure" && chart.style === "lanes") {
-    return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
+  return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">
       <rect x="6" y="8" width="42" height="32" rx="5" fill="var(--surface-alt)" stroke="var(--line-strong)" strokeWidth="0.9" />
       <rect x="11" y="13" width="32" height="17" rx="2.5" fill="currentColor" opacity="0.18" />
       <circle cx="19" cy="19" r="2.2" fill="currentColor" opacity="0.7" />
@@ -87,6 +94,33 @@ export function CardSnapshot({ chart, atlas, question, liveSnap, id }: {
       <rect x="58" y="13" width="31" height="17" rx="2.5" fill="currentColor" opacity="0.14" />
       <polygon points="70,17 70,26 78,21.5" fill="currentColor" opacity="0.82" />
       <rect x="58" y="33" width="20" height="3" rx="1.5" fill="var(--fg-muted)" opacity="0.45" />
+    </svg>;
+  }
+  if (chart.type === "wireframe" && chart.hasBars) {
+    return <svg className="fs-mini" viewBox="0 0 200 124" aria-hidden="true">
+      <rect x="6" y="4" width="188" height="116" rx="10" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="0.9" />
+      {[0, 1, 2].map((col) => {
+        const x = 14 + col * 59;
+        return <g key={col}>
+          <rect x={x} y="13" width="54" height="24" rx="5" fill="var(--surface-alt)" stroke={col === 0 ? "currentColor" : "var(--line)"} strokeOpacity={col === 0 ? 0.52 : 1} strokeWidth="0.85" />
+          <rect x={x + 7} y="18" width={col === 0 ? 22 : 18} height="3.5" rx="1.75" fill="var(--fg-muted)" opacity="0.48" />
+          <rect x={x + 7} y="26" width={col === 0 ? 32 : 26} height="5.5" rx="2.5" fill={col === 0 ? "currentColor" : "var(--fg-muted)"} opacity={col === 0 ? 0.85 : 0.36} />
+        </g>;
+      })}
+      <rect x="14" y="45" width="172" height="7" rx="3.5" fill="var(--surface-hover)" />
+      <rect x="14" y="45" width="68" height="7" rx="3.5" fill="currentColor" opacity="0.72" />
+      <rect x="85" y="45" width="38" height="7" rx="3.5" fill="var(--positive)" opacity="0.56" />
+      {chart.controls > 0 && <rect x="138" y="43" width="2" height="11" rx="1" fill="var(--signal)" />}
+      {[
+        { y: 60, w1: 66, w2: 28, tone: "currentColor", op: 0.72 },
+        { y: 78, w1: 54, w2: 24, tone: "var(--positive)", op: 0.62 },
+        { y: 96, w1: 74, w2: 32, tone: "var(--fg-muted)", op: 0.45 },
+      ].map((row, idx) => <g key={idx}>
+        {idx > 0 && <path d={`M14 ${row.y - 3}H186`} stroke="var(--line)" strokeWidth="0.75" />}
+        <rect x="14" y={row.y + 3} width="8" height="8" rx="2.5" fill={row.tone} opacity={row.op} />
+        <rect x="28" y={row.y + 5} width={row.w1} height="4" rx="2" fill="var(--fg-muted)" opacity="0.46" />
+        <rect x={186 - row.w2} y={row.y + 4.5} width={row.w2} height="5" rx="2.5" fill={idx === 0 ? "currentColor" : "var(--fg-muted)"} opacity={idx === 0 ? 0.78 : 0.44} />
+      </g>)}
     </svg>;
   }
   return <svg className="fs-mini" viewBox="0 0 100 48" aria-hidden="true">

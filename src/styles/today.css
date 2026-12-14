@@ -1,7 +1,7 @@
 /* 01 · Today — one answer on the returning home, in each space's own ink. */
 .today-head {
-  --today-brief: clamp(1.75rem, 1.15rem + 2.35vw, 2.625rem);
-  --today-brief-leading: 1.2;
+  --today-brief: clamp(1.75rem, 1.1rem + 2vw, 2.5rem);
+  --today-leading: 1.18;
   display: grid;
   gap: 14px;
   width: 100%;
@@ -9,7 +9,6 @@
   min-width: 0;
   color: var(--fg);
   text-align: start;
-  container-type: inline-size;
 }
 .today-head[data-empty="true"] { gap: 0; }
 
@@ -28,50 +27,61 @@
 .today-greet-word { color: var(--fg); font-weight: 600; }
 .today-greet-date { white-space: nowrap; }
 
+/* One paragraph: facts flow, wrap and balance as a single spoken sentence. */
 .today-head h1.today-sentence,
 .fs-home .today-head h1.today-sentence {
-  max-width: 980px;
+  max-width: 100%;
   margin: 0;
-  font: 650 var(--today-brief)/var(--today-brief-leading) var(--font-display);
-  letter-spacing: -0.038em;
-  text-wrap: pretty;
+  color: var(--fg);
+  font: 600 var(--today-brief)/var(--today-leading) var(--font-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
   overflow-wrap: break-word;
 }
 .today-fallback { margin: 0; }
 
 .today-clause-wrap { display: inline; }
-.today-join { color: var(--fg); }
+/* Inline, muted, and never a size jump: the connector is a word, not a block. */
+.today-join {
+  display: inline;
+  color: var(--fg-muted);
+  font: inherit;
+  letter-spacing: inherit;
+}
 
 .today-token {
   display: inline-block;
-  max-width: 100%;
+  max-width: calc(100% - 2.75em);
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--ink-data, currentColor);
+  color: var(--ink-data, var(--fg));
   font: inherit;
+  font-variant-numeric: tabular-nums;
   letter-spacing: inherit;
   line-height: inherit;
   text-align: start;
   vertical-align: baseline;
   cursor: pointer;
-}
-.today-token-text {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 100% 2px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  transition: background-size var(--dur-hover) var(--ease-morph);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
 }
 @media (hover: hover) {
-  .today-token:hover .today-token-text { background-size: 100% 3.5px; }
+  .today-token:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
 }
-.today-token:focus-visible { outline: none; }
-.today-token:focus-visible .today-token-text { background-size: 100% 3.5px; }
+.today-token:focus-visible { outline: none; text-decoration-style: solid; text-decoration-color: currentColor; }
+.today-token:active { text-decoration-color: currentColor; }
+/* Cents keep their place but drop a size, so the balance still reads at a glance. */
+.today-cents {
+  font-size: 0.72em;
+  letter-spacing: 0;
+}
 
 /* A real delta, then silence. It stays in the reading order and returns on hover/focus. */
 .today-since {
@@ -85,32 +95,34 @@
   letter-spacing: 0;
   white-space: nowrap;
   opacity: 1;
-  transition: opacity var(--dur-drop) var(--ease-morph);
 }
 .today-since[data-shown="false"] { opacity: 0; }
 .today-clause-wrap:hover .today-since,
 .today-clause-wrap:focus-within .today-since { opacity: 1; }
 
-/* Waiting on you: three loops at most, one honest action each. */
+/* Waiting on you: a compact list, one honest action per row, one shared edge. */
 .today-loops {
   display: grid;
-  gap: 2px;
-  max-width: 640px;
+  gap: 4px;
+  max-width: 560px;
   min-width: 0;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 .today-head .today-loops-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin: 0 0 2px;
   color: var(--fg-muted);
-  font: 550 0.75rem/1rem var(--font-sans);
-  letter-spacing: 0.01em;
+  font: 550 0.8125rem/1.125rem var(--font-sans);
+  letter-spacing: 0;
 }
+.today-loops-count { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .today-loop-list { display: grid; min-width: 0; }
 .today-loop {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  transition: grid-template-rows 420ms var(--ease-morph), opacity var(--dur-surface) var(--ease-morph);
 }
 .today-loop[data-gone="true"] { grid-template-rows: 0fr; opacity: 0; }
 .today-loop-clip { min-height: 0; overflow: hidden; }
@@ -119,20 +131,23 @@
   grid-template-columns: 3px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 9px 0;
+  min-height: 44px;
 }
 .today-loop + .today-loop .today-loop-row { box-shadow: inset 0 1px 0 var(--line); }
-.today-loop-mark { width: 3px; height: 22px; border-radius: 3px; background: var(--ink-data, var(--fg-muted)); }
+.today-loop-mark { width: 3px; height: 20px; border-radius: 3px; background: var(--ink-data, var(--fg-muted)); }
 .today-loop-text {
   min-width: 0;
+  overflow: hidden;
   color: var(--fg);
-  font: 550 0.875rem/1.35rem var(--font-sans);
-  overflow-wrap: anywhere;
+  font: 550 0.8125rem/1.125rem var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .today-loop-action {
-  min-height: 36px;
+  justify-self: end;
+  min-height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--surface-alt);
   color: var(--fg);
@@ -140,7 +155,7 @@
   white-space: nowrap;
 }
 @media (hover: hover) {
-  .today-loop-action:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+  .today-loop-action:hover { background: var(--surface-hover); border-color: var(--fg-muted); }
 }
 @media (pointer: coarse) {
   .today-loop-action { min-height: 44px; }
@@ -149,7 +164,6 @@
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows var(--dur-drop) var(--ease-morph), opacity var(--dur-menu) var(--ease-morph);
 }
 .today-loop-note[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .today-loop-note-clip { min-height: 0; overflow: hidden; }
@@ -195,12 +209,24 @@
   background-repeat: no-repeat;
   background-position: 0 calc(100% - 9px);
   background-size: 100% 1px;
-  transition: background-size var(--dur-hover) var(--ease-morph);
 }
 @media (hover: hover) {
   .today-example:hover { color: var(--fg); background-size: 100% 2px; }
 }
 .today-example:focus-visible { color: var(--fg); background-size: 100% 2px; }
+
+/* Calm transitions only: every one of them is skipped, not shortened, when asked. */
+@media (prefers-reduced-motion: no-preference) {
+  .today-token { transition: text-decoration-color var(--dur-hover) var(--ease-morph); }
+  .today-since { transition: opacity var(--dur-drop) var(--ease-morph); }
+  .today-loop {
+    transition: grid-template-rows var(--dur-surface) var(--ease-morph), opacity var(--dur-surface) var(--ease-morph);
+  }
+  .today-loop-note {
+    transition: grid-template-rows var(--dur-drop) var(--ease-morph), opacity var(--dur-menu) var(--ease-morph);
+  }
+  .today-example { transition: background-size var(--dur-hover) var(--ease-morph); }
+}
 
 /* Greeting fades, tokens rise 6 px 60 ms apart, loops close the beat (< 700 ms). */
 @media (prefers-reduced-motion: no-preference) {
@@ -217,17 +243,44 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-@media (max-width: 420px) {
-  .today-head { gap: 12px; }
-  .today-loop-row { gap: 10px; }
-  .today-loop-text { font-size: 0.8125rem; line-height: 1.25rem; }
+/*
+ * The returning home keeps the heading in the first column of
+ * `.78fr 1.14fr max-content`, which squeezes a sentence into ~390 px.
+ * A briefing needs the whole row: the answer first, then the request.
+ */
+.fs-home[data-returning=true] .fs-workshop-heading:has(> .today-head) {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: start;
+  padding-bottom: 0;
+}
+@media (min-width: 880px) {
+  /* `.fs-request-frame` is `display: contents`, so these are descendant matches, not children. */
+  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    max-width: 760px;
+    margin-top: 8px;
+  }
+  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .forma-home-stagger:not(.fs-offline) {
+    grid-column: 1 / 3;
+    grid-row: 3;
+    justify-self: start;
+  }
+  .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-offline {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: center;
+  }
 }
 
-/* The returning home places the heading in a narrow column on wide screens. */
-@container (max-width: 560px) {
+@media (max-width: 640px) {
+  .today-head { gap: 12px; }
   .today-head h1.today-sentence,
   .fs-home .today-head h1.today-sentence {
-    font-size: clamp(1.75rem, 1.25rem + 2vw, 2.25rem);
-    line-height: 1.18;
+    font-size: clamp(1.5rem, 1.1rem + 2vw, 1.75rem);
+    letter-spacing: -0.018em;
+    line-height: 1.2;
   }
+  .today-loop-text { font-size: 0.8125rem; }
 }

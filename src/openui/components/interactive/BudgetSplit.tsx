@@ -45,8 +45,8 @@ export const BudgetSplit = defineComponent({
           <h3 className="font-[family-name:var(--font-display)] text-[14px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
           <span className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
         </div>
-        <div className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-2.5 px-4 py-3"><BudgetStatusBar store={store} lang={lang} /></div>
+        <div style={{ contain: "layout style" }} className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+          <div className="flex flex-col gap-2.5 px-4 py-3"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}><BudgetControlContext.Provider value={store}>{renderNode(props.slices ?? [])}</BudgetControlContext.Provider></BudgetContext.Provider>
           </div>

@@ -58,11 +58,6 @@ export default defineConfig({
               priority: 17,
             },
             {
-              name: "forma-boards",
-              test: /src[\\/](?:day|ledger|geography|composition)[\\/]|src[\\/]openui[\\/]components[\\/](?:quotes|evidence|composition|geography|instruments|story|plan)[\\/]/,
-              priority: 16,
-            },
-            {
               name: "forma-context",
               test: /src[\\/]context[\\/]/,
               priority: 15,

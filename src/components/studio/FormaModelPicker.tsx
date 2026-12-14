@@ -32,6 +32,8 @@ export function formatModelOption(id: string, lang: ContextLang = "en"): string 
   return base;
 }
 
+const MAX_MENU_HEIGHT = 360;
+
 /** Custom optical-glass model dropdown replacing native OS `<select>` pickers across WorkspaceMenu and LiveConnectModal. */
 export function FormaModelPicker({
   id, testId, ariaLabel, value, options, lang = "en", disabled = false,
@@ -72,10 +74,10 @@ export function FormaModelPicker({
     const place = () => {
       const bounds = trigger.getBoundingClientRect();
       list.style.width = `${Math.min(window.innerWidth - 20, Math.max(220, bounds.width))}px`;
-      const pos = popupPosition(bounds, { width: list.offsetWidth, height: Math.min(252, list.scrollHeight) }, { width: window.innerWidth, height: window.innerHeight }, "end");
+      const pos = popupPosition(bounds, { width: list.offsetWidth, height: Math.min(MAX_MENU_HEIGHT, list.scrollHeight) }, { width: window.innerWidth, height: window.innerHeight }, "end");
       list.dataset.up = String(pos.up);
       list.style.left = `${pos.left}px`;
-      list.style.maxHeight = `${Math.min(252, pos.max)}px`;
+      list.style.maxHeight = `${Math.min(MAX_MENU_HEIGHT, pos.max)}px`;
       list.style.top = pos.up ? "auto" : `${pos.edge}px`;
       list.style.bottom = pos.up ? `${pos.edge}px` : "auto";
     };
@@ -158,7 +160,7 @@ export function FormaModelPicker({
       {present && typeof document !== "undefined" ? createPortal(
         <div ref={listRef} inert={!open} data-closing={!open || undefined} data-forma-portal="" id={listboxId} role="listbox"
           aria-label={ariaLabel} data-testid={testId ? `${testId}-menu` : "forma-model-menu"} style={{ backgroundColor: "var(--glass-modal)" }}
-          className="forma-select-menu forma-glass-modal fixed z-[120] max-h-[252px] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
+          className="forma-select-menu forma-glass-modal fixed z-[120] max-h-[min(360px,60dvh)] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
           <div className="relative">
             <span aria-hidden="true" className="forma-menu-highlight absolute inset-x-0 top-0"
               style={{ transform: `translate3d(0, ${highlight.y}px, 0)`, height: `${highlight.h}px` }} />

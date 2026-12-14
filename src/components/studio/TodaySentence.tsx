@@ -1,25 +1,9 @@
-import { Fragment, type CSSProperties } from "react";
-import { AnimatedValue } from "@/openui/components/blocks/AnimatedValue";
+import { type CSSProperties } from "react";
 import { workspaceInk, type Ink } from "@/openui/workspaceInk";
 import type { SinceChange } from "@/engine/todaySnapshot";
 import type { TodayClause } from "@/engine/todayDigest";
+import { clauseConnector, clauseText, type DigestLang } from "@/engine/todaySentence";
 import { SinceChip } from "./SinceChip";
-
-/** A labelled workspace fact keeps its title case; a bare sentence start folds. */
-export function clausePart(text: string, first: boolean): string {
-  const clean = text.replace(/\s+/gu, " ").trim();
-  if (first || !clean) return clean;
-  // `label · fact` is a named workspace, not a sentence fragment.
-  if (clean.includes(" · ")) return clean;
-  if (!/^[A-ZÀ-ÖØ-Þ]/u.test(clean)) return clean;
-  return clean.charAt(0).toLowerCase() + clean.slice(1);
-}
-
-export function clauseConnector(index: number, total: number, lang: "fr" | "en"): string {
-  const fr = lang === "fr";
-  if (index <= 1) return total === 2 ? (fr ? " et " : " and ") : ", ";
-  return fr ? ", et " : ", and ";
-}
 
 /** The clause itself names its family when the host has no live workspace to ask. */
 export function clauseInk(clause: TodayClause): Ink {
@@ -28,6 +12,24 @@ export function clauseInk(clause: TodayClause): Ink {
 
 export function clauseHandler(onOpen: (id: string) => void, workspaceId: string): () => void {
   return () => onOpen(workspaceId);
+}
+
+/** "Open Example · spending" — the same words for the tooltip and the button name. */
+export function clauseName(clause: TodayClause, lang: DigestLang): string {
+  return `${lang === "fr" ? "Ouvrir" : "Open"} ${clause.title}`;
+}
+
+/** Only the fractional cents drop a size; the amount itself stays whole. */
+function TokenBody({ text, cents }: { text: string; cents?: string }) {
+  const at = cents ? text.indexOf(cents) : -1;
+  if (!cents || at <= 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="today-cents">{cents}</span>
+      {text.slice(at + cents.length)}
+    </>
+  );
 }
 
 export interface TodaySentenceProps {
@@ -47,21 +49,26 @@ export function TodaySentence({ clauses, since = [], lang, reducedMotion, onOpen
       {visible.map((clause, index) => {
         const change = since.find(entry => entry.workspaceId === clause.workspaceId);
         const ink = inkFor?.(clause.workspaceId) ?? clauseInk(clause);
+        const name = clauseName(clause, lang);
+        const text = clauseText(clause, index);
         return (
-          <Fragment key={`${clause.kind}:${clause.workspaceId}`}>
-            {index > 0 && <span className="today-join" aria-hidden="true">{clauseConnector(index, visible.length, lang)}</span>}
-            <span className="today-clause-wrap" data-testid="today-clause-wrap">
-              <button type="button" className={reducedMotion ? "today-token forma-focus-glow" : "today-token today-rise forma-focus-glow"}
-                data-ink={ink} data-workspace={clause.workspaceId}
-                data-testid="today-clause" style={{ "--i": index } as CSSProperties}
-                onClick={clauseHandler(onOpen, clause.workspaceId)}>
-                <span className="today-token-text"><AnimatedValue text={clausePart(clause.text, index === 0)} /></span>
-              </button>
-              {change && <SinceChip change={change} lang={lang} reducedMotion={reducedMotion} />}
-            </span>
-          </Fragment>
+          <span key={`${clause.kind}:${clause.workspaceId}`} className="today-clause-wrap" data-testid="today-clause-wrap">
+            {index > 0 && (
+              <span className="today-join" aria-hidden="true">
+                {clauseConnector(index, visible.length, lang)}
+              </span>
+            )}
+            <button type="button" className={reducedMotion ? "today-token forma-focus-glow" : "today-token today-rise forma-focus-glow"}
+              data-ink={ink} data-workspace={clause.workspaceId} data-testid="today-clause"
+              style={{ "--i": index } as CSSProperties} title={name} aria-label={name}
+              onClick={clauseHandler(onOpen, clause.workspaceId)}>
+              <span className="today-token-text"><TokenBody text={text} cents={clause.cents} /></span>
+            </button>
+            {change && <SinceChip change={change} lang={lang} reducedMotion={reducedMotion} />}
+          </span>
         );
       })}
+      {"."}
     </h1>
   );
 }

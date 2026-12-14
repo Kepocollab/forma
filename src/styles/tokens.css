@@ -31,8 +31,8 @@
   --warning-soft: rgba(217, 119, 6, 0.09);
   --prism-warm: #BE123C;
   --prism-warm-soft: rgba(225, 29, 72, 0.11);
-  --violet: #4338CA;
-  --violet-soft: rgba(67, 56, 202, 0.11);
+  --violet: #334155;
+  --violet-soft: rgba(51, 65, 85, 0.12);
   --cyan: #0891B2;
   --scrim: rgba(6, 7, 11, 0.52);
   --lattice-dot: rgba(15, 23, 42, 0.08);
@@ -128,8 +128,8 @@
   --warning-soft: rgba(251, 191, 36, 0.16);
   --prism-warm: #FB7185;
   --prism-warm-soft: rgba(251, 113, 133, 0.16);
-  --violet: #818CF8;
-  --violet-soft: rgba(129, 140, 248, 0.16);
+  --violet: #94A3B8;
+  --violet-soft: rgba(148, 163, 184, 0.16);
   --cyan: #22D3EE;
   --scrim: rgba(0, 0, 0, 0.78);
   --lattice-dot: rgba(248, 250, 252, 0.11);

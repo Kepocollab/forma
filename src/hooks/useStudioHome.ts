@@ -69,14 +69,18 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
       const card = entry?.stamp === stamp ? entry.card : previewOf(ws, lang, new Date(), pin);
       cache.current.set(ws, { card, stamp });
       let finalCard = card;
-      if (card.kind === "ledger" && !card.chart) {
+      if (card.kind === "ledger") {
         const ledger = ledgerView(ws.state);
-        const ledgerChart: HomePreview["chart"] = ledger && ledger.groups.length > 0
-          ? { type: "amounts", values: ledger.groups.slice(0, 6).map((g) => g.net) }
-          : ledger && ledger.daily.length === 1
-            ? { type: "curve", data: [0, ledger.daily[0]!] }
-            : { type: "amounts", values: [null, null, null, null] };
-        finalCard = { ...card, chart: ledgerChart };
+        const flatCurve = finalCard.chart?.type === "curve" && finalCard.chart.data.every((n) => n === 0);
+        if (!finalCard.chart || flatCurve) {
+          const positive = ledger?.groups.filter((g) => g.net > 0) ?? [];
+          const ledgerChart: HomePreview["chart"] = positive.length >= 2
+            ? { type: "stacked", slices: positive.slice(0, 5).map((g) => ({ label: g.category, value: g.net })) }
+            : ledger && ledger.groups.some((g) => g.net !== 0)
+              ? { type: "amounts", values: ledger.groups.slice(0, 6).map((g) => g.net) }
+              : { type: "wireframe", hasKpi: true, hasCurve: false, hasBars: true, controls: ledger && ledger.budget >= 0 ? 1 : 0 };
+          finalCard = { ...card, chart: ledgerChart };
+        }
       }
       const editable = (!run || run.phase === "done") && !finalCard.locked;
       const commit=(action:HomeAction) => {

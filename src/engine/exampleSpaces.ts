@@ -1,6 +1,6 @@
 import type { ContextLang } from "@/context/types";
 import { buildEmptyDay, tasksText } from "@/day/program";
-import { localToday } from "@/day/clock";
+import { clock, localToday } from "@/day/clock";
 import { decodeLedger, mergeRows } from "@/ledger/batches";
 import { merchantKeyForLabel } from "@/ledger/classify";
 import { changeMonth, saveExpense, type Expense } from "@/ledger/manual";
@@ -34,9 +34,11 @@ function exampleDay(lang: ContextLang, now: Date): ExampleSurface {
   const fr = lang === "fr";
   const yesterday = addDays(localToday(now), -1);
   const template = buildEmptyDay(lang, now);
+  // Started late, ran to the end: two tasks really did not fit, which is why the
+  // carry is offered — and why moving them lands today's plan right on 18:00.
   const tasks = [
-    { label: fr ? "Préparer le sac" : "Pack the bag", minutes: 20 },
-    { label: fr ? "Passer à la banque" : "Stop by the bank", minutes: 15 },
+    { label: fr ? "Préparer le sac" : "Pack the charger", minutes: 12 },
+    { label: fr ? "Passer à la banque" : "Call the bank", minutes: 8 },
     { label: fr ? "Arroser les plantes" : "Water the plants", minutes: 10, completedOn: [yesterday] },
   ];
   return {
@@ -46,8 +48,46 @@ function exampleDay(lang: ContextLang, now: Date): ExampleSurface {
     state: {
       ...template.initialState,
       $dayDate: yesterday,
-      $dayStart: "09:00",
-      $dayDeadline: "18:00",
+      $dayStart: "17:40",
+      $dayDeadline: "18:30",
+      $dayTasks: tasksText(tasks),
+    },
+    localOnly: true,
+  };
+}
+
+/**
+ * A day dated today: starts a quarter of an hour ago, ends at 18:00 (or four
+ * hours from now, whichever is later) with about twenty minutes to spare.
+ * One task is already done; after 20:00 the whole day reads as done.
+ */
+function todayDay(lang: ContextLang, now: Date): ExampleSurface {
+  const fr = lang === "fr";
+  const today = localToday(now);
+  const template = buildEmptyDay(lang, now);
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const finished = minute >= 20 * 60;
+  const start = Math.max(0, Math.floor((minute - 15) / 5) * 5);
+  const deadline = Math.min(23 * 60 + 55, Math.max(18 * 60, minute + 240));
+  const total = Math.max(30, deadline - start - 20);
+  const first = Math.round(total * 0.4);
+  const second = Math.round(total * 0.3);
+  const third = total - first - second;
+  const late = finished ? { completedOn: [today] } : {};
+  const tasks = [
+    { label: fr ? "Relire le dossier" : "Review the brief", minutes: first, completedOn: [today] },
+    { label: fr ? "Préparer la démo" : "Prepare the demo", minutes: second, ...late },
+    { label: fr ? "Répondre aux messages" : "Answer the messages", minutes: third, ...late },
+  ];
+  return {
+    scenarioId: "day",
+    title: fr ? "Exemple · aujourd’hui" : "Example · today",
+    code: template.code,
+    state: {
+      ...template.initialState,
+      $dayDate: today,
+      $dayStart: clock(start),
+      $dayDeadline: clock(deadline),
       $dayTasks: tasksText(tasks),
     },
     localOnly: true,
@@ -130,10 +170,10 @@ function exampleProject(lang: ContextLang, now: Date): ExampleSurface {
 }
 
 /**
- * Three synthetic local spaces for a first visit: a carried day, a real
- * ledger and a launch plan. Zero personal data, zero network, deterministic
- * titles so the digest can name each one.
+ * Four synthetic local spaces for a first visit: today's plan, yesterday's
+ * unfinished work, a real ledger and a launch plan. Zero personal data, zero
+ * network, deterministic titles so the digest can name each one.
  */
 export function exampleMorning(lang: ContextLang, now = new Date()): ExampleSurface[] {
-  return [exampleDay(lang, now), exampleLedger(lang, now), exampleProject(lang, now)];
+  return [todayDay(lang, now), exampleDay(lang, now), exampleLedger(lang, now), exampleProject(lang, now)];
 }

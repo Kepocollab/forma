@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { localToday } from "@/day/clock";
-import { readDay } from "@/day/program";
+import { dayProgress, readDay } from "@/day/program";
+import { scheduleDay } from "@/day/schedule";
 import { decodeLedger } from "@/ledger/batches";
 import { ledgerView } from "@/ledger/model";
 import { expectedBills } from "@/ledger/recurring";
+import { todayDigest } from "@/engine/todayDigest";
 import { parseFormaProgram } from "@/engine/openuiParser";
 import { isManualProject } from "@/plan/manualProject";
 import { readPlanFromCode } from "@/plan/planCode";
@@ -17,39 +19,72 @@ function parsed(surface: { code: string }) {
 }
 
 describe("the example morning", () => {
-  it("returns three named local spaces with a real OpenUI program each", () => {
+  it("returns four named local spaces with a real OpenUI program each", () => {
     const spaces = exampleMorning("en", NOW);
-    expect(spaces.map(space => space.scenarioId)).toEqual(["day", "ledger", "manual-project"]);
+    expect(spaces.map(space => space.scenarioId)).toEqual(["day", "day", "ledger", "manual-project"]);
+    expect(spaces.map(space => space.title)).toEqual([
+      "Example · today", "Example · yesterday", "Example · spending", "Example · launch",
+    ]);
     for (const space of spaces) {
       expect(space.title).toMatch(/^Example/u);
       expect(space.localOnly).toBe(true);
       expect(parsed(space)).toMatchObject({ errors: [], unresolved: [], orphaned: [], incomplete: false });
     }
-    expect(exampleMorning("fr", NOW).map(space => space.title)).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^Exemple/u),
-    ]));
-    expect(exampleMorning("fr", NOW).every(space => space.title.startsWith("Exemple"))).toBe(true);
+    expect(exampleMorning("fr", NOW).map(space => space.title)).toEqual([
+      "Exemple · aujourd’hui", "Exemple · hier", "Exemple · dépenses", "Exemple · lancement",
+    ]);
   });
 
   it("opens yesterday with two unfinished tasks and one checked on the day", () => {
-    const [day] = exampleMorning("en", NOW);
+    const [, day] = exampleMorning("en", NOW);
     const yesterday = addDays(localToday(NOW), -1);
     const plan = readDay(day!.state);
     expect(plan.date).toBe(yesterday);
     expect(plan.tasks).toHaveLength(3);
     expect(plan.tasks.filter(task => !task.completedOn?.includes(yesterday))).toHaveLength(2);
     expect(plan.tasks.filter(task => task.completedOn?.includes(yesterday))).toHaveLength(1);
-    expect(plan.start).toBe(540);
-    expect(plan.deadline).toBe(1080);
-    const french = exampleMorning("fr", NOW)[0]!;
+    expect(plan.tasks.reduce((sum, task) => sum + (task.minutes ?? 0), 0)).toBe(30);
+    const french = exampleMorning("fr", NOW)[1]!;
     expect(readDay(french.state).lang).toBe("fr");
     expect(readDay(french.state).tasks.map(task => task.label)).toEqual([
       "Préparer le sac", "Passer à la banque", "Arroser les plantes",
     ]);
   });
 
+  it("plans today from a quarter of an hour ago to twenty minutes before the deadline", () => {
+    const [today] = exampleMorning("en", NOW);
+    const plan = readDay(today!.state);
+    expect(plan.date).toBe(localToday(NOW));
+    expect(plan.start).toBe(475);
+    expect(plan.deadline).toBe(1080);
+    expect(plan.tasks).toHaveLength(3);
+    expect(plan.tasks.filter(task => task.completedOn?.includes(localToday(NOW)))).toHaveLength(1);
+    expect(scheduleDay(plan)).toMatchObject({ ready: true, finish: 1060 });
+    expect(dayProgress(plan).complete).toBe(false);
+  });
+
+  it("closes the day after 20:00 and keeps a real deadline", () => {
+    const evening = new Date(2026, 11, 14, 21, 5);
+    const plan = readDay(exampleMorning("en", evening)[0]!.state);
+    expect(plan.start).toBe(1250);
+    expect(plan.deadline).toBe(1435);
+    expect(plan.tasks.every(task => task.completedOn?.includes("2026-12-14"))).toBe(true);
+    expect(dayProgress(plan).complete).toBe(true);
+  });
+
+  it("gives the briefing a day clause for today and a carry loop from yesterday", () => {
+    const spaces = exampleMorning("en", NOW).map((space, index) => ({
+      ...space, id: `example-${index}`, patchCount: 0, updatedAt: index + 1,
+    }));
+    const digest = todayDigest({ workspaces: spaces, lang: "en", now: NOW });
+    expect(digest.clauses[0]).toMatchObject({ kind: "day", title: "Example · today", fact: "you can finish by 17:40" });
+    expect(digest.loops[0]).toMatchObject({
+      kind: "carry", workspaceId: "example-1", text: "2 tasks left from yesterday · 20 min", minutes: 20,
+    });
+  });
+
   it("builds a real ledger with a budget, twelve expenses and two bills from last month", () => {
-    const [, ledger] = exampleMorning("en", NOW);
+    const [, , ledger] = exampleMorning("en", NOW);
     const data = decodeLedger(ledger!.state.$ledger);
     expect(data).toMatchObject({ personal: true, currency: "EUR" });
     const month = localToday(NOW).slice(0, 7);
@@ -70,7 +105,7 @@ describe("the example morning", () => {
   });
 
   it("lands a manual project on a real launch milestone in the planning view", () => {
-    const [, , project] = exampleMorning("en", NOW);
+    const [, , , project] = exampleMorning("en", NOW);
     expect(isManualProject(project!.code)).toBe(true);
     const plan = readPlanFromCode(project!.code, project!.state)!;
     expect(plan.view).toBe("planning");

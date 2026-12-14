@@ -160,7 +160,7 @@ def choose_mode(page, *, live):
     trigger.click()
     toggle = page.get_by_test_id("forma-offline-setting")
     in_live = re.compile(r"Travailler hors ligne|Work offline")
-    in_local = re.compile(r"Reprendre avec l’IA|Resume with AI")
+    in_local = re.compile(r"Reprendre avec l’IA|Resume with AI|Revenir en ligne|Go back online")
     expect(toggle).to_have_text(re.compile(f"{in_live.pattern}|{in_local.pattern}"))
     if bool(in_live.search(toggle.inner_text())) == live:
         page.keyboard.press("Escape")

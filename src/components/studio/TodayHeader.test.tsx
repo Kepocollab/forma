@@ -1,20 +1,31 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { TodayDigest } from "@/engine/todayDigest";
 import { ExampleMorningLink, TodayHeader } from "./TodayHeader";
-import { clauseConnector, clauseHandler, clauseInk, clausePart } from "./TodaySentence";
+import { clauseHandler, clauseInk, clauseName } from "./TodaySentence";
+import { clauseConnector, clauseText, sentenceText } from "@/engine/todaySentence";
 import { loopIntent } from "./OpenLoops";
 import { sinceChipText } from "./SinceChip";
 
 const digest: TodayDigest = {
   greeting: "morning",
   clauses: [
-    { kind: "day", workspaceId: "ws-day", text: "Video edit · Done by 17:25", tone: "ok" },
-    { kind: "money", workspaceId: "ws-budget", text: "You can spend €18 today" },
-    { kind: "project", workspaceId: "ws-launch", text: "Website launch · Ends February 11" },
+    {
+      kind: "day", workspaceId: "ws-day", title: "Example · today", tone: "ok",
+      fact: "you can finish by 17:25", lead: "you can finish by 17:25",
+    },
+    {
+      kind: "money", workspaceId: "ws-budget", title: "Example · spending",
+      fact: "have €18 safe to spend today", lead: "you have €18 safe to spend today",
+    },
+    {
+      kind: "project", workspaceId: "ws-launch", title: "Example · launch",
+      fact: "the launch still holds February 11", lead: "the launch still holds February 11",
+    },
   ],
   loops: [
-    { kind: "carry", id: "carry:ws-day:2026-12-13", workspaceId: "ws-day", text: "2 tasks left from yesterday · 35 min", count: 2, minutes: 35 },
+    { kind: "carry", id: "carry:ws-day:2026-12-13", workspaceId: "ws-day", text: "2 tasks left from yesterday · 20 min", count: 2, minutes: 20 },
     { kind: "bill", id: "bill:ws-budget:15:Bills", workspaceId: "ws-budget", text: "Bills due tomorrow · €35", day: 15 },
   ],
   since: [{ workspaceId: "ws-day", label: "Finish · since yesterday", before: "Done by 11:40", after: "Done by 17:25" }],
@@ -22,6 +33,18 @@ const digest: TodayDigest = {
 
 const noop = () => {};
 const props = { digest, lang: "en" as const, date: "2026-12-14", onOpen: noop, onCarry: () => true, onUndoCarry: () => true };
+const todayCss = readFileSync(new URL("../../styles/today.css", import.meta.url), "utf8");
+
+/** Visible words only, the way the eye reads the heading. */
+function words(html: string): string {
+  return html.replace(/<[^>]+>/gu, "").replace(/&amp;/gu, "&").replace(/\u00A0/gu, " ").replace(/\s+/gu, " ").trim();
+}
+
+/** Visible words of the h1 only, without the quiet delta chip. */
+function headingWords(html: string): string {
+  const heading = html.slice(html.indexOf("<h1"), html.indexOf("</h1>"));
+  return words(heading.replace(/<span class="today-since"[\s\S]*?<\/span>/u, ""));
+}
 
 describe("the returning home briefing", () => {
   it("greets, dates and composes one h1 sentence with three ink buttons", () => {
@@ -33,10 +56,25 @@ describe("the returning home briefing", () => {
     expect(html).toContain('data-ink="steel"');
     expect(html).toContain('data-ink="iris"');
     expect(html).toContain('data-workspace="ws-day"');
-    expect(html).toContain("Done by 17:25");
-    expect(html).toContain("you can spend €18 today");
-    expect(html).toContain("Website launch · Ends February 11");
-    expect(html).toContain(" and ");
+    expect(headingWords(html)).toBe(
+      "You can finish by 17:25, have €18 safe to spend today, and the launch still holds February 11.",
+    );
+  });
+
+  it("renders facts only: no workspace title leaks into the sentence", () => {
+    const html = renderToStaticMarkup(<TodayHeader {...props} reducedMotion={false} />);
+    expect(headingWords(html)).not.toContain("Example ·");
+    expect(headingWords(html)).not.toContain(" · ");
+    expect(headingWords(html).endsWith("February 11.")).toBe(true);
+  });
+
+  it("keeps the workspace name on the button tooltip and its accessible name", () => {
+    const html = renderToStaticMarkup(<TodayHeader {...props} reducedMotion={false} />);
+    expect(html).toContain('title="Open Example · spending"');
+    expect(html).toContain('aria-label="Open Example · spending"');
+    expect(clauseName(digest.clauses[0]!, "fr")).toBe("Ouvrir Example · today");
+    const french = renderToStaticMarkup(<TodayHeader {...props} lang="fr" reducedMotion={false} />);
+    expect(french).toContain('title="Ouvrir Example · spending"');
   });
 
   it("shows the real delta after its clause and keeps it available as text", () => {
@@ -46,10 +84,12 @@ describe("the returning home briefing", () => {
     expect(html).toContain('aria-description="Finish · since yesterday · Done by 11:40"');
   });
 
-  it("renders up to three loops with exactly one action each and no status dots", () => {
+  it("renders up to three compact loops, one action each, and a count beside the label", () => {
     const html = renderToStaticMarkup(<TodayHeader {...props} reducedMotion={false} />);
     expect(html).toContain("Waiting on you");
     expect((html.match(/data-testid="today-loop"/gu) ?? []).length).toBe(2);
+    expect(html).toContain('data-testid="today-loops-count">2<');
+    expect(html).toContain('class="today-loop-text" title="2 tasks left from yesterday · 20 min"');
     expect(html).toContain("Move to today");
     expect(html).toContain(">Open</button>");
     expect(html).not.toContain("●");
@@ -65,21 +105,31 @@ describe("the returning home briefing", () => {
     expect((html.match(/<h1/gu) ?? []).length).toBe(1);
   });
 
-  it("writes the same briefing in French with narrow no-break spacing", () => {
+  it("writes the same briefing in French with counts that read as words", () => {
     const french: TodayDigest = {
       ...digest,
       clauses: [
-        { kind: "day", workspaceId: "ws-day", text: "Montage vidéo · Fin à 17:25", tone: "ok" },
-        { kind: "money", workspaceId: "ws-budget", text: "Vous pouvez dépenser 18\u202f€ aujourd’hui" },
-        { kind: "project", workspaceId: "ws-launch", text: "Lancement site · Fin le 11 février" },
+        {
+          kind: "day", workspaceId: "ws-day", title: "Exemple · aujourd’hui", tone: "ok",
+          fact: "vous pouvez finir à 17:25", lead: "vous pouvez finir à 17:25",
+        },
+        {
+          kind: "money", workspaceId: "ws-budget", title: "Exemple · dépenses",
+          fact: "avoir 18\u202F€ disponibles aujourd’hui", lead: "vous avez 18\u202F€ disponibles aujourd’hui",
+        },
+        {
+          kind: "project", workspaceId: "ws-launch", title: "Exemple · lancement",
+          fact: "le lancement tient toujours le 11 février", lead: "le lancement tient toujours le 11 février",
+        },
       ],
       since: [{ workspaceId: "ws-day", label: "Fin · depuis hier", before: "Fin à 11:40", after: "Fin à 17:25" }],
     };
     const html = renderToStaticMarkup(<TodayHeader {...props} digest={french} lang="fr" reducedMotion={false} />);
     expect(html).toContain("Bonjour");
     expect(html).toMatch(/Lundi 14\s*décembre/u);
-    expect(html).toContain("vous pouvez dépenser 18");
-    expect(html).toContain(", et ");
+    expect(headingWords(html)).toBe(
+      "Vous pouvez finir à 17:25, avoir 18 € disponibles aujourd’hui, et le lancement tient toujours le 11 février.",
+    );
     expect(html).toContain("était 11:40 hier");
     expect(html).toContain("Déplacer à aujourd’hui");
     expect(html).toContain("Ouvrir");
@@ -103,16 +153,17 @@ describe("the returning home briefing", () => {
     const open = vi.fn();
     clauseHandler(open, "ws-day")();
     expect(open).toHaveBeenCalledWith("ws-day");
-    expect(clausePart("Video edit · Done by 17:25", false)).toBe("Video edit · Done by 17:25");
-    expect(clausePart("Done by 17:25", false)).toBe("done by 17:25");
-    expect(clausePart("Done by 17:25", true)).toBe("Done by 17:25");
-    expect(clauseConnector(1, 2, "en")).toBe(" and ");
+    expect(clauseText(digest.clauses[1]!, 0)).toBe("You have €18 safe to spend today");
+    expect(clauseText(digest.clauses[1]!, 1)).toBe("have €18 safe to spend today");
+    expect(clauseConnector(1, 2, "en")).toBe(" and\u00A0");
     expect(clauseConnector(1, 3, "en")).toBe(", ");
-    expect(clauseConnector(2, 3, "en")).toBe(", and ");
-    expect(clauseConnector(2, 3, "fr")).toBe(", et ");
+    expect(clauseConnector(2, 3, "en")).toBe(", and\u00A0");
+    expect(clauseConnector(2, 3, "fr")).toBe(", et\u00A0");
+    expect(clauseConnector(0, 3, "en")).toBe("");
     expect(clauseInk(digest.clauses[0]!)).toBe("amber");
     expect(clauseInk(digest.clauses[1]!)).toBe("steel");
     expect(clauseInk(digest.clauses[2]!)).toBe("iris");
+    expect(sentenceText([digest.clauses[1]!], "en")).toBe("You have €18 safe to spend today.");
   });
 
   it("names each loop action once and derives the quiet delta", () => {
@@ -139,5 +190,26 @@ describe("the returning home briefing", () => {
     expect(html).toContain('type="button"');
     const french = renderToStaticMarkup(<ExampleMorningLink lang="fr" onClick={onClick} />);
     expect(french).toContain("Voir un exemple de matin");
+  });
+});
+
+describe("the briefing layout rules", () => {
+  it("marks a token with a 1 px dotted underline in its own ink", () => {
+    expect(todayCss).toMatch(/\.today-token \{[^}]*color: var\(--ink-data, var\(--fg\)\)/u);
+    expect(todayCss).toMatch(/\.today-token \{[^}]*text-decoration-style: dotted/u);
+    expect(todayCss).toMatch(/text-decoration-thickness: 1px/u);
+    expect(todayCss).toMatch(/text-underline-offset: 4px/u);
+    expect(todayCss).toMatch(/text-decoration-color: color-mix\(in srgb, currentColor 40%, transparent\)/u);
+    expect(todayCss).toContain(".today-token:hover { text-decoration-style: solid; text-decoration-color: currentColor; }");
+    expect(todayCss).not.toMatch(/\.today-token-text \{[^}]*background-size/u);
+  });
+
+  it("keeps the connector a muted inline word and gives the briefing the whole row", () => {
+    expect(todayCss).toMatch(/\.today-join \{[^}]*display: inline/u);
+    expect(todayCss).toMatch(/\.today-join \{[^}]*color: var\(--fg-muted\)/u);
+    expect(todayCss).toContain("text-wrap: balance");
+    expect(todayCss).toContain(".fs-home[data-returning=true] .fs-workshop-heading:has(> .today-head)");
+    expect(todayCss).toContain(".fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose");
+    expect(todayCss).toMatch(/grid-template-columns: 3px minmax\(0, 1fr\) auto/u);
   });
 });

@@ -94,7 +94,7 @@ export const ControlPanel = defineComponent({
     const isMeasure = Boolean(items.length && items.every((item) => isElementNode(item) && item.typeName === "SliderControl"));
     const isInteractive = hasInteractiveControl(items);
     const surfaceClass = isInteractive
-      ? "rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 [@media(max-height:780px)]:p-3 shadow-[var(--shadow-card)]"
+      ? "rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 [@media(max-height:780px)]:p-3 [@media(max-height:740px)]:p-2.5 shadow-[var(--shadow-card)]"
       : "";
     return (
       <section
@@ -103,7 +103,7 @@ export const ControlPanel = defineComponent({
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
         data-measure-panel={isMeasure ? "" : undefined}
-        className={`forma-reveal flex min-w-0 flex-col gap-2.5 [@media(max-height:780px)]:gap-2 ${surfaceClass} ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 [@media(max-height:780px)]:gap-2 [@media(max-height:740px)]:gap-1.5 ${surfaceClass} ${patchClass(isPatched, pulseKey)}`}
       >
         {title ? <h3 className="px-0.5 pb-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
         {renderNode(items)}
@@ -149,7 +149,7 @@ export const SectionGrid = defineComponent({
       <div
         ref={gridRef}
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-4 [@media(max-height:780px)]:gap-3 ${colClass}`}
+        className={`forma-reveal grid gap-4 [@media(max-height:780px)]:gap-3 [@media(max-height:740px)]:gap-2.5 ${colClass}`}
       >
         {renderNode(children)}
       </div>
@@ -246,7 +246,7 @@ export const Surface = defineComponent({
     return <article
       ref={surfaceRef}
       {...(bindSource ? bindSource() : {})}
-      className="forma-surface flex min-w-0 flex-col gap-4 sm:gap-5 [@media(max-height:780px)]:gap-3"
+      className="forma-surface flex min-w-0 flex-col gap-4 sm:gap-5 [@media(max-height:780px)]:gap-3 [@media(max-height:740px)]:gap-2"
     >
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;

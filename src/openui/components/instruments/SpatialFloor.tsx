@@ -16,7 +16,7 @@ type Drag = {
   rack: boolean; moved: boolean; target: HTMLButtonElement;
 };
 type GuideOverlay = { width: number; height: number; guides: GuideLine[]; clearances: ClearanceTick[]; measured: boolean };
-type PoseSnap = { relCx: number; relCy: number; rot: number; pos: string };
+type PoseSnap = { relCx: number; relCy: number; x: number; y: number; rot: number; pos: string };
 type MotionTrail = { id: string; x1: number; y1: number; x2: number; y2: number; w: number; h: number; jump: boolean };
 
 const clamp = (n: number, min: number, max: number) => (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, n)));
@@ -98,13 +98,21 @@ export function SpatialFloor({ width, height, items, current, members, fr, piece
       if (!id) continue;
       const r = el.getBoundingClientRect();
       if (!r.width && !r.height) continue;
-      const cur: PoseSnap = { relCx: r.left + r.width / 2 - pr.left, relCy: r.top + r.height / 2 - pr.top, rot: Number(el.dataset.rot ?? "0") || 0, pos: el.dataset.position ?? "" };
+      const cur: PoseSnap = {
+        relCx: r.left + r.width / 2 - pr.left,
+        relCy: r.top + r.height / 2 - pr.top,
+        x: Number(el.dataset.x ?? "0") || 0,
+        y: Number(el.dataset.y ?? "0") || 0,
+        rot: Number(el.dataset.rot ?? "0") || 0,
+        pos: el.dataset.position ?? "",
+      };
       nextMap.set(id, cur);
       if (reduce || dragging || recent?.ids.includes(id)) continue;
       const prev = prevPoses.current.get(id);
       if (!prev) continue;
       const dx = prev.relCx - cur.relCx, dy = prev.relCy - cur.relCy, dRot = ((prev.rot - cur.rot + 540) % 360) - 180;
-      if (Math.hypot(dx, dy) >= 2 || Math.abs(dRot) >= 1) moves.push({ id, el, dx, dy, rot: cur.rot, dRot, prev, cur });
+      const coordMoved = Math.abs(prev.x - cur.x) > 1e-4 || Math.abs(prev.y - cur.y) > 1e-4 || Math.abs(dRot) >= 1;
+      if (coordMoved && (Math.hypot(dx, dy) >= 2 || Math.abs(dRot) >= 1)) moves.push({ id, el, dx, dy, rot: cur.rot, dRot, prev, cur });
     }
     prevPoses.current = nextMap;
     if (reduce || dragging || moves.length === 0) return;
@@ -133,6 +141,8 @@ export function SpatialFloor({ width, height, items, current, members, fr, piece
 
   function begin(e: PointerEvent<HTMLButtonElement>, id: string, rack: boolean) {
     if (e.button !== 0 || !e.isPrimary || drag.current || locked || link || !plane.current) return;
+    anims.current.get(id)?.cancel();
+    anims.current.delete(id);
     skipClick.current = false;
     const rect = plane.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;

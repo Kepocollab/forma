@@ -21,6 +21,7 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const keyboardNavRef = useRef(false);
   const uid = useId().replace(/:/g, "");
   const listboxId = `${uid}-order-listbox`;
   const optionId = (index: number) => `${uid}-order-opt-${index}`;
@@ -32,10 +33,10 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
     setOpen(false);
     if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
   };
-  const selectAt = (index: number) => {
+  const selectAt = (index: number, restoreFocus = keyboardNavRef.current) => {
     const clamped = clampIdx(index);
     if (clamped !== value) onChange(clamped);
-    closeMenu(true);
+    closeMenu(restoreFocus);
   };
 
   useLayoutEffect(() => {
@@ -93,6 +94,7 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
   }, [open]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    keyboardNavRef.current = true;
     if (event.key === "Tab") { if (open) setOpen(false); return; }
     if (event.key === "Escape") {
       if (open) { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
@@ -114,10 +116,10 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (!open) openMenu(value);
-      else selectAt(highlighted);
+      else selectAt(highlighted, true);
     } else if (/^[1-9]$/.test(event.key) && Number(event.key) <= count) {
       event.preventDefault();
-      selectAt(Number(event.key) - 1);
+      selectAt(Number(event.key) - 1, true);
     }
   };
 
@@ -134,6 +136,7 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
         aria-activedescendant={open && count > 0 ? optionId(highlighted) : undefined}
         data-testid="geo-order-trigger"
         disabled={disabled || count <= 1}
+        onPointerDown={() => { keyboardNavRef.current = false; }}
         onClick={() => (open ? closeMenu(false) : openMenu(value))}
         onKeyDown={onKeyDown}
         className="geo-order geo-order-btn forma-press forma-focus-glow"
@@ -177,7 +180,8 @@ export function PlaceOrderMenu({ value, count, labels = [], fr, disabled = false
                   aria-selected={selected}
                   data-highlighted={index === highlighted ? "true" : "false"}
                   onPointerEnter={() => setHighlighted(index)}
-                  onClick={() => selectAt(index)}
+                  onPointerDown={() => { keyboardNavRef.current = false; }}
+                  onClick={() => selectAt(index, false)}
                   className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] leading-4 ${
                     selected ? "font-semibold text-[var(--fg)]" : "font-medium text-[var(--fg)]"
                   }`}

@@ -30,22 +30,37 @@ export function useDockHeight(ref: RefObject<HTMLDivElement | null>, active: boo
   return height;
 }
 
-/** Prefetches lazy workspace UI when opening a space, typing on Home, or once the browser goes idle. */
+/** Tracks a responsive max-width breakpoint cleanly in client components and SSR. */
+export function useNarrowViewport(maxWidth = 479): boolean {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${maxWidth}px)`).matches,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(`(max-width: ${maxWidth}px)`);
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [maxWidth]);
+  return narrow;
+}
+
+/** Prefetches lazy workspace UI when opening a space or once the Home screen settles idle. */
 export function useIdlePrefetch(prefetchNow: boolean, load: () => Promise<unknown>): void {
   useEffect(() => {
     if (prefetchNow) { void load(); return; }
     const trigger = () => { void load(); };
-    document.addEventListener("input", trigger, { once: true, passive: true });
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(trigger, { timeout: 1500 });
-      return () => { document.removeEventListener("input", trigger); win.cancelIdleCallback?.(idleId); };
+      const idleId = win.requestIdleCallback(trigger, { timeout: 2500 });
+      return () => { win.cancelIdleCallback?.(idleId); };
     }
-    const timer = window.setTimeout(trigger, 900);
-    return () => { document.removeEventListener("input", trigger); window.clearTimeout(timer); };
+    const timer = window.setTimeout(trigger, 2000);
+    return () => { window.clearTimeout(timer); };
   }, [prefetchNow, load]);
 }
 

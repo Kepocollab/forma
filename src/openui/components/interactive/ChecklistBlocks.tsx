@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Plus, X } from "lucide-react";
 import { z } from "zod";
@@ -129,6 +129,62 @@ function CustomCheckRow({
   );
 }
 
+function ChecklistList({
+  children,
+  customItems,
+  lang,
+  onToggle,
+  onRename,
+}: {
+  children: ReactNode;
+  customItems: CustomCheckItem[];
+  lang: "fr" | "en";
+  onToggle: (id: string) => void;
+  onRename: (id: string, label: string) => void;
+}) {
+  const streaming = useIsStreaming();
+  const listRef = useRef<HTMLDivElement>(null);
+  const prevTops = useRef(new Map<string, number>());
+  const flipAnims = useRef(new Map<string, Animation>());
+  useEffect(() => () => { flipAnims.current.forEach((a) => a.cancel()); flipAnims.current.clear(); }, []);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const reduce = streaming || (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+    const nextTops = new Map<string, number>();
+    const moves: Array<{ id: string; row: HTMLElement; dy: number }> = [];
+    for (const row of list.querySelectorAll<HTMLElement>("[data-check-id]")) {
+      const id = row.dataset.checkId;
+      if (!id) continue;
+      const top = row.offsetTop;
+      nextTops.set(id, top);
+      if (reduce) continue;
+      const oldTop = prevTops.current.get(id);
+      if (oldTop === undefined) continue;
+      const dy = oldTop - top;
+      if (Math.abs(dy) >= 2) moves.push({ id, row, dy });
+    }
+    prevTops.current = nextTops;
+    for (const { id, row, dy } of moves) {
+      if (typeof row.animate !== "function") continue;
+      flipAnims.current.get(id)?.cancel();
+      try {
+        const anim = row.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 260, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+        flipAnims.current.set(id, anim);
+      } catch { /* Ignore in JSDOM. */ }
+    }
+  });
+  return (
+    <div ref={listRef} className="divide-y divide-[color:var(--line)]">
+      {children}
+      {customItems.map((item) => (
+        <CustomCheckRow key={item.id} item={item} lang={lang}
+          onToggle={() => onToggle(item.id)} onRename={(label) => onRename(item.id, label)} />
+      ))}
+    </div>
+  );
+}
+
 export const ChecklistBoard = defineComponent({
   name: "ChecklistBoard",
   description:
@@ -181,37 +237,6 @@ export const ChecklistBoard = defineComponent({
     const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
     const complete = totalCount > 0 && doneCount === totalCount;
     const submit = () => { addItem(draft); setDraft(""); };
-    const listRef = useRef<HTMLDivElement>(null);
-    const prevTops = useRef(new Map<string, number>());
-    const flipAnims = useRef(new Map<string, Animation>());
-    useEffect(() => () => { flipAnims.current.forEach((a) => a.cancel()); flipAnims.current.clear(); }, []);
-    useLayoutEffect(() => {
-      const list = listRef.current;
-      if (!list) return;
-      const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-      const nextTops = new Map<string, number>();
-      const moves: Array<{ id: string; row: HTMLElement; dy: number }> = [];
-      for (const row of list.querySelectorAll<HTMLElement>("[data-check-id]")) {
-        const id = row.dataset.checkId;
-        if (!id) continue;
-        const top = row.offsetTop;
-        nextTops.set(id, top);
-        if (reduce) continue;
-        const oldTop = prevTops.current.get(id);
-        if (oldTop === undefined) continue;
-        const dy = oldTop - top;
-        if (Math.abs(dy) >= 2) moves.push({ id, row, dy });
-      }
-      prevTops.current = nextTops;
-      for (const { id, row, dy } of moves) {
-        if (typeof row.animate !== "function") continue;
-        flipAnims.current.get(id)?.cancel();
-        try {
-          const anim = row.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 260, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
-          flipAnims.current.set(id, anim);
-        } catch { /* Ignore in JSDOM. */ }
-      }
-    });
 
     return (
       <section
@@ -225,9 +250,6 @@ export const ChecklistBoard = defineComponent({
             <h3>{props.title}</h3>
             <div className="flex flex-wrap items-center gap-2 [grid-area:2/1]">
               <CompletionCount done={doneCount} total={totalCount} lang={lang} />
-              <span data-progress-pill="" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--line)] px-2.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums transition-colors duration-200 motion-reduce:transition-none ${complete ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}>
-                <span className={complete ? "font-semibold" : "text-[var(--fg)]"}>{doneCount}/{totalCount}</span><span>· {pct}%</span>
-              </span>
             </div>
             <button
               type="button"
@@ -257,13 +279,9 @@ export const ChecklistBoard = defineComponent({
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
           <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-            <div ref={listRef} className="divide-y divide-[color:var(--line)]">
+            <ChecklistList customItems={customItems} lang={lang} onToggle={toggleCustom} onRename={rename}>
               {renderNode(props.items ?? [])}
-              {customItems.map((item) => (
-                <CustomCheckRow key={item.id} item={item} lang={lang}
-                  onToggle={() => toggleCustom(item.id)} onRename={(label) => rename(item.id, label)} />
-              ))}
-            </div>
+            </ChecklistList>
           </div>
           </ChecklistProgressContext.Provider>
         </ChecklistContext.Provider>

@@ -5,17 +5,18 @@ import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
 import type { ActionValue } from "../../types";
 import { useFormaHost } from "../../hostContext";
-import { CustomCandidateRow, MatrixCandidate, MatrixCriterion } from "./MatrixRows";
+import { CustomCandidateRow } from "./MatrixCustomRow";
+import { MatrixCandidate, MatrixCriterion } from "./MatrixRows";
 import { WeightedAddForm } from "./WeightedAddForm";
 import { WeightedSpotlight } from "./WeightedSpotlight";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
-import { useRankFlip } from "./ContributionBars";
+import { MatrixContributionLegend, useRankFlip } from "./ContributionBars";
 import {
   hasScores, normalizeWeights, parseStoredCandidates, rankCandidates, sameScores, upsertEntry,
   WeightedMatrixContext, weightedScore, type WeightedCandidate, type WeightedCriterion, type WeightedMatrixState,
 } from "./weightedContext";
 import { solveWinningWeights, type TippingPoint } from "./weightedSensitivity";
-import { matrixLabels } from "./matrixLabels";
+import { matrixLabels, type HeadlinePart } from "./matrixLabels";
 import { buildTipping, computeGridTippingPoints, headlineKind, MatrixTippingContext, rankingRobustness } from "./matrixTipping";
 
 export { MatrixCandidate, MatrixCriterion, parseStoredCandidates };
@@ -162,15 +163,15 @@ export const WeightedMatrix = defineComponent({
       tied: Boolean(robustness?.tied),
       hasTip: tip !== null,
     });
-    const headline = !leader || kind === "none" ? null
-      : kind === "sole" ? { lead: null, detail: labels.oneCriterion(criteria[0]?.label ?? "") }
-        : kind === "tied" ? { lead: labels.tiedAt(robustness?.leaderScore ?? 0), detail: null }
+    const headline: { lead: string | null; detail: HeadlinePart[] } | null = !leader || kind === "none" ? null
+      : kind === "sole" ? { lead: null, detail: [{ text: labels.oneCriterion(criteria[0]?.label ?? "") }] }
+        : kind === "tied" ? { lead: null, detail: labels.tiedAt(robustness?.leaderScore ?? 0) }
           : !robustness ? null
             : {
               lead: labels.leaderBy(robustness.leaderName, robustness.margin),
               detail: kind === "holds" && tip
                 ? labels.holdsWhile(criteria[tip.criterionIndex]?.label ?? "", tip.direction, tip.share, tip.currentShare)
-                : labels.noSingleFlip,
+                : [{ text: labels.noSingleFlip }],
             };
 
     const value: WeightedMatrixState = useMemo(
@@ -216,42 +217,45 @@ export const WeightedMatrix = defineComponent({
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={props.title}
-        className={`forma-reveal @container flex min-w-0 flex-col gap-4 px-1 ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal @container flex min-w-0 flex-col gap-3 px-1 ${patchClass(isPatched, pulseKey)}`}
       >
         <div className="flex flex-col gap-1 px-0.5">
-          <h3 className="min-w-0 [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[15px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">
-            {props.title}
-          </h3>
+          <h3 className="matrix-title">{props.title}</h3>
           {headline ? (
             <p className="matrix-headline">
               {leader ? <span className="sr-only">{labels.rankSummary(leader.name, leader.score)}</span> : null}
               {headline.lead ? <span className="matrix-headline-lead">{headline.lead}</span> : null}
-              {headline.lead && headline.detail ? " " : null}
-              {headline.detail ? <span className="matrix-headline-detail">{headline.detail}</span> : null}
+              {headline.lead ? " " : null}
+              {headline.detail.map((part, index) => part.tone === "ink"
+                ? <span key={index} className="matrix-headline-ink">{part.text}</span>
+                : <span key={index}>{part.text}</span>)}
             </p>
           ) : null}
           <p aria-live="polite" className="sr-only">{announcement}</p>
         </div>
         <MatrixTippingContext.Provider value={tipping}>
           <WeightedMatrixContext.Provider value={value}>
-            <div className={`grid grid-cols-1 gap-4 @min-[38em]:grid-cols-[minmax(0,1.2fr)_minmax(250px,0.88fr)] ${criterionCount === 1 ? "items-start" : "@min-[38em]:items-stretch"}`}>
-              <div className="flex min-w-0 flex-col gap-3">
+            <div className="matrix-grid grid">
+              <div className="matrix-main">
                 {criterionCount > 0 ? (
                   <div style={{ contain: "layout style" }} className="matrix-criteria">{renderNode(props.criteria ?? [])}</div>
                 ) : null}
-                <div
-                  ref={listRef}
-                  role="radiogroup"
-                  aria-label={props.title}
-                  style={{ contain: "layout style" }}
-                  className="relative flex flex-col gap-px overflow-hidden rounded-xl border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)]"
-                >
-                  {renderNode(props.items ?? [])}
-                  {customCandidates.map((candidate) => (
-                    <CustomCandidateRow key={candidate.id} candidate={candidate} />
-                  ))}
+                <div className="matrix-ranking-slot">
+                  <div
+                    ref={listRef}
+                    role="radiogroup"
+                    aria-label={props.title}
+                    style={{ contain: "layout style" }}
+                    className="matrix-ranking"
+                  >
+                    {renderNode(props.items ?? [])}
+                    {customCandidates.map((candidate) => (
+                      <CustomCandidateRow key={candidate.id} candidate={candidate} />
+                    ))}
+                  </div>
+                  <MatrixContributionLegend criteria={criteria} lang={lang} />
+                  <div className="matrix-add-row"><WeightedAddForm /></div>
                 </div>
-                <WeightedAddForm />
               </div>
               <WeightedSpotlight />
             </div>

@@ -127,7 +127,7 @@ def submit(p, question, attachment="", suggested=False):
 
 
 LIVE_ACTION = re.compile(r"Travailler hors ligne|Work offline")
-OFFLINE_ACTION = re.compile(r"Reprendre avec l’IA|Resume with AI")
+OFFLINE_ACTION = re.compile(r"Reprendre avec l’IA|Resume with AI|Revenir en ligne|Go back online")
 MODE_ACTION = re.compile(f"{LIVE_ACTION.pattern}|{OFFLINE_ACTION.pattern}")
 
 

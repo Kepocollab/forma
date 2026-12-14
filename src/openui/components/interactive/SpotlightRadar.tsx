@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { MatrixLanguage } from "./matrixLabels";
 
 interface SpotlightRadarProps {
@@ -48,11 +48,7 @@ function stepScores(current: number[], target: readonly number[], dtMs: number):
 }
 
 function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function axisPoint(index: number, count: number, fraction: number): { x: number; y: number } {
@@ -62,12 +58,10 @@ function axisPoint(index: number, count: number, fraction: number): { x: number;
 }
 
 function polygonPoints(scores: readonly number[], count: number): string {
-  return scores
-    .map((score, index) => {
-      const point = axisPoint(index, count, clampScore(score) / 100);
-      return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
-    })
-    .join(" ");
+  return scores.map((score, index) => {
+    const point = axisPoint(index, count, clampScore(score) / 100);
+    return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+  }).join(" ");
 }
 
 function ringPoints(count: number, fraction: number): string {
@@ -81,22 +75,16 @@ function ringPoints(count: number, fraction: number): string {
  * Compact geometric radar with zero-reconcile bare-metal SVG rAF morphing
  * (zero React re-renders per animation frame) and interactive axis brushing.
  */
-export function SpotlightRadar({
-  lang = "en",
-  labels,
-  currentScores,
-  runnerUpScores,
-  primaryLabel = "Leader",
-  secondaryLabel = "Runner-up",
-  highlightedAxis = null,
-  prioritizedAxis = -1,
-  onHoverAxis,
-  onClickAxis,
+export const SpotlightRadar = memo(function SpotlightRadar({
+  lang = "en", labels, currentScores, runnerUpScores, primaryLabel = "Leader", secondaryLabel = "Runner-up",
+  highlightedAxis = null, prioritizedAxis = -1, onHoverAxis, onClickAxis,
 }: SpotlightRadarProps) {
   const uid = `radar-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const count = labels.length;
   const leaderTarget = radarReady(count, currentScores) ? currentScores.slice(0, count) : [];
   const runnerTarget = runnerUpScores && radarReady(count, runnerUpScores) ? runnerUpScores.slice(0, count) : null;
+  const leaderKey = leaderTarget.join(",");
+  const runnerKey = runnerTarget ? runnerTarget.join(",") : "";
 
   const leaderPolyRef = useRef<SVGPolygonElement | null>(null);
   const leaderGlowPolyRef = useRef<SVGPolygonElement | null>(null);
@@ -194,13 +182,16 @@ export function SpotlightRadar({
       paintToDom();
       startLoop();
     }
-  });
+  }, [leaderKey, runnerKey]);
 
   useEffect(() => () => {
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     lastTsRef.current = null;
   }, []);
+
+  const ringPts = useMemo(() => [0.33, 0.66, 1].map((fraction) => ({ fraction, points: ringPoints(count, fraction) })), [count]);
+  const axisEnds = useMemo(() => Array.from({ length: count }, (_, index) => axisPoint(index, count, 1)), [count]);
 
   if (leaderTarget.length === 0) return null;
   const renderedLeader = renderedLeaderRef.current ?? leaderTarget;
@@ -217,29 +208,28 @@ export function SpotlightRadar({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className="forma-radar-plane mx-auto w-full" data-axis-flow={flow || undefined}>
+      <div className="forma-radar-plane mx-auto w-full" style={{ contain: "layout style paint" }} data-axis-flow={flow || undefined}>
       <div className="relative mx-auto w-full max-w-[302px]" style={{ aspectRatio: VIEW_W / VIEW_H }}>
       <svg data-testid="forma-radar" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="forma-radar absolute inset-0 h-full w-full" role="img" aria-label={radarLabel}>
         <defs>
           <radialGradient id={`${uid}-fill`} cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor={INK} stopOpacity={0.34} />
-            <stop offset="100%" stopColor="var(--violet, var(--signal))" stopOpacity={0.12} />
+            <stop offset="0%" stopColor={INK} stopOpacity={0.3} />
+            <stop offset="100%" stopColor={INK} stopOpacity={0.07} />
           </radialGradient>
         </defs>
-        {[0.33, 0.66, 1].map((fraction) => (
-          <polygon key={fraction} points={ringPoints(count, fraction)} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
+        {ringPts.map(({ fraction, points }) => (
+          <polygon key={fraction} points={points} fill="none" strokeWidth={1} style={{ stroke: fraction === 1 ? "var(--line-strong)" : "var(--line)" }} />
         ))}
-        {labels.map((_, index) => {
-          const end = axisPoint(index, count, 1);
+        {axisEnds.map((end, index) => {
           const active = axis === index;
           return <line key={index} x1={CENTER_X} y1={CENTER_Y} x2={end.x} y2={end.y} strokeWidth={active ? 1.75 : 1} vectorEffect="non-scaling-stroke" style={{ stroke: active ? INK : "var(--line)" }} />;
         })}
         {runnerTarget && runnerTarget.length === count && renderedRunner && renderedRunner.length === count ? (
-          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--violet, var(--fg-muted))" fillOpacity={0.08} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
+          <polygon ref={runnerPolyRef} points={polygonPoints(renderedRunner, count)} fill="var(--fg-muted)" fillOpacity={0.08} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" strokeWidth={1.5} style={{ stroke: "var(--fg-muted)" }} />
         ) : null}
         {leaderTarget.length === count ? (
           <>
-            <polygon ref={leaderGlowPolyRef} points={polygonPoints(renderedLeader, count)} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={7} strokeOpacity={0.2} stroke={INK} />
+            <polygon ref={leaderGlowPolyRef} points={polygonPoints(renderedLeader, count)} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={5} strokeOpacity={0.14} stroke={INK} />
             <polygon ref={leaderPolyRef} points={polygonPoints(renderedLeader, count)} fill={`url(#${uid}-fill)`} vectorEffect="non-scaling-stroke" strokeWidth={2.4} stroke={INK} />
             {leaderVertices.map((point, index) => (
               <circle key={index} ref={(node) => { vertexRefs.current[index] = node; }} cx={point.x} cy={point.y} r={axis === index ? 5.5 : 3.8} strokeWidth={1.5} style={{ fill: INK, stroke: "var(--surface)" }} />
@@ -253,11 +243,7 @@ export function SpotlightRadar({
           const angle = 2 * Math.PI * index / count - Math.PI / 2;
           const cos = Math.cos(angle), sin = Math.sin(angle);
           const align = cos > .35 ? 0 : cos < -.35 ? -100 : -50;
-          const style = {
-            "--radar-left": 50 + cos * 24 + "%",
-            "--radar-top": 50 + sin * 39 + "%",
-            "--radar-align": align + "%",
-          } as CSSProperties;
+          const style = { "--radar-left": 50 + cos * 24 + "%", "--radar-top": 50 + sin * 39 + "%", "--radar-align": align + "%" } as CSSProperties;
           const scores = `${primaryLabel} ${leaderTarget[index]}` + (runnerTarget ? `, ${secondaryLabel} ${runnerTarget[index]}` : "");
           return onClickAxis ? (
             <button type="button" className="forma-radar-label" key={index} style={style}
@@ -282,4 +268,4 @@ export function SpotlightRadar({
       </div>
     </div>
   );
-}
+});

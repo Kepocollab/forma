@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { clampPairSplit, createSliceStore } from "./budgetContext";
+import { SLICE_PALETTE, clampPairSplit, createSliceStore } from "./budgetContext";
 
 describe("budgetContext allocation math & store invariants", () => {
   it("clamps pair splits to 0..100 while preserving left + right total", () => {
@@ -71,5 +71,31 @@ describe("budgetContext allocation math & store invariants", () => {
     store.rebalancePair("a", "b", 50, 30);
     expect(store.getSnapshot().map((s) => s.pct)).toEqual([40, 40]);
     expect(setA).not.toHaveBeenCalled();
+  });
+
+  it("uses architectural non-purple slice palette, isolates order listeners, and clears bar animation on upsert", () => {
+    expect(SLICE_PALETTE).not.toContain("var(--violet)");
+    expect(SLICE_PALETTE).toEqual(["var(--signal)", "var(--positive)", "var(--warning)", "var(--prism-warm)", "var(--fg-muted)"]);
+
+    const store = createSliceStore("order-test");
+    const onOrder = vi.fn();
+    store.subscribeOrder(onOrder);
+    store.upsert({ id: "a", label: "Stocks", pct: 60, tone: "signal" });
+    store.upsert({ id: "b", label: "Bonds", pct: 40, tone: "positive" });
+    expect(onOrder).toHaveBeenCalledTimes(2);
+
+    store.upsert({ id: "a", label: "Stocks", pct: 70, tone: "signal" });
+    expect(onOrder).toHaveBeenCalledTimes(2);
+
+    store.applyPreset("equal");
+    expect(store.shouldAnimateBar()).toBe(true);
+    store.upsert({ id: "a", label: "Stocks", pct: 50, tone: "signal" }, false);
+    expect(store.shouldAnimateBar()).toBe(false);
+
+    store.setHovered("a");
+    expect(store.getHoverState("a")).toBe(1);
+    expect(store.getHoverState("b")).toBe(2);
+    store.setHovered(null);
+    expect(store.getHoverState("a")).toBe(0);
   });
 });

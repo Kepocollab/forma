@@ -2,24 +2,10 @@ import { timeLabel } from "@/day/clock";
 import { money } from "@/ledger/format";
 import { formatDay, parseIsoDay } from "@/plan/planDates";
 
-/** One sentence never grows past this width; both languages are written to fit. */
+/** One fragment never grows past this width; both languages are written to fit. */
 export const MAX_CLAUSE_CHARS = 48;
-const LABEL_CHARS = 18;
 
 export type DigestLang = "fr" | "en";
-
-/** "Montage vidéo", "Montage…" — a workspace title that can lead a sentence. */
-export function shortLabel(title: string, fallback: string): string {
-  const clean = title.replace(/\s+/gu, " ").trim() || fallback;
-  return clean.length <= LABEL_CHARS ? clean : `${clean.slice(0, LABEL_CHARS - 1).trimEnd()}…`;
-}
-
-/** "Label · headline", dropping the label before the headline ever overflows. */
-export function fitText(label: string, headline: string): string {
-  const joined = label ? `${label} · ${headline}` : headline;
-  const text = joined.length <= MAX_CLAUSE_CHARS ? joined : headline;
-  return text.length <= MAX_CLAUSE_CHARS ? text : `${text.slice(0, MAX_CLAUSE_CHARS - 1).trimEnd()}…`;
-}
 
 /**
  * Keeps the tail (amount, due day) intact and only trims the label first.

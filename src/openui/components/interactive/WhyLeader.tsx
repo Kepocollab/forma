@@ -3,15 +3,17 @@ import { signedText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { useDampedValues } from "./ContributionBars";
 import type { WhyBreakdown } from "./matrixTipping";
 
-/** Below a 900px-tall window the panel starts collapsed so the ranking stays above the fold. */
+/** Open by default from 800px tall (MacBook 14"); shorter windows keep the ranking above the fold. */
 export function defaultWhyOpen(innerHeight: number | null | undefined): boolean {
-  return typeof innerHeight === "number" && Number.isFinite(innerHeight) ? innerHeight > 900 : true;
+  return typeof innerHeight === "number" && Number.isFinite(innerHeight) ? innerHeight >= 800 : true;
 }
 
 export interface WhyLeaderProps {
   breakdown: WhyBreakdown;
   leaderName: string;
   runnerUpName: string;
+  /** "Valencia and Porto are tied at 79" — printed above the ledger, null when #1 leads. */
+  tieText?: string | null;
   open: boolean;
   onToggle: () => void;
   lang: MatrixLanguage;
@@ -19,7 +21,7 @@ export interface WhyLeaderProps {
 
 /** Diverging per-criterion bars: what #1 wins and loses against #2, plus the net lead. */
 export function WhyLeader({
-  breakdown, leaderName, runnerUpName, open, onToggle, lang,
+  breakdown, leaderName, runnerUpName, tieText = null, open, onToggle, lang,
 }: WhyLeaderProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labels = matrixLabels[lang];
@@ -32,10 +34,11 @@ export function WhyLeader({
     host.querySelectorAll<HTMLElement>("[data-why-row]").forEach((node, index) => {
       const value = damped[index] ?? 0;
       const magnitude = Math.min(1, Math.abs(value));
+      // The left lane sits under the leader's name: a positive lead grows there.
       const left = node.querySelector<HTMLElement>('[data-why-bar="left"]');
       const right = node.querySelector<HTMLElement>('[data-why-bar="right"]');
-      if (left) left.style.transform = `scaleX(${value < 0 ? magnitude : 0})`;
-      if (right) right.style.transform = `scaleX(${value > 0 ? magnitude : 0})`;
+      if (left) left.style.transform = `scaleX(${value > 0 ? magnitude : 0})`;
+      if (right) right.style.transform = `scaleX(${value < 0 ? magnitude : 0})`;
     });
   };
   useDampedValues(stateKey, values, paint);
@@ -55,6 +58,7 @@ export function WhyLeader({
       <div className="matrix-why-body" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
         <div className="matrix-why-body-inner">
           <div className="matrix-why-content">
+            {tieText ? <p className="matrix-why-tie">{tieText}</p> : null}
             <div className="matrix-why-head">
               <span />
               <span className="matrix-why-head-cell" data-side="left" title={leaderName}>
@@ -80,10 +84,10 @@ export function WhyLeader({
                       {barLabels[index] ?? ""}
                     </span>
                     <span className="matrix-why-lane" data-side="left">
-                      <span data-why-bar="left" style={{ transform: `scaleX(${value < 0 ? ratio : 0})` }} />
+                      <span data-why-bar="left" style={{ transform: `scaleX(${value > 0 ? ratio : 0})` }} />
                     </span>
                     <span className="matrix-why-lane" data-side="right">
-                      <span data-why-bar="right" style={{ transform: `scaleX(${value > 0 ? ratio : 0})` }} />
+                      <span data-why-bar="right" style={{ transform: `scaleX(${value < 0 ? ratio : 0})` }} />
                     </span>
                     <span className="matrix-why-value">{signedText(value, lang)}</span>
                   </div>

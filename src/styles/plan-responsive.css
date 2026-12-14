@@ -2,8 +2,6 @@
 @container (max-width: 620px) {
   .fp-node-in { padding: 8px 10px; }
   .fp-node-in b { font-size: 13px; }
-  .fp .fp-switch button { min-width: 88px; font-size: 12px; }
-  .fp-switch svg { display: none; }
   .fp-lane { padding: 8px; }
   .fp-ticket b { font-size: 13px; }
   .fp-board { gap: 8px; }
@@ -21,6 +19,7 @@
   .fp-duration { min-width: 68px; font-size: 13px; }
   .fp-title { font-size: 14px; }
   .fp-bottom { min-height: 76px; margin-top: 10px; gap: 10px; }
+  .fp-blocks { padding-right: 0; }
   .fp-blocks-grid { gap: 6px; }
   .fp-blocks-guides { display: none; }
   .fp-block-meta b { font-size: 12px; }
@@ -47,13 +46,11 @@
   .fp-cal-name { font-size: 12px; }
 }
 @container (max-width: 410px) {
-  .fp .fp-switch button { min-width: 0; flex: 1 1 50%; padding: 6px 6px; font-size: 12px; }
   .fp-stat { gap: 8px 10px; }
   .fp-date { font-size: 26px; }
   .fp-delta, .fp-mini { font-size: 12px; }
   .fp-node-in { padding: 7px 8px; }
   .fp-block-head { justify-content: center; }
-  .fp-block-days-top { display: none; }
   .fp-bottom-actions { width: 100%; justify-content: space-between; margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

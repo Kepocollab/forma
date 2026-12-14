@@ -2,7 +2,7 @@ import { walkAST } from "@openuidev/lang-core";
 import { readRefineProgram } from "@/engine/refineLists";
 import { parseFormaProgram } from "@/engine/openuiParser";
 
-const CONTAINERS = new Set(["SectionGrid", "ControlPanel", "MetricStrip", "ActionStrip", "ChecklistBoard", "TimelineBoard"]);
+const CONTAINERS = new Set(["SectionGrid", "ControlPanel", "MetricStrip", "ActionStrip"]);
 let cachedCode = "";
 let cachedResult = "";
 

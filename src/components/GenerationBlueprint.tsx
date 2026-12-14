@@ -68,32 +68,34 @@ export function GenerationBlueprint({
       data-stage={stage}
       data-exiting={exiting ? "true" : undefined}
       aria-hidden={exiting || undefined}
-      className={`forma-handoff fs-make relative${exiting ? " pointer-events-none opacity-0 transition-opacity duration-200 ease-[var(--ease-morph)] motion-reduce:transition-none" : ""}`}
-      style={exiting ? { position: "absolute", inset: "0 0 auto 0", zIndex: 2, minBlockSize: "min(240px, 34dvh)" } : undefined}
+      className={`forma-handoff fs-make relative${exiting ? " pointer-events-none opacity-0 transition-opacity duration-150 ease-[var(--ease-morph)] motion-reduce:transition-none" : ""}`}
+      style={exiting ? { position: "absolute", inset: "0 0 auto 0", zIndex: 2, minBlockSize: "min(200px, 30dvh)" } : undefined}
       data-compact={compact || undefined}
     >
       <RgbPixelBackdrop active={isStreaming && !exiting} />
-      <div className="fs-make-receipt relative z-[1]">
-        {!compact && !exiting && <ReceiptEngine stage={stage} />}
-        <span role={exiting ? undefined : "status"} aria-live={exiting ? undefined : "polite"} aria-atomic="true" className="forma-handoff-state">
-          {status}
-        </span>
-        {echo ? (
-          <p dir="auto" className="forma-handoff-request">{echo}</p>
-        ) : (
-          text && <RequestDetails key={text} text={text} fr={fr} />
-        )}
-        {onContinueElsewhere && !exiting && (
-          <button
-            type="button"
-            className="fs-away forma-press forma-focus-glow"
-            data-testid="wait-elsewhere"
-            onClick={onContinueElsewhere}
-          >
-            {fr ? "Parcourir mes espaces pendant la construction" : "Browse spaces while building"}
-          </button>
-        )}
-      </div>
+      {!exiting && (
+        <div className="fs-make-receipt relative z-[1]">
+          {!compact && <ReceiptEngine stage={stage} />}
+          <span role="status" aria-live="polite" aria-atomic="true" className="forma-handoff-state">
+            {status}
+          </span>
+          {echo ? (
+            <p dir="auto" className="forma-handoff-request">{echo}</p>
+          ) : (
+            text && <RequestDetails key={text} text={text} fr={fr} />
+          )}
+          {onContinueElsewhere && (
+            <button
+              type="button"
+              className="fs-away forma-press forma-focus-glow"
+              data-testid="wait-elsewhere"
+              onClick={onContinueElsewhere}
+            >
+              {fr ? "Parcourir mes espaces pendant la construction" : "Browse spaces while building"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

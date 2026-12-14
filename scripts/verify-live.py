@@ -1364,7 +1364,7 @@ def run_verification() -> dict:
             t_nav = time.perf_counter()
             page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
             # Luminous Kinetic Studio boot: pure #000000 dark stage and clean home canvas.
-            page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
+            page.get_by_role("heading", name="What are you working out?").wait_for(timeout=10000)
             first_heading_ms = round((time.perf_counter() - t_nav) * 1000.0, 1)
             home_input = page.get_by_test_id("forma-home-input")
             home_input.wait_for(state="visible", timeout=4000)
@@ -1861,10 +1861,21 @@ def run_verification() -> dict:
             assert_no_duplicate_copy_buttons(page, "laptop")
             assert_zero_dock_occlusion(page, "1440x900-laptop")
             assert_column_balance(page, "1440x900-laptop")
-            # 3-axis SVG radar must be visible on the matrix (dark captures below)
-            radar = page.get_by_test_id("forma-radar")
-            radar.wait_for(timeout=6000)
-            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on Laptop matrix"
+            # Concept 10 replaced the 3-axis radar with stacked contribution bars;
+            # the "why #1 leads" panel starts collapsed under 900px tall.
+            contribution = page.get_by_test_id("matrix-contribution")
+            contribution.wait_for(timeout=6000)
+            assert contribution.first.is_visible(), "Contribution bars (matrix-contribution) are not visible on Laptop matrix"
+            why = page.get_by_test_id("matrix-why")
+            assert why.count() == 1, "Why-leader panel (matrix-why) is missing on Laptop matrix"
+            why_toggle = why.get_by_role("button")
+            assert why_toggle.count() == 1, "Why-leader disclosure button is missing on Laptop matrix"
+            assert why_toggle.first.get_attribute("aria-expanded") in {"true", "false"}, (
+                "Why-leader disclosure has no aria-expanded state"
+            )
+            assert why_toggle.first.get_attribute("aria-expanded") == "false", (
+                "Why-leader panel must start collapsed at 1440x900 so the ranking stays above the fold"
+            )
             # LOT 23: never "Leader Leader" — leader tag suppressed when the Leader badge renders.
             leader_row_text = page.evaluate(
                 """() => {
@@ -1961,7 +1972,7 @@ def run_verification() -> dict:
                 timeout=4000,
                 polling="raf",
             )
-            # Re-select a scored finalist so the 3-axis SpotlightRadar renders for dark verification.
+            # Re-select a scored finalist so the contribution bars and why panel stay populated for dark verification.
             page.locator("[role='radio']", has_text="ThinkPad X1 Carbon").first.click()
             page.wait_for_function(
                 """({ name }) => {
@@ -1985,8 +1996,12 @@ def run_verification() -> dict:
             assert dark_bg == "rgb(0, 0, 0)", f"Unexpected dark mode bg: {dark_bg}"
             assert_dark_monochrome(page, "1440x900-laptop-dark")
             settle_animations(page)
-            radar.wait_for(timeout=6000)
-            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark wide Laptop capture"
+            contribution.wait_for(timeout=6000)
+            assert contribution.first.is_visible(), "Contribution bars (matrix-contribution) are not visible on dark wide Laptop capture"
+            why_toggle.wait_for(timeout=6000)
+            assert why_toggle.first.get_attribute("aria-expanded") == "false", (
+                "Why-leader panel must stay collapsed at 1440x900"
+            )
             assert_no_monospace_kpis(page, "1440x900-laptop-dark")
             assert_single_primary_cta(page, "1440x900-laptop-dark")
             page.screenshot(path=str(ARTIFACTS / "03-dark-wide-laptop.png"), full_page=False)
@@ -1994,8 +2009,11 @@ def run_verification() -> dict:
             page.wait_for_function("() => window.innerWidth === 1280", timeout=4000, polling="raf")
             settle_animations(page)
             assert_zero_dock_occlusion(page, "1280x800-laptop")
-            radar.wait_for(timeout=6000)
-            assert radar.first.is_visible(), "3-axis radar (forma-radar) is not visible on dark 1280 Laptop capture"
+            contribution.wait_for(timeout=6000)
+            assert contribution.first.is_visible(), "Contribution bars (matrix-contribution) are not visible on dark 1280 Laptop capture"
+            assert why_toggle.first.get_attribute("aria-expanded") == "false", (
+                "Why-leader panel must stay collapsed at 1280x800"
+            )
             page.screenshot(path=str(ARTIFACTS / "10-dark-1280-laptop.png"), full_page=False)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.wait_for_function("() => window.innerWidth === 1440", timeout=4000, polling="raf")
@@ -2746,7 +2764,7 @@ def run_verification() -> dict:
                 )
                 t_prod = time.perf_counter()
                 prod_page.goto(f"http://127.0.0.1:{PREVIEW_PORT}/", wait_until="domcontentloaded")
-                prod_page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
+                prod_page.get_by_role("heading", name="What are you working out?").wait_for(timeout=10000)
                 prod_page.get_by_test_id("open-blank-tools").wait_for(state="visible")
                 assert not prod_page.get_by_test_id("blank-tools").is_visible()
                 prod_first_heading_samples_ms.append(round((time.perf_counter() - t_prod) * 1000.0, 1))
@@ -2841,7 +2859,7 @@ def run_verification() -> dict:
                     else None,
                 )
                 live_page.goto(f"http://127.0.0.1:{live_preview_port}/", wait_until="domcontentloaded")
-                live_page.get_by_role("heading", name="Build your own tool.").wait_for(timeout=10000)
+                live_page.get_by_role("heading", name="What are you working out?").wait_for(timeout=10000)
                 # Veto #4: zero visible AI-mode pills; auto-live activates silently when gateway is configured.
                 more(live_page)
                 live_conn = live_page.get_by_test_id("forma-connection-settings")

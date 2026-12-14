@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Film, ImagePlus, Maximize2, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Film, ImagePlus, Trash2 } from "lucide-react";
 import { formatMediaDuration, type ResolvedMediaEntry } from "./mediaModel";
 import { useMediaAssetUrl } from "./useMediaObjectUrls";
 
@@ -65,6 +65,7 @@ export function MediaStageCard({
   const dur = entry.kind === "video" ? formatMediaDuration(entry.ref?.durationSec) : "";
   const badgeText = entry.kind === "video" ? (dur || (fr ? "Vidéo" : "Video")) : (fr ? "Photo" : "Image");
   const attachLabel = fr ? `Joindre un fichier pour ${entry.title}` : `Attach media for ${entry.title}`;
+  const metaLine = entry.caption || (entry.tags.length > 0 ? entry.tags.slice(0, 2).join(" · ") : "");
 
   return (
     <article
@@ -96,32 +97,8 @@ export function MediaStageCard({
           {entry.kind === "video" ? <Film size={12} aria-hidden="true" /> : null}
           <span>{badgeText}</span>
         </span>
-      </div>
-
-      <div className="fm-media-body">
-        <h3 className="fm-media-card-title">{entry.title}</h3>
-        {entry.caption ? <p className="fm-media-caption">{entry.caption}</p> : null}
-        {entry.tags.length > 0 ? (
-          <div className="fm-media-tags">
-            {entry.tags.slice(0, 2).map((tag) => (
-              <span key={tag} className="fm-media-tag">{tag}</span>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="fm-media-actions">
-        <button
-          type="button"
-          className="fm-media-icon-btn forma-press forma-focus-glow"
-          aria-label={fr ? `Agrandir ${entry.title}` : `Open ${entry.title}`}
-          onClick={() => onInspect(inspectRef.current)}
-        >
-          <Maximize2 size={15} aria-hidden="true" />
-        </button>
-
         {!locked ? (
-          <>
+          <div className="fm-media-actions">
             <label className="fm-media-icon-btn forma-press" aria-label={attachLabel} title={attachLabel}>
               <ImagePlus size={15} aria-hidden="true" />
               <input
@@ -160,7 +137,15 @@ export function MediaStageCard({
             >
               <Trash2 size={15} aria-hidden="true" />
             </button>
-          </>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="fm-media-body">
+        <h3 className="fm-media-card-title">{entry.title}</h3>
+        {metaLine ? <p className="fm-media-caption">{metaLine}</p> : null}
+        {entry.caption && entry.tags.length > 0 ? (
+          <span className="fm-media-tags">{entry.tags.slice(0, 2).join(" · ")}</span>
         ) : null}
       </div>
     </article>

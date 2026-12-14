@@ -112,6 +112,13 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
     expect(enHtml).not.toContain("1 block = 1 day");
     expect(enHtml).not.toContain("<select");
 
+    const diagramStage = renderToStaticMarkup(<PlanStage {...viewProps("diagram", "en")} />);
+    expect(diagramStage).not.toContain("fp-switch");
+
+    const planningHtml = renderToStaticMarkup(<DiagramView {...viewProps("planning", "en")} />);
+    expect(planningHtml).toContain('class="fp-time-outside"');
+    expect(planningHtml).toContain(">Milestone</span>");
+
     const onTrackProps = { ...viewProps("blocks", "en"), baseline: "2027-05-08" };
     expect(renderToStaticMarkup(<PlanStage {...onTrackProps} />)).toContain("On track");
     const targetProps = { ...viewProps("blocks", "en"), baseline: "" };
@@ -195,7 +202,11 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
     expect(model.setStatus).toHaveBeenCalledTimes(trees.length);
   });
 
-  it("enforces zero slop purple, zero hardcoded hex/rgba, and >= 12px typography in plan CSS", () => {
+  it("enforces zero slop purple, overrides --ink-data to --signal, kills dotted underline, and keeps >= 12px", () => {
+    const planCss = readFileSync(new URL("../../../styles/plan.css", import.meta.url), "utf8");
+    expect(planCss).toContain("--ink-data: var(--signal)");
+    expect(planCss).toContain(".fp .fp-bottom .fp-days-entry");
+    expect(planCss).toContain("text-decoration: none");
     for (const file of ["plan.css", "plan-views.css", "plan-responsive.css", "releaseSeek.css"]) {
       const css = readFileSync(new URL(`../../../styles/${file}`, import.meta.url), "utf8");
       expect(css.toLowerCase()).not.toContain("#b983ff");

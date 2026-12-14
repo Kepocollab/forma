@@ -73,6 +73,7 @@
   background: var(--surface-alt); border: 1px solid var(--control-edge);
   transition: border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph), transform 140ms var(--ease-tactile);
 }
+.geo-order-btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 .geo-row .geo-choice { margin: 8px 0 4px; }
 .geo-choice-line { gap: 4px; }
 .geo-choose {
@@ -126,6 +127,10 @@
   border: 3px solid var(--ink-data, var(--signal));
   box-shadow: 0 0 16px color-mix(in srgb, var(--ink-data, var(--signal)) 45%, transparent), var(--shadow-lens);
   transform: scale(1.12);
+}
+@container place (max-width: 440px) {
+  .geo-pin > span { width: 20px; height: 20px; font-size: 12px; }
+  .geo-pin[aria-pressed="true"] > span { border-width: 2.5px; }
 }
 @media (hover: hover) {
   .forma-geo :is(.geo-icon, .geo-action, .geo-choose, .geo-order-btn):hover { background-color: var(--surface-hover); }

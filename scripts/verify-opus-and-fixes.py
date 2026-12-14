@@ -175,14 +175,14 @@ def main() -> int:
 
             # --- BUG 5B: Home file-attached morph hides generic starters ---
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(tmp_dir / "devis-v1.csv"))
-            page.wait_for_selector('[data-testid="source-suggested-action"]')
+            page.wait_for_selector('[data-testid^="source-chip-"][data-availability="ready"]')
             assert page.locator('[data-testid^="forma-home-starter-"]').count() == 0, "Starters still visible after file attached on Home"
             assert page.locator('[data-testid="forma-home-canvas"]').get_attribute("data-has-sources") == "true"
             page.screenshot(path=str(OUT_DIR / "04-home-attached-morph-dark.png"))
             checks["bug5_home_attached_morph_ok"] = True
 
             # Create Quotes workspace -> test BUG 6 (FR chrome), BUG 1B (dock + menu), BUG 2 (single winner), BUG 4 (single Undo), BUG 7 (mobile wrap)
-            page.click('[data-testid="source-suggested-action"]')
+            page.click('[data-testid="forma-home-send-orb"]')
             page.wait_for_selector('[data-testid="forma-data-table"]')
             page.wait_for_timeout(450)
 
@@ -289,8 +289,8 @@ def main() -> int:
             t("space-home").click()
             page.wait_for_selector('[data-testid="forma-home-input"]')
             page.locator('[data-testid="source-file-input"]').first.set_input_files(str(tmp_dir / "brief.txt"))
-            page.wait_for_selector('[data-testid="source-suggested-action"]')
-            page.click('[data-testid="source-suggested-action"]')
+            page.wait_for_selector('[data-testid^="source-chip-"][data-availability="ready"]')
+            page.click('[data-testid="forma-home-send-orb"]')
             t("space-more").click()
             t("surface-sources-trigger").wait_for()
             page.keyboard.press("Escape")
@@ -399,7 +399,8 @@ def main() -> int:
             page.keyboard.press("Escape")
 
             # Switch across Planning, Blocks, Kanban + measure 3x120 production perf
-            page.locator(".fp-switch button", has_text="Planning").first.click()
+            page.locator(".fp-view-trigger").click()
+            page.get_by_role("menuitemradio", name="Planning").click()
             page.wait_for_timeout(350)
             page.screenshot(path=str(OUT_DIR / "09-plan-planning-dark.png"))
             page.locator(".fp-view-trigger").click()
