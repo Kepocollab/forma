@@ -16,6 +16,9 @@ import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from 
 import { preparePasteOffer, stripPastedOffer, withoutAt, type PasteOffer } from "@/engine/composerDrafts";
 import { WorkspaceCards } from "./studio/WorkspaceCards";
 import { WorkshopMark } from "./studio/WorkshopMark";
+import { IntentChips } from "./studio/IntentChips";
+import { IntentLayer } from "./studio/IntentLayer";
+import { IntentPreview } from "./studio/IntentPreview";
 import type { ContextLang } from "@/context/types";
 import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
@@ -202,6 +205,7 @@ export function HomeCanvas({
                 <div className="forma-glass-bar forma-home-bar forma-focus-glow forma-bar-unroll">
                   {sourceSlot && <SourceAttachButton lang={lang} isHome onAddFiles={sourceSlot.composer.onAddFiles}
                     onOpenPasteModal={sourceSlot.composer.onOpenPasteModal} onOpenWorkspaceMention={sourceSlot.composer.onOpenWorkspaceMention} />}
+                  {!returning && <IntentLayer text={turn ?? prompt} textareaRef={inputRef} lang={lang} />}
                   <textarea id={returning ? requestId : undefined} ref={inputRef} rows={1} data-testid="forma-home-input" value={turn ?? prompt} maxLength={2000}
                     onPointerUp={(event) => { if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart); }}
                     onKeyUp={(event) => { if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart); }}
@@ -222,6 +226,8 @@ export function HomeCanvas({
                   <ArrowUp size={19} strokeWidth={2.1} aria-hidden="true" />
                 </button>
               </div>
+              {!returning && <IntentChips text={turn ?? prompt} lang={lang} textareaRef={inputRef}
+                onSelectToken={(start, end) => { inputRef.current?.focus({ preventScroll: true }); inputRef.current?.setSelectionRange(start, end); setCaret(start); }} />}
               {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
             </form>
             {!returning && !isStreaming && (
@@ -250,9 +256,11 @@ export function HomeCanvas({
           </div>
         </div>
         {!returning && (
-          <WorkshopMark fr={fr} interrupted={!!sourceSlot?.issue} phrase={prompt} caret={caret}
-            onDragChange={(dragging) => { dialDraggingRef.current = dragging; }}
-            onPreview={setTurn} onAdjust={(next, pos) => { updatePrompt(next); setCaret(pos); sourceSlot?.clearIssue?.(); }} />
+          <IntentPreview text={turn ?? prompt} lang={lang} fallback={
+            <WorkshopMark fr={fr} interrupted={!!sourceSlot?.issue} phrase={prompt} caret={caret}
+              onDragChange={(dragging) => { dialDraggingRef.current = dragging; }}
+              onPreview={setTurn} onAdjust={(next, pos) => { updatePrompt(next); setCaret(pos); sourceSlot?.clearIssue?.(); }} />
+          } />
         )}
       </div>
       <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} onRemove={onRemoveRecent} />
