@@ -114,5 +114,21 @@ export function useStudioHome(session: ReturnType<typeof useFormaSession>, items
     const { code, title, initialState } = template;
     session.openLocalSurface({ scenarioId: id === "project" ? "manual-project" : id, code, title, state: initialState, localOnly: true });
   }
-  return { previews, create };
+
+  /** Move an unfinished day from the morning header; the card's own Undo then restores it. */
+  function carry(workspaceId: string): boolean {
+    const ws = session.currentWorkspace(workspaceId);
+    if (!ws || !session.homeActions.commit(ws, { kind: "carry" })) return false;
+    lastChange.current = session.currentWorkspace(ws.id);
+    return true;
+  }
+
+  /** The same home undo path as a miniature edit, reachable from the open loops. */
+  function undoHome(workspaceId: string): boolean {
+    const ws = session.currentWorkspace(workspaceId);
+    if (!ws || !session.homeActions.undo(ws)) return false;
+    lastChange.current = undefined;
+    return true;
+  }
+  return { previews, create, carry, undoHome };
 }

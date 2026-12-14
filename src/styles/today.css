@@ -1,0 +1,233 @@
+/* 01 · Today — one answer on the returning home, in each space's own ink. */
+.today-head {
+  --today-brief: clamp(1.75rem, 1.15rem + 2.35vw, 2.625rem);
+  --today-brief-leading: 1.2;
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 980px;
+  min-width: 0;
+  color: var(--fg);
+  text-align: start;
+  container-type: inline-size;
+}
+.today-head[data-empty="true"] { gap: 0; }
+
+.today-head .today-greet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  max-width: none;
+  margin: 0;
+  color: var(--fg-muted);
+  font: 500 0.8125rem/1.125rem var(--font-sans);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.today-greet-word { color: var(--fg); font-weight: 600; }
+.today-greet-date { white-space: nowrap; }
+
+.today-head h1.today-sentence,
+.fs-home .today-head h1.today-sentence {
+  max-width: 980px;
+  margin: 0;
+  font: 650 var(--today-brief)/var(--today-brief-leading) var(--font-display);
+  letter-spacing: -0.038em;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+.today-fallback { margin: 0; }
+
+.today-clause-wrap { display: inline; }
+.today-join { color: var(--fg); }
+
+.today-token {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-data, currentColor);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: start;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.today-token-text {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size var(--dur-hover) var(--ease-morph);
+}
+@media (hover: hover) {
+  .today-token:hover .today-token-text { background-size: 100% 3.5px; }
+}
+.today-token:focus-visible { outline: none; }
+.today-token:focus-visible .today-token-text { background-size: 100% 3.5px; }
+
+/* A real delta, then silence. It stays in the reading order and returns on hover/focus. */
+.today-since {
+  display: inline;
+  margin-inline-start: 0.4em;
+  padding: 0.12em 0.45em;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.4 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity var(--dur-drop) var(--ease-morph);
+}
+.today-since[data-shown="false"] { opacity: 0; }
+.today-clause-wrap:hover .today-since,
+.today-clause-wrap:focus-within .today-since { opacity: 1; }
+
+/* Waiting on you: three loops at most, one honest action each. */
+.today-loops {
+  display: grid;
+  gap: 2px;
+  max-width: 640px;
+  min-width: 0;
+  margin-top: 6px;
+}
+.today-head .today-loops-label {
+  margin: 0 0 2px;
+  color: var(--fg-muted);
+  font: 550 0.75rem/1rem var(--font-sans);
+  letter-spacing: 0.01em;
+}
+.today-loop-list { display: grid; min-width: 0; }
+.today-loop {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 420ms var(--ease-morph), opacity var(--dur-surface) var(--ease-morph);
+}
+.today-loop[data-gone="true"] { grid-template-rows: 0fr; opacity: 0; }
+.today-loop-clip { min-height: 0; overflow: hidden; }
+.today-loop-row {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+}
+.today-loop + .today-loop .today-loop-row { box-shadow: inset 0 1px 0 var(--line); }
+.today-loop-mark { width: 3px; height: 22px; border-radius: 3px; background: var(--ink-data, var(--fg-muted)); }
+.today-loop-text {
+  min-width: 0;
+  color: var(--fg);
+  font: 550 0.875rem/1.35rem var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.today-loop-action {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--fg);
+  font: 600 0.75rem/1rem var(--font-sans);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .today-loop-action:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+}
+@media (pointer: coarse) {
+  .today-loop-action { min-height: 44px; }
+}
+.today-loop-note {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-drop) var(--ease-morph), opacity var(--dur-menu) var(--ease-morph);
+}
+.today-loop-note[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.today-loop-note-clip { min-height: 0; overflow: hidden; }
+.today-loop-note-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0 2px;
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.125rem var(--font-sans);
+}
+.today-loop-undo {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: 600 0.75rem/1rem var(--font-sans);
+}
+@media (hover: hover) {
+  .today-loop-undo:hover { background: var(--surface-alt); }
+}
+@media (pointer: coarse) {
+  .today-loop-undo { min-height: 44px; }
+}
+.today-head .today-loop-error {
+  margin: 4px 0 0;
+  color: var(--prism-warm);
+  font: 500 0.75rem/1.125rem var(--font-sans);
+}
+
+/* First run only: the invitation to open the synthetic morning. */
+.today-example {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 0;
+  color: var(--fg-muted);
+  font: 500 0.75rem/1rem var(--font-sans);
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 calc(100% - 9px);
+  background-size: 100% 1px;
+  transition: background-size var(--dur-hover) var(--ease-morph);
+}
+@media (hover: hover) {
+  .today-example:hover { color: var(--fg); background-size: 100% 2px; }
+}
+.today-example:focus-visible { color: var(--fg); background-size: 100% 2px; }
+
+/* Greeting fades, tokens rise 6 px 60 ms apart, loops close the beat (< 700 ms). */
+@media (prefers-reduced-motion: no-preference) {
+  .today-greet-in { animation: today-fade var(--dur-drop) var(--ease-morph) both; }
+  .today-rise {
+    animation: today-rise var(--dur-reveal) var(--ease-morph) both;
+    animation-delay: calc(60ms + var(--i, 0) * 60ms);
+  }
+  .today-loops-enter { animation: today-rise var(--dur-reveal) var(--ease-morph) var(--dur-drop) both; }
+}
+@keyframes today-fade { from { opacity: 0; } }
+@keyframes today-rise {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@media (max-width: 420px) {
+  .today-head { gap: 12px; }
+  .today-loop-row { gap: 10px; }
+  .today-loop-text { font-size: 0.8125rem; line-height: 1.25rem; }
+}
+
+/* The returning home places the heading in a narrow column on wide screens. */
+@container (max-width: 560px) {
+  .today-head h1.today-sentence,
+  .fs-home .today-head h1.today-sentence {
+    font-size: clamp(1.75rem, 1.25rem + 2vw, 2.25rem);
+    line-height: 1.18;
+  }
+}
