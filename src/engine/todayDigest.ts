@@ -1,4 +1,5 @@
 import { localToday } from "@/day/clock";
+import { carryableTasks, MAX_DAY_TASKS } from "@/day/carryOver";
 import { readDay } from "@/day/program";
 import type { DayPlan, DayTask } from "@/day/schedule";
 import { money } from "@/ledger/format";
@@ -8,6 +9,7 @@ import {
   dayHeadline, isBriefingSpace, projectHeadline, sinceChanges, snapshotValues,
   type SinceChange, type TodaySnapshot,
 } from "./todaySnapshot";
+import { durationText, fitTail, fitText, shortLabel } from "./todayText";
 import type { SavedWorkspace } from "./workspaceSanitize";
 
 export type { SinceChange } from "./todaySnapshot";
@@ -47,25 +49,11 @@ export interface TodayInput {
   pinnedId?: string;
 }
 
-const MAX_CLAUSE_CHARS = 48;
-const LABEL_CHARS = 18;
-
 function greetingAt(hour: number): TodayDigest["greeting"] {
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 18) return "afternoon";
   if (hour >= 18 && hour < 23) return "evening";
   return "night";
-}
-
-function shortLabel(title: string, fallback: string): string {
-  const clean = title.replace(/\s+/gu, " ").trim() || fallback;
-  return clean.length <= LABEL_CHARS ? clean : `${clean.slice(0, LABEL_CHARS - 1).trimEnd()}…`;
-}
-
-function fitText(label: string, headline: string): string {
-  const joined = label ? `${label} · ${headline}` : headline;
-  const text = joined.length <= MAX_CLAUSE_CHARS ? joined : headline;
-  return text.length <= MAX_CLAUSE_CHARS ? text : `${text.slice(0, MAX_CLAUSE_CHARS - 1).trimEnd()}…`;
 }
 
 /** The pin wins when it can answer; otherwise the most recently touched space. */
@@ -144,24 +132,25 @@ function projectClause(
   return { kind: "project", workspaceId: picked.workspace.id, text: fitText(label, picked.value) };
 }
 
-function unfinished(day: DayPlan): DayTask[] {
-  return day.tasks.filter((task) => task.label.trim().length > 0 && !task.completedOn?.includes(day.date));
-}
-
-function durationText(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours ? `${hours} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}` : `${minutes} min`;
-}
-
 function carryLoops(workspaces: readonly SavedWorkspace[], lang: "fr" | "en", today: string): OpenLoop[] {
   const fr = lang === "fr";
   const found: { date: string; updatedAt: number; loop: OpenLoop }[] = [];
+  // A today plan can only be the carry target when it shares this workspace id.
+  const targets = new Map<string, DayTask[]>();
+  const past: { workspace: SavedWorkspace; day: DayPlan }[] = [];
   for (const workspace of workspaces) {
     if (!isBriefingSpace(workspace) || !workspace.code.includes("DayPlanner(")) continue;
     const day = readDay(workspace.state);
-    if (!parseIsoDay(day.date) || dayDiff(day.date, today) <= 0) continue;
-    const pending = unfinished(day);
+    if (day.date === today) {
+      targets.set(workspace.id, [...(targets.get(workspace.id) ?? []), ...day.tasks]);
+    } else if (parseIsoDay(day.date) && dayDiff(day.date, today) > 0) {
+      past.push({ workspace, day });
+    }
+  }
+  for (const { workspace, day } of past) {
+    const target = targets.get(workspace.id) ?? [];
+    const capacity = Math.max(0, MAX_DAY_TASKS - target.length);
+    const pending = carryableTasks(day, target).slice(0, capacity);
     if (!pending.length) continue;
     const minutes = pending.reduce((sum, task) => sum + (task.minutes ?? 0), 0);
     const when = day.date === addDays(today, -1)
@@ -197,7 +186,7 @@ function tomorrowLoop(
     if (!isBriefingSpace(workspace) || !workspace.code.includes("DayPlanner(")) continue;
     const day = readDay(workspace.state);
     if (day.date !== today) continue;
-    const count = unfinished(day).length;
+    const count = carryableTasks(day).length;
     if (!count) continue;
     if (!best || workspace.updatedAt > best.workspace.updatedAt) best = { workspace, count };
   }
@@ -232,14 +221,17 @@ function billLoops(
     } catch {
       continue;
     }
-    const label = bill.label.replace(/\s+/gu, " ").trim().slice(0, 32) || (fr ? "Facture" : "Bill");
+    const label = bill.label.replace(/\s+/gu, " ").trim() || (fr ? "Facture" : "Bill");
     const when = offset === 0 ? fr ? "aujourd’hui" : "today"
       : offset === 1 ? fr ? "demain" : "tomorrow"
         : fr ? `dans ${offset} jours` : `in ${offset} days`;
-    const text = fr ? `${label} à payer ${when} · ${amount}` : `${label} due ${when} · ${amount}`;
+    // Keep the amount and the due day whole; only the label gives way.
+    const tail = fr ? `à payer ${when} · ${amount}` : `due ${when} · ${amount}`;
+    const text = fitTail(label, tail);
+    const id = `bill:${bill.workspaceId}:${bill.day}:${label.slice(0, 32)}`;
     found.push({
       offset,
-      loop: { kind: "bill", id: `bill:${bill.workspaceId}:${bill.day}:${label}`, workspaceId: bill.workspaceId, text, day: bill.day },
+      loop: { kind: "bill", id, workspaceId: bill.workspaceId, text, day: bill.day },
     });
   }
   found.sort((a, b) => a.offset - b.offset || a.loop.id.localeCompare(b.loop.id));

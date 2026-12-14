@@ -188,6 +188,28 @@ describe("waiting on you", () => {
     expect(invalid.loops).toEqual([]);
   });
 
+  it("fits a long bill label without cutting the amount or the due day", () => {
+    const digest = todayDigest({
+      workspaces: [], lang: "en", now: NOW,
+      bills: [{ workspaceId: "ws-budget", label: "Synthetic electricity provider", cents: 123456, day: 17, currency: "EUR" }],
+    });
+    const text = digest.loops[0]?.text ?? "";
+    expect(text.length).toBeLessThanOrEqual(48);
+    expect(text).toContain("…");
+    expect(text).toContain("€1,234.56");
+    expect(text).toContain("in 3 days");
+  });
+
+  it("counts a carry against today's plan of the same workspace", () => {
+    const past = daySpace({
+      id: "ws-day", date: "2026-12-13",
+      tasks: [{ label: "Grocery run", minutes: 10 }, { label: "Video edit", minutes: 20 }],
+    });
+    const today = daySpace({ id: "ws-day", tasks: [{ label: "grocery RUN", minutes: 10 }] });
+    expect(todayDigest({ workspaces: [past, today], lang: "en", now: NOW }).loops[0])
+      .toMatchObject({ kind: "carry", count: 1, minutes: 20 });
+  });
+
   it("caps at three loops and always keeps carries first", () => {
     const evening = new Date(2026, 11, 14, 19, 0);
     const digest = todayDigest({

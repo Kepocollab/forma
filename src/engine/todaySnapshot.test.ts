@@ -58,27 +58,31 @@ function project(start = "2026-12-01", lang: "fr" | "en" = "en"): SavedWorkspace
 const noon = new Date(2026, 11, 14, 12, 0);
 
 describe("private headline snapshots", () => {
-  it("stores only the day headline, never task names", () => {
+  it("stores only an encoded day headline, never task names", () => {
     const values = snapshotValues([dayAt("2026-12-14", "90 Video edit|30 Grocery run")], "en", noon);
-    expect(values).toEqual({ "ws-day-2026-12-14": { day: "Done by 11:00" } });
+    expect(values).toEqual({ "ws-day-2026-12-14": { day: "d:ok:660" } });
     expect(JSON.stringify(values)).not.toContain("Video edit");
   });
 
-  it("follows the interface language and only keeps today's day plan", () => {
+  it("stores the same language-independent value in EN and FR, only for today", () => {
     const values = snapshotValues([dayAt("2026-12-14", "120 Video edit", "fr")], "fr", noon);
-    expect(values["ws-day-2026-12-14"]).toEqual({ day: "Fin à 11:00" });
+    expect(values["ws-day-2026-12-14"]).toEqual({ day: "d:ok:660" });
+    expect(snapshotValues([dayAt("2026-12-14", "120 Video edit")], "en", noon)["ws-day-2026-12-14"])
+      .toEqual({ day: "d:ok:660" });
     expect(snapshotValues([dayAt("2026-12-14", "60 Video edit")], "en", new Date(2026, 11, 15, 8))).toEqual({});
     expect(snapshotValues([dayAt("2026-12-14", "60 Video edit")], "en", new Date(2027, 0, 1, 0, 1))).toEqual({});
   });
 
-  it("keeps the project end date shown by the preview, not its title", () => {
+  it("keeps the project release date as an ISO token, not its title or a display string", () => {
     const values = snapshotValues([project()], "en", new Date(2026, 11, 1, 8));
-    expect(values).toEqual({ "ws-project": { project: "Ends December 5" } });
+    expect(values).toEqual({ "ws-project": { project: "due:2026-12-05" } });
     expect(JSON.stringify(values)).not.toContain("Website launch");
   });
 
-  it("skips locked spaces", () => {
+  it("skips locked and still-running spaces", () => {
     expect(snapshotValues([{ ...dayAt("2026-12-14", "60 Video edit"), status: "locked" }], "en", noon)).toEqual({});
+    const running = { ...dayAt("2026-12-14", "60 Video edit"), run: { prompt: "synthetic", kind: "refine" as const, startedAt: 1 } };
+    expect(snapshotValues([running], "en", noon)).toEqual({});
   });
 });
 
@@ -149,6 +153,32 @@ describe("since changes", () => {
     const older: TodaySnapshot = { date: "2026-12-10", values: { a: { day: "Done by 09:00" } } };
     expect(sinceChanges(older, current, "en")[0]?.label).toBe("Finish · since Dec 10");
     expect(sinceChanges(older, current, "fr")[0]?.label).toMatch(/^Fin · depuis le 10\s*déc\.$/);
+  });
+
+  it("formats both sides of an encoded change in the current language", () => {
+    const before: TodaySnapshot = { date: "2026-12-13", values: { a: { day: "d:ok:700", project: "due:2026-12-05" } } };
+    const after: TodaySnapshot = { date: "2026-12-14", values: { a: { day: "d:ok:630", project: "due:2026-12-09" } } };
+    expect(sinceChanges(before, after, "en")).toEqual([
+      {
+        workspaceId: "a", label: "Finish · since yesterday",
+        before: "Done by 11:40", after: "Done by 10:30",
+      },
+      {
+        workspaceId: "a", label: "End date · since yesterday",
+        before: "Ends December 5", after: "Ends December 9",
+      },
+    ]);
+    expect(sinceChanges(before, after, "fr").map((change) => change.before)).toEqual(["Fin à 11:40", "Fin le 5 décembre"]);
+  });
+
+  it("compares legacy display strings in any language without faking a change", () => {
+    const same = (day: string): TodaySnapshot => ({ date: "2026-12-13", values: { a: { day } } });
+    expect(sinceChanges(same("Done by 10:30"), current, "en")).toEqual([]);
+    expect(sinceChanges(same("Fin à 10:30"), current, "fr")).toEqual([]);
+    expect(sinceChanges(same("Archived"), current, "en")).toEqual([]);
+    expect(sinceChanges(same("Fin à 11:40"), current, "fr")).toEqual([
+      { workspaceId: "a", label: "Fin · depuis hier", before: "Fin à 11:40", after: "Fin à 10:30" },
+    ]);
   });
 
   it("returns nothing without a strictly earlier snapshot", () => {

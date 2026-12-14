@@ -1,12 +1,15 @@
 import { addDays, parseIsoDay } from "@/plan/planDates";
+import { readPlanFromCode } from "@/plan/planCode";
+import { schedulePlan } from "@/plan/planSchedule";
 import { localToday, timeLabel } from "@/day/clock";
 import { dayProgress, readDay, verdict } from "@/day/program";
 import { scheduleDay, type DayPlan } from "@/day/schedule";
-import { previewOf, type HomePreview } from "./homePreview";
+import type { HomePreview } from "./homePreview";
 import { localStatus } from "./storageStatus";
+import { formatSnapshotValue, snapshotValueKey } from "./todayText";
 import { isPlainObject, type SavedWorkspace } from "./workspaceSanitize";
 
-/** One record per local calendar date, kept as primitive display strings only. */
+/** One record per local calendar date, kept as primitive strings only. */
 export const TODAY_SNAPSHOT_KEY = "forma.today.v1";
 const MAX_SNAPSHOTS = 8;
 const MAX_VALUE_CHARS = 120;
@@ -28,9 +31,9 @@ export interface DayHeadline {
   tone: "ok" | "late" | "done";
 }
 
-/** A locked or unsaved workspace cannot answer the morning briefing. */
+/** A locked, unsaved or still-running workspace cannot answer the morning briefing. */
 export function isBriefingSpace(workspace: SavedWorkspace): boolean {
-  return workspace.status !== "locked" && localStatus(workspace.id) !== "failed";
+  return workspace.status !== "locked" && !workspace.run && localStatus(workspace.id) !== "failed";
 }
 
 /** "Done by 17:25", "45 min late", "Day complete" — never a task name. */
@@ -54,10 +57,28 @@ export function projectHeadline(preview: HomePreview): string | null {
   return /\d/u.test(text) ? text : null;
 }
 
-/** Short, private snapshot of each space's headline value for tomorrow's diff. */
+/** Today's finish instant as a language-independent minute token. */
+function dayToken(day: DayPlan): string | null {
+  if (!parseIsoDay(day.date) || day.tasks.length === 0) return null;
+  const plan = scheduleDay(day);
+  if (!plan.ready) return null;
+  if (dayProgress(day).complete) return "d:done";
+  if (plan.deadline !== null && plan.finish > plan.deadline) return `d:late:${plan.finish - plan.deadline}`;
+  return `d:ok:${plan.finish}`;
+}
+
+/** The project release date as an ISO token, independent of the display language. */
+function projectToken(workspace: SavedWorkspace): string | null {
+  const plan = readPlanFromCode(workspace.code, workspace.state);
+  if (!plan || plan.tasks.length === 0) return null;
+  const result = schedulePlan(plan.start, plan.tasks);
+  return result.ok ? `due:${result.schedule.release}` : null;
+}
+
+/** Short, private snapshot of each space's headline for tomorrow's diff. */
 export function snapshotValues(
   workspaces: readonly SavedWorkspace[],
-  lang: "fr" | "en",
+  _lang: "fr" | "en",
   now: Date,
 ): TodaySnapshot["values"] {
   const today = localToday(now);
@@ -68,11 +89,11 @@ export function snapshotValues(
       if (workspace.code.includes("DayPlanner(")) {
         const day = readDay(workspace.state);
         if (day.date !== today) continue;
-        const headline = dayHeadline(day, lang);
-        if (headline) values[workspace.id] = { day: headline.text };
+        const token = dayToken(day);
+        if (token) values[workspace.id] = { day: token };
       } else if (workspace.code.includes("ProjectPlan(")) {
-        const headline = projectHeadline(previewOf(workspace, lang, now));
-        if (headline) values[workspace.id] = { project: headline };
+        const token = projectToken(workspace);
+        if (token) values[workspace.id] = { project: token };
       }
     } catch {
       // A half-written program must never block the rest of the briefing.
@@ -196,10 +217,15 @@ export function sinceChanges(
     if (!before) continue;
     for (const [key, after] of Object.entries(fields)) {
       const prior = before[key];
-      if (!prior || !after || prior === after) continue;
       const measure = MEASURES[key];
-      const name = measure ? measure[lang] : fr ? "Changement" : "Change";
-      changes.push({ workspaceId, label: `${name} · ${when}`, before: prior, after });
+      if (!prior || !after || !measure || prior === after) continue;
+      const priorKey = snapshotValueKey(key, prior);
+      const afterKey = snapshotValueKey(key, after);
+      if (!priorKey || !afterKey || priorKey === afterKey) continue;
+      const priorText = formatSnapshotValue(key, prior, lang);
+      const afterText = formatSnapshotValue(key, after, lang);
+      if (!priorText || !afterText) continue;
+      changes.push({ workspaceId, label: `${measure[lang]} · ${when}`, before: priorText, after: afterText });
     }
   }
   return changes;

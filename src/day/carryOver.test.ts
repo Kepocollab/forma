@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryOver } from "./carryOver";
+import { carryOver, carryOverResult, carryableTasks, MAX_DAY_TASKS } from "./carryOver";
 import type { DayPlan, DayTask } from "./schedule";
 
 function plan(date: string, tasks: DayTask[]): DayPlan {
@@ -61,5 +61,36 @@ describe("carrying unfinished tasks to the next day", () => {
     carryOver(from, to);
     expect(from.tasks).toHaveLength(1);
     expect(to.tasks).toHaveLength(0);
+  });
+
+  it("keeps every target row and stops appending at the 48-row reload cap", () => {
+    const kept = Array.from({ length: 45 }, (_, i) => ({ label: `kept ${i}`, minutes: 5 }));
+    const to = plan("2026-12-14", kept);
+    const from = plan("2026-12-13", Array.from({ length: 10 }, (_, i) => ({ label: `moved ${i}`, minutes: 5 })));
+    const result = carryOverResult(from, to);
+    expect(MAX_DAY_TASKS).toBe(48);
+    expect(result.plan.tasks).toHaveLength(48);
+    expect(result.plan.tasks.slice(0, kept.length)).toEqual(kept);
+    expect(result.plan.tasks.slice(kept.length).map((task) => task.label)).toEqual(["moved 0", "moved 1", "moved 2"]);
+    expect(result.skipped).toBe(7);
+    expect(carryOver(from, to)).toEqual(result.plan);
+  });
+
+  it("reports every unfinished task as skipped when the target is already full", () => {
+    const to = plan("2026-12-14", Array.from({ length: 48 }, (_, i) => ({ label: `kept ${i}`, minutes: 5 })));
+    const from = plan("2026-12-13", [{ label: "Grocery run", minutes: 20 }]);
+    const result = carryOverResult(from, to);
+    expect(result.plan).toBe(to);
+    expect(result.skipped).toBe(1);
+  });
+
+  it("exposes the exact deduplicated set that carryOver moves", () => {
+    const from = plan("2026-12-13", [
+      { label: "Café run", minutes: 10 }, { label: "cafe RUN", minutes: 10 }, { label: "   ", minutes: 5 },
+    ]);
+    const to = plan("2026-12-14", [{ label: "Grocery run", minutes: 5 }]);
+    const candidates = carryableTasks(from, to.tasks);
+    expect(candidates).toEqual([{ label: "Café run", minutes: 10 }]);
+    expect(carryOver(from, to).tasks).toEqual([...to.tasks, ...candidates]);
   });
 });
