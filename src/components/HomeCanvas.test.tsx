@@ -80,4 +80,26 @@ describe("The home is for free creation and the person's real work", () => {
     expect(markup).toContain('aria-label="Open Ancien espace"');
     expect(markup).not.toMatch(/Reprendre|Continue|fs-workshop-mark/);
   });
+  it("keeps the living desk at three cards and silently hides yesterday's helper", () => {
+    const markup = renderToStaticMarkup(<HomeCanvas lang="en" onSubmitPrompt={() => {}} recentWorkspaces={[
+      { id:"forma-sample-today",title:"Today",primary:"Fin 17:40" },
+      { id:"forma-sample-yesterday",title:"Yesterday",primary:"2 tâches restantes" },
+      { id:"forma-sample-ledger",title:"Monthly spending",primary:"348,50 €" },
+      { id:"forma-sample-project",title:"Product launch",primary:"11 février" },
+    ]}/>);
+    expect(markup.match(/class="fs-work-item"/gu)).toHaveLength(3);
+    expect(markup).not.toContain("forma-home-recent-forma-sample-yesterday");
+    expect(markup).toContain("Monthly spending");
+    expect(markup).toContain("Product launch");
+  });
+  it("invites a natural update on the living desk and keeps the blank prompt for a first run", () => {
+    const returningEn = renderToStaticMarkup(<HomeCanvas lang="en" onSubmitPrompt={() => {}}
+      recentWorkspaces={[{ id:"saved",title:"Mon outil" }]} />);
+    expect(returningEn).toContain("Update a space or create a new tool…");
+    const returningFr = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={() => {}}
+      recentWorkspaces={[{ id:"saved",title:"Mon outil" }]} />);
+    expect(returningFr).toContain("Mettre à jour un espace ou créer un outil…");
+    expect(work()).toContain("Write your request…");
+    expect(work(true)).toContain("Écris ta demande…");
+  });
 });

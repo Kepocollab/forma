@@ -44,6 +44,24 @@ describe("BudgetSplit & BudgetStatusBar Veto #4, 44px hit targets, GPU transform
     expect(html).not.toContain("color-mix(");
   });
 
+  it("keeps one warm atelier ink per slice, a plain verdict line, and no chip slop", () => {
+    const store = createSliceStore("budget-ink");
+    store.upsert({ id: "steel", label: "Housing", pct: 50, tone: "signal" });
+    store.upsert({ id: "teal", label: "Food", pct: 30, tone: "positive" });
+    store.upsert({ id: "amber", label: "Transport", pct: 20, tone: "warning" });
+
+    const html = renderToStaticMarkup(<BudgetStatusBar store={store} lang="en" />);
+    expect(html).toContain("background-color:var(--signal)");
+    expect(html).toContain("background-color:var(--positive)");
+    expect(html).toContain("background-color:var(--warning)");
+    expect(html).not.toContain("var(--ink-iris)");
+    expect(html).not.toContain("--positive-soft");
+    expect(html).not.toContain("--warning-soft");
+    expect(html).toContain('data-testid="budget-status"');
+    expect(html).toContain("100% allocated");
+    expect(html).not.toContain('data-testid="budget-balance"');
+  });
+
   it("uses FR narrow no-break space (\\u202f%) and hides editable presets/dividers when readOnly", () => {
     const store = createSliceStore("budget-fr");
     store.upsert({ id: "a", label: "Fixes", pct: 40, tone: "signal" });
@@ -52,6 +70,7 @@ describe("BudgetSplit & BudgetStatusBar Veto #4, 44px hit targets, GPU transform
     const editableFr = renderToStaticMarkup(<BudgetStatusBar store={store} lang="fr" />);
     expect(editableFr).toContain("Reste 20\u202f%");
     expect(editableFr).toContain("Équilibrer à 100\u202f%");
+    expect(editableFr).toContain('data-testid="budget-balance"');
 
     const host = { workspaceId: "ro", run: null, progress: null, stop() {}, regenerate() {}, readOnly: true };
     const lockedHtml = renderToStaticMarkup(
@@ -61,6 +80,7 @@ describe("BudgetSplit & BudgetStatusBar Veto #4, 44px hit targets, GPU transform
     );
     expect(lockedHtml).not.toContain('data-testid="budget-bar-handle-0"');
     expect(lockedHtml).not.toContain('data-testid="budget-preset-equal"');
+    expect(lockedHtml).not.toContain('data-testid="budget-balance"');
   });
 
   it("renders BudgetSplit + BudgetSlice with >=44px percentage trigger and readOnly disable", () => {
@@ -82,5 +102,7 @@ describe("BudgetSplit & BudgetStatusBar Veto #4, 44px hit targets, GPU transform
     expect(html).toContain("min-h-[44px]");
     expect(html).toContain('aria-label="Edit Core percentage"');
     expect(html).toContain("60%");
+    expect(html).toContain("$1,000");
+    expect(html).toContain("mo");
   });
 });

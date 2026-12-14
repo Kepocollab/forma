@@ -1,20 +1,20 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import "./matrixExplainer.css";
 import { useWeightedMatrix, weightedScore } from "./weightedContext";
-import { defaultWhyOpen, WhyLeader } from "./WhyLeader";
+import { WhyLeader } from "./WhyLeader";
 import { whyBreakdown } from "./matrixTipping";
 import { isNearDuplicate, matrixLabels } from "./matrixLabels";
 import { MatrixPresets } from "./MatrixPresets";
 
 /**
- * The explanation column: why #1 leads (#1 vs #2, net), the leader's own
- * pros/cons, then the weight presets. The ranking list lives in the other
- * column, so nothing here repeats it.
+ * Secondary explanation column: the quiet leader note stays scannable, while
+ * the full "why #1 leads" ledger and the weight presets sit behind one calm
+ * disclosure so the first glance stays a decision, not a dashboard.
  */
 export function WeightedSpotlight() {
   const ctx = useWeightedMatrix();
-  const [whyOpen, setWhyOpen] = useState(() =>
-    defaultWhyOpen(typeof window === "undefined" ? null : window.innerHeight));
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const panelId = useId();
 
   const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
   const criteria = ctx?.criteria ?? [];
@@ -39,20 +39,23 @@ export function WeightedSpotlight() {
   const duplicateProse = highlightText.length > 0 && tradeoffText.length > 0 && isNearDuplicate(highlightText, tradeoffText);
   const showHighlight = highlightText.length > 0 && !duplicateProse;
   const showTradeoff = tradeoffText.length > 0;
+  const detailsLabel = lang === "fr" ? "Pourquoi #1 gagne & préréglages" : "Why #1 leads & presets";
 
   return (
-    <aside className="matrix-explainer">
-      {reasons ? (
-        <WhyLeader
-          breakdown={reasons}
-          leaderName={leader.name}
-          runnerUpName={runnerUp?.name ?? ""}
-          tieText={tieText}
-          open={whyOpen}
-          onToggle={() => setWhyOpen((open) => !open)}
-          lang={lang}
-        />
-      ) : null}
+    <aside className="matrix-explainer" data-open={detailsOpen ? "true" : "false"}>
+      <button
+        type="button"
+        className="matrix-details-toggle forma-focus-glow"
+        data-testid="matrix-details-toggle"
+        aria-expanded={detailsOpen}
+        aria-controls={panelId}
+        onClick={() => setDetailsOpen((open) => !open)}
+      >
+        <span>{detailsLabel}</span>
+        <svg aria-hidden="true" viewBox="0 0 12 12" width="12" height="12" className="matrix-details-chevron">
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
       {showHighlight || showTradeoff ? (
         <div className="matrix-note">
           {showHighlight ? (
@@ -63,7 +66,24 @@ export function WeightedSpotlight() {
           ) : null}
         </div>
       ) : null}
-      <MatrixPresets />
+      <div id={panelId} className="matrix-details-body" data-open={detailsOpen ? "true" : "false"} aria-hidden={!detailsOpen} inert={!detailsOpen}>
+        <div className="matrix-details-inner">
+          <div className="matrix-details-content">
+            {reasons ? (
+              <WhyLeader
+                breakdown={reasons}
+                leaderName={leader.name}
+                runnerUpName={runnerUp?.name ?? ""}
+                tieText={tieText}
+                open
+                onToggle={() => undefined}
+                lang={lang}
+              />
+            ) : null}
+            <MatrixPresets />
+          </div>
+        </div>
+      </div>
     </aside>
   );
 }

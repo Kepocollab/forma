@@ -1,6 +1,7 @@
 import { formatShortcut } from "@/utils/platformShortcut";
 import { ArrowUp, Square, X } from "lucide-react";
 import { FormaMark } from "@/components/FormaMark";
+import { KbdHint } from "@/components/studio/KbdHint";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { composerDrafts } from "@/engine/composerDrafts";
 import { getChromeCopy } from "@/components/chromeCopy";
@@ -252,6 +253,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
                 onClick={expand} aria-label={intentLabel} title={`${intentLabel} (${dockShortcut})`} aria-keyshortcuts="Meta+K Control+K">
                 <FormaMark size={14} />
                 <span>{intentLabel}</span>
+                <KbdHint shortcut={{ mod: true, key: "K" }} />
               </button>
             ) : null}
             {effectivePhase === "expanded" ? (

@@ -51,8 +51,8 @@
 .fs-home h1 {
   margin: 0;
   max-width: 13ch;
-  font: 700 2.5rem/1 var(--font-display, var(--font-sans));
-  letter-spacing: -.04em;
+  font: 460 2.5rem/1.06 var(--font-editorial, var(--font-display, var(--font-sans)));
+  letter-spacing: -.026em;
   text-wrap: balance;
   overflow-wrap: break-word;
 }
@@ -64,12 +64,12 @@
   line-height: 1.5;
 }
 .fs-home[data-returning=true] .fs-workshop { grid-template-columns: minmax(0, 1fr); }
-.fs-home[data-returning=true] h1 {
+.fs-home[data-returning=true] h1:not(.today-sentence) {
   max-width: none;
   font-size: 1.75rem;
-  line-height: 2rem;
-  font-weight: 650;
-  letter-spacing: -.035em;
+  line-height: 1.24;
+  font-weight: 520;
+  letter-spacing: -.028em;
 }
 .fs-workshop .fs-compose { margin-top: 20px; }
 .fs-workshop .forma-home-prompt-wrap {
@@ -84,16 +84,16 @@
   border: 1px solid var(--line-strong);
   border-radius: calc(var(--home-capsule) / 2);
   background: var(--glass-surface);
-  box-shadow: var(--shadow-card);
-  -webkit-backdrop-filter: blur(10px) saturate(130%);
-  backdrop-filter: blur(10px) saturate(130%);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--rim-top);
+  -webkit-backdrop-filter: blur(12px) saturate(132%);
+  backdrop-filter: blur(12px) saturate(132%);
   transition: border-color 240ms var(--ease-morph), box-shadow 240ms var(--ease-morph), background-color 240ms var(--ease-morph);
 }
 .fs-home .forma-home-bar:has(textarea:focus),
 .fs-home .forma-home-bar:has(textarea:focus-visible) {
   outline: none;
-  border-color: var(--signal);
-  box-shadow: var(--focus-ring-glow), 0 0 26px -4px var(--signal-soft), var(--shadow-z2);
+  border-color: var(--control-edge);
+  box-shadow: var(--focus-ring-glow), 0 0 24px -6px var(--signal-soft), var(--shadow-z2);
 }
 .fs-home .forma-home-bar .fc-attach-btn {
   flex: 0 0 44px;
@@ -238,18 +238,18 @@
 @media (min-width:640px) {
   .fs-workshop { grid-template-columns: minmax(min(300px, 46%), 5.5fr) minmax(0, 6.5fr); }
   .fs-workshop .forma-home-prompt-wrap { --home-capsule: 56px; --home-inset: 5px; }
-  .fs-home h1 { font-size: 3.5rem; line-height: 3.4375rem; }
-  .fs-home[data-returning=true] h1 { font-size: 2.125rem; line-height: 2.375rem; }
+  .fs-home h1 { font-size: 3.5rem; line-height: 1.06; }
+  .fs-home[data-returning=true] h1:not(.today-sentence) { font-size: 2.125rem; line-height: 1.22; }
 }
 @media (min-width:640px) and (max-height:760px) {
   .fs-home[data-returning=false] { margin-top: clamp(12px, 3svh, 36px); }
-  .fs-home h1 { font-size: clamp(2.5rem, 6.2svh, 3.6rem); line-height: 1.02; }
+  .fs-home h1 { font-size: clamp(2.5rem, 6.2svh, 3.6rem); line-height: 1.04; }
   .fs-home[data-returning=false] .fs-workshop-heading p { margin-top: 10px; }
   .fs-workshop .fs-compose { margin-top: 14px; }
 }
 @media (min-width:1100px) {
-  .fs-home h1 { font-size: 4.875rem; line-height: 4.625rem; }
-  .fs-home[data-returning=true] h1 { font-size: 2.75rem; line-height: 2.9375rem; }
+  .fs-home h1 { font-size: 4.875rem; line-height: 1.06; }
+  .fs-home[data-returning=true] h1:not(.today-sentence) { font-size: 2.75rem; line-height: 1.2; }
 }
 @media (max-width:639px) {
   .fs-home[data-returning] { margin-top: clamp(16px, 4dvh, 36px); }

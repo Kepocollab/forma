@@ -5,6 +5,7 @@ import { DecisionNoteBar } from "../DecisionNoteBar";
 import { ExportMenu } from "../ExportMenu";
 import type { TopBarProps } from "../TopBar";
 import { FormaModelPicker } from "./FormaModelPicker";
+import { KbdHint } from "./KbdHint";
 import { briefContent, downloadTextFile } from "@/engine/exportSurface";
 import { MAX_BACKUP_BYTES, readBackup, writeBackup } from "@/engine/localBackup";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
@@ -18,13 +19,13 @@ type Props = {
   status: "saved" | "pending" | "failed";
 };
 
-function Item({ children, onClick, arrow, confirm, test, label, disabled, live }: {
+function Item({ children, onClick, arrow, confirm, test, label, disabled, live, hint, keys }: {
   children: ReactNode; onClick: () => void; arrow?: boolean; confirm?: boolean; test?: string;
-  label?: string; disabled?: boolean; live?: "live" | "offline";
+  label?: string; disabled?: boolean; live?: "live" | "offline"; hint?: ReactNode; keys?: string;
 }) {
   return <button type="button" className="fs-item forma-press text-[14px]" onClick={onClick} data-testid={test} role="menuitem"
-    aria-label={label} disabled={disabled} data-live-status={live}>
-    {confirm && <Check size={15} aria-hidden="true" />}<span>{children}</span>{arrow && <ChevronRight className="fs-next" size={14} aria-hidden="true" />}
+    aria-label={label} aria-keyshortcuts={keys} disabled={disabled} data-live-status={live}>
+    {confirm && <Check size={15} aria-hidden="true" />}<span>{children}</span>{hint ? <span className="ms-auto inline-flex">{hint}</span> : null}{arrow && <ChevronRight className="fs-next" size={14} aria-hidden="true" />}
   </button>;
 }
 
@@ -137,8 +138,8 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
       onExport={(kind) => { close(); h.onExport?.(kind); }} />}
     {page === "note" && s && <DecisionNoteBar note={s.decisionNote} lang={lang} onSave={(text) => { close(); s.updateWorkspaceNote(text); }} />}
     {(page === "settings" || homeSettings) && <>
-      <Item test="toggle-theme" onClick={act(h.onToggleTheme)}>
-        {h.theme === "dark" ? c.switchLight : c.switchDark}
+      <Item test="toggle-theme" keys="Alt+T" hint={<KbdHint shortcut={{ alt: true, key: "T" }} />} onClick={act(h.onToggleTheme)}>
+        {h.theme === "dark" ? (fr ? "Passer en mode clair" : "Switch to light theme") : (fr ? "Passer en mode sombre" : "Switch to dark theme")}
       </Item>
       {h.onLanguage && <Item onClick={act(h.onLanguage)} test="toggle-language">{fr ? "English" : "Français"}</Item>}
       {s && (

@@ -1,5 +1,5 @@
 import { AlertCircle, FileSpreadsheet, FileText, Image as ImageIcon, Layers, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { formatSourceKindLabel, getSourceCopy } from "./contextLabels";
 import { includedPageNumbers, selectedPreview } from "./PdfPageView";
@@ -17,6 +17,13 @@ export interface SourceThumbChipProps {
 
 const HOVER_DELAY_MS = 180;
 
+/** Warm matting never shows a broken-image glyph: a failed preview falls back to the kind icon. */
+function ThumbImage({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <ImageIcon size={14} strokeWidth={1.7} />;
+  return <img src={src} alt="" className="fc-thumb-img forma-img-reveal" onError={() => setFailed(true)} />;
+}
+
 function renderPreviewThumb(source: LocalSource, excerpt: SourceExcerpt | undefined) {
   if (source.availability === "error") {
     return (
@@ -29,7 +36,7 @@ function renderPreviewThumb(source: LocalSource, excerpt: SourceExcerpt | undefi
   if (preview) {
     return (
       <span className="fc-thumb-box" aria-hidden="true">
-        <img src={preview} alt="" className="h-full w-full object-cover" />
+        <ThumbImage key={preview} src={preview} />
       </span>
     );
   }

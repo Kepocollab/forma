@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { localToday } from "@/day/clock";
 import { dayProgress, readDay } from "@/day/program";
 import { scheduleDay } from "@/day/schedule";
@@ -10,7 +10,10 @@ import { parseFormaProgram } from "@/engine/openuiParser";
 import { isManualProject } from "@/plan/manualProject";
 import { readPlanFromCode } from "@/plan/planCode";
 import { addDays } from "@/plan/planDates";
-import { exampleMorning } from "./exampleSpaces";
+import {
+  SAMPLE_DISMISSED_KEY, SAMPLE_ID_PREFIX, SAMPLE_IDS, SAMPLE_YESTERDAY_ID, exampleMorning,
+  isHiddenSampleHelperId, isSampleDismissed, isSampleWorkspaceId, markSampleDismissed,
+} from "./exampleSpaces";
 
 const NOW = new Date(2026, 11, 14, 8, 12);
 
@@ -18,21 +21,63 @@ function parsed(surface: { code: string }) {
   return parseFormaProgram(surface.code).meta;
 }
 
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (key) => data.get(key) ?? null,
+    key: (index) => [...data.keys()][index] ?? null,
+    removeItem: (key) => { data.delete(key); },
+    setItem: (key, value) => { data.set(key, value); },
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe("the example morning", () => {
-  it("returns four named local spaces with a real OpenUI program each", () => {
+  it("returns four named local spaces with a real OpenUI program and stable ids", () => {
     const spaces = exampleMorning("en", NOW);
     expect(spaces.map(space => space.scenarioId)).toEqual(["day", "day", "ledger", "manual-project"]);
-    expect(spaces.map(space => space.title)).toEqual([
-      "Example · today", "Example · yesterday", "Example · spending", "Example · launch",
+    expect(spaces.map(space => space.id)).toEqual([
+      "forma-sample-today", "forma-sample-yesterday", "forma-sample-ledger", "forma-sample-project",
     ]);
+    expect(spaces.map(space => space.title)).toEqual([
+      "Today", "Yesterday", "Monthly spending", "Product launch",
+    ]);
+    expect(new Set(spaces.map(space => space.id)).size).toBe(4);
     for (const space of spaces) {
-      expect(space.title).toMatch(/^Example/u);
       expect(space.localOnly).toBe(true);
+      expect(space.id.startsWith(SAMPLE_ID_PREFIX)).toBe(true);
       expect(parsed(space)).toMatchObject({ errors: [], unresolved: [], orphaned: [], incomplete: false });
     }
     expect(exampleMorning("fr", NOW).map(space => space.title)).toEqual([
-      "Exemple · aujourd’hui", "Exemple · hier", "Exemple · dépenses", "Exemple · lancement",
+      "Ma journée", "Hier", "Dépenses du mois", "Lancement produit",
     ]);
+  });
+
+  it("marks sample ids and hides only the yesterday helper", () => {
+    expect(SAMPLE_YESTERDAY_ID).toBe(SAMPLE_IDS.yesterday);
+    expect(isSampleWorkspaceId(SAMPLE_IDS.today)).toBe(true);
+    expect(isSampleWorkspaceId("ws-custom-person")).toBe(false);
+    expect(isHiddenSampleHelperId(SAMPLE_IDS.yesterday)).toBe(true);
+    expect(isHiddenSampleHelperId(SAMPLE_IDS.today)).toBe(false);
+    expect(isHiddenSampleHelperId("forma-sample-other")).toBe(false);
+  });
+
+  it("remembers a dismissed sample without ever throwing on blocked storage", () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    expect(isSampleDismissed()).toBe(false);
+    markSampleDismissed(true);
+    expect(storage.getItem(SAMPLE_DISMISSED_KEY)).toBe("1");
+    expect(isSampleDismissed()).toBe(true);
+    markSampleDismissed(false);
+    expect(storage.getItem(SAMPLE_DISMISSED_KEY)).toBeNull();
+    expect(isSampleDismissed()).toBe(false);
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
+    expect(isSampleDismissed()).toBe(false);
+    expect(() => markSampleDismissed(true)).not.toThrow();
   });
 
   it("opens yesterday with two unfinished tasks and one checked on the day", () => {
@@ -43,11 +88,11 @@ describe("the example morning", () => {
     expect(plan.tasks).toHaveLength(3);
     expect(plan.tasks.filter(task => !task.completedOn?.includes(yesterday))).toHaveLength(2);
     expect(plan.tasks.filter(task => task.completedOn?.includes(yesterday))).toHaveLength(1);
-    expect(plan.tasks.reduce((sum, task) => sum + (task.minutes ?? 0), 0)).toBe(30);
+    expect(plan.tasks.reduce((sum, task) => sum + (task.minutes ?? 0), 0)).toBe(35);
     const french = exampleMorning("fr", NOW)[1]!;
     expect(readDay(french.state).lang).toBe("fr");
     expect(readDay(french.state).tasks.map(task => task.label)).toEqual([
-      "Préparer le sac", "Passer à la banque", "Arroser les plantes",
+      "Envoyer le devis final", "Confirmer la salle", "Arroser les plantes",
     ]);
   });
 
@@ -74,13 +119,14 @@ describe("the example morning", () => {
 
   it("gives the briefing a day clause for today and a carry loop from yesterday", () => {
     const spaces = exampleMorning("en", NOW).map((space, index) => ({
-      ...space, id: `example-${index}`, patchCount: 0, updatedAt: index + 1,
+      ...space, patchCount: 0, updatedAt: index + 1,
     }));
     const digest = todayDigest({ workspaces: spaces, lang: "en", now: NOW });
-    expect(digest.clauses[0]).toMatchObject({ kind: "day", title: "Example · today", fact: "you can finish by 17:40" });
+    expect(digest.clauses[0]).toMatchObject({ kind: "day", workspaceId: SAMPLE_IDS.today, title: "Today", fact: "you can finish by 17:40" });
     expect(digest.loops[0]).toMatchObject({
-      kind: "carry", workspaceId: "example-1", text: "2 tasks left from yesterday · 20 min", minutes: 20,
+      kind: "carry", workspaceId: SAMPLE_IDS.yesterday, text: "2 tasks left from yesterday · 25 min", minutes: 25,
     });
+    expect(isHiddenSampleHelperId(digest.loops[0]!.workspaceId)).toBe(true);
   });
 
   it("builds a real ledger with a budget, twelve expenses and two bills from last month", () => {

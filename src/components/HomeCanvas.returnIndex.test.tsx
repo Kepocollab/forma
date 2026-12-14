@@ -2,6 +2,7 @@ import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { clearTabDrafts, setVolatileTabDraft } from "@/engine/tabDraft";
 import type { HomePreview } from "@/engine/homePreview";
+import { SampleBanner } from "./studio/SampleBanner";
 import { HomeCanvas } from "./HomeCanvas";
 
 const recovered: HomePreview = {
@@ -69,5 +70,17 @@ describe("return index separates new intent from resumable work", () => {
     expect(html).toContain(">Demande interrompue</strong>");
     expect(html).not.toContain("home-review-card");
     expect(html).not.toContain(">Prêt à utiliser<");
+  });
+
+  it("keeps the sample notice inside the living briefing, never on the clean home", () => {
+    const banner = <SampleBanner lang="fr" onClear={() => {}} />;
+    const living = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}} onSelectRecent={() => {}}
+      recentWorkspaces={[recovered]} todaySlot={banner} />);
+    expect(living).toContain('data-testid="clear-sample-morning"');
+    expect(living).toContain("Effacer et partir de zéro");
+    const clean = render(<HomeCanvas lang="fr" onSubmitPrompt={() => {}} onSelectRecent={() => {}}
+      todaySlot={banner} />);
+    expect(clean).not.toContain('data-testid="clear-sample-morning"');
+    expect(clean).toContain("forma-home-input");
   });
 });

@@ -6,6 +6,7 @@ import { FormaMark } from "./FormaMark";
 import { getChromeCopy } from "./chromeCopy";
 import { hasTabDraft, watchTabDrafts } from "@/engine/tabDraft";
 import { WorkspaceBar, type WorkspaceBarProps } from "./WorkspaceBar";
+import { KbdHint } from "./studio/KbdHint";
 import { Popup } from "./studio/Popup";
 import { WorkspaceMenu, type MenuPage } from "./studio/WorkspaceMenu";
 import { localStatus, watchStorage } from "@/engine/storageStatus";
@@ -126,13 +127,14 @@ export function TopBar(props: TopBarProps) {
             aria-label={paletteLabel} title={paletteLabel}
             className="forma-press forma-focus-glow inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-transparent text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] sm:w-auto sm:px-3">
             <Search size={16} strokeWidth={1.8} aria-hidden="true" />
-            <kbd className="hidden h-5 items-center rounded-[5px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-1.5 font-sans text-[12px] font-medium leading-none text-[var(--fg-muted)] sm:inline-flex">/</kbd>
+            <KbdHint label="/" />
           </button>
         )}
         {editable?.canUndo && (
-          <button type="button" className="fs-icon forma-press forma-focus-glow fm-history-step" data-testid="space-undo"
+          <button type="button" className="fs-icon forma-press forma-focus-glow fm-history-step sm:w-auto! sm:gap-1.5 sm:px-2.5" data-testid="space-undo"
             aria-keyshortcuts="Meta+Z Control+Z" aria-label={copy.undo} title={`${copy.undo} (${undoHint})`} onClick={editable.undo}>
             <Undo2 size={17} aria-hidden />
+            <KbdHint shortcut={{ mod: true, key: "Z" }} />
           </button>
         )}
         {editable?.canRedo && (

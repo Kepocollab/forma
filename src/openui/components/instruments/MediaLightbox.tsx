@@ -40,6 +40,11 @@ export default function MediaLightbox({
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const assetUrl = useMediaAssetUrl(workspaceId, entry?.ref?.assetId, Boolean(entry?.ref?.assetId));
+  const poster = entry ? posterUrls[entry.id] : undefined;
+  const webOnly = Boolean(entry?.remoteUrl && !assetUrl && !poster);
+  const mediaSrc = assetUrl || poster || entry?.remoteUrl || "";
+  const [media, setMedia] = useState<{ src: string; state: "loading" | "ready" | "error" }>({ src: "", state: "loading" });
+  const mediaState = media.src === mediaSrc ? media.state : "loading";
 
   useEffect(() => {
     if (!entry) return;
@@ -58,6 +63,8 @@ export default function MediaLightbox({
   useEffect(() => {
     closeBtnRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
+      if (typing && e.key !== "Escape" && e.key !== "Tab") return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -68,7 +75,7 @@ export default function MediaLightbox({
         onSelectId(entries[index + 1]!.id);
       } else if (e.key === "Tab" && panelRef.current) {
         const focusables = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
         ));
         if (focusables.length === 0) return;
         const first = focusables[0]!;
@@ -82,7 +89,8 @@ export default function MediaLightbox({
   }, [index, entries, closing]);
 
   if (!entry || typeof document === "undefined") return null;
-  const poster = posterUrls[entry.id];
+  const safeSource = entry.sourceUrl?.startsWith("https://commons.wikimedia.org/wiki/") ? entry.sourceUrl : "";
+  const creditText = `${entry.credit || "Wikimedia Commons"}${entry.license ? ` · ${entry.license}` : ""}`;
   const dur = entry.kind === "video" ? formatMediaDuration(entry.ref?.durationSec) : "";
 
   function commitMeta() {
@@ -109,17 +117,25 @@ export default function MediaLightbox({
         aria-modal="true"
         aria-label={entry.title}
       >
-        <div className="fm-media-modal-stage">
+        <div className="fm-media-modal-stage" data-aspect={entry.aspect}>
           {entry.kind === "video" && assetUrl ? (
             <video src={assetUrl} poster={poster || undefined} controls autoPlay playsInline />
-          ) : assetUrl || poster ? (
-            <img src={assetUrl || poster} alt={entry.title} />
+          ) : mediaSrc && mediaState !== "error" ? (
+            <img
+              src={mediaSrc}
+              alt={entry.title}
+              data-state={mediaState}
+              data-remote={webOnly ? "true" : undefined}
+              onLoad={() => setMedia({ src: mediaSrc, state: "ready" })}
+              onError={() => setMedia({ src: mediaSrc, state: "error" })}
+            />
           ) : (
-            <div className="fm-media-empty-slot">
+            <div className="fm-media-empty-slot" data-testid="media-lightbox-fallback">
               {entry.kind === "video" ? <Film size={28} aria-hidden="true" /> : <ImagePlus size={28} aria-hidden="true" />}
-              <span>{fr ? "Aucun fichier local enregistré" : "No local file attached"}</span>
+              <span>{entry.remoteUrl ? (fr ? "Photo indisponible" : "Photo unavailable") : (fr ? "Aucun fichier local enregistré" : "No local file attached")}</span>
             </div>
           )}
+          {mediaSrc && mediaState === "loading" && entry.kind !== "video" ? <span className="fm-media-shimmer" aria-hidden="true" /> : null}
         </div>
 
         <div className="fm-media-modal-side">
@@ -173,6 +189,16 @@ export default function MediaLightbox({
               onBlur={commitMeta}
             />
           </label>
+
+          {webOnly ? (
+            <p className="fm-media-credit">
+              <span>{fr ? "Photo" : "Photo"}</span>
+              {" · "}
+              {safeSource ? (
+                <a href={safeSource} target="_blank" rel="noreferrer noopener">{creditText}</a>
+              ) : creditText}
+            </p>
+          ) : null}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">

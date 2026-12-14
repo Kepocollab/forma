@@ -1,5 +1,5 @@
 import { Plus, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { useFormaHost } from "@/openui/hostContext";
 import { categoryName, displayLabel } from "./classify";
 import { ExpenseForm, ExpenseSheet } from "./ExpenseForm";
@@ -13,6 +13,7 @@ import { PlanChips } from "./PlanChips";
 import { SafeEquation } from "./SafeEquation";
 import { SafeHero } from "./SafeHero";
 import { safeToSpend } from "./safeToSpend";
+import type { SafeToSpend } from "./safeTypes";
 
 interface Props {
   view: LedgerView;
@@ -37,6 +38,17 @@ export type ExpensePanelAction = { type: "new" } | { type: "edit"; row: LedgerRo
 export function expensePanel(_state: ExpensePanelState, action: ExpensePanelAction): ExpensePanelState {
   if (action.type === "close") return null;
   return action.type === "new" ? { kind: "new" } : { kind: "edit", row: action.row };
+}
+
+/** Collapsed summary of the details region: fixed bills and planned purchases, never a bare label. */
+export function detailsHint(safe: SafeToSpend, lang: "fr" | "en"): string {
+  const bills = safe.lines.find((item) => item.kind === "bills")?.count ?? 0;
+  const planned = safe.plans.length + safe.nextMonthPlans.length;
+  const fr = lang === "fr";
+  return [
+    bills > 0 ? (fr ? `${bills} facture${bills > 1 ? "s" : ""}` : `${bills} bill${bills > 1 ? "s" : ""}`) : "",
+    planned > 0 ? (fr ? `${planned} achat${planned > 1 ? "s" : ""} prévu${planned > 1 ? "s" : ""}` : `${planned} planned`) : "",
+  ].filter(Boolean).join(" · ");
 }
 
 function Reconciliation({ view, batches, rules, readOnly, setBatches, setRules }: Props) {
@@ -78,6 +90,8 @@ export function PersonalLedger(props: Props) {
   const [closing, setClosing] = useState(false);
   const [removed, setRemoved] = useState<string[] | null>(null);
   const [announce, setAnnounce] = useState("");
+  const [details, setDetails] = useState(false);
+  const moreId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const zone = useRef<SVGRectElement>(null);
@@ -154,11 +168,17 @@ export function PersonalLedger(props: Props) {
       <SafeHero view={view} safe={safe} readOnly={readOnly}
         onUseBudget={cents => { if (view.currency) setCurrency(view.currency); setBudget(cents); }} />
       {budgeted && (
-        <SafeEquation view={view} safe={safe} rules={rules} readOnly={readOnly} setRules={setRules} />
+        <SafeEquation view={view} safe={safe} rules={rules} readOnly={readOnly} setRules={setRules}
+          open={details} onToggle={() => setDetails(!details)} extraControls={moreId}
+          hint={detailsHint(safe, view.lang)} />
       )}
       {budgeted && <PaceChart view={view} safe={safe} today={today} zoneRef={zone} />}
       {budgeted && (
-        <PlanChips view={view} safe={safe} plans={plans} readOnly={readOnly} setPlans={setPlans} zoneRef={zone} />
+        <div className="fl-details-more" id={moreId} data-open={details ? "true" : "false"} inert={!details}>
+          <div>
+            <PlanChips view={view} safe={safe} plans={plans} readOnly={readOnly} setPlans={setPlans} zoneRef={zone} />
+          </div>
+        </div>
       )}
       {!view.empty && (
         <LedgerGroups view={view} readOnly={readOnly} rules={rules} setRules={setRules}

@@ -30,13 +30,15 @@ describe("workspace ink", () => {
 
   it("uses the four specified light/dark pairs and never changes the app accent", () => {
     for (const [family, light, dark] of [
-      ["amber", "#B45309", "#FBBF24"], ["steel", "#0369A1", "#38BDF8"],
-      ["iris", "#7C3AED", "#C084FC"], ["teal", "#047857", "#2DD4BF"],
+      ["amber", "#B45309", "#E9A84C"], ["steel", "#1E5A78", "#6CB4D9"],
+      ["iris", "#B84A27", "#E2825E"], ["teal", "#1D6B52", "#57B894"],
     ] as const) {
       expect(inkRules).toContain('[data-ink="' + family + '"] { --ink-data: var(--ink-' + family + ');');
       expect(tokens).toContain('--ink-' + family + ': ' + light + ';');
       expect(tokens).toContain('--ink-' + family + ': ' + dark + ';');
     }
+    expect(inkRules).not.toMatch(/\[data-ink="iris"\]\s*\.fp\s*\{/);
+    expect(inkRules).toContain("[data-ink] .fp.fp { --ink-data: var(--ink-plan); }");
     expect(inkRules).not.toMatch(/--(accent|fg|signal|positive|warning)\s*:/);
   });
 });

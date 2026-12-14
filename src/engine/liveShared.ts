@@ -1,5 +1,7 @@
 import type { LiveErrorInfo, LiveKeyConfig, LiveKeySource, LiveStatus, ReviewedRoute, BrowserRoute, ApprovedDestination } from "./types";
 import { extractVisibleToolTitle } from "./toolTitle";
+import { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, isTrustedProviderOrigin, presetForBaseUrl } from "./providerCatalog";
+export { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL };
 
 export const DEFAULT_LIVE_STATUS: LiveStatus = {
   available: false,
@@ -14,26 +16,6 @@ export type LiveStatusInfo = LiveStatus & {
   statelessProxy?: boolean;
   reviewedRoutes?: Readonly<Record<string, ReviewedRoute>>;
 };
-
-export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
-export const OPENAI_BASE_URL = "https://api.openai.com/v1";
-export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
-export const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
-export const DEFAULT_GATEWAY_MODELS = [
-  "google/gemini-4-neon-free",
-  "google/gemini-3-flash",
-  "openai/gpt-4.1-mini",
-  "anthropic/claude-haiku-4.5",
-  "openai/gpt-5-mini",
-  "google/gemini-3-pro",
-  "openai/gpt-4.1",
-  "openai/gpt-5",
-  "anthropic/claude-sonnet-4",
-  "anthropic/claude-sonnet-4.5",
-  "anthropic/claude-sonnet-5",
-  "gpt-4.1-mini",
-  "gpt-4.1",
-];
 
 /** Visible SurfaceHeader or single mounted instrument title, else a trimmed slice of the prompt. */
 export function extractTitleFromOpenUi(code: string, fallbackPrompt: string): string {
@@ -170,11 +152,13 @@ export function browserRoute(config:LiveKeyConfig) {
   const prior=byKey.get(config);
   if (prior) return prior;
   const {provider}=config;
-  const allowed=provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
-  const model=config.model?.trim() || defaultModelFor(provider);
-  if ((config.baseUrl?.trim() || allowed).replace(/\/+$/u,"")!==allowed ||
+  const preset=presetForBaseUrl(config.baseUrl,provider);
+  const fallback=provider==="openui-gateway" ? GATEWAY_BASE_URL : OPENAI_BASE_URL;
+  const endpoint=(config.baseUrl?.trim() || preset.baseUrl || fallback).replace(/\/+$/u,"");
+  const model=config.model?.trim() || preset.defaultModel || defaultModelFor(provider);
+  if (preset.wireProvider!==provider || !isTrustedProviderOrigin(endpoint) ||
       model.length>128 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(model)) return;
-  const route=Object.freeze({source:"browser" as const,provider,model,origin:new URL(allowed).origin});
+  const route=Object.freeze({source:"browser" as const,provider,model,origin:new URL(endpoint).origin});
   byKey.set(config,route);
   return route;
 }
@@ -195,8 +179,10 @@ export function destinationLabel(route:ApprovedDestination,fr:boolean) {
 
 /** Public status for a RAM-only browser key (never includes the key itself). */
 export function browserLiveStatus(config: LiveKeyConfig, source: LiveKeySource): LiveStatus {
-  const model = config.model?.trim() || defaultModelFor(config.provider);
-  const status:LiveStatus={ available: true, provider: config.provider, model, models: [model], source };
+  const preset = presetForBaseUrl(config.baseUrl, config.provider);
+  const model = config.model?.trim() || preset.defaultModel || defaultModelFor(config.provider);
+  const models = [model, ...preset.models.filter((entry) => entry !== model)];
+  const status:LiveStatus={ available: true, provider: config.provider, model, models, source };
   const route=source==="browser" && browserRoute(config);
   if (route) byStatus.set(status,route);
   return status;

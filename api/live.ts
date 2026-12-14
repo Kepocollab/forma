@@ -36,7 +36,12 @@ const MAX_ERROR_CHARS = 400;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
-interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+const ENV_FALLBACKS = [
+  ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"], ["DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"],
+  ["GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"], ["ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-haiku-4-5"],
+  ["GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"], ["MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"],
+] as const;
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 interface ChatMessage { role: string; content: string }
 
@@ -102,6 +107,12 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
     const baseUrl = trimBase(customBase.length > 0 ? customBase : OPENAI_BASE_URL);
     const models = serverAllowlist(env, model);
     return { status: availableStatus("openai-compatible", model, models), config: { apiKey: openai, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
+  }
+  for (const [key, fallbackBase, fallbackModel] of ENV_FALLBACKS) {
+    const apiKey = get(key); if (apiKey.length === 0) continue;
+    const model = requested.length > 0 ? requested : fallbackModel; const baseUrl = trimBase(customBase.length > 0 ? customBase : fallbackBase);
+    const models = serverAllowlist(env, model);
+    return { status: availableStatus("openai-compatible", model, models), config: { apiKey, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
   const status: LiveStatusPayload = { ok: true, available: false, provider: "none", model: "", models: serverAllowlist(env, ""), source: "none", statelessProxy: true };
   return { status, config: null };

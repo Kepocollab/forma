@@ -9,13 +9,51 @@ import type { Entry } from "@/ledger/statement";
 import { buildEmptyProject, editManualProject, type ManualPlan } from "@/plan/manualProject";
 import { addDays } from "@/plan/planDates";
 
-/** Exactly what `session.openLocalSurface` accepts, minus the generated id. */
+/** Exactly what `session.openLocalSurface` accepts, id included. */
 export interface ExampleSurface {
+  id: string;
   scenarioId: "day" | "ledger" | "manual-project";
   title: string;
   code: string;
   state: Record<string, unknown>;
   localOnly: true;
+}
+
+/** Stable ids: a reload finds the same four spaces instead of piling new ones up. */
+export const SAMPLE_IDS = {
+  today: "forma-sample-today",
+  yesterday: "forma-sample-yesterday",
+  ledger: "forma-sample-ledger",
+  project: "forma-sample-project",
+} as const;
+
+export const SAMPLE_ID_PREFIX = "forma-sample-";
+export const SAMPLE_YESTERDAY_ID = SAMPLE_IDS.yesterday;
+export const SAMPLE_DISMISSED_KEY = "forma-sample-dismissed";
+
+/** A space seeded by the sample morning, editable like any other. */
+export function isSampleWorkspaceId(id: string): boolean {
+  return id.startsWith(SAMPLE_ID_PREFIX);
+}
+
+/** Yesterday powers the carry loops; it is never a card of its own. */
+export function isHiddenSampleHelperId(id: string): boolean {
+  return id === SAMPLE_YESTERDAY_ID;
+}
+
+/** A dismissed sample morning never comes back on reload, even with an empty mirror. */
+export function isSampleDismissed(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(SAMPLE_DISMISSED_KEY) === "1";
+  } catch { return false; }
+}
+
+export function markSampleDismissed(dismissed: boolean): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (dismissed) localStorage.setItem(SAMPLE_DISMISSED_KEY, "1");
+    else localStorage.removeItem(SAMPLE_DISMISSED_KEY);
+  } catch { /* Blocked storage: the session keeps working in memory. */ }
 }
 
 const CURRENCY = "EUR";
@@ -29,21 +67,22 @@ function monthDays(count: number, dayOfMonth: number): number[] {
   return Array.from({ length: count }, (_, index) => 1 + (index * 2) % last);
 }
 
-/** A day dated yesterday: two tasks still open, one checked on that same day. */
+/** A day dated yesterday: two concrete tasks still open, one checked on that same day. */
 function exampleDay(lang: ContextLang, now: Date): ExampleSurface {
   const fr = lang === "fr";
   const yesterday = addDays(localToday(now), -1);
   const template = buildEmptyDay(lang, now);
-  // Started late, ran to the end: two tasks really did not fit, which is why the
-  // carry is offered — and why moving them lands today's plan right on 18:00.
+  // Started late, ran to the end: two real errands really did not fit, which is
+  // why the carry is offered — and why moving them is worth one click.
   const tasks = [
-    { label: fr ? "Préparer le sac" : "Pack the charger", minutes: 12 },
-    { label: fr ? "Passer à la banque" : "Call the bank", minutes: 8 },
+    { label: fr ? "Envoyer le devis final" : "Send final quote", minutes: 15 },
+    { label: fr ? "Confirmer la salle" : "Confirm venue", minutes: 10 },
     { label: fr ? "Arroser les plantes" : "Water the plants", minutes: 10, completedOn: [yesterday] },
   ];
   return {
+    id: SAMPLE_IDS.yesterday,
     scenarioId: "day",
-    title: fr ? "Exemple · hier" : "Example · yesterday",
+    title: fr ? "Hier" : "Yesterday",
     code: template.code,
     state: {
       ...template.initialState,
@@ -80,8 +119,9 @@ function todayDay(lang: ContextLang, now: Date): ExampleSurface {
     { label: fr ? "Répondre aux messages" : "Answer the messages", minutes: third, ...late },
   ];
   return {
+    id: SAMPLE_IDS.today,
     scenarioId: "day",
-    title: fr ? "Exemple · aujourd’hui" : "Example · today",
+    title: fr ? "Ma journée" : "Today",
     code: template.code,
     state: {
       ...template.initialState,
@@ -131,8 +171,9 @@ function exampleLedger(lang: ContextLang, now: Date): ExampleSurface {
     if (!("error" in merged)) batches = [...batches, merged.batch];
   }
   return {
+    id: SAMPLE_IDS.ledger,
     scenarioId: "ledger",
-    title: fr ? "Exemple · dépenses" : "Example · spending",
+    title: fr ? "Dépenses du mois" : "Monthly spending",
     code: template.code,
     state: {
       ...template.initialState,
@@ -161,8 +202,9 @@ function exampleProject(lang: ContextLang, now: Date): ExampleSurface {
   };
   const project = editManualProject(plan) ?? buildEmptyProject(lang, now);
   return {
+    id: SAMPLE_IDS.project,
     scenarioId: "manual-project",
-    title: fr ? "Exemple · lancement" : "Example · launch",
+    title: fr ? "Lancement produit" : "Product launch",
     code: project.code,
     state: project.initialState,
     localOnly: true,
@@ -172,7 +214,7 @@ function exampleProject(lang: ContextLang, now: Date): ExampleSurface {
 /**
  * Four synthetic local spaces for a first visit: today's plan, yesterday's
  * unfinished work, a real ledger and a launch plan. Zero personal data, zero
- * network, deterministic titles so the digest can name each one.
+ * network, stable sample ids so the morning desk survives a reload.
  */
 export function exampleMorning(lang: ContextLang, now = new Date()): ExampleSurface[] {
   return [todayDay(lang, now), exampleDay(lang, now), exampleLedger(lang, now), exampleProject(lang, now)];

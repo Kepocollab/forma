@@ -1,6 +1,7 @@
 import { Check, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import { entryDraft } from "@/engine/formDrafts";
 import { useFormaHost } from "@/openui/hostContext";
 import { readTabDraft, setTabDraft } from "@/engine/tabDraft";
@@ -105,22 +106,22 @@ export function ExpenseForm({ view, batches, editing, onSave, onCancel, onRemove
         {canChooseCurrency && (
           <label>
             {fr ? "Devise" : "Currency"}
-            <select value={view.currency} aria-label={fr ? "Devise" : "Currency"} required onChange={e => setCurrency(e.target.value)}>
-              {!view.currency && <option value="">{fr ? "Choisir" : "Choose"}</option>}
-              {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => <option key={code}>{code}</option>)}
-            </select>
+            <AtelierSelect value={view.currency} ariaLabel={fr ? "Devise" : "Currency"} className="w-full text-[14px]"
+              options={[
+                ...(!view.currency ? [{ value: "", label: fr ? "Choisir" : "Choose" }] : []),
+                ...["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => ({ value: code, label: code })),
+              ]}
+              onChange={next => { setNotice(null); setCurrency(next); }} />
           </label>
         )}
       </div>
       <div className="fl-inputs">
         <label>
           {fr ? "Catégorie" : "Category"}
-          <select aria-label={fr ? "Catégorie" : "Category"} data-testid="ledger-manual-category" value={category}
-            onChange={event => setCategory(event.target.value as Category)}>
-            {categories.filter(key => key !== "transfer").map(key => (
-              <option key={key} value={key}>{categoryName(key, view.lang)}</option>
-            ))}
-          </select>
+          <AtelierSelect ariaLabel={fr ? "Catégorie" : "Category"} testId="ledger-manual-category" value={category}
+            className="w-full text-[14px]"
+            options={categories.filter(key => key !== "transfer").map(key => ({ value: key, label: categoryName(key, view.lang) }))}
+            onChange={next => { setNotice(null); setCategory(next as Category); }} />
         </label>
         <label>
           Date

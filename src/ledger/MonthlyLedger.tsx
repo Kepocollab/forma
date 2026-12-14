@@ -1,7 +1,8 @@
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import { useLocalDate } from "@/day/useLocalDate";
 import { useFormaHost } from "@/openui/hostContext";
 import { decodeLedger } from "./batches";
@@ -57,13 +58,10 @@ export const MonthlyLedger = defineComponent({
           {view.personal && !readOnly && <button className="forma-press forma-focus-glow" type="button" aria-label={fr ? "Mois précédent" : "Previous month"}
             onClick={() => month.setValue(changeMonth(view.month, -1))}><ChevronLeft size={16} aria-hidden /></button>}
           {periods.length > 1 ? (
-            <label className="fl-pick">
-              <select aria-label={fr ? "Mois" : "Month"} value={view.month}
-                onChange={event => readOnly ? setReview(event.target.value) : month.setValue(event.target.value)}>
-                {periods.map(date => <option key={date} value={date}>{monthLabel(date, view.lang)}</option>)}
-              </select>
-              <ChevronDown size={14} aria-hidden />
-            </label>
+            <AtelierSelect ariaLabel={fr ? "Mois" : "Month"} align="start" value={view.month}
+              className="h-auto! w-auto! min-w-[7.5rem] max-w-full justify-between! rounded-full!"
+              options={periods.map(date => ({ value: date, label: monthLabel(date, view.lang) }))}
+              onChange={next => readOnly ? setReview(next) : month.setValue(next)} />
           ) : <span>{monthLabel(view.month, view.lang)}</span>}
           {view.personal && !readOnly && <button className="forma-press forma-focus-glow" type="button" aria-label={fr ? "Mois suivant" : "Next month"}
             onClick={() => month.setValue(changeMonth(view.month, 1))}><ChevronRight size={16} aria-hidden /></button>}
@@ -85,20 +83,26 @@ export const MonthlyLedger = defineComponent({
             {view.hasUnknown && (
               <label className="fl-choice">
                 {fr ? "Les montants positifs non identifiés sont des" : "Unlabelled positive amounts are"}
-                <select disabled={readOnly} value={String(direction.value ?? "")} onChange={e => direction.setValue(e.target.value)}>
-                  <option value="" disabled>{fr ? "À préciser" : "Choose"}</option>
-                  <option value="out">{fr ? "Dépenses" : "Expenses"}</option>
-                  <option value="in">{fr ? "Entrées" : "Deposits"}</option>
-                </select>
+                <AtelierSelect disabled={readOnly} value={String(direction.value ?? "")}
+                  ariaLabel={fr ? "Type des montants positifs" : "Positive amount type"} className="rounded-full!"
+                  options={[
+                    { value: "", label: fr ? "À préciser" : "Choose", disabled: true },
+                    { value: "out", label: fr ? "Dépenses" : "Expenses" },
+                    { value: "in", label: fr ? "Entrées" : "Deposits" },
+                  ]}
+                  onChange={next => direction.setValue(next)} />
               </label>
             )}
             {!data?.currency && !view.personal && (
               <label className="fl-choice">
                 {fr ? "Devise du relevé" : "Statement currency"}
-                <select disabled={readOnly} value={view.currency} onChange={e => currency.setValue(e.target.value)}>
-                  <option value="">{fr ? "Non précisée" : "Unspecified"}</option>
-                  {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => <option key={code}>{code}</option>)}
-                </select>
+                <AtelierSelect disabled={readOnly} value={view.currency}
+                  ariaLabel={fr ? "Devise du relevé" : "Statement currency"} className="rounded-full!"
+                  options={[
+                    { value: "", label: fr ? "Non précisée" : "Unspecified" },
+                    ...["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"].map(code => ({ value: code, label: code })),
+                  ]}
+                  onChange={next => currency.setValue(next)} />
               </label>
             )}
           </div>

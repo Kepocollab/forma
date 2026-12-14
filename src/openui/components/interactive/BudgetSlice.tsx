@@ -77,15 +77,12 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
       style={{ "--ink-data": sliceColor, contain: "layout style" } as CSSProperties}
       onPointerEnter={() => onHoverEnter(id)}
       onPointerLeave={() => onHoverLeave(id)}
-      className={`flex flex-col gap-1 px-4 py-2 ${isHighlighted ? "bg-[var(--surface-hover)]" : ""} ${isDimmed ? "opacity-70" : ""}`}
+      className={`flex flex-col gap-1.5 px-4 py-3 ${isHighlighted ? "bg-[var(--surface-hover)]" : ""} ${isDimmed ? "opacity-70" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="h-3.5 w-1.5 shrink-0 rounded-full"
           style={{ backgroundColor: sliceColor, boxShadow: isHighlighted ? `0 0 10px ${sliceColor}` : undefined, transform: isHighlighted ? "scaleY(1.18)" : undefined }} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{label}</span>
-        {target !== null && Math.round(pct) !== Math.round(target) ? (
-          <span className="shrink-0 text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{fr ? `cible ${Math.round(target)}\u202f%` : `target ${Math.round(target)}%`}</span>
-        ) : null}
         <span className="inline-flex shrink-0 items-center gap-1 text-[13px] leading-5 tabular-nums">
           <span className="font-medium text-[var(--fg-muted)]">{share}</span>
           {editing ? (

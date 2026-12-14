@@ -209,7 +209,7 @@ export const MarkupBoard = defineLazy(
 
 export const MediaItem = defineLazy(
   "MediaItem",
-  'One image or video entry inside MediaBoard: unique id, short title, kind ("image" | "video"), optional caption, tags (up to 4 short labels), aspect ("auto" | "square" | "landscape" | "portrait"), optional note. Do not use external image/video URLs.',
+  'One image or video entry inside MediaBoard: unique id, short title, kind ("image" | "video"), optional caption, tags (up to 4 short labels), aspect ("auto" | "square" | "landscape" | "portrait"), optional note, and optional imageQuery (short descriptive web photo search query resolved client-side via Wikimedia Commons when the user asks for real imagery). Do not pass arbitrary raw external URLs.',
   z.object({
     id: z.string(),
     title: z.string(),
@@ -218,6 +218,7 @@ export const MediaItem = defineLazy(
     tags: z.array(z.string()).max(4).optional().default([]),
     aspect: z.enum(["auto", "square", "landscape", "portrait"]).optional().default("auto"),
     note: z.string().optional(),
+    imageQuery: z.string().optional(),
   }),
   () => import("./components/instruments/MediaBoard").then((m) => m.MediaItem.component),
 );

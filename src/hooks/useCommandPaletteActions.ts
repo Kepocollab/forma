@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { CommandPaletteProps, StarterLaunchId } from "@/components/studio/CommandPalette";
 import type { ContextLang } from "@/context/types";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
@@ -12,6 +12,42 @@ function isTextInputElement(target: HTMLElement | null): boolean {
   if (!target) return false;
   if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
   return target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
+}
+
+interface SpeedShortcuts {
+  onToggleTheme?: () => void;
+  onFork?: () => void;
+  onCompare?: () => void;
+}
+
+/**
+ * Alt/Option desktop accelerators for the few verbs worth memorizing.
+ * Inert while typing, composing, or whenever a menu/dialog owns the focus.
+ */
+function useSpeedShortcuts(input: SpeedShortcuts): void {
+  const latest = useRef(input);
+  latest.current = input;
+  const active = Boolean(input.onToggleTheme || input.onFork || input.onCompare);
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const typing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"
+        || target.tagName === "SELECT" || target.isContentEditable));
+      if (typing || document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      const { onToggleTheme, onFork, onCompare } = latest.current;
+      const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
+      const run = event.code === "KeyT" || letter === "t" ? onToggleTheme
+        : event.code === "KeyB" || letter === "b" ? onFork
+        : event.code === "KeyC" || letter === "c" ? onCompare : undefined;
+      if (!run) return;
+      event.preventDefault();
+      run();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active]);
 }
 
 /** Measures the bottom CommandDock wrapper so toasts stay 0px above attached sources. */
@@ -64,7 +100,7 @@ export function useIdlePrefetch(prefetchNow: boolean, load: () => Promise<unknow
   }, [prefetchNow, load]);
 }
 
-/** Global keyboard shortcuts for CommandPalette, workspace cycling, and Undo/Redo (including range inputs). */
+/** Global keyboard shortcuts: palette, workspace cycling, Undo/Redo, and the Alt/Option speed verbs. */
 export function useAppShortcuts({
   session,
   compareOpen,
@@ -72,6 +108,9 @@ export function useAppShortcuts({
   paletteOpen,
   onTogglePalette,
   onOpenPalette,
+  onToggleTheme,
+  onFork,
+  onCompare,
 }: {
   session: ReturnType<typeof useFormaSession>;
   compareOpen: boolean;
@@ -79,7 +118,11 @@ export function useAppShortcuts({
   paletteOpen: boolean;
   onTogglePalette: () => void;
   onOpenPalette: () => void;
+  onToggleTheme?: () => void;
+  onFork?: () => void;
+  onCompare?: () => void;
 }): void {
+  useSpeedShortcuts({ onToggleTheme, onFork, onCompare });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -194,6 +237,9 @@ export function useCommandPaletteActions(input: PaletteWiringInput): CommandPale
     session, ctx, home, travel, theme, paletteOpen, inspectorOpen, surfaceReady, canCompare, canReset, active,
     onClosePalette, onOpenCompare, onOpenConnect, onToggleTheme, onToggleInspector, onRequestQuotes,
   } = input;
+  // Same speed verbs as useAppShortcuts; whichever listener runs first claims the key.
+  const speedFork = !session.showHome && surfaceReady && active ? () => session.duplicateWorkspace(active.id) : undefined;
+  useSpeedShortcuts({ onToggleTheme, onFork: speedFork, onCompare: canCompare ? onOpenCompare : undefined });
   return useMemo(() => buildCommandPaletteProps({
     session, ctx, home, travel, theme, paletteOpen, inspectorOpen, surfaceReady, canCompare, canReset, active,
     onClosePalette, onOpenCompare, onOpenConnect, onToggleTheme, onToggleInspector, onRequestQuotes,

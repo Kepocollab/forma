@@ -38,6 +38,26 @@ export function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): s
   return "#1";
 }
 
+/** One big answer above the gesture: rank, leader name, weighted score, tabular. */
+export interface MatrixVerdictProps {
+  name: string;
+  score: number;
+  lang: MatrixLanguage;
+}
+
+export function MatrixVerdict({ name, score, lang }: MatrixVerdictProps) {
+  return (
+    <div className="matrix-verdict">
+      <span className="matrix-verdict-rank">#1</span>
+      <span className="matrix-verdict-name">{name}</span>
+      <span className="matrix-verdict-score">
+        {countText(score, lang)}
+        <span className="matrix-verdict-unit">/100</span>
+      </span>
+    </div>
+  );
+}
+
 export interface CandidateRowBodyProps {
   name: string;
   rank: number;

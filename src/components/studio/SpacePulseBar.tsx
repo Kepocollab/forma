@@ -3,6 +3,8 @@ import { Columns2, GitBranch, Lock, LockOpen, StickyNote } from "lucide-react";
 import { comparableWorkspaces } from "@/engine/workspaceComparison";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import { nextForkLabel } from "@/hooks/sessionHelpers";
+import { formatShortcut } from "@/utils/platformShortcut";
+import { KbdHint } from "./KbdHint";
 
 export interface SpacePulseBarProps {
   workspace: SavedWorkspace;
@@ -46,6 +48,8 @@ export const SpacePulseBar = memo(function SpacePulseBar({
     () => nextForkLabel(workspace.title, workspaces.map((w) => w.title)),
     [workspace.title, workspaces],
   );
+  const forkKey = formatShortcut({ alt: true, key: "B" });
+  const compareKey = formatShortcut({ alt: true, key: "C" });
 
   useEffect(() => {
     if (streaming) setEditing(false);
@@ -111,14 +115,18 @@ export const SpacePulseBar = memo(function SpacePulseBar({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-1">
-        <button type="button" disabled={streaming} data-testid="space-quick-fork" onClick={onFork} className={BTN}>
+        <button type="button" disabled={streaming} data-testid="space-quick-fork" onClick={onFork}
+          title={`${forkLabel} (${forkKey})`} aria-keyshortcuts="Alt+B" className={BTN}>
           <GitBranch size={13} strokeWidth={1.6} aria-hidden="true" />
           <span>{forkLabel}</span>
+          <KbdHint shortcut={{ alt: true, key: "B" }} />
         </button>
         {hasComparable ? (
-          <button type="button" disabled={streaming} data-testid="space-quick-compare" onClick={onCompare} className={BTN}>
+          <button type="button" disabled={streaming} data-testid="space-quick-compare" onClick={onCompare}
+            title={`${fr ? "Comparer" : "Compare"} (${compareKey})`} aria-keyshortcuts="Alt+C" className={BTN}>
             <Columns2 size={13} strokeWidth={1.6} aria-hidden="true" />
             <span>{fr ? "Comparer" : "Compare"}</span>
+            <KbdHint shortcut={{ alt: true, key: "C" }} />
           </button>
         ) : null}
         <button

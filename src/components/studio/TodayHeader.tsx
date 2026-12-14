@@ -1,4 +1,5 @@
 import "@/styles/today.css";
+import type { ReactNode } from "react";
 import type { Ink } from "@/openui/workspaceInk";
 import type { OpenLoop, TodayDigest } from "@/engine/todayDigest";
 import { useReducedMotion } from "@/hooks/useToday";
@@ -8,6 +9,8 @@ import { TodaySentence } from "./TodaySentence";
 export interface TodayHeaderProps {
   digest: TodayDigest;
   lang: "fr" | "en";
+  /** Quiet sample notice, rendered above the greeting when the host has one. */
+  sampleBanner?: ReactNode;
   /** Local ISO day, used only for the quiet date beside the greeting. */
   date?: string;
   /** Overrides the live media query; tests and server renders pass it explicitly. */
@@ -47,7 +50,7 @@ export function greetingDate(date: string | undefined, lang: "fr" | "en"): strin
  * page never shows an empty briefing.
  */
 export function TodayHeader({
-  digest, lang, date, reducedMotion, onOpen, onCarry, onUndoCarry, inkFor,
+  digest, lang, sampleBanner, date, reducedMotion, onOpen, onCarry, onUndoCarry, inkFor,
 }: TodayHeaderProps) {
   const fr = lang === "fr";
   const preferred = useReducedMotion();
@@ -61,6 +64,7 @@ export function TodayHeader({
   if (empty) {
     return (
       <header className="today-head" data-empty="true" data-motion={quiet ? "off" : "on"}>
+        {sampleBanner}
         <h1 className="today-fallback">
           <span className="forma-mask-clip">
             <span className="forma-home-mask-roll">{fr ? "Mes espaces" : "My spaces"}</span>
@@ -74,6 +78,7 @@ export function TodayHeader({
   const day = greetingDate(date, lang);
   return (
     <header className="today-head" data-motion={quiet ? "off" : "on"}>
+      {sampleBanner}
       <p className="today-greet">
         <span className={quiet ? "today-greet-word" : "today-greet-word today-greet-in"}>
           {greetingWord(digest.greeting, lang)}

@@ -1,76 +1,48 @@
 /* 01 · Today — one answer on the returning home, in each space's own ink. */
 .today-head {
   --today-brief: clamp(1.75rem, 1.1rem + 2vw, 2.5rem);
-  --today-leading: 1.18;
-  display: grid;
-  gap: 14px;
-  width: 100%;
-  max-width: 980px;
-  min-width: 0;
-  color: var(--fg);
-  text-align: start;
+  --today-leading: 1.22;
+  display: grid; gap: 14px; width: 100%; max-width: 980px; min-width: 0;
+  color: var(--fg); text-align: start;
 }
 .today-head[data-empty="true"] { gap: 0; }
 
+/* Watchmaker rule: one calibrated 34 px hairline, never a boxed badge. */
 .today-head .today-greet {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  max-width: none;
-  margin: 0;
-  color: var(--fg-muted);
-  font: 500 0.8125rem/1.125rem var(--font-sans);
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
+  position: relative; display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: 4px 12px; max-width: none; margin: 0; padding-block-start: 11px;
+  color: var(--fg-muted); font: 500 0.8125rem/1.125rem var(--font-sans);
+  letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+}
+.today-head .today-greet::before {
+  content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 0;
+  width: 34px; height: 2px; border-radius: 2px; opacity: 0.62; pointer-events: none;
+  background: linear-gradient(90deg, var(--fg) 0 14px, var(--line-strong) 14px 100%);
 }
 .today-greet-word { color: var(--fg); font-weight: 600; }
-.today-greet-date { white-space: nowrap; }
+.today-greet-date { white-space: nowrap; text-transform: none; }
 
-/* One paragraph: facts flow, wrap and balance as a single spoken sentence. */
+/* One paragraph in Newsreader: serial warmth, not a headline stack. */
 .today-head h1.today-sentence,
 .fs-home .today-head h1.today-sentence {
-  max-width: 100%;
-  margin: 0;
-  color: var(--fg);
-  font: 600 var(--today-brief)/var(--today-leading) var(--font-display);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  text-wrap: balance;
-  overflow-wrap: break-word;
+  max-width: 100%; margin: 0; color: var(--fg); font-family: var(--font-editorial);
+  font-size: var(--today-brief); font-weight: 450; line-height: var(--today-leading);
+  letter-spacing: -0.022em; font-variant-numeric: tabular-nums;
+  text-wrap: balance; overflow-wrap: break-word;
 }
 .today-fallback { margin: 0; }
 
 .today-clause-wrap { display: inline; }
 /* Inline, muted, and never a size jump: the connector is a word, not a block. */
-.today-join {
-  display: inline;
-  color: var(--fg-muted);
-  font: inherit;
-  letter-spacing: inherit;
-}
+.today-join { display: inline; color: var(--fg-muted); font: inherit; letter-spacing: inherit; }
 
 .today-token {
-  display: inline-block;
-  max-width: calc(100% - 2.75em);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink-data, var(--fg));
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: inherit;
-  line-height: inherit;
-  text-align: start;
-  vertical-align: baseline;
-  cursor: pointer;
-  text-decoration-line: underline;
-  text-decoration-style: dotted;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  display: inline-block; max-width: calc(100% - 2.75em); margin: 0; padding: 0; border: 0;
+  border-radius: 6px; background: none; color: var(--ink-data, var(--fg)); font: inherit;
+  font-variant-numeric: tabular-nums; letter-spacing: inherit; line-height: inherit;
+  text-align: start; vertical-align: baseline; cursor: pointer;
+  text-decoration-line: underline; text-decoration-style: dotted; text-decoration-thickness: 1px;
+  text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
 }
 @media (hover: hover) {
   .today-token:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
@@ -78,81 +50,48 @@
 .today-token:focus-visible { outline: none; text-decoration-style: solid; text-decoration-color: currentColor; }
 .today-token:active { text-decoration-color: currentColor; }
 /* Cents keep their place but drop a size, so the balance still reads at a glance. */
-.today-cents {
-  font-size: 0.72em;
-  letter-spacing: 0;
-}
+.today-cents { font-size: 0.72em; letter-spacing: 0; }
 
 /* A real delta, then silence. It stays in the reading order and returns on hover/focus. */
 .today-since {
-  display: inline;
-  margin-inline-start: 0.4em;
-  padding: 0.12em 0.45em;
-  border-radius: 999px;
-  background: var(--surface-alt);
-  color: var(--fg-muted);
-  font: 500 0.75rem/1.4 var(--font-sans);
-  letter-spacing: 0;
-  white-space: nowrap;
-  opacity: 1;
+  display: inline; margin-inline-start: 0.4em; padding: 0.12em 0.45em; border-radius: 999px;
+  background: var(--surface-alt); color: var(--fg-muted);
+  font: 500 0.75rem/1.4 var(--font-sans); letter-spacing: 0; white-space: nowrap; opacity: 1;
 }
 .today-since[data-shown="false"] { opacity: 0; }
 .today-clause-wrap:hover .today-since,
 .today-clause-wrap:focus-within .today-since { opacity: 1; }
 
-/* Waiting on you: a compact list, one honest action per row, one shared edge. */
+/* Waiting on you: one architectural paper ledger card, one honest action per row. */
 .today-loops {
-  display: grid;
-  gap: 4px;
-  max-width: 560px;
-  min-width: 0;
-  margin-top: 10px;
+  display: grid; gap: 4px; max-width: 560px; min-width: 0; margin-top: 10px;
+  padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); box-shadow: var(--shadow-card);
 }
 .today-head .today-loops-label {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 2px;
-  color: var(--fg-muted);
-  font: 550 0.8125rem/1.125rem var(--font-sans);
-  letter-spacing: 0;
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 2px;
+  color: var(--fg-muted); font: 550 0.8125rem/1.125rem var(--font-sans); letter-spacing: 0;
 }
 .today-loops-count { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .today-loop-list { display: grid; min-width: 0; }
-.today-loop {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
+.today-loop { display: grid; grid-template-rows: 1fr; opacity: 1; }
 .today-loop[data-gone="true"] { grid-template-rows: 0fr; opacity: 0; }
 .today-loop-clip { min-height: 0; overflow: hidden; }
 .today-loop-row {
-  display: grid;
-  grid-template-columns: 3px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
+  display: grid; grid-template-columns: 3px minmax(0, 1fr) auto;
+  align-items: center; gap: 12px; min-height: 44px;
 }
 .today-loop + .today-loop .today-loop-row { box-shadow: inset 0 1px 0 var(--line); }
 .today-loop-mark { width: 3px; height: 20px; border-radius: 3px; background: var(--ink-data, var(--fg-muted)); }
 .today-loop-text {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg);
+  min-width: 0; overflow: hidden; color: var(--fg);
   font: 550 0.8125rem/1.125rem var(--font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-overflow: ellipsis; white-space: nowrap;
 }
 .today-loop-action {
-  justify-self: end;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface-alt);
-  color: var(--fg);
-  font: 600 0.75rem/1rem var(--font-sans);
-  white-space: nowrap;
+  justify-self: end; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-strong);
+  border-radius: 999px; background: var(--surface-alt); color: var(--fg);
+  font: 600 0.75rem/1rem var(--font-sans); white-space: nowrap;
 }
 @media (hover: hover) {
   .today-loop-action:hover { background: var(--surface-hover); border-color: var(--fg-muted); }
@@ -160,28 +99,16 @@
 @media (pointer: coarse) {
   .today-loop-action { min-height: 44px; }
 }
-.today-loop-note {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-}
+.today-loop-note { display: grid; grid-template-rows: 0fr; opacity: 0; }
 .today-loop-note[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .today-loop-note-clip { min-height: 0; overflow: hidden; }
 .today-loop-note-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0 2px;
-  color: var(--fg-muted);
-  font: 500 0.75rem/1.125rem var(--font-sans);
+  display: flex; align-items: center; gap: 10px; padding: 8px 0 2px;
+  color: var(--fg-muted); font: 500 0.75rem/1.125rem var(--font-sans);
 }
 .today-loop-undo {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--fg);
+  min-height: 32px; padding: 0 10px; border: 1px solid var(--line-strong);
+  border-radius: 999px; background: transparent; color: var(--fg);
   font: 600 0.75rem/1rem var(--font-sans);
 }
 @media (hover: hover) {
@@ -191,29 +118,41 @@
   .today-loop-undo { min-height: 44px; }
 }
 .today-head .today-loop-error {
-  margin: 4px 0 0;
-  color: var(--prism-warm);
+  margin: 4px 0 0; color: var(--prism-warm);
   font: 500 0.75rem/1.125rem var(--font-sans);
 }
 
 /* First run only: the invitation to open the synthetic morning. */
 .today-example {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 2px;
-  padding: 0;
-  color: var(--fg-muted);
-  font: 500 0.75rem/1rem var(--font-sans);
+  display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0;
+  color: var(--fg-muted); font: 500 0.75rem/1rem var(--font-sans);
   background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 calc(100% - 9px);
-  background-size: 100% 1px;
+  background-repeat: no-repeat; background-position: 0 calc(100% - 9px); background-size: 100% 1px;
 }
 @media (hover: hover) {
   .today-example:hover { color: var(--fg); background-size: 100% 2px; }
 }
 .today-example:focus-visible { color: var(--fg); background-size: 100% 2px; }
+
+/* Synthetic morning strip: one quiet line, a hairline, one crisp reset. */
+.today-sample-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  margin-block-end: 2px; padding-block-end: 12px; border-block-end: 1px solid var(--line);
+  color: var(--fg-muted); font: 500 0.8125rem/1.35 var(--font-sans);
+}
+.today-sample-banner > p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.today-sample-banner button {
+  display: inline-flex; align-items: center; justify-content: center; margin-inline-start: auto;
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--surface); color: var(--fg);
+  font: 600 0.75rem/1rem var(--font-sans); white-space: nowrap;
+}
+@media (hover: hover) {
+  .today-sample-banner button:hover { background: var(--surface-alt); border-color: var(--fg-muted); }
+}
+/* The strip owns the rule while it is shown: one hairline, never two. */
+.today-head:has(> .today-sample-banner) .today-greet { padding-block-start: 0; }
+.today-head:has(> .today-sample-banner) .today-greet::before { display: none; }
 
 /* Calm transitions only: every one of them is skipped, not shortened, when asked. */
 @media (prefers-reduced-motion: no-preference) {
@@ -249,28 +188,18 @@
  * A briefing needs the whole row: the answer first, then the request.
  */
 .fs-home[data-returning=true] .fs-workshop-heading:has(> .today-head) {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  align-self: start;
-  padding-bottom: 0;
+  grid-column: 1 / -1; grid-row: 1; align-self: start; padding-bottom: 0;
 }
 @media (min-width: 880px) {
   /* `.fs-request-frame` is `display: contents`, so these are descendant matches, not children. */
   .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-compose {
-    grid-column: 1 / 3;
-    grid-row: 2;
-    max-width: 760px;
-    margin-top: 8px;
+    grid-column: 1 / 3; grid-row: 2; max-width: 760px; margin-top: 8px;
   }
   .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .forma-home-stagger:not(.fs-offline) {
-    grid-column: 1 / 3;
-    grid-row: 3;
-    justify-self: start;
+    grid-column: 1 / 3; grid-row: 3; justify-self: start;
   }
   .fs-home[data-returning=true] .fs-home-inputs:has(.today-head) .fs-offline {
-    grid-column: 3;
-    grid-row: 2;
-    align-self: center;
+    grid-column: 3; grid-row: 2; align-self: center;
   }
 }
 
@@ -279,8 +208,8 @@
   .today-head h1.today-sentence,
   .fs-home .today-head h1.today-sentence {
     font-size: clamp(1.5rem, 1.1rem + 2vw, 1.75rem);
-    letter-spacing: -0.018em;
-    line-height: 1.2;
+    letter-spacing: -0.018em; line-height: 1.22;
   }
   .today-loop-text { font-size: 0.8125rem; }
+  .today-loops { padding: 10px 12px; }
 }

@@ -33,6 +33,7 @@ export const BudgetSplit = defineComponent({
 
     const total = Number.isFinite(props.total) ? props.total : 0;
     const unit = typeof props.unit === "string" ? props.unit : "", symbol = typeof props.symbol === "string" ? props.symbol : "";
+    const unitLabel = unit.trim();
     const display = symbol && !Number.isInteger(total) ? formatCentsValue(Math.round(total * 100), symbol) : symbol + formatNumber(total);
     const value: BudgetState = useMemo(
       () => ({ total, unit, symbol, readOnly, domIdFor, registerSlice, removeSlice, hoveredId: null, setHoveredId, colorForId }),
@@ -40,13 +41,16 @@ export const BudgetSplit = defineComponent({
     );
 
     return (
-      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-2.5 ${patchClass(isPatched, pulseKey)}`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
-          <h3 className="font-[family-name:var(--font-display)] text-[14px] font-semibold leading-5 tracking-[-0.015em] text-[var(--fg)]">{props.title}</h3>
-          <span className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)]">{`${display}${unit}`}</span>
-        </div>
+      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}>
+        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-0.5">
+          <h3 className="font-[family-name:var(--font-display)] text-[13px] font-medium leading-5 tracking-[-0.01em] text-[var(--fg-muted)]">{props.title}</h3>
+          <p className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+            <span className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-none tracking-[-0.035em] text-[var(--fg)] max-sm:text-[24px]">{display}</span>
+            {unitLabel ? <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{unitLabel}</span> : null}
+          </p>
+        </header>
         <div style={{ contain: "layout style" }} className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-2.5 px-4 py-3"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
+          <div className="flex flex-col gap-3 px-4 pb-2.5 pt-3.5"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}><BudgetControlContext.Provider value={store}>{renderNode(props.slices ?? [])}</BudgetControlContext.Provider></BudgetContext.Provider>
           </div>

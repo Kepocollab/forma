@@ -157,7 +157,9 @@ export function HomeCanvas({
     );
   }
 
-  const placeholder = hasSources ? copy.placeholderHomeAttached : fr ? "Écris ta demande…" : "Write your request…";
+  const placeholder = hasSources ? copy.placeholderHomeAttached
+    : returning ? (fr ? "Mettre à jour un espace ou créer un outil…" : "Update a space or create a new tool…")
+      : fr ? "Écris ta demande…" : "Write your request…";
   return (
     <section ref={homeRef} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
       <RgbPixelBackdrop />

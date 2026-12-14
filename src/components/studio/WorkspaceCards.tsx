@@ -12,6 +12,7 @@ import { requestPinnedInstrument } from "./pinnedInstrument";
 import { ArrowUpRight, Pin, Plus, Minus, RotateCw, Check, Lock, StickyNote, Undo2, X } from "lucide-react";
 import { workspaceInk, type Ink } from "@/openui/workspaceInk";
 import type { HomePreview } from "@/engine/homePreview";
+import { isHiddenSampleHelperId } from "@/engine/exampleSpaces";
 import { TabRunIndicator } from "../TabRunIndicator";
 
 const QUOTA_ERROR_TYPES = new Set(["promotion_blocked", "rate_limited", "limit_exceeded", "insufficient_balance", "missing_api_key"]);
@@ -245,9 +246,11 @@ function WorkspaceCard({ card, fr, onOpen, onRemove, featured }: {
 export function WorkspaceCards({ cards, fr, onOpen, onRemove }: {
   cards: readonly Card[]; fr: boolean; onOpen?: (id: string) => void; onRemove?: (id: string) => void;
 }) {
-  if (!cards.length) return null;
-  const featured = cards.find((card) => card.pin) ?? cards.find((card) => (!card.run || card.run.phase === "done") && (card.chart || card.review || card.dayEdit || card.progress));
-  const ordered = featured ? [featured, ...cards.filter((card) => card !== featured)] : cards;
+  // Yesterday's plan powers the carry loops; it must never become a fourth card.
+  const visible = cards.filter((card) => !isHiddenSampleHelperId(card.id));
+  if (!visible.length) return null;
+  const featured = visible.find((card) => card.pin) ?? visible.find((card) => (!card.run || card.run.phase === "done") && (card.chart || card.review || card.dayEdit || card.progress));
+  const ordered = featured ? [featured, ...visible.filter((card) => card !== featured)] : visible;
   return <div className="fs-collection relative z-[1]" role="group" aria-label={fr ? "Mes espaces" : "My spaces"}>
     {ordered.map((card) => <WorkspaceCard key={card.id} card={card} fr={fr} onOpen={onOpen} onRemove={onRemove} featured={card === featured} />)}
   </div>;

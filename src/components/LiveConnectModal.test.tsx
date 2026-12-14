@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { LiveConnectModal, type LiveConnectModalProps } from "./LiveConnectModal";
 import { formatModelOption } from "./studio/FormaModelPicker";
+import { PROVIDER_PRESETS } from "@/engine/providerCatalog";
 
 function renderModal(overrides: Partial<LiveConnectModalProps> = {}): string {
   const base: LiveConnectModalProps = {
@@ -18,6 +19,10 @@ function renderModal(overrides: Partial<LiveConnectModalProps> = {}): string {
   return renderToStaticMarkup(<LiveConnectModal {...base} {...overrides} />);
 }
 
+function selectedPill(html: string): string {
+  return html.match(/aria-pressed="true"[^>]*>([^<]+)</)?.[1] ?? "";
+}
+
 describe("formatModelOption", () => {
   it("formats fast-first speed tier labels in EN and FR without status dots", () => {
     expect(formatModelOption("google/gemini-4-neon-free", "en")).toBe("Gemini 4 Neon · Ultra-fast");
@@ -28,35 +33,73 @@ describe("formatModelOption", () => {
   });
 });
 
-describe("LiveConnectModal custom picker & accessibility", () => {
-  it("shows custom optical-glass model picker in !editKey connected view without native select", () => {
-    const html = renderModal({ liveAvailable: true, startWithKeyForm: false });
+describe("LiveConnectModal provider hub", () => {
+  it("shows the custom optical-glass picker in the connected view with zero native select", () => {
+    const html = renderModal();
     expect(html).toContain('data-testid="live-model-select"');
     expect(html).toContain('role="combobox"');
     expect(html).toContain("Gemini 4 Neon · Ultra-fast");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
     expect(html).not.toContain("<select");
-    expect(html).not.toContain("AI · Live");
     expect(html).not.toContain("●");
+    expect(selectedPill(html)).toBe("OpenUI Gateway");
+  });
+
+  it("renders every curated provider pill and auto-fills its endpoint and model", () => {
+    for (const preset of PROVIDER_PRESETS) {
+      const html = renderModal({
+        liveAvailable: false,
+        defaultProvider: preset.wireProvider,
+        defaultBaseUrl: preset.baseUrl || "https://api.example.com/v1",
+        defaultModel: preset.defaultModel,
+      });
+      expect(selectedPill(html), preset.id).toBe(preset.id === "custom" ? "Custom (HTTPS)" : preset.label);
+      if (preset.id === "custom") expect(html, preset.id).toContain('id="live-model"');
+      else {
+        expect(html, preset.id).toContain('data-testid="live-model-select"');
+        expect(html, preset.id).toContain(formatModelOption(preset.defaultModel, "en"));
+      }
+      expect(html, preset.id).not.toContain("<select");
+    }
+    const html = renderModal({ liveAvailable: false });
+    for (const preset of PROVIDER_PRESETS) expect(html).toContain(preset.label);
+  });
+
+  it("keeps the provider identity on reopen even when two providers share a default model", () => {
+    const openrouter = PROVIDER_PRESETS.find((preset) => preset.id === "openrouter");
+    const html = renderModal({
+      defaultProvider: "openai-compatible",
+      defaultModel: "google/gemini-2.5-flash",
+      models: openrouter?.models ?? [],
+    });
+    expect(selectedPill(html)).toBe("OpenRouter");
+    expect(html).toContain("OpenRouter");
+  });
+
+  it("keeps the endpoint quiet for curated providers and reveals it for custom only", () => {
+    const curated = renderModal({ liveAvailable: false, defaultBaseUrl: "https://api.openai.com/v1", defaultProvider: "openai-compatible", defaultModel: "gpt-4.1-mini" });
+    expect(curated).not.toContain('id="live-base-url"');
+    expect(curated).toContain("Custom endpoint");
+    expect(curated).toContain('placeholder="sk-..."');
+    expect(curated).toContain('data-testid="live-model-select"');
+    const custom = renderModal({ liveAvailable: false, defaultProvider: "openai-compatible", defaultBaseUrl: "https://api.example.com/v1", defaultModel: "my-private-model" });
+    expect(custom).toContain('id="live-base-url"');
+    expect(custom).toContain('id="live-model"');
+    expect(custom).toContain("my-private-model");
+    expect(custom).not.toContain('data-testid="live-model-select"');
   });
 
   it("renders >= 44px touch targets, 16px mobile inputs, and localized FR copy morph label", () => {
     const keyView = renderModal({ liveAvailable: false, lang: "fr" });
     expect(keyView).toContain('data-testid="live-model-select"');
     expect(keyView).toContain("Copier");
+    expect(keyView).toContain("Autre (HTTPS)");
+    expect(keyView).toContain("Endpoint avancé");
     expect(keyView).toContain("max-sm:text-[16px]");
     expect(keyView).toContain("h-11 w-11");
     expect(keyView).toContain("min-h-11");
     expect(keyView).not.toContain("<select");
-  });
-
-  it("retains direct text inputs for custom openai-compatible endpoints", () => {
-    const byok = renderModal({
-      liveAvailable: false,
-      defaultProvider: "openai-compatible",
-      defaultModel: "gpt-4.1-mini",
-    });
-    expect(byok).toContain('id="live-base-url"');
-    expect(byok).toContain('id="live-model"');
-    expect(byok).toContain("max-sm:text-[16px]");
+    expect(keyView).not.toContain('id="live-base-url"');
   });
 });

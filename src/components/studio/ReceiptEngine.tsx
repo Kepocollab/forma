@@ -4,12 +4,12 @@ type Phase = "waiting" | "received" | "repairing";
 type Pose = { speed: number; radius: number; amplitude: number; twist: number };
 type Paint = {
   face: string;
-  edge: string;
+  contour: string;
   line: string;
   base: string;
   stroke: string;
   signal: string;
-  violet: string;
+  iris: string;
   positive: string;
   warm: string;
   warning: string;
@@ -29,16 +29,19 @@ function paint(ctx: CanvasRenderingContext2D, angle: number, pose: Pose, timeSec
   const { radius, amplitude, twist } = pose;
   ctx.clearRect(0, 0, 360, 236);
 
-  const poly = (fill: string, points: Point[], outline?: string, lineWidth = 0.7) => {
+  const poly = (fill: string, points: Point[], outline?: string, lineWidth = 0.7, strokeAlpha = 1) => {
     ctx.beginPath();
     points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
     if (outline) {
+      const previous = ctx.globalAlpha;
+      ctx.globalAlpha = previous * strokeAlpha;
       ctx.strokeStyle = outline;
       ctx.lineWidth = lineWidth;
       ctx.stroke();
+      ctx.globalAlpha = previous;
     }
   };
 
@@ -54,8 +57,8 @@ function paint(ctx: CanvasRenderingContext2D, angle: number, pose: Pose, timeSec
     }
   };
 
-  ctx.globalAlpha = 0.045;
-  for (let j = 0; j < 8; j++) ellipse(pen.line, 151, radius * 0.63 + j * 4);
+  ctx.globalAlpha = 0.05;
+  for (let j = 0; j < 8; j++) ellipse(pen.contour, 151, radius * 0.63 + j * 4);
   ctx.globalAlpha = 1;
 
   const deck = TEETH.map((a, idx) => {
@@ -86,12 +89,12 @@ function paint(ctx: CanvasRenderingContext2D, angle: number, pose: Pose, timeSec
         ? idx % 2 === 0 ? pen.warm : pen.warning
         : stage === "received"
           ? rimWave > 0.48 ? pen.positive : pen.signal
-          : rimWave > 0.5 ? pen.signal : pen.violet;
+          : rimWave > 0.5 ? pen.signal : pen.iris;
 
     poly(pen.line, [a, b, p(end, -u, 8), p(start, -u, 8)]);
-    poly(pen.edge, [d, c, p(end, u, 8), p(start, u, 8)]);
+    poly(pen.contour, [d, c, p(end, u, 8), p(start, u, 8)]);
     poly(pen.stroke, [b, c, p(end, u, 8), p(end, -u, 8)]);
-    poly(pen.face, [a, b, c, d], pen.line);
+    poly(pen.face, [a, b, c, d], pen.contour, 0.7, 0.62);
 
     // Prismatic / signal rim highlight reactive to phase & wave crest.
     ctx.globalAlpha = 0.38 + rimWave * 0.58;
@@ -99,14 +102,14 @@ function paint(ctx: CanvasRenderingContext2D, angle: number, pose: Pose, timeSec
     ctx.globalAlpha = 1;
 
     if (sine > -0.7) {
-      poly(pen.edge, [p(start + 6, -u), p(start + 7, -u), p(start + 7, u), p(start + 6, u)]);
+      poly(pen.contour, [p(start + 6, -u), p(start + 7, -u), p(start + 7, u), p(start + 6, u)]);
     }
   }
 
   const hub = 43;
   const hubAccent = stage === "repairing" ? pen.warm : stage === "received" ? pen.positive : pen.signal;
   ellipse(pen.line, 110, hub);
-  ellipse(pen.edge, 106, hub);
+  ellipse(pen.contour, 106, hub);
   ellipse(pen.stroke, 99, hub);
   ellipse(pen.base, 99, hub - 1.5);
   ellipse(pen.line, 99, hub - 9, hubAccent);
@@ -142,16 +145,16 @@ export function ReceiptEngine({ stage }: { stage: Phase }) {
       const style = getComputedStyle(node!);
       const color = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
       return {
-        face: color("--surface", "#0E1118"),
-        edge: color("--control-edge", "#7A8699"),
-        line: color("--line-strong", "rgba(248,250,252,0.18)"),
-        base: color("--bg-canvas", "#06070B"),
-        stroke: color("--fg", "#F8FAFC"),
-        signal: color("--signal", "#38BDF8"),
-        violet: color("--violet", "#A855F7"),
-        positive: color("--positive", "#34D399"),
-        warm: color("--prism-warm", "#FB7185"),
-        warning: color("--warning", "#FBBF24"),
+        face: color("--surface", "#FFFFFF"),
+        contour: color("--control-edge", "#6E665C"),
+        line: color("--line-strong", "rgba(24,22,19,0.17)"),
+        base: color("--bg-canvas", "#FAF7F2"),
+        stroke: color("--fg", "#181613"),
+        signal: color("--signal", "#1E5A78"),
+        iris: color("--ink-iris", "#B84A27"),
+        positive: color("--positive", "#1D6B52"),
+        warm: color("--prism-warm", "#B8333A"),
+        warning: color("--warning", "#B45309"),
       };
     }
 

@@ -4,6 +4,7 @@ import { useLayoutEffect, useState } from "react";
 import { destinationLabel, variantDestination } from "@/engine/liveShared";
 import { canShareSelection, type ConsentScope } from "./consentOwnership";
 import { instrumentRequest } from "@/composition/instruments";
+import { applyHomeRoute, routeHomePrompt } from "@/engine/homeRouter";
 import { supportsLocalPrompt } from "@/engine/scenarios";
 import { classifyPlanCommand, planRefine } from "@/plan/planRefine";
 import { readPlanFromCode } from "@/plan/planCode";
@@ -43,8 +44,7 @@ export function useSourceCommands(args: Args) {
   const consentReq = pending && canShareSelection(pending.scope, scope) ? pending : null;
   useLayoutEffect(() => {
     if (!pending || consentReq) return;
-    setConsentReq(null);
-    session.notify(frUI() ? "Sélection ou destination modifiée. Rien n’a été envoyé." : "Selection or destination changed. Nothing was sent.");
+    setConsentReq(null); session.notify(frUI() ? "Sélection ou destination modifiée. Rien n’a été envoyé." : "Selection or destination changed. Nothing was sent.");
   }, [pending,consentReq,session]);
   const [sourceIssue, setSourceIssue] = useState("");
   const clearIssue = () => setSourceIssue("");
@@ -127,6 +127,10 @@ export function useSourceCommands(args: Args) {
       clearDraft();
       return "local";
     }
+    // A clear update to an existing open space belongs there, not in a duplicate surface.
+    const routed = session.showHome && !isRefine && !draftSources.length && clean ? routeHomePrompt({ prompt: clean, workspaces: session.workspaces, lang: frUI() ? "fr" : "en" }) : null;
+    if (routed && applyHomeRoute(session, routed)) { clearDraft(); return "local"; }
+    if (routed) { session.notify(frUI() ? "Modification non enregistrée. Ta demande reste ici." : "Change not saved. Your request is still here."); return "preserve"; }
     if (session.mode === "live" && (!scope.status.available || scope.status.provider==="none") && (clean || draftSources.length)) {
       const unavailable = frUI() ? "IA indisponible. Ta demande reste ici." : "AI is unavailable. Your request is still here.";
       if (isRefine) session.notify(unavailable);
@@ -142,8 +146,7 @@ export function useSourceCommands(args: Args) {
       }
       if (session.code.includes("AssignmentBoard(")) {
         if (!assignmentRefine(session.code, clean, session.liveState)) {
-          session.notify(frUI()
-            ? "Nomme le champ à ajouter, ou modifie les groupes dans l’espace." : "Name the field to add, or edit the groups on the board.");
+          session.notify(frUI() ? "Nomme le champ à ajouter, ou modifie les groupes dans l’espace." : "Name the field to add, or edit the groups on the board.");
           return "preserve";
         }
         void session.refineSurface(clean);
@@ -172,8 +175,7 @@ export function useSourceCommands(args: Args) {
             const named = readPlanFromCode(session.code,session.liveState)?.tasks.filter(task =>
               phrase.includes(" " + foldKey(task.name).replace(/[^a-z0-9]+/g, " ").trim() + " "));
             const task = named?.length === 1 ? named[0] : undefined;
-            session.notify(task
-              ? task.name + " : " + task.days + (frUI() ? " jour" : " day") + (task.days > 1 ? "s" : "")
+            session.notify(task ? task.name + " : " + task.days + (frUI() ? " jour" : " day") + (task.days > 1 ? "s" : "")
               : frUI() ? "Pour lire sa durée, nomme une seule tâche." : "Name one task to check its duration.");
             return "preserve";
           }
@@ -200,8 +202,7 @@ export function useSourceCommands(args: Args) {
           // Never send the code of a local tool to the patch endpoint.
           void session.refineSurface(clean);
           return "stream";
-        } else session.notify(frUI() ? "Précise l’élément à modifier, ou modifie-le dans l’espace."
-          : "Name the item to change, or edit it in the tool.");
+        } else session.notify(frUI() ? "Précise l’élément à modifier, ou modifie-le dans l’espace." : "Name the item to change, or edit it in the tool.");
         return "preserve";
       }
       void session.refineSurface(clean);
@@ -244,15 +245,12 @@ export function useSourceCommands(args: Args) {
       return openWorkingCopy(false, clean) ? "local" : "preserve";
     if (executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
     if (draftSources.length > 0) {
-      if (!draftExcerpts.some((e) => e.selected)) setSourceIssue(frUI()
-        ? "Sélectionne le passage ou les colonnes à utiliser." : "Select the passage or columns to use.");
-      else setSourceIssue(frUI() ? "Je ne peux pas faire cette analyse hors ligne. Ton fichier reste joint."
-        : "I can’t run this analysis offline. Your file is still attached.");
+      if (!draftExcerpts.some((e) => e.selected)) setSourceIssue(frUI() ? "Sélectionne le passage ou les colonnes à utiliser." : "Select the passage or columns to use.");
+      else setSourceIssue(frUI() ? "Je ne peux pas faire cette analyse hors ligne. Ton fichier reste joint." : "I can’t run this analysis offline. Your file is still attached.");
       return "preserve";
     }
     if (!supportsLocalPrompt(clean)) {
-      setSourceIssue(frUI() ? "Je ne peux pas créer cet outil hors ligne. Ta demande est intacte."
-        : "I can’t build this tool offline. Your request is unchanged.");
+      setSourceIssue(frUI() ? "Je ne peux pas créer cet outil hors ligne. Ta demande est intacte." : "I can’t build this tool offline. Your request is unchanged.");
       return "preserve";
     }
     clearDraft();

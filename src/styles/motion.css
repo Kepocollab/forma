@@ -59,6 +59,17 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+/* Attached & remote imagery: warm matte settle and calm progressive sheen. */
+.forma-img-reveal { animation: forma-img-in 320ms var(--ease-morph) backwards; }
+@keyframes forma-img-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: scale(1); } }
+.forma-shimmer { position: relative; overflow: hidden; background-color: var(--surface-alt); }
+.forma-shimmer::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translate3d(-100%, 0, 0);
+  background-image: linear-gradient(95deg, transparent 26%, var(--rim-top) 50%, transparent 74%);
+  animation: forma-shimmer-sweep 1.6s linear infinite;
+}
+@keyframes forma-shimmer-sweep { to { transform: translate3d(100%, 0, 0); } }
+
 .forma-arrive-top { transition: opacity 260ms var(--ease-morph); }
 @media (prefers-reduced-motion: no-preference) {
   @starting-style {
@@ -66,11 +77,10 @@
   }
 }
 
-/* Modal backdrop: synced 240ms/200ms blur scrim. */
+/* Modal backdrop: synced 280ms/200ms blur scrim. */
 .forma-backdrop-scrim {
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  animation: forma-backdrop-in 240ms var(--ease-morph) both;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  animation: forma-backdrop-in 280ms var(--ease-morph) both;
 }
 .forma-backdrop-scrim[data-closing="true"] { animation: forma-backdrop-out 200ms var(--ease-tactile) both; }
 @keyframes forma-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
@@ -158,17 +168,13 @@
   100% { transform: rotate(360deg) scale(1); }
 }
 
-.forma-mark--streaming {
-  animation: forma-mark-breathe 2.8s var(--ease-morph) infinite alternate;
-}
+.forma-mark--streaming { animation: forma-mark-breathe 2.8s var(--ease-morph) infinite alternate; }
 @keyframes forma-mark-breathe {
   from { opacity: 0.72; transform: translate3d(0, 0.45px, 0); }
   to { opacity: 1; transform: translate3d(0, -0.45px, 0); }
 }
 
-.forma-stop-breathe {
-  animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate;
-}
+.forma-stop-breathe { animation: forma-stop-breathe 1.6s var(--ease-morph) infinite alternate; }
 @keyframes forma-stop-breathe {
   from { transform: scale(0.92); opacity: 0.78; }
   to { transform: scale(1.06); opacity: 1; }
@@ -197,16 +203,11 @@
 @keyframes forma-dot-arrive { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
 
 /* Surgical in-place patch pulse: luminous coral rim + 3px settle. */
-.forma-patch-pulse, .forma-patch-pulse-b {
-  position: relative;
-  animation: forma-patch-settle-a 320ms var(--ease-morph) backwards;
-}
+.forma-patch-pulse, .forma-patch-pulse-b { position: relative; animation: forma-patch-settle-a 320ms var(--ease-morph) backwards; }
 .forma-patch-pulse-b { animation-name: forma-patch-settle-b; }
 .forma-patch-pulse::after, .forma-patch-pulse-b::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  border: 1.5px solid var(--prism-warm);
-  box-shadow: inset 0 0 0 1px var(--prism-warm-soft);
-  pointer-events: none; opacity: 0;
+  content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none;
+  border: 1.5px solid var(--prism-warm); box-shadow: inset 0 0 0 1px var(--prism-warm-soft);
   animation: forma-patch-in-a 520ms var(--ease-morph) backwards;
 }
 .forma-patch-pulse-b::after { animation-name: forma-patch-in-b; }
@@ -281,7 +282,8 @@
   .forma-patch-pulse, .forma-patch-pulse-b,
   .forma-patch-pulse::after, .forma-patch-pulse-b::after,
   .forma-send-spin svg, .forma-stop-breathe, .forma-mark--streaming,
-  .forma-ember, .forma-caret { animation: none; }
+  .forma-ember, .forma-caret, .forma-img-reveal { animation: none; }
+  .forma-shimmer::after { animation: none; opacity: 0; }
   .forma-patch-pulse, .forma-patch-pulse-b { outline-color: transparent; }
   .forma-patch-pulse::after, .forma-patch-pulse-b::after { opacity: 0; }
   .forma-press, .forma-press:not(:disabled):active { transform: none; transition: none; }

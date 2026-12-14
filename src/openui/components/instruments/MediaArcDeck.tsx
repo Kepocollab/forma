@@ -23,6 +23,7 @@ export default function MediaArcDeck({
   const dragRef = useRef<{ id: number; startX: number; baseIndex: number; offset: number; moved: boolean } | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [mediaState, setMediaState] = useState<Record<string, "ready" | "error">>({});
 
   if (entries.length === 0) return null;
   const clampedActive = Math.max(0, Math.min(entries.length - 1, activeIndex));
@@ -93,6 +94,8 @@ export default function MediaArcDeck({
           const opacity = Math.max(0.32, 1 - Math.abs(delta) * 0.28);
           const zIndex = 20 - Math.round(Math.abs(delta) * 5);
           const poster = posterUrls[entry.id];
+          const src = poster || entry.remoteUrl;
+          const imageState = src ? mediaState[src] : undefined;
           const dur = entry.kind === "video" ? formatMediaDuration(entry.ref?.durationSec) : "";
           const centered = Math.abs(delta) < 0.35;
 
@@ -101,6 +104,7 @@ export default function MediaArcDeck({
               key={entry.id}
               type="button"
               className="fm-media-arc-card forma-focus-glow"
+              data-aspect={entry.aspect}
               style={{
                 zIndex,
                 opacity,
@@ -114,15 +118,26 @@ export default function MediaArcDeck({
                 else onSelectIndex(idx);
               }}
             >
-              <div className="fm-media-stage">
-                {poster ? (
-                  <img src={poster} alt={entry.title} draggable={false} />
+              <div className="fm-media-stage" data-aspect={entry.aspect}>
+                {src && imageState !== "error" ? (
+                  <img
+                    src={src}
+                    alt={entry.title}
+                    draggable={false}
+                    loading="lazy"
+                    decoding="async"
+                    data-state={imageState ?? "loading"}
+                    data-remote={entry.remoteUrl && !poster ? "true" : undefined}
+                    onLoad={() => setMediaState((prev) => (prev[src] === "ready" ? prev : { ...prev, [src]: "ready" }))}
+                    onError={() => setMediaState((prev) => ({ ...prev, [src]: "error" }))}
+                  />
                 ) : (
                   <span className="fm-media-empty-slot">
                     {entry.kind === "video" ? <Film size={22} aria-hidden="true" /> : <ImagePlus size={22} aria-hidden="true" />}
-                    <span>{entry.title}</span>
+                    <span>{entry.remoteUrl ? (fr ? "Photo indisponible" : "Photo unavailable") : entry.title}</span>
                   </span>
                 )}
+                {src && imageState === undefined ? <span className="fm-media-shimmer" aria-hidden="true" /> : null}
                 <span className="fm-media-kind">
                   {entry.kind === "video" ? (dur || (fr ? "Vidéo" : "Video")) : (fr ? "Photo" : "Image")}
                 </span>

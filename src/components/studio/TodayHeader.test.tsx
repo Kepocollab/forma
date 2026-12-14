@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { TodayDigest } from "@/engine/todayDigest";
 import { ExampleMorningLink, TodayHeader } from "./TodayHeader";
+import { SampleBanner } from "./SampleBanner";
 import { clauseHandler, clauseInk, clauseName } from "./TodaySentence";
 import { clauseConnector, clauseText, sentenceText } from "@/engine/todaySentence";
 import { loopIntent } from "./OpenLoops";
@@ -190,6 +191,27 @@ describe("the returning home briefing", () => {
     expect(html).toContain('type="button"');
     const french = renderToStaticMarkup(<ExampleMorningLink lang="fr" onClick={onClick} />);
     expect(french).toContain("Voir un exemple de matin");
+  });
+
+  it("keeps the sample notice above the greeting, with one honest way out", () => {
+    const clear = vi.fn();
+    const english = renderToStaticMarkup(<TodayHeader {...props} reducedMotion
+      sampleBanner={<SampleBanner lang="en" onClear={clear} />} />);
+    expect(english).toContain('data-testid="sample-banner"');
+    expect(english).toContain("Sample morning · Edit anything or try a request");
+    expect(english).toContain('data-testid="clear-sample-morning"');
+    expect(english).toContain("Clear &amp; start fresh");
+    expect(english.indexOf("today-sample-banner")).toBeLessThan(english.indexOf("today-greet"));
+    expect(english).not.toContain("●");
+
+    const french = renderToStaticMarkup(<SampleBanner lang="fr" onClear={clear} />);
+    expect(french).toContain("Aperçu d’une matinée · Modifiable tout de suite");
+    expect(french).toContain("Effacer et partir de zéro");
+    expect(french).toContain("min-h-11");
+
+    const plain = renderToStaticMarkup(<TodayHeader {...props} reducedMotion />);
+    expect(plain).not.toContain("today-sample-banner");
+    expect(plain).not.toContain('data-testid="clear-sample-morning"');
   });
 });
 

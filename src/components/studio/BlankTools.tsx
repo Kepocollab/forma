@@ -8,7 +8,7 @@ import type { StarterToolId } from "@/engine/starterTools";
 import { tabDrafts } from "@/engine/tabDraft";
 
 const EVERYDAY: readonly EverydayTool[] = ["day", "ledger", "project", "quotes"];
-const STARTERS: readonly (EverydayTool | StarterToolId)[] = ["map", "room", "review", "budget", "matrix", "projection", "media"];
+const STARTERS: readonly (EverydayTool | StarterToolId)[] = ["map", "room", "media", "budget", "matrix", "projection", "review"];
 const EDGE = 10;
 const GAP = 6;
 const MIN_BELOW = 180;
@@ -156,7 +156,7 @@ export function BlankTools({fr,onCreate}:{fr:boolean;onCreate:(id:EverydayTool)=
       <div id={menuId} ref={menu} role="menu" aria-label={heading} data-testid="blank-tools" data-open={open} data-side={side}
         tabIndex={-1} inert={!open} className="fs-popup fs-blank-menu" onKeyDown={move}>
         {EVERYDAY.map(item)}
-        <hr/>
+        <hr className="fs-blank-divider" aria-hidden="true"/>
         {STARTERS.map(item)}
       </div>, document.body)}
   </>;

@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_GATEWAY_MODELS,
+  GATEWAY_BASE_URL,
+  PROVIDER_PRESETS,
+  isTrustedProviderOrigin,
+  presetById,
+  presetForBaseUrl,
+  presetForModels,
+} from "./providerCatalog";
+import { browserLiveStatus, browserRoute } from "./liveShared";
+import { buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
+
+const IDS = ["openui-gateway", "openai", "anthropic", "gemini", "deepseek", "openrouter", "groq", "mistral", "custom"];
+
+describe("provider catalog", () => {
+  it("curates nine one-click providers on official OpenAI-compatible HTTPS endpoints", () => {
+    expect(PROVIDER_PRESETS.map((preset) => preset.id)).toEqual(IDS);
+    expect(PROVIDER_PRESETS).toHaveLength(9);
+    for (const preset of PROVIDER_PRESETS) {
+      expect(preset.label.length).toBeGreaterThan(0);
+      expect(preset.keyPlaceholder.length).toBeGreaterThan(0);
+      expect(preset.wireProvider).toBe(preset.id === "openui-gateway" ? "openui-gateway" : "openai-compatible");
+      if (preset.id === "custom") {
+        expect(preset.baseUrl).toBe("");
+        expect(preset.models).toEqual([]);
+        expect(preset.defaultModel).toBe("gpt-4.1-mini");
+        expect(preset.labelFr).toBe("Autre (HTTPS)");
+        continue;
+      }
+      expect(preset.baseUrl.startsWith("https://"), preset.id).toBe(true);
+      expect(preset.models[0], preset.id).toBe(preset.defaultModel);
+      expect(preset.models).toContain(preset.defaultModel);
+    }
+    expect(new Set(PROVIDER_PRESETS.map((preset) => preset.baseUrl).filter(Boolean)).size).toBe(8);
+    expect(DEFAULT_GATEWAY_MODELS[0]).toBe("google/gemini-4-neon-free");
+    expect(presetById("openui-gateway").models).toBe(DEFAULT_GATEWAY_MODELS);
+    expect(presetById("missing-provider").id).toBe("openui-gateway");
+  });
+
+  it("resolves every curated endpoint regardless of case or trailing slash", () => {
+    for (const preset of PROVIDER_PRESETS) {
+      if (!preset.baseUrl) continue;
+      expect(presetForBaseUrl(preset.baseUrl).id, preset.id).toBe(preset.id);
+      expect(presetForBaseUrl(`${preset.baseUrl}/`).id, preset.id).toBe(preset.id);
+      expect(presetForBaseUrl(preset.baseUrl.toUpperCase()).id, preset.id).toBe(preset.id);
+    }
+    expect(presetForBaseUrl(GATEWAY_BASE_URL, "openui-gateway").id).toBe("openui-gateway");
+    expect(presetForBaseUrl(undefined, "openui-gateway").id).toBe("openui-gateway");
+    expect(presetForBaseUrl(undefined, "openai-compatible").id).toBe("custom");
+    expect(presetForBaseUrl("https://proxy.example/v1", "openai-compatible").id).toBe("custom");
+  });
+
+  it("trusts only exact curated origins, never look-alike hosts or plain HTTP", () => {
+    for (const preset of PROVIDER_PRESETS) {
+      if (!preset.baseUrl) continue;
+      expect(isTrustedProviderOrigin(preset.baseUrl), preset.id).toBe(true);
+      expect(isTrustedProviderOrigin(`${preset.baseUrl}/`), preset.id).toBe(true);
+      expect(isTrustedProviderOrigin(preset.baseUrl.replace("https://", "http://")), preset.id).toBe(false);
+      expect(isTrustedProviderOrigin(`${preset.baseUrl}.evil.test`), preset.id).toBe(false);
+    }
+    expect(isTrustedProviderOrigin("https://api.openai.com.evil.test/v1")).toBe(false);
+    expect(isTrustedProviderOrigin("https://proxy.example/v1")).toBe(false);
+    expect(isTrustedProviderOrigin("")).toBe(false);
+    expect(isTrustedProviderOrigin("https://api.anthropic.com/v1/chat")).toBe(false);
+  });
+
+  it("lets every curated provider pass the public HTTPS SSRF guard", () => {
+    for (const preset of PROVIDER_PRESETS) {
+      if (!preset.baseUrl) continue;
+      expect(isPublicHttpsBaseUrl(preset.baseUrl), preset.id).toBe(true);
+    }
+  });
+
+  it("recovers the provider from the curated fast-model list on reconnect", () => {
+    expect(presetForModels(["google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5", "openai/gpt-4.1-mini", "deepseek/deepseek-chat-v3-0324"])?.id).toBe("openrouter");
+    expect(presetForModels(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "my-model"])?.id).toBe("gemini");
+    expect(presetForModels(["llama-3.3-70b-versatile", "qwen-qwq-32b"])?.id).toBe("groq");
+    expect(presetForModels(["gpt-4.1-mini"])).toBeUndefined();
+    expect(presetForModels([])).toBeUndefined();
+  });
+
+  it("exposes curated models in browser status and routes every trusted origin", () => {
+    for (const preset of PROVIDER_PRESETS) {
+      if (!preset.baseUrl) continue;
+      const model = preset.models[preset.models.length - 1] ?? preset.defaultModel;
+      const config = { apiKey: "demo-browser-key", provider: preset.wireProvider, baseUrl: preset.baseUrl, model };
+      const status = browserLiveStatus(config, "browser");
+      expect(status.model, preset.id).toBe(model);
+      expect(status.models[0], preset.id).toBe(model);
+      for (const entry of preset.models) expect(status.models, preset.id).toContain(entry);
+      expect(browserRoute(config)?.origin, preset.id).toBe(new URL(preset.baseUrl).origin);
+      expect(browserLiveStatus({ ...config, model: "" }, "browser").model, preset.id).toBe(preset.defaultModel);
+    }
+  });
+});
+
+describe("server env fallbacks", () => {
+  const fallbacks = [
+    ["OPENROUTER_API_KEY", "google/gemini-2.5-flash"],
+    ["DEEPSEEK_API_KEY", "deepseek-chat"],
+    ["GEMINI_API_KEY", "gemini-2.5-flash"],
+    ["ANTHROPIC_API_KEY", "claude-haiku-4-5"],
+    ["GROQ_API_KEY", "llama-3.3-70b-versatile"],
+    ["MISTRAL_API_KEY", "mistral-small-latest"],
+  ] as const;
+
+  it("uses each extra provider key after the primary keys without leaking it", () => {
+    for (const [name, model] of fallbacks) {
+      const secret = `demo-${name.toLowerCase()}-token`;
+      const status = buildLiveStatus({ [name]: secret });
+      expect(status, name).toMatchObject({ available: true, provider: "openai-compatible", model, source: "env", statelessProxy: true });
+      expect(JSON.stringify(status), name).not.toContain(secret);
+    }
+  });
+
+  it("keeps THESYS, OPENUI and OPENAI precedence intact", () => {
+    expect(buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token", ANTHROPIC_API_KEY: "demo-anthropic-token" }))
+      .toMatchObject({ provider: "openui-gateway", model: "google/gemini-4-neon-free" });
+    expect(buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", GEMINI_API_KEY: "demo-gemini-token" }))
+      .toMatchObject({ provider: "openai-compatible", model: "gpt-4.1-mini" });
+    expect(buildLiveStatus({ ANTHROPIC_API_KEY: "demo-anthropic-token", OPENUI_MODEL: "claude-sonnet-4" }))
+      .toMatchObject({ available: true, model: "claude-sonnet-4" });
+  });
+});

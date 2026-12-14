@@ -36,6 +36,16 @@ export interface ViewProps extends StageProps {
   setTicket: (id: string) => void;
 }
 
+const VIEW_SHORTCUTS: Readonly<Record<string, PlanView>> = {
+  "1": "diagram", "2": "planning", "3": "blocks", "4": "kanban", "5": "calendar", "6": "mindmap",
+};
+
+/** Digits never steal focus from fields, editors or the goal-seek slider. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"));
+}
+
 function TrialHint({ schedule, lang }: { schedule: PlanSchedule; lang: PlanLang }) {
   const trial = useContext(TrialContext);
   if (!trial) return null;
@@ -75,6 +85,20 @@ export function PlanStage(props: StageProps) {
   const mobile = width <= 520;
   const [ticket, setTicket] = useState("");
   useEffect(() => setTicket(""), [model.selected]);
+  // 1–6 snap between the six perspectives on desktop; never while goal-seek or a trial is open.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (seek.active || props.openTrial || width <= 520 || isTypingTarget(event.target)) return;
+      if (document.querySelector('[aria-modal="true"], [role="menu"]') || document.querySelectorAll(".fp-main").length > 1) return;
+      const next = VIEW_SHORTCUTS[event.key];
+      if (!next) return;
+      event.preventDefault();
+      props.setView(next);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [props.setView, props.openTrial, seek.active, width]);
   const release = schedule ? formatDay(schedule.release, lang) : "";
   const gesture = model.draft !== null && !model.draft.committed;
   const dateStamp = useChangedFlag(release, gesture || !!seek.active);
@@ -120,23 +144,26 @@ export function PlanStage(props: StageProps) {
           <div className="fp-stat" aria-live={gesture ? "off" : "polite"} aria-atomic="true">
             <strong key={dateStamp} className={dateStamp > 0 ? "fp-date fp-date-in" : "fp-date"}>{release}</strong>
             {(pillText || canSeek) ? (
-              <span className="fp-delta-wrap">
-                <span className="fp-delta" data-tone={deltaTone} data-interactive={canSeek ? "true" : undefined}>
-                  <span>{pillText || labels.targetDate}</span>
-                  {canSeek ? <ChevronDown size={14} strokeWidth={2} aria-hidden="true" /> : null}
+              <>
+                <span aria-hidden="true" className="fp-stat-rule" />
+                <span className="fp-delta-wrap">
+                  <span className="fp-delta" data-tone={deltaTone} data-interactive={canSeek ? "true" : undefined}>
+                    <span>{pillText || labels.targetDate}</span>
+                    {canSeek ? <ChevronDown size={14} strokeWidth={2} aria-hidden="true" /> : null}
+                  </span>
+                  {canSeek ? (
+                    <button
+                      type="button"
+                      ref={seek.trigger}
+                      data-testid="seek-date"
+                      className="fp-goal"
+                      onClick={seek.open}
+                      title={seekLabel}
+                      aria-label={`${seekLabel} : ${release}`}
+                    />
+                  ) : null}
                 </span>
-                {canSeek ? (
-                  <button
-                    type="button"
-                    ref={seek.trigger}
-                    data-testid="seek-date"
-                    className="fp-goal"
-                    onClick={seek.open}
-                    title={seekLabel}
-                    aria-label={`${seekLabel} : ${release}`}
-                  />
-                ) : null}
-              </span>
+              </>
             ) : null}
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TopBar, type TopBarProps } from "@/components/TopBar";
+import { KbdHint } from "@/components/studio/KbdHint";
 
 const baseProps: TopBarProps = {
   theme: "light",
@@ -53,5 +54,34 @@ describe("TopBar chrome purity (LOT 27)", () => {
     expect(markup).toContain('data-testid="space-home"');
     expect(markup).not.toContain('role="tablist"');
     expect(markup.match(/<header/g)).toHaveLength(1);
+  });
+});
+
+describe("KbdHint keycaps", () => {
+  function withPlatform(platform: string): string {
+    const original = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { platform, userAgent: "" } });
+    try {
+      return renderToStaticMarkup(<KbdHint shortcut={{ mod: true, key: "K" }} />);
+    } finally {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: original });
+    }
+  }
+
+  it("renders ⌘ on Apple and Ctrl elsewhere, always decorative", () => {
+    const mac = withPlatform("MacIntel");
+    expect(mac).toContain("⌘K");
+    expect(mac).toContain('aria-hidden="true"');
+    const win = withPlatform("Win32");
+    expect(win).toContain("Ctrl+K");
+    expect(win).not.toContain("⌘");
+  });
+
+  it("renders literal labels with the calm keycap contract", () => {
+    const markup = renderToStaticMarkup(<KbdHint label="/" />);
+    expect(markup).toContain(">/</kbd>");
+    expect(markup).toContain("forma-kbd");
+    expect(markup).toContain("hidden sm:inline-flex");
+    expect(markup).toContain("[@media(pointer:coarse)]:hidden");
   });
 });

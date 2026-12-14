@@ -4,6 +4,7 @@ import { CompareSplitCanvas } from "@/components/CompareSplitCanvas";
 import type { ContextLang } from "@/context/types";
 import { areComparableWorkspaces, comparableWorkspaces, comparisonPair } from "@/engine/workspaceComparison";
 import { compareForDisplay } from "./CompareInstruments";
+import { AtelierSelect } from "./studio/AtelierSelect";
 import { usePanelPresence } from "./studio/Popup";
 import { formatSignedDelta, type WorkspaceVerdict } from "@/engine/workspaceVerdict";
 import type { SavedWorkspace, WorkspaceStatus } from "@/engine/workspaceStore";
@@ -93,7 +94,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const pane = dialogRef.current;
-    (pane?.querySelector("select") ?? pane?.querySelector("button"))?.focus({ preventScroll: true });
+    (pane?.querySelector<HTMLElement>('[role="combobox"]') ?? pane?.querySelector("button"))?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Escape") { event.preventDefault(); close(); return; }
@@ -142,14 +143,22 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
           <>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
               <div className="grid shrink-0 gap-3 px-4 py-3.5 sm:grid-cols-2 sm:px-5">
-                <label className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Base de référence" : "Baseline"}<select value={left.id} onChange={(event) => {
-                  const next = event.target.value;
-                  setLeftId(next);
-                  const nextLeft = workspaces.find((item) => item.id === next);
-                  const peers = nextLeft ? comparableWorkspaces(workspaces, nextLeft) : [];
-                  if (!peers.some((item) => item.id === rightId)) setRightId(peers[0]?.id ?? "");
-                }} className={SELECT}>{workspaces.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>))}</select></label>
-                <label className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Variante comparée" : "Compared option"}<select value={right?.id ?? ""} disabled={comparablePeers.length === 0} onChange={(event) => setRightId(event.target.value)} className={SELECT}>{comparablePeers.length > 0 ? comparablePeers.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>)) : (<option value="">{fr ? "Aucune variante comparable" : "No comparable option"}</option>)}</select></label>
+                <div className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Base de référence" : "Baseline"}
+                  <AtelierSelect className={SELECT} ariaLabel={fr ? "Base de référence" : "Baseline"} value={left.id}
+                    options={workspaces.map((item) => ({ value: item.id, label: item.title }))}
+                    onChange={(next) => {
+                      setLeftId(next);
+                      const nextLeft = workspaces.find((item) => item.id === next);
+                      const peers = nextLeft ? comparableWorkspaces(workspaces, nextLeft) : [];
+                      if (!peers.some((item) => item.id === rightId)) setRightId(peers[0]?.id ?? "");
+                    }} />
+                </div>
+                <div className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Variante comparée" : "Compared option"}
+                  <AtelierSelect className={SELECT} ariaLabel={fr ? "Variante comparée" : "Compared option"} value={right?.id ?? ""}
+                    disabled={comparablePeers.length === 0}
+                    options={comparablePeers.map((item) => ({ value: item.id, label: item.title }))}
+                    placeholder={fr ? "Aucune variante comparable" : "No comparable option"} onChange={setRightId} />
+                </div>
               </div>
 
               {right ? (

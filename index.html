@@ -6,14 +6,14 @@
     <meta name="description" content="Turn a request or a file into a live interactive tool you can edit and reopen." />
     <title>Forma — Build Live Tools</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <style>html { background:#F8FAFC; color-scheme:light } html.dark { background:#000000; color-scheme:dark }</style>
+    <style>html { background:#FAF7F2; color-scheme:light } html.dark { background:#12110F; color-scheme:dark }</style>
     <script>
       (() => {
-        let theme = "dark";
+        let theme = "light";
         try {
           const saved = localStorage.getItem("forma-theme");
           if (saved === "light" || saved === "dark") theme = saved;
-        } catch { /* Keep the dark stage default when storage is unavailable. */ }
+        } catch { /* Keep the light vellum stage when storage is unavailable. */ }
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
       })();

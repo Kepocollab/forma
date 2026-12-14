@@ -45,7 +45,13 @@ export interface SliceStore {
   rebalancePair: (leftId: string, rightId: string, leftPct: number, rightPct: number, animate?: boolean) => void;
 }
 
-/** Restrained architectural slice hues: cyan, emerald, amber, coral, slate. */
+/**
+ * Warm atelier inks, in architectural order: steel, teal, amber, terracotta, slate.
+ * Each semantic token resolves to the very same hue as its ink alias, so the sculpted
+ * bar and the slices stay warm in both themes:
+ * `--signal` ≡ `--ink-steel`, `--positive` ≡ `--ink-teal`, `--warning` ≡ `--ink-amber`,
+ * `--prism-warm` ≡ `--ink-coral`. Never violet, never neon, never `--ink-iris`.
+ */
 export const SLICE_PALETTE = [
   "var(--signal)",
   "var(--positive)",

@@ -2,6 +2,7 @@
    stacked contribution bars, explanation ledger, compact weight presets.
    Tokens only — one workspace ink family, hairlines, two contours per column. */
 
+.matrix-head { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 2px 2px 12px; border-bottom: 1px solid color-mix(in srgb, var(--warning) 22%, var(--line)); }
 .matrix-title {
   margin: 0;
   min-width: 0;
@@ -12,6 +13,38 @@
   font-weight: 500;
   color: var(--fg-muted);
 }
+/* One big answer: #1, its name, its live score. Warm Atelier inks only. */
+.matrix-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; row-gap: 4px; min-width: 0; }
+.matrix-verdict-rank { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--positive) 34%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 13px; line-height: 18px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--positive); }
+.matrix-verdict-name {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -.03em;
+  color: var(--fg);
+}
+.matrix-verdict-score {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1px;
+  min-width: 5ch;
+  font-size: clamp(26px, 2.3vw, 32px);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.matrix-verdict-unit { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fg-muted); }
 .matrix-headline {
   margin: 0;
   max-inline-size: 68ch;
@@ -34,6 +67,7 @@
     column-gap: 16px;
     align-items: start;
   }
+  .matrix-grid:has(> .matrix-explainer[data-open="false"]) { display: flex; flex-direction: column; }
   .matrix-main { grid-column: 1; grid-row: 1; }
   .matrix-explainer { grid-column: 2; grid-row: 1; }
   .matrix-ranking-slot { order: 0; }

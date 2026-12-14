@@ -43,14 +43,14 @@
 }
 .forma-send-orb:enabled:active { transform: scale(0.93); }
 .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
-  background: linear-gradient(135deg, var(--signal), var(--cyan));
+  background: linear-gradient(135deg, var(--signal), var(--signal-ink));
   color: var(--forma-ink);
   border-color: var(--rim-top);
   box-shadow: var(--capsule-orb-shadow);
 }
 :root.dark .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled),
 [data-theme="dark"] .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
-  background: linear-gradient(135deg, var(--signal), var(--cyan));
+  background: linear-gradient(135deg, var(--signal), var(--signal-ink));
   color: var(--forma-graphite);
   border-color: var(--rim-top);
 }
@@ -81,7 +81,7 @@
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar { justify-content: center; padding-inline: 12px 6px; }
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px;
-  background: linear-gradient(110deg, transparent 22%, var(--signal) 46%, var(--cyan) 58%, transparent 82%);
+  background: linear-gradient(110deg, transparent 22%, var(--signal) 46%, var(--ink-amber) 58%, transparent 82%);
   background-size: 240% 100%;
   -webkit-mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;

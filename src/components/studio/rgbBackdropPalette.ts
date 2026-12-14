@@ -1,6 +1,12 @@
 export type RgbTuple = readonly [number, number, number];
 
-const PRISM_VARS = ["--signal", "--cyan", "--prism-warm", "--positive", "--warning"] as const;
+/**
+ * Watchmaker drafting inks, warm and low-chroma: amber pencil, burnt sienna,
+ * Prussian blue, botanical sage. The lattice samples these in order so a
+ * cursor sweep glides between neighbouring inks instead of blinking through
+ * neon stops, then settles to 0 rAF the moment it is idle.
+ */
+const PRISM_VARS = ["--warning", "--ink-iris", "--signal", "--ink-teal"] as const;
 
 function parseCssRgb(raw: string): RgbTuple | null {
   const s = raw.trim();
@@ -19,7 +25,7 @@ export function readLatticePalette(): { prism: RgbTuple[]; dotFill: string } {
     const rgb = parseCssRgb(styles.getPropertyValue(name));
     if (rgb) prism.push(rgb);
   }
-  if (prism.length === 0) prism.push([3, 105, 161]);
+  if (prism.length === 0) prism.push([30, 90, 120]);
   const dotFill = styles.getPropertyValue("--lattice-dot").trim() || styles.getPropertyValue("--line").trim() || "currentColor";
   return { prism, dotFill };
 }

@@ -13,6 +13,78 @@
   box-shadow: var(--shadow-card);
 }
 
+/* One calm disclosure for the ledger + presets; the leader note stays scannable. */
+.matrix-details-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.matrix-details-chevron { flex-shrink: 0; color: var(--fg-muted); transition: transform 320ms var(--ease-morph); }
+.matrix-explainer[data-open="true"] .matrix-details-chevron { transform: rotate(180deg); }
+.matrix-details-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 460ms var(--ease-morph); }
+.matrix-details-body[data-open="true"] { grid-template-rows: 1fr; }
+.matrix-details-inner { min-height: 0; overflow: hidden; }
+.matrix-details-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 300ms var(--ease-morph) 120ms;
+}
+.matrix-details-body[data-open="true"] .matrix-details-content { opacity: 1; }
+
+/* The outer disclosure owns the gesture; the ledger's own header would repeat it. */
+.matrix-explainer .matrix-why-toggle { display: none; }
+.matrix-explainer .matrix-why-content { padding: 0; }
+
+/* Collapsed: a quiet full-width strip, so the ranked matrix breathes alone. */
+.matrix-explainer[data-open="false"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 8px 2px 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--warning) 20%, var(--line));
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.matrix-explainer[data-open="false"] .matrix-details-toggle {
+  order: 2;
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--fg-muted);
+}
+.matrix-explainer[data-open="false"] .matrix-note {
+  order: 1;
+  flex: 1 1 14rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 0;
+  background: none;
+}
+.matrix-explainer[data-open="false"] .matrix-details-body { order: 3; flex-basis: 100%; }
+
 .matrix-why { display: block; margin: 0; border: 0; }
 .matrix-why-toggle {
   display: flex;
@@ -96,7 +168,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   font-size: 13px;
   line-height: 19px;
   color: var(--fg);
@@ -155,6 +227,9 @@
   transition: background-color 180ms var(--ease-morph), color 180ms var(--ease-morph);
 }
 .matrix-preset:hover { color: var(--fg); }
+@media (hover: hover) {
+  .matrix-explainer[data-open="false"] .matrix-details-toggle:hover { color: var(--fg); background: var(--surface-hover); }
+}
 .matrix-preset[data-active="true"] { background: var(--surface); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); }
 :root.dark .matrix-preset[data-active="true"] { background: var(--surface-hover); }
 .matrix-preset-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -163,7 +238,7 @@
   min-height: 38px;
   align-items: center;
   padding: 0 11px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-edge);
   border-radius: 8px;
   background: var(--surface);
   cursor: pointer;
@@ -180,6 +255,9 @@
   .matrix-why-chevron,
   .matrix-why-body,
   .matrix-why-content,
+  .matrix-details-chevron,
+  .matrix-details-body,
+  .matrix-details-content,
   .matrix-preset,
   .matrix-preset-action { transition: none; }
 }

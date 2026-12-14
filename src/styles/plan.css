@@ -1,7 +1,9 @@
-/* ProjectPlan · Linear-grade Obsidian/Porcelain frame, header, bottom bar & Diagram/Schedule. */
+/* ProjectPlan · Warm Atelier frame, header, bottom bar & Diagram/Schedule.
+   Semantic tokens only: vellum/charcoal stage, terracotta selection ink. */
 [data-ink] .fp,
 .fp {
-  --ink-data: var(--signal); --fp-ink: var(--signal);
+  --ink-data: var(--signal);
+  --fp-ink: var(--ink-iris);
   --fp-bg: var(--bg-canvas); --fp-fg: var(--fg); --fp-grey: var(--fg-muted);
   --fp-pane: var(--surface-alt); --fp-pop: var(--surface); --fp-faint: var(--surface-hover);
   --fp-rule: var(--line); --fp-edge: var(--line-strong); --fp-hair: var(--control-edge);
@@ -32,13 +34,22 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .fp-head, .fp-bottom, .fp-task, .fp-edit, .fp-stat, .fp-options { display: flex; align-items: center; }
-.fp-head { justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; min-height: 96px; padding-block: 16px; }
-.fp-hero { min-width: 0; }
-.fp-label { display: block; color: var(--fp-grey); font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-.fp-stat { gap: 14px; flex-wrap: wrap; }
-.fp-date { display: block; font-weight: 600; font-size: clamp(28px, 5cqw, 40px); line-height: 1.08; letter-spacing: -.045em; white-space: nowrap; }
+.fp-head {
+  justify-content: space-between; flex-wrap: wrap; gap: 16px 24px;
+  min-height: 104px; padding-block: 18px 20px; border-bottom: 1px solid var(--fp-edge);
+}
+.fp-hero { min-width: 0; display: flex; flex-direction: column; }
+.fp-label { display: block; color: var(--fp-grey); font-size: 13px; font-weight: 500; margin-bottom: 9px; letter-spacing: .01em; }
+.fp-stat { gap: clamp(14px, 2.6cqw, 28px); flex-wrap: wrap; }
+.fp-stat-rule { flex-shrink: 0; align-self: stretch; width: 1px; min-height: 36px; background: var(--fp-edge); }
+.fp-date {
+  display: block; font-weight: 650; font-size: clamp(30px, 5.6cqw, 44px); line-height: 1.06;
+  letter-spacing: -.05em; white-space: nowrap; color: var(--fp-fg);
+}
 .fp-date-in { animation: fp-date-in 220ms var(--fp-morph) backwards; }
 @keyframes fp-date-in { from { transform: translateY(6px); opacity: .52; } }
+/* The status pill reads as a separate stamp, never glued to the date. */
+.fp .fp-delta { min-height: 34px; padding: 6px 13px; border-color: var(--fp-hair); font-weight: 600; }
 .fp-options { gap: 12px; flex-wrap: wrap; }
 .fp-mini { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--fp-grey); white-space: nowrap; }
 .fp-mini svg, .fp-view svg { flex-shrink: 0; }
@@ -67,35 +78,40 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 
 .fp-scene { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 
-/* Bottom selected-task bar */
-.fp-bottom { min-height: 82px; border-top: 1px solid var(--fp-rule); justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin-top: 16px; padding-block: 14px; }
-.fp-bottom-lead { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 240px; }
+/* Bottom selected-task bar: checkbox, identity, slack stamp, duration capsule. */
+.fp-bottom {
+  min-height: 88px; border-top: 1px solid var(--fp-edge); justify-content: space-between;
+  flex-wrap: wrap; gap: 16px 24px; margin-top: 18px; padding-block: 16px;
+}
+.fp-bottom-lead { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 260px; }
 .fp .fp-bottom-check {
-  min-height: 44px; padding: 0 14px 0 10px; border-radius: 999px; gap: 8px;
-  background: var(--surface-alt); border: 1px solid var(--line-strong); color: var(--fg);
+  min-height: 44px; padding: 0 16px 0 12px; border-radius: 999px; gap: 9px;
+  background: var(--surface-alt); border: 1px solid var(--fp-hair); color: var(--fg);
 }
 .fp .fp-bottom-check[data-checked="true"] {
   background: var(--positive-soft); border-color: color-mix(in srgb, var(--positive) 48%, transparent); color: var(--positive);
 }
 .fp-task { gap: 10px; min-width: 0; flex: 1; }
-.fp-task-text { min-width: 0; display: grid; gap: 2px; }
+.fp-task-text { min-width: 0; display: grid; gap: 3px; }
 .fp-title { display: block; font-weight: 600; font-size: 15px; letter-spacing: -.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-range { display: block; color: var(--fp-grey); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fp-bottom-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-left: auto; }
+.fp-bottom-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-left: auto; }
 .fp-float {
-  display: inline-flex; align-items: center; min-height: 30px; padding: 4px 11px; border-radius: 999px;
-  font-size: 12px; font-weight: 560; white-space: nowrap; cursor: default;
-  background: var(--surface-alt); border: 1px solid var(--line); color: var(--fp-grey);
+  display: inline-flex; align-items: center; min-height: 32px; padding: 5px 12px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: default;
+  background: var(--surface-alt); border: 1px solid var(--fp-hair); color: var(--fp-grey);
 }
-.fp-float[data-tone="critical"] { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 40%, transparent); color: var(--warning); }
-.fp-edit { gap: 6px; }
+.fp-float[data-tone="slack"] { background: var(--positive-soft); border-color: color-mix(in srgb, var(--positive) 38%, transparent); color: var(--positive); }
+.fp-float[data-tone="critical"] { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+.fp-edit { gap: 4px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface-alt); }
 .fp-duration { min-width: 82px; text-align: center; font-size: 14px; font-weight: 550; white-space: nowrap; }
 .fp .fp-bottom .fp-days-entry {
-  min-height: 44px; padding: 0 14px; border-radius: 999px;
-  background: var(--surface-alt); border: 1px solid var(--line); text-decoration: none; cursor: text;
+  min-height: 40px; padding: 0 14px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--fp-hair); text-decoration: none; cursor: text;
 }
 .fp .fp-bottom input.fp-days-entry { width: 76px; background: var(--surface); border-color: var(--signal); text-align: center; }
-.fp .fp-round { background: var(--surface-alt); border: 1px solid var(--line-strong); width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+.fp .fp-bottom .fp-edit .fp-round { background: var(--surface); border: 1px solid var(--fp-hair); width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+.fp .fp-round { background: var(--surface-alt); border: 1px solid var(--fp-hair); width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
 .fp .fp-round:not(:disabled):active { transform: scale(.96); }
 
 /* Diagram ⇄ Schedule */
@@ -108,7 +124,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 @keyframes fp-route-flow { from { stroke-dashoffset: 1.33; } to { stroke-dashoffset: 0; } }
 .fp .fp-node {
   position: absolute; top: 0; left: 0; border-radius: var(--fp-round);
-  border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow-card);
+  border: 1px solid var(--fp-hair); background: var(--surface); box-shadow: var(--shadow-card);
   transform-origin: 0 0; z-index: 1;
 }
 .fp .fp-node[data-selected="true"] {
@@ -160,7 +176,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 .fp-time-outside[data-side="left"] { right: calc(100% + 8px); }
 .fp .fp-scene.fp-time .fp-node.fp-node { overflow: visible; }
 .fp .fp-scene.fp-time .fp-node.fp-node:not([data-selected="true"]) {
-  border-radius: 10px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--fg); box-shadow: var(--shadow-card);
+  border-radius: 10px; background: var(--surface); border: 1px solid var(--fp-hair); color: var(--fg); box-shadow: var(--shadow-card);
 }
 .fp .fp-scene.fp-time .fp-node.fp-node[data-done="true"]:not([data-selected="true"]) {
   background: color-mix(in srgb, var(--positive) 7%, var(--surface)); border-color: color-mix(in srgb, var(--positive) 40%, transparent);
@@ -171,6 +187,19 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 }
 .fp-time .fp-base, .fp-time .fp-map { opacity: 0; }
 .fp-time :is(.fp-port, .fp-node-in, .fp-node-check), .fp-graph:not(.fp-time) .fp-track { display: none; }
+
+/* Compact stages keep the hero date on its own line above the status stamp. */
+@container (max-width: 520px) {
+  .fp .fp-head { min-height: 96px; padding-block: 14px 16px; gap: 12px 16px; }
+  .fp .fp-hero { width: 100%; }
+  .fp .fp-options { width: 100%; justify-content: space-between; }
+}
+@container (max-width: 410px) {
+  .fp .fp-stat { gap: 8px 10px; }
+  .fp .fp-stat-rule { display: none; }
+  .fp .fp-bottom { gap: 12px 16px; }
+  .fp .fp-edit { gap: 2px; }
+}
 
 @media (hover: hover) {
   .fp .fp-round:not(:disabled):hover, .fp .fp-bottom-check:not(:disabled):hover, .fp .fp-bottom .fp-days-entry:not(:disabled):hover {

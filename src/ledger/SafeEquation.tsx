@@ -11,7 +11,15 @@ interface Props {
   rules: string[];
   readOnly: boolean;
   setRules: (values: string[]) => void;
+  /** Standalone disclosure state, kept for embedders and the safe-screen tests. */
   initialOpen?: boolean;
+  /** Controlled by the ledger's single details disclosure so one toggle opens math and scenarios. */
+  open?: boolean;
+  onToggle?: () => void;
+  /** Id of the sibling panel — the planned purchases — the same toggle reveals. */
+  extraControls?: string;
+  /** Short collapsed summary, e.g. "2 factures · 1 achat prévu". */
+  hint?: string;
 }
 
 const RULE = "ignore-bill:";
@@ -73,9 +81,11 @@ function BillRow({ bill, view, readOnly, rules, setRules }: {
   );
 }
 
-export function SafeEquation({ view, safe, rules, readOnly, setRules, initialOpen = false }: Props) {
+export function SafeEquation({ view, safe, rules, readOnly, setRules, initialOpen = false, open: controlled, onToggle, extraControls, hint }: Props) {
   const fr = view.lang === "fr";
-  const [open, setOpen] = useState(initialOpen);
+  const [standalone, setStandalone] = useState(initialOpen);
+  const open = controlled ?? standalone;
+  const toggle = () => { if (onToggle) onToggle(); else setStandalone(!standalone); };
   const panelId = useId();
   const budget = line(safe, "budget")?.cents ?? 0;
   const spent = line(safe, "spent");
@@ -87,9 +97,11 @@ export function SafeEquation({ view, safe, rules, readOnly, setRules, initialOpe
 
   return (
     <section className="fl-safe-eq" data-testid="safe-equation">
-      <button type="button" className="fl-eq-toggle forma-focus-glow" aria-expanded={open}
-        aria-controls={panelId} onClick={() => setOpen(!open)}>
-        {fr ? "Comment c’est calculé" : "How it's counted"}
+      <button type="button" className="fl-eq-toggle forma-focus-glow" data-testid="ledger-details-toggle"
+        aria-expanded={open} aria-controls={extraControls ? `${panelId} ${extraControls}` : panelId}
+        onClick={toggle}>
+        <span className="fl-eq-toggle-label">{fr ? "Détails du calcul & simulations" : "Breakdown & scenarios"}</span>
+        {!open && hint ? <span className="fl-eq-hint">{hint}</span> : null}
         <ChevronDown size={15} aria-hidden />
       </button>
       <div className="fl-eq-collapse" data-open={open ? "true" : "false"} id={panelId} inert={!open}>

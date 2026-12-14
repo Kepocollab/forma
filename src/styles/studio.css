@@ -87,6 +87,15 @@
   min-height: 44px; padding: 7px 15px; font-size: 15px; font-weight: 560; }
 .fs-primary:disabled { opacity: .5; }
 .fs-divider { margin-top: 6px; }
+/* Tactile keycap: 20px physical key, 12px type floor, one bottom shadow.
+   Layout (display/flex centring) stays with the host utility so `hidden` wins. */
+.forma-kbd {
+  min-width: 20px; height: 20px; padding: 0 5px;
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--surface-alt); color: var(--fg-muted);
+  font: 550 12px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 0 var(--line-strong);
+}
 
 /* OpenUiInspector soft-wrap & crisp horizontal scroll affordance without touching CodeStream. */
 #forma-inspector .forma-scroll-shadows { scrollbar-width: thin; scrollbar-color: var(--control-edge) transparent; }

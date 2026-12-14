@@ -3,6 +3,7 @@
 [data-ink="steel"] { --ink-data: var(--ink-steel); }
 [data-ink="iris"] { --ink-data: var(--ink-iris); }
 [data-ink="teal"] { --ink-data: var(--ink-teal); }
+[data-ink] { --ink-plan: var(--ink-data); }
 
 [data-ink] .dy-track > .dy-interval:not([data-late="true"]),
 [data-ink] .fl-marker,
@@ -13,8 +14,9 @@
 [data-ink] .fl-curve:has(input:focus-visible) { outline: none; border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
 [data-ink] .fl-curve:is(:focus-within, :active) .fl-marker { scale: 1.3; transform-origin: 0 0; }
 
-/* Dependency path and handles, not the node labels, task cards or progress. */
-[data-ink="iris"] .fp { --ink-data: var(--ink-steel); }
+/* `.fp` pins its own --ink-data default (plan.css); carry the host ink on a private
+   name so dependency paths, ports and schedule nodes follow the workspace family. */
+[data-ink] .fp.fp { --ink-data: var(--ink-plan); }
 [data-ink] .fp-map :is(.fp-pulse, .fp-route) { stroke: var(--ink-data); }
 [data-ink] .fp-node[aria-pressed="true"] .fp-port,
 [data-ink] .fp .fp-time .fp-node[aria-pressed="true"] { background: var(--ink-data); }

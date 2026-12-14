@@ -6,7 +6,7 @@ import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight"
 import type { ActionValue } from "../../types";
 import { useFormaHost } from "../../hostContext";
 import { CustomCandidateRow } from "./MatrixCustomRow";
-import { MatrixCandidate, MatrixCriterion } from "./MatrixRows";
+import { MatrixCandidate, MatrixCriterion, MatrixVerdict } from "./MatrixRows";
 import { WeightedAddForm } from "./WeightedAddForm";
 import { WeightedSpotlight } from "./WeightedSpotlight";
 import { useImmediateInstrumentField } from "./useImmediateInstrumentField";
@@ -219,11 +219,11 @@ export const WeightedMatrix = defineComponent({
         aria-label={props.title}
         className={`forma-reveal @container flex min-w-0 flex-col gap-3 px-1 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex flex-col gap-1 px-0.5">
+        <div className="matrix-head">
           <h3 className="matrix-title">{props.title}</h3>
+          {leader ? <MatrixVerdict name={leader.name} score={leader.score} lang={lang} /> : null}
           {headline ? (
             <p className="matrix-headline">
-              {leader ? <span className="sr-only">{labels.rankSummary(leader.name, leader.score)}</span> : null}
               {headline.lead ? <span className="matrix-headline-lead">{headline.lead}</span> : null}
               {headline.lead ? " " : null}
               {headline.detail.map((part, index) => part.tone === "ink"

@@ -72,11 +72,19 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
 
   return (
     <>
-      <div className={`flex min-h-7 items-center justify-between gap-2 ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
-        <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{fr ? "Répartition" : "Allocation"}</span>
-        <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 tabular-nums ${status.settled ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
+      <div className={`flex min-h-11 flex-wrap items-center justify-between gap-2 ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
+        <span data-testid="budget-status"
+          className={`inline-flex items-baseline gap-1.5 text-[13px] font-semibold leading-5 tabular-nums ${status.settled ? "text-[var(--positive)]" : "text-[var(--warning)]"}`}>
           {status.label}
         </span>
+        {!readOnly && !status.settled && sumPct > 0 ? (
+          <button type="button" data-testid="budget-balance" disabled={readOnly} onClick={() => store.balance()}
+            className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
+            <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 group-hover:border-[color:var(--signal)] group-hover:bg-[var(--surface-hover)]">
+              {fr ? "Équilibrer à 100\u202f%" : "Auto-balance 100%"}
+            </span>
+          </button>
+        ) : null}
       </div>
 
       <div className="relative" style={{ contain: "layout style" }}>
@@ -197,31 +205,19 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
         ) : null}
       </div>
 
-      {!readOnly && (slices.length > 1 || (!status.settled && sumPct > 0)) ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
-            {slices.length > 1 ? (
-              <button type="button" data-testid="budget-preset-equal" disabled={readOnly} onClick={() => store.applyPreset("equal")}
-                className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-                <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
-                  {fr ? "Égal" : "Equal"}
-                </span>
-              </button>
-            ) : null}
-            {slices.length === 3 ? (
-              <button type="button" data-testid="budget-preset-503020" disabled={readOnly} onClick={() => store.applyPreset("50-30-20")}
-                className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-                <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
-                  50/30/20
-                </span>
-              </button>
-            ) : null}
-          </span>
-          {!status.settled && sumPct > 0 ? (
-            <button type="button" disabled={readOnly} onClick={() => store.balance()}
+      {!readOnly && slices.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-testid="budget-preset-equal" disabled={readOnly} onClick={() => store.applyPreset("equal")}
+            className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
+            <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
+              {fr ? "Égal" : "Equal"}
+            </span>
+          </button>
+          {slices.length === 3 ? (
+            <button type="button" data-testid="budget-preset-503020" disabled={readOnly} onClick={() => store.applyPreset("50-30-20")}
               className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-              <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--signal-soft)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--signal-ink)] transition-colors duration-150 group-hover:bg-[var(--surface-hover)]">
-                {fr ? "Équilibrer à 100\u202f%" : "Auto-balance 100%"}
+              <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
+                50/30/20
               </span>
             </button>
           ) : null}

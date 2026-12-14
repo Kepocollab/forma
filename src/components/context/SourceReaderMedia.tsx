@@ -1,5 +1,5 @@
 import { DraftFactList } from "./DraftFactList";
-import { RefreshCw } from "lucide-react";
+import { ImageOff, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, SourceExcerpt } from "@/context/types";
@@ -23,6 +23,7 @@ export function ImageInspector({ source, excerpts, lang, onUpdateImageRegion }: 
   const primary = excerpts.find((e) => e.sourceId === source.id);
   const [region, setRegion] = useState<NormalizedRect>(source.imageRegion ?? [0.06, 0.08, 0.88, 0.44]);
   const [text, setText] = useState<string>(primary?.text ?? "");
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -64,31 +65,42 @@ export function ImageInspector({ source, excerpts, lang, onUpdateImageRegion }: 
 
   return (
     <div className="space-y-3">
-      <div
-        ref={frameRef}
-        data-testid="reader-image-canvas"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="relative w-fit max-w-full cursor-crosshair select-none overflow-hidden rounded-[12px] outline outline-1 outline-[var(--line)] bg-[var(--surface)] touch-none"
-      >
-        {source.previewDataUrl ? (
-          <img src={source.previewDataUrl} alt={source.title} draggable={false} className="block h-auto max-h-[240px] max-w-full w-auto" />
-        ) : (
-          <div className="grid h-[180px] place-items-center text-[12px] text-[var(--fg-muted)]">{source.title}</div>
-        )}
-        <span
-          aria-hidden="true"
-          data-testid="reader-image-region"
-          className="fc-region-box"
-          style={{
-            left: `${region[0] * 100}%`,
-            top: `${region[1] * 100}%`,
-            width: `${region[2] * 100}%`,
-            height: `${region[3] * 100}%`,
-          }}
-        />
+      <div className="fc-reader-stage">
+        <div
+          ref={frameRef}
+          data-testid="reader-image-canvas"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className="fc-reader-frame"
+        >
+          {source.previewDataUrl && failedSrc !== source.previewDataUrl ? (
+            <img
+              src={source.previewDataUrl}
+              alt={source.title}
+              draggable={false}
+              onError={() => setFailedSrc(source.previewDataUrl ?? null)}
+              className="forma-img-reveal block h-auto max-h-[240px] w-auto max-w-full"
+            />
+          ) : (
+            <div className="fc-reader-blank">
+              <ImageOff size={18} strokeWidth={1.6} aria-hidden="true" />
+              <span>{source.title}</span>
+            </div>
+          )}
+          <span
+            aria-hidden="true"
+            data-testid="reader-image-region"
+            className="fc-region-box"
+            style={{
+              left: `${region[0] * 100}%`,
+              top: `${region[1] * 100}%`,
+              width: `${region[2] * 100}%`,
+              height: `${region[3] * 100}%`,
+            }}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5">
