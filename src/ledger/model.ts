@@ -1,3 +1,4 @@
+import { localeCurrency } from "@/utils/localeCurrency";
 import { decodeLedger, type LedgerData, type LedgerEntry } from "./batches";
 import { categories, type Category } from "./classify";
 import { distinctKey, possibleDuplicate, removeExpense } from "./manual";
@@ -22,7 +23,7 @@ function readRules(raw: unknown) {
   const overrides = new Map<string, GroupKey>();
   if (Array.isArray(raw)) {
     for (const rule of raw) {
-      if (typeof rule !== "string") continue;
+      if (typeof rule !== "string" || rule.startsWith("ignore-bill:")) continue;
       const [id, group] = rule.split("=");
       if (id && group && (group === "credit" || categories.includes(group as Category))) overrides.set(id, group as GroupKey);
     }
@@ -36,6 +37,15 @@ function previousMonth(month: string) {
   return new Date(Date.UTC(year, index - 2, 1)).toISOString().slice(0, 7);
 }
 
+function resolveRow(entry: LedgerEntry, rules: Map<string, GroupKey>, direction: unknown) {
+  const uncertain = entry.kind === "unknown";
+  const amount = uncertain && direction === "out" ? -entry.amount : entry.amount;
+  const calculated = entry.kind === "credit" || (uncertain && amount > 0) ? "credit" : entry.category;
+  const rule = rules.get(rowKey(entry)) ?? rules.get(merchantKey(entry, amount));
+  const group: GroupKey = rule && !(rule === "credit" && amount < 0) ? rule : calculated;
+  return { amount, group, corrected: !!rule };
+}
+
 function totals(rows: LedgerEntry[], rules: Map<string, GroupKey>, direction: unknown, detail = true) {
   let gross = 0, refunds = 0, credits = 0, excluded = 0, undecided = 0;
   const daily: number[] = [0];
@@ -43,10 +53,7 @@ function totals(rows: LedgerEntry[], rules: Map<string, GroupKey>, direction: un
   for (const entry of rows) {
     const uncertain = entry.kind === "unknown";
     if (uncertain && direction !== "in" && direction !== "out") undecided++;
-    const amount = uncertain && direction === "out" ? -entry.amount : entry.amount;
-    const calculated = entry.kind === "credit" || (uncertain && amount > 0) ? "credit" : entry.category;
-    const rule = rules.get(rowKey(entry)) ?? rules.get(merchantKey(entry, amount));
-    const group = rule && !(rule === "credit" && amount < 0) ? rule : calculated;
+    const { amount, group, corrected } = resolveRow(entry, rules, direction);
     if (group === "credit") credits += amount;
     else if (group === "transfer") excluded -= amount;
     else if (amount < 0) gross -= amount;
@@ -58,7 +65,7 @@ function totals(rows: LedgerEntry[], rules: Map<string, GroupKey>, direction: un
     }
     const bucket = byCategory.get(group) ?? { net: 0, entries: [] };
     bucket.net -= amount;
-    if (detail) bucket.entries.push({ ...entry, amount, group, corrected: !!rule });
+    if (detail) bucket.entries.push({ ...entry, amount, group, corrected });
     byCategory.set(group, bucket);
   }
   for (let day = 1; day < daily.length; day++) daily[day] = daily[day]! + daily[day - 1]!;
@@ -110,7 +117,7 @@ function indexFor(raw: unknown) {
   return index;
 }
 
-export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData | null) {
+export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData | null, languages?: readonly string[]) {
   const index = decoded === undefined ? indexFor(state.$ledger) : decoded && indexLedger(decoded);
   if (!index) return null;
   const { data, periods, hasUnknown } = index;
@@ -130,11 +137,23 @@ export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData 
     ? { manual: { ...duplicate.manual }, imported: { ...duplicate.imported } } : duplicate;
   const now = totals(periods.get(month) ?? [], rules, state.$ledgerDirection);
   const empty = now.byCategory.size === 0;
-  const prev = !empty && months.includes(prior) ? totals(periods.get(prior) ?? [], rules, state.$ledgerDirection, false) : null;
+  const prev = !empty && months.includes(prior) ? totals(periods.get(prior) ?? [], rules, state.$ledgerDirection) : null;
   const budget = typeof state.$ledgerBudget === "number" && Number.isSafeInteger(state.$ledgerBudget) && state.$ledgerBudget >= 0
     ? state.$ledgerBudget : -1;
+  // A French-first ledger stays in euros; other UI languages follow the browser region, never the
+  // language alone (an English UI in France starts in EUR, not USD).
+  const fallback = data.lang === "fr" ? "EUR" : localeCurrency(languages);
   const currency = data.currency || (typeof state.$ledgerCurrency === "string" && /^[A-Z]{3}$/.test(state.$ledgerCurrency)
-    ? state.$ledgerCurrency : data.personal && !data.rows.length ? data.lang === "fr" ? "EUR" : "USD" : "");
+    ? state.$ledgerCurrency : data.personal && !data.rows.length ? fallback : "");
+  // Bills recur: the prior month's resolved rows feed the expected-bill detector even while the
+  // selected month is still blank, where prior totals are not otherwise part of the view.
+  const priorTotals = months.includes(prior)
+    ? prev ?? totals(periods.get(prior) ?? [], rules, state.$ledgerDirection)
+    : null;
+  const previousRows = priorTotals
+    ? [...priorTotals.byCategory.values()].flatMap(bucket => bucket.entries)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.row - b.row)
+    : [];
   const keys = new Set([...now.byCategory.keys(), ...(prev?.byCategory.keys() ?? [])]);
   const groups = [...keys].map(category => {
     const curr = now.byCategory.get(category);
@@ -150,7 +169,7 @@ export function ledgerView(state: Record<string, unknown>, decoded?: LedgerData 
     needsDirection: now.undecided > 0, hasUnknown,
     left: !pending && budget >= 0 && now.net !== null ? budget - now.net : null,
     previousMonth: prev && prev.net !== null ? prior : null, previousNet: prev?.net ?? null,
-    daily: now.daily, previousDaily: prev && prev.net !== null ? prev.daily : null,
+    daily: now.daily, previousDaily: prev && prev.net !== null ? prev.daily : null, previousRows,
     delta: !pending && now.net !== null && prev && prev.net !== null ? now.net - prev.net : null,
     groups: groups.filter(inBudget), excludedGroups: groups.filter(g => !inBudget(g) && g.entries.length > 0),
   };
