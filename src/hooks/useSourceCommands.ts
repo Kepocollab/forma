@@ -1,3 +1,4 @@
+import { dayIntent } from "@/day/dayIntent";
 import { useLayoutEffect, useState } from "react";
 import { destinationLabel, variantDestination } from "@/engine/liveShared";
 import { canShareSelection, type ConsentScope } from "./consentOwnership";
@@ -116,6 +117,10 @@ export function useSourceCommands(args: Args) {
   function submitPromptWithSources(prompt: string, isRefine: boolean): "stream" | "local" | "preserve" {
     const clean = prompt.trim();
     clearIssue();
+    // A complete day request is answered exactly by the local planner the home preview shows,
+    // even when the live provider is unavailable.
+    if (!(isRefine && session.code.length > 0) && !draftSources.length && dayIntent(clean)
+      && executeLocalCreation(clean, [], [])) return "local";
     if (session.mode === "live" && (!scope.status.available || scope.status.provider==="none") && (clean || draftSources.length)) {
       const unavailable = frUI() ? "IA indisponible. Ta demande reste ici." : "AI is unavailable. Your request is still here.";
       if (isRefine) session.notify(unavailable);

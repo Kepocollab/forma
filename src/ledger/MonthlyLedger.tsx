@@ -23,6 +23,7 @@ export const MonthlyLedger = defineComponent({
     rules: reactive(z.array(z.string())),
     direction: reactive(z.string()),
     currency: reactive(z.string()),
+    plans: reactive(z.array(z.string()).optional()),
   }),
   component: ({ props, bindSource }) => {
     const host = useFormaHost();

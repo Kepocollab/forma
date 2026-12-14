@@ -23,8 +23,10 @@ describe("statement OpenUI contract", () => {
     bind("budget").setValue(5000);
     bind("month").setValue("2026-11");
     bind("rules").setValue(["test"]);
+    bind("plans").setValue(['{"id":"p1","label":"Gift","cents":4000,"month":"2026-12"}']);
     const stored = JSON.parse(JSON.stringify(store.getSnapshot())) as Record<string, unknown>;
     expect(stored.$ledgerRules).toEqual(["test"]);
+    expect(stored.$ledgerPlans).toHaveLength(1);
     expect(ledgerView(stored)).toMatchObject({ month: "2026-11", net: 1500, budget: 5000, left: 3500 });
   });
 });
