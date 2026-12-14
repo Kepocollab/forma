@@ -6,7 +6,7 @@ describe("The home is for free creation and the person's real work", () => {
   const work = (fr = false, offline = false) => renderToStaticMarkup(<HomeCanvas lang={fr ? "fr" : "en"} offline={offline} onSubmitPrompt={() => {}} />);
   it("offers a useful blank canvas without mode labels, examples, or template recommendations", () => {
     const markup = work();
-    expect(markup).toContain("Build your own tool.");
+    expect(markup).toContain("What are you working out?");
     expect(markup).toContain("fs-workshop-mark");
     expect(markup).toContain('data-testid="forma-home-input"');
     expect(markup).toContain('data-testid="forma-home-send-orb"');
@@ -60,14 +60,14 @@ describe("The home is for free creation and the person's real work", () => {
     expect(html).toContain('data-testid="open-blank-tools"');
   });
   it("reveals offline only after deliberate selection", () => {
-    expect(work(true)).toContain("Crée ton outil.");
-    expect(work(true)).toContain("Décris ton besoin à l’IA. La molette ajuste les quantités.");
+    expect(work(true)).toContain("Qu’est-ce que tu cherches à savoir\u202F?");
+    expect(work(true)).toContain("Écris-le comme tu le dirais. L’outil prend forme pendant que tu tapes.");
     expect(work(true)).not.toMatch(/Sur cet appareil|Créer sans écrire|Hors ligne/);
-    expect(work(true,true)).toContain("Reprendre avec l’IA");
+    expect(work(true,true)).toContain("Revenir en ligne");
   });
-  it("explains the dial beside the request before the first touch",()=>{
-    expect(work(true)).toMatch(/<p>[^<]+molette/i);
-    expect(work()).toMatch(/<p>[^<]+dial/i);
+  it("promises a shape rather than a machine before the first touch",()=>{
+    expect(work(true)).toMatch(/<p>[^<]+prend forme/i);
+    expect(work()).toMatch(/<p>[^<]+takes shape/i);
   });
   it("renders a saved workspace and its visual for the actual data", () => {
     const markup = renderToStaticMarkup(<HomeCanvas onSubmitPrompt={() => {}} recentWorkspaces={[

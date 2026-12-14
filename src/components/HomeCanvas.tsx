@@ -5,6 +5,7 @@ import { ArrowUp, Table2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { singleWorkingSelection } from "@/context/impact/tableRequest";
 import { quickStart } from "@/engine/quickStart";
+import { homeDialChips } from "@/engine/homeChips";
 import { getChromeCopy } from "@/components/chromeCopy";
 import { BlankTools } from "./studio/BlankTools";
 import { EnterQuotes } from "./studio/EnterQuotes";
@@ -18,9 +19,6 @@ import { WorkshopMark } from "./studio/WorkshopMark";
 import type { ContextLang } from "@/context/types";
 import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
-
-const DIAL_CHIPS_EN = ["$2,500 emergency fund", "€4,500 Japan trip", "45 min focus"] as const;
-const DIAL_CHIPS_FR = ["2 500 € fonds d’urgence", "4 500 € voyage Japon", "45 min concentration"] as const;
 
 export interface HomeSourceProps {
   issue?: string;
@@ -166,10 +164,8 @@ export function HomeCanvas({
             </h1>
             {!returning && (
               <p>
-                {offline
-                  ? (fr ? "Décris ton besoin, puis ajuste le résultat." : "Describe what you need, then shape the result.")
-                  : (fr ? "Décris ton besoin à l’IA. La molette ajuste les quantités."
-                    : "Tell AI what you need. Turn the dial to adjust quantities.")}
+                {fr ? "Écris-le comme tu le dirais. L’outil prend forme pendant que tu tapes."
+                  : "Write it the way you'd say it. The tool takes shape as you type."}
               </p>
             )}
           </div>
@@ -224,7 +220,7 @@ export function HomeCanvas({
             </form>
             {!returning && !isStreaming && (
               <div className="forma-home-stagger mt-2.5 flex flex-wrap items-center gap-1.5" style={{ "--stagger-index": 4 } as CSSProperties}>
-                {(fr ? DIAL_CHIPS_FR : DIAL_CHIPS_EN).map((chip, i) => (
+                {homeDialChips(lang).map((chip, i) => (
                   <button key={chip} type="button" data-testid={`home-dial-chip-${i}`}
                     onClick={() => { updatePrompt(chip); setCaret(chip.length); sourceSlot?.clearIssue?.(); inputRef.current?.focus({ preventScroll: true }); }}
                     className="forma-press forma-focus-glow min-h-10 cursor-pointer rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] [@media(pointer:coarse)]:min-h-11">
@@ -241,7 +237,7 @@ export function HomeCanvas({
             {offline && (
               <div className="fs-offline forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
                 <span>{fr ? "Hors ligne" : "Offline"}</span>
-                <button type="button" className="forma-press" onClick={onUseAI}>{fr ? "Reprendre avec l’IA" : "Resume with AI"}</button>
+                <button type="button" className="forma-press" onClick={onUseAI}>{fr ? "Revenir en ligne" : "Go back online"}</button>
               </div>
             )}
           </div>

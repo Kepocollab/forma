@@ -237,7 +237,7 @@ export function WorkshopMark({ fr, phrase, caret, interrupted, onAdjust, onPrevi
           </>
         ) : !interrupted ? (
           open ? <span role="status">{tip}</span> : (
-            <span className="text-[12px] opacity-80">{fr ? "Choisis une phrase ou écris un chiffre" : "Pick a phrase or type a number"}</span>
+            <span className="text-[12px] text-[var(--fg-muted)]">{fr ? "Choisis une phrase ou écris un chiffre" : "Pick a phrase or type a number"}</span>
           )
         ) : null}
       </div>
