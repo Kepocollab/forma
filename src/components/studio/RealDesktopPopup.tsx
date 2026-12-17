@@ -142,8 +142,8 @@ export function RealDesktopPopup({
           onFocusCapture={roving.onFocusCapture}
           onBlurCapture={roving.onBlurCapture}
         >
-          <span className="rd-active-thumb" aria-hidden="true" />
           <RovingPill style={roving.pillStyle} className="rd-roving" />
+          <span className="rd-active-thumb" aria-hidden="true" />
           {(["mac", "windows"] as const).map((target) => {
             const active = os === target;
             return (
