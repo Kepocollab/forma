@@ -74,10 +74,12 @@ pub(crate) fn hide_main(app: &AppHandle) {
 
 fn dispatch_launch(app: &AppHandle, payload: &Value) {
     if let Some(window) = main_window(app) {
-        let script = format!(
-            "window.dispatchEvent(new CustomEvent('forma-launch',{{detail:{}}}));",
-            payload
-        );
+        // Escape line separators so the JSON literal stays valid in every JS engine.
+        let raw = payload
+            .to_string()
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029");
+        let script = format!("window.dispatchEvent(new CustomEvent('forma-launch',{{detail:{raw}}}));");
         if let Err(err) = window.eval(&script) {
             eprintln!("[overlay] launch dispatch failed: {err}");
         }

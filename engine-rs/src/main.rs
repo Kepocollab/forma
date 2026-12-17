@@ -7,6 +7,7 @@ mod entities;
 mod env_config;
 mod git;
 mod git_discover;
+mod guard;
 mod github;
 mod github_cfg;
 mod github_oauth;
@@ -54,6 +55,7 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from(".forma-data"));
     let store = Arc::new(workspaces::WorkspaceStore::new(data_dir.clone()));
     let entity_store = Arc::new(entities::EntityStore::new(data_dir));
+    guard::watch_parent_from_env();
     println!(
         "forma-engine v{} listening on http://127.0.0.1:{port}",
         env!("CARGO_PKG_VERSION")
@@ -83,10 +85,8 @@ fn handle(
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let query = entities::peek_query(&stream);
     let request = http::read_request(&stream)?;
-    let cors_origin = request
-        .origin
-        .as_deref()
-        .filter(|origin| http::is_local_origin(origin));
+    if let Some(res) = guard::screen(&mut stream, &request) { return res; }
+    let cors_origin = request.origin.as_deref().filter(|origin| http::is_local_origin(origin));
     if request.method != "OPTIONS" {
         if let Some(res) = git::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {
             return res;

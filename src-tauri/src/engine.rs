@@ -1,3 +1,4 @@
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -55,14 +56,34 @@ mod signals {
 }
 
 pub fn listening() -> bool {
-    engine_listening()
+    engine_healthy()
 }
 
-fn engine_listening() -> bool {
+/// Only reuse a listener on 4319 when it proves it is our engine (no port squatting).
+fn engine_healthy() -> bool {
     let Ok(addr) = ENGINE_ADDR.parse::<SocketAddr>() else {
         return false;
     };
-    TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok()
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+    if stream
+        .write_all(b"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut buf = [0u8; 512];
+    let mut total = 0;
+    while total < buf.len() {
+        match stream.read(&mut buf[total..]) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => total += read,
+        }
+    }
+    String::from_utf8_lossy(&buf[..total]).contains("forma-rust")
 }
 
 fn binary_name() -> &'static str {
@@ -121,8 +142,8 @@ pub fn start(app: &AppHandle) {
     #[cfg(unix)]
     signals::install();
 
-    if engine_listening() {
-        eprintln!("[engine] reusing engine already listening on {ENGINE_ADDR}");
+    if engine_healthy() {
+        eprintln!("[engine] reusing healthy engine on {ENGINE_ADDR}");
         app.manage(EngineState(Mutex::new(None)));
         return;
     }
@@ -133,7 +154,11 @@ pub fn start(app: &AppHandle) {
             continue;
         }
         let mut command = Command::new(&path);
-        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .env("FORMA_PARENT_PID", std::process::id().to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;

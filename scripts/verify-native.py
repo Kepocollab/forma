@@ -308,6 +308,50 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     page.wait_for_timeout(2800)
     page.screenshot(path=str(SHOTS / "native_08_prompt_while_open.png"))
 
+    # 9c. Red-team UI edge cases: launch spam, dock keyboard/blur, hide during reveal.
+    page.evaluate("""() => {
+      const ev = (d) => window.dispatchEvent(new CustomEvent('forma-launch', { detail: d }));
+      ev({ theme: 'dark', lang: 'fr', prompt: 'x'.repeat(5000) });
+      ev({ theme: 'nope', lang: 'de', prompt: 42 });
+      ev(null); ev(undefined); ev('str'); ev([1, 2, 3]);
+      ev({ theme: 'light', lang: 'fr' });
+    }""")
+    page.wait_for_timeout(900)
+    fire_display = page.evaluate("(() => { const c = document.querySelector('canvas[data-testid=desktop-burn]'); return c ? c.style.display : null; })()")
+    check("launch_spam_stays_open", page.locator('[data-testid="native-curtain"]').count() == 0
+          and page.locator('[data-testid="native-desktop-stage"]').count() == 1
+          and page.evaluate("document.documentElement.dataset.theme") == "light"
+          and fire_display in (None, "none"), {"fire": fire_display})
+    handle = page.locator('[data-testid="native-dock-handle"]')
+    handle.click()
+    page.wait_for_selector(".ns-pop")
+    page.keyboard.press("ArrowDown")
+    arrow_focus = page.evaluate("document.activeElement?.innerText || ''")
+    page.keyboard.press("End")
+    end_focus = page.evaluate("document.activeElement?.innerText || ''")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    check("dock_keyboard_escape", "Créations" in arrow_focus and "Masquer" in end_focus
+          and page.locator(".ns-pop").count() == 0
+          and page.evaluate("document.activeElement?.dataset?.testid") == "native-dock-handle",
+          {"arrow": arrow_focus, "end": end_focus})
+    handle.click()
+    page.wait_for_selector(".ns-pop")
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    page.wait_for_timeout(200)
+    check("dock_blur_closes", page.locator(".ns-pop").count() == 0)
+    page.evaluate("window.dispatchEvent(new Event('forma-hide'))")
+    page.wait_for_timeout(120)
+    page.evaluate("window.dispatchEvent(new CustomEvent('forma-launch', { detail: { theme: 'dark', lang: 'fr' } }))")
+    page.wait_for_timeout(180)
+    page.evaluate("window.dispatchEvent(new Event('forma-hide'))")
+    page.wait_for_timeout(1300)
+    check("hide_during_reveal_stays_covered", page.locator('[data-testid="native-curtain"]').count() == 1
+          and page.locator('[data-testid="native-desktop-stage"]').count() == 0)
+    page.evaluate("window.dispatchEvent(new CustomEvent('forma-launch', { detail: { theme: 'light', lang: 'fr' } }))")
+    page.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=8000)
+    page.wait_for_timeout(400)
+
     check("zero_console_page_errors", len(errors) == 0, errors[:6])
 
     # 10. Reduced-motion pass: reveal resolves instantly with no stuck curtain.
@@ -323,6 +367,33 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
           and rpage.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches") is True)
     check("reduced_motion_zero_errors", len(reduced_errors) == 0, reduced_errors[:4])
     reduced.close()
+
+    # 11. Small desktop (1024x640): dock popup and streamed tool stay inside the viewport.
+    small_errors: List[str] = []
+    small = browser.new_context(viewport={"width": 1024, "height": 640}, reduced_motion="no-preference")
+    small.route("http://127.0.0.1:4319/**", route_engine)
+    spage = small.new_page()
+    collect_errors(spage, small_errors)
+    spage.add_init_script(READY_JS)
+    spage.goto(f"{URL}/?shell=native", wait_until="domcontentloaded", timeout=30000)
+    spage.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=12000)
+    spage.wait_for_timeout(500)
+    spage.locator('[data-testid="native-dock-handle"]').click()
+    spage.wait_for_selector(".ns-pop")
+    spage.wait_for_timeout(250)
+    popup_box = spage.locator(".ns-pop").bounding_box() or {"x": -1, "y": -1, "width": 0, "height": 0}
+    check("small_viewport_popup_fits", popup_box["x"] >= 0 and popup_box["y"] >= 0
+          and popup_box["x"] + popup_box["width"] <= 1024 and popup_box["y"] + popup_box["height"] <= 640, popup_box)
+    spage.keyboard.press("Escape")
+    spage.evaluate("window.dispatchEvent(new CustomEvent('forma-launch', { detail: { prompt: 'Prépare mes notes de réunion', lang: 'fr' } }))")
+    spage.wait_for_selector(".nb-board-box", timeout=8000)
+    spage.wait_for_timeout(3200)
+    nb_box = spage.locator(".nb-board-box").bounding_box() or {"x": -1, "y": -1, "width": 0, "height": 0}
+    check("small_viewport_tool_fits", nb_box["x"] >= 0 and nb_box["y"] >= 0
+          and nb_box["x"] + nb_box["width"] <= 1024 and nb_box["y"] + nb_box["height"] <= 640, nb_box)
+    check("small_viewport_zero_errors", len(small_errors) == 0, small_errors[:3])
+    spage.screenshot(path=str(SHOTS / "native_09_small_tool.png"))
+    small.close()
 
 
 if __name__ == "__main__":
