@@ -163,10 +163,14 @@ export function RealDesktopButton({
       return;
     }
     const anchor = event.currentTarget;
-    // Open the launcher popup right away with smooth Popup transition; only burn directly if native app is already live.
+    // Open the launcher popup right away; if the native app is already live, launch it directly.
     setOpen(true);
-    void checkBridge(false, false).then((running) => {
-      if (running) fireTwinBurnAt(anchor);
+    void checkBridge(false, false).then(async (running) => {
+      if (!running) return;
+      fireTwinBurnAt(anchor);
+      const launched = await launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme });
+      setBridgeState(launched ? "launched" : "ready");
+      if (launched) setOpen(false);
     });
   };
 

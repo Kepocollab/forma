@@ -49,6 +49,10 @@ pub(crate) fn show_main(app: &AppHandle) {
     let Some(window) = main_window(app) else {
         return;
     };
+    let _ = window.unminimize();
+    let _ = window.set_always_on_top(true);
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if let Err(err) = window.show() {
         eprintln!("[overlay] show failed: {err}");
     }
@@ -62,6 +66,7 @@ pub(crate) fn show_main(app: &AppHandle) {
 
 pub(crate) fn hide_main(app: &AppHandle) {
     if let Some(window) = main_window(app) {
+        let _ = window.set_ignore_cursor_events(true);
         if let Err(err) = window.hide() {
             eprintln!("[overlay] hide failed: {err}");
         }
@@ -69,6 +74,8 @@ pub(crate) fn hide_main(app: &AppHandle) {
     }
     if let Some(state) = app.try_state::<OverlayState>() {
         state.visible.store(false, Ordering::SeqCst);
+        state.hit.ignoring.store(true, Ordering::Relaxed);
+        state.hit.over_hit.store(false, Ordering::Relaxed);
     }
 }
 
@@ -227,11 +234,9 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
 
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-
             if let Some(window) = main_window(&handle) {
                 fit_to_work_area(&window);
+                let _ = window.set_visible_on_all_workspaces(true);
                 if let Err(err) = window.set_ignore_cursor_events(true) {
                     eprintln!("[window] failed to enable click-through: {err}");
                 }
@@ -259,9 +264,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build Forma desktop shell");
 
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            engine::stop(app_handle);
-        }
+    app.run(|app_handle, event| match event {
+        tauri::RunEvent::Exit => engine::stop(app_handle),
+        // Clicking the Dock icon reopens the overlay (and replays the reveal when hidden).
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => launch_overlay(app_handle, json!({})),
+        _ => {}
     });
 }
