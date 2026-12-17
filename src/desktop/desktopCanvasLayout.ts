@@ -68,15 +68,23 @@ const getSafeRect = (): SafeRect => {
 
 const toRect = (r: DOMRect): Rect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
-const clampBlockInto = (block: HTMLElement, safe: SafeRect): void => {
-  const r = block.getBoundingClientRect();
-  if (r.width <= 10) return;
+const clampBatchInto = (blocks: readonly HTMLElement[], safe: SafeRect): Rect[] => {
+  // Phase 1 — READ ONLY: collect all rects before touching inline styles.
+  const entries = blocks.map((b) => ({ b, r: b.getBoundingClientRect(), left: Number.parseFloat(b.style.left) || 0, top: Number.parseFloat(b.style.top) || 0 }));
+  const out: Rect[] = [];
+  // Phase 2 — WRITE ONLY: apply clamped positions and track updated rects without re-reading.
   const minL = 12, maxR = safe.right, minT = 12, maxB = safe.bottom;
-  const dx = r.left < minL ? minL - r.left : r.right > maxR ? Math.max(minL - r.left, maxR - r.right) : 0;
-  const dy = r.top < minT ? minT - r.top : r.bottom > maxB ? Math.max(minT - r.top, maxB - r.bottom) : 0;
-  if (!dx && !dy) return;
-  block.style.left = `${Math.round((Number.parseFloat(block.style.left) || 0) + dx)}px`;
-  block.style.top = `${Math.round((Number.parseFloat(block.style.top) || 0) + dy)}px`;
+  for (const { b, r, left, top } of entries) {
+    if (r.width <= 10) continue;
+    const dx = r.left < minL ? minL - r.left : r.right > maxR ? Math.max(minL - r.left, maxR - r.right) : 0;
+    const dy = r.top < minT ? minT - r.top : r.bottom > maxB ? Math.max(minT - r.top, maxB - r.bottom) : 0;
+    if (dx || dy) {
+      b.style.left = `${Math.round(left + dx)}px`;
+      b.style.top = `${Math.round(top + dy)}px`;
+    }
+    out.push({ left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy });
+  }
+  return out;
 };
 
 const placeBlock = (block: HTMLElement, p: Point): void => {
@@ -95,14 +103,9 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
     const fresh = blocks.filter((b) => b.dataset.deskPlaced !== "1");
     const clampPlaced = () => {
       const next = getSafeRect();
-      host.querySelectorAll<HTMLElement>('.forma-tool-block[data-desk-placed="1"]').forEach((b) => clampBlockInto(b, next));
+      clampBatchInto(Array.from(host.querySelectorAll<HTMLElement>('.forma-tool-block[data-desk-placed="1"]')), next);
     };
-    const placedRects: Rect[] = [];
-    for (const b of alreadyPlaced) {
-      clampBlockInto(b, safe);
-      const r = b.getBoundingClientRect();
-      if (r.width > 10) placedRects.push(toRect(r));
-    }
+    const placedRects = clampBatchInto(alreadyPlaced, safe);
     const measure = (b: HTMLElement): Size => ({ w: Math.min(b.offsetWidth || 340, safeW), h: Math.min(b.offsetHeight || 300, safeH) });
     const newlyPlaced: HTMLElement[] = [];
     const remaining = [...fresh];
@@ -168,8 +171,8 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
             const size: Size = { w: Math.min(w || 340, Math.max(0, next.right - next.left)), h: Math.min(h || 300, Math.max(0, next.bottom - next.top)) };
             if (prev.w < 40 || overlapArea({ x: cur.left, y: cur.top }, size, others) > 0) {
               placeBlock(b, resolveNonOverlapping(size, otherEls, others, next));
-            } else clampBlockInto(b, next);
-          } else clampBlockInto(b, next);
+            } else clampBatchInto([b], next);
+          } else clampBatchInto([b], next);
           tracked.set(b, { w, h });
         }
       });

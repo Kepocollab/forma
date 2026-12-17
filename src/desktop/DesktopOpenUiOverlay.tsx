@@ -241,9 +241,9 @@ export function DesktopOpenUiOverlay({ task, lang, onClose, onStatus, onChunk, o
   useDesktopCanvasLayout(cardRef, visible && surfaceKind === "outil", code);
   const rich = useRichScale(cardRef, visible && surfaceKind === "rich", lang === "fr");
   const dismissStatus = useCallback(() => {
-    if (prefersReduced() || !isStatusCard) { handleClose(); return; }
+    if (prefersReduced() || (!isStatusCard && surfaceKind !== "rich")) { handleClose(); return; }
     if (closeTimerRef.current === null) { setClosingStatus(true); closeTimerRef.current = window.setTimeout(() => { closeTimerRef.current = null; setClosingStatus(false); handleClose(); }, 200); }
-  }, [handleClose, isStatusCard]);
+  }, [handleClose, isStatusCard, surfaceKind]);
 
   useLayoutEffect(() => {
     if (!visible || surfaceKind === "notebook") { cbRef.current.onOverlayBounds?.(null); return; }
@@ -280,7 +280,7 @@ export function DesktopOpenUiOverlay({ task, lang, onClose, onStatus, onChunk, o
   return (
     <div data-testid="desktop-openui-overlay" data-surface-kind={surfaceKind} className="pointer-events-none fixed inset-0 z-[72] flex items-center justify-center p-4 pb-16">
       <FormaHostContext.Provider value={host}>{surfaceKind === "rich" ? (
-        <RichSurfaceFrame drawKey={`${task?.id ?? 0}:${renderKey}`} restored={Boolean(task?.savedCreation)} streaming={streaming} className={wrapClass} cardRef={cardRef} onClose={handleClose} closeLabel={lang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => {
+        <RichSurfaceFrame drawKey={`${task?.id ?? 0}:${renderKey}`} restored={Boolean(task?.savedCreation)} streaming={streaming} className={wrapClass} cardRef={cardRef} closing={closingStatus} onClose={dismissStatus} closeLabel={lang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => {
           if (window.getSelection?.()?.toString().trim()) return;
           e.preventDefault(); e.stopPropagation(); setRichMenu({ open: true, x: e.clientX, y: e.clientY });
         }}>
@@ -294,7 +294,7 @@ export function DesktopOpenUiOverlay({ task, lang, onClose, onStatus, onChunk, o
       )}</FormaHostContext.Provider>
       <OutilContextMenu open={richMenu.open} x={richMenu.x} y={richMenu.y} scale={rich.scale} hasSelection canPaste={false} label={lang === "fr" ? "Actions de la vue" : "View actions"} onGrow={rich.grow} onShrink={rich.shrink} onCopy={rich.copy}
         onSave={() => saveOverlayRichCreation({ title: task?.savedCreation?.title || lastPromptRef.current || "Création", el: cardRef.current, code: codeRef.current, state: stateRef.current, savedIds: savedIdsRef.current })}
-        onCloseWidget={handleClose} onClose={() => setRichMenu((p) => ({ ...p, open: false }))} />
+        onCloseWidget={dismissStatus} onClose={() => setRichMenu((p) => ({ ...p, open: false }))} />
     </div>
   );
 }

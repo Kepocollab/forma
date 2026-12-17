@@ -20,6 +20,20 @@ export function WeeklyMenuPopover({
 }: WeeklyMenuPopoverProps) {
   const [hlBox, setHlBox] = useState({ top: 4, height: 30 });
   const popRef = useRef<HTMLDivElement | null>(null);
+  const closingRef = useRef(false);
+
+  const dismiss = useCallback((after: () => void) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const popEl = popRef.current;
+    if (!popEl) { after(); return; }
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || typeof popEl.animate !== "function") { after(); return; }
+    popEl.style.pointerEvents = "none";
+    const a = anim(popEl, [{ opacity: 1, clipPath: "inset(0 0 0% 0 round 12px)" }, { opacity: 0, clipPath: "inset(0 0 100% 0 round 12px)" }], { duration: 150, easing: EASE.settle });
+    if (a) a.onfinish = () => after();
+    else after();
+  }, []);
 
   const moveHlTo = useCallback((btn: HTMLElement | null) => {
     if (!btn) return;
@@ -30,24 +44,22 @@ export function WeeklyMenuPopover({
     if (typeof document === "undefined") return;
     const onDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!popRef.current?.contains(target) && !target?.closest('.mn-cell:not([aria-disabled="true"])')) onClose(false);
+      if (!popRef.current?.contains(target) && !target?.closest('.mn-cell:not([aria-disabled="true"])')) dismiss(() => onClose(false));
     };
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [onClose]);
+  }, [onClose, dismiss]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose(true);
+        e.preventDefault(); e.stopPropagation(); dismiss(() => onClose(true));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, dismiss]);
 
   useLayoutEffect(() => {
     const popEl = popRef.current;
@@ -79,7 +91,7 @@ export function WeeklyMenuPopover({
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      onClose(true);
+      dismiss(() => onClose(true));
     }
   };
 
@@ -90,7 +102,7 @@ export function WeeklyMenuPopover({
         <button
           key={k} type="button" role="option" className="mn-opt" data-k={k} aria-selected={k === activeCur}
           onPointerOver={(e) => moveHlTo(e.currentTarget)} onFocus={(e) => moveHlTo(e.currentTarget)}
-          onClick={() => onChoose(d, m, k)}
+          onClick={() => dismiss(() => onChoose(d, m, k))}
         >
           {name}
         </button>
@@ -99,7 +111,7 @@ export function WeeklyMenuPopover({
         <button
           type="button" role="option" className="mn-opt mn-clear" data-k="" aria-selected={false}
           onPointerOver={(e) => moveHlTo(e.currentTarget)} onFocus={(e) => moveHlTo(e.currentTarget)}
-          onClick={() => onChoose(d, m, null)}
+          onClick={() => dismiss(() => onChoose(d, m, null))}
         >
           {fr ? "Vider la case" : "Clear slot"}
         </button>

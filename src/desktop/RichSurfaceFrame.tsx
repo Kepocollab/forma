@@ -11,24 +11,20 @@ export interface RichSurfaceFrameProps {
   readonly cardRef: RefObject<HTMLDivElement | null>;
   readonly onContextMenu?: MouseEventHandler<HTMLDivElement>;
   readonly onClose: () => void;
+  readonly closing?: boolean;
   readonly closeLabel: string;
   readonly children: ReactNode;
 }
 
-export function RichSurfaceFrame({ drawKey, restored, streaming, className, cardRef, onContextMenu, onClose, closeLabel, children }: RichSurfaceFrameProps) {
+export function RichSurfaceFrame({ drawKey, restored, streaming, className, cardRef, onContextMenu, onClose, closing = false, closeLabel, children }: RichSurfaceFrameProps) {
   const [drawState, setDrawState] = useState<DrawState>(() => (restored || prefersReduced() ? "drawn" : "pending"));
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drawnKeyRef = useRef<string>(restored || prefersReduced() ? drawKey : "");
 
   useEffect(() => {
-    if (restored || prefersReduced()) {
-      setDrawState("drawn");
-      drawnKeyRef.current = drawKey;
-      return;
-    }
-    setDrawState("pending");
-    drawnKeyRef.current = "";
+    if (restored || prefersReduced()) { setDrawState("drawn"); drawnKeyRef.current = drawKey; return; }
+    setDrawState("pending"); drawnKeyRef.current = "";
   }, [drawKey, restored]);
 
   useEffect(() => {
@@ -51,7 +47,7 @@ export function RichSurfaceFrame({ drawKey, restored, streaming, className, card
   }, [drawKey, restored, streaming]);
 
   return (
-    <div ref={frameRef} className="rich-draw-frame pointer-events-none relative" data-draw-state={drawState}>
+    <div ref={frameRef} className="rich-draw-frame pointer-events-none relative" data-draw-state={drawState} data-closing={closing ? "true" : undefined}>
       <div ref={stageRef} className="outil-stage">
         <div
           ref={cardRef}
@@ -63,7 +59,7 @@ export function RichSurfaceFrame({ drawKey, restored, streaming, className, card
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="absolute right-3.5 top-3.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+            className="forma-press forma-focus-glow absolute right-3.5 top-3.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
           >
             <X size={14} strokeWidth={2} aria-hidden="true" />
           </button>

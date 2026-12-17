@@ -87,18 +87,22 @@ export function useOutilDrag(toolId: string, frameRef: RefObject<HTMLDivElement 
   }, [toolId, frameRef]);
 
   const onHeaderPointerMove = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    const d = dragRef.current;
+    const d = dragRef.current, el = frameRef.current;
     if (!d || d.id !== e.pointerId) return;
     const vw = window.innerWidth, vh = window.innerHeight;
     const minVis = Math.min(120, d.rw * 0.6);
     const rawDx = e.clientX - d.sx, rawDy = e.clientY - d.sy;
     const clampedLeft = clamp(d.rl + rawDx, minVis - d.rw, vw - minVis);
     const clampedTop = clamp(d.rt + rawDy, 8, Math.max(8, vh - 76));
-    const clampedDx = clampedLeft - d.rl, clampedDy = clampedTop - d.rt;
-    const next: OutilDragPose = { x: Math.round(d.ox + clampedDx), y: Math.round(d.oy + clampedDy), z: poseRef.current.z };
+    const next: OutilDragPose = {
+      x: Math.round(d.ox + (clampedLeft - d.rl)),
+      y: Math.round(d.oy + (clampedTop - d.rt)),
+      z: poseRef.current.z,
+    };
+    poseRef.current = next;
     poses.set(toolId, next);
-    setPose(next);
-  }, [toolId]);
+    if (el) el.style.translate = next.x || next.y ? `${next.x}px ${next.y}px 0px` : "";
+  }, [toolId, frameRef]);
 
   const finishDrag = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const d = dragRef.current;
@@ -107,21 +111,17 @@ export function useOutilDrag(toolId: string, frameRef: RefObject<HTMLDivElement 
     setDragging(false);
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* noop */ }
     const el = frameRef.current;
-    if (!el || typeof window === "undefined") return;
+    if (!el || typeof window === "undefined") { setPose(poseRef.current); return; }
     const r = el.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight;
     const minVisible = Math.min(120, r.width * 0.6);
     const dx = clamp(r.left, minVisible - r.width, vw - minVisible) - r.left;
     const dy = clamp(r.top, 8, Math.max(8, vh - 76)) - r.top;
-    if (dx || dy) {
-      const clamped: OutilDragPose = {
-        x: Math.round(poseRef.current.x + dx),
-        y: Math.round(poseRef.current.y + dy),
-        z: poseRef.current.z,
-      };
-      poses.set(toolId, clamped);
-      setPose(clamped);
-    }
+    const finalPose: OutilDragPose = dx || dy
+      ? { x: Math.round(poseRef.current.x + dx), y: Math.round(poseRef.current.y + dy), z: poseRef.current.z }
+      : poseRef.current;
+    poses.set(toolId, finalPose);
+    setPose(finalPose);
   }, [toolId, frameRef]);
 
   const onHeaderDoubleClick = useCallback((e: ReactPointerEvent<HTMLElement> | { target: EventTarget | null }) => {
