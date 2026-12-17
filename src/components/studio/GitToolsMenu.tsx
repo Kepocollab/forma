@@ -46,6 +46,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
   const [ghError, setGhError] = useState<string | null>(null);
   const [localRepos, setLocalRepos] = useState<readonly LocalGitRepo[]>([]);
   const [gitLoading, setGitLoading] = useState(false);
+  const [gitError, setGitError] = useState<string | null>(null);
   const links = useLinks();
   const fr = lang !== "en";
   const menuId = useId();
@@ -114,11 +115,11 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
     ? { label: fr ? "Désactiver" : "Disable", run: () => void runMonid(() => setMonidEnabled(false)) }
     : monidStatus?.hasEnvKey ? { label: fr ? "Réactiver .env" : "Use .env key", run: () => void runMonid(() => setMonidEnabled(true)) } : null;
 
-  const oneClickGitHub = async () => {
+  const oneClickGitHub = async (preferBrowser = false) => {
     if (ghBusy) return;
     setGhBusy(true); setGhError(null); stopPoll();
     try {
-      const res = await startGitHubOAuth();
+      const res = await startGitHubOAuth({ preferBrowser });
       if (!res) { setGhError(fr ? "Moteur injoignable." : "Engine offline."); return; }
       if (res.mode === "connected") { setGh(res.status); link("github"); setGhDevice(null); setGhManual(false); return; }
       if (res.mode === "device") {
@@ -132,6 +133,27 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
         return;
       }
       setGhManual(true);
+    } finally { setGhBusy(false); }
+  };
+  const switchGitHubAccount = async () => {
+    if (ghBusy) return;
+    stopPoll(); setGhDevice(null); setGhError(null); setGhBusy(true);
+    try {
+      const cleared = await disconnectGitHubConnection();
+      if (cleared !== null) setGh(cleared);
+      unlink("github"); setGhRepos([]); setGhName("");
+      const res = await startGitHubOAuth({ preferBrowser: true });
+      if (res?.mode === "device") {
+        setGhDevice({ userCode: res.userCode, verificationUri: res.verificationUri });
+        pollRef.current = window.setInterval(() => {
+          void pollGitHubOAuth().then((p) => {
+            if (p.mode === "connected") { stopPoll(); setGhDevice(null); setGh(p.status); link("github"); }
+            else if (p.mode === "expired") { stopPoll(); setGhDevice(null); setGhError(fr ? "Code expiré, réessaie." : "Code expired, retry."); }
+          });
+        }, res.interval * 1000);
+      } else {
+        setGhManual(true);
+      }
     } finally { setGhBusy(false); }
   };
   const connectGitHubManual = async () => {
@@ -155,10 +177,18 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
     try { const status = await configureGitHubConnection({ defaultRepo: repo.fullName }); if (status !== null) setGh(status); } finally { setGhBusy(false); }
   };
   const selectLocalRepo = async (repo: LocalGitRepo) => {
+    setGitError(null);
     const picked = await selectLocalGitRepo(repo.path);
-    if (!picked) return;
+    if (!picked) { setGitError(fr ? "Dépôt Git introuvable." : "Git repo not found."); return; }
     link("git");
     setLocalRepos((prev) => prev.map((r) => ({ ...r, active: r.path === picked.activePath })));
+  };
+  const selectCustomLocalPath = async (rawPath: string) => {
+    setGitError(null);
+    const picked = await selectLocalGitRepo(rawPath);
+    if (!picked) { setGitError(fr ? "Ce dossier n'est pas un dépôt Git." : "Folder is not a Git repository."); return; }
+    link("git");
+    refreshLocalGit();
   };
 
   const closeMenu = () => { stopPoll(); setOpen(false); setActivePanel(null); setMonidKey(""); setMonidError(false); setGhError(null); setGhDevice(null); };
@@ -224,12 +254,14 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
                       {id === "github" ? (
                         <GitHubDrawer active={isActive} fr={fr} gh={gh} repos={ghRepos} busy={ghBusy} error={ghError} device={ghDevice}
                           showManual={ghManual} manualName={ghName} onManualChange={(v) => { setGhName(v); setGhError(null); }}
-                          onToggleManual={() => setGhManual(true)} onOneClickConnect={() => void oneClickGitHub()}
+                          onToggleManual={() => setGhManual(true)} onOneClickConnect={() => void oneClickGitHub(false)}
+                          onSwitchAccount={() => void switchGitHubAccount()}
                           onManualSubmit={() => void connectGitHubManual()} onDisconnect={() => void disconnectGitHub()}
                           onPickRepo={(r) => void pickGitHubRepo(r)} />
                       ) : (
                         <GitLocalDrawer active={isActive} fr={fr} connected={links.has("git")} repos={localRepos} loading={gitLoading}
-                          onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void selectLocalRepo(r)} onDisconnect={() => unlink("git")} />
+                          error={gitError} onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void selectLocalRepo(r)}
+                          onSelectCustomPath={(p) => void selectCustomLocalPath(p)} onDisconnect={() => unlink("git")} />
                       )}
                     </div>
                   </div>

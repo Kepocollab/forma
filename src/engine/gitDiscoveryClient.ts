@@ -90,9 +90,13 @@ export async function selectLocalGitRepo(repoPath: string): Promise<{ repoName: 
   }
 }
 
-export async function startGitHubOAuth(): Promise<GitHubOAuthStartResult> {
+export async function startGitHubOAuth(opts?: { preferBrowser?: boolean }): Promise<GitHubOAuthStartResult> {
   try {
-    const res = await fetch("/api/github/oauth/start", { method: "POST", redirect: "error", cache: "no-store", headers: { Accept: "application/json" } });
+    const res = await fetch("/api/github/oauth/start", {
+      method: "POST", redirect: "error", cache: "no-store",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ preferBrowser: opts?.preferBrowser === true }),
+    });
     if (!res.ok) return null;
     const raw: unknown = JSON.parse(await res.text());
     if (!isObj(raw) || raw.ok !== true) return null;

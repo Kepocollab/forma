@@ -59,7 +59,7 @@ pub fn handle_route(
         ("GET", "/api/github/status") => Ok(github_cfg::status_json()),
         ("POST", "/api/github/config") => github_cfg::handle_config(body),
         ("DELETE", "/api/github/config") => { clear_cache(); Ok(github_cfg::handle_clear()) }
-        ("POST", "/api/github/oauth/start") => crate::github_oauth::handle_start(),
+        ("POST", "/api/github/oauth/start") => crate::github_oauth::handle_start(body),
         ("POST", "/api/github/oauth/poll") => crate::github_oauth::handle_poll(),
         ("GET", "/api/github/overview") => handle_overview(query),
         ("GET", "/api/github/pr-diff") => handle_pr_diff(query),

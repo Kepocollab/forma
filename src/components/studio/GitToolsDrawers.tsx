@@ -1,4 +1,5 @@
-import { ExternalLink, Lock, RotateCw } from "lucide-react";
+import { ExternalLink, FolderPlus, Lock, RotateCw } from "lucide-react";
+import { useState } from "react";
 import { GitHubIcon } from "./GitBrandIcons";
 import type { GitHubConnectionStatus, GitHubUserRepo } from "@/engine/gitBridgeClient";
 import type { LocalGitRepo } from "@/engine/gitDiscoveryClient";
@@ -29,6 +30,7 @@ export interface GitHubDrawerProps {
   readonly onManualChange: (v: string) => void;
   readonly onToggleManual: () => void;
   readonly onOneClickConnect: () => void;
+  readonly onSwitchAccount: () => void;
   readonly onManualSubmit: () => void;
   readonly onDisconnect: () => void;
   readonly onPickRepo: (repo: GitHubUserRepo) => void;
@@ -36,15 +38,18 @@ export interface GitHubDrawerProps {
 
 export function GitHubDrawer({
   active, fr, gh, repos, busy, error, device, showManual, manualName,
-  onManualChange, onToggleManual, onOneClickConnect, onManualSubmit, onDisconnect, onPickRepo,
+  onManualChange, onToggleManual, onOneClickConnect, onSwitchAccount, onManualSubmit, onDisconnect, onPickRepo,
 }: GitHubDrawerProps) {
   return (
     <div className={PANEL} data-testid={active ? "git-tools-github-panel" : undefined}>
       {gh?.connected ? (
         <>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-1.5">
             <span className="min-w-0 truncate text-[12.5px] font-medium text-[var(--fg)]">{gh.username ? `@${gh.username}` : gh.defaultRepo}</span>
-            <button type="button" disabled={!active || busy} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" data-testid="github-switch-account" disabled={!active || busy} onClick={onSwitchAccount} className={SOFT}>{fr ? "Changer" : "Switch"}</button>
+              <button type="button" disabled={!active || busy} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
+            </div>
           </div>
           {repos.length > 0 && (
             <div className="flex max-h-[188px] flex-col gap-0.5 overflow-y-auto" role="listbox" aria-label={fr ? "Vos dépôts GitHub" : "Your GitHub repos"}>
@@ -106,14 +111,18 @@ export interface GitLocalDrawerProps {
   readonly connected: boolean;
   readonly repos: readonly LocalGitRepo[];
   readonly loading: boolean;
+  readonly error: string | null;
   readonly onRefresh: () => void;
   readonly onSelectRepo: (repo: LocalGitRepo) => void;
+  readonly onSelectCustomPath: (path: string) => void;
   readonly onDisconnect: () => void;
 }
 
 export function GitLocalDrawer({
-  active, fr, connected, repos, loading, onRefresh, onSelectRepo, onDisconnect,
+  active, fr, connected, repos, loading, error, onRefresh, onSelectRepo, onSelectCustomPath, onDisconnect,
 }: GitLocalDrawerProps) {
+  const [adding, setAdding] = useState(false);
+  const [customPath, setCustomPath] = useState("");
   return (
     <div className={PANEL} data-testid={active ? "git-tools-git-panel" : undefined}>
       <div className="gt-git-head">
@@ -122,14 +131,28 @@ export function GitLocalDrawer({
             ? (fr ? "Recherche…" : "Scanning…")
             : fr ? `${repos.length} ${repos.length > 1 ? "dépôts" : "dépôt"}` : `${repos.length} ${repos.length === 1 ? "repo" : "repos"}`}
         </strong>
+        <button type="button" disabled={!active} onClick={() => setAdding((v) => !v)} aria-label={fr ? "Ajouter un dossier Git" : "Add Git folder"}
+          className="forma-press forma-focus-glow inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--fg)] opacity-75 hover:bg-[var(--surface-hover)] hover:opacity-100">
+          <FolderPlus size={12.5} strokeWidth={2} aria-hidden="true" />
+        </button>
         <button type="button" disabled={!active || loading} onClick={onRefresh} aria-label={fr ? "Actualiser les dépôts" : "Refresh repos"}
-          className="forma-press forma-focus-glow inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+          className="forma-press forma-focus-glow inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--fg)] opacity-75 hover:bg-[var(--surface-hover)] hover:opacity-100">
           <RotateCw size={12} strokeWidth={2} className={loading ? "animate-spin" : undefined} aria-hidden="true" />
         </button>
         {connected && (
           <button type="button" disabled={!active} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
         )}
       </div>
+      {adding && (
+        <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (customPath.trim()) { onSelectCustomPath(customPath.trim()); setCustomPath(""); setAdding(false); } }}>
+          <label className={ROW}>
+            <input value={customPath} disabled={!active} onChange={(e) => setCustomPath(e.target.value)} autoComplete="off" spellCheck={false}
+              placeholder={fr ? "Chemin du dépôt…" : "Repo folder path…"} aria-label={fr ? "Chemin du dépôt Git" : "Git folder path"} className={INPUT} />
+          </label>
+          <button type="submit" disabled={!active || !customPath.trim()} className={PRIMARY}>{fr ? "OK" : "Add"}</button>
+        </form>
+      )}
+      {error && <span role="alert" className={NOTE}>{error}</span>}
       {repos.length > 0 ? (
         <div className="flex max-h-[196px] flex-col gap-0.5 overflow-y-auto" role="listbox" aria-label={fr ? "Dépôts Git du PC" : "Local Git repos"}>
           {repos.map((repo) => (

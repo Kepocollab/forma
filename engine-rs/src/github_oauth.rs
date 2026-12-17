@@ -81,10 +81,15 @@ fn connect_with_token(token: String) -> Result<String, (u16, &'static str)> {
     ]).to_json_string())
 }
 
-/// Starts 1-click GitHub connection: local `gh` / env token first, then OAuth Device Flow, else manual fallback.
-pub fn handle_start() -> Result<String, (u16, &'static str)> {
-    if let Some(tok) = read_local_gh_token().or_else(github_cfg::env_token) {
-        if let Ok(connected) = connect_with_token(tok) { return Ok(connected); }
+/// Starts GitHub sign-in: local `gh`/env session when `preferBrowser` is false, then GitHub OAuth Device Flow, else manual fallback.
+pub fn handle_start(body: &str) -> Result<String, (u16, &'static str)> {
+    let prefer_browser = Json::parse(body).ok()
+        .and_then(|v| v.get("preferBrowser").and_then(|b| matches!(b, Json::Bool(true)).then_some(true)))
+        .unwrap_or(false);
+    if !prefer_browser {
+        if let Some(tok) = read_local_gh_token().or_else(github_cfg::env_token) {
+            if let Ok(connected) = connect_with_token(tok) { return Ok(connected); }
+        }
     }
     if let Some(client_id) = oauth_client_id() {
         let resp = post_github_form("https://github.com/login/device/code", &[("client_id", &client_id), ("scope", "read:user repo")])?;

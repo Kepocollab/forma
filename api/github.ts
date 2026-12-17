@@ -13,6 +13,7 @@ const TOKEN_RE = /^[\x20-\x7E]{8,256}$/;
 interface CacheEntry { at: number; body: string }
 const cache = new Map<string, CacheEntry>();
 const runtimeConfig = { username: "", defaultRepo: "", token: "" };
+let pendingDevice: { clientId: string; deviceCode: string } | null = null;
 function isRecord(v: unknown): v is Record<string, unknown> { return typeof v === "object" && v !== null && !Array.isArray(v); }
 function str(v: unknown): string { return typeof v === "string" ? v : ""; }
 function num(v: unknown): number { return typeof v === "number" && Number.isFinite(v) ? v : 0; }
@@ -187,8 +188,8 @@ async function handleRepos(rawUser: string): Promise<Response> {
   if (rawUser.length > 0 && !LOGIN_RE.test(rawUser)) return errorResponse(400, "invalid_username");
   const target = rawUser.length > 0 ? rawUser : runtimeConfig.username;
   const subpath = effectiveToken().length > 0 && rawUser.length === 0
-    ? "/user/repos?sort=updated&per_page=8&type=owner"
-    : target.length > 0 ? `/users/${target}/repos?sort=updated&per_page=8` : "";
+    ? "/user/repos?sort=updated&per_page=20&affiliation=owner,collaborator,organization_member"
+    : target.length > 0 ? `/users/${target}/repos?sort=updated&per_page=16` : "";
   if (subpath.length === 0) return errorResponse(400, "invalid_username");
   const key = `repos:${subpath}`;
   const hit = cacheGet(key);
@@ -196,7 +197,7 @@ async function handleRepos(rawUser: string): Promise<Response> {
   const res = await ghGet(subpath);
   if (res === null) return errorResponse(502, "github_upstream_error");
   if (res.status !== 200) return mapUpstreamError(res.status);
-  const repos = arr(res.data).filter(isRecord).slice(0, 8).map((r) => ({
+  const repos = arr(res.data).filter(isRecord).slice(0, 20).map((r) => ({
     fullName: str(r.full_name), name: str(r.name), description: str(r.description), stars: num(r.stargazers_count),
     language: str(r.language), updatedAt: str(r.updated_at), htmlUrl: str(r.html_url), isPrivate: bool(r.private),
   }));
@@ -233,8 +234,53 @@ export async function GET(request: Request): Promise<Response> {
   if (route === "pr-diff") return handlePrDiff(repo, (url.searchParams.get("number") ?? "").trim());
   return errorResponse(404, "not_found");
 }
+async function postGitHubForm(url: string, params: Record<string, string>): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(url, {
+      method: "POST", redirect: "error",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "forma-studio" },
+      body: new URLSearchParams(params).toString(),
+    });
+    if (!res.ok) return null;
+    const raw: unknown = await res.json();
+    return isRecord(raw) ? raw : null;
+  } catch { return null; }
+}
+async function handleOAuthStart(): Promise<Response> {
+  const clientId = (process.env.FORMA_GITHUB_CLIENT_ID ?? "").trim();
+  if (!clientId) return jsonResponse(200, { ok: true, readOnly: true, mode: "manual" });
+  const resp = await postGitHubForm("https://github.com/login/device/code", { client_id: clientId, scope: "read:user repo" });
+  const deviceCode = str(resp?.device_code).trim(), userCode = str(resp?.user_code).trim();
+  const verificationUri = str(resp?.verification_uri).trim() || "https://github.com/login/device";
+  if (!deviceCode || !userCode) return errorResponse(502, "github_oauth_failed");
+  pendingDevice = { clientId, deviceCode };
+  return jsonResponse(200, { ok: true, readOnly: true, mode: "device", userCode, verificationUri, interval: Math.max(5, num(resp?.interval) || 5) });
+}
+async function handleOAuthPoll(): Promise<Response> {
+  if (!pendingDevice) return errorResponse(400, "no_pending_oauth");
+  const resp = await postGitHubForm("https://github.com/login/oauth/access_token", {
+    client_id: pendingDevice.clientId, device_code: pendingDevice.deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+  });
+  const tok = str(resp?.access_token).trim();
+  if (tok && TOKEN_RE.test(tok)) {
+    pendingDevice = null;
+    runtimeConfig.token = tok;
+    const me = await ghGet("/user");
+    const login = me?.status === 200 && isRecord(me.data) ? str(me.data.login).trim() : "";
+    if (!login || !LOGIN_RE.test(login)) { runtimeConfig.token = ""; return errorResponse(401, "github_auth_invalid"); }
+    runtimeConfig.username = login; runtimeConfig.defaultRepo = ""; cache.clear();
+    return jsonResponse(200, { ok: true, readOnly: true, mode: "connected", status: statusPayload() });
+  }
+  const err = str(resp?.error) || "authorization_pending";
+  if (err === "authorization_pending" || err === "slow_down") return jsonResponse(200, { ok: true, readOnly: true, mode: "pending" });
+  pendingDevice = null;
+  return errorResponse(400, "github_oauth_expired");
+}
 export async function POST(request: Request): Promise<Response> {
-  if (routePath(request) !== "config") return errorResponse(404, "not_found");
+  const route = routePath(request);
+  if (route === "oauth/start") return handleOAuthStart();
+  if (route === "oauth/poll") return handleOAuthPoll();
+  if (route !== "config") return errorResponse(404, "not_found");
   let raw: unknown = null;
   try { raw = (await request.json()) as unknown; } catch { return errorResponse(400, "invalid_json"); }
   return applyConfig(raw);
