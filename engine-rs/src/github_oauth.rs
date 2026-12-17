@@ -32,12 +32,18 @@ fn oauth_client_id() -> Option<String> {
 
 fn find_gh_binary() -> Option<PathBuf> {
     let mut candidates = vec![PathBuf::from("gh")];
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from) {
         candidates.push(home.join(".local").join("bin").join("gh"));
         candidates.push(home.join("bin").join("gh"));
     }
     candidates.push(PathBuf::from("/opt/homebrew/bin/gh"));
     candidates.push(PathBuf::from("/usr/local/bin/gh"));
+    for env_key in ["PROGRAMFILES", "LOCALAPPDATA"] {
+        if let Some(base) = std::env::var_os(env_key).map(PathBuf::from) {
+            candidates.push(base.join("GitHub CLI").join("gh.exe"));
+            candidates.push(base.join("Programs").join("GitHub CLI").join("gh.exe"));
+        }
+    }
     candidates.into_iter().find(|bin| {
         Command::new(bin).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
             .status().map(|s| s.success()).unwrap_or(false)

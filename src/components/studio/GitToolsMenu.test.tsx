@@ -108,4 +108,20 @@ describe("GitToolsMenu", () => {
     expect(form).toContain("Valider");
     expect((form.match(/<form/g) ?? []).length).toBe(1);
   });
+
+  it("isolates Vercel /api/github sessions per visitor via HttpOnly cookies (zero cross-user leak)", async () => {
+    const { GET, POST, DELETE } = await import("../../../api/github");
+    const rA = await POST(new Request("https://forma.test/api/github/config", { method: "POST", body: JSON.stringify({ username: "alice-dev" }) }));
+    const cookieA = rA.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect(cookieA.startsWith("forma_gh_sess=")).toBe(true);
+    expect(rA.headers.get("set-cookie")).toContain("HttpOnly");
+    const sB = (await (await GET(new Request("https://forma.test/api/github/status"))).json()) as Record<string, unknown>;
+    expect(sB.connected).toBe(false);
+    expect(sB.username).toBe("");
+    const sA = (await (await GET(new Request("https://forma.test/api/github/status", { headers: { cookie: cookieA } }))).json()) as Record<string, unknown>;
+    expect(sA.connected).toBe(true);
+    expect(sA.username).toBe("alice-dev");
+    const dA = await DELETE(new Request("https://forma.test/api/github/config", { method: "DELETE", headers: { cookie: cookieA } }));
+    expect(dA.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
 });

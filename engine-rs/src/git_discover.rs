@@ -22,7 +22,8 @@ const SKIP_DIRS: &[&str] = &[
 ];
 const HOME_ROOTS: &[&str] = &[
     "Desktop", "Documents", "Projects", "Dev", "Developer", "Code", "workspace", "workspaces",
-    "repos", "src", "GitHub", "Sites",
+    "repos", "src", "GitHub", "Sites", "OneDrive/Desktop", "OneDrive/Documents", "source/repos",
+    "IdeaProjects", "go/src",
 ];
 
 fn active_store() -> &'static Mutex<Option<PathBuf>> {
@@ -134,10 +135,22 @@ pub fn handle_discover() -> Result<String, &'static str> {
     ]).to_json_string())
 }
 
+fn expand_user_path(raw: &str, home: Option<&Path>) -> PathBuf {
+    let trimmed = raw.trim().trim_matches('"').trim_matches('\'').trim();
+    if let Some(h) = home {
+        if trimmed == "~" { return h.to_path_buf(); }
+        if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+            return h.join(rest);
+        }
+    }
+    PathBuf::from(trimmed)
+}
+
 pub fn handle_select(body: &str) -> Result<String, &'static str> {
     let payload = Json::parse(body).ok().filter(|v| matches!(v, Json::Obj(_))).ok_or("invalid_json")?;
     let raw = payload.get("path").and_then(Json::as_str).map(|s| s.trim()).filter(|s| !s.is_empty()).ok_or("invalid_repo")?;
-    let canon = fs::canonicalize(raw).map_err(|_| "not_a_git_repo")?;
+    let expanded = expand_user_path(raw, home_dir().as_deref());
+    let canon = fs::canonicalize(&expanded).map_err(|_| "not_a_git_repo")?;
     let top_raw = run_git_read(&canon, &["rev-parse", "--show-toplevel"]).ok_or("not_a_git_repo")?;
     let top = fs::canonicalize(top_raw.trim()).unwrap_or_else(|_| PathBuf::from(top_raw.trim()));
     let name = top.file_name().and_then(|n| n.to_str()).unwrap_or("repo").to_string();
@@ -159,9 +172,11 @@ pub fn clear_active_repo() -> String {
 mod tests {
     use super::*;
     #[test]
-    fn shortens_home_prefix_cleanly() {
+    fn shortens_and_expands_home_paths_cleanly() {
         let h = Path::new("/home/dev");
         assert_eq!(shorten_path(Path::new("/home/dev/Projects/app"), Some(h)), "~/Projects/app");
         assert_eq!(shorten_path(Path::new("/opt/app"), Some(h)), "/opt/app");
+        assert_eq!(expand_user_path("\"~/Projects/app\"", Some(h)), PathBuf::from("/home/dev/Projects/app"));
+        assert_eq!(expand_user_path("~", Some(h)), PathBuf::from("/home/dev"));
     }
 }

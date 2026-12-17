@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateField } from "@openuidev/react-lang";
 import { clearGitBridgeCache } from "@/engine/gitBridgeClient";
+import { GIT_REPO_EVENT } from "@/engine/gitDiscoveryClient";
 import { emitOutilToast } from "../cadre";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
 
@@ -36,6 +37,12 @@ export function useLiveGit<T>(loader: (signal: AbortSignal) => Promise<T | null>
     clearGitBridgeCache();
     setTick((n) => n + 1);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.addEventListener(GIT_REPO_EVENT, refresh);
+    return () => window.removeEventListener(GIT_REPO_EVENT, refresh);
+  }, [refresh]);
 
   return { live, loading, refresh };
 }

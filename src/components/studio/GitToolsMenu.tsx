@@ -45,6 +45,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
   const [ghBusy, setGhBusy] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
   const [localRepos, setLocalRepos] = useState<readonly LocalGitRepo[]>([]);
+  const [gitUnavailable, setGitUnavailable] = useState(false);
   const [gitLoading, setGitLoading] = useState(false);
   const [gitError, setGitError] = useState<string | null>(null);
   const links = useLinks();
@@ -65,8 +66,10 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
   const refreshLocalGit = useCallback((signal?: AbortSignal) => {
     setGitLoading(true);
     void discoverLocalGitRepos(signal).then((res) => {
-      if (res) setLocalRepos(res.repos);
-    }).finally(() => setGitLoading(false));
+      if (signal?.aborted) return;
+      if (res) { setLocalRepos(res.repos); setGitUnavailable(false); }
+      else { setGitUnavailable(true); }
+    }).finally(() => { if (!signal?.aborted) setGitLoading(false); });
   }, []);
 
   useEffect(() => {
@@ -241,7 +244,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
               const isActive = activePanel === id;
               const sub = id === "github"
                 ? (gh?.connected ? (gh.username ? `@${gh.username}` : gh.defaultRepo) : (fr ? "Connecter" : "Connect"))
-                : (activeLocal ? activeLocal.name : (fr ? "Détecter" : "Detect"));
+                : (gitUnavailable ? (fr ? "Local" : "Local") : activeLocal ? activeLocal.name : (fr ? "Détecter" : "Detect"));
               return (
                 <Fragment key={id}>
                   <button type="button" role="menuitem" className="fs-item gt-item forma-press text-[14px]" data-testid={`git-tools-${id}`} aria-expanded={isActive} onClick={() => togglePanel(id)}>
@@ -259,7 +262,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
                           onManualSubmit={() => void connectGitHubManual()} onDisconnect={() => void disconnectGitHub()}
                           onPickRepo={(r) => void pickGitHubRepo(r)} />
                       ) : (
-                        <GitLocalDrawer active={isActive} fr={fr} connected={links.has("git")} repos={localRepos} loading={gitLoading}
+                        <GitLocalDrawer active={isActive} fr={fr} connected={links.has("git")} unavailable={gitUnavailable} repos={localRepos} loading={gitLoading}
                           error={gitError} onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void selectLocalRepo(r)}
                           onSelectCustomPath={(p) => void selectCustomLocalPath(p)} onDisconnect={() => unlink("git")} />
                       )}
