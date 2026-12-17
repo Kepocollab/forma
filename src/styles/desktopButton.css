@@ -1,4 +1,4 @@
-/* Step 1: Windows Desktop Mode + Vercel indicator pill matching Git & Google pills. */
+/* Desktop Mode ("Essayer ici") & Real Desktop ("Tester en réel") TopBar pills + OS launcher popup. */
 
 .dm-trigger {
   position: relative;
@@ -27,8 +27,8 @@
 }
 .dm-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
 
-.dm-win-icon { flex: none; overflow: visible; }
-.dm-pane { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); transform-box: fill-box; transform-origin: center; }
+.dm-win-icon, .dm-apple-icon { flex: none; overflow: visible; }
+.dm-pane, .dm-apple-icon { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); transform-box: fill-box; transform-origin: center; }
 
 @media (hover: hover) {
   .dm-trigger:enabled:hover {
@@ -41,6 +41,7 @@
   .dm-trigger:enabled:hover .dm-pane-tr { transform: translate3d(0.6px, -0.6px, 0); }
   .dm-trigger:enabled:hover .dm-pane-bl { transform: translate3d(-0.6px, 0.6px, 0); }
   .dm-trigger:enabled:hover .dm-pane-br { transform: translate3d(0.6px, 0.6px, 0); }
+  .dm-trigger:enabled:hover .dm-apple-icon { transform: translate3d(0, -0.5px, 0) scale(1.07); }
 }
 
 .dm-trigger:enabled:active,
@@ -51,9 +52,118 @@
 }
 .dm-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
 .dm-trigger:enabled:active .dm-pane,
-.dm-trigger[data-active="true"] .dm-pane { transform: translate3d(0, 0, 0); }
+.dm-trigger[data-active="true"] .dm-pane,
+.dm-trigger:enabled:active .dm-apple-icon { transform: translate3d(0, 0, 0); }
 
-@media (max-width: 760px) {
+.rd-panel { display: flex; flex-direction: column; gap: 10px; padding: 6px; }
+.rd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rd-title-wrap { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-title { font: 580 14px/1.2 var(--font-sans); color: var(--fg); letter-spacing: -0.015em; }
+.rd-os-mark { color: var(--fg); flex: none; }
+
+.rd-os-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.rd-roving { border-radius: 9px; background: var(--surface-hover); }
+.rd-os-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 530 12.5px/1 var(--font-sans);
+  cursor: pointer;
+  transition: color 180ms var(--ease-tactile), background-color 180ms var(--ease-tactile);
+}
+.rd-os-btn[data-active="true"] {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-card);
+}
+
+.rd-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 560 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: opacity 180ms var(--ease-tactile), transform 160ms var(--ease-tactile);
+}
+.rd-primary:hover { opacity: 0.92; }
+.rd-primary:active { transform: scale(0.98); }
+
+.rd-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+.rd-cmd code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 11.5px/1 var(--font-mono);
+  color: var(--fg);
+}
+.rd-copy {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile);
+}
+.rd-copy:hover { background: var(--surface-hover); color: var(--fg); }
+
+.rd-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rd-secondary {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: 520 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-tactile), border-color 180ms var(--ease-tactile);
+}
+.rd-secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--line-strong); }
+.rd-secondary:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 880px) {
   .dm-label { display: none; }
   .dm-trigger { width: 36px; padding: 0; }
 }
@@ -66,9 +176,9 @@
   .dm-trigger { width: 36px; min-width: 36px; padding: 0; }
 }
 @media (max-width: 420px) {
-  .dm-trigger { width: 34px; min-width: 34px; height: 34px; }
-  .dm-trigger::after { inset: 0; }
+  .dm-trigger { width: 31px; min-width: 31px; height: 34px; }
+  .dm-trigger::after { inset: -6px -4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dm-trigger, .dm-pane { transition: none; transform: none; }
+  .dm-trigger, .dm-pane, .dm-apple-icon, .rd-os-btn, .rd-primary, .rd-secondary, .rd-copy { transition: none; transform: none; }
 }

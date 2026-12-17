@@ -17,17 +17,24 @@ export const BURN_FROM = -0.04;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-export function planBurn(x: number, y: number, width: number, height: number, seed = Math.random() * 9): BurnPlan {
+export interface BurnPlanOptions {
+  twin?: boolean;
+}
+
+export function planBurn(x: number, y: number, width: number, height: number, seed = Math.random() * 9, options?: BurnPlanOptions): BurnPlan {
   const ax = width / Math.max(1, height);
   const ig0: Vec2 = [clamp01(x / Math.max(1, width)), clamp01(1 - y / Math.max(1, height))];
   const right = ig0[0] > 0.5;
   const top = ig0[1] > 0.5;
-  const ig1: Vec2 = [right ? 0.2 : 0.8, top ? 0.3 : 0.7];
+  const twin = options?.twin === true;
+  const ig1: Vec2 = twin
+    ? [clamp01(right ? 0.22 : 0.78), clamp01(top ? 0.34 : 0.66)]
+    : [right ? 0.2 : 0.8, top ? 0.3 : 0.7];
   const ig2: Vec2 = [right ? 0.58 : 0.42, top ? 0.1 : 0.9];
   const dist = (p: Vec2, u: number, v: number) => Math.hypot((u - p[0]) * ax, v - p[1]);
   let far = 0;
   for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) far = Math.max(far, dist(ig0, u, v));
-  const delays: Vec2 = [far * 0.4, far * 0.58];
+  const delays: Vec2 = twin ? [0.02, far * 0.42] : [far * 0.4, far * 0.58];
   return { ig0, ig1, ig2, delays, seed };
 }
 

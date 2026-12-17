@@ -10,9 +10,16 @@ import { FIRE_FRAGMENT } from "./fireSource";
 import { BURN_FROM, BURN_TAIL, burnFront, igniteGlow, planBurn, type BurnPlan } from "./burnPlan";
 import { sampleField, type FieldGrid } from "./burnField";
 import { burntOutline } from "./burnClip";
+import { strikeSpark, warmSparkNodes } from "./burnSpark";
 import { quadReady, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
 
 export type BurnMode = "reveal" | "consume";
+
+export interface IgniteBurnOptions {
+  twin?: boolean;
+  waitForTarget?: boolean;
+  durationMs?: number;
+}
 
 export const REVEAL_MS = 2200;
 export const CONSUME_MS = 1500;
@@ -40,6 +47,7 @@ interface Run {
   last: number;
   held: number;
   clipAt: number;
+  waitForTarget: boolean;
   promise: Promise<void>;
   resolve: () => void;
 }
@@ -71,7 +79,7 @@ let parkTimer = 0;
 /** Compile the fire program ahead of the click (idle, hover, focus) and park the fire canvas. */
 export function warmBurn(): void {
   if (!fire || fire.quad.lost()) warmQuad("fire", FIRE);
-  sparkNode();
+  warmSparkNodes(desktopHost);
   if ((fire && !fire.quad.lost()) || parkTimer) return;
   const park = () => {
     parkTimer = 0;
@@ -117,13 +125,13 @@ function fireCanvas(): PooledQuad | null {
   c.setAttribute("aria-hidden", "true");
   c.dataset.testid = "desktop-burn";
   Object.assign(c.style, {
-    position: "fixed", inset: "0", width: "100%", height: "100%", zIndex: "70", display: "none", cursor: "default",
+    position: "fixed", inset: "0", width: "100%", height: "100%", zIndex: "70", display: "none", cursor: "default", pointerEvents: "none",
   });
   desktopHost().appendChild(c);
   return fire;
 }
 
-export function igniteBurn(mode: BurnMode, x: number, y: number): Promise<void> {
+export function igniteBurn(mode: BurnMode, x: number, y: number, options?: IgniteBurnOptions): Promise<void> {
   if (run) return run.promise;
   if (stillMotion()) {
     setClip(mode === "reveal" ? "none" : HIDDEN);
@@ -132,14 +140,39 @@ export function igniteBurn(mode: BurnMode, x: number, y: number): Promise<void> 
   warmBurn();
   const width = Math.max(1, window.innerWidth);
   const height = Math.max(1, window.innerHeight);
-  const plan = planBurn(x, y, width, height);
+  const twin = options?.twin === true;
+  const waitForTarget = options?.waitForTarget !== false;
+  const plan = planBurn(x, y, width, height, undefined, { twin });
   const grid = sampleField(plan, width, height, CELL);
   let resolve: () => void = () => undefined;
   const promise = new Promise<void>((done) => { resolve = done; });
-  const duration = mode === "reveal" ? REVEAL_MS : CONSUME_MS;
+  const duration = options?.durationMs ?? (mode === "reveal" ? REVEAL_MS : CONSUME_MS);
   const start = performance.now();
-  const douse = strike(x, y);
-  run = { mode, plan, grid, to: grid.max + BURN_TAIL, start, duration, width, height, douse, last: start, held: 0, clipAt: -Infinity, promise, resolve };
+  const douseMain = strikeSpark(desktopHost, x, y, false);
+  const douseTwin = twin
+    ? strikeSpark(desktopHost, plan.ig1[0] * width, (1 - plan.ig1[1]) * height, true)
+    : null;
+  const douse = () => {
+    douseMain();
+    douseTwin?.();
+  };
+  run = {
+    mode,
+    plan,
+    grid,
+    to: grid.max + BURN_TAIL,
+    start,
+    duration,
+    width,
+    height,
+    douse,
+    last: start,
+    held: 0,
+    clipAt: -Infinity,
+    waitForTarget,
+    promise,
+    resolve,
+  };
   if (target) target.dataset.burning = "true";
   frame(start);
   return promise;
@@ -167,58 +200,6 @@ function finish(r: Run, finalClip: string): void {
     }
   }, 2000);
   r.resolve();
-}
-
-/**
- * The spark under the cursor, animated by the compositor: it keeps
- * flickering even while the desktop mounts and the main thread is busy.
- * Parked once in the host, so striking it inserts nothing into the page.
- */
-let sparkEl: HTMLElement | null = null;
-
-function sparkNode(): HTMLElement {
-  if (sparkEl?.isConnected) return sparkEl;
-  sparkEl = document.createElement("div");
-  sparkEl.setAttribute("aria-hidden", "true");
-  Object.assign(sparkEl.style, {
-    position: "fixed", left: "0", top: "0", width: "80px", height: "80px", zIndex: "71", display: "none",
-    pointerEvents: "none", borderRadius: "50%",
-    background: "radial-gradient(circle, #fff8e6 0 9%, #ffd27a 16%, rgba(255,120,30,.55) 34%, rgba(255,70,10,0) 68%)",
-  });
-  desktopHost().appendChild(sparkEl);
-  return sparkEl;
-}
-
-let strikes = 0;
-
-function strike(x: number, y: number): () => void {
-  const el = sparkNode();
-  const id = ++strikes;
-  el.style.left = `${x - 40}px`;
-  el.style.top = `${y - 40}px`;
-  // Additive glow on dark; plain paint on light, where screen would wash it out.
-  el.style.mixBlendMode = document.documentElement.dataset.theme === "dark" ? "screen" : "normal";
-  el.style.display = "block";
-  const flicker = el.animate(
-    [
-      { transform: "scale(.35)", opacity: 0 },
-      { transform: "scale(1.15)", opacity: 1, offset: 0.18 },
-      { transform: "scale(.86)", opacity: 0.82, offset: 0.36 },
-      { transform: "scale(1.06)", opacity: 1, offset: 0.58 },
-      { transform: "scale(.92)", opacity: 0.88, offset: 0.8 },
-      { transform: "scale(1)", opacity: 0.96 },
-    ],
-    { duration: 420, iterations: Infinity, direction: "alternate", easing: "ease-in-out" },
-  );
-  let out = false;
-  return () => {
-    if (out) return;
-    out = true;
-    flicker.cancel();
-    const fade = el.animate([{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.6)" }], { duration: 260, easing: "ease-out" });
-    const hide = () => { if (id === strikes) el.style.display = "none"; };
-    fade.finished.then(hide, hide);
-  };
 }
 
 /** Lights the canvas once its program is compiled; returns false while still waiting. */
@@ -252,7 +233,7 @@ function frame(now: number): void {
     return;
   }
   // Nothing to uncover yet (the stage or its wallpaper is still getting ready): keep smouldering.
-  const waiting = !target || waits.size > 0;
+  const waiting = (r.waitForTarget && !target) || waits.size > 0;
   if (waiting && r.held < MAX_HOLD_MS && burnFront(BURN_FROM, r.to, (now - r.start) / r.duration) > -0.004) {
     r.start += dt;
     r.held += dt;

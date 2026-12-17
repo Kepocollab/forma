@@ -7,7 +7,7 @@ import { getChromeCopy } from "./chromeCopy";
 import { WorkspaceBar, type WorkspaceBarProps } from "./WorkspaceBar";
 import { KbdHint } from "./studio/KbdHint";
 import { Popup } from "./studio/Popup";
-import { DesktopModeButton } from "./studio/DesktopModeButton";
+import { DesktopModeButton, RealDesktopButton } from "./studio/DesktopModeButton";
 import { ReplayIntroButton } from "./studio/ReplayIntroButton";
 import { GitToolsMenu } from "./studio/GitToolsMenu";
 import { GoogleWorkspaceMenu } from "./studio/GoogleWorkspaceMenu";
@@ -138,6 +138,11 @@ export function TopBar(props: TopBarProps) {
         )}
         {!props.desktopMode && <ReplayIntroButton lang={lang} onHome={showHome} goHome={() => { close(); onLogoClick?.(); }} />}
         <DesktopModeButton lang={lang} active={props.desktopMode} onClick={props.onToggleDesktopMode} />
+        <RealDesktopButton
+          lang={lang}
+          theme={props.theme}
+          onBeforeOpen={close}
+        />
         <GitToolsMenu lang={lang} onBeforeOpen={close} />
         <GoogleWorkspaceMenu
           lang={lang}

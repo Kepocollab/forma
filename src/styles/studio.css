@@ -188,6 +188,13 @@
 @media (max-width: 380px) {
   .fs-header .fs-logo span { display: none; }
 }
+@media (max-width: 360px) {
+  .fs-header { padding-inline: 6px; gap: 2px; }
+  .fs-header .fs-logo { min-width: 32px; width: 32px; min-height: 34px; height: 34px; padding-inline: 0; justify-content: center; }
+  .fs-header .fs-icon, .fs-header .fs-icon.gw-settings-btn { width: 31px; height: 31px; }
+  .gt-cluster, .gw-cluster { gap: 1.5px; }
+  .gt-trigger, .gw-trigger { padding: 0 4px; }
+}
 .forma-close-x {
   touch-action: manipulation;
   transition: background-color var(--dur-hover) var(--ease-hover), color var(--dur-hover) var(--ease-hover), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);

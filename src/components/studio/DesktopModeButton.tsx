@@ -1,6 +1,15 @@
-import { useEffect, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import type { ContextLang } from "@/context/types";
+import {
+  detectDesktopTargetOs,
+  isTauriRuntime,
+  launchRealDesktopBridge,
+  probeRealDesktop,
+  type DesktopTargetOs,
+} from "@/utils/osPlatform";
 import "@/styles/desktopButton.css";
+import { PlatformOsIcon, WindowsIcon } from "./OsBrandIcons";
+import { RealDesktopPopup, type RealDesktopBridgeState } from "./RealDesktopPopup";
 
 export interface DesktopModeButtonProps {
   lang?: ContextLang;
@@ -8,29 +17,10 @@ export interface DesktopModeButtonProps {
   onClick?: () => void;
 }
 
-export function WindowsIcon({ size = 15, className }: { size?: number; className?: string }): JSX.Element {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-      className={className}
-    >
-      <defs>
-        <linearGradient id="forma-win11-grad" x1="1" y1="1" x2="15" y2="15" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#35B6F7" />
-          <stop offset="100%" stopColor="#0078D4" />
-        </linearGradient>
-      </defs>
-      <rect className="dm-pane dm-pane-tl" x="1" y="1" width="6.5" height="6.5" fill="url(#forma-win11-grad)" />
-      <rect className="dm-pane dm-pane-tr" x="8.5" y="1" width="6.5" height="6.5" fill="url(#forma-win11-grad)" />
-      <rect className="dm-pane dm-pane-bl" x="1" y="8.5" width="6.5" height="6.5" fill="url(#forma-win11-grad)" />
-      <rect className="dm-pane dm-pane-br" x="8.5" y="8.5" width="6.5" height="6.5" fill="url(#forma-win11-grad)" />
-    </svg>
-  );
+export interface RealDesktopButtonProps {
+  lang?: ContextLang;
+  theme?: "light" | "dark";
+  onBeforeOpen?: () => void;
 }
 
 type BurnFx = typeof import("@/desktop/fx/burnDirector");
@@ -39,6 +29,13 @@ let burnFx: BurnFx | null = null;
 /** Warm the desktop chunk and its GPU programs on intent, so the click lights the fire at once. */
 const prefetchDesktop = () => {
   void import("@/desktop/WindowsDesktopStage");
+  void import("@/desktop/fx/burnDirector").then((fx) => {
+    burnFx = fx;
+    fx.warmBurn();
+  });
+};
+
+const warmBurnOnly = () => {
   void import("@/desktop/fx/burnDirector").then((fx) => {
     burnFx = fx;
     fx.warmBurn();
@@ -71,8 +68,8 @@ export function DesktopModeButton({ lang = "en", active = false, onClick }: Desk
   }, []);
   const label = fr ? "Essayer ici" : "Try it here";
   const title = fr
-    ? "Aperçu Web (Vercel) · Essayer Forma sur un bureau Windows"
-    : "Web preview (Vercel) · Try Forma on a Windows desktop";
+    ? "Aperçu Web (Vercel) · Essayer Forma sur un bureau simulé"
+    : "Web preview (Vercel) · Try Forma on a simulated desktop";
 
   return (
     <button
@@ -97,5 +94,112 @@ export function DesktopModeButton({ lang = "en", active = false, onClick }: Desk
       <WindowsIcon size={15} className="dm-win-icon" />
       <span className="dm-label">{label}</span>
     </button>
+  );
+}
+
+export function RealDesktopButton({
+  lang = "en",
+  theme = "dark",
+  onBeforeOpen,
+}: RealDesktopButtonProps): JSX.Element {
+  const fr = lang === "fr";
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const activeRunRef = useRef(0);
+  const [os, setOs] = useState<DesktopTargetOs>(() => detectDesktopTargetOs());
+  const [open, setOpen] = useState(false);
+  const [bridgeState, setBridgeState] = useState<RealDesktopBridgeState>("idle");
+
+  useEffect(() => {
+    setOs(detectDesktopTargetOs());
+  }, []);
+
+  const checkBridge = useCallback(async (autoLaunch: boolean): Promise<boolean> => {
+    if (isTauriRuntime()) {
+      setBridgeState("launched");
+      return true;
+    }
+    setBridgeState("probing");
+    const health = await probeRealDesktop();
+    if (!health.running) {
+      setBridgeState("offline");
+      return false;
+    }
+    if (health.platform === "mac" || health.platform === "windows") {
+      setOs(health.platform);
+    }
+    if (autoLaunch) {
+      const launched = await launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme });
+      setBridgeState(launched ? "launched" : "ready");
+      return launched;
+    }
+    setBridgeState("ready");
+    return true;
+  }, [fr, theme]);
+
+  const triggerBurn = async (el: HTMLButtonElement): Promise<void> => {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const fx = burnFx ?? await import("@/desktop/fx/burnDirector");
+    burnFx = fx;
+    await fx.igniteBurn("reveal", cx, cy, { twin: true, waitForTarget: false, durationMs: 950 });
+  };
+
+  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    onBeforeOpen?.();
+    if (open) {
+      activeRunRef.current += 1;
+      setOpen(false);
+      return;
+    }
+    const runId = ++activeRunRef.current;
+    const burnDone = triggerBurn(event.currentTarget);
+    const probeDone = checkBridge(true);
+    void Promise.all([burnDone, probeDone]).then(([, launched]) => {
+      if (activeRunRef.current !== runId) return;
+      if (launched && isTauriRuntime()) return;
+      setOpen(true);
+    });
+  };
+
+  const osLabel = os === "mac" ? "Mac" : "Windows";
+  const label = fr ? "Tester en réel" : "Test on PC";
+  const title = fr
+    ? `Tester Forma en réel sur votre ${osLabel}`
+    : `Run Forma directly on your ${osLabel} desktop`;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="dm-trigger dm-real-trigger forma-press forma-focus-glow"
+        data-testid="real-desktop-trigger"
+        data-os={os}
+        data-active={open ? "true" : "false"}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={title}
+        title={title}
+        onClick={handleClick}
+        onPointerEnter={warmBurnOnly}
+        onPointerDown={warmBurnOnly}
+        onFocus={warmBurnOnly}
+      >
+        <PlatformOsIcon os={os} size={15} className={os === "mac" ? "dm-apple-icon" : "dm-win-icon"} />
+        <span className="dm-label">{label}</span>
+      </button>
+      <RealDesktopPopup
+        anchor={triggerRef}
+        open={open}
+        os={os}
+        onSelectOs={setOs}
+        bridgeState={bridgeState}
+        onRecheck={() => { void checkBridge(false); }}
+        onLaunchBridge={() => { void launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme }).then((ok) => { if (ok) setBridgeState("launched"); }); }}
+        close={() => setOpen(false)}
+        lang={lang}
+      />
+    </>
   );
 }
