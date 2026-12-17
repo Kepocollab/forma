@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager};
 
 pub const MAX_REGIONS: usize = 256;
 const POLL_MS: u64 = 16;
@@ -15,6 +15,9 @@ const IDLE_MS: u64 = 120;
 
 pub struct HitState {
     regions: Mutex<Vec<[f64; 4]>>,
+    /// Cached overlay outer position (physical px) + scale; refreshed on show/create only so the
+    /// 60 Hz cursor thread never hops to the UI thread (keeps Trait animations smooth).
+    geometry: Mutex<Option<(f64, f64, f64)>>,
     pub ignoring: AtomicBool,
     pub over_hit: AtomicBool,
     pub cursor: Mutex<Option<[f64; 2]>>,
@@ -25,6 +28,7 @@ impl Default for HitState {
     fn default() -> Self {
         Self {
             regions: Mutex::new(Vec::new()),
+            geometry: Mutex::new(None),
             ignoring: AtomicBool::new(true),
             over_hit: AtomicBool::new(false),
             cursor: Mutex::new(None),
@@ -57,6 +61,18 @@ impl HitState {
 
     pub fn region_count(&self) -> usize {
         self.regions.lock().map(|r| r.len()).unwrap_or(0)
+    }
+
+    pub fn set_geometry(&self, x: f64, y: f64, scale: f64) {
+        if x.is_finite() && y.is_finite() && scale.is_finite() && scale > 0.0 {
+            if let Ok(mut slot) = self.geometry.lock() {
+                *slot = Some((x, y, scale));
+            }
+        }
+    }
+
+    fn geometry(&self) -> Option<(f64, f64, f64)> {
+        self.geometry.lock().ok().and_then(|slot| *slot)
     }
 }
 
@@ -145,18 +161,6 @@ mod platform {
     pub const CURSOR_IS_POINTS: bool = true;
 }
 
-/// Cursor position in CSS pixels relative to the window's top-left inner corner.
-fn cursor_in_window(window: &WebviewWindow) -> Option<(f64, f64)> {
-    let (cx, cy) = platform::cursor()?;
-    let scale = window.scale_factor().ok()?;
-    let pos = window.outer_position().ok()?;
-    if platform::CURSOR_IS_POINTS {
-        Some((cx - pos.x as f64 / scale, cy - pos.y as f64 / scale))
-    } else {
-        Some(((cx - pos.x as f64) / scale, (cy - pos.y as f64) / scale))
-    }
-}
-
 pub fn start(app: AppHandle) {
     static STARTED: AtomicBool = AtomicBool::new(false);
     if STARTED.swap(true, Ordering::SeqCst) {
@@ -184,19 +188,30 @@ fn tick(app: &AppHandle) {
         hit.over_hit.store(false, Ordering::Relaxed);
         return;
     }
-    let Some(window) = app.get_webview_window("overlay") else {
+    let Some((pos_x, pos_y, scale)) = hit.geometry() else {
         return;
     };
-    let cursor = cursor_in_window(&window);
+    let Some((raw_x, raw_y)) = platform::cursor() else {
+        return;
+    };
+    let cursor = Some(if platform::CURSOR_IS_POINTS {
+        (raw_x - pos_x / scale, raw_y - pos_y / scale)
+    } else {
+        ((raw_x - pos_x) / scale, (raw_y - pos_y) / scale)
+    });
     if let Ok(mut slot) = hit.cursor.lock() {
         *slot = cursor.map(|(x, y)| [x, y]);
     }
     let over = cursor.is_some_and(|(x, y)| hit.hit_at(x, y));
     hit.over_hit.store(over, Ordering::Relaxed);
     let ignore = !(over || platform::button_down());
-    if hit.ignoring.load(Ordering::Relaxed) != ignore && window.set_ignore_cursor_events(ignore).is_ok() {
-        hit.ignoring.store(ignore, Ordering::Relaxed);
-        hit.changes.fetch_add(1, Ordering::Relaxed);
+    if hit.ignoring.load(Ordering::Relaxed) != ignore {
+        if let Some(window) = app.get_webview_window("overlay") {
+            if window.set_ignore_cursor_events(ignore).is_ok() {
+                hit.ignoring.store(ignore, Ordering::Relaxed);
+                hit.changes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
     }
 }
 

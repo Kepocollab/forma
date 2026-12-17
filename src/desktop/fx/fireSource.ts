@@ -19,6 +19,8 @@ uniform float uBurn;
 uniform float uIgnite;
 uniform float uLift;
 uniform float uFade;
+uniform float uPaper;
+uniform vec3 uPaperCol;
 uniform vec2 uIg0;
 uniform vec2 uIg1;
 uniform vec2 uIg2;
@@ -68,8 +70,11 @@ void main() {
   vec2 ig = (uv - uIg0) * uRes / uScale;
   float spark = uIgnite * (exp(-dot(ig, ig) / 90.0) * 2.4 + exp(-length(ig) / 26.0) * 0.6);
   vec4 sparkLight = vec4(vec3(1.0, 0.62, 0.3) * spark, min(1.0, spark * 0.5 * uLift));
+  float paperOn = step(0.5, uPaper);
   if (df > 0.3 || df < -0.22) {
-    gl_FragColor = sparkLight * uFade;
+    // Native GPU cover: paint the unburnt sheet opaquely, keep the hole transparent.
+    float coverOut = paperOn * step(0.0, df);
+    gl_FragColor = over(sparkLight * uFade, vec4(uPaperCol * coverOut, coverOut));
     return;
   }
 
@@ -91,7 +96,8 @@ void main() {
   vec4 col = vec4(mix(vec3(0.62, 0.42, 0.2), vec3(0.28, 0.13, 0.05), sc) * scA, scA);
 
   float lip = 1.0 + 2.4 * noise(s * 52.0 - uSeed);
-  float crust = (1.0 - smoothstep(charW, charW + 3.5, Dv)) * smoothstep(-lip - 0.8, -lip + 0.4, Dv);
+  float edgeIn = smoothstep(-lip - 0.8, -lip + 0.4, Dv);
+  float crust = (1.0 - smoothstep(charW, charW + 3.5, Dv)) * edgeIn;
   float ashy = 1.0 - smoothstep(-lip, 0.6, Dv);
   vec3 crustC = mix(vec3(0.04, 0.034, 0.03), vec3(0.2, 0.185, 0.17), ashy * 0.75) * (0.75 + 0.5 * fibre);
   col = over(vec4(crustC, 1.0) * crust, col);
@@ -132,5 +138,8 @@ void main() {
   col += vec4(vec3(1.0, 0.66, 0.28) * sp * 1.8, sp * 0.45 * uLift);
   col += sparkLight;
   col.a = min(col.a, 1.0);
-  gl_FragColor = col * uFade;
+  float paperCover = paperOn * edgeIn;
+  vec4 paperBase = vec4(uPaperCol * paperCover, paperCover);
+  vec4 fire = col * mix(uFade, 1.0, paperOn);
+  gl_FragColor = over(fire, paperBase);
 }`;

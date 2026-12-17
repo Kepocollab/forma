@@ -110,6 +110,12 @@ export async function setHitRegions(regions: readonly NativeHitRect[]): Promise<
   }
 }
 
+export async function reportPhase(phase: number): Promise<void> {
+  const api = getInternals();
+  if (!api) return;
+  try { await api.invoke<void>("report_phase", { phase }); } catch { /* diagnostics only */ }
+}
+
 export async function focusOverlay(): Promise<void> {
   const api = getInternals();
   if (!api) return;

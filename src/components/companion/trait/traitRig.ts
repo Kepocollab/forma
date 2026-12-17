@@ -45,7 +45,7 @@ export class TraitRig {
   protected readonly reduced: boolean;
   protected readonly stage: HTMLElement;
   protected readonly ground: SVGPathElement;
-  protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null };
+  protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null, safe: false };
   protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
   private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
   private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
@@ -205,9 +205,9 @@ export class TraitRig {
       let px = this.drag.x - this.slotX, py = this.drag.y - this.slotY;
       if (this.opts.tether === "leash") [px, py] = rubberBand(px, py, this.size * 2.4);
       else if (this.drag.bounds) {
-        const b = this.drag.bounds;
-        px = clamp(this.drag.x, b.left + S * 0.6, b.right - S * 0.6) - this.slotX;
-        py = clamp(this.drag.y, b.top + S * 0.2, b.bottom - S * 1.1) - this.slotY;
+        const b = this.drag.bounds, safe = this.drag.safe;
+        px = clamp(this.drag.x, b.left + S * (safe ? 1.5 : 0.6), b.right - S * (safe ? 1.5 : 0.6)) - this.slotX;
+        py = clamp(this.drag.y, b.top + S * (safe ? 1.5 : 0.2), b.bottom - S * (safe ? 1.65 : 1.1)) - this.slotY;
       }
       s.px.t = px; s.py.t = py;
       s.sy.t = 1.1 + Math.min(Math.hypot(s.px.vel, s.py.vel) / 5000, 0.1); s.sx.t = 0.98 / s.sy.t;

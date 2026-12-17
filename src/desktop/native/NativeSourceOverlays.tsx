@@ -1,0 +1,48 @@
+/**
+ * Floating source overlays for the native overlay's Trait chat:
+ * the pasted-excerpt modal (above the dock and companion) and the calm
+ * chip preview card. Both stay local to the desktop host portal.
+ */
+import { useEffect } from "react";
+import { PasteExcerptModal, SourceHoverPreview } from "@/components/context";
+import type { ContextLang, SourceExcerpt } from "@/context/types";
+import type { NativePasteMeta, NativeSourcePreview } from "./useNativeSources";
+
+export interface NativeSourceOverlaysProps {
+  lang: ContextLang;
+  pasteOpen: boolean;
+  onClosePaste: () => void;
+  onPasteText: (text: string, meta?: NativePasteMeta) => void;
+  preview: NativeSourcePreview | null;
+  excerpts: readonly SourceExcerpt[];
+  onClosePreview: () => void;
+}
+
+export function NativeSourceOverlays({
+  lang, pasteOpen, onClosePaste, onPasteText, preview, excerpts, onClosePreview,
+}: NativeSourceOverlaysProps) {
+  const previewOpen = Boolean(preview);
+  useEffect(() => {
+    if (!previewOpen) return;
+    const dismiss = () => onClosePreview();
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [previewOpen, onClosePreview]);
+
+  return (
+    <>
+      <SourceHoverPreview
+        source={preview?.source ?? null}
+        excerpts={excerpts}
+        anchorRect={preview?.rect ?? null}
+        lang={lang}
+        onClose={onClosePreview}
+      />
+      {pasteOpen ? (
+        <div data-testid="native-paste-layer" style={{ position: "fixed", inset: 0, zIndex: 95 }}>
+          <PasteExcerptModal open lang={lang} onClose={onClosePaste} onSubmit={onPasteText} />
+        </div>
+      ) : null}
+    </>
+  );
+}

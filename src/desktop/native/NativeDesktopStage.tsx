@@ -28,6 +28,8 @@ import { desktopHost } from "../fx/burnDirector";
 import { useDesktopWindows } from "../useDesktopWindows";
 import { openCreationsFolder } from "@/storage/savedCreations";
 import { NativeDock, type NativeDockWindow } from "./NativeDock";
+import { NativeSourceOverlays } from "./NativeSourceOverlays";
+import { useNativeSources } from "./useNativeSources";
 import "@/styles/windowsDesktop.css";
 import "@/styles/windowsFrame.css";
 import "@/styles/windowsTaskbar.css";
@@ -55,6 +57,7 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
   const onActivate = useCallback(() => undefined, []);
   const wm = useDesktopWindows(fr, onActivate);
   const { open: openApp, close: closeApp } = wm;
+  const nativeSources = useNativeSources(lang);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -140,8 +143,8 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
   const current = lookAt(0);
   const stageStyle = useMemo(() => ({ "--wd-tint": current.tint[theme], "--wd-accent": current.accent[theme] }) as CSSProperties, [current, theme]);
   const homeOrigin = useMemo(() => ({
-    x: Math.max(120, (typeof window === "undefined" ? 1280 : window.innerWidth) - 92),
-    y: Math.max(120, (typeof window === "undefined" ? 800 : window.innerHeight) - 150),
+    x: Math.max(160, (typeof window === "undefined" ? 1280 : window.innerWidth) - 170),
+    y: Math.max(160, (typeof window === "undefined" ? 800 : window.innerHeight) - 178),
   }), []);
 
   return createPortal(
@@ -179,7 +182,16 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
       <DesktopCompanion phase="ready" lang={lang} initialPrompt={initialPrompt} onConsumePrompt={onConsumeInitialPrompt}
         onOpenChromeSearch={handleChromeSearch} onOpenExplorer={handleOpenExplorer} onRunOpenUiPrompt={handleRunOpenUi}
         desktopNodes={explorer.nodes} openUiPhase={openUiPhase} pulseRef={pulseRef} avoidRect={overlayBounds}
-        homeOrigin={homeOrigin} />
+        homeOrigin={homeOrigin} nativeSafeBounds sourceSlot={nativeSources.slot} />
+      <NativeSourceOverlays
+        lang={lang}
+        pasteOpen={nativeSources.pasteOpen}
+        onClosePaste={nativeSources.closePaste}
+        onPasteText={nativeSources.slot.composer.onPasteTextAsSource}
+        preview={nativeSources.preview}
+        excerpts={nativeSources.slot.composer.excerpts}
+        onClosePreview={nativeSources.closePreview}
+      />
     </>,
     desktopHost(),
   );

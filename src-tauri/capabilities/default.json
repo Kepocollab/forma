@@ -12,6 +12,9 @@
     "allow-enter-real-desktop",
     "allow-overlay-ready",
     "allow-set-hit-regions",
-    "allow-focus-overlay"
+    "allow-focus-overlay",
+    "allow-report-phase",
+    "allow-diag-report",
+    "allow-diag-snapshot"
   ]
 }

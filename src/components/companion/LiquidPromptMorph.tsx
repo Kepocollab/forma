@@ -69,7 +69,7 @@ export function LiquidPromptMorph({
       const target = e.target as HTMLElement | null;
       if (!target) return;
       if (rootRef.current?.contains(target)) return;
-      if (target.closest('[data-testid="forma-companion-orb"], [data-testid="desktop-companion-orb"], [data-testid="source-attach-menu"], [data-testid="source-bubble-preview"]')) return;
+      if (target.closest('[data-testid="forma-companion-orb"], [data-testid="desktop-companion-orb"], [data-testid="source-attach-menu"], [data-testid="source-bubble-preview"], [data-testid="native-paste-layer"]')) return;
       closeRef.current();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
@@ -182,6 +182,7 @@ export function LiquidPromptMorph({
                   onAddFiles={sourceSlot.composer.onAddFiles}
                   onOpenPasteModal={sourceSlot.composer.onOpenPasteModal}
                   onOpenWorkspaceMention={sourceSlot.composer.onOpenWorkspaceMention}
+                  onTrySampleBrief={sourceSlot.composer.onTrySampleBrief}
                 />
               )}
               <textarea

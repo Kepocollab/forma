@@ -75,7 +75,7 @@ export function PasteExcerptModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center sm:p-6" data-native-hit>
       <button
         type="button"
         aria-hidden="true"
@@ -89,6 +89,7 @@ export function PasteExcerptModal({
         aria-modal="true"
         aria-labelledby="fc-paste-modal-title"
         data-testid="paste-excerpt-modal"
+        data-native-hit
         className="fc-modal forma-glass-modal relative flex max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overscroll-contain flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
       >
         <div className="flex items-center justify-between gap-2">

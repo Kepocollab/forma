@@ -198,7 +198,7 @@ export class TraitActor extends TraitRig {
     const stageEl = this.opts.bounds ? this.slot.closest<HTMLElement>(this.opts.bounds) : null;
     this.dragStage = stageEl;
     if (stageEl) stageEl.dataset.draggingCompanion = "true";
-    this.drag.bounds = stageEl?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    this.drag.bounds = stageEl?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight); this.drag.safe = stageEl?.dataset.nativeBounds === "true";
     s.px.snap(pivotX); s.py.snap(pivotY); s.px.tune(1100, 66); s.py.tune(1100, 66);
     this.drag.pend.theta = clamp(-s.rot.v / DEG, -1, 1); this.drag.pend.omega = 0;
     this.drag.resX = bx - pivotX - hang * Math.sin(this.drag.pend.theta);
@@ -230,10 +230,10 @@ export class TraitActor extends TraitRig {
     s.rot.reset(); s.rot.t = 0; s.oy.t = 0; s.sy.t = 1; s.sx.t = 1;
     this.face("happy", "smile"); this.blinkNow(); this.wake();
     if (this.opts.tether === "leash") { s.px.tune(260, 15); s.py.tune(260, 15); s.px.t = 0; s.py.t = 0; this.mode = "home"; return; }
-    const b = this.drag.bounds, S = this.size * s.sz.v;
+    const b = this.drag.bounds, S = this.size * s.sz.v, safe = this.drag.safe, mx = S * (safe ? 1.5 : 0.6);
     s.px.tune(160, 24); s.py.tune(160, 24);
-    s.px.t = b ? clamp(this.slotX + bx + vx * 0.1, b.left + S * 0.6, b.right - S * 0.6) - this.slotX : bx;
-    s.py.t = b ? clamp(this.slotY + by + vy * 0.1, b.top + S * 0.6, b.bottom - S * 1.1) - this.slotY : by;
+    s.px.t = b ? clamp(this.slotX + bx + vx * 0.1, b.left + mx, b.right - mx) - this.slotX : bx;
+    s.py.t = b ? clamp(this.slotY + by + vy * 0.1, b.top + S * (safe ? 1.5 : 0.6), b.bottom - S * (safe ? 1.65 : 1.1)) - this.slotY : by;
     if (!await this.w(170, tk)) return;
     s.sy.vel -= 4.5; s.sx.vel += 4;
     if (this.opts.tether === "stay") { if (await this.w(340, tk)) this.applyBasePose(); return; }

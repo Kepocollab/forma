@@ -27,6 +27,18 @@ function scratchFor(size: number): Scratch {
   return scratch;
 }
 
+export const HIDDEN_CLIP = "inset(0 0 100% 0)";
+
+/** Reveal clips the target (desktop stage) to the burnt hole. */
+export function revealClip(loops: string): string {
+  return loops ? `path(evenodd, "${loops}")` : HIDDEN_CLIP;
+}
+
+/** Consume clips to the paper still standing; also the cover-curtain fallback when GPU paper is unavailable. */
+export function coverClip(width: number, height: number, loops: string): string {
+  return `path(evenodd, "M-40 -40H${width + 40}V${height + 40}H-40Z${loops}")`;
+}
+
 /** Edge keys: 2·index for the edge going right from a grid point, 2·index+1 for the edge going down. */
 export function burntOutline(grid: FieldGrid, front: number): string {
   const { nx, ny, cell, values } = grid;

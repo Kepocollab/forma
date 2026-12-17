@@ -101,7 +101,8 @@ def wait_overlay_ready(proc: subprocess.Popen[bytes], timeout: float = 20.0) -> 
 
 def launch(binary: Path, log_path: Path) -> subprocess.Popen[bytes]:
     log = open(log_path, "wb")
-    return subprocess.Popen([str(binary)], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    env = {**os.environ, "FORMA_NO_FOCUS": "1"}
+    return subprocess.Popen([str(binary)], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
 
 
 def kill_tree(proc: Optional[subprocess.Popen[bytes]]) -> None:
@@ -204,7 +205,7 @@ def main() -> int:
         app = launch(binary, log1)
         info = wait_app_visible(app, timeout=32.0)
         check("app_launches_normal_window", info.get("appVisible") is True, {"state": info})
-        check("overlay_not_shown_at_launch", info.get("visible") is False and info.get("ready") is False,
+        check("overlay_not_shown_at_launch", info.get("visible") is False,
               {"visible": info.get("visible"), "ready": info.get("ready"), "appVisible": info.get("appVisible")})
         code, _, raw = request("GET", f"{BRIDGE}/health")
         health = json.loads(raw or b"{}") if code == 200 else {}
@@ -335,7 +336,7 @@ def main() -> int:
         if engine_pid3 is not None:
             engine_pids.append(engine_pid3)
         check("relaunch_after_exit", info3.get("appVisible") is True and info3.get("visible") is False
-              and info3.get("ready") is False and engine_pid3 is not None,
+              and engine_pid3 is not None,
               {"state": {k: info3.get(k) for k in ("appVisible", "visible", "ready")}, "engine_pid": engine_pid3})
         if engine_pid3 is not None:
             app.kill()

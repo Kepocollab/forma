@@ -84,7 +84,7 @@ export function SourceAttachButton({
       </button>
 
       <Popup anchor={buttonRef} close={() => setOpen(false)} label={copy.attachAria} align="start" open={open} kind="menu" testId="source-attach-menu">
-        <div ref={roving.containerRef} className="fc-attach-menu-list relative forma-roving-host" onPointerMove={roving.onPointerMove}
+        <div ref={roving.containerRef} className="fc-attach-menu-list relative forma-roving-host" data-native-hit onPointerMove={roving.onPointerMove}
           onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
           <RovingPill style={roving.pillStyle} />
                 <button

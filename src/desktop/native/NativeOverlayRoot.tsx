@@ -9,9 +9,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormaMark } from "@/components/FormaMark";
 import type { DesktopPromptLaunch } from "../DesktopCompanion";
-import { attachBurnTarget, desktopHost, igniteBurn, warmBurn } from "../fx/burnDirector";
+import { attachBurnTarget, desktopHost, igniteBurn, nativeRevealPoint, prepareNativeReveal, releaseBurnCover } from "../fx/burnDirector";
 import { NativeDesktopStage } from "./NativeDesktopStage";
-import { focusOverlay, hideOverlay, notifyOverlayReady, onNativeLaunch, type NativeLaunchPayload } from "./tauriBridge";
+import { focusOverlay, hideOverlay, notifyOverlayReady, onNativeLaunch, reportPhase, type NativeLaunchPayload } from "./tauriBridge";
 import { useNativeHitRegions } from "./useNativeHitRegions";
 import "./native.css";
 
@@ -39,7 +39,13 @@ function readLang(): Lang {
 }
 
 function homeOrigin(): { x: number; y: number } {
-  return { x: Math.max(120, window.innerWidth - 92), y: Math.max(120, window.innerHeight - 150) };
+  return { x: Math.max(160, window.innerWidth - 170), y: Math.max(160, window.innerHeight - 178) };
+}
+
+function paintTheme(next: Theme): void {
+  const root = document.documentElement;
+  root.dataset.theme = next;
+  root.classList.toggle("dark", next === "dark");
 }
 
 export function NativeOverlayRoot() {
@@ -67,9 +73,7 @@ export function NativeOverlayRoot() {
   }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = theme;
-    root.classList.toggle("dark", theme === "dark");
+    paintTheme(theme);
     try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
   }, [theme]);
 
@@ -78,9 +82,29 @@ export function NativeOverlayRoot() {
   }, [lang]);
 
   useEffect(() => {
-    const warm = window.setTimeout(() => warmBurn(), 140);
-    return () => window.clearTimeout(warm);
+    // Prewarm while hidden: fire program, reveal geometry/grid and canvas size are all ready before any launch.
+    prepareNativeReveal();
+    let resizeTimer = 0;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => prepareNativeReveal(), 90);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") prepareNativeReveal();
+    };
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
+
+  useEffect(() => {
+    // Once the curtain unmounts (or is back to cover), drop its saved GPU-cover styles.
+    if (phase !== "revealing") releaseBurnCover();
+  }, [phase]);
 
   useEffect(() => {
     const onPointerDown = () => { void focusOverlay(); };
@@ -90,7 +114,11 @@ export function NativeOverlayRoot() {
 
   const promptSeq = useRef(0);
   const applyPayload = useCallback((payload: NativeLaunchPayload) => {
-    if (payload.theme) setTheme(payload.theme);
+    if (payload.theme) {
+      // Keep CSS tokens + shader paper/lift in sync before the synchronous first fire frame.
+      paintTheme(payload.theme);
+      setTheme(payload.theme);
+    }
     if (payload.lang) setLang(payload.lang);
     if (payload.prompt) {
       promptSeq.current += 1;
@@ -102,24 +130,24 @@ export function NativeOverlayRoot() {
     applyPayload(payload);
     const seq = ++revealSeq.current;
     phaseRef.current = "revealing";
+    void reportPhase(2);
     setPhase("revealing");
-    window.requestAnimationFrame(() => {
+    // The curtain is already painted while covered: ignite synchronously (no rAF delay).
+    attachBurnTarget(curtainRef.current);
+    const origin = nativeRevealPoint();
+    void igniteBurn("reveal", origin.x, origin.y, { twin: true, waitForTarget: false, durationMs: 1100, native: true }).then(() => {
       if (seq !== revealSeq.current) return;
-      attachBurnTarget(curtainRef.current);
-      const x = Math.max(24, window.innerWidth - 56);
-      const y = Math.max(24, window.innerHeight - 56);
-      void igniteBurn("reveal", x, y, { twin: true, waitForTarget: false, durationMs: 1100 }).then(() => {
-        if (seq !== revealSeq.current) return;
-        attachBurnTarget(null);
-        phaseRef.current = "open";
-        setPhase("open");
-      });
+      attachBurnTarget(null);
+      phaseRef.current = "open";
+      void reportPhase(3);
+      setPhase("open");
     });
   }, [applyPayload]);
 
   useEffect(() => {
     if (booted.current) return;
     booted.current = true;
+    void reportPhase(1);
     void notifyOverlayReady().then((pending) => {
       if (pending) startReveal(pending);
     });
@@ -141,6 +169,7 @@ export function NativeOverlayRoot() {
   const enterCover = useCallback(() => {
     revealSeq.current += 1;
     phaseRef.current = "cover";
+    void reportPhase(1);
     attachBurnTarget(null);
     setLaunchPrompt(null);
     setPhase("cover");

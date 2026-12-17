@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativeDock } from "./NativeDock";
+import { NativeDockPopover } from "./nativeDockParts";
+import { NATIVE_HIT_SELECTOR } from "./useNativeHitRegions";
 import {
   desktopInfo, enterRealDesktop, focusOverlay, hideOverlay, isNativeShell, notifyOverlayReady,
   onNativeLaunch, setClickThrough, setHitRegions,
@@ -111,7 +113,59 @@ describe("NativeDock", () => {
     expect(html).toContain("data-native-hit");
     expect(html).toContain('aria-label="Forma"');
     expect(html).toContain('data-testid="native-dock-handle"');
+    expect(html).toContain('data-open="false"');
     expect(html).not.toContain("<select");
+    // Root stays click-through: only the handle publishes a hit rectangle when closed.
+    expect(html).not.toMatch(/class="ns-root"[^>]*data-native-hit/);
+    expect(html).not.toContain('class="ns-pop"');
+  });
+
+  it("renders the dock popover options, windows and closing state through the roving groups", () => {
+    const props = {
+      fr: true, theme: "dark" as const, terminalOpen: true,
+      windows: [
+        { id: "chrome" as const, title: "Chrome", open: true, minimized: false, active: true },
+        { id: "explorer" as const, title: "Explorateur", open: true, minimized: true, active: false },
+      ],
+      onChoose: () => undefined, onOpenApp: () => undefined, onOpenTerminal: () => undefined,
+      onOpenCreations: () => undefined, onToggleTheme: () => undefined, onHide: () => undefined,
+    };
+    const html = renderToStaticMarkup(<NativeDockPopover {...props} />);
+    for (const label of ["Créations", "Explorateur", "Chrome", "Terminal", "Corbeille", "Clair", "Masquer"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain('id="ns-popover"');
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain("data-native-hit");
+    expect(html).toContain("réduite");
+    expect(html).toContain('class="ns-roving"');
+    expect(html).not.toContain("data-closing");
+    const english = renderToStaticMarkup(<NativeDockPopover {...props} fr={false} theme="light" closing />);
+    expect(english).toContain("Creations");
+    expect(english).toContain("Hide");
+    expect(english).toContain("Dark");
+    expect(english).toContain('data-closing="true"');
+    expect(english).toContain("inert");
+  });
+
+  it("publishes hit regions for the dock popup, popups and attach menus too", () => {
+    for (const selector of [
+      "[data-native-hit]", ".ns-root", ".ns-pop", ".av-size", ".sf-modal-panel",
+      ".trait-hit", ".wd-win", ".fs-popup", ".fc-attach-menu-list",
+    ]) {
+      expect(NATIVE_HIT_SELECTOR).toContain(selector);
+    }
+    const source = readFileSync(new URL("./useNativeHitRegions.ts", import.meta.url), "utf8");
+    expect(source).toContain("closest(BLOCKED_ANCESTOR)");
+    expect(source).toContain('"[inert], [data-closing=\'true\']"');
+    expect(source).toContain("checkVisibility");
+    expect(source).toContain("requestAnimationFrame");
+    expect(source).toContain("MAX_REGIONS = 256");
+    expect(source).toContain("THROTTLE_MS = 120");
+    const dock = readFileSync(new URL("./NativeDock.tsx", import.meta.url), "utf8")
+      + readFileSync(new URL("./nativeDockParts.tsx", import.meta.url), "utf8");
+    expect(dock).not.toContain("useRovingHighlight");
+    expect(dock).not.toContain("layoutRectInHost");
   });
 });
 
@@ -159,5 +213,42 @@ describe("native.css", () => {
     expect(css).toContain("var(--focus-ring-edge)");
     expect(css).toContain("var(--focus-ring-glow)");
     expect(css).toContain("cubic-bezier(0.22, 1, 0.36, 1)");
+  });
+
+  it("removes backdrop blur across the overlay and keeps dock hit regions tight", () => {
+    const css = readFileSync(new URL("./native.css", import.meta.url), "utf8");
+    expect(css).toContain("-webkit-backdrop-filter: none !important");
+    expect(css).toContain("backdrop-filter: none !important");
+    expect(css).not.toMatch(/(?:-webkit-)?backdrop-filter:\s*blur/);
+    // Scoped surface list only: no universal selector forcing style matching on every node.
+    expect(css).not.toMatch(/html\[data-shell="native"\]\s*\*/);
+    for (const blurred of [
+      ".ns-handle", ".ns-pop", ".forma-lq-bar", ".forma-lq-bubble", ".wd-sp-surface",
+      ".wd-sp-tail", ".av-size", ".rp-card", ".rp-dock", ".rp-pin", ".fs-popup",
+      ".fcb-surface", ".fc-review", ".outil-ctx-menu", ".outil-dp", ".ep-add-pop",
+      ".fq-dialog", ".forma-toast", ".sf-modal-panel", ".forma-glass-bar", ".forma-glass-modal",
+      ".forma-glass-popover", ".forma-glass-tooltip", ".forma-travel-lens", ".forma-range-thumb",
+      ".fm-measure-lens", ".fm-media-actions", ".fm-media-modal", ".trash-target",
+      ".archive-drawer", ".forma-backdrop-scrim", ".wd-menu", ".wd-ex-nav", ".wd-taskbar",
+      ".wd-start", '.wd-stage[data-snap="top"]::after',
+    ]) {
+      expect(css).toContain(blurred);
+    }
+    expect(css).toMatch(/\.ns-root\s*\{[^}]*pointer-events:\s*none/);
+    expect(css).toMatch(/\.ns-handle\s*\{[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\.ns-pop\s*\{[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\.ns-pop\[data-closing="true"\]\s*\{[^}]*pointer-events:\s*none/);
+    expect(css).toMatch(/\.ns-pop\[data-closing="true"\]\s*\{[^}]*animation:\s*ns-pop-out/);
+    expect(css).toContain("@keyframes ns-pop-out");
+    expect(css).not.toMatch(/transition:[^;]*background/);
+    for (const surface of [
+      ".forma-lq-bar", ".forma-lq-bubble", ".wd-sp-surface", ".av-size", ".rp-dock", ".fs-popup",
+      ".outil-ctx-menu", ".wd-menu", ".trash-target", ".archive-drawer",
+    ]) {
+      expect(css).toContain(surface);
+    }
+    expect(css).toContain("background: var(--glass-modal)");
+    expect(css).toContain("background: var(--surface)");
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*ns-pop\[data-closing="true"\][\s\S]*animation: none/);
   });
 });

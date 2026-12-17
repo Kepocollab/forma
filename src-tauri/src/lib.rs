@@ -3,9 +3,11 @@ mod deeplink;
 mod engine;
 mod input;
 mod overlay;
+mod snapshot;
 mod tray;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::OnceLock;
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -16,6 +18,25 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use deeplink::{parse_deep_link, parse_launch_arg};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/* FORMA_* environment switches are read once; absent = normal desktop behaviour. */
+pub fn env_flag(key: &str) -> bool {
+    static CACHE: OnceLock<Vec<(String, bool)>> = OnceLock::new();
+    let flags = CACHE.get_or_init(|| {
+        ["FORMA_NO_FOCUS", "FORMA_NATIVE_DIAG"]
+            .iter()
+            .map(|name| {
+                (
+                    name.to_string(),
+                    std::env::var(name)
+                        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+                        .unwrap_or(false),
+                )
+            })
+            .collect()
+    });
+    flags.iter().any(|(name, on)| name == key && *on)
+}
 
 pub fn platform() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -38,8 +59,16 @@ struct DesktopInfo {
 pub struct OverlayState {
     ready: AtomicBool,
     visible: AtomicBool,
+    #[allow(dead_code)]
+    phase: AtomicU8,
     pending: Mutex<Option<Value>>,
     pub hit: input::HitState,
+}
+
+impl OverlayState {
+    pub fn phase_code(&self) -> u8 {
+        self.phase.load(Ordering::Relaxed)
+    }
 }
 
 #[tauri::command]
@@ -89,6 +118,36 @@ fn set_hit_regions(regions: Vec<[f64; 4]>, state: State<OverlayState>) {
 }
 
 #[tauri::command]
+fn report_phase(phase: u8, state: State<OverlayState>) {
+    state.phase.store(phase.min(4), Ordering::Relaxed);
+}
+
+/// Diagnostics only: save a PNG snapshot of the real overlay WKWebView to `path`.
+#[tauri::command]
+async fn diag_snapshot(app: AppHandle, path: String) -> Result<(), String> {
+    snapshot::snapshot(&app, path).await
+}
+
+/// Diagnostics only (FORMA_NATIVE_DIAG=1 + FORMA_DIAG_OUT): appends one JSONL line.
+#[tauri::command]
+fn diag_report(line: String) {
+    let Ok(path) = std::env::var("FORMA_DIAG_OUT") else {
+        return;
+    };
+    if path.trim().is_empty() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+#[tauri::command]
 fn focus_overlay(app: AppHandle) {
     if let Some(window) = overlay::overlay_window(&app) {
         let _ = window.set_focus();
@@ -105,7 +164,12 @@ fn launch_from_args(app: &AppHandle, args: &[String]) {
 }
 
 pub fn run() {
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    if env_flag("FORMA_NO_FOCUS") {
+        builder = builder.activate_ignoring_other_apps(false);
+    }
+    let app = builder
         .manage(OverlayState::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             launch_from_args(app, &args);
@@ -119,7 +183,10 @@ pub fn run() {
             enter_real_desktop,
             overlay_ready,
             set_hit_regions,
-            focus_overlay
+            focus_overlay,
+            report_phase,
+            diag_report,
+            diag_snapshot
         ])
         .on_window_event(|window, event| {
             // Closing the normal app window keeps Forma alive in the Dock/tray.
@@ -131,9 +198,14 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if env_flag("FORMA_NO_FOCUS") {
+                let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             tray::build(app)?;
             engine::start(app.handle());
             bridge::start(app.handle().clone());
+            overlay::prewarm(app.handle());
 
             let deep_link_handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {

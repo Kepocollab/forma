@@ -197,6 +197,48 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     regions = page.evaluate("window.__native.regions")
     check("hit_regions_dock", rect_in_regions(regions, hbox), {"box": hbox, "regions": len(regions)})
     check("hit_regions_orb", rect_in_regions(regions, orb_box), {"box": orb_box, "regions": regions})
+
+    # 2b. Trait right-click size pill is clickable over the real desktop and zoom stays in-frame.
+    orb = page.locator('[data-testid="desktop-companion-orb"]').first
+    orb.click(button="right", position={"x": 30, "y": 30})
+    page.wait_for_selector(".av-size", timeout=3000)
+    page.wait_for_timeout(300)
+    size_box = page.locator(".av-size").bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0}
+    regions = page.evaluate("window.__native.regions")
+    check("hit_regions_avatar_size", rect_in_regions(regions, size_box), {"box": size_box, "regions": regions})
+    page.locator('[data-testid="avatar-grow"]').click()
+    page.wait_for_timeout(900)
+    page.locator('[data-testid="avatar-grow"]').click()
+    page.wait_for_timeout(1300)
+    zoom_max = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--trait-zoom').trim()")
+    center = page.evaluate("""() => { const r = document.querySelector('[data-testid="desktop-companion-orb"] .trait-body').getBoundingClientRect(); return { x: r.x, y: r.y }; }""")
+    extent = 60 * 1.395 * 1.45
+    in_frame = (center["x"] - extent >= -1 and center["y"] - extent >= -1
+                and center["x"] + extent <= VIEWPORT["width"] + 1 and center["y"] + extent <= VIEWPORT["height"] + 1)
+    check("avatar_size_grows_and_fits", zoom_max == "1.45" and in_frame, {"zoom": zoom_max, "center": center})
+    page.screenshot(path=str(SHOTS / "native_02b_avatar_max.png"))
+    page.locator('[data-testid="avatar-shrink"]').click()
+    page.wait_for_timeout(700)
+    page.locator('[data-testid="avatar-shrink"]').click()
+    page.wait_for_timeout(1100)
+    zoom_back = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--trait-zoom').trim()")
+    check("avatar_size_shrinks_back", zoom_back == "1", zoom_back)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(250)
+
+    # Drag Trait to the far right: the drawn avatar must stay fully inside the viewport.
+    obox = orb.bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0}
+    page.mouse.move(obox["x"] + obox["width"] / 2, obox["y"] + obox["height"] / 2)
+    page.mouse.down()
+    page.wait_for_timeout(320)
+    page.mouse.move(VIEWPORT["width"] - 4, 430, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(900)
+    dragged_center = page.evaluate("""() => { const r = document.querySelector('[data-testid="desktop-companion-orb"] .trait-body').getBoundingClientRect(); return { x: r.x, y: r.y }; }""")
+    extent = 60 * 1.395
+    inside = (dragged_center["x"] - extent >= -1 and dragged_center["y"] - extent >= -1
+              and dragged_center["x"] + extent <= VIEWPORT["width"] + 1 and dragged_center["y"] + extent <= VIEWPORT["height"] + 1)
+    check("avatar_drag_stays_in_frame", inside, dragged_center)
     handle.click()
     page.wait_for_selector(".ns-pop")
     page.wait_for_timeout(250)
@@ -253,7 +295,8 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     page.wait_for_function("(() => { const el = document.querySelector('.sf-modal-panel'); return !el || el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden'; })()", timeout=3000)
 
     # 6. Trait prompt → streamed OpenUI tool drawn on the real desktop.
-    page.locator('[data-testid="desktop-companion-orb"]').first.click(position={"x": 30, "y": 30})
+    hit_box = page.evaluate("""() => { const r = document.querySelector('[data-testid="desktop-companion-orb"] .trait-hit').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }""")
+    page.mouse.click(hit_box["x"] + hit_box["w"] / 2, hit_box["y"] + hit_box["h"] / 2)
     page.wait_for_selector(".wd-desktop-chat-slot textarea", timeout=4000)
     textarea = page.locator(".wd-desktop-chat-slot textarea")
     check("trait_chat_open", textarea.is_visible())

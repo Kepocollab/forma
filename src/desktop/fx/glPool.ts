@@ -22,6 +22,7 @@ interface Entry {
   canvas: HTMLCanvasElement;
   pending: PendingQuad | null;
   quad: GlQuad | null;
+  failed: boolean;
 }
 
 const entries = new Map<string, Entry>();
@@ -32,7 +33,7 @@ export function warmQuad(key: string, spec: QuadSpec): void {
   canvas.width = 1;
   canvas.height = 1;
   const pending = GlQuad.begin(canvas, spec.vertex, spec.fragment, spec.extensions, spec.opaque);
-  entries.set(key, { canvas, pending, quad: null });
+  entries.set(key, { canvas, pending, quad: null, failed: false });
   const settle = () => {
     const entry = entries.get(key);
     if (!entry?.pending) return;
@@ -40,10 +41,15 @@ export function warmQuad(key: string, spec: QuadSpec): void {
       window.setTimeout(settle, 50);
       return;
     }
-    entry.quad = entry.pending.finish();
+    const quad = entry.pending.finish();
     entry.pending = null;
+    if (!quad) {
+      entry.failed = true;
+      return;
+    }
+    entry.quad = quad;
     // One tiny draw builds the GPU pipeline now rather than on the first real frame.
-    entry.quad?.draw(1, 1);
+    quad.draw(1, 1);
   };
   window.setTimeout(settle, 30);
 }
@@ -54,11 +60,16 @@ export function quadReady(key: string): boolean {
   return entry !== undefined && (entry.quad !== null || entry.pending?.ready() === true);
 }
 
+/** True when program creation finished without a usable program (GPU fallback trigger). */
+export function quadFailed(key: string): boolean {
+  return entries.get(key)?.failed === true;
+}
+
 export function takeQuad(key: string, spec: QuadSpec): PooledQuad | null {
   warmQuad(key, spec);
   const entry = entries.get(key);
+  if (!entry || entry.failed) return null;
   entries.delete(key);
-  if (!entry) return null;
   const quad = entry.quad ?? entry.pending?.finish() ?? null;
   if (!quad || quad.lost()) return null;
   return { canvas: entry.canvas, quad };
@@ -72,5 +83,5 @@ export function returnQuad(key: string, item: PooledQuad): void {
   }
   item.canvas.width = 1;
   item.canvas.height = 1;
-  entries.set(key, { canvas: item.canvas, pending: null, quad: item.quad });
+  entries.set(key, { canvas: item.canvas, pending: null, quad: item.quad, failed: false });
 }

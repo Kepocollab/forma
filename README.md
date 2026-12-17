@@ -96,7 +96,9 @@ npm ci
 npm run desktop:dev
 ```
 
-`desktop:dev` builds the `forma-engine` sidecar, copies it to `src-tauri/binaries/` for the host target triple, then starts Tauri. To build local installers, run `npm run desktop:build`; outputs land under `src-tauri/target/release/bundle/` (`.dmg` and `.app` on macOS, `.msi` and NSIS `.exe` on Windows). `python3 scripts/verify-native.py` exercises the native desktop layer headlessly against a local server or preview.
+`desktop:dev` builds the `forma-engine` sidecar, copies it to `src-tauri/binaries/` for the host target triple, then starts Tauri. To build local installers, run `npm run desktop:build`; outputs land under `src-tauri/target/release/bundle/` (`.dmg` and `.app` on macOS, `.msi` and NSIS `.exe` on Windows).
+
+The app opens a normal Forma window first; the transparent overlay is created only when you click **Tester en réel** (or a launch request arrives on the bridge). The overlay stays click-through everywhere except the interactive controls (Trait, dock, chat, tools, windows and menus), which publish their rectangles to the Rust shell.
 
 When Forma Desktop is running, the web app’s **Tester en réel** (*Test on PC*) button finds it through the local bridge on `127.0.0.1:4323` and asks it to reveal the real-desktop overlay (`overlay.html`); inside the native app the same button enters that overlay directly. The app also starts the engine sidecar on `127.0.0.1:4319`, the same loopback port as local development. `.github/workflows/desktop.yml` builds the macOS and Windows installers on GitHub Actions for manual runs and `v*` tags, and attaches them to the release on a tag push.
 
@@ -129,3 +131,16 @@ python3 scripts/verify-live.py
 ```
 
 For a short rehearsal of the day and quote paths, run `python3 scripts/verify-utility.py studio calendar offres deadline follow`. The full suite also checks failed saves, multi-tab updates, backups and local-mode network isolation. Browser tests establish whether these tasks work, not whether people return.
+
+Native desktop checks use the built app and free ports 4323/4319:
+
+```sh
+# Headless overlay UI gate (serve dist/ on 127.0.0.1:4179 first)
+python3 scripts/verify-native.py http://127.0.0.1:4179
+# Real release binary: host/CSRF/click-through/cleanup gate
+python3 scripts/verify-native-host.py
+# Real desktop proof with real OS mouse/keyboard on the overlay (macOS)
+python3 scripts/verify-native-live.py
+```
+
+Set `FORMA_LIVE_SHOTS=<dir>` to keep the live proof report, raw telemetry and snapshots; add `FORMA_LIVE_SNAPSHOTS=1` to capture the transparent overlay itself (requires macOS Screen Recording not needed — the app snapshots its own webview). The live harness sets `FORMA_NO_FOCUS=1` so the app does not take over the current Space or focus while measuring.

@@ -39,6 +39,8 @@ export interface DesktopCompanionProps {
   onMountedChange?: (mounted: boolean) => void;
   /** Resting place when no prompt supplied its own origin (native desktop docks it near the pill). */
   homeOrigin?: { readonly x: number; readonly y: number };
+  /** Native overlay: keep the full hand-drawn avatar inside safe viewport margins while dragging. */
+  nativeSafeBounds?: boolean;
 }
 interface Point { x: number; y: number }
 interface Viewport { w: number; h: number }
@@ -66,7 +68,7 @@ function hasDesktopDrag(data: DataTransfer | null): boolean {
 }
 
 export function DesktopCompanion({
-  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange, homeOrigin,
+  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange, homeOrigin, nativeSafeBounds = false,
 }: DesktopCompanionProps) {
   const fr = lang === "fr";
   const [viewport, setViewport] = useState<Viewport>(readViewport);
@@ -252,7 +254,7 @@ export function DesktopCompanion({
   return createPortal(
     <div data-testid="desktop-companion-layer" inert={phase === "leaving" ? true : undefined}
       style={{ position: "fixed", inset: 0, zIndex: 80, pointerEvents: "none", opacity: 1 }}>
-      <div className="wd-desktop-companion-bounds" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+      <div className="wd-desktop-companion-bounds" data-native-bounds={nativeSafeBounds ? "true" : undefined} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
         <div style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, pointerEvents: "none", transform: `translate3d(${center.x}px, ${center.y}px, 0)`, transition: reduced.current ? undefined : `transform 420ms ${EASE}` }}>
           <div ref={orbWrapRef} data-drop-target={dragOver ? "true" : undefined} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
             style={{ position: "absolute", left: 0, top: 0, display: "flex", transform: "translate3d(-50%, -50%, 0)", pointerEvents: "none", borderRadius: "50%",

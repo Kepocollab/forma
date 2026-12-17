@@ -10,6 +10,9 @@ fn main() {
                 "overlay_ready",
                 "set_hit_regions",
                 "focus_overlay",
+                "report_phase",
+                "diag_report",
+                "diag_snapshot",
             ]),
         ),
     )
