@@ -120,6 +120,24 @@ export async function focusOverlay(): Promise<void> {
   }
 }
 
+/**
+ * Asks the native shell to show the real-desktop overlay window (normal app window → overlay).
+ * Guarded no-op returning false outside Tauri; never throws.
+ */
+export async function enterRealDesktop(payload?: {
+  lang?: "fr" | "en";
+  theme?: "light" | "dark";
+}): Promise<boolean> {
+  const api = getInternals();
+  if (!api) return false;
+  try {
+    await api.invoke<void>("enter_real_desktop", { lang: payload?.lang, theme: payload?.theme });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Subscribes to shell launch requests (bridge /launch, tray, deep link). */
 export function onNativeLaunch(handler: (payload: NativeLaunchPayload) => void): () => void {
   if (typeof window === "undefined") return () => undefined;

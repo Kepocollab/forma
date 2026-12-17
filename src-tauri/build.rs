@@ -6,6 +6,7 @@ fn main() {
                 "desktop_info",
                 "hide_overlay",
                 "show_overlay",
+                "enter_real_desktop",
                 "overlay_ready",
                 "set_hit_regions",
                 "focus_overlay",

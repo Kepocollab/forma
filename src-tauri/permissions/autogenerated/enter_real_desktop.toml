@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-enter-real-desktop"
+description = "Enables the enter_real_desktop command without any pre-configured scope."
+commands.allow = ["enter_real_desktop"]
+
+[[permission]]
+identifier = "deny-enter-real-desktop"
+description = "Denies the enter_real_desktop command without any pre-configured scope."
+commands.deny = ["enter_real_desktop"]

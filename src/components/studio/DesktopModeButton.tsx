@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import type { ContextLang } from "@/context/types";
+import { enterRealDesktop } from "@/desktop/native/tauriBridge";
 import {
   detectDesktopTargetOs,
   isTauriRuntime,
@@ -157,6 +158,10 @@ export function RealDesktopButton({
 
   const handleTriggerClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     onBeforeOpen?.();
+    if (isTauriRuntime()) {
+      void enterRealDesktop({ lang: fr ? "fr" : "en", theme });
+      return;
+    }
     warmBurnOnly();
     if (open) {
       setOpen(false);

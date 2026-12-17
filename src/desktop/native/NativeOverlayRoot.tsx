@@ -120,7 +120,9 @@ export function NativeOverlayRoot() {
   useEffect(() => {
     if (booted.current) return;
     booted.current = true;
-    void notifyOverlayReady().then((pending) => startReveal(pending ?? {}));
+    void notifyOverlayReady().then((pending) => {
+      if (pending) startReveal(pending);
+    });
   }, [startReveal]);
 
   useEffect(() => onNativeLaunch((payload) => {

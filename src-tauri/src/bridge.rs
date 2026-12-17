@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use crate::{launch_overlay, platform, StateSnapshot, VERSION};
+use crate::{overlay, platform, VERSION};
 
 const BIND_ADDR: &str = "127.0.0.1:4323";
 const MAX_HEADERS: usize = 16 * 1024;
@@ -188,7 +188,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
             send(&mut stream, 200, "OK", &body, origin)
         }
         ("GET", "/state") => {
-            let body = StateSnapshot::diag(app).to_string();
+            let body = overlay::diag(app).to_string();
             send(&mut stream, 200, "OK", &body, origin)
         }
         ("POST", "/launch") => {
@@ -196,7 +196,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
             if !payload.is_object() {
                 payload = json!({});
             }
-            launch_overlay(app, payload);
+            overlay::enter_overlay(app, payload);
             send(&mut stream, 200, "OK", r#"{"ok":true}"#, origin)
         }
         _ => send(

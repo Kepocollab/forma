@@ -184,7 +184,7 @@ fn tick(app: &AppHandle) {
         hit.over_hit.store(false, Ordering::Relaxed);
         return;
     }
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_webview_window("overlay") else {
         return;
     };
     let cursor = cursor_in_window(&window);

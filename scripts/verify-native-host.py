@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Adversarial host-level gate for the real Forma Desktop app (Tauri release binary).
 
-Exercises what the browser gate cannot: the live Rust bridge, foreign-origin CSRF matrix,
-malformed/oversized launch payloads, single-instance behaviour, sidecar health, parent-death
-watchdog (SIGKILL), normal exit cleanup, and (on macOS with swift) real cursor click-through
-over the dock. Launches the local release binary, never needs secrets or personal data.
+Exercises what the browser gate cannot: the live Rust bridge, normal app window at launch,
+on-demand overlay mode entered from the bridge, foreign-origin CSRF matrix, malformed/oversized
+launch payloads, single-instance behaviour, sidecar health, parent-death watchdog (SIGKILL),
+normal exit cleanup, and (on macOS with swift) real cursor click-through over the dock.
+Launches the local release binary, never needs secrets or personal data.
 
 Usage: python3 scripts/verify-native-host.py [path-to-forma-desktop]
 Env: FORMA_NATIVE_BIN, FORMA_HOST_SHOTS (optional screenshots dir; none required)
@@ -69,16 +70,31 @@ def state() -> Dict[str, Any]:
         return {}
 
 
-def wait_ready(proc: subprocess.Popen[bytes], timeout: float = 30.0, need_regions: bool = True) -> Dict[str, Any]:
+def wait_app_visible(proc: subprocess.Popen[bytes], timeout: float = 32.0) -> Dict[str, Any]:
+    """Wait for the normal Forma app window (not the overlay) and its sidecar engine to be up."""
     deadline = time.time() + timeout
     last: Dict[str, Any] = {}
     while time.time() < deadline:
         if proc.poll() is not None:
             return {}
         last = state()
-        if last.get("ready") and last.get("visible"):
-            if not need_regions or int(last.get("regions") or 0) > 0:
-                return last
+        if last.get("appVisible") is True and last.get("engine") is True:
+            return last
+        time.sleep(0.35)
+    return last
+
+
+def wait_overlay_ready(proc: subprocess.Popen[bytes], timeout: float = 20.0) -> Dict[str, Any]:
+    """Wait for the on-demand overlay: ready + visible, app hidden, hit regions published."""
+    deadline = time.time() + timeout
+    last: Dict[str, Any] = {}
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            return {}
+        last = state()
+        if (last.get("ready") is True and last.get("visible") is True
+                and last.get("appVisible") is False and int(last.get("regions") or 0) > 0):
+            return last
         time.sleep(0.35)
     return last
 
@@ -108,6 +124,16 @@ def child_engine_pid(app_pid: int) -> Optional[int]:
     for line in out.split():
         if line.isdigit():
             return int(line)
+    return None
+
+
+def wait_engine_pid(app_pid: int, timeout: float = 6.0) -> Optional[int]:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        pid = child_engine_pid(app_pid)
+        if pid is not None:
+            return pid
+        time.sleep(0.25)
     return None
 
 
@@ -176,8 +202,10 @@ def main() -> int:
     original_cursor: Optional[Tuple[float, float]] = None
     try:
         app = launch(binary, log1)
-        info = wait_ready(app, timeout=32.0)
-        check("app_launches_and_reveals", bool(info.get("ready") and info.get("visible")), {"state": info})
+        info = wait_app_visible(app, timeout=32.0)
+        check("app_launches_normal_window", info.get("appVisible") is True, {"state": info})
+        check("overlay_not_shown_at_launch", info.get("visible") is False and info.get("ready") is False,
+              {"visible": info.get("visible"), "ready": info.get("ready"), "appVisible": info.get("appVisible")})
         code, _, raw = request("GET", f"{BRIDGE}/health")
         health = json.loads(raw or b"{}") if code == 200 else {}
         check("bridge_health", code == 200 and health.get("ok") is True and health.get("platform") in ("mac", "windows", "linux"), health)
@@ -199,6 +227,14 @@ def main() -> int:
         check("preflight_allowed_cors", code == 204 and headers.get("access-control-allow-origin") == "https://forma-tau-ten.vercel.app" and headers.get("access-control-allow-private-network") == "true", {"code": code, "headers": headers})
         code, _, _ = request("GET", f"{BRIDGE}/state", {"Origin": "https://evil.example"})
         check("state_denied_foreign", code == 403, code)
+
+        # --- Valid bridge launch enters the on-demand overlay mode (app window hidden) ---
+        code, _, _ = request("POST", f"{BRIDGE}/launch", {"Origin": "http://127.0.0.1:5179", "Content-Type": "application/json"}, b'{"lang":"fr","theme":"dark"}')
+        overlay_state = wait_overlay_ready(app, timeout=20.0)
+        check("overlay_entered_from_bridge", code == 200 and overlay_state.get("ready") is True
+              and overlay_state.get("visible") is True and overlay_state.get("appVisible") is False
+              and int(overlay_state.get("regions") or 0) > 0,
+              {"code": code, "state": overlay_state})
 
         # --- Engine CSRF gate: foreign-origin writes rejected outright ---
         code, _, raw = request("POST", f"{ENGINE}/api/live/config", {"Origin": "https://evil.example", "Content-Type": "application/json"}, b'{"apiKey":"bad-key-for-test"}')
@@ -230,8 +266,15 @@ def main() -> int:
             code, _, _ = request("POST", f"{BRIDGE}/launch", {"Content-Type": "application/json"}, payload)
             if code != 200:
                 storm_ok = False
-        check("hostile_payloads_survive", app.poll() is None and state().get("ok") is True, results)
-        check("launch_storm_24", storm_ok and app.poll() is None, results)
+        hostile_state = state()
+        storm_state = state()
+        keys = ("ok", "ready", "visible", "appVisible", "regions")
+        check("hostile_payloads_survive", app.poll() is None and hostile_state.get("ok") is True
+              and hostile_state.get("visible") is True and hostile_state.get("ready") is True,
+              {"results": results, "state": {k: hostile_state.get(k) for k in keys}})
+        check("launch_storm_24", storm_ok and app.poll() is None and storm_state.get("ok") is True
+              and storm_state.get("visible") is True and storm_state.get("ready") is True,
+              {"results": results, "state": {k: storm_state.get(k) for k in keys}})
 
         # --- Single instance: second launch exits, first stays alive ---
         app2 = launch(binary, tmp / "app2.log")
@@ -242,8 +285,8 @@ def main() -> int:
         check("single_instance_second_exits", rc2 is not None, rc2)
         check("single_instance_first_alive", app.poll() is None and state().get("ok") is True)
 
-        # --- Real cursor click-through (macOS) ---
-        info = state()
+        # --- Real cursor click-through (macOS) over the overlay window ---
+        info = wait_overlay_ready(app, timeout=8.0)
         if info.get("ready") and info.get("visible") and int(info.get("regions") or 0) > 0 and sys.platform == "darwin" and shutil.which("swift"):
             warp_script.write_text(SWIFT_WARP)
             original_cursor = swift_warp(warp_script, ["get"])
@@ -287,11 +330,13 @@ def main() -> int:
         # --- Crash (SIGKILL): parent watchdog reaps the engine ---
         time.sleep(0.5)
         app = launch(binary, tmp / "app3.log")
-        info3 = wait_ready(app, timeout=32.0)
-        engine_pid3 = child_engine_pid(app.pid)
+        info3 = wait_app_visible(app, timeout=32.0)
+        engine_pid3 = wait_engine_pid(app.pid)
         if engine_pid3 is not None:
             engine_pids.append(engine_pid3)
-        check("relaunch_after_exit", bool(info3.get("ready") and info3.get("visible")) and engine_pid3 is not None, engine_pid3)
+        check("relaunch_after_exit", info3.get("appVisible") is True and info3.get("visible") is False
+              and info3.get("ready") is False and engine_pid3 is not None,
+              {"state": {k: info3.get(k) for k in ("appVisible", "visible", "ready")}, "engine_pid": engine_pid3})
         if engine_pid3 is not None:
             app.kill()
             app.wait(timeout=3)

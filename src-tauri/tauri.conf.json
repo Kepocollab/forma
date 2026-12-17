@@ -5,7 +5,7 @@
   "identifier": "app.forma.desktop",
   "build": {
     "beforeDevCommand": "npx vite --host 127.0.0.1 --port 5179 --strictPort",
-    "devUrl": "http://127.0.0.1:5179/?shell=native",
+    "devUrl": "http://127.0.0.1:5179/",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
@@ -15,21 +15,14 @@
       {
         "label": "main",
         "title": "Forma",
-        "width": 800,
-        "height": 600,
-        "transparent": true,
-        "decorations": false,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "resizable": false,
-        "maximizable": false,
-        "minimizable": false,
-        "closable": false,
-        "visible": false,
-        "focus": false,
-        "acceptFirstMouse": true,
-        "fullscreen": false
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "visible": true,
+        "focus": true
       }
     ],
     "security": {

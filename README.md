@@ -89,7 +89,7 @@ For a Vercel deployment, import the repository with the Vite build preset. `verc
 
 ## Try it on a real desktop
 
-Forma Desktop is a Tauri v2 shell for macOS and Windows. It runs the same app and adds a transparent companion on the real desktop: Trait reacts beside your windows, the OpenUI tools open as live interfaces, and the sandbox windows (Terminal, Explorer, Chrome) can be linked to the companion. It needs Node.js 22+ and Rust stable.
+Forma Desktop is a Tauri v2 app for macOS and Windows. It opens the same Forma workspace as the browser (home, top bar, **Essayer ici** for the simulated PC). Clicking **Tester en réel** inside the app switches to a transparent overlay on your real desktop (OS detected automatically: Mac or Windows) where Trait, the OpenUI tools and the sandbox windows (Terminal, Explorer, Chrome) run over your actual desktop; **Masquer** returns to the Forma window. It needs Node.js 22+ and Rust stable.
 
 ```sh
 npm ci
@@ -98,7 +98,7 @@ npm run desktop:dev
 
 `desktop:dev` builds the `forma-engine` sidecar, copies it to `src-tauri/binaries/` for the host target triple, then starts Tauri. To build local installers, run `npm run desktop:build`; outputs land under `src-tauri/target/release/bundle/` (`.dmg` and `.app` on macOS, `.msi` and NSIS `.exe` on Windows). `python3 scripts/verify-native.py` exercises the native desktop layer headlessly against a local server or preview.
 
-When Forma Desktop is running, the web app’s **Tester en réel** (*Test on PC*) button finds it through the local bridge on `127.0.0.1:4323` and asks it to reveal Trait and its objects on the real desktop. The app also starts the engine sidecar on `127.0.0.1:4319`, the same loopback port as local development. `.github/workflows/desktop.yml` builds the macOS and Windows installers on GitHub Actions for manual runs and `v*` tags, and attaches them to the release on a tag push.
+When Forma Desktop is running, the web app’s **Tester en réel** (*Test on PC*) button finds it through the local bridge on `127.0.0.1:4323` and asks it to reveal the real-desktop overlay (`overlay.html`); inside the native app the same button enters that overlay directly. The app also starts the engine sidecar on `127.0.0.1:4319`, the same loopback port as local development. `.github/workflows/desktop.yml` builds the macOS and Windows installers on GitHub Actions for manual runs and `v*` tags, and attaches them to the release on a tag push.
 
 ## How it works
 

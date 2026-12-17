@@ -30,6 +30,10 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, "index.html"),
+        overlay: path.resolve(import.meta.dirname, "overlay.html"),
+      },
       output: {
         codeSplitting: {
           groups: [

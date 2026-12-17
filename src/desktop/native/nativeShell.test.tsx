@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativeDock } from "./NativeDock";
 import {
-  desktopInfo, focusOverlay, hideOverlay, isNativeShell, notifyOverlayReady,
+  desktopInfo, enterRealDesktop, focusOverlay, hideOverlay, isNativeShell, notifyOverlayReady,
   onNativeLaunch, setClickThrough, setHitRegions,
 } from "./tauriBridge";
 
@@ -72,6 +72,20 @@ describe("tauriBridge", () => {
     await expect(notifyOverlayReady()).resolves.toEqual({ lang: "fr", theme: "dark", prompt: "fais un notebook" });
   });
 
+  it("maps enterRealDesktop to enter_real_desktop and never throws", async () => {
+    await expect(enterRealDesktop({ lang: "fr", theme: "dark" })).resolves.toBe(false);
+    const invoke = vi.fn(async () => undefined);
+    stubInternals(invoke);
+    await expect(enterRealDesktop({ lang: "fr", theme: "dark" })).resolves.toBe(true);
+    expect(invoke).toHaveBeenCalledWith("enter_real_desktop", { lang: "fr", theme: "dark" });
+    await expect(enterRealDesktop()).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("enter_real_desktop", { lang: undefined, theme: undefined });
+    stubInternals(async () => {
+      throw new Error("offline");
+    });
+    await expect(enterRealDesktop({ lang: "en", theme: "light" })).resolves.toBe(false);
+  });
+
   it("subscribes to forma-launch custom events with sanitized detail", () => {
     const target = new EventTarget();
     vi.stubGlobal("window", target);
@@ -98,6 +112,36 @@ describe("NativeDock", () => {
     expect(html).toContain('aria-label="Forma"');
     expect(html).toContain('data-testid="native-dock-handle"');
     expect(html).not.toContain("<select");
+  });
+});
+
+describe("multi-page desktop entry", () => {
+  it("ships overlay.html wired to /src/overlay.tsx and a multi-page Vite build", () => {
+    const html = readFileSync(new URL("../../../overlay.html", import.meta.url), "utf8");
+    expect(html).toContain("<title>Forma Desktop</title>");
+    expect(html).toContain('<div id="root"></div>');
+    expect(html).toContain('src="/src/overlay.tsx"');
+    expect(html).toContain("forma-theme");
+    const entry = readFileSync(new URL("../../overlay.tsx", import.meta.url), "utf8");
+    expect(entry).toContain("NativeOverlayRoot");
+    expect(entry).toContain("installNativeFetch");
+    expect(entry).not.toContain("StrictMode");
+    const config = readFileSync(new URL("../../../vite.config.ts", import.meta.url), "utf8");
+    expect(config).toContain('"overlay.html"');
+    expect(config).toContain('"index.html"');
+  });
+
+  it("keeps the main entry web-like and never mounts the overlay shell there", () => {
+    const main = readFileSync(new URL("../../main.tsx", import.meta.url), "utf8");
+    expect(main).toContain("<App />");
+    expect(main).toContain("installNativeFetch()");
+    expect(main).not.toContain("NativeOverlayRoot");
+  });
+
+  it("keeps the overlay covered while idle until a launch payload arrives", () => {
+    const source = readFileSync(new URL("./NativeOverlayRoot.tsx", import.meta.url), "utf8");
+    expect(source).toContain("if (pending) startReveal(pending)");
+    expect(source).not.toContain("startReveal(pending ?? {})");
   });
 });
 

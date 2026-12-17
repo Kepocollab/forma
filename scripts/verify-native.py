@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Headless gate for the native desktop shell ("Tester en réel" / Tauri webview UI).
 
-Loads the app in a real Chrome with a stubbed Tauri bridge, exercises the full desktop layer
-over a transparent background (twin-flame reveal, dock, Chrome/Explorer/Terminal windows,
-Creations, Trait prompt streaming a live OpenUI tool, theme switch, "Masquer" + relaunch) and
-writes screenshots + a JSON report.
+Loads the transparent overlay entry (`/overlay.html`) in a real Chrome with a stubbed Tauri
+bridge returning a pending launch payload, exercises the full desktop layer (twin-flame reveal,
+dock, Chrome/Explorer/Terminal windows, Creations, Trait prompt streaming a live OpenUI tool,
+theme switch, "Masquer" + relaunch), smoke-checks the normal app home, and writes screenshots
++ a JSON report.
 
 Usage:
   python3 scripts/verify-native.py [url]
@@ -159,7 +160,7 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     page = context.new_page()
     collect_errors(page, errors)
     page.add_init_script(READY_JS)
-    page.goto(f"{URL}/?shell=native", wait_until="domcontentloaded", timeout=30000)
+    page.goto(f"{URL}/overlay.html", wait_until="domcontentloaded", timeout=30000)
 
     # 0. Best-effort capture of the twin-flame burn mid-reveal (never fails the gate).
     try:
@@ -361,7 +362,7 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     rpage = reduced.new_page()
     collect_errors(rpage, reduced_errors)
     rpage.add_init_script(READY_JS)
-    rpage.goto(f"{URL}/?shell=native", wait_until="domcontentloaded", timeout=30000)
+    rpage.goto(f"{URL}/overlay.html", wait_until="domcontentloaded", timeout=30000)
     rpage.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=6000)
     check("reduced_motion_reveal", rpage.locator('[data-testid="native-curtain"]').count() == 0
           and rpage.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches") is True)
@@ -375,7 +376,7 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     spage = small.new_page()
     collect_errors(spage, small_errors)
     spage.add_init_script(READY_JS)
-    spage.goto(f"{URL}/?shell=native", wait_until="domcontentloaded", timeout=30000)
+    spage.goto(f"{URL}/overlay.html", wait_until="domcontentloaded", timeout=30000)
     spage.wait_for_selector('[data-testid="native-desktop-stage"]', timeout=12000)
     spage.wait_for_timeout(500)
     spage.locator('[data-testid="native-dock-handle"]').click()
@@ -394,6 +395,33 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     check("small_viewport_zero_errors", len(small_errors) == 0, small_errors[:3])
     spage.screenshot(path=str(SHOTS / "native_09_small_tool.png"))
     small.close()
+
+    # 12. Main app smoke: the normal window renders the home and both desktop triggers.
+    main_errors: List[str] = []
+    main = browser.new_context(viewport=VIEWPORT, reduced_motion="no-preference")
+    main.route("**/api/live/status", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"ok": True, "available": False, "provider": "none", "model": "", "models": []})))
+    main.route("**/api/workspaces**", lambda route: route.fulfill(
+        status=200, content_type="application/json", body='{"workspaces":[]}'))
+    mpage = main.new_page()
+    mpage.on("pageerror", lambda err: main_errors.append(f"pageerror: {str(err)[:240]}"))
+    mpage.goto(f"{URL}/?lang=fr", wait_until="domcontentloaded", timeout=30000)
+    mpage.wait_for_selector('[data-testid="forma-home-canvas"]', state="visible", timeout=12000)
+    mpage.wait_for_selector('[data-testid="real-desktop-trigger"]', state="visible", timeout=6000)
+    triggers = mpage.evaluate("""() => {
+      const mode = document.querySelector('[data-testid="desktop-mode-trigger"]');
+      const real = document.querySelector('[data-testid="real-desktop-trigger"]');
+      return {
+        mode: mode ? (mode.innerText || '').trim() : null,
+        real: real ? (real.innerText || '').trim() : null,
+      };
+    }""")
+    check("main_app_home_triggers", triggers["mode"] is not None and "Essayer ici" in triggers["mode"]
+          and triggers["real"] is not None and "Tester en réel" in triggers["real"], triggers)
+    check("main_app_zero_page_errors", len(main_errors) == 0, main_errors[:4])
+    mpage.screenshot(path=str(SHOTS / "native_10_main_app.png"))
+    main.close()
 
 
 if __name__ == "__main__":
