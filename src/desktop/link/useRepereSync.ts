@@ -164,9 +164,9 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
         if (i === s) anchor = layout.kind === "win" || !layout.pin ? { x: W.x, y: W.y + 22, w: W.w, h: 44 } : layout.mark ?? { x: layout.pin.x, y: layout.pin.y, w: 22, h: 22 };
       }
       const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
-      const traitEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-hit');
-      const traitBox = traitEl ? boxOf(traitEl.getBoundingClientRect()) : null;
-      const dock = dockPlace(W, screen, traitBox, bubbleScaleForZoom(readZoom()));
+      const zoom = readZoom(), half = Math.round(28 * zoom);
+      const tb = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body')?.getBoundingClientRect();
+      const dock = dockPlace(W, screen, tb && (tb.left !== 0 || tb.top !== 0) ? { x: tb.left - half, y: tb.top - half, w: half * 2, h: half * 2 } : null, bubbleScaleForZoom(zoom));
       const place = card ? cardPlace(W, anchor, cardH, dock, screen, layouts.flatMap((l) => (l?.pin ? [l.pin] : []))) : null;
       let settling = false;
       if (card && place) {
@@ -260,20 +260,18 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       watchedCard = card;
       if (card) ro.observe(card);
     };
-    const mo = new MutationObserver(schedule);
+    const mo = new MutationObserver(schedule), tbEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body');
     if (win) mo.observe(win.el, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class", "data-scroll-y"], childList: true, subtree: true });
+    if (tbEl) mo.observe(tbEl, { attributes: true, attributeFilter: ["style"] });
     const onScroll = () => schedule();
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY > 0) scrollBias = "up"; else if (e.deltaY < 0) scrollBias = "down";
       if (win && win.el.querySelector(".wd-ch-live-blocks")) { const limit = winH || win.el.clientHeight || 640; wheelDy = Math.max(-limit, Math.min(limit, wheelDy + e.deltaY)); }
       schedule();
     };
-    if (win) win.el.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    if (win) win.el.addEventListener("wheel", onWheel, { passive: true });
-    const onResize = () => schedule();
+    if (win) { win.el.addEventListener("scroll", onScroll, { capture: true, passive: true }); win.el.addEventListener("wheel", onWheel, { passive: true }); }
+    const onResize = () => schedule(), onPointerDown = () => schedule(), onZoom = () => schedule();
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0) schedule(); };
-    const onPointerDown = () => schedule();
-    const onZoom = () => schedule();
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
