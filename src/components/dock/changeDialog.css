@@ -38,7 +38,7 @@
 .fc-change footer button[type=submit] { color:var(--accent-fg); background:var(--accent); }
 .fc-change button:disabled { opacity:.52; cursor:default; }
 .fc-change footer button:active:not(:disabled) { transform:scale(.975); }
-.fc-change :focus-visible { outline:none; box-shadow:var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.fc-change :focus-visible { outline:none; box-shadow:var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 @media (hover:hover) {
   .fc-change :is(summary,button:not(:disabled),label) {
     background-image:linear-gradient(currentColor,currentColor); background-repeat:no-repeat;

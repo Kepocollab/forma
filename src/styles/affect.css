@@ -13,13 +13,13 @@
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
-/* Gliding menu highlight tracks both position and row height smoothly. */
+/* Gliding menu highlight tracks position on the compositor; height follows in-frame. */
 .forma-menu-highlight {
   pointer-events: none;
   border-radius: 10px;
   background: var(--surface-hover);
   border: 1px solid var(--line-strong);
-  transition: transform 180ms var(--ease-morph), height 180ms var(--ease-morph), opacity 140ms var(--ease-tactile);
+  transition: transform var(--dur-menu) var(--ease-morph), opacity 140ms var(--ease-tactile);
 }
 
 /* Checkmark box settles tactilely while the SVG path self-draws smoothly. */
@@ -67,10 +67,10 @@
 .forma-fade-rail { min-width: 0; }
 .forma-scroll-shadows { background-color: var(--surface); }
 
-/* Dialog craft: synced 240ms entrance, smooth 200ms exit with optical glass depth. */
+/* Dialog craft: synced 280ms entrance, smooth 200ms exit with optical glass depth. */
 .forma-modal-sheet {
   border-radius: 24px;
-  animation: forma-modal-sheet-in 240ms var(--ease-morph) both;
+  animation: forma-modal-sheet-in 280ms var(--ease-morph) both;
 }
 .forma-modal-sheet[data-closing="true"] {
   animation: forma-modal-sheet-out 200ms var(--ease-tactile) both;
@@ -92,7 +92,7 @@
   transform: translate3d(0, 0, 0);
   transform-origin: left center;
   box-shadow: var(--shadow-thumb);
-  transition: transform 240ms var(--ease-morph), box-shadow 180ms var(--ease-morph);
+  transition: transform 240ms var(--ease-morph);
 }
 .forma-switch[data-checked="true"] .forma-switch-thumb {
   transform: translate3d(16px, 0, 0);
@@ -175,7 +175,7 @@
   font-size: clamp(16px,2.75vw,18px); line-height: 1.42; color: inherit; background: transparent;
   field-sizing: content; border: none; border-radius: 0; border-bottom: 2px solid var(--control-edge);
 }
-.fs-revision textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--signal); }
+.fs-revision textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--focus-ring-edge); }
 .fs-revision button:disabled { opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
   .fs-revision { animation: forma-assembled-block 180ms var(--ease-morph) backwards; }
@@ -196,8 +196,10 @@
 .fs-inline-retry:not(.fs-accent-action) {
   border: 1px solid var(--line-strong); background: var(--surface-alt); color: var(--fg);
 }
-.fs-inline-retry:not(.fs-accent-action):hover {
-  background: var(--surface-hover); border-color: var(--control-edge);
+@media (hover: hover) {
+  .fs-inline-retry:not(.fs-accent-action):hover {
+    background: var(--surface-hover); border-color: var(--control-edge);
+  }
 }
 .forma-tool-block { min-inline-size: 0; }
 @media (prefers-reduced-motion: no-preference) {
@@ -206,7 +208,88 @@
     to { opacity: 1; transform: none; }
   }
   .fs-make, .fs-recovery { animation: forma-assembled-block 320ms var(--ease-morph) backwards; }
-  @keyframes forma-paper-in { from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.988); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
-  .forma-tool-block { animation: forma-paper-in 380ms var(--ease-morph) calc(var(--slot-index, 0) * 45ms) backwards; }
-  .forma-tool-block .forma-reveal:not([data-forma-patched]) { animation: none; }
+}
+/* Single-shot ink arrival: one 360ms GPU settle, cascade capped at 160ms. */
+@keyframes forma-ink-arrive {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.995); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+:root .forma-reveal, :root .forma-stream-block, :root .forma-tool-block {
+  animation: forma-ink-arrive 360ms cubic-bezier(0.22, 1, 0.36, 1) calc(min(var(--slot-index, 0), 5) * 32ms) backwards;
+}
+:root .forma-reveal .forma-reveal, :root .forma-stream-block .forma-stream-block,
+:root .forma-stream-block .forma-reveal, :root .forma-tool-block .forma-reveal:not([data-forma-patched]) { animation: none; }
+
+.forma-blueprint-sheet {
+  position: relative; overflow: hidden; min-inline-size: 0; padding: clamp(12px, 2.2vw, 18px); color: var(--fg);
+  border: 1px dashed var(--line-strong); border-radius: 18px; background-color: color-mix(in srgb, var(--surface-alt) 48%, transparent); background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: 22px 22px;
+}
+.forma-blueprint-sheet::before, .forma-blueprint-sheet::after { content: ""; position: absolute; inline-size: 12px; block-size: 12px; border: 0 solid var(--line-strong); pointer-events: none; }
+.forma-blueprint-sheet::before { inset: 7px auto auto 7px; border-block-start-width: 1px; border-inline-start-width: 1px; }
+.forma-blueprint-sheet::after { inset: auto 7px 7px auto; border-block-end-width: 1px; border-inline-end-width: 1px; }
+.fs-make-receipt > .forma-blueprint-sheet { margin-block-start: 16px; text-align: start; inline-size: 100%; }
+.forma-blueprint-silhouette { position: relative; z-index: 0; display: flex; flex-direction: column; gap: 10px; }
+.forma-blueprint-shimmer {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translate3d(-100%, 0, 0); animation: forma-blueprint-sweep 1.8s linear infinite;
+  background-image: linear-gradient(96deg, transparent 34%, color-mix(in srgb, var(--rim-top) 72%, transparent) 50%, transparent 66%);
+}
+@keyframes forma-blueprint-sweep { to { transform: translate3d(100%, 0, 0); } }
+.forma-ghost-slot {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; overflow: hidden; padding: 12px; border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--control-edge) 44%, var(--line-strong)); background: color-mix(in srgb, var(--fg) 3.5%, transparent);
+}
+.forma-ghost-rows { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
+.forma-ghost-row { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.forma-ghost-rail { display: block; block-size: 9px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.forma-ghost-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.forma-ghost-cols[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.forma-ghost-rank { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border: 1px solid var(--line-strong); border-radius: 6px; font: 600 12px/1 var(--font-sans); color: var(--fg-muted); }
+.forma-ghost-card { aspect-ratio: 4 / 5; padding: 0; border-style: solid; border-color: var(--line); box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--surface) 76%, transparent); }
+.forma-ghost-plate { position: relative; aspect-ratio: 16 / 10; padding: 0; }
+.forma-ghost-route { position: absolute; inset: 30% 16% auto 14%; block-size: 1px; border-block-start: 1px dashed color-mix(in srgb, var(--signal) 46%, transparent); transform: rotate(-9deg); }
+.forma-ghost-route[data-dir="cross"] { inset: 62% 22% auto 26%; transform: rotate(6deg); }
+.forma-ghost-stop-pin { position: absolute; inset-block-start: 26%; inset-inline-start: 12%; inline-size: 10px; block-size: 10px; border-radius: 2px; background: var(--signal); opacity: .55; }
+.forma-ghost-floor {
+  position: relative; aspect-ratio: 16 / 11; padding: 0; background-size: 16px 16px; background-image: linear-gradient(to right, var(--line-strong) 1px, transparent 1px), linear-gradient(to bottom, var(--line-strong) 1px, transparent 1px);
+}
+.forma-ghost-footprint { position: absolute; border: 1px solid color-mix(in srgb, var(--control-edge) 52%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.forma-ghost-bars { display: flex; align-items: flex-end; gap: 6px; block-size: 62%; }
+.forma-ghost-bars span { flex: 1; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--signal) 24%, transparent); }
+.forma-ghost-stack { display: flex; gap: 2px; block-size: 14px; overflow: hidden; border-radius: 7px; }
+.forma-ghost-stack span { block-size: 100%; background: color-mix(in srgb, var(--signal) 18%, transparent); }
+.forma-ghost-slider { display: flex; align-items: center; block-size: 16px; }
+.forma-ghost-slider::before { content: ""; flex: 1; block-size: 2px; border-radius: 999px; background: var(--line-strong); }
+.forma-ghost-slider span { inline-size: 12px; block-size: 12px; border: 1px solid var(--control-edge); border-radius: 4px; background: var(--surface); }
+.forma-stream-tail { display: grid; grid-template-rows: 0fr; opacity: 0; min-inline-size: 0; transition: grid-template-rows 260ms var(--ease-morph), opacity 200ms var(--ease-morph); }
+.forma-stream-tail[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.forma-stream-tail[data-open="false"] .forma-blueprint-shimmer { animation: none; }
+.forma-stream-tail-clip, .forma-mode-banner-clip { overflow: hidden; min-block-size: 0; }
+.forma-stream-tail-slot {
+  position: relative; overflow: hidden; display: grid; gap: 8px; margin-block-start: 10px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 14px;
+  background-color: color-mix(in srgb, var(--surface-alt) 42%, transparent); background-size: 20px 20px; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+}
+[data-refining="true"] { position: relative; }
+[data-refining="true"]::before {
+  content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 3; inline-size: 38%; block-size: 1px; pointer-events: none;
+  transform: translate3d(-100%, 0, 0); animation: forma-refine-scan 2.6s var(--ease-morph) infinite; background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--signal) 62%, transparent), transparent);
+}
+@keyframes forma-refine-scan { to { transform: translate3d(340%, 0, 0); } }
+[data-refining="true"]::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 18px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 18%, transparent); background-image: linear-gradient(180deg, color-mix(in srgb, var(--signal) 5%, transparent), transparent 32%);
+}
+[data-mode="locked"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge) 34%, transparent); }
+[data-mode="plan-b"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 34%, transparent); }
+.forma-mode-banner { display: grid; grid-template-rows: 0fr; opacity: 0; min-inline-size: 0; transition: grid-template-rows 200ms var(--ease-morph), opacity 180ms var(--ease-morph); }
+.forma-mode-banner[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.forma-mode-banner-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block-end: 8px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-alt); color: var(--fg); font-size: 12px; line-height: 1.35; }
+.forma-mode-banner[data-tone="plan-b"] .forma-mode-banner-body { border-style: dashed; border-color: color-mix(in srgb, var(--warning) 46%, var(--line-strong)); background: var(--warning-soft); }
+.forma-mode-banner-action {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; min-block-size: 36px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 12px; font-weight: 560; line-height: 1.2; transition: background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph);
+}
+.forma-note-proof { display: inline-flex; align-items: center; gap: 5px; min-inline-size: 84px; font-size: 12px; font-weight: 520; color: var(--positive); }
+@media (prefers-reduced-motion: reduce) {
+  :root .forma-reveal, :root .forma-stream-block, :root .forma-tool-block { animation: none; }
+  .forma-blueprint-shimmer { animation: none; transform: none; opacity: .42; }
+  .forma-stream-tail, .forma-mode-banner { transition: none; }
+  [data-refining="true"]::before { animation: none; transform: none; opacity: .55; }
 }

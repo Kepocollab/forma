@@ -1,3 +1,5 @@
+import { runSignals } from "./runSignals";
+
 /**
  * Per-workspace generation runs. Every run is keyed `workspaceId + requestId`:
  * a stream, repair, completion, error or cleanup event only lands when its run
@@ -83,6 +85,7 @@ export class RunRegistry {
     entry.run = { ...entry.run, ...patch };
     Object.assign(run, patch);
     this.emit();
+    if (patch.code !== undefined) runSignals.emit({ workspaceId: run.workspaceId, type: "chunk" });
     return true;
   }
 
@@ -96,6 +99,7 @@ export class RunRegistry {
     run.error = error;
     run.errorType = errorType;
     this.emit();
+    runSignals.emit({ workspaceId: run.workspaceId, type: "end", phase });
     return true;
   }
 
@@ -106,6 +110,7 @@ export class RunRegistry {
     entry.controller.abort();
     entry.run = { ...entry.run, phase: "stopped" };
     this.emit();
+    runSignals.emit({ workspaceId, type: "end", phase: "stopped" });
     return entry.run;
   }
 

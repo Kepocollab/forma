@@ -98,7 +98,7 @@ def trial(p, fr, mobile):
     towers.last.press("Enter")
     towers.last.press("ArrowUp")
     expect(date).to_have_text(day(25, fr))
-    expect(p.locator(".fp-range")).to_have_attribute("title", "1 j de marge" if fr else "1 day spare")
+    expect(p.locator(".fp-range")).to_have_attribute("title", "1 j de marge" if fr else "1 day slack")
     towers.last.press("ArrowDown")
     # Two days on the prototype shift the downstream tests.
     if mobile:

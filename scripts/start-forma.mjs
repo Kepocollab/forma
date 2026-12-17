@@ -18,7 +18,20 @@ const RUST_PORT = Number(process.env.FORMA_RUST_PORT ?? 4319);
 const WEB_PORT = Number(process.env.FORMA_WEB_PORT ?? 5178);
 const RUST_URL = `http://127.0.0.1:${RUST_PORT}`;
 const HEALTH_URL = `${RUST_URL}/api/health`;
-const NPX = process.platform === "win32" ? "npx.cmd" : "npx";
+const VITE_BIN = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
+
+/**
+ * Prefer Node + Vite's own bin: no .cmd shim, no shell, no EINVAL on Windows
+ * (Node 20.12+ refuses to spawn .cmd files without a shell).
+ */
+function viteCommand(args) {
+  if (existsSync(VITE_BIN)) {
+    const cliArgs = args[0] === "vite" ? args.slice(1) : args;
+    return { command: process.execPath, args: [VITE_BIN, ...cliArgs], shell: false };
+  }
+  const win = process.platform === "win32";
+  return { command: win ? "npx.cmd" : "npx", args, shell: win };
+}
 
 const children = new Set();
 let shuttingDown = false;
@@ -161,11 +174,13 @@ async function main() {
   console.log(`[forma] starting web app on http://127.0.0.1:${WEB_PORT}`);
   const viteArgs = ["vite", "--host", "127.0.0.1", "--port", String(WEB_PORT)];
   if (process.env.FORMA_WEB_PORT) viteArgs.push("--bypass-lock");
+  const vite = viteCommand(viteArgs);
   track(
-    spawn(NPX, viteArgs, {
+    spawn(vite.command, vite.args, {
       cwd: ROOT,
       stdio: ["ignore", "inherit", "inherit"],
       detached: process.platform !== "win32",
+      shell: vite.shell,
       env: { ...process.env, FORMA_RUST_URL: RUST_URL },
     }),
     "vite",

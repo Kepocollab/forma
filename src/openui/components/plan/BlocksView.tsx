@@ -1,94 +1,74 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { formatRange } from "@/plan/planDates";
+import { MAX_TASK_DAYS } from "@/plan/planSchedule";
 import type { PlanSchedule, ScheduledTask } from "@/plan/planTypes";
-import { blockMetrics, stageHeight, type BlockMetrics } from "./planLayout";
-import { motion } from "./planMotion";
+import { PlanCheckButton } from "./PlanCheckButton";
+import { stageHeight } from "./planLayout";
 import type { ViewProps } from "./PlanStage";
 import { usePlanDrag } from "./usePlanDrag";
-import { useSceneBox } from "./useSceneBox";
 
-const INK = "var(--ink-data, var(--fp-fg))";
-const ACTIVE = [INK, `color-mix(in srgb, ${INK} 75%, var(--fp-fg))`, `color-mix(in srgb, ${INK} 89%, var(--fp-bg))`];
-const IDLE = [60, 74, 53].map(pct => `color-mix(in srgb, var(--fp-fg) ${pct}%, var(--fp-bg))`);
-
-function Tower({ metrics, levels, colW, active, value }: { metrics: BlockMetrics; levels: number; colW: number; active: boolean; value: number }) {
-  const shade = active ? ACTIVE : IDLE;
-  const { half, depth, unit } = metrics;
-  // Below a pixel per face many overlapping cubes imply false detail. Keep the
-  // true proportional height and exact label, but extrude one continuous column.
-  const dense = unit < 5;
-  const thick = dense ? value * unit : metrics.thick;
-  const L = -half;
-  const R = half;
-  const groups: React.ReactElement[] = [];
-  for (let level = 0; level < (dense ? 1 : levels); level += 1) {
-    const z = Math.max(0, Math.min(1, value - level));
-    const base = metrics.base(dense ? value - 1 : level);
-    groups.push(
-      <g key={level} data-level={level} style={{ transform: `translate(${colW / 2}px, ${base + (1 - z) * metrics.unit}px)`, opacity: z === 0 ? 0 : Math.min(1, z * 1.7) }}>
-        <path d={`M ${L} 0 L 0 ${depth} V ${depth + thick} L ${L} ${thick} Z`} fill={shade[1]} stroke={shade[1]} strokeWidth={1.4} strokeLinejoin="round" />
-        <path d={`M 0 ${depth} L ${R} 0 V ${thick} L 0 ${depth + thick} Z`} fill={shade[2]} stroke={shade[2]} strokeWidth={1.4} strokeLinejoin="round" />
-        <path d={`M ${L} 0 L 0 ${-depth} L ${R} 0 L 0 ${depth} Z`} fill={shade[0]} stroke={shade[0]} strokeWidth={1.4} strokeLinejoin="round" />
-      </g>,
-    );
-  }
-  return <>{groups}</>;
+interface BlockHold {
+  id: string;
+  value: number;
+  snapped: number;
+  boundary: "min" | "max" | null;
+  maxAllowed: number;
 }
 
-/** Blocks in relief: one isometric layer per day, sculpted by dragging a tower up or down. */
+/**
+ * Architectural proportional duration columns in restrained workspace ink (`--ink-data`, optical rim border):
+ * - Direct 1-click completion checkbox on every block
+ * - Top resize grip handle (`touch-action: none`) with smooth [1, maxAllowed] clamping (never snaps back/reverts!)
+ * - Only Escape cancels mid-drag
+ */
 export function BlocksView(props: ViewProps) {
-  const { model, mobile, labels, scale } = props;
+  const { model, mobile, labels, lang, scale } = props;
   const schedule = model.schedule as PlanSchedule;
   const towers = schedule.tasks.filter((task) => !task.fixed);
-  const H = props.openTrial ? (mobile ? 176 : 235) : stageHeight("blocks", { slots: new Map(), depth: 1, lanes: 1 }, towers.length, mobile);
-  const { sceneRef, box } = useSceneBox();
-  const gap = mobile ? 0 : 4;
-  const colW = towers.length > 0 ? (box.w - gap * (towers.length - 1)) / towers.length : 0;
-  const levels = Math.max(scale, ...towers.map((task) => task.days));
-  const metrics = blockMetrics(colW, H, levels);
-  const [hold, setHold] = useState<{ id: string; value: number } | null>(null);
-  const svgRefs = useRef(new Map<string, SVGSVGElement>());
-  const painted = useRef(new Map<string, number>());
-
-  useLayoutEffect(() => {
-    for (const task of towers) {
-      const prev = painted.current.get(task.id);
-      painted.current.set(task.id, task.days);
-      if (prev === undefined || prev === task.days || hold || metrics.unit < 5) continue;
-      const svg = svgRefs.current.get(task.id);
-      if (!svg) continue;
-      const lo = Math.min(prev, task.days);
-      const hi = Math.max(prev, task.days);
-      svg.querySelectorAll<SVGGElement>("g[data-level]").forEach((group) => {
-        const level = Number(group.dataset.level);
-        if (level < lo || level >= hi) return;
-        group.getAnimations().forEach(animation => animation.cancel());
-        const final = group.style.transform;
-        const base = metrics.base(level);
-        const from = task.days > prev ? `translate(${colW / 2}px, ${base - 12}px)` : final;
-        motion(group, [{ opacity: task.days > prev ? 0 : 1, transform: from }, { opacity: task.days > prev ? 1 : 0, transform: final }], 180);
-      });
-    }
-  });
+  const H = props.openTrial
+    ? (mobile ? 240 : 268)
+    : stageHeight("blocks", { slots: new Map(), depth: 1, lanes: 1 }, towers.length, mobile);
+  const maxAllowed = Math.min(MAX_TASK_DAYS, Math.max(scale, ...towers.map((t) => t.days), 1));
+  const trackRefs = useRef(new Map<string, HTMLSpanElement>());
+  const [hold, setHold] = useState<BlockHold | null>(null);
+  const holdRef = useRef<BlockHold | null>(null);
+  holdRef.current = hold;
 
   const drag = usePlanDrag({
     axis: "y",
     onStart: (id) => {
-      svgRefs.current.get(id)?.querySelectorAll("g[data-level]").forEach(group => {
-        group.getAnimations().forEach(animation => animation.cancel());
-      });
+      const task = schedule.byId.get(id);
+      const trackEl = trackRefs.current.get(id);
+      const trackH = trackEl?.getBoundingClientRect().height || Math.max(120, H - 104);
+      const limit = Math.min(MAX_TASK_DAYS, Math.max(scale, ...towers.map((t) => t.days), 1));
+      const unitPx = Math.max(6, trackH / limit);
       model.preview({ selected: id });
-      return { days: schedule.byId.get(id)?.days ?? 1, unit: metrics.unit };
+      return { days: task?.days ?? 1, unitPx, maxAllowed: limit };
     },
     onMove: (id, delta, base) => {
-      const value = Math.max(1, Math.min(Math.max(scale, base.days), base.days - delta.dy / base.unit));
-      setHold({ id, value });
-      if (Math.round(value) !== (model.draft?.days[id] ?? base.days)) model.preview({ days: { [id]: value } });
+      const raw = base.days - delta.dy / base.unitPx;
+      const value = Math.max(1, Math.min(base.maxAllowed, raw));
+      const snapped = Math.round(value);
+      const boundary: "min" | "max" | null = raw >= base.maxAllowed ? "max" : raw <= 1 ? "min" : null;
+      const nextHold: BlockHold = { id, value, snapped, boundary, maxAllowed: base.maxAllowed };
+      holdRef.current = nextHold;
+      setHold(nextHold);
+      if (snapped !== (model.draft?.days[id] ?? base.days)) {
+        model.preview({ days: { [id]: snapped } });
+      }
     },
-    onEnd: () => {
+    onEnd: (id, moved) => {
+      const latest = holdRef.current;
+      holdRef.current = null;
       setHold(null);
-      model.commit();
+      if (moved && latest?.id === id) {
+        model.commit({ days: { [id]: latest.snapped }, selected: id });
+      } else {
+        model.commit();
+      }
     },
     onCancel: () => {
+      holdRef.current = null;
       setHold(null);
       model.cancel();
     },
@@ -98,33 +78,100 @@ export function BlocksView(props: ViewProps) {
     const dir = ({ ArrowUp: 1, ArrowRight: 1, ArrowLeft: -1, ArrowDown: -1 } as Record<string, number>)[event.key];
     if (!dir) return;
     event.preventDefault();
-    if (dir > 0 ? task.days < scale : task.days > 1) model.setDays(task.id, task.days + dir);
+    const limit = Math.max(maxAllowed, task.days);
+    if (dir > 0 ? task.days < limit : task.days > 1) {
+      model.setDays(task.id, task.days + dir);
+    }
   };
 
+  const midTick = Math.max(1, Math.round(maxAllowed / 2));
+  const showMidTick = maxAllowed >= 4 && midTick > 1 && midTick < maxAllowed - 1 && (H - 110) >= 84;
+
   return (
-    <div ref={sceneRef} className="fp-scene fp-blocks" style={{ height: `${H}px`, gridTemplateColumns: `repeat(${Math.max(1, towers.length)}, minmax(0, 1fr))` }} role="group" aria-label={labels.views.blocks}>
-      {towers.map((task) => {
-        const active = task.id === model.selected;
-        const value = hold?.id === task.id ? hold.value : task.days;
-        return (
-          <button
-            key={task.id}
-            type="button"
-            className="fp-tower"
-            aria-pressed={active}
-            aria-label={`${task.name}, ${labels.days(task.days)}, ${labels.dragHint}`}
-            onClick={(event) => { if (event.detail === 0) model.select(task.id); }}
-            onKeyDown={(event) => keyStep(task, event)}
-            {...drag.bind(task.id)}
-          >
-            <svg className="fp-cubes" aria-hidden="true" ref={(el) => { if (el) svgRefs.current.set(task.id, el); else svgRefs.current.delete(task.id); }}>
-              {colW > 0 ? <Tower metrics={metrics} levels={levels} colW={colW} active={active} value={value} /> : null}
-            </svg>
-            <b>{task.name}</b>
-            <small>{labels.days(task.days)}</small>
-          </button>
-        );
-      })}
+    <div
+      className="fp-scene fp-blocks"
+      style={{ minHeight: `${H}px`, ["--fp-cols" as string]: Math.max(1, towers.length) }}
+      role="group"
+      aria-label={labels.views.blocks}
+    >
+      <div className="fp-blocks-guides" aria-hidden="true">
+        <span className="fp-guide-line fp-guide-top"><em>{labels.daysShort(maxAllowed)}</em></span>
+        {showMidTick ? <span className="fp-guide-line fp-guide-mid"><em>{labels.daysShort(midTick)}</em></span> : null}
+        <span className="fp-guide-line fp-guide-base"><em>{labels.daysShort(1)}</em></span>
+      </div>
+      <div className="fp-blocks-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, towers.length)}, minmax(0, 1fr))` }}>
+        {towers.map((task) => {
+          const active = task.id === model.selected;
+          const done = task.status === "done";
+          const held = hold?.id === task.id ? hold : null;
+          const activeLimit = held ? held.maxAllowed : maxAllowed;
+          const continuousValue = held ? held.value : task.days;
+          const displayDays = held ? held.snapped : task.days;
+          const pct = Math.max(12, Math.min(100, (continuousValue / activeLimit) * 100));
+          const range = formatRange(task.start, task.end, lang);
+          const boundaryText = held?.boundary === "max"
+            ? `Max · ${labels.daysShort(activeLimit)}`
+            : held?.boundary === "min"
+              ? `Min · ${labels.daysShort(1)}`
+              : null;
+          const columnRoom = props.width / Math.max(1, towers.length);
+          const capped = held?.boundary === "max" && activeLimit < MAX_TASK_DAYS && columnRoom >= 132;
+
+          return (
+            <div
+              key={task.id}
+              className="fp-block-col"
+              data-selected={active ? "true" : undefined}
+              data-done={done ? "true" : undefined}
+              data-clamped={held?.boundary ?? undefined}
+            >
+              <div className="fp-block-head">
+                <PlanCheckButton
+                  task={task}
+                  lang={lang}
+                  readOnly={model.readOnly}
+                  onToggle={(next) => model.setStatus(task.id, next)}
+                  className="fp-block-check"
+                />
+              </div>
+              <button
+                type="button"
+                className="fp-tower"
+                aria-pressed={active}
+                aria-label={`${task.name}, ${labels.days(displayDays)}, ${range}, ${labels.resizeHint}`}
+                onClick={(event) => {
+                  if (event.detail === 0) model.select(task.id);
+                }}
+                onKeyDown={(event) => keyStep(task, event)}
+                {...drag.bind(task.id)}
+              >
+                <span
+                  className="fp-block-well"
+                  ref={(el) => {
+                    if (el) trackRefs.current.set(task.id, el);
+                    else trackRefs.current.delete(task.id);
+                  }}
+                >
+                  {boundaryText ? (
+                    <span className="fp-clamp-pill" role="status">
+                      {boundaryText}
+                      {capped ? <em className="fp-clamp-hint">{labels.stepHint}</em> : null}
+                    </span>
+                  ) : null}
+                  <span className="fp-block-bar" style={{ height: `${pct}%` }}>
+                    <span className="fp-block-grip" aria-hidden="true"><i /><i /></span>
+                    <small className="fp-block-dur">{labels.days(displayDays)}</small>
+                  </span>
+                </span>
+                <span className="fp-block-meta">
+                  <b className="forma-strike-text" data-done={done ? "true" : "false"}>{task.name}</b>
+                  <span className="fp-block-range">{range}</span>
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

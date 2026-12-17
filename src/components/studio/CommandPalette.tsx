@@ -1,69 +1,93 @@
 import "./commandPalette.css";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowRight, Box, Clock3, Code2, Columns2, GitBranch, Globe, Languages, Layers,
-  LayoutGrid, Lock, LockOpen, Moon, PieChart, Plus, Receipt, Search, Sun, TrendingUp, X,
-} from "lucide-react";
-import { usePanelPresence } from "./Popup";
-import { deriveWorkspaceVerdict } from "@/engine/workspaceVerdict";
-import { nextForkLabel } from "@/hooks/sessionHelpers";
+import { ArrowRight, Plus, Search, X } from "lucide-react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ContextLang } from "@/context/types";
-import type { EverydayTool } from "@/engine/homePreview";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
+import { formatShortcut } from "@/utils/platformShortcut";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { usePanelPresence } from "./Popup";
+import { buildPaletteLists, foldPaletteText, type PaletteGroup, type PaletteItem, type StarterLaunchId } from "./paletteItems";
 
-export type StarterLaunchId = Exclude<EverydayTool, "quotes" | "project">;
+export type { StarterLaunchId } from "./paletteItems";
+
 export interface CommandPaletteProps {
-  open: boolean; lang: ContextLang; theme: "light" | "dark"; showHome: boolean; isStreaming: boolean;
-  inspectorOpen: boolean; workspaces: SavedWorkspace[]; activeWorkspaceId: string;
-  onClose: () => void; onOpenSpace: (id: string) => void; onCreateStarter: (id: StarterLaunchId) => void;
-  onBuildPrompt: (prompt: string) => void; onFork?: () => void; onCompare?: () => void;
-  onToggleLock?: () => void; onToggleTheme: () => void; onToggleLanguage: () => void; onToggleInspector?: () => void;
-}
-interface PaletteItem {
-  id: string; group: "spaces" | "actions" | "starters" | "prompt"; title: string;
-  note?: string; pill?: string; search: string; testId?: string; icon: ReactNode; run: () => void;
-}
-
-const STARTERS: readonly { id: StarterLaunchId; en: string; fr: string; kw: string; icon: ReactNode }[] = [
-  { id: "projection", en: "Projection simulator", fr: "Simulateur d’épargne", kw: "savings compound growth simulateur epargne projection", icon: <TrendingUp size={15} aria-hidden="true" /> },
-  { id: "budget", en: "Budget split", fr: "Budget mensuel", kw: "budget split allocation income depenses repartition", icon: <PieChart size={15} aria-hidden="true" /> },
-  { id: "matrix", en: "Decision matrix", fr: "Matrice de choix", kw: "matrix weighted criteria compare matrice choix", icon: <LayoutGrid size={15} aria-hidden="true" /> },
-  { id: "map", en: "World map", fr: "Carte du monde", kw: "map places cities geography carte monde lieux", icon: <Globe size={15} aria-hidden="true" /> },
-  { id: "room", en: "Room layout", fr: "Plan d’espace", kw: "room floor spatial studio furniture plan piece", icon: <Box size={15} aria-hidden="true" /> },
-  { id: "review", en: "Flashcards", fr: "Cartes mémo", kw: "flashcards review deck study memo cartes", icon: <Layers size={15} aria-hidden="true" /> },
-  { id: "day", en: "My day", fr: "Ma journée", kw: "day schedule tasks time blocks journee taches", icon: <Clock3 size={15} aria-hidden="true" /> },
-  { id: "ledger", en: "My spending", fr: "Mes dépenses", kw: "ledger expenses spending money depenses comptes", icon: <Receipt size={15} aria-hidden="true" /> },
-];
-
-const foldText = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-function truncateNote(raw?: string): string | undefined {
-  const clean = raw?.trim().replace(/\s+/gu, " ");
-  return !clean ? undefined : clean.length > 72 ? `${clean.slice(0, 71).trimEnd()}…` : clean;
+  open: boolean;
+  lang: ContextLang;
+  theme: "light" | "dark";
+  showHome: boolean;
+  isStreaming: boolean;
+  inspectorOpen: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  canReset?: boolean;
+  workspaces: SavedWorkspace[];
+  activeWorkspaceId: string;
+  onClose: () => void;
+  onOpenSpace: (id: string) => void;
+  onCreateStarter: (id: StarterLaunchId) => void;
+  onBuildPrompt: (prompt: string) => void;
+  onGoHome?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onReset?: () => void;
+  onExportCopy?: () => void;
+  onOpenConnect?: () => void;
+  onFork?: () => void;
+  onCompare?: () => void;
+  onToggleLock?: () => void;
+  onToggleTheme: () => void;
+  onToggleLanguage: () => void;
+  onToggleInspector?: () => void;
 }
 
 export function CommandPalette(props: CommandPaletteProps) {
-  const { open, lang, theme, showHome, isStreaming, inspectorOpen, workspaces, activeWorkspaceId } = props;
+  const { open, lang, theme, showHome, isStreaming, inspectorOpen, canUndo, canRedo, canReset, workspaces, activeWorkspaceId } = props;
   const fr = lang === "fr";
   const mounted = usePanelPresence(open, 220);
   const closing = !open;
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 480px)").matches,
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const skipRestoreRef = useRef(false);
+  const pointerDismissRef = useRef(false);
+  const triggerFocusVisibleRef = useRef(false);
   const pointerActiveRef = useRef(false);
   const propsRef = useRef(props);
   propsRef.current = props;
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const roving = useRovingHighlight(".forma-cmd-item");
+  const { showAt, clear } = roving;
+  // The sheet unmounts between opens: never re-mount a stale pill.
+  useLayoutEffect(() => { if (!mounted) clear(); }, [mounted, clear]);
   const closeEvent = useEffectEvent(props.onClose);
-  const dismiss = () => { skipRestoreRef.current = false; closeEvent(); };
+  const dismiss = (viaPointer = false) => {
+    skipRestoreRef.current = false;
+    pointerDismissRef.current = viaPointer;
+    closeEvent();
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(max-width: 480px)");
+    const sync = () => setIsNarrow(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   useLayoutEffect(() => {
     if (!open) return;
     skipRestoreRef.current = false;
+    pointerDismissRef.current = false;
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setQuery(""); setActiveIndex(0);
+    triggerFocusVisibleRef.current = Boolean(prevFocusRef.current?.matches?.(":focus-visible"));
+    setQuery("");
+    setActiveIndex(0);
     const raf = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     return () => window.cancelAnimationFrame(raf);
   }, [open]);
@@ -81,90 +105,57 @@ export function CommandPalette(props: CommandPaletteProps) {
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      if (!skipRestoreRef.current && prevFocusRef.current?.isConnected) prevFocusRef.current.focus({ preventScroll: true });
+      if (!skipRestoreRef.current && !pointerDismissRef.current) {
+        const fallback = document.querySelector<HTMLElement>('[data-testid="space-command-palette"]');
+        const target = prevFocusRef.current?.isConnected ? prevFocusRef.current : fallback;
+        target?.focus({ preventScroll: true, focusVisible: triggerFocusVisibleRef.current } as FocusOptions & { focusVisible?: boolean });
+      }
     };
   }, [open]);
 
-  const spaceItems = useMemo<PaletteItem[]>(() => {
-    if (!mounted) return [];
-    return [...workspaces].sort((a, b) => b.updatedAt - a.updatedAt).map((ws) => {
-      const verdict = deriveWorkspaceVerdict(ws, lang);
-      const note = truncateNote(ws.note);
-      const pill = verdict.pill || (!showHome && ws.id === activeWorkspaceId ? (fr ? "Ouvert" : "Open") : undefined);
-      return {
-        id: `space-${ws.id}`, group: "spaces", title: ws.title, note, pill, testId: `command-space-${ws.id}`,
-        search: foldText([ws.title, note ?? "", pill ?? "", ws.scenarioId].join(" ")),
-        icon: ws.status === "locked" ? <Lock size={15} aria-hidden="true" /> : <Layers size={15} aria-hidden="true" />,
-        run: () => propsRef.current.onOpenSpace(ws.id),
-      };
-    });
-  }, [mounted, workspaces, lang, fr, showHome, activeWorkspaceId]);
+  const hasGoHome = Boolean(props.onGoHome);
+  const hasUndo = Boolean(props.onUndo);
+  const hasRedo = Boolean(props.onRedo);
+  const hasReset = Boolean(props.onReset);
+  const hasExportCopy = Boolean(props.onExportCopy);
+  const hasOpenConnect = Boolean(props.onOpenConnect);
+  const hasFork = Boolean(props.onFork);
+  const hasCompare = Boolean(props.onCompare);
+  const hasToggleLock = Boolean(props.onToggleLock);
+  const hasToggleInspector = Boolean(props.onToggleInspector);
 
-  const hasFork = Boolean(props.onFork), hasCompare = Boolean(props.onCompare);
-  const hasToggleLock = Boolean(props.onToggleLock), hasToggleInspector = Boolean(props.onToggleInspector);
-  const actionItems = useMemo<PaletteItem[]>(() => {
-    if (!mounted) return [];
-    const active = workspaces.find((w) => w.id === activeWorkspaceId);
-    const list: PaletteItem[] = [];
-    if (!showHome && active && active.status !== "locked" && !isStreaming && hasFork) {
-      const forkLabel = nextForkLabel(active.title, workspaces.map((w) => w.title));
-      list.push({
-        id: "action-fork", group: "actions", title: fr ? `Créer ${forkLabel}` : `Create ${forkLabel}`,
-        pill: forkLabel, testId: "command-action-fork", search: foldText(`create fork branch duplicate variant ${forkLabel}`),
-        icon: <GitBranch size={15} aria-hidden="true" />, run: () => propsRef.current.onFork?.(),
-      });
-    }
-    if (workspaces.length >= 2 && hasCompare) {
-      list.push({
-        id: "action-compare", group: "actions", title: fr ? "Comparer les espaces" : "Compare spaces",
-        testId: "command-action-compare", search: foldText("compare spaces diff side by side comparer ecart"),
-        icon: <Columns2 size={15} aria-hidden="true" />, run: () => propsRef.current.onCompare?.(),
-      });
-    }
-    if (!showHome && active && !isStreaming && hasToggleLock) {
-      const locked = active.status === "locked";
-      list.push({
-        id: "action-lock", group: "actions",
-        title: locked ? (fr ? "Déverrouiller l’espace" : "Unlock space") : (fr ? "Verrouiller l’espace" : "Lock space"),
-        testId: "command-action-lock", search: foldText("lock unlock space decision verrouiller deverrouiller"),
-        icon: locked ? <LockOpen size={15} aria-hidden="true" /> : <Lock size={15} aria-hidden="true" />,
-        run: () => propsRef.current.onToggleLock?.(),
-      });
-    }
-    list.push({
-      id: "action-theme", group: "actions", testId: "command-action-theme",
-      title: theme === "dark" ? (fr ? "Passer au thème clair" : "Switch to Light theme") : (fr ? "Passer au thème sombre" : "Switch to Dark theme"),
-      search: foldText("theme dark light mode appearance theme clair sombre"),
-      icon: theme === "dark" ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />,
-      run: () => propsRef.current.onToggleTheme(),
+  const lists = useMemo(() => {
+    if (!mounted) return { spaces: [], actions: [], starters: [] };
+    return buildPaletteLists({
+      lang, theme, showHome, isStreaming, inspectorOpen, canUndo, canRedo, canReset, workspaces, activeWorkspaceId,
+      onOpenSpace: (id) => propsRef.current.onOpenSpace(id),
+      onCreateStarter: (id) => propsRef.current.onCreateStarter(id),
+      onGoHome: hasGoHome ? () => propsRef.current.onGoHome?.() : undefined,
+      onUndo: hasUndo ? () => propsRef.current.onUndo?.() : undefined,
+      onRedo: hasRedo ? () => propsRef.current.onRedo?.() : undefined,
+      onReset: hasReset ? () => propsRef.current.onReset?.() : undefined,
+      onExportCopy: hasExportCopy ? () => propsRef.current.onExportCopy?.() : undefined,
+      onOpenConnect: hasOpenConnect ? () => propsRef.current.onOpenConnect?.() : undefined,
+      onFork: hasFork ? () => propsRef.current.onFork?.() : undefined,
+      onCompare: hasCompare ? () => propsRef.current.onCompare?.() : undefined,
+      onToggleLock: hasToggleLock ? () => propsRef.current.onToggleLock?.() : undefined,
+      onToggleTheme: () => propsRef.current.onToggleTheme(),
+      onToggleLanguage: () => propsRef.current.onToggleLanguage(),
+      onToggleInspector: hasToggleInspector ? () => propsRef.current.onToggleInspector?.() : undefined,
     });
-    list.push({
-      id: "action-language", group: "actions", title: fr ? "Switch to English" : "Passer en français",
-      testId: "command-action-language", search: foldText("language french english francais anglais lang"),
-      icon: <Languages size={15} aria-hidden="true" />, run: () => propsRef.current.onToggleLanguage(),
-    });
-    if (!showHome && active && hasToggleInspector) {
-      list.push({
-        id: "action-inspector", group: "actions", testId: "command-action-inspector",
-        title: inspectorOpen ? (fr ? "Fermer le code OpenUI" : "Close OpenUI code") : (fr ? "Ouvrir le code OpenUI" : "Open OpenUI code"),
-        search: foldText("openui code inspector source inspecteur"),
-        icon: <Code2 size={15} aria-hidden="true" />, run: () => propsRef.current.onToggleInspector?.(),
-      });
-    }
-    return list;
-  }, [mounted, workspaces, activeWorkspaceId, showHome, isStreaming, theme, fr, inspectorOpen, hasFork, hasCompare, hasToggleLock, hasToggleInspector]);
-
-  const starterItems = useMemo<PaletteItem[]>(() => STARTERS.map((tool) => ({
-    id: `starter-${tool.id}`, group: "starters", title: fr ? tool.fr : tool.en, testId: `start-${tool.id}`,
-    search: foldText(`${tool.en} ${tool.fr} ${tool.kw}`), icon: tool.icon, run: () => propsRef.current.onCreateStarter(tool.id),
-  })), [fr]);
+  }, [
+    mounted, lang, theme, showHome, isStreaming, inspectorOpen, canUndo, canRedo, canReset, workspaces, activeWorkspaceId,
+    hasGoHome, hasUndo, hasRedo, hasReset, hasExportCopy, hasOpenConnect, hasFork, hasCompare, hasToggleLock, hasToggleInspector,
+  ]);
 
   const trimmedQuery = query.trim();
-  const filteredGroups = useMemo(() => {
-    const tokens = foldText(query).split(/\s+/).filter(Boolean);
+  const { filteredGroups, nonPromptMatches } = useMemo(() => {
+    const tokens = foldPaletteText(query).split(/\s+/).filter(Boolean);
     const match = (item: PaletteItem) => tokens.length === 0 || tokens.every((tok) => item.search.includes(tok));
-    const spaces = spaceItems.filter(match), actions = actionItems.filter(match), starters = starterItems.filter(match);
-    const groups: { id: string; label: string; items: PaletteItem[] }[] = [];
+    const spaces = lists.spaces.filter(match);
+    const actions = lists.actions.filter(match);
+    const starters = lists.starters.filter(match);
+    const groups: PaletteGroup[] = [];
     if (spaces.length) groups.push({ id: "spaces", label: fr ? "Espaces" : "Spaces", items: spaces });
     if (actions.length) groups.push({ id: "actions", label: "Actions", items: actions });
     if (starters.length) groups.push({ id: "starters", label: fr ? "Outils prêts" : "Starter tools", items: starters });
@@ -174,39 +165,74 @@ export function CommandPalette(props: CommandPaletteProps) {
         items: [{
           id: "build-prompt", group: "prompt", pill: "↵", testId: "command-palette-build-prompt", search: trimmedQuery,
           title: fr ? `Créer un espace : « ${trimmedQuery} »` : `Build new space: "${trimmedQuery}"`,
-          icon: <Plus size={15} aria-hidden="true" />, run: () => propsRef.current.onBuildPrompt(trimmedQuery),
+          icon: <Plus size={15} aria-hidden="true" />, restoresFocus: false,
+          run: () => propsRef.current.onBuildPrompt(trimmedQuery),
         }],
       });
     }
-    return groups;
-  }, [query, trimmedQuery, spaceItems, actionItems, starterItems, fr]);
+    return { filteredGroups: groups, nonPromptMatches: spaces.length + actions.length + starters.length };
+  }, [query, trimmedQuery, lists, fr]);
 
   const flatItems = useMemo(() => filteredGroups.flatMap((g) => g.items), [filteredGroups]);
   const safeIndex = flatItems.length === 0 ? -1 : Math.min(activeIndex, flatItems.length - 1);
   const activeItem = safeIndex >= 0 ? flatItems[safeIndex] : undefined;
-  useEffect(() => { if (open && activeItem) itemRefs.current.get(activeItem.id)?.scrollIntoView({ block: "nearest" }); }, [open, activeItem]);
+  useEffect(() => {
+    if (!open) return;
+    const element = activeItem ? itemRefs.current.get(activeItem.id) ?? null : null;
+    element?.scrollIntoView({ block: "nearest" });
+    showAt(element);
+  }, [open, activeItem, showAt]);
   if (!mounted) return null;
 
-  const execute = (item: PaletteItem) => { skipRestoreRef.current = true; closeEvent(); item.run(); };
+  const execute = (item: PaletteItem) => {
+    skipRestoreRef.current = !item.restoresFocus;
+    closeEvent();
+    item.run();
+  };
+  const paletteShortcut = formatShortcut({ mod: true, shift: true, key: "K" });
+  const placeholder = isNarrow
+    ? (fr ? "Rechercher ou créer…" : "Search or build…")
+    : (fr ? "Espace, action, outil ou demande…" : "Search spaces, actions, or prompt…");
+
   return (
     <div inert={closing} className="forma-cmd-overlay">
-      <button type="button" aria-hidden="true" tabIndex={-1} onClick={dismiss} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
+      <button type="button" aria-hidden="true" tabIndex={-1} onClick={() => dismiss(true)} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
       <div role="dialog" aria-modal="true" aria-label={fr ? "Palette de commandes" : "Command palette"} data-testid="forma-command-palette" data-closing={closing ? "true" : "false"} className={`forma-cmd-sheet forma-modal-sheet forma-glass-modal relative ${closing ? "pointer-events-none" : ""}`}>
         <div className="forma-cmd-head">
           <div className="forma-cmd-input-wrap forma-focus-glow">
             <Search size={16} strokeWidth={1.8} aria-hidden="true" />
-            <input ref={inputRef} type="text" value={query} data-testid="command-palette-input" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="forma-cmd-listbox" aria-activedescendant={activeItem ? `forma-cmd-opt-${activeItem.id}` : undefined} aria-label={fr ? "Rechercher un espace, une action ou un outil" : "Search spaces, actions, or tools"} placeholder={fr ? "Espace, action, outil ou demande libre…" : "Search spaces, actions, tools, or prompt…"} autoComplete="off" spellCheck={false} className="forma-cmd-input" onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }} onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "ArrowDown") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex((i) => (i + 1) % flatItems.length); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex((i) => (i - 1 + flatItems.length) % flatItems.length); }
-              else if (e.key === "Enter" && activeItem) { e.preventDefault(); execute(activeItem); }
-            }} />
+            <input ref={inputRef} type="text" value={query} data-testid="command-palette-input" role="combobox"
+              aria-expanded={flatItems.length > 0} aria-autocomplete="list" aria-controls="forma-cmd-listbox"
+              aria-activedescendant={activeItem ? `forma-cmd-opt-${activeItem.id}` : undefined}
+              aria-label={fr ? "Rechercher un espace, une action ou un outil" : "Search spaces, actions, or tools"}
+              placeholder={placeholder} autoComplete="off" spellCheck={false} className="forma-cmd-input"
+              onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "ArrowDown") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex((i) => (i + 1) % flatItems.length); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex((i) => (i - 1 + flatItems.length) % flatItems.length); }
+                else if (e.key === "Home") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex(0); }
+                else if (e.key === "End") { e.preventDefault(); pointerActiveRef.current = false; if (flatItems.length) setActiveIndex(flatItems.length - 1); }
+                else if (e.key === "Enter" && activeItem) { e.preventDefault(); execute(activeItem); }
+              }} />
           </div>
-          <button ref={closeBtnRef} type="button" onClick={dismiss} aria-label={fr ? "Fermer la palette" : "Close command palette"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
+          <button ref={closeBtnRef} type="button" onClick={(e) => dismiss(e.detail > 0)} aria-label={fr ? "Fermer la palette" : "Close command palette"} className="forma-press forma-ghost inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)]">
             <X size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
-        <div id="forma-cmd-listbox" role="listbox" aria-label={fr ? "Résultats" : "Results"} className="forma-cmd-list" onPointerMove={() => { pointerActiveRef.current = true; }}>
+        <div id="forma-cmd-listbox" role="listbox" aria-label={fr ? "Résultats" : "Results"} className="forma-cmd-list forma-roving-host" ref={roving.containerRef}
+          onPointerMove={(event) => { pointerActiveRef.current = true; roving.onPointerMove(event); }}>
+          <RovingPill style={roving.pillStyle} />
+          {trimmedQuery && nonPromptMatches === 0 && (
+            <p data-testid="command-palette-empty" role="status" className="forma-cmd-empty">
+              {fr ? `Aucun espace ni action pour « ${trimmedQuery} »` : `No matching space, action, or tool for "${trimmedQuery}"`}
+            </p>
+          )}
+          {!trimmedQuery && flatItems.length === 0 && (
+            <p data-testid="command-palette-empty" role="status" className="forma-cmd-empty">
+              {fr ? "Aucun résultat disponible." : "No matching results."}
+            </p>
+          )}
           {filteredGroups.map((group) => (
             <div key={group.id} className="forma-cmd-group" data-group={group.id}>
               <div className="forma-cmd-group-label">{group.label}</div>
@@ -219,7 +245,9 @@ export function CommandPalette(props: CommandPaletteProps) {
                       <span className="forma-cmd-title">{item.title}</span>
                       {item.note && <span className="forma-cmd-note">{item.note}</span>}
                     </span>
-                    {item.pill ? <span className="forma-cmd-pill">{item.pill}</span> : <ArrowRight size={14} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />}
+                    {item.shortcut ? <kbd className="forma-cmd-kbd shrink-0">{item.shortcut}</kbd>
+                      : item.pill ? <span className="forma-cmd-pill">{item.pill}</span>
+                      : <ArrowRight size={14} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -228,7 +256,10 @@ export function CommandPalette(props: CommandPaletteProps) {
         </div>
         <div className="forma-cmd-foot">
           <span>{fr ? "↑↓ naviguer · ↵ ouvrir" : "↑↓ navigate · ↵ open"}</span>
-          <kbd className="forma-cmd-kbd">Esc</kbd>
+          <span className="flex items-center gap-1.5">
+            <kbd className="forma-cmd-kbd">{paletteShortcut}</kbd>
+            <kbd className="forma-cmd-kbd">Esc</kbd>
+          </span>
         </div>
       </div>
     </div>

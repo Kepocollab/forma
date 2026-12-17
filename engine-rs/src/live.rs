@@ -96,15 +96,15 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     let creation = reviewed::creation(&payload, config)?;
     let edit = if creation.is_some() { None } else { reviewed::edit(&payload, config)? };
     let approved = if creation.is_some() || edit.is_some() { None } else { match reviewed::variant(&payload, config)? {
-        Some(prompt) => Some((reviewed::Kind::Variant, prompt)),
-        None => reviewed::request(&payload, config)?.map(|prompt| (reviewed::Kind::Field, prompt)),
+        Some((prompt, model)) => Some((reviewed::Kind::Variant, prompt, model)),
+        None => reviewed::request(&payload, config)?.map(|(prompt, model)| (reviewed::Kind::Field, prompt, model)),
     }};
     let kind = creation.as_ref().map(|_| reviewed::Kind::Creation)
-        .or_else(|| edit.as_ref().map(|_| reviewed::Kind::Edit)).or_else(|| approved.as_ref().map(|(kind, _)| *kind));
+        .or_else(|| edit.as_ref().map(|_| reviewed::Kind::Edit)).or_else(|| approved.as_ref().map(|(kind, _, _)| *kind));
     let reviewed = kind.is_some();
     let raw_prompt = payload.get("prompt").and_then(Json::as_str).unwrap_or("").trim();
     let patch_mode = !reviewed && patch::is_patch(&payload);
-    let prompt = creation.as_ref().map(|request| request.prompt).or_else(|| edit.as_ref().map(|edit| edit.instruction)).or_else(|| approved.as_ref().map(|(_, text)| text.as_str())).unwrap_or_else(|| {
+    let prompt = creation.as_ref().map(|request| request.prompt).or_else(|| edit.as_ref().map(|edit| edit.instruction)).or_else(|| approved.as_ref().map(|(_, text, _)| text.as_str())).unwrap_or_else(|| {
         if raw_prompt.is_empty() && patch_mode { patch::instruction_of(&payload, raw_prompt) } else { raw_prompt }
     });
     if prompt.is_empty() {
@@ -113,11 +113,13 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     let Some(api_key) = config.api_key.clone() else {
         return Err((503, "missing_api_key", "Add THESYS_API_KEY in .env (or run npx @openuidev/cli@latest generate-api-key) to stream live models.".to_string()));
     };
+    let approved_model = creation.as_ref().map(|r| r.model.as_str()).or_else(|| edit.as_ref().map(|e| e.model.as_str())).or_else(|| approved.as_ref().map(|(_, _, m)| m.as_str()));
     let requested = payload.get("model").and_then(Json::as_str).map(str::trim).filter(|model| !model.is_empty());
-    let model = match requested {
-        Some(model) if config.models.iter().any(|allowed| allowed == model) => model.to_string(),
-        Some(_) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
-        None => config.default_model.clone(),
+    let model = match (approved_model, requested) {
+        (Some(m), _) => m.to_string(),
+        (None, Some(model)) if config.models.iter().any(|allowed| allowed == model) => model.to_string(),
+        (None, Some(_)) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
+        (None, None) => config.default_model.clone(),
     };
     let provider = provider_guard::locked_route(&payload, config, &model, patch_mode || edit.is_some(), std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
     let base_system = match kind {
@@ -126,9 +128,12 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(_) | None => DIRECT_PROMPT,
     };
     let patched_system: String;
+    let custom_addendum = payload.get("systemAddendum").and_then(Json::as_str).map(str::trim).unwrap_or("");
     let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
-        else if patch_mode { patch::PATCH_ADDENDUM } else { "" };
-    let system = if addendum.is_empty() { base_system }
+        else if patch_mode { patch::PATCH_ADDENDUM } else { custom_addendum };
+    let system = if !reviewed && !patch_mode && custom_addendum.starts_with("STRICT:") {
+        custom_addendum
+    } else if addendum.is_empty() { base_system }
         else { patched_system = format!("{base_system}\n\n{addendum}"); &patched_system };
     let mut messages = vec![message("system", system)];
     if let Some(edit) = edit {

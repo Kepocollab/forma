@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const matrixCss = readFileSync(new URL("../../../styles/matrix.css", import.meta.url), "utf8");
+const explainerCss = readFileSync(new URL("./matrixExplainer.css", import.meta.url), "utf8");
+
+/** `{...}` body of the first matching rule, so assertions target one control, not the file. */
+const block = (css: string, selector: string): string => {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) return "";
+  const open = css.indexOf("{", start);
+  return css.slice(open + 1, css.indexOf("}", open));
+};
+
+/** Round-2 composition contract: one contour per column, compact controls, AA ink. */
+describe("matrix layout contract", () => {
+  it("stacks ranking before criteria on phones and top-aligns two columns above 40rem", () => {
+    expect(matrixCss).toContain(".matrix-ranking-slot { order: -1; }");
+    expect(matrixCss).toContain(".matrix-grid:has(> .matrix-explainer)");
+    expect(matrixCss).toContain("grid-template-columns: minmax(0, 1.18fr) minmax(15rem, 0.9fr);");
+    expect(matrixCss).toContain("align-items: start;");
+    // One contour for criteria, one for the ranking that also owns rows, key and add row.
+    expect(block(matrixCss, ".matrix-criteria")).toContain("border: 1px solid var(--line);");
+    expect(matrixCss).toMatch(/\.matrix-ranking-slot \{\n  position: relative;[^}]*border: 1px solid var\(--line\);/);
+    const addRow = block(matrixCss, ".matrix-add-row > div > button");
+    expect(addRow).toContain("border: 0;");
+    expect(addRow).toContain("text-align: left;");
+    expect(addRow).toContain("min-height: 44px;");
+  });
+
+  it("keeps the answer headline first, at reading size, before any card", () => {
+    expect(block(matrixCss, ".matrix-headline")).toContain("font-size: clamp(15px, 1.05vw, 16px);");
+    expect(block(matrixCss, ".matrix-headline")).toContain("color: var(--fg);");
+    expect(matrixCss).toContain(".matrix-headline-lead { font-weight: 600; }");
+    expect(matrixCss).toContain(".matrix-headline-ink { font-weight: 600; color: var(--ink-data, var(--signal)); }");
+  });
+
+  it("paints every stacked segment and its legend swatch with the same legible ink mix", () => {
+    const mix = "color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge))";
+    expect(matrixCss.split(mix)).toHaveLength(3);
+    expect(block(matrixCss, ".matrix-row-stack")).toContain("height: 12px;");
+    expect(block(matrixCss, ".matrix-row-score")).toContain("font-variant-numeric: tabular-nums;");
+  });
+
+  it("keeps weight presets a single 32px row that scrolls under a fade", () => {
+    const chip = block(explainerCss, ".matrix-preset");
+    expect(chip).toContain("height: 32px;");
+    expect(chip).toContain("font-size: 13px;");
+    expect(chip).toContain("white-space: nowrap;");
+    expect(block(explainerCss, ".matrix-presets")).toContain("overflow-x: auto;");
+    expect(explainerCss).toContain('.matrix-presets-wrap[data-fade="true"]::after');
+  });
+
+  it("lands every transition instantly under reduced motion", () => {
+    expect(matrixCss).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(matrixCss).toContain(".matrix-segment,");
+    expect(explainerCss).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(explainerCss).toContain(".matrix-why-body,");
+  });
+});

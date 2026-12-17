@@ -63,10 +63,10 @@ fn thesys_key_defaults_to_the_gateway() {
     let config = LiveConfig::from_lookup(&lookup(&[("THESYS_API_KEY", "sk-thesys")]));
     assert_eq!(config.provider, "openui-gateway");
     assert_eq!(config.base_url, "https://api.thesys.dev/v1");
-    assert_eq!(config.default_model, "google/gemini-4-neon-free");
+    assert_eq!(config.default_model, "google/gemini-4-hydrogen-free");
     assert_eq!(config.api_key.as_deref(), Some("sk-thesys"));
     assert_eq!(config.endpoint(), "https://api.thesys.dev/v1/chat/completions");
-    assert_eq!(config.models.first().map(String::as_str), Some("google/gemini-4-neon-free"));
+    assert_eq!(config.models.first().map(String::as_str), Some("google/gemini-4-hydrogen-free"));
 }
 
 #[test]

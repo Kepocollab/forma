@@ -1,0 +1,106 @@
+/* Trait d’atelier — 24 self-drawn accessories, amber nib overlay & GPU-only living DA loops. */
+
+:root {
+  --ink-sienna: #B84A27;
+  --ink-steel: #1E5A78;
+  --ink-forest: #1D6B52;
+  --ink-coral: #B8333A;
+  --lens-amber: rgba(180, 83, 9, 0.16);
+  --lens-forest: rgba(29, 107, 82, 0.22);
+  --lens-steel: rgba(30, 90, 120, 0.14);
+  --lens-dark: rgba(24, 22, 19, 0.90);
+}
+
+:root[data-theme="dark"], .dark {
+  --ink-sienna: #E2825E;
+  --ink-steel: #6CB4D9;
+  --ink-forest: #57B894;
+  --ink-coral: #E87478;
+  --lens-amber: rgba(233, 168, 76, 0.22);
+  --lens-forest: rgba(87, 184, 148, 0.26);
+  --lens-steel: rgba(108, 180, 217, 0.20);
+  --lens-dark: #2C2823;
+}
+
+.trait-steel { fill: none; stroke: var(--ink-steel); stroke-linecap: round; stroke-linejoin: round; }
+.trait-sienna { fill: none; stroke: var(--ink-sienna); stroke-linecap: round; stroke-linejoin: round; }
+.trait-forest { fill: none; stroke: var(--ink-forest); stroke-linecap: round; stroke-linejoin: round; }
+.trait-coral { fill: none; stroke: var(--ink-coral); stroke-linecap: round; stroke-linejoin: round; }
+.trait-coral-fill { fill: var(--ink-coral); stroke: none; }
+
+.trait-stage[data-eye-acc="loupe-watchmaker"] .e-r { scale: 1.14; }
+
+/* Live amber self-drawing nib */
+.draw-nib { opacity: 0; pointer-events: none; transition: opacity 150ms var(--trait-ease); }
+.draw-nib[data-active="true"] { opacity: 1; }
+.draw-nib-ring {
+  fill: none; stroke: var(--ink-amber); stroke-width: 1.8; opacity: 0.45;
+  transform-box: fill-box; transform-origin: center;
+  animation: trait-nib-halo 0.55s ease-out infinite;
+}
+
+.acc-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.acc-fill { stroke: none; transition: opacity 240ms var(--trait-ease); }
+.acc-group { transform-box: fill-box; transform-origin: center; }
+
+/* Equip spring settle */
+.acc-head-settle { animation: acc-head-drop 380ms var(--trait-spring) both; }
+.acc-eyes-settle { animation: acc-eyes-snap 300ms var(--trait-spring) both; }
+.acc-hand-settle { animation: acc-hand-lift 340ms var(--trait-spring) both; }
+
+/* Living DA animations */
+.da-glint { animation: acc-glint 4.4s cubic-bezier(0.45, 0, 0.15, 1) infinite; }
+.da-crown-spark { transform-box: fill-box; transform-origin: center; animation: acc-spark 2.6s ease-in-out infinite; }
+.da-crown-spark-2 { animation-delay: 1.1s; }
+.da-beret-sway { transform-box: fill-box; transform-origin: 50% 90%; animation: acc-sway-soft 4.2s ease-in-out infinite; }
+.da-pom-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: acc-pom 3.2s ease-in-out infinite; }
+.da-sunhat-sway { transform-box: fill-box; transform-origin: 50% 85%; animation: acc-sway-soft 5s ease-in-out infinite; }
+.da-chain-sway { transform-box: fill-box; transform-origin: 0% 0%; animation: acc-chain 3.6s ease-in-out infinite; }
+.da-steam-1 { stroke-dasharray: 1; animation: acc-steam 2.6s ease-in-out infinite; }
+.da-steam-2 { stroke-dasharray: 1; animation: acc-steam 2.6s ease-in-out 1.1s infinite; }
+.da-watch-hand { transform-origin: 109px 53px; animation: acc-watch-tick 6s linear infinite; }
+.da-pencil-scrib { transform-box: fill-box; transform-origin: 20% 85%; animation: acc-scrib 1.9s ease-in-out infinite; }
+.da-flag-wave { transform-box: fill-box; transform-origin: 0% 50%; animation: acc-flag 2.8s ease-in-out infinite; }
+.da-lamp-beam { animation: acc-beam 3.2s ease-in-out infinite; }
+.da-calc-tap { transform-box: fill-box; transform-origin: 50% 80%; animation: acc-calc 2.4s ease-in-out infinite; }
+.da-calc-cursor { animation: acc-blink-cursor 1.1s steps(2, end) infinite; }
+.da-mag-scan { transform-box: fill-box; transform-origin: 30% 80%; animation: acc-mag 3.8s ease-in-out infinite; }
+.da-sleep-z { animation: acc-zzz 2.8s ease-in-out infinite; }
+.da-visor-scan { transform-box: fill-box; transform-origin: center; animation: acc-visor 3.2s ease-in-out infinite; }
+.da-halo-float { transform-box: fill-box; transform-origin: center; animation: acc-halo 2.8s ease-in-out infinite; }
+.da-fedora-tip { transform-box: fill-box; transform-origin: 25% 90%; transition: transform 320ms var(--trait-spring); }
+.trait-stage.f-wink .da-fedora-tip, .trait-stage[data-mouth="smile"] .da-fedora-tip { transform: translateY(-3px) rotate(6deg); }
+.da-mask-flip { transform-box: fill-box; transform-origin: 50% 0%; transition: transform 320ms var(--trait-spring); }
+.trait-stage[data-hover="true"] .da-mask-flip { transform: translateY(-13px) scaleY(0.84); }
+
+@keyframes trait-nib-halo { 0% { transform: scale(0.85); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
+@keyframes acc-head-drop { 0% { transform: translateY(-9px) scale(1.04, 0.94); } 65% { transform: translateY(1.5px) scale(0.98, 1.03); } 100% { transform: translateY(0) scale(1); } }
+@keyframes acc-eyes-snap { 0% { transform: scale(0.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+@keyframes acc-hand-lift { 0% { transform: translateY(7px) rotate(8deg); } 65% { transform: translateY(-2px) rotate(-3deg); } 100% { transform: translateY(0) rotate(0deg); } }
+@keyframes acc-glint { 0%, 72%, 100% { opacity: 0.18; } 82% { opacity: 0.9; } 90% { opacity: 0.18; } }
+@keyframes acc-spark { 0%, 100% { opacity: 0.25; transform: scale(0.75); } 50% { opacity: 1; transform: scale(1.12); } }
+@keyframes acc-sway-soft { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(2.2deg); } }
+@keyframes acc-pom { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+@keyframes acc-chain { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(4deg); } }
+@keyframes acc-steam {
+  0% { stroke-dashoffset: 1; opacity: 0; transform: translateY(3px); }
+  35% { stroke-dashoffset: 0; opacity: 0.85; }
+  80% { stroke-dashoffset: -0.35; opacity: 0.55; transform: translateY(-4px); }
+  100% { stroke-dashoffset: -1; opacity: 0; transform: translateY(-7px); }
+}
+@keyframes acc-watch-tick { to { transform: rotate(360deg); } }
+@keyframes acc-scrib { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(5deg) translateY(-2px); } }
+@keyframes acc-flag { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(-5deg); } }
+@keyframes acc-beam { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.42; } }
+@keyframes acc-calc { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.5px) rotate(-2deg); } }
+@keyframes acc-blink-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes acc-mag { 0%, 100% { transform: translate(0, 0) rotate(-3deg); } 50% { transform: translate(2.5px, -3px) rotate(4deg); } }
+@keyframes acc-zzz { 0% { opacity: 0; transform: translate(0, 4px) scale(0.8); } 40% { opacity: 0.9; } 100% { opacity: 0; transform: translate(5px, -8px) scale(1.05); } }
+@keyframes acc-visor { 0%, 100% { transform: translateX(-1px); } 50% { transform: translateX(1.5px); } }
+@keyframes acc-halo { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .trait-stage .acc-group, .trait-stage .acc-group *, .draw-nib-ring {
+    animation: none !important; transition-duration: 0.01ms !important;
+  }
+}

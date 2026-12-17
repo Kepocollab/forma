@@ -4,6 +4,8 @@ import { Renderer } from "@openuidev/react-lang";
 import { isManualProject } from "@/plan/manualProject";
 import { ImpactGenericCard, ImpactPlanBar } from "@/components/context";
 import { GenerationBlueprint } from "@/components/GenerationBlueprint";
+import { StreamTailGhost } from "@/components/studio/BlueprintGhost";
+import { isPlanBWorkspace } from "@/components/studio/ModeSafetyBanner";
 import { ToolThemeBackdrop } from "@/components/studio/ToolThemeBackdrop";
 import { RunNotice } from "@/components/RunNotice";
 import { SurfaceErrorBoundary } from "@/components/SurfaceErrorBoundary";
@@ -60,6 +62,8 @@ export function SurfaceStage({
   const localDrag = useRef(false);
   const lockedNoticeRef = useRef(0);
   const [holdingBefore, setHoldingBefore] = useState(false);
+  const [blueprintExiting, setBlueprintExiting] = useState(false);
+  const prevReadyRef = useRef(false);
   const prevSnap = session.previousSnapshot ?? null;
   const canHoldBefore = Boolean(prevSnap && !session.isStreaming && (!hostContext?.proposal || hostContext.proposal.status === "applied"));
 
@@ -87,6 +91,25 @@ export function SurfaceStage({
   const version = session.runVersion;
   const creating = run?.phase === "streaming" && run.kind === "create" && !run.preserved;
   const progress = useMemo(() => storyboardProgress(session.code), [session.code]);
+  const cleanCode = useMemo(() => withoutRetiredPromotion(session.code), [session.code]);
+  const boardAddress = useMemo(() => addressReader(cleanCode), [cleanCode]);
+  const matrixBadge = useMemo(() => matrixBadgeSource(cleanCode), [cleanCode]);
+  const headerProofCode = creating ? run?.code ?? session.code : session.code;
+  const headerProof = useMemo(() => proveRedundantHeader(withoutRetiredPromotion(headerProofCode)), [headerProofCode]);
+  useEffect(() => {
+    const prevReady = prevReadyRef.current;
+    prevReadyRef.current = surfaceReady;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    if (!surfaceReady || !creating || reduced) {
+      setBlueprintExiting(false);
+      return;
+    }
+    if (!prevReady && surfaceReady) {
+      setBlueprintExiting(true);
+      const timer = window.setTimeout(() => setBlueprintExiting(false), 140);
+      return () => window.clearTimeout(timer);
+    }
+  }, [surfaceReady, creating, activeId]);
   const proposal = hostContext?.proposal ?? null;
   const inlineQuoteImpact = proposal?.kind === "quotes" && saved?.status !== "locked" && !reviewing && !holdingBefore &&
     /^root = Surface\(\[decision\]\)$/m.test(session.code) &&
@@ -98,9 +121,9 @@ export function SurfaceStage({
     ...(writable ? localEditors(session,activeId,lang) : {}),
     workspaceId: activeId,
     lang,
-    boardAddress: addressReader(withoutRetiredPromotion(session.code)),
-    matrixBadge: matrixBadgeSource(withoutRetiredPromotion(session.code)),
-    headerProof: proveRedundantHeader(withoutRetiredPromotion(creating ? run.code : session.code)),
+    boardAddress,
+    matrixBadge,
+    headerProof,
     run: run
       ? { status: run.phase === "streaming" ? "running" : run.phase, ...(run.progress ? { done: run.progress.done, total: run.progress.total } : {}) }
       : saved?.run ? { status: "stopped", ...(progress ?? {}) } : null,
@@ -114,7 +137,7 @@ export function SurfaceStage({
         session.commitLocalPatch({ title: next.title, code: next.code, stateChanges: next.initialState, suppressToast: true }) },
     } : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext, writable, inlineQuoteImpact, session.code, lang]);
+  }), [activeId, version, saved?.status, saved?.run, saved?.scenarioId, saved?.title, progress, hostContext, writable, inlineQuoteImpact, boardAddress, matrixBadge, headerProof, lang]);
   const stopped = run?.phase === "stopped" && run.kind === "create";
   const canShowRequest = !!saved && !isPrivateWorkspace(saved) && !isPrivateWorkspace({ code: session.code });
   const interrupted = run?.phase === "error" || stopped ? run : saved?.run && run?.phase !== "streaming" ? saved.run : null;
@@ -139,8 +162,8 @@ export function SurfaceStage({
   const previewState = useMemo(
     () => simulatingInPlace && proposal ? { ...session.liveState, ...proposal.stateChanges }
       : Object.keys(session.liveState).length ? session.liveState : session.hydratedState,
-    // Snapshot when replacing a renderer. Passing each live change back resets in-progress edits.
-    [session.renderKey, session.hydratedState, creating ? session.code : null, simulatingInPlace, proposal, host.readOnly],
+    // Snapshot when replacing a renderer. Passing each token back resets in-progress edits and thrashes store.initialize.
+    [session.renderKey, session.hydratedState, simulatingInPlace, proposal, host.readOnly],
   );
   const effectiveCode = useMemo(() => {
     if (!simulatingInPlace || !proposal) return session.code;
@@ -209,8 +232,10 @@ export function SurfaceStage({
         onDrop={handleDrop}
         data-holding-before={showBefore ? "true" : "false"}
         data-building={(creating && surfaceReady) || undefined}
+        data-refining={run?.phase === "streaming" && run.kind === "refine" ? "true" : undefined}
+        data-mode={host.readOnly ? "locked" : isPlanBWorkspace(saved) ? "plan-b" : "live"}
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
-        className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--signal)] shadow-[var(--focus-ring-glow)]" : ""}`}
+        className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--focus-ring-edge)] shadow-[var(--focus-ring-glow)]" : ""}`}
       >
         {surfaceReady ? <ToolThemeBackdrop title={saved?.title} code={effectiveCode || saved?.code || session.code} scenarioId={saved?.scenarioId} /> : null}
         {showBefore && <div className="fs-before relative z-[1]">
@@ -236,34 +261,38 @@ export function SurfaceStage({
           </div>
         ) : null}
 
-        {surfaceReady ? (
-          <>
-            {showBefore && prevSnap ? (
-              <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
-                <FormaHostContext.Provider value={beforeHost}>
-                  <Renderer key={`${session.renderKey}:hold-before`} response={withoutRetiredPromotion(beforeCode)} library={formaLibrary}
-                    isStreaming={false} initialState={prevSnap.state} publishObservability={false} onAction={() => undefined} onStateUpdate={() => undefined} />
-                </FormaHostContext.Provider>
+        <div className="relative grid min-w-0">
+          {!surfaceReady && interrupted ? null : (!surfaceReady || blueprintExiting) ? (
+            <GenerationBlueprint key={activeId} exiting={surfaceReady} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} partialCode={session.code} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
+          ) : null}
+          {surfaceReady ? (
+            <>
+              {showBefore && prevSnap ? (
+                <fieldset disabled={staticSurface(beforeCode)} className="relative z-[1] min-w-0" data-testid="hold-before-surface">
+                  <FormaHostContext.Provider value={beforeHost}>
+                    <Renderer key={`${session.renderKey}:hold-before`} response={withoutRetiredPromotion(beforeCode)} library={formaLibrary}
+                      isStreaming={false} initialState={prevSnap.state} publishObservability={false} onAction={() => undefined} onStateUpdate={() => undefined} />
+                  </FormaHostContext.Provider>
+                </fieldset>
+              ) : null}
+              <fieldset disabled={((simulatingInPlace && !inlineQuoteImpact) || host.readOnly) && staticSurface(effectiveCode)}
+                className={hideDuplicatePlan || showBefore ? "hidden" : "relative z-[1] min-w-0"}>
+                <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
+                  <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
+                    <Renderer
+                      key={effectiveRenderKey} response={withoutRetiredPromotion(effectiveCode)} library={formaLibrary}
+                      isStreaming={Boolean(creating || session.isStreaming)} initialState={previewState} publishObservability={false}
+                      onAction={simulatingInPlace || creating ? () => undefined : host.readOnly ? () => notifyLocked() : session.handleAction}
+                      onStateUpdate={simulatingInPlace ? () => undefined : host.readOnly ? () => notifyLocked() : onStateUpdate}
+                      onParseResult={session.handleParseResult} onError={session.handleErrors}
+                    />
+                  </FormaHostContext.Provider>
+                </PatchHighlightProvider>
               </fieldset>
-            ) : null}
-            <fieldset disabled={((simulatingInPlace && !inlineQuoteImpact) || host.readOnly) && staticSurface(effectiveCode)}
-              className={hideDuplicatePlan || showBefore ? "hidden" : "relative z-[1] min-w-0"}>
-              <PatchHighlightProvider patchedSymbols={session.patchedSymbols} pulseKey={session.patchPulseKey}>
-                <FormaHostContext.Provider value={simulatingInPlace ? readOnlyHost : host}>
-                  <Renderer
-                    key={effectiveRenderKey} response={withoutRetiredPromotion(effectiveCode)} library={formaLibrary}
-                    isStreaming={Boolean(creating || session.isStreaming)} initialState={previewState} publishObservability={false}
-                    onAction={simulatingInPlace || creating ? () => undefined : host.readOnly ? () => notifyLocked() : session.handleAction}
-                    onStateUpdate={simulatingInPlace ? () => undefined : host.readOnly ? () => notifyLocked() : onStateUpdate}
-                    onParseResult={session.handleParseResult} onError={session.handleErrors}
-                  />
-                </FormaHostContext.Provider>
-              </PatchHighlightProvider>
-            </fieldset>
-          </>
-        ) : interrupted ? null : (
-          <GenerationBlueprint key={activeId} onContinueElsewhere={session.openNewHome} lang={lang} phase={session.streamPhase} isStreaming={session.isStreaming} prompt={canShowRequest ? session.activePrompt || saved?.prompt || "" : ""} hasFirstChunk={session.metrics.linesReceived > 0} linesReceived={session.metrics.linesReceived} />
-        )}
+            </>
+          ) : null}
+          {surfaceReady ? <StreamTailGhost active={creating} prompt={canShowRequest ? session.activePrompt : ""} code={session.code} /> : null}
+        </div>
       </div>
     </SurfaceErrorBoundary>
   );

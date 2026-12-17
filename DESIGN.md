@@ -1,100 +1,118 @@
 # DESIGN.md — Forma Visual & Motion Identity
 
-## 1. Current Lock: Luminous Kinetic Studio (Forma)
+## 1. Current Lock: Warm Watchmaker & Architect Atelier
 
-Web design is art. **Forma** pairs deep obsidian black (`#06070B`) in Dark mode (default) and crisp porcelain white (`#F8FAFC`) in Light mode as museum-grade, high-contrast stages so saturated luminous accents, optical rim-lit glass, filled glowing charts, and living motion pop unmistakably — with zero fake affordances and 120 Hz tactile precision.
+Forma is a warm, calibrated instrument: **vellum paper by day, watchmaker bench by night**. The stage no longer reads as cold generic dark-mode SaaS. Light mode is the default; dark mode is one warm charcoal click away.
 
-- **Clarity in 2 Seconds:** Clear typographic hierarchy (`Geist Variable` display & body + `tabular-nums`), generous whitespace, saturated data anchors, and immediate interactive handles.
-- **Tactile Affordance Truth:** Non-clickable KPI cards (`MetricTile`, read-only summary cells) MUST NEVER hover-lift or pretend to be buttons. Reserve lift, luminance bloom, magnetic focus glows (never sharp Windows XP outline boxes), `360deg` arrow spin-and-return on Send, and breathing Stop squares strictly for real interactive controls.
-- **Zero AI Slop:** No cluttered text walls, no decorative sparkle badges, no bounce/overshoot, no unnecessary subtitles under headings/cards, and no box-inside-box borders.
-- **Direct Manipulation First:** Every generated surface invites immediate clicking, dragging, filtering, toggling, and chaining into the next surface without retyping.
-- **Typography:** `Geist Variable` (`--font-display` / `--font-sans`) for display headings, UI/prose, and **all** numbers (`tabular-nums`, `-0.025em` on hero figures); `ui-monospace` (`--font-mono`) reserved strictly for OpenUI Lang in `</>` and CLI snippets — never for KPIs or currency.
+- **Warm Vellum Paper (Light, default):** `#FAF7F2` canvas, `#FFFFFF` paper, warm graphite ink `#181613`.
+- **Warm Charcoal Bench (Dark):** `#12110F` espresso-obsidian canvas, `#1A1815` bench paper, warm ivory ink `#F5F1E9`.
+- **Zero purple / violet / neon:** no violet or iris inks, no neon cyan, no RGB rainbow lattice, no glow halos. Prussian ink, amber pencil, terracotta, forest ink and warm vermilion only.
+- **Craft over decoration:** one semantic edge, one primary action, no floating chrome, no status dots, no "AI mode" badges.
 
 ---
 
-## 2. Luminous Palette & Semantic Tokens
+## 2. Typography
 
-Never hardcode `#ffffff`, `#000000`, `bg-white`, or raw hexes inside components. Use CSS variables exclusively from `src/styles/tokens.css` (and the SVG favicon in `index.html`).
+| Role | Family | Rules |
+| :--- | :--- | :--- |
+| Editorial display — morning sentence, blank-home hero, section anthems | `Newsreader Variable` (`--font-editorial`, `"Iowan Old Style"`, Georgia fallback) | Weight `450–520`, optical tracking `-0.022em` to `-0.028em`, line-height `1.2–1.22`. Warmth comes from the serif, never from decoration. |
+| UI, instruments, controls, prose | `Geist Variable` (`--font-sans` / `--font-display`) | Weight `500–650`, tracking `-0.025em` to `-0.035em`. |
+| **All numerals** — KPIs, currency, percentages, axes, slider values, tables | `Geist Variable` + `font-variant-numeric: tabular-nums` | **Monospace is banned on user-facing numbers.** `--font-mono` is reserved for OpenUI Lang in `</>` and CLI snippets. |
+| Keycaps | Geist, `12px` floor | `.forma-kbd`: 20px key, `--surface-alt`, 1px `--line-strong` bottom shadow. |
 
-### Workspace Inks (`--ink-*`)
-Each workspace anchors its primary curve, radar fill, active rail, and preview thumbnail to a consistent saturated ink family preserved across edits, renames, view changes, and reloads:
+- **12px floor everywhere**, including metadata and keycaps. No 11.5px compromises.
+- Scale across `<640` / `640–1099` / `>=1100px`: hero `40/40` `56/55` `78/74`; view `28/32` `34/38` `44/47`; instrument `19/23` `21/25` `24/29`.
+- Layout measure: home `1040px`, tool `1280px`, prose `65–68ch`.
+
+---
+
+## 3. Palette — Light (Warm Vellum, Default)
+
+| Token | Value | Usage |
+| :--- | :--- | :--- |
+| `--bg-canvas` | `#FAF7F2` (`--forma-ink`) | Vellum application stage |
+| `--surface` | `#FFFFFF` | Paper cards, ledger panels |
+| `--surface-alt` | `#F3EEE5` | Tonal wells, keycaps, chips |
+| `--surface-hover` | `#EAE3D7` | Warm tactile hover fill |
+| `--fg` | `#181613` (`--forma-graphite`) | Graphite ink text — 16.9:1 on vellum |
+| `--fg-muted` | `#5C554C` | Metadata — 6.87:1 on vellum, 7.35:1 on paper |
+| `--line` / `--line-strong` | `rgba(24,22,19,.09)` / `.17` | Single contour hairlines |
+| `--control-edge` | `#6E665C` | 5.29:1 edge, 4.89:1 in tonal wells |
+| `--accent` / `--accent-fg` | `#181613` / `#FAF7F2` | High-contrast primary pair |
+| `--signal` / `--signal-ink` | `#1E5A78` / `#174963` | Prussian drafting ink, focus, active control |
+| `--positive` | `#1D6B52` | Forest ink gains |
+| `--warning` | `#B45309` | Amber pencil cautions |
+| `--prism-warm` | `#B8333A` | Warm vermilion patch halo / divergence |
+| `--violet` | `#5C554C` | Warm neutral graphite (legacy name, zero purple) |
+| `--cyan` | `#1E5A78` | Prussian alias for gradients |
+
+## 4. Palette — Dark (Warm Charcoal Bench)
+
+| Token | Value | Usage |
+| :--- | :--- | :--- |
+| `--bg-canvas` | `#12110F` | Warm espresso obsidian |
+| `--surface` / `--surface-alt` / `--surface-hover` | `#1A1815` / `#23201C` / `#2C2823` | Bench paper, wells, tactile hover |
+| `--fg` | `#F5F1E9` | Warm ivory — 16.75:1 on canvas |
+| `--fg-muted` | `#A9A094` | 7.32:1 canvas, 6.87:1 surface, 6.29:1 wells |
+| `--line` / `--line-strong` | `rgba(245,241,233,.09)` / `.17` | Warm hairlines |
+| `--control-edge` | `#8C8377` | 5.06:1 canvas, 4.75:1 surface |
+| `--signal` / `--signal-ink` | `#6CB4D9` / `#8CC9E8` | Lamplight Prussian blue |
+| `--positive` / `--warning` / `--prism-warm` | `#57B894` / `#E9A84C` / `#E87478` | Botanical, lamp amber, warm vermilion |
+| `--violet` | `#A9A094` | Warm neutral (never purple) |
+
+Glass stays warm in both modes: `--glass-surface` `rgba(255,253,249,.86)` / `rgba(24,22,19,.84)`; `--glass-modal` `.97` / `.94`; `--glass-capsule` `rgba(255,252,247,.84)` / `rgba(28,25,21,.84)`; `--lattice-dot` warm graphite / warm ivory; focus glow `rgba(30,90,120,.24)` / `rgba(108,180,217,.30)`.
+
+---
+
+## 5. Workspace Inks (`--ink-*`)
+
+Each workspace keeps one ink family across preview, open view, edits, renames and reloads. One ink per space — never a wash, never a purple.
 
 | Workspace | Ink | Light | Dark |
 | :--- | :--- | :--- | :--- |
-| Day, available time | Solar Amber | `#B45309` | `#FBBF24` |
-| Accounts, spending | Electric Cyan / Steel | `#0369A1` | `#38BDF8` |
-| Projects, plans, films | Luminous Violet / Iris | `#7C3AED` | `#C084FC` (`--violet`: `#A855F7`) |
-| Quotes, comparisons | Signal Emerald / Teal | `#047857` | `#2DD4BF` |
-| Variance, overrun, patch | Vivid Coral | `#BE123C` | `#FB7185` |
+| Day, available time | Amber pencil | `#B45309` | `#E9A84C` |
+| Accounts, spending | Prussian steel | `#1E5A78` | `#6CB4D9` |
+| Projects, plans, films | **Burnt sienna / terracotta** (replaces iris violet) | `#B84A27` | `#E2825E` |
+| Quotes, comparisons | Deep forest | `#1D6B52` | `#57B894` |
+| Variance, overrun, patch | Warm vermilion | `#B8333A` | `#E87478` |
 
-### Core Stage & Signal Tokens (`src/styles/tokens.css`)
-
-| Token | Light Mode | Dark Mode (Default) | Usage |
-| :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#F8FAFC` | `#06070B` | Porcelain white / deep obsidian application stage |
-| `--surface` | `#FFFFFF` | `#0E1118` | Elevated workspace cards & primary panels |
-| `--surface-alt` | `#EEF2F7` | `#151A24` | Nested tonal wells (replaces nested borders) |
-| `--surface-hover` | `#E2E8F0` | `#1E2534` | Interactive hover fill |
-| `--fg` | `#06070B` | `#F8FAFC` | Primary text & active headings |
-| `--fg-muted` | `#475569` | `#94A3B8` | Secondary metadata & axis labels |
-| `--line` | `rgba(15, 23, 42, 0.09)` | `rgba(248, 250, 252, 0.09)` | Single-contour `1px` hairline border |
-| `--line-strong` | `rgba(15, 23, 42, 0.18)` | `rgba(248, 250, 252, 0.18)` | Interactive input & active rim edge |
-| `--control-edge` | `#64748B` | `#7A8699` | AA-contrasted control edges (`>= 3:1` across all surfaces) |
-| `--accent` / `--accent-fg` | `#06070B` / `#F8FAFC` | `#F8FAFC` / `#06070B` | Primary high-contrast CTA pair |
-| `--signal` / `--signal-ink` | `#0369A1` / `#0369A1` | `#38BDF8` / `#7DD3FC` | Focus glow, active controls, Electric Cyan highlights |
-| `--signal-soft` | `rgba(2, 132, 199, 0.12)` | `rgba(56, 189, 248, 0.16)` | Signal wash backgrounds |
-| `--positive` / `--positive-soft` | `#047857` / `rgba(4, 120, 87, 0.10)` | `#34D399` / `rgba(52, 211, 153, 0.16)` | Signal Emerald gains & confirmations |
-| `--warning` / `--warning-soft` | `#B45309` / `rgba(217, 119, 6, 0.09)` | `#FBBF24` / `rgba(251, 191, 36, 0.16)` | Solar Amber cautions & trade-offs |
-| `--prism-warm` / `--prism-warm-soft` | `#BE123C` / `rgba(225, 29, 72, 0.11)` | `#FB7185` / `rgba(251, 113, 133, 0.16)` | Vivid Coral `mergeStatements` patch halo & divergence shading |
-| `--violet` / `--violet-soft` | `#7C3AED` / `rgba(124, 58, 237, 0.12)` | `#A855F7` / `rgba(168, 85, 247, 0.16)` | Luminous Violet secondary series & prismatic lattice bloom |
-| `--chart-area-op` / `--chart-win-*` | `0.24` / `0.22 -> 0.02` | `0.36` / `0.28 -> 0.02` | Multi-stop vertical chart area gradient opacities |
-| `--chart-pre-op` | `0.12` | `0.16` | Pre-crossing / divergence region shading |
-| `--glass-surface` / `--glass-modal` | `rgba(255,255,255,0.82)` / `0.90` | `rgba(14,17,24,0.78)` / `0.88` | Optical rim-lit frosted glass surfaces |
-| `--glass-capsule` / `--glass-lens` | `rgba(255,255,255,0.72)` / `0.92` | `rgba(21,26,36,0.72)` / `rgba(255,255,255,0.12)` | Command capsule & Travel Lens glass |
-| `--shadow-card` / `--shadow-z2` / `--shadow-z3` | Soft layered neutral drops + top rim | Deep obsidian elevation + specular rim | Real elevation-coupled depth |
-| `--capsule-shadow` / `--capsule-orb-shadow` | Crisp capsule lift + cyan orb glow | Deep obsidian capsule + cyan orb glow | Floating command dock & Send orb elevation |
-
-### Living Atmosphere
-- **Entry & Loading Screens:** Subtle cursor-reactive RGB micro-pixel lattice (always gently visible, igniting in prismatic RGB `#22D3EE` / `#A855F7` / `#FB7185` / `#34D399` around the pointer; static grid under `prefers-reduced-motion`).
-- **Active Workspaces:** Generative domain-tailored ambient meshes keyed softly to the workspace's dominant ink behind the stage (never blank dead voids, `pointer-events: none`, full AA legibility).
+All inks clear 4.5:1 as text and 3:1 as graphics on canvas, paper, wells and hover. `--ink-data` is resolved by `[data-ink]` in `src/openui/encres.css`; shell chrome stays neutral.
 
 ---
 
-## 3. Typography Scale & Floor
+## 6. Cards, Desk Spread & Ink Edge
 
-- **Families:** `--font-display: var(--font-sans);` · `--font-sans: "Geist Variable", system-ui, sans-serif;` · `--font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;`
-- **Strict Monospace Ban on Numerals:** Never use monospace fonts for user-facing numbers, KPIs, currency, percentages, or slider values.
-- **Scale Across `<640` / `640–1099` / `>=1100px`:**
-  - Hero: `40/40`, `56/55`, `78/74` (`font-weight: 700`, `-0.04em` to `-0.065em`).
-  - View title: `28/32`, `34/38`, `44/47` (`font-weight: 650`, `-0.04em`).
-  - Instrument title: `19/23`, `21/25`, `24/29` (`font-weight: 650`, `-0.025em`).
-  - Body `16/24`; labels `13/18`; **strict `12px` floor** everywhere.
-- **Layout Measure:** Home `1040px` max, Tool `1280px` max, prose `65–68ch` max; `overscroll-contain` on scrollable panels.
+- **Balanced studio desk:** a `.fs-collection` of exactly **3** spaces spreads into `repeat(3, minmax(0,1fr))` at `>=960px` (`:has(:nth-child(3)):not(:has(:nth-child(4)))`), so *Today*, *Monthly spending* and *Product launch* form one museum-grade row with **zero orphan tile**. Two or 4+ cards keep two columns; mobile keeps one.
+- **Ink hair-bar:** every `.fs-work-item` carries `border-top: 2.5px solid var(--ink-data, var(--line-strong))`, so a space is recognizable by its warm ink family across the room. Hover keeps the ink edge while warming the paper (`--surface-alt`) and tightening to `--line-strong`.
+- **Ledger card:** `.today-loops` is one paper card (`--surface`, 1px `--line`, 16px radius, 12×16px, `--shadow-card`) with hairline-separated rows, 44px targets and one action per row.
+- **One contour:** never nest a bordered box inside a bordered card; use `--surface-alt` wells and `divide-y` hairlines.
+- **0px occlusion** at `1440×900`, `1280×800`, `420×844`: dock, tooltips and banners never cover a control or a handle.
 
 ---
 
-## 4. Geometry, Concentric Radii & Anti-Bloat Rules
+## 7. Anti-Bloat & Tactile Truth
 
-- **Concentric Formula:** `outerRadius = innerRadius + padding` (`22px` surface shell `p-5` → `14px` tonal well `p-3.5` → `8–10px` control; `rounded-full` for pills/docks).
-- **Single Contour:** Maximum 1 border per logical unit; use tonal wells (`--surface-alt`) and `divide-y` inside cards rather than nested bordered boxes.
-- **Zone Density:** Max `4` distinct text elements per visual zone (card, header, row, strip). Zero filler subtitles, zero status pastilles (`●`), zero `"AI Mode"` / `"AI · Live"` chrome pills, zero duplicate `Copy` buttons, and at most `1` primary CTA per surface.
-- **0px Occlusion:** Floating dock, tooltips, and banners MUST NEVER cover sliders, buttons, or chart handles at `1440×900`, `1280×800`, or `420×844`.
+- **One intent, one control:** max 1 primary CTA per surface; secondary actions stay tonal.
+- **Max 4 text elements per zone.** No filler subtitles, no duplicate copy buttons, no status dots (`●`), no "AI mode" pills.
+- **Tactile affordance honesty:** read-only KPIs and static facts never hover-lift; only real controls press, glide or glow.
+- **Hover motion is calm:** 180–220ms color/edge transitions, no bounce, no overshoot, no scale games.
+- **Slow Burn continuity:** a space keeps its ink, its data and its scroll context across tabs and reloads.
 
 ---
 
-## 5. Luminous Data-Viz & Kinetic Motion System
+## 8. Motion & Data-Viz (unchanged craft layer)
 
-- **Primary Morph Curve (`--ease-morph`):** `cubic-bezier(0.45, 0, 0.15, 1)` — silky continuous morph, zero bounce/elastic overshoot.
-- **Secondary Tactile Curve (`--ease-tactile`):** `cubic-bezier(0.22, 0.61, 0.36, 1)` for `150ms` press feedback (`forma-press`).
-- **Luminous Charts & Bars:**
-  - `ProjectionChart` uses thick `3px` vivid strokes with soft glow filter, multi-stop vertical gradient fill (`--chart-area-op` / `--chart-win-*`), and `rAF` exponential damping (`1 - Math.exp(-dt * 18)`) on curves, break-even markers, and `SpotlightRadar` polygons (`0%` idle CPU when settled).
-  - `SparkBar` & `BudgetSplit` use sculpted `10–12px` pill tracks with vivid saturated fills.
-- **Universal Choreography Primitives (`motion.css`, `glass.css`, `affect.css`):**
-  - `.forma-home-stagger` / `.forma-home-in` & `.forma-input-extend`: staged mount entrance & smooth prompt bar extension.
-  - `.forma-focus-glow`: smooth magnetic focus glow (`box-shadow: var(--focus-ring-glow)`) replacing harsh boxy outlines.
-  - `.forma-send-spin`: `360deg` arrow spin-and-return on enabled Send orb hover.
-  - `.forma-stop-breathe`: gentle organic breathing on the streaming Stop square.
-  - `.forma-stream-block` / `.forma-reveal`: true progressive block-by-block crystallization (`--slot-index` stagger, zero-CLS single mount).
-  - `.forma-modal-sheet` + `.forma-backdrop-scrim`: synced `240ms`/`200ms` enter/exit with backdrop blur; `.forma-select-menu`, `.forma-tab-enter`, `.forma-drawer-enter`, `.forma-liquid-expand` ensure smooth open AND close transitions on every overlay.
-  - `Hold-to-Lens` sliders, `Travel Lens` segmented glides, `DayMeasure` pointer-capture physics (zero mid-drag reset), and `Confirmation Optical Wave` (`.forma-optical-wave`).
-- **GPU & Accessibility Guardrails:** Animate ONLY `transform`, `opacity`, `clip-path`, or CSS Grid `0fr <-> 1fr` within an `8.33ms` (120 Hz) budget; isolate `backdrop-filter` away from high-frequency animating children; full `@media (prefers-reduced-motion: reduce)` parity and `@media (hover: hover)` scoping.
+- **Curves:** `--ease-morph` `cubic-bezier(.45,0,.15,1)` for morphs; `--ease-tactile` `cubic-bezier(.22,.61,.36,1)` for 150ms press feedback.
+- **120Hz budget:** animate only `transform`, `opacity`, `clip-path` or CSS Grid `0fr <-> 1fr`; isolate `backdrop-filter` from high-frequency children; charts, radars and sliders settle to 0 rAF when idle.
+- **Charts in ink:** 3px ink strokes, warm multi-stop fills (`--chart-*`), no neon glow halos. Break-even markers and patched regions use `--ink-data` and `--prism-warm`.
+- **Reduced motion parity:** every transition, reveal, waveform and parallax is skipped — not shortened — under `prefers-reduced-motion: reduce`, and hover-only motion is scoped to `@media (hover: hover)`.
+- **Living atmosphere:** the lattice samples only warm drafting inks (amber pencil, burnt sienna, Prussian blue, botanical sage) at gentle opacity on calibrated dot paper.
+
+---
+
+## 9. Accessibility Contract
+
+- Body text `>= 4.5:1`; metadata `>= 6.2:1`; control edges and ink graphics `>= 3:1` on every surface in both themes.
+- Focus is a warm Prussian glow (`--focus-ring-glow`), never a boxy native outline.
+- 44px touch targets on coarse pointers; 12px type floor; `tabular-nums` on every number.
+- Theme boot: `index.html` paints `#FAF7F2` (light, default) or `#12110F` (dark) before React, so there is zero white/black flash; `localStorage["forma-theme"]` persists the choice.

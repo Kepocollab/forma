@@ -8,23 +8,21 @@ use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
 
 const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
 const OPENAI_BASE: &str = "https://api.openai.com/v1";
-const GATEWAY_MODEL: &str = "google/gemini-4-neon-free";
-const DIRECT_MODEL: &str = "gpt-4.1-mini";
+const GATEWAY_MODEL: &str = "google/gemini-4-hydrogen-free";
+const DIRECT_MODEL: &str = "gpt-6.2-sol";
 const DOTENV: &str = ".env";
-const DEFAULT_MODELS: [&str; 13] = [
-    "google/gemini-4-neon-free",
-    "google/gemini-3-flash",
-    "google/gemini-3-pro",
-    "openai/gpt-4.1-mini",
-    "openai/gpt-4.1",
-    "openai/gpt-5-mini",
-    "openai/gpt-5",
-    "anthropic/claude-haiku-4.5",
-    "anthropic/claude-sonnet-4",
-    "anthropic/claude-sonnet-4.5",
-    "anthropic/claude-sonnet-5",
-    "gpt-4.1-mini",
-    "gpt-4.1",
+/// Same six direct-provider fallbacks as the TypeScript `/api/live` bridge.
+const ENV_FALLBACKS: [(&str, &str, &str); 6] = [
+    ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-4-neon"),
+    ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
+    ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon"),
+    ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-5-5"),
+    ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"),
+];
+const DEFAULT_MODELS: [&str; 2] = [
+    "google/gemini-4-hydrogen-free",
+    "google/gemini-3.1-flash-lite-free",
 ];
 
 /// Credentials, provider and model allowlist for the `/api/live` bridge.
@@ -107,16 +105,29 @@ impl LiveConfig {
                 let custom = openui_base.as_deref().filter(|url| !url.contains("thesys.dev"));
                 let provider = if custom.is_some() { "openai-compatible" } else { "openui-gateway" };
                 let base = custom.map(str::to_string).unwrap_or_else(|| openui_base.clone().unwrap_or_else(|| GATEWAY_BASE.to_string()));
-                (Some(key), provider, base, requested.unwrap_or_else(|| GATEWAY_MODEL.to_string()))
+                let gw_model = get("FORMA_OPENUI_MODEL").or_else(|| requested.clone());
+                (Some(key), provider, base, gw_model.unwrap_or_else(|| GATEWAY_MODEL.to_string()))
             }
-            None => match get("OPENUI_API_KEY").or_else(|| get("OPENAI_API_KEY")) {
-                Some(key) => (
-                    Some(key), "openai-compatible",
-                    openui_base.unwrap_or_else(|| OPENAI_BASE.to_string()),
-                    requested.unwrap_or_else(|| DIRECT_MODEL.to_string()),
-                ),
-                None => (None, "none", String::new(), String::new()),
-            },
+            None => {
+                if let Some(key) = get("OPENUI_API_KEY").or_else(|| get("OPENAI_API_KEY")) {
+                    (
+                        Some(key), "openai-compatible",
+                        openui_base.unwrap_or_else(|| OPENAI_BASE.to_string()),
+                        requested.unwrap_or_else(|| DIRECT_MODEL.to_string()),
+                    )
+                } else if let Some((key, fallback_base, fallback_model)) = ENV_FALLBACKS
+                    .iter()
+                    .find_map(|(name, base, model)| get(name).map(|key| (key, *base, *model)))
+                {
+                    (
+                        Some(key), "openai-compatible",
+                        openui_base.unwrap_or_else(|| fallback_base.to_string()),
+                        requested.unwrap_or_else(|| fallback_model.to_string()),
+                    )
+                } else {
+                    (None, "none", String::new(), String::new())
+                }
+            }
         };
         let mut models: Vec<String> = get("OPENUI_ALLOWED_MODELS")
             .map(|list| list.split(',').map(str::trim).filter(|model| !model.is_empty()).map(str::to_string).collect())
@@ -149,6 +160,7 @@ impl LiveConfig {
             ("supportsCreationRevision".into(), Json::Bool(true)),
         ];
         if let Some(route) = crate::live::reviewed::status(self) { status.push(("reviewedRoute".into(), route)); }
+        if let Some(routes) = crate::live::reviewed::routes_map(self) { status.push(("reviewedRoutes".into(), routes)); }
         Json::Obj(status).to_json_string()
     }
 }
@@ -192,12 +204,46 @@ fn unquote(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::wants_low_reasoning;
+    use super::{wants_low_reasoning, LiveConfig, ENV_FALLBACKS};
+
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let owned: Vec<(String, String)> = pairs.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        move |key| owned.iter().find(|(name, _)| name == key).map(|(_, value)| value.clone())
+    }
 
     #[test]
     fn low_reasoning_only_for_free_models() {
         assert!(wants_low_reasoning("google/gemini-4-neon-free"));
         assert!(!wants_low_reasoning("gpt-4.1-mini"));
         assert!(!wants_low_reasoning("openai/gpt-5"));
+    }
+
+    #[test]
+    fn every_direct_provider_env_key_resolves() {
+        for (name, base, model) in ENV_FALLBACKS {
+            let config = LiveConfig::from_lookup(&lookup(&[(name, "demo-provider-fixture-key")]));
+            assert_eq!(config.provider, "openai-compatible", "{name}");
+            assert_eq!(config.base_url, base, "{name}");
+            assert_eq!(config.default_model, model, "{name}");
+            assert_eq!(config.source, "env", "{name}");
+            assert_eq!(config.endpoint(), format!("{base}/chat/completions"));
+        }
+    }
+
+    #[test]
+    fn primary_keys_keep_their_precedence() {
+        let gateway = LiveConfig::from_lookup(&lookup(&[
+            ("THESYS_API_KEY", "demo-thesys"),
+            ("ANTHROPIC_API_KEY", "demo-anthropic"),
+        ]));
+        assert_eq!(gateway.provider, "openui-gateway");
+        assert_eq!(gateway.base_url, "https://api.thesys.dev/v1");
+        let direct = LiveConfig::from_lookup(&lookup(&[
+            ("OPENAI_API_KEY", "demo-openai"),
+            ("GEMINI_API_KEY", "demo-gemini"),
+        ]));
+        assert_eq!(direct.provider, "openai-compatible");
+        assert_eq!(direct.base_url, "https://api.openai.com/v1");
+        assert_eq!(direct.default_model, "gpt-6.2-sol");
     }
 }

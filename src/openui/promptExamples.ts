@@ -1,18 +1,18 @@
 /**
- * Few-shot OpenUI Lang programs for the Forma system prompt: 8 distinct tool
- * archetypes unlocking the full Forma component library. Every example starts
- * with `root = Surface(...)` and parses with zero errors against `formaLibrary`.
+ * Few-shot OpenUI Lang programs for the Forma system prompt: seven compact,
+ * non-overlapping archetypes covering finance, decisions, allocations,
+ * schedules, spatial layouts, editable tables and itineraries. Every example
+ * starts with `root = Surface(...)` and parses against `formaLibrary`.
  */
 
 export const runwayExample = `$monthly = 9800
 $plan = "hold"
-root = Surface([head, metrics, coverage, burn, choices, next])
-head = SurfaceHeader("Runway", "Plan", "Copy plan", @CopySummary("Runway plan", "Hold the team at $9,800 per month."))
+root = Surface([head, metrics, coverage, burn, choices])
+head = SurfaceHeader("Runway", "", "Copy plan", @CopySummary("Runway plan", "Hold the team at $9,800 per month."))
 metrics = MetricStrip([MetricTile("Cash on hand", @FormatCurrency(184200)), MetricTile("Monthly burn", @FormatCurrency($monthly)), MetricTile("Runway", @Round(184200 / $monthly, 1) + " mo")])
 coverage = SparkBar("Runway vs 24-month target", @Round(184200 / $monthly, 1), 24)
 burn = SliderControl("burn", "Monthly burn", $monthly, 6000, 16000, 100, "$", "/ mo")
-choices = ComparisonBoard("Hold or hire", $plan, [OptionRow("hold", "Hold the team", @FormatCurrency(9800) + " / mo", 82, "Ships the current roadmap on time", "No senior hire before June", "Balanced", @ToAssistant("Hold the team", { surface: "runway" })), OptionRow("hire", "Hire one senior", @FormatCurrency(12800) + " / mo", 64, "Two tracks ship in parallel", "Runway drops to 14.4 months", "Faster", @ToAssistant("Hire one senior", { surface: "runway" }))])
-next = ActionStrip([ActionButton("Compare scenarios", "secondary", @PatchSurface("runway-compare", "Compare scenarios"))])`;
+choices = ComparisonBoard("Hold or hire", $plan, [OptionRow("hold", "Hold the team", @FormatCurrency(9800) + " / mo", 82, "Ships the current roadmap on time", "No senior hire before June", "Balanced", @ToAssistant("Hold the team", { surface: "runway" })), OptionRow("hire", "Hire one senior", @FormatCurrency(12800) + " / mo", 64, "Two tracks ship in parallel", "Runway drops to 14.4 months", "Faster", @ToAssistant("Hire one senior", { surface: "runway" }))])`;
 
 export const trainingExample = `$weeklyKm = 32
 $level = "Base"
@@ -22,7 +22,7 @@ $t2 = false
 $t3 = false
 $t4 = false
 root = Surface([head, grid, next])
-head = SurfaceHeader("Half-marathon · 10 weeks", "10-week plan", "Copy plan", @CopySummary("Half-marathon plan", "Base phase at " + $weeklyKm + " km per week."))
+head = SurfaceHeader("Half-marathon · 10 weeks", "", "Copy plan", @CopySummary("Half-marathon plan", "Base phase at " + $weeklyKm + " km per week."))
 grid = SectionGrid("2", [controls, visualPanel])
 controls = ControlPanel("Shape the block", [slKm, level])
 slKm = SliderControl("weeklyKm", "Weekly kilometres", $weeklyKm, 18, 55, 2, null, " km")
@@ -42,17 +42,14 @@ aAdd = ActionButton("Add threshold session", "secondary", @PatchSurface("add-tra
 
 export const cityChoiceExample = `root = Surface([head, board])
 $pick = "lisbon"
-$wCommute = 45
-$wCalm = 30
-$wSun = 25
-head = SurfaceHeader("Choose a base city", "3 cities")
-board = WeightedMatrix("City trade-offs", $pick, [wCommute, wCalm, wSun], [lis, por, val])
+$wCommute = 55
+$wCalm = 45
+head = SurfaceHeader("Choose a base city", "")
+board = WeightedMatrix("City trade-offs", $pick, [wCommute, wCalm], [lis, por])
 wCommute = MatrixCriterion("commute", "Commute", $wCommute)
 wCalm = MatrixCriterion("calm", "Calm streets", $wCalm)
-wSun = MatrixCriterion("sun", "Sunshine", $wSun)
-lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76, 92], "Walkable hills", "Summer rents", "Calm", @Set($pick, "lisbon"))
-por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84, 74], "River views", "Fewer flights", "Quieter", @Set($pick, "porto"))
-val = MatrixCandidate("valencia", "Valencia", "Remote · GMT+1", [80, 68, 95], "Mild winters", "August heat", "Sunniest", @Set($pick, "valencia"))`;
+lis = MatrixCandidate("lisbon", "Lisbon", "25 min commute", [88, 76], "Walkable hills", "Summer rents", "Calm", @Set($pick, "lisbon"))
+por = MatrixCandidate("porto", "Porto", "40 min commute", [72, 84], "River views", "Fewer flights", "Quieter", @Set($pick, "porto"))`;
 
 export const incidentExample = `$cadence = "Weekly"
 $b1 = 30
@@ -62,7 +59,7 @@ $c1 = true
 $c2 = false
 $c3 = false
 root = Surface([head, split, cadence, checks, next])
-head = SurfaceHeader("Incident triage · this week", "20 h", "Copy triage", @CopySummary("Incident triage", "45% of the week on live incidents, 30% on fix work."))
+head = SurfaceHeader("Incident triage · this week", "", "Copy triage", @CopySummary("Incident triage", "45% of the week on live incidents, 30% on fix work."))
 split = BudgetSplit("Where the week goes", 20, " h", [slFix, slLive, slReview], null)
 slFix = BudgetSlice("fix", "Fix and verify", $b1, 30, "signal")
 slLive = BudgetSlice("live", "Live incident handling", $b2, 45, "warning")
@@ -101,26 +98,24 @@ controls = ControlPanel("Inputs", [horizonPick, slSave])
 horizonPick = ChoiceBar("years", "Years", $years, ["5", "10", "20"])
 slSave = SliderControl("monthlySave", "Monthly saving", $monthlySave, 200, 1500, 50, "$", "/ mo")`;
 
+/** Finance cockpit: hero verdict, live series, horizon presets and one deposit lever. */
 export const savingsGoalExample = `root = Surface([head, grid])
 $monthlySave = 650
-$horizon = "5 yr"
-$autoBoost = false
-months = $horizon == "3 yr" ? 36 : ($horizon == "10 yr" ? 120 : 60)
-rate = $autoBoost ? 7 : 5
-head = SurfaceHeader("Savings goal", $horizon, "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$") + " in " + $horizon))
+$horizon = "5"
+$reinvest = false
+months = $horizon == "10" ? 120 : ($horizon == "20" ? 240 : 60)
+rate = $reinvest ? 7 : 5
+head = SurfaceHeader("Savings goal", $horizon + " years", "Copy plan", @CopySummary("Savings", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$") + " in " + $horizon + " years"))
 grid = SectionGrid("2", [visuals, controls])
 visuals = ControlPanel("", [metrics, chart])
-metrics = MetricStrip([mMonthly, mTotal, mTarget])
-mMonthly = MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))
-mTotal = MetricTile("Projected total", @FormatCurrency(@CompoundTotal($monthlySave, rate, months), "$"))
-mTarget = MetricTile("Target", "$45,000")
-chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, rate, months), $horizon, 45000, @LinearSeries($monthlySave, months), "$", "Projected", "Deposits", $monthlySave, 200, 1500, "Monthly deposit")
-controls = ControlPanel("Adjust plan", [horizonBar, slSave, boostToggle, goalBar])
-horizonBar = ChoiceBar("horizon", "Horizon", $horizon, ["3 yr", "5 yr", "10 yr"])
+metrics = MetricStrip([MetricTile("Monthly deposit", @FormatCurrency($monthlySave, "$"))])
+chart = ProjectionChart("Projected balance", @CompoundSeries($monthlySave, rate, months), $horizon + " years", 45000, @LinearSeries($monthlySave, months), "$", "Projected", "Deposits")
+controls = ControlPanel("Adjust plan", [horizonBar, slSave, boostToggle])
+horizonBar = ChoiceBar("horizon", "Horizon", $horizon, ["5", "10", "20"])
 slSave = SliderControl("monthlySave", "Monthly deposit", $monthlySave, 200, 1500, 50, "$", "/ mo")
-boostToggle = ToggleSwitch("auto-boost", "High-yield index (7%)", $autoBoost, "Compares 7% vs 5% base yield")
-goalBar = SparkBar("Progress toward $45,000 target", @CompoundTotal($monthlySave, rate, months), 45000)`;
+boostToggle = ToggleSwitch("reinvest", "Reinvest at 7%", $reinvest, "Compares 7% against 5%")`;
 
+/** Allocation cockpit: proportional slices recomputed live by their own sliders. */
 export const allocationExample = `root = Surface([head, grid])
 $income = 4000
 $mode = "Balanced"
@@ -135,10 +130,7 @@ split = BudgetSplit("Budget split", $income, " / mo", [slCore, slGrowth, slReser
 slCore = BudgetSlice("core", "Core essentials", $bCore, 50, "positive")
 slGrowth = BudgetSlice("growth", "Savings & growth", $bGrowth, targetGrowth, "signal")
 slReserve = BudgetSlice("reserve", "Buffer fund", $bReserve, $keepBuffer ? 20 : 10, "neutral")
-controls = ControlPanel("Budget levers", [metrics, modeBar, slIncome, reserveToggle])
-metrics = MetricStrip([mIncome, mGrowth])
-mIncome = MetricTile("Monthly budget", @FormatCurrency($income, "$"))
-mGrowth = MetricTile("Savings & growth", @FormatCurrency(@MonthlyAmount($income, $bGrowth), "$"))
+controls = ControlPanel("Budget levers", [modeBar, slIncome, reserveToggle])
 modeBar = ChoiceBar("mode", "Strategy", $mode, ["Safe", "Balanced", "Growth"])
 slIncome = SliderControl("income", "Monthly income", $income, 1500, 12000, 100, "$", "/ mo")
 reserveToggle = ToggleSwitch("keep-buffer", "Keep 20% buffer", $keepBuffer, "Protects emergency runway")`;
@@ -163,24 +155,9 @@ tVideo = PlanTask("video", "Video", $dVideo, ["research"], $sVideo, "clapperboar
 $sLaunch = "todo"
 tLaunch = PlanTask("launch", "Launch", 1, ["qa", "video"], $sLaunch, "flag", true)`;
 
-export const storyboardExample = `root = Surface([board])
-board = StoryBoard("Film de lancement", "Forma en 15 s", 15, [shot1, shot2, shot3], "fr")
-shot1 = StoryShot("La demande", 0, 3, "prompt", "Planifie ma sortie")
-shot2 = StoryShot("Le diagramme", 3, 9, "diagram", "")
-shot3 = StoryShot("Le planning", 9, 15, "schedule", "")`;
-
-export const evidenceChoiceExample = `root = Surface([head, choices])
-$evidence = ""
-head = SurfaceHeader("Two venues", "", "Copy comparison", @CopySummary("Two venues", @EvidenceSummary(["A", "B"], "Venue for the rehearsal", "en", $evidence)))
-choices = EvidenceGrid(["A", "B"], "Venue for the rehearsal", "en", $evidence)`;
-
 export const spatialExample = `root = Surface([room])
 $layout = "{}"
 room = SpatialBoard("Workshop layout", 4, 3, [{id: "table", label: "Worktable", w: 1.2, h: 0.6, kind: "fixture"}, {id: "shelves", label: "Shelves", w: null, h: null, kind: "object"}], $layout, "en")`;
-
-const reviewDeckExample = `root = Surface([deck])
-$deck = ""
-deck = ReviewDeck("Spanish travel phrases", [{question: "Where is the station?", answer: "¿Dónde está la estación?"}, {question: "The check, please", answer: "La cuenta, por favor"}, {question: "Two tickets", answer: "Dos billetes"}], $deck, "en")`;
 
 const editableTableExample = `root = Surface([samples, controls])
 $picked = ""
@@ -200,25 +177,24 @@ $p1 = true
 $p2 = false
 $c1 = true
 $c2 = false
-head = SurfaceHeader("Kyoto weekend", "3 stops")
+head = SurfaceHeader("Kyoto weekend", "")
 grid = SectionGrid("2", [stops, planPanel])
-stops = PlaceBoard(["Kyoto", "Nara", "Osaka"], "en", $locations)
+stops = PlaceBoard(["Kyoto", "Nara"], "en", $locations)
 planPanel = ControlPanel("", [itinerary, packing])
 itinerary = TimelineBoard("Schedule", $day, [t1, t2])
-t1 = TimelineItem("kyoto", "Day 1", "Arashiyama morning walk", "08:30", $p1)
-t2 = TimelineItem("nara", "Day 2", "Nara park and temples", "10:00", $p2)
+t1 = TimelineItem("kyoto", "Day 1", "Arashiyama walk", "08:30", $p1)
+t2 = TimelineItem("nara", "Day 2", "Nara temples", "10:00", $p2)
 packing = ChecklistBoard("Packing", [c1, c2])
 c1 = CheckItem("pass", "IC transit card", $c1, "ready")
 c2 = CheckItem("charger", "Travel adapter", $c2, "pack")`;
 
-/** 8 distinct tool archetypes unlocking the full Forma OpenUI component library. */
+/** Seven distinct tool archetypes covering every generative instrument. */
 export const formaPromptExamples = [
   savingsGoalExample,
   cityChoiceExample,
   allocationExample,
   launchPlanExample,
   spatialExample,
-  reviewDeckExample,
   editableTableExample,
   itineraryActionExample,
 ];

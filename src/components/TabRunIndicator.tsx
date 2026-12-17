@@ -54,7 +54,7 @@ export function TabRunRetryButton({ run, onRetry }: { run: TabRun; onRetry: () =
       aria-label={copy.retry}
       title={copy.retry}
       onClick={(event) => { event.stopPropagation(); onRetry(); }}
-      className="forma-press relative z-10 inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--signal)] focus-visible:outline-offset-[-2px]"
+      className="forma-press relative z-10 inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12px] font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring-edge)] focus-visible:outline-offset-[-2px]"
     >
       <RotateCcw size={11} strokeWidth={1.75} aria-hidden="true" />{copy.retry}
     </button>

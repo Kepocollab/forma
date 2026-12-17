@@ -1,4 +1,5 @@
 import { Check, Pencil, Trash2, X } from "lucide-react";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import type { PointFeature } from "@/geography/geojson";
 import { fullName, streetWithoutNumber, type Place, type Resolution } from "@/geography/places";
 import { namedCity } from "@/geography/cityAtlas";
@@ -35,17 +36,17 @@ export function LocationInfo({ row, result, fr, choose, disabled, besideMap }: {
         onClick={()=>choose(row,point)}>{qualified(point)}</button>)}
     </div>;
   }
-  if (result.choices.length && !disabled) return <select value="" className="geo-choice"
-    aria-label={fr ? "Choisir le lieu" : "Choose the place"}
-    onChange={event => {
-      const match = result.choices.find(p => p.id === event.target.value);
+  if (result.choices.length && !disabled) return <AtelierSelect className="geo-choice" value=""
+    ariaLabel={fr ? "Choisir le lieu" : "Choose the place"}
+    placeholder={fr ? "Quel lieu correspond ?" : "Which place matches?"}
+    options={result.choices.map(point => ({
+      value: point.id,
+      label: `${fullName(point)} · ${point.xy[0]}°, ${point.xy[1]}° · #${point.index}`,
+    }))}
+    onChange={(id) => {
+      const match = result.choices.find(point => point.id === id);
       if (match) choose(row, match);
-    }}>
-    <option value="">{fr ? "Quel lieu correspond ?" : "Which place matches?"}</option>
-    {result.choices.map(p => <option key={p.id} value={p.id}>
-      {fullName(p)} · {p.xy[0]}°, {p.xy[1]}° · #{p.index}
-    </option>)}
-  </select>;
+    }} />;
   if (result.status !== "unknown") return <p className="geo-text">
     {fr ? "Il manque une adresse précise dans le fichier." : "A precise address is missing from the file."}
   </p>;

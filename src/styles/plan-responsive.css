@@ -1,63 +1,98 @@
-/* ProjectPlan · narrow containers (same breakpoints as the approved mockups) and reduced motion. */
+/* ProjectPlan · narrow containers (320px–620px) and reduced motion. */
 @container (max-width: 620px) {
-  .fp-node-in { padding: 0 9px; }
+  .fp-node-in { padding: 8px 10px; }
   .fp-node-in b { font-size: 13px; }
-  .fp .fp-switch button { min-width: 92px; font-size: 12px; }
-  .fp-switch svg { display: none; }
-  .fp-lane { padding: 7px; }
-  .fp .fp-ticket { padding: 8px; }
+  .fp-lane { padding: 8px; }
   .fp-ticket b { font-size: 13px; }
-  .fp-lane.fp-busy .fp-ticket small { display: none; }
-  .fp-board { gap: 6px; }
-  .fp .fp-view-trigger span { display: none; }
-  .fp .fp-view-trigger { padding: 0 10px; }
+  .fp-board { gap: 8px; }
 }
 @container (max-width: 520px) {
-  .fp-head { height: 100px; }
+  .fp-head { min-height: 84px; padding-block: 12px; }
   .fp-pending { height: 554px; }
-  .fp-node-in { padding: 0 12px; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 7px; row-gap: 2px; }
-  .fp-node-in > svg { width: 16px; height: 16px; margin: 0; }
+  .fp-node-in { padding: 7px 9px 8px; gap: 2px; }
+  .fp-node-in b { font-size: 13px; -webkit-line-clamp: 1; }
+  .fp-node-top { padding-left: 28px; min-height: 20px; }
   .fp-drag-hint { display: none; }
-  .fp-node-in small { grid-column: 2; margin: 0; }
   .fp-port { top: auto; bottom: -4px; left: calc(50% - 4px); width: 8px; height: 8px; }
   .fp-port.fp-in { bottom: auto; top: -4px; left: calc(50% - 4px); }
   .fp-ticks { font-size: 12px; }
   .fp-duration { min-width: 68px; font-size: 13px; }
   .fp-title { font-size: 14px; }
-  .fp-task { gap: 8px; }
-  .fp-glyph { width: 32px; height: 32px; }
-  .fp-glyph svg { width: 16px; height: 16px; }
-  .fp-bottom { height: 76px; margin-top: 8px; }
-  .fp-tower b, .fp-tower small { font-size: 12px; }
-  .fp-blocks { gap: 0; }
-  .fp-mini { font-size: 12px; gap: 4px; }
-  .fp-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 7px; }
-  .fp-lane { padding: 7px 10px; gap: 4px; }
-  .fp-lane-head { padding: 0 2px; font-size: 12px; height: 19px; }
-  .fp .fp-lane .fp-ticket, .fp .fp-lane.fp-busy .fp-ticket { flex: 1 0 44px; flex-direction: row; align-items: center; justify-content: space-between; padding: 7px 12px; }
-  .fp-lane.fp-busy .fp-ticket small { display: inline; }
-  .fp-slot { flex: 1 0 44px; }
+  .fp-bottom { min-height: 76px; margin-top: 10px; gap: 10px; }
+  .fp-blocks { padding-right: 0; }
+  .fp-blocks-grid { gap: 6px; }
+  .fp-blocks-guides { display: none; }
+  .fp-block-meta b { font-size: 12px; }
+  .fp-block-range { display: none; }
+  .fp-block-dur { font-size: 12px; }
+  .fp-mini { font-size: 12px; gap: 5px; }
+  .fp-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 8px; }
+  .fp-lane { padding: 10px; gap: 6px; max-height: none; }
+  .fp-lane-head { padding: 0 2px 4px; font-size: 12px; }
+  .fp-cal-row, .fp-cal-week { column-gap: 4px; }
   .fp-cal-names span, .fp-cal-day { padding: 0 3px; }
-  .fp .fp-cal-task { padding: 0 5px; font-size: 12px; }
-  .fp .fp-cal-task[data-short="true"] { justify-content: center; padding-inline: 1px; }
+  .fp-cal-week { grid-template-rows: 22px repeat(var(--lanes), 44px); }
+  .fp-cal-task { padding: 0 4px; }
+  .fp-cal-task[data-short="true"] {
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 2px;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-body {
+    flex: 0 0 23px; height: 23px; justify-content: center; padding: 0;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-check {
+    min-width: 0; min-height: 17px; height: 17px; width: 100%; padding: 0;
+  }
+  .fp .fp-cal-task[data-short="true"] .fp-cal-check::after { inset: 0; }
+  .fp-cal-name { font-size: 12px; }
 }
 @container (max-width: 410px) {
-  .fp .fp-switch button { min-width: 0; flex: 1 1 50%; width: 73px; padding: 9px 1px; font-size: 12px; }
-  .fp-stat { gap: 4px; }
-  .fp-date { font-size: 28px; }
+  .fp-stat { gap: 8px 10px; }
+  .fp-date { font-size: 26px; }
   .fp-delta, .fp-mini { font-size: 12px; }
-  .fp-node-in { padding: 0 9px; }
-  .fp-tower b { letter-spacing: -.05em; }
-  .fp-glyph { display: none; }
-  /* Icon-only family trigger: date, trigger and Diagramme/Planning switch fit 292 px without touching. */
-  .fp .fp-view-trigger { width: 44px; padding: 0; justify-content: center; }
-  .fp-view-chevron { display: none; }
+  .fp-node-in { padding: 7px 8px; }
+  .fp-block-head { justify-content: center; }
+  .fp-bottom-actions { width: 100%; justify-content: space-between; margin-left: 0; }
 }
-@container (max-width: 325px) {
-  .fp-head { gap: 4px; }
-  .fp-stat { position: relative; }
-  .fp-delta { position: absolute; bottom: -17px; left: 1px; }
-  .fp-node-in { padding: 0 6px; column-gap: 4px; }
+
+/* Long task names wrap inside their contour at 320–420px instead of widening it. */
+@container (max-width: 420px) {
+  .fp-title, .fp-range, .fp-node-in b, .fp-ticket b { white-space: normal; overflow-wrap: anywhere; }
+  .fp-title, .fp-range { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .fp-bottom-lead, .fp-task-text { flex: 1 1 100%; min-width: 0; }
+  .fp-blocks { padding-right: 0; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  /* Touch floor: every plan control owns >= 44x44px, including compact checks. */
+  .fp .fp-check, .fp .fp-check[data-compact="true"] { min-width: 44px; min-height: 44px; }
+  .fp .fp-check[data-compact="true"]::after { inset: 0; }
+  .fp .fp-round, .fp .fp-bottom-check, .fp .fp-progress-pill, .fp .fp-mind-fold,
+  .fp .fp-days-entry, .fp .fp-view-trigger, .fp .fp-select,
+  .fp .fp-project :is(.fp-project-form, .fp-project-tools) button,
+  .fp .fp-project-date button, .fp .fp-project-week button,
+  .fp .fp-project .fp-select.fp-select,
+  .fp .fs-trial-action { min-width: 44px; min-height: 44px; }
+  .fp .fp-project-week { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+  .fp .fp-project-week button { flex: 1 0 44px; }
+  .fp .fp-days-entry { padding-inline: 12px; }
+  .forma-day :is(.dy-switch, label.dy-next-day):is(label) { min-block-size: 44px; }
+  /* iOS Safari never zooms a focused field when it renders at 16px or more. */
+  .fp input, .fp textarea, .fp select { font-size: max(16px, 1em); }
+  /* Diagram nodes keep a 44px finger target even when a short bar renders thinner. */
+  .fp .fp-node-hit { position: relative; }
+  .fp .fp-node-hit::after { content: ""; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; inline-size: max(100%, 44px); block-size: max(100%, 44px); }
+}
+/* 220ms colour glide on hover; borders already exist, so the pointer adds 0px CLS. */
+.fp .fp-check, .fp .fp-bottom-check, .fp .fp-round, .fp .fp-progress-pill, .fp .fp-mind-fold {
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)),
+    color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
+/* Shared chrome floor: home chips, loop actions and the sentence tokens are finger targets too. */
+@media (pointer: coarse), (max-width: 640px) {
+  .fs-home [data-testid^="home-dial-chip"], .today-loop-action, .today-loop-undo,
+  .today-example, .today-token { min-width: 44px; min-height: 44px; }
+  /* Inline sentence tokens grow their hit box without moving the line: padding is refunded by margin. */
+  .today-head .today-token { padding-block: 13px; margin-block: -13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fp *, .fp *::before, .fp *::after { transition: none !important; animation: none !important; }

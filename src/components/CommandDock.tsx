@@ -1,5 +1,7 @@
+import { formatShortcut } from "@/utils/platformShortcut";
 import { ArrowUp, Square, X } from "lucide-react";
 import { FormaMark } from "@/components/FormaMark";
+import { KbdHint } from "@/components/studio/KbdHint";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { composerDrafts } from "@/engine/composerDrafts";
 import { getChromeCopy } from "@/components/chromeCopy";
@@ -7,6 +9,8 @@ import type { ContextLang } from "@/context/types";
 import type { StreamMode } from "@/engine/types";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 import { LiquidMergeOverlay } from "@/components/dock/LiquidDockFilters";
+import { DockCompanion } from "@/components/companion/DockCompanion";
+import { playSendFx } from "@/components/companion/send/sendFx";
 
 export interface CommandDockProps {
   workspaceId: string;
@@ -36,6 +40,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   const [floatPos, setFloatPos] = useState<DockPoint | null>(null); const [anchorId, setAnchorId] = useState<DockAnchorId | "free">("bottom-center");
   const [dragging, setDragging] = useState(false); const [redocking, setRedocking] = useState(false);
   const [snapId, setSnapId] = useState<DockAnchorId | null>(null); const [dragBox, setDragBox] = useState<DragBox | null>(null);
+  const [submitted, setSubmitted] = useState<{ prompt: string; key: number } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null); const inputRef = useRef<HTMLInputElement | null>(null);
   const basePhaseRef = useRef<BasePhase>("retracted");
   const focusBack = useRef(false);
@@ -49,6 +54,7 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   const redockTimerRef = useRef<number | null>(null);
 
   const copy = getChromeCopy(lang);
+  const dockShortcut = formatShortcut({ mod: true, key: "K" });
   const hasText = prompt.trim().length > 0 || hasDraftSources;
   const effectivePhase = isStreaming ? "streaming" : basePhase;
   const selectionPlaceholder = selectedCount > 0 ? (lang === "fr" ? `Que veux-tu modifier sur ${selectedCount === 1 ? "cet élément" : `ces ${selectedCount} éléments`} ?` : `What should change on ${selectedCount === 1 ? "this item" : `these ${selectedCount} items`}?`) : null;
@@ -92,7 +98,8 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
     if (!value && !hasDraftSources) { retract(); return; }
     const result = onSubmitPrompt(value);
     if (result === "preserve") return;
-    retract();
+    playSendFx(inputRef.current); // reads the input before React clears it
+    setSubmitted((prev) => ({ prompt: value, key: (prev?.key ?? 0) + 1 })); retract();
   }
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
   function handleStop(): void {
@@ -236,35 +243,37 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
   }
 
   return (
-    <div onDragOver={(e) => { if (onDropFiles) e.preventDefault(); }} onDrop={handleDockDrop} className="shrink-0 bg-[var(--bg-canvas)] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5">
-      <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] flex-col items-center gap-1.5">
+    <div onDragOver={(e) => { if (onDropFiles) e.preventDefault(); }} onDrop={handleDockDrop} className="min-w-0 max-w-full shrink-0 overflow-x-clip bg-[var(--bg-canvas)] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
+      <div className="forma-dock-shell mx-auto flex w-full max-w-[1220px] min-w-0 flex-col items-center gap-1.5">
         {sourceTray}
         <div ref={stageRef} className="forma-capsule-stage" data-testid="forma-liquid-capsule" data-phase={effectivePhase} data-has-text={hasText}
           data-floating={floatPos !== null} data-dragging={dragging}
           data-redocking={redocking} data-anchor={anchorId}
           style={floatPos ? { transform: `translate3d(${floatPos.x}px, ${floatPos.y}px, 0)` } : undefined}>
-          <div className="forma-crisp-layer">
+          <DockCompanion workspaceId={workspaceId} isStreaming={isStreaming} streamPhase={streamPhase} lang={lang} submitted={submitted} onActivate={expand} />
+          <div className="forma-crisp-layer min-w-0 max-w-full">
             {effectivePhase === "merging" ? <LiquidMergeOverlay /> : null}
             {effectivePhase === "retracted" || effectivePhase === "merging" ? (
               <button ref={buttonRef} type="button" className="forma-glass-bar forma-capsule-pill forma-press whitespace-nowrap"
-                onClick={expand} aria-label={intentLabel} aria-keyshortcuts="Meta+K Control+K">
+                onClick={expand} aria-label={intentLabel} title={`${intentLabel} (${dockShortcut})`} aria-keyshortcuts="Meta+K Control+K">
                 <FormaMark size={14} />
                 <span>{intentLabel}</span>
+                <KbdHint shortcut={{ mod: true, key: "K" }} />
               </button>
             ) : null}
             {effectivePhase === "expanded" ? (
               <>
-                <form className="forma-glass-bar forma-dock" onSubmit={handleSubmit}>{floatPos && grip}
+                <form className="forma-glass-bar forma-dock min-w-0 max-w-full overflow-hidden" onSubmit={handleSubmit}>{floatPos && grip}
                   {sourceAttachButton}
                   {selectedCount > 0 && onClearSelection ? (
                     <button type="button" data-testid="forma-selection-chip" aria-label={lang === "fr" ? "Effacer la sélection" : "Clear selection"} onClick={onClearSelection} className="forma-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2 text-[12px] font-medium tabular-nums text-[var(--accent-fg)]">{selectedCount}<X size={11} strokeWidth={2.2} aria-hidden="true" /></button>
                   ) : null}
                   <input ref={inputRef} value={prompt} onChange={(e) => { const v = e.target.value; composerDrafts.setCorrection(workspaceId, v); if (onAtTrigger && /(?:^|\s)@$/.test(v)) onAtTrigger(); }} onPaste={onPasteInput} type="text" enterKeyHint="send" autoComplete="off" spellCheck={false}
                     placeholder={placeholder} data-testid="space-update" aria-label={intentLabel}
-                    className="h-11 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] max-sm:text-[16px]" />
-                  <button type="button" data-testid="forma-capsule-close" aria-label={copy.closePrompt} onClick={() => retract()} className="forma-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
+                    className="h-11 w-0 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] max-sm:text-[16px]" />
+                  <button type="button" data-testid="forma-capsule-close" title={`${copy.closePrompt} (Esc)`} aria-label={copy.closePrompt} onClick={() => retract()} className="forma-press grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"><X size={13} strokeWidth={2} aria-hidden="true" /></button>
                 </form>
-                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-send-spin forma-press"><ArrowUp size={18} strokeWidth={2.1} aria-hidden="true" /></button>
+                <button type="button" data-testid="forma-send-orb" data-has-text={hasText} title={copy.sendPrompt} aria-label={copy.sendPrompt} onClick={submitPrompt} disabled={!hasText} className="forma-send-orb forma-send-spin forma-press"><ArrowUp size={18} strokeWidth={2.1} aria-hidden="true" /></button>
               </>
             ) : null}
             {effectivePhase === "streaming" ? (

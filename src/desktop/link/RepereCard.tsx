@@ -1,0 +1,51 @@
+/** What the card beside a linked window says: one repère. */
+import type { JSX } from "react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, PenLine, Sparkles, Undo2, X } from "lucide-react";
+import type { LiveMark } from "./useReperes";
+
+const LABEL = {
+  fr: { point: "Point clé", chiffre: "Chiffre", faire: "À faire", prive: "Privé", reponse: "Réponse", applied: "Appliqué", seen: "Vu", drawn: "Tracé", undo: "Annuler", prev: "Repère précédent", next: "Repère suivant", close: "Fermer" },
+  en: { point: "Key point", chiffre: "Number", faire: "To do", prive: "Private", reponse: "Answer", applied: "Applied", seen: "Shown", drawn: "Drawn", undo: "Undo", prev: "Previous", next: "Next", close: "Close" },
+};
+type Lang = "fr" | "en";
+
+export interface MarkCardProps { lang: Lang; mark: LiveMark; index: number; count: number; onStep: (d: number) => void; onAct: () => void; onUndo: () => void; onClose: () => void }
+
+export function MarkCard({ lang, mark: m, index, count, onStep, onAct, onUndo, onClose }: MarkCardProps): JSX.Element {
+  const t = LABEL[lang], done = m.status === "done";
+  const tone = done && m.action?.kind === "fix" ? "ok" : m.form === "prive" ? "point" : m.tone;
+  const ActIcon = m.action?.kind === "fix" ? PenLine : m.action?.kind === "draw" ? Sparkles : m.action?.kind === "ask" ? MessageCircle : ArrowRight;
+  return (
+    <div className="rp-body" key={`${index}-${m.title}`}>
+      <div className="rp-k" data-tone={tone}>
+        <span>{t[m.form]}</span>
+        {count > 1 ? <>
+          <em>{index + 1}/{count}</em>
+          <button type="button" className="rp-nav" aria-label={t.prev} onClick={() => onStep(-1)}><ChevronLeft size={15} strokeWidth={2} /></button>
+          <button type="button" className="rp-nav" aria-label={t.next} onClick={() => onStep(1)}><ChevronRight size={15} strokeWidth={2} /></button>
+        </> : null}
+        <button type="button" className="rp-nav rp-close" data-testid="repere-close" aria-label={t.close} onClick={onClose}><X size={14} strokeWidth={2} /></button>
+      </div>
+      {m.big ? <div className="rp-big" data-tone={tone}>{m.big}</div> : null}
+      <div className="rp-t">{m.title}</div>
+      {m.form === "prive"
+        ? <div className="rp-hatch"><Lock size={13} strokeWidth={1.8} aria-hidden="true" />{m.body}</div>
+        : m.body ? <div className="rp-b">{m.body}</div> : null}
+      {m.patch?.diff.length ? (
+        <div className="rp-diff" data-applied={done ? "" : undefined}>
+          {m.patch.diff.map((d, i) => <div key={i} data-kind={d.kind}>{d.kind === "del" ? "− " : "+ "}{d.text}</div>)}
+        </div>
+      ) : null}
+      {m.facts?.length ? <div className="rp-facts">{m.facts.map(([v, l]) => <div key={`${v}${l}`}><b>{v}</b><span>{l}</span></div>)}</div> : null}
+      {m.action ? (
+        <div className="rp-acts">
+          {done && m.action.kind !== "ask" ? <>
+            <span className="rp-done"><Check size={14} strokeWidth={2.4} aria-hidden="true" />{m.action.kind === "fix" ? t.applied : m.action.kind === "draw" ? t.drawn : t.seen}</span>
+            {m.action.kind === "fix" ? <button type="button" className="rp-act" data-soft="" onClick={onUndo}><Undo2 size={14} strokeWidth={2} aria-hidden="true" />{t.undo}</button> : null}
+          </> : <button type="button" className="rp-act" onClick={onAct}><ActIcon size={14} strokeWidth={2} aria-hidden="true" />{m.action.label}</button>}
+        </div>
+      ) : null}
+      {m.note ? <div className="rp-note" data-tone={m.note.tone}>{m.note.text}</div> : null}
+    </div>
+  );
+}

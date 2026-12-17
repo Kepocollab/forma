@@ -71,27 +71,26 @@ export function laneFactor(slot: GraphSlot, lanes: number): number {
   return slot.lane / (lanes - 1);
 }
 
-export const DESKTOP_STAGE = 288;
-export const MOBILE_STAGE = 378;
+export const DESKTOP_STAGE = 308;
+export const MOBILE_STAGE = 388;
 
-/** Scene height grows with longer content (more lanes, rows or steps). */
+/** Scene height grows cleanly with longer content (more lanes, rows or steps). */
 export function stageHeight(view: "diagram" | "planning" | "blocks" | "kanban", layout: GraphLayout, count: number, mobile: boolean): number {
-  // Do not reserve a full-screen stage for one to three rows. Keep lane spacing and touch targets intact.
   if (count <= 3 && view !== "kanban") {
-    if (view === "planning") return Math.max(152, 40 + count * (mobile ? 52 : 42));
-    if (view === "blocks") return mobile ? 248 : 232;
-    return mobile ? Math.max(208, Math.ceil(84 + layout.depth * 80))
-      : Math.max(206, 38 + layout.lanes * 98 + (layout.lanes - 1) * 14);
+    if (view === "planning") return Math.max(152, 40 + count * (mobile ? 52 : 48));
+    if (view === "blocks") return mobile ? 276 : 268;
+    return mobile ? Math.max(220, Math.ceil(84 + layout.depth * 84))
+      : Math.max(220, 44 + layout.lanes * 108 + (layout.lanes - 1) * 16);
   }
   if (mobile) {
-    if (view === "diagram") return Math.max(MOBILE_STAGE, Math.ceil(84 + layout.depth * 80));
+    if (view === "diagram") return Math.max(MOBILE_STAGE, Math.ceil(84 + layout.depth * 88));
     if (view === "planning") return Math.max(MOBILE_STAGE, 40 + count * 52);
-    if (view === "kanban") return Math.max(MOBILE_STAGE, 3 * 50 + count * 48);
-    return MOBILE_STAGE;
+    if (view === "kanban") return Math.max(MOBILE_STAGE, 3 * 54 + count * 62);
+    return 332;
   }
-  if (view === "diagram") return Math.max(DESKTOP_STAGE, 38 + layout.lanes * 98 + (layout.lanes - 1) * 14);
-  if (view === "planning") return Math.max(DESKTOP_STAGE, 40 + count * 36);
-  if (view === "kanban") return Math.max(DESKTOP_STAGE, 60 + count * 84);
+  if (view === "diagram") return Math.max(DESKTOP_STAGE, 44 + layout.lanes * 110 + (layout.lanes - 1) * 16);
+  if (view === "planning") return Math.max(DESKTOP_STAGE, 40 + count * 48);
+  if (view === "kanban") return Math.max(DESKTOP_STAGE, 64 + count * 88);
   return DESKTOP_STAGE;
 }
 
@@ -100,8 +99,8 @@ export function diagramBoxes(schedule: PlanSchedule, layout: GraphLayout, W: num
   const D = layout.depth;
   if (mobile) {
     const L = Math.max(2, layout.lanes);
-    const w = Math.min(148, Math.floor((W - 26) / L));
-    const h = 64;
+    const w = Math.min(160, Math.floor((W - 22) / L));
+    const h = 76;
     const mid = (W - w) / 2;
     const left = Math.round((W - w * 2 - Math.min(55, W - 2 * w)) / 2);
     const span = W - w - 2 * left;
@@ -113,13 +112,13 @@ export function diagramBoxes(schedule: PlanSchedule, layout: GraphLayout, W: num
     }
     return out;
   }
-  const unitGuess = (W - Math.min(152, Math.floor(W * 0.204)) - 12) / D;
-  const w = Math.min(152, Math.floor(W * 0.204), Math.floor(unitGuess * 0.9));
-  const h = W < 530 ? 85 : 98;
+  const unitGuess = (W - Math.min(200, Math.floor(W * 0.24)) - 12) / D;
+  const w = Math.min(212, Math.floor(W * 0.25), Math.floor(unitGuess * 0.86));
+  const h = W < 530 ? 94 : 108;
   const unit = (W - w - 12) / D;
   for (const task of schedule.tasks) {
     const slot = layout.slots.get(task.id) as GraphSlot;
-    out.set(task.id, { x: 6 + unit * slot.col, y: 19 + (H - h - 38) * laneFactor(slot, layout.lanes), w, h });
+    out.set(task.id, { x: 6 + unit * slot.col, y: 18 + (H - h - 36) * laneFactor(slot, layout.lanes), w, h });
   }
   return out;
 }
@@ -133,7 +132,7 @@ export interface PlanningGrid {
 }
 
 export function planningGrid(releaseDay: number, W: number, H: number, count: number, manual = false): PlanningGrid {
-  const left = W < 470 ? 84 : 110;
+  const left = W < 300 ? 92 : W < 500 ? 128 : Math.min(220, Math.round(W * 0.24));
   const limit = manual && releaseDay <= 7 ? 7 : Math.max(manual ? 8 : 16, Math.ceil(releaseDay / 4) * 4);
   const unit = Math.max(0, W - left) / limit;
   return { left, unit, limit, row: (H - 40) / Math.max(1, count), step: unit < 15 ? 4 : unit < 28 ? 3 : 2 };
@@ -141,11 +140,12 @@ export function planningGrid(releaseDay: number, W: number, H: number, count: nu
 
 export function planningBoxes(schedule: PlanSchedule, grid: PlanningGrid, mobile: boolean): Map<string, Box> {
   const out = new Map<string, Box>();
-  const bh = mobile ? 32 : 29;
+  const bh = mobile ? 34 : 32;
+  const maxSpan = grid.limit * grid.unit;
   schedule.tasks.forEach((task, i) => {
     const cy = 27 + grid.row * (i + 0.5);
-    const w = Math.max(6, task.days * grid.unit - 3);
-    const x = grid.left + Math.min((task.startDay - 1) * grid.unit, grid.limit * grid.unit - w);
+    const w = Math.min(maxSpan, Math.max(8, task.days * grid.unit - 3));
+    const x = grid.left + Math.max(0, Math.min((task.startDay - 1) * grid.unit, maxSpan - w));
     out.set(task.id, { x, y: cy - bh / 2, w, h: bh });
   });
   return out;
@@ -170,20 +170,4 @@ export function linkPath(from: Box, to: Box, vertical: boolean, shiftFrom = 0, s
   const xx = to.x + shiftTo;
   const yy = to.y + to.h / 2;
   return `M ${x} ${y} C ${x + (xx - x) * 0.47} ${y} ${xx - (xx - x) * 0.47} ${yy} ${xx} ${yy}`;
-}
-
-export interface BlockMetrics {
-  half: number;
-  depth: number;
-  unit: number;
-  thick: number;
-  base: (level: number) => number;
-}
-
-export function blockMetrics(colW: number, sceneH: number, scale: number): BlockMetrics {
-  const H = sceneH - 60;
-  const half = Math.min(colW * 0.416, 80);
-  const depth = Math.min(half * 0.31, 22);
-  const unit = Math.min(31, (H - 2 * depth - 12) / scale);
-  return { half, depth, unit, thick: unit - 3, base: (level) => H - depth - unit * (level + 1) - 3 };
 }

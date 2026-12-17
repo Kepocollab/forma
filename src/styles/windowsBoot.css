@@ -1,0 +1,53 @@
+/* Forma PC — boot and shutdown, small screens, reduced motion.
+   The burn director clips the stage to the burnt hole (inline clip-path), so
+   the finished desktop shows through the fire; it starts fully clipped.
+   Exit burns the desktop away the same way. */
+
+.wd-stage[data-phase="burn"] { clip-path: inset(0 0 100% 0); }
+.wd-stage:is([data-phase="burn"], [data-phase="leaving"]) { pointer-events: none; }
+
+/* While the burn clips the stage every frame, drop backdrop blur inside it so
+   the compositor never re-blurs the whole stage per frame; opaque fallbacks
+   keep the chrome looking the same. */
+.wd-stage[data-burning="true"] *,
+.wd-stage[data-burning="true"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.wd-stage[data-burning="true"] .wd-taskbar,
+.wd-stage[data-burning="true"] .wd-start,
+.wd-stage[data-burning="true"] .wd-menu { background: var(--wd-surface); }
+.wd-stage[data-burning="true"] .wd-ex-nav { background: var(--ex-chrome); }
+
+@media (max-width: 860px) {
+  .wd-tray { display: none; }
+  .wd-tb-btn { width: 38px; }
+  .wd-win-bar { height: 34px; }
+  .wd-cap { width: 40px; }
+  .wd-start-search { margin: 16px 16px 0; }
+  .wd-start-cap { margin: 16px 20px 2px; }
+  .wd-start-grid { padding: 6px 10px 12px; }
+  .wd-start-foot { padding: 10px 16px; }
+}
+@media (max-width: 560px) {
+  .wd-icons { top: 8px; left: 4px; }
+  .wd-icon { width: 76px; }
+  .wd-tb-back { padding: 0 8px; }
+  .wd-tb-back span, .wd-clock-date { display: none; }
+  .wd-tb-center { gap: 0; }
+  .wd-start-grid { grid-template-columns: repeat(2, 1fr); min-height: 0; }
+  .wd-start-user-text, .wd-start-power span { display: none; }
+  .wd-start-power { padding: 0 8px; }
+}
+
+html[data-forma-notebook-drawing="true"] [data-testid="desktop-companion-layer"] {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-stage *, .wd-stage *::after, .wd-stage::after {
+    animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
+  }
+  .wd-wp-layer { animation: none !important; }
+  .wd-win[data-minimized="true"] { transform: none; }
+}

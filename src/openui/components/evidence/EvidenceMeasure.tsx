@@ -57,7 +57,7 @@ export function EvidenceMeasure({
       <div className="ev-settings">
         <label className="ev-name">
           <input ref={titleRef} aria-label={nameLabel} maxLength={80}
-            className={readOnly ? undefined : "border-b border-transparent transition-colors duration-150 hover:border-[var(--line-strong)] focus:border-[var(--signal)]"}
+            className={readOnly ? undefined : "border-b border-transparent transition-colors duration-150 hover:border-[var(--line-strong)] focus:border-[var(--focus-ring-edge)]"}
             value={row.label} placeholder={fr ? "Nom du critère" : "Measure name"}
             onChange={event => update({ label: event.target.value })} />
         </label>

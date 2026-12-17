@@ -1,5 +1,7 @@
-import { useId, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { NumberTransfer } from "@/openui/hostContext";
+import { usePanelPresence } from "@/components/studio/Popup";
+import { CheckGlyph } from "@/openui/components/interactive/CheckGlyph";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 
 export type WorkspaceValuePickup = {
@@ -31,21 +33,104 @@ export function displayedFactValue(label: string, value: string): string {
   return suffix.trim() ? suffix : value;
 }
 
+/** One motion vocabulary for the workspace chooser and its fact rows. */
+export const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const SHUT = { opacity: 0, transform: "translate3d(0, 8px, 0) scale(0.97)" };
+const OPEN = { opacity: 1, transform: "none" };
+
+/** Scroll lists keep a clean inner inset so rings, radii and ticks never meet the scrollbar. */
+export const SCROLL: CSSProperties = { padding: "8px 8px 10px", scrollbarGutter: "stable",
+  scrollbarWidth: "thin", scrollPaddingBlock: 8, overscrollBehavior: "contain" };
+
+/** Presence + 220ms GPU entrance + exact 180ms reverse close: never a hard cut. */
+export function useChooserMotion(open: boolean) {
+  const present = usePanelPresence(open, 200);
+  const panel = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  const gone = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!node || typeof node.animate !== "function" || reducedMotion()) return;
+    const anim = node.animate([SHUT, OPEN], { duration: 220, easing: EASE });
+    return () => anim.cancel();
+  }, []);
+  const closing = leaving || !open;
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!closing || !node || typeof node.animate !== "function" || reducedMotion()) return;
+    node.animate([OPEN, SHUT], { duration: 180, easing: EASE, fill: "forwards" });
+  }, [closing]);
+  useLayoutEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+  const leave = (commit: () => void) => {
+    if (gone.current) return false;
+    gone.current = true;
+    setLeaving(true);
+    timer.current = window.setTimeout(commit, reducedMotion() ? 0 : 190);
+    return true;
+  };
+  return { present, panel, closing, leave };
+}
+
+/** Staggered GPU arrival for list rows; no-op under reduced motion. */
+export function useArrive(index: number) {
+  const node = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = node.current;
+    if (!el || typeof el.animate !== "function" || reducedMotion()) return;
+    const anim = el.animate([
+      { opacity: 0, transform: "translate3d(0, 7px, 0)" },
+      { opacity: 1, transform: "none" },
+    ], { duration: 220, delay: Math.min(index, 6) * 26, easing: EASE, fill: "backwards" });
+    return () => anim.cancel();
+  }, [index]);
+  return node;
+}
+export type ChooserMotion = ReturnType<typeof useChooserMotion>;
+
+/** The native control stays real (form state, `.check()`, AT) but invisible under the glyph. */
+const tickInput: CSSProperties = {
+  position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, padding: 0,
+  appearance: "none", WebkitAppearance: "none", background: "transparent", border: 0,
+  color: "transparent", cursor: "pointer", zIndex: 1, WebkitTapHighlightColor: "transparent",
+};
+const tickRow = "transition-[background-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] " +
+  "active:scale-[0.995] has-[:disabled]:active:scale-100 motion-reduce:transition-none motion-reduce:transform-none";
+
 export function WorkspaceFactChoice({ fact, checked, stale, toggle, pickup, group }: {
   fact: WorkspaceFact; checked: boolean; stale: boolean; toggle: () => void;
   pickup?: WorkspaceValuePickup; group: string;
 }) {
   const problemId = useId();
+  const tick = useRef<HTMLSpanElement>(null);
+  const wasChecked = useRef(checked);
   const shown = displayedFactValue(fact.label,fact.value);
   const sameText = (a: string, b: string) => a.normalize("NFC").trim() === b.normalize("NFC").trim();
   const rawHint = fact.hint;
   const hint = rawHint && ![fact.label, fact.value, shown].some(part => sameText(part,rawHint)) ? rawHint : undefined;
   const projected = pickup?.project(fact);
   const problem = projected && "problem" in projected ? projected.problem : undefined;
-  return <label data-testid="workspace-fact" className="fc-mention-fact" data-incompatible={!!problem || undefined}>
-    <input type={pickup ? "radio" : "checkbox"} name={pickup ? group : undefined} checked={checked}
-      aria-describedby={problem ? problemId : undefined}
-      disabled={stale || !!problem} onChange={toggle} />
+  useLayoutEffect(() => {
+    const node = tick.current;
+    const checking = checked && !wasChecked.current;
+    wasChecked.current = checked;
+    if (!node || !checking || typeof node.animate !== "function" || reducedMotion()) return;
+    node.animate([
+      { transform: "scale(0.88)" },
+      { transform: "scale(1.06)", offset: 0.55 },
+      { transform: "scale(1)" },
+    ], { duration: 260, easing: EASE });
+  }, [checked]);
+  return <label data-testid="workspace-fact" className={"fc-mention-fact " + tickRow} data-incompatible={!!problem || undefined}>
+    <span ref={tick} className="relative mt-[2px] grid h-[18px] w-[18px] shrink-0 place-items-center">
+      <input type={pickup ? "radio" : "checkbox"} name={pickup ? group : undefined} checked={checked}
+        aria-describedby={problem ? problemId : undefined}
+        disabled={stale || !!problem} onChange={toggle}
+        style={{ ...tickInput, borderRadius: pickup ? 999 : 6 }} />
+      <CheckGlyph checked={checked} shape={pickup ? "circle" : "square"} className="pointer-events-none" />
+    </span>
     <span className="fc-mention-fact-copy">
       <span className="fc-mention-fact-name">{fact.label}</span>
       <strong>{shown}</strong>

@@ -1,6 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { HomeCanvas } from "@/components/HomeCanvas";
 import * as edit from "@/hooks/sessionHomeDay";
 import { editReviewPair, readReviewDeck } from "@/openui/components/instruments/reviewDeckModel";
 import { previewOf } from "./homePreview";
@@ -14,17 +12,6 @@ function ws(data:unknown = valid): SavedWorkspace {
 }
 
 describe("the same instrument on returning home", () => {
-  it("features the latest usable tool even when no instrument was explicitly pinned", () => {
-    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={()=>{}} recentWorkspaces={[
-      { id:"later", title:"Attendre", run:{phase:"streaming", lang:"fr"} },
-      previewOf(ws(),"fr"), {id:"old", title:"Ancien", primary:"17",chart:{type:"column",ratio:.7}},
-    ]}/>);
-    expect(html).toMatch(/class="fs-card forma-press" data-featured="true"[^>]+data-testid="forma-home-recent-x"/);
-    expect(html).not.toContain("Sea");
-    expect(html).not.toContain("Moon");
-    expect(html).toContain("Mer");
-  });
-
   it("shows a real local correction rather than the original source or a stale card", () => {
     const before = readReviewDeck(pairs, JSON.stringify({ ...valid, review:false }));
     const raw = editReviewPair(before,before.current!,{question:"Écume",answer:"Foam"});

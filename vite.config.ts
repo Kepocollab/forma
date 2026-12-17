@@ -4,13 +4,18 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const rustEngineTarget = process.env.FORMA_RUST_URL ?? "http://127.0.0.1:4319";
+const chromeBridgeTarget = process.env.FORMA_CHROME_URL ?? "ws://127.0.0.1:4321";
+const vitestBoardAlias = process.env.VITEST
+  ? [{ find: "@/openui/lazyBoards", replacement: path.resolve(import.meta.dirname, "src/openui/lazyBoards.eager.ts") }]
+  : [];
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-    },
+    alias: [
+      ...vitestBoardAlias,
+      { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+    ],
   },
   optimizeDeps: {
     include: [
@@ -34,13 +39,13 @@ export default defineConfig({
               priority: 30,
             },
             {
-              name: "vendor-openui",
-              test: /node_modules[\\/]@openuidev[\\/]/,
-              priority: 20,
+              name: "vendor-zod",
+              test: /node_modules[\\/](?:zod|@zod)[\\/]/,
+              priority: 25,
             },
             {
-              name: "vendor-zod",
-              test: /node_modules[\\/]zod[\\/]/,
+              name: "vendor-openui",
+              test: /node_modules[\\/]@openuidev[\\/]/,
               priority: 20,
             },
             {
@@ -71,6 +76,11 @@ export default defineConfig({
         target: rustEngineTarget,
         changeOrigin: false,
       },
+      "/ws-chrome": {
+        target: chromeBridgeTarget,
+        ws: true,
+        changeOrigin: false,
+      },
     },
   },
   preview: {
@@ -79,6 +89,11 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: rustEngineTarget,
+        changeOrigin: false,
+      },
+      "/ws-chrome": {
+        target: chromeBridgeTarget,
+        ws: true,
         changeOrigin: false,
       },
     },

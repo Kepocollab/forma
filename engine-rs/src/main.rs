@@ -3,10 +3,15 @@
 //! `cargo run --manifest-path engine-rs/Cargo.toml`
 //! Binds 127.0.0.1:4319 (override with FORMA_RUST_PORT).
 
+mod entities;
 mod env_config;
+mod git;
+mod github;
+mod github_cfg;
 mod http;
 mod json;
 mod live;
+mod monid;
 mod plan;
 mod scenarios;
 mod sse;
@@ -43,7 +48,8 @@ fn main() {
         .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(".forma-data"));
-    let store = Arc::new(workspaces::WorkspaceStore::new(data_dir));
+    let store = Arc::new(workspaces::WorkspaceStore::new(data_dir.clone()));
+    let entity_store = Arc::new(entities::EntityStore::new(data_dir));
     println!(
         "forma-engine v{} listening on http://127.0.0.1:{port}",
         env!("CARGO_PKG_VERSION")
@@ -52,8 +58,9 @@ fn main() {
         match incoming {
             Ok(stream) => {
                 let store = Arc::clone(&store);
+                let entity_store = Arc::clone(&entity_store);
                 std::thread::spawn(move || {
-                    if let Err(error) = handle(stream, &store) {
+                    if let Err(error) = handle(stream, &store, &entity_store) {
                         eprintln!("forma-engine: connection error: {error}");
                     }
                 });
@@ -63,14 +70,27 @@ fn main() {
     }
 }
 
-fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Result<()> {
+fn handle(
+    mut stream: TcpStream,
+    store: &workspaces::WorkspaceStore,
+    entity_store: &entities::EntityStore,
+) -> io::Result<()> {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let query = entities::peek_query(&stream);
     let request = http::read_request(&stream)?;
     let cors_origin = request
         .origin
         .as_deref()
         .filter(|origin| http::is_local_origin(origin));
+    if request.method != "OPTIONS" {
+        if let Some(res) = git::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), cors_origin) {
+            return res;
+        }
+        if let Some(res) = github::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {
+            return res;
+        }
+    }
     match (request.method.as_str(), request.path.as_str()) {
         ("OPTIONS", _) => http::write_no_content(&mut stream, cors_origin),
         ("GET", "/api/health") | ("GET", "/") => {
@@ -82,12 +102,37 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         ("GET", "/api/workspaces") => {
             http::write_json(&mut stream, 200, &store.list_json(), cors_origin)
         }
+        ("GET", "/api/entities") => {
+            entities::handle_get(&mut stream, entity_store, query.as_deref(), cors_origin)
+        }
+        ("POST", "/api/entities/action") => {
+            entities::handle_action(&mut stream, entity_store, &request.body, cors_origin)
+        }
+        ("POST", "/api/entities/undo") => {
+            entities::handle_undo(&mut stream, entity_store, &request.body, cors_origin)
+        }
+        ("POST", "/api/entities/redo") => {
+            entities::handle_redo(&mut stream, entity_store, &request.body, cors_origin)
+        }
         ("GET", "/api/live/status") => live::handle_status(&mut stream, cors_origin),
         ("POST", "/api/live") => live::handle_stream(&mut stream, &request.body, cors_origin),
         ("POST", "/api/live/config") => {
             live::handle_set_config(&mut stream, &request.body, cors_origin)
         }
         ("DELETE", "/api/live/config") => live::handle_clear_config(&mut stream, cors_origin),
+        ("GET", "/api/monid/status") => monid::handle_status(&mut stream, cors_origin),
+        ("POST", "/api/monid/config") => monid::handle_config(&mut stream, &request.body, cors_origin),
+        ("DELETE", "/api/monid/config") => monid::handle_clear_config(&mut stream, cors_origin),
+        ("POST", "/api/monid/discover") => monid::handle_discover(&mut stream, &request.body, cors_origin),
+        ("POST", "/api/monid/inspect") => monid::handle_inspect(&mut stream, &request.body, cors_origin),
+        ("POST", "/api/monid/run") => monid::handle_run(&mut stream, &request.body, cors_origin),
+        ("GET", path) if path.starts_with("/api/monid/runs/") => {
+            monid::handle_run_get(&mut stream, &path["/api/monid/runs/".len()..], cors_origin)
+        }
+        ("POST", path) if path.starts_with("/api/monid/runs/") && path.ends_with("/stop") => {
+            let inner = &path["/api/monid/runs/".len()..path.len() - "/stop".len()];
+            monid::handle_run_stop(&mut stream, inner, cors_origin)
+        }
         ("POST", "/api/workspaces") => {
             respond_store(&mut stream, store.upsert_from_body(&request.body), cors_origin)
         }
@@ -100,7 +145,17 @@ fn handle(mut stream: TcpStream, store: &workspaces::WorkspaceStore) -> io::Resu
         (_, "/api/workspaces") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
+        (_, "/api/entities")
+        | (_, "/api/entities/action")
+        | (_, "/api/entities/undo")
+        | (_, "/api/entities/redo") => {
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
+        }
         (_, "/api/live") | (_, "/api/live/status") | (_, "/api/live/config") => {
+            http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
+        }
+        (_, "/api/monid/status") | (_, "/api/monid/discover") | (_, "/api/monid/inspect")
+        | (_, "/api/monid/run") | (_, "/api/monid/config") => {
             http::write_json(&mut stream, 405, METHOD_NOT_ALLOWED, cors_origin)
         }
         (_, "/api/stream") | (_, "/api/patch") => {

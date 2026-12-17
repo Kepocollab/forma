@@ -13,6 +13,7 @@ import { abortError, backendProbeKnownUnavailable, fetchWithTimeout, hasUsablePr
 import type { EngineSource, StreamMode } from "./types";
 import { planRefine } from "@/plan/planRefine";
 import { assignmentRefine } from "@/composition/program";
+import { spatialRefine } from "@/composition/spatialRefine";
 import { instantMeasurementChange } from "./instantMeasurement";
 
 const DEFAULT_PATCH_DELAY_MS = 0;
@@ -26,7 +27,7 @@ export interface StreamPatchOptions {
   label?: string;
   instruction?: string;
   liveState?: Record<string, unknown>;
-  mode?: StreamMode; onDeviceOnly?: boolean;
+  mode?: StreamMode; onDeviceOnly?: boolean; model?: string;
 }
 
 export interface StreamedPatch {
@@ -104,35 +105,22 @@ async function streamBundledPatch(options: StreamPatchOptions, localPatch: strin
   };
 }
 
-const STATEMENT_SYMBOL = /^\s*(\$?[A-Za-z_][\w]*)\s*=/;
-
-function symbolOf(line: string): string | null {
-  return STATEMENT_SYMBOL.exec(line)?.[1] ?? null;
-}
 /** Statement lines of `after` that are new or changed versus `before`. */
 function changedPatchLines(before: string, after: string): string {
   const previous = new Map<string, string>();
   for (const line of before.split("\n")) {
-    const symbol = symbolOf(line);
+    const symbol = /^\s*(\$?[A-Za-z_][\w]*)\s*=/.exec(line)?.[1] ?? null;
     if (symbol) previous.set(symbol, line);
   }
-  return after
-    .split("\n")
-    .filter((line) => {
-      const symbol = symbolOf(line);
-      return symbol !== null && previous.get(symbol) !== line;
-    })
-    .join("\n");
+  return after.split("\n").filter((line) => {
+    const symbol = /^\s*(\$?[A-Za-z_][\w]*)\s*=/.exec(line)?.[1] ?? null;
+    return symbol !== null && previous.get(symbol) !== line;
+  }).join("\n");
 }
-
 function uniqueSymbol(code: string, base: string): string {
-  let candidate = base;
-  let counter = 2;
+  let candidate = base, counter = 2;
   const pattern = (name: string): RegExp => new RegExp(`^${name.replace(/\$/g, "\\$")}\\s*=`, "m");
-  while (pattern(candidate).test(code)) {
-    candidate = `${base}${counter}`;
-    counter += 1;
-  }
+  while (pattern(candidate).test(code)) { candidate = `${base}${counter}`; counter += 1; }
   return candidate;
 }
 
@@ -209,6 +197,14 @@ function prepareInstantRefine(
   }
   const measurement = instantMeasurementChange(currentCode, instruction, liveState);
   if (measurement) return measurement;
+  const spatial = spatialRefine(currentCode, instruction, liveState);
+  if (spatial?.kind === "error") return spatial.message;
+  if (spatial?.kind === "state") {
+    const displayed = applyStateOverridesToCode(currentCode, liveState);
+    const mergedCode = applyStateOverridesToCode(displayed, spatial.changes);
+    if (mergedCode === displayed) return null;
+    return { mergedCode, patchCode: changedPatchLines(displayed, mergedCode), stateChanges: spatial.changes };
+  }
   const transformed = addCheckItemRefine(currentCode, instruction) ??
     addCandidateRefine(currentCode, instruction) ??
     (/\d/.test(instruction) ? null : currencyRefine(currentCode, instruction));
@@ -230,11 +226,8 @@ function prepareInstantRefine(
 async function streamInstantRefineLines(options: StreamPatchOptions, patchCode: string, startedAt: number): Promise<void> {
   if (patchCode.trim().length === 0) return;
   await streamCodeLines({
-    code: patchCode,
-    delayMs: options.delayMs ?? DEFAULT_PATCH_DELAY_MS,
-    signal: options.signal,
-    engine: "local-fallback",
-    startedAt,
+    code: patchCode, delayMs: options.delayMs ?? DEFAULT_PATCH_DELAY_MS,
+    signal: options.signal, engine: "local-fallback", startedAt,
     onLine: (patchSoFar) => options.onPatchLine?.(patchSoFar, "local-fallback"),
   });
 }
@@ -245,9 +238,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
   const instruction = options.instruction?.trim() || options.label?.trim() || "";
   const wantLive = options.mode === "live";
 
-  if (!options.instruction && localPatch !== undefined && options.mode !== "live") {
-    return streamBundledPatch(options, localPatch, startedAt);
-  }
+  if (!options.instruction && localPatch !== undefined && options.mode !== "live") return streamBundledPatch(options, localPatch, startedAt);
 
   if (instruction.length > 0 && !wantLive) {
     const refined = prepareInstantRefine(options.currentCode, instruction, options.liveState);
@@ -255,11 +246,7 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
     if (refined !== null && validateOpenUiProgram(refined.mergedCode).ok) {
       await streamInstantRefineLines(options, refined.patchCode, startedAt);
       if (options.signal.aborted) throw abortError();
-      return {
-        ...refined,
-        engine: "local-fallback",
-        durationMs: Math.max(0, Math.round(now() - startedAt)),
-      };
+      return { ...refined, engine: "local-fallback", durationMs: Math.max(0, Math.round(now() - startedAt)) };
     }
     throw new Error(LIVE_CONNECT_HINT);
   }
@@ -267,25 +254,13 @@ export async function streamOpenUiPatch(options: StreamPatchOptions): Promise<St
   if (wantLive) {
     try {
       const live = await streamLivePatch({
-        patchId: options.patchId,
-        label: options.label,
-        instruction: options.instruction,
-        prompt: options.label,
-        currentCode: options.currentCode,
-        liveState: options.liveState,
-        signal: options.signal,
-        onRepair: options.onRepair, onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
+        patchId: options.patchId, label: options.label, instruction: options.instruction,
+        prompt: options.label, currentCode: options.currentCode, liveState: options.liveState, model: options.model,
+        signal: options.signal, onRepair: options.onRepair, onChunk: (patchCode) => options.onPatchLine?.(patchCode, "live-gateway"),
       });
       const validation = validateOpenUiProgram(sanitizeOpenUiOutput(live.mergedCode));
-      if (!validation.ok) {
-        throw new Error(`Live patch returned invalid OpenUI (${validation.errors[0] ?? "validation failed"}). Try again.`);
-      }
-      return {
-        mergedCode: live.mergedCode,
-        patchCode: live.patchCode,
-        engine: "live-gateway",
-        durationMs: Math.max(0, Math.round(now() - startedAt)),
-      };
+      if (!validation.ok) throw new Error(`Live patch returned invalid OpenUI (${validation.errors[0] ?? "validation failed"}). Try again.`);
+      return { mergedCode: live.mergedCode, patchCode: live.patchCode, engine: "live-gateway", durationMs: Math.max(0, Math.round(now() - startedAt)) };
     } catch (error) {
       if (options.signal.aborted) throw abortError();
       if (localPatch !== undefined && !options.instruction) return streamBundledPatch(options, localPatch, startedAt);

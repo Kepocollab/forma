@@ -50,7 +50,7 @@ article:has(> .fs) { padding: 0; gap: 0; overflow: clip; background: var(--fp-bg
 }
 .fs .fs-action:active { transform: scale(.96); }
 .fs .fs-action:disabled { opacity: .34; }
-.fs .fs-action:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
+.fs .fs-action:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 @container (max-width: 520px) {
   .fs-head { min-height: 100px; }
   .fs-shots { grid-template-columns: 1fr; gap: 10px; padding: 6px 0; min-height: 378px; }

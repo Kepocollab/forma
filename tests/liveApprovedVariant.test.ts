@@ -77,7 +77,7 @@ describe("a verified variant creates new OpenUI without replaying private contex
     expect(outgoing.model).toBe(MODEL);
     expect(outgoing.provider).toBeUndefined();
     expect(outgoing.messages.map(message => message.role)).toEqual(["system", "user"]);
-    expect(outgoing.messages[0]?.content).toContain("ReviewDeck");
+    expect(outgoing.messages[0]?.content).toContain("WeightedMatrix");
     expect(outgoing.messages[0]?.content).toContain("]]>openui:config\n");
     expect(outgoing.messages[1]?.content).toBe(PROMPT);
   });

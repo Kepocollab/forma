@@ -2,26 +2,20 @@ import { defineComponent, reactive, useIsStreaming, useStateField } from "@openu
 import { CalendarArrowDown, RotateCcw, Scissors } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import { EmptyStatePlate } from "@/components/studio/EmptyStatePlate";
 import { downloadTextFile } from "@/engine/exportSurface";
 import { useFormaHost } from "@/openui/hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "@/openui/patchHighlight";
+import { AdaptiveDayWorkspace } from "./adaptive/AdaptiveDayWorkspace";
 import { dayCalendar } from "./calendar";
 import { clock, timeLabel } from "./clock";
 import { DayComposer } from "./DayComposer";
 import { DayConstraints } from "./DayConstraints";
-import { DayFocusBar } from "./DayFocusBar";
 import { DayTasks } from "./DayTasks";
 import { DayWindow } from "./DayWindow";
 import { latestStart } from "./latestStart";
 import { busyText, dayProgress, readDay, tasksText, verdict } from "./program";
 import { scheduleDay, trimOption, type DayTask } from "./schedule";
-import { proposedTask, toggleDayCheck } from "./taskInput";
-
-const DURATION_PRESETS = [
-  { minutes: 15, label: "15m" },
-  { minutes: 30, label: "30m" },
-  { minutes: 60, label: "1h" },
-] as const;
 
 export const DayPlanner = defineComponent({
   name: "DayPlanner",
@@ -53,6 +47,7 @@ export const DayPlanner = defineComponent({
     const result = useMemo(() => scheduleDay(day), [day]);
     const empty = !day.tasks.length;
     const progress = dayProgress(day);
+    const useAdaptive = typeof window !== "undefined" && Boolean(host?.context) && host?.workspaceId !== "test";
     const previous = day.tasks.findIndex((task) => Boolean(task.previous) && !task.completedOn?.includes(day.date));
     const undo = previous >= 0 ? day.tasks[previous] : undefined;
     const trim = !readOnly && !undo ? trimOption(day, result) : null;
@@ -63,21 +58,12 @@ export const DayPlanner = defineComponent({
     const latest = option && option !== "impossible" && option.start !== day.start ? option : null;
     const title = option === "impossible" ? (fr ? "Aucun début possible" : "No start time fits")
       : result.ready && progress.count ? progress.summary : verdict(result, fr);
-    const draftMinutes = proposedTask(day.draft ?? { label: "", minutes: 30 }).minutes;
-    const nextTaskIdx = day.tasks.findIndex((task) => !task.completedOn?.includes(day.date));
-    const nextTask = nextTaskIdx >= 0 ? day.tasks[nextTaskIdx] : undefined;
-    const canMarkNextDone = !readOnly && Boolean(nextTask && day.date && nextTask.label.trim() && nextTask.minutes);
     function setTasks(next: DayTask[]) {
       if (!readOnly) tasks.setValue(tasksText(next, day.draft));
     }
-    function markNextDone() {
-      if (!canMarkNextDone || nextTaskIdx < 0 || !nextTask) return;
-      setTasks(day.tasks.map((task, i) => (i === nextTaskIdx ? toggleDayCheck(task, day.date) : task)));
-    }
-    function applyPreset(minutes: number) {
+    function addStarter() {
       if (readOnly) return;
-      const label = day.draft ? proposedTask(day.draft).label : "";
-      tasks.setValue(tasksText(day.tasks, { label, minutes }));
+      setTasks([...day.tasks, { label: fr ? "Concentration" : "Focus block", minutes: 30 }]);
     }
     function download() {
       const file = dayCalendar(day, host?.workspaceId ?? "day");
@@ -91,9 +77,28 @@ export const DayPlanner = defineComponent({
           : fr ? `${result.required} min prévues · ${result.available} min disponibles`
             : `${result.required} min planned · ${result.available} min available`
       : "";
+    if (useAdaptive) {
+      return (
+        <section
+          {...bind}
+          {...patchAttrs(isPatched, pulseKey)}
+          data-testid="forma-day-planner"
+          data-adaptive="true"
+          data-empty={empty}
+          className={`forma-day-adaptive forma-reveal ${patchClass(isPatched, pulseKey)}`}
+          lang={day.lang}
+        >
+          <AdaptiveDayWorkspace
+            workspaceId={host?.workspaceId ?? "day"}
+            lang={day.lang}
+            readOnly={readOnly}
+            seedDay={day}
+          />
+        </section>
+      );
+    }
     return (
       <section {...bind} {...patchAttrs(isPatched, pulseKey)} data-testid="forma-day-planner" data-empty={empty}
-        data-compact={day.tasks.length > 0 && day.tasks.length <= 2}
         className={`forma-day forma-reveal ${patchClass(isPatched, pulseKey)}`} lang={day.lang}>
         <div className="dy-cockpit">
           <header className="dy-head">
@@ -111,10 +116,7 @@ export const DayPlanner = defineComponent({
               </p>}
             </div>
             {missingStart && latest && <button type="button" className="dy-trim forma-press" data-testid="day-use-latest"
-              onClick={() => {
-                startInput.current?.focus();
-                start.setValue(clock(latest.start));
-              }}>
+              onClick={() => { startInput.current?.focus(); start.setValue(clock(latest.start)); }}>
               {fr ? `Fixer le début à ${clock(latest.start)}` : `Set start to ${clock(latest.start)}`}
             </button>}
             {!readOnly && undo && <button type="button" className="dy-undo forma-press" data-testid="day-restore" onClick={() => {
@@ -130,38 +132,34 @@ export const DayPlanner = defineComponent({
               {fr ? `Réduire ${selected.label} à ${trim.minutes} min` : `Trim ${selected.label} to ${trim.minutes} min`}
             </button>}
           </header>
-          {!readOnly && day.tasks.length < 48 && (
-            <div className="dy-compose-group">
+          <fieldset disabled={readOnly} className="dy-cockpit-main">
+            <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
+              onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
+            {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
+            {empty && (
+              <EmptyStatePlate variant="day" testId="day-empty-plate"
+                title={fr ? "Ta journée est encore ouverte" : "Your day is still open"}
+                hint={fr ? "Ajoute une première tâche pour voir l’heure de fin en direct." : "Add a first task to see your finish time live."}
+                actionLabel={readOnly ? undefined : fr ? "Ajouter ma 1ʳᵉ tâche (30 min)" : "Add a 30 min focus block"}
+                onAction={readOnly ? undefined : addStarter} />
+            )}
+            {!readOnly && day.tasks.length < 48 && (
               <DayComposer fr={fr} empty={empty} draft={day.draft}
                 onDraft={(draft) => tasks.setValue(tasksText(day.tasks, draft))}
                 onAdd={(task) => tasks.setValue(tasksText([...day.tasks, task]))} />
-              <div className="dy-presets" role="group" aria-label={fr ? "Durées rapides" : "Quick durations"}>
-                {DURATION_PRESETS.map((preset) => (
-                  <button key={preset.minutes} type="button" className="dy-preset forma-press"
-                    data-testid={`day-preset-${preset.label}`} aria-pressed={draftMinutes === preset.minutes}
-                    onClick={() => applyPreset(preset.minutes)}>
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <fieldset disabled={readOnly} className="dy-cockpit-main">
-            <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
-              startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
-            {empty && result.ready && <DayWindow plan={result} fr={fr} onStart={start.setValue} onDeadline={deadline.setValue} />}
-            <DayTasks day={day} result={result} readOnly={readOnly} dragging={drag}
-              onDrag={setDrag} onChange={setTasks} onSplit={split.setValue} />
+            )}
+            <details className="dy-settings">
+              <summary>{fr ? `Horaires · ${clock(day.start) || "—"} – ${clock(day.deadline) || "—"}` : `Hours · ${clock(day.start) || "—"} – ${clock(day.deadline) || "—"}`}</summary>
+              <DayConstraints day={day} readOnly={readOnly} onDate={date.setValue} onBusy={(next) => busy.setValue(busyText(next))}
+                startRef={startInput} onStart={start.setValue} onDeadline={deadline.setValue} />
+              {result.ready && day.date && !empty && !progress.complete && (
+                <button type="button" className="dy-calendar forma-press mt-2" data-testid="day-calendar" onClick={download}>
+                  <CalendarArrowDown size={15} aria-hidden="true" />
+                  {fr ? "Exporter (.ics)" : "Export (.ics)"}
+                </button>
+              )}
+            </details>
           </fieldset>
-          {result.ready && day.date && !empty && !progress.complete && <footer className="dy-foot">
-            <DayFocusBar fr={fr} workspaceId={host?.workspaceId} nextTaskLabel={nextTask?.label}
-              onMarkDone={canMarkNextDone ? markNextDone : undefined} />
-            <button type="button" className="dy-calendar forma-press" data-testid="day-calendar" onClick={download}>
-              <CalendarArrowDown size={16} aria-hidden="true" />
-              {progress.count ? (fr ? "Exporter le reste (.ics)" : "Export remaining (.ics)")
-                : (fr ? "Exporter les tâches (.ics)" : "Export tasks (.ics)")}
-            </button>
-          </footer>}
         </div>
       </section>
     );

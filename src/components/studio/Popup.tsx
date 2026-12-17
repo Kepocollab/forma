@@ -33,6 +33,8 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   const ref = useRef<HTMLDivElement>(null);
   const prevHeightRef = useRef<number>(0);
   const heightAnimRef = useRef<Animation | null>(null);
+  const pageAnimRef = useRef<Animation | null>(null);
+  const prevPageRef = useRef(page);
   const dismiss = useRef(close);
   dismiss.current = close;
   const present = usePanelPresence(open, 200);
@@ -130,6 +132,26 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
         { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
       );
     }
+  }, [open, page]);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    const previous = prevPageRef.current;
+    prevPageRef.current = page;
+    pageAnimRef.current?.cancel();
+    pageAnimRef.current = null;
+    if (!open || !root || previous === page || typeof root.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const content = root.querySelector<HTMLElement>(".fs-menu-page");
+    if (!content) return;
+    const depth: Record<string, number> = { main: 0, advanced: 1, export: 1, settings: 1, note: 1, history: 1, models: 2, delete: 2, reset: 2 };
+    const nextDepth = page ? depth[page] ?? 1 : 1;
+    const previousDepth = previous ? depth[previous] ?? 1 : 1;
+    const direction = nextDepth >= previousDepth ? 1 : -1;
+    pageAnimRef.current = content.animate(
+      [{ opacity: 0, transform: `translate3d(${direction * 10}px, 0, 0)` }, { opacity: 1, transform: "translate3d(0, 0, 0)" }],
+      { duration: 220, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
+    );
+    return () => { pageAnimRef.current?.cancel(); pageAnimRef.current = null; };
   }, [open, page]);
   if (!present || typeof document === "undefined") return null;
   return createPortal(<div id={id} tabIndex={-1} ref={ref} className={variant === "plan" ? "fs-popup fp-view-menu" : "fs-popup"} data-forma-portal="" data-wide={wide}

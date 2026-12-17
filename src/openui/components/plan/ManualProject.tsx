@@ -1,4 +1,4 @@
-import { CalendarDays, Pencil, Plus } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatDay } from "@/plan/planDates";
 import type { ManualPlan, ManualProject as Project } from "@/plan/manualProject";
@@ -52,9 +52,6 @@ export function ManualProject({ plan, commit, children }: Props) {
               {heading}
             </button>
             <div className="fp-project-actions">
-              <button type="button" onClick={(event) => open("edit", event.currentTarget)}>
-                <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />{fr ? "Modifier" : "Edit"}
-              </button>
               <button type="button" className="fp-project-cta" onClick={(event) => open("add", event.currentTarget)}>
                 <Plus size={16} aria-hidden="true" />{fr ? "Ajouter une tâche" : "Add task"}
               </button>

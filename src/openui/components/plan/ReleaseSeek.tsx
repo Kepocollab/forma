@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import { dayDiff, formatDay, isoForDay } from "@/plan/planDates";
 import { earlierOptions, previewCut, releaseCuts, shiftedStarts } from "@/plan/releaseSeek";
 import type { PlanLang, PlanSchedule } from "@/plan/planTypes";
@@ -81,10 +82,10 @@ export function SeekPanel({ seek, lang }: { seek: Seek; lang: PlanLang }) {
     </label>
     {option ? <label className="fp-assume">
       <span>{fr ? "Si possible" : "If feasible"}</span>
-      <select data-testid="seek-option" aria-label={fr ? "Tâche à raccourcir" : "Task to shorten"}
-        value={option.id} onChange={event => set({ ...active, choice: event.target.value })}>
-        {options.map(o => <option key={o.id} value={o.id}>{o.name}{colon}{o.from} → {o.to} {unit}</option>)}
-      </select>
+      <AtelierSelect testId="seek-option" ariaLabel={fr ? "Tâche à raccourcir" : "Task to shorten"} align="start"
+        className="flex-1" value={option.id}
+        options={options.map(o => ({ value: o.id, label: `${o.name}${colon}${o.from} → ${o.to} ${unit}` }))}
+        onChange={next => set({ ...active, choice: next })} />
     </label> : feasible && <button className="fp-alternate" type="button" onClick={() => {
       // This button disappears when the alternative is selected; keep the date operable by keyboard.
       slider.current?.focus({ preventScroll: true });

@@ -44,7 +44,7 @@ fn post_stores_a_session_key_with_gateway_defaults() {
     let payload = status(&body);
     assert_eq!(payload.get("source").and_then(Json::as_str), Some("session"));
     assert_eq!(payload.get("provider").and_then(Json::as_str), Some("openui-gateway"));
-    assert_eq!(payload.get("model").and_then(Json::as_str), Some("google/gemini-4-neon-free"));
+    assert_eq!(payload.get("model").and_then(Json::as_str), Some("google/gemini-4-hydrogen-free"));
     assert_eq!(payload.get("available"), Some(&Json::Bool(true)));
     runtime::clear_runtime_key();
 }

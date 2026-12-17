@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
-import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Plus, X } from "lucide-react";
 import { z } from "zod";
@@ -30,12 +30,8 @@ const labelForRename = (lang: "fr" | "en", label: string) => lang === "fr" ? "Re
 
 function RenameButton({ label, text, onClick }: { label: string; text: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="check-rename forma-focus-glow min-h-11 min-w-11 shrink-0 cursor-pointer whitespace-nowrap px-2.5 text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
-    >
+    <button type="button" aria-label={label} onClick={onClick}
+      className="check-rename forma-focus-glow min-h-11 min-w-11 shrink-0 cursor-pointer whitespace-nowrap px-2.5 text-[12px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">
       {text}
     </button>
   );
@@ -69,41 +65,25 @@ export const CheckItem = defineComponent({
     }, [registerChecked, props.id, checked]);
 
     return (
-      <div
-        {...(bindSource ? bindSource() : {})}
-        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
-      >
+      <div data-check-id={props.id} {...(bindSource ? bindSource() : {})}
+        className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
         {editing ? (
           <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5">
             <CheckGlyph checked={checked} />
-            <InlineRename
-              initial={label}
-              ariaLabel={renameLabel}
-              onCommit={(next) => {
-                ctx?.rename(props.id, next);
-                setEditing(false);
-              }}
-              onCancel={() => setEditing(false)}
-            />
+            <InlineRename initial={label} ariaLabel={renameLabel}
+              onCommit={(next) => { ctx?.rename(props.id, next); setEditing(false); }} onCancel={() => setEditing(false)} />
           </div>
         ) : (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={checked}
-            onPointerDown={wave.onPointerDown}
+          <button type="button" role="checkbox" aria-checked={checked} onPointerDown={wave.onPointerDown}
             onClick={(event) => { wave.trigger(event, !checked ? "positive" : "signal"); field.setValue(!checked); }}
-            className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-          >
+            className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
             <CheckGlyph checked={checked} />
             <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
               <span data-done={checked ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{label}</span>
             </span>
           </button>
         )}
-        {shortMeta(props.meta) ? (
-          <span title={shortMeta(props.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(props.meta)}</span>
-        ) : null}
+        {shortMeta(props.meta) ? <span title={shortMeta(props.meta) ?? undefined} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{shortMeta(props.meta)}</span> : null}
         <RenameButton label={renameLabel} text={lang === "fr" ? "Renommer" : "Edit"} onClick={() => setEditing(true)} />
       </div>
     );
@@ -126,29 +106,17 @@ function CustomCheckRow({
   const renameLabel = labelForRename(lang, item.label);
   const meta = item.meta === "you" ? null : shortMeta(item.meta);
   return (
-    <div className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div data-check-id={item.id} className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
       {editing ? (
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5">
           <CheckGlyph checked={item.checked} />
-          <InlineRename
-            initial={item.label}
-            ariaLabel={renameLabel}
-            onCommit={(next) => {
-              onRename(next);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
+          <InlineRename initial={item.label} ariaLabel={renameLabel}
+            onCommit={(next) => { onRename(next); setEditing(false); }} onCancel={() => setEditing(false)} />
         </div>
       ) : (
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={item.checked}
-          onPointerDown={wave.onPointerDown}
+        <button type="button" role="checkbox" aria-checked={item.checked} onPointerDown={wave.onPointerDown}
           onClick={(event) => { wave.trigger(event, !item.checked ? "positive" : "signal"); onToggle(); }}
-          className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-        >
+          className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
           <CheckGlyph checked={item.checked} />
           <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${item.checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
             <span data-done={item.checked ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{item.label}</span>
@@ -157,6 +125,62 @@ function CustomCheckRow({
       )}
       {meta ? <span title={meta} className="max-w-[45%] shrink-0 truncate text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">{meta}</span> : null}
       <RenameButton label={renameLabel} text={lang === "fr" ? "Renommer" : "Edit"} onClick={() => setEditing(true)} />
+    </div>
+  );
+}
+
+function ChecklistList({
+  children,
+  customItems,
+  lang,
+  onToggle,
+  onRename,
+}: {
+  children: ReactNode;
+  customItems: CustomCheckItem[];
+  lang: "fr" | "en";
+  onToggle: (id: string) => void;
+  onRename: (id: string, label: string) => void;
+}) {
+  const streaming = useIsStreaming();
+  const listRef = useRef<HTMLDivElement>(null);
+  const prevTops = useRef(new Map<string, number>());
+  const flipAnims = useRef(new Map<string, Animation>());
+  useEffect(() => () => { flipAnims.current.forEach((a) => a.cancel()); flipAnims.current.clear(); }, []);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const reduce = streaming || (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+    const nextTops = new Map<string, number>();
+    const moves: Array<{ id: string; row: HTMLElement; dy: number }> = [];
+    for (const row of list.querySelectorAll<HTMLElement>("[data-check-id]")) {
+      const id = row.dataset.checkId;
+      if (!id) continue;
+      const top = row.offsetTop;
+      nextTops.set(id, top);
+      if (reduce) continue;
+      const oldTop = prevTops.current.get(id);
+      if (oldTop === undefined) continue;
+      const dy = oldTop - top;
+      if (Math.abs(dy) >= 2) moves.push({ id, row, dy });
+    }
+    prevTops.current = nextTops;
+    for (const { id, row, dy } of moves) {
+      if (typeof row.animate !== "function") continue;
+      flipAnims.current.get(id)?.cancel();
+      try {
+        const anim = row.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 260, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+        flipAnims.current.set(id, anim);
+      } catch { /* Ignore in JSDOM. */ }
+    }
+  });
+  return (
+    <div ref={listRef} className="divide-y divide-[color:var(--line)]">
+      {children}
+      {customItems.map((item) => (
+        <CustomCheckRow key={item.id} item={item} lang={lang}
+          onToggle={() => onToggle(item.id)} onRename={(label) => onRename(item.id, label)} />
+      ))}
     </div>
   );
 }
@@ -226,9 +250,6 @@ export const ChecklistBoard = defineComponent({
             <h3>{props.title}</h3>
             <div className="flex flex-wrap items-center gap-2 [grid-area:2/1]">
               <CompletionCount done={doneCount} total={totalCount} lang={lang} />
-              <span data-progress-pill="" className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--line)] px-2.5 py-0.5 text-[12px] font-medium leading-4 tabular-nums transition-colors duration-200 motion-reduce:transition-none ${complete ? "bg-[var(--positive-soft)] text-[var(--positive)]" : "bg-[var(--surface-alt)] text-[var(--fg-muted)]"}`}>
-                <span className={complete ? "font-semibold" : "text-[var(--fg)]"}>{doneCount}/{totalCount}</span><span>· {pct}%</span>
-              </span>
             </div>
             <button
               type="button"
@@ -258,18 +279,9 @@ export const ChecklistBoard = defineComponent({
         <ChecklistContext.Provider value={value}>
           <ChecklistProgressContext.Provider value={progressValue}>
           <div data-board-list="" className="overflow-hidden rounded-[20px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-            <div className="divide-y divide-[color:var(--line)]">
+            <ChecklistList customItems={customItems} lang={lang} onToggle={toggleCustom} onRename={rename}>
               {renderNode(props.items ?? [])}
-              {customItems.map((item) => (
-                <CustomCheckRow
-                  key={item.id}
-                  item={item}
-                  lang={lang}
-                  onToggle={() => toggleCustom(item.id)}
-                  onRename={(label) => rename(item.id, label)}
-                />
-              ))}
-            </div>
+            </ChecklistList>
           </div>
           </ChecklistProgressContext.Provider>
         </ChecklistContext.Provider>

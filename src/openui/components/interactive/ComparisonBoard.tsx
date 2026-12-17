@@ -4,6 +4,7 @@ import type { ActionValue } from "../../types";
 import { ComparisonContext } from "./comparisonContext";
 import { OptionRow } from "./OptionRow";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 
 export const ComparisonBoard = defineComponent({
   name: "ComparisonBoard",
@@ -19,6 +20,7 @@ export const ComparisonBoard = defineComponent({
     const field = useStateField("selected", props.selected);
     const triggerAction = useTriggerAction();
     const formName = useFormName();
+    const roving = useRovingHighlight('[role="radio"]');
     const selected = typeof field.value === "string" ? field.value : "";
     const select = (id: string, action?: ActionValue) => {
       field.setValue(id);
@@ -35,7 +37,10 @@ export const ComparisonBoard = defineComponent({
           {props.title}
         </h3>
         <div className="overflow-hidden rounded-[22px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div role="radiogroup" aria-label={props.title} className="divide-y divide-[color:var(--line)]">
+          <div role="radiogroup" aria-label={props.title} ref={roving.containerRef} className="forma-roving-host divide-y divide-[color:var(--line)]"
+            onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
+            onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+            <RovingPill style={roving.pillStyle} className="forma-roving-flush" />
             <ComparisonContext.Provider value={{ selected, select }}>
               {renderNode(props.items ?? [])}
             </ComparisonContext.Provider>

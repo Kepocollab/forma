@@ -13,13 +13,6 @@ const toneClass: Record<Tone, string> = {
   warning: "text-[var(--warning)]",
 };
 
-const hairlineAccent: Record<Tone, string> = {
-  neutral: "via-[var(--line-strong)] opacity-60",
-  positive: "via-[var(--positive)] opacity-75",
-  signal: "via-[var(--signal)] opacity-80",
-  warning: "via-[var(--warning)] opacity-80",
-};
-
 export const MetricTile = defineComponent({
   name: "MetricTile",
   description:
@@ -52,16 +45,10 @@ export const MetricTile = defineComponent({
         data-source-ref={sourceRef || undefined}
         data-metric-tile=""
         data-interactive={interactive ? "true" : "false"}
-        className={`relative flex min-w-0 cursor-default flex-col gap-1 overflow-hidden rounded-[16px] border border-[color:var(--line)] bg-[var(--surface)] px-3 py-2.5 shadow-[var(--shadow-card)] sm:px-3.5 sm:py-2.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 only:px-3.5 only:py-2.5 ${
-          interactive
-            ? "transition-[border-color,box-shadow] duration-200 hover:border-[color-mix(in_srgb,var(--signal)_45%,var(--line))]"
-            : ""
+        className={`relative flex min-w-0 cursor-default flex-col gap-1 px-3 py-2.5 sm:px-4 sm:py-3 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 only:px-4 ${
+          interactive ? "transition-colors duration-200" : ""
         } ${patchClass(isPatched, pulseKey)}`}
       >
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-3 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent to-transparent ${hairlineAccent[tone]}`}
-        />
         <div className="flex items-center justify-between gap-1.5">
           <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
             {labelText}
@@ -78,7 +65,7 @@ export const MetricTile = defineComponent({
             </button>
           ) : null}
         </div>
-        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(0.95rem,3.6vw,1.08rem)] font-semibold leading-[1.32] tracking-[-0.025em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
+        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(1.05rem,3.6vw,1.13rem)] font-semibold leading-[1.25] tracking-[-0.028em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
           <AnimatedValue text={valueText} />
         </span>
         {deltaText ? (
@@ -92,10 +79,10 @@ export const MetricTile = defineComponent({
 });
 
 function gridClass(count: number): string {
-  if (count <= 1) return "grid grid-cols-1 gap-2 sm:gap-2.5";
-  if (count === 2) return "grid grid-cols-2 gap-2 sm:gap-2.5";
-  if (count === 3) return "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1";
-  return "grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5";
+  if (count <= 1) return "grid grid-cols-1";
+  if (count === 2) return "grid grid-cols-2";
+  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3";
+  return "grid grid-cols-2 sm:grid-cols-4";
 }
 
 export const MetricStrip = defineComponent({

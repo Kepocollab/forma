@@ -40,6 +40,7 @@ function prepare(source: LocalSource, excerpts: readonly SourceExcerpt[], prompt
     $ledgerCurrency: unit,
     $ledgerRules: previous?.$ledgerRules ?? [],
     $ledgerDirection: previous?.$ledgerDirection ?? "",
+    $ledgerPlans: Array.isArray(previous?.$ledgerPlans) ? previous.$ledgerPlans : [],
   };
   return { initialState, lang, addedCount: merged.addedCount };
 }
@@ -69,9 +70,9 @@ export function ledgerSummary(state: State, view = ledgerView(state)): string {
 function ledgerCode(lang: ContextLang) {
   return [
     "$ledger = []", '$ledgerMonth = ""', "$ledgerBudget = -1", "$ledgerRules = []",
-    '$ledgerDirection = ""', '$ledgerCurrency = ""',
+    '$ledgerDirection = ""', '$ledgerCurrency = ""', "$ledgerPlans = []",
     "root = Surface([statement])",
-    `statement = MonthlyLedger("${lang}", $ledger, $ledgerMonth, $ledgerBudget, $ledgerRules, $ledgerDirection, $ledgerCurrency)`,
+    `statement = MonthlyLedger("${lang}", $ledger, $ledgerMonth, $ledgerBudget, $ledgerRules, $ledgerDirection, $ledgerCurrency, $ledgerPlans)`,
   ].join("\n");
 }
 
@@ -79,7 +80,7 @@ export function buildEmptyLedger(lang: ContextLang, now = new Date()) {
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const initialState = {
     $ledger: [JSON.stringify({ sourceId: "manual", lang, currency: "", entries: [] })],
-    $ledgerMonth: month, $ledgerBudget: -1, $ledgerRules: [] as string[], $ledgerDirection: "", $ledgerCurrency: "",
+    $ledgerMonth: month, $ledgerBudget: -1, $ledgerRules: [] as string[], $ledgerDirection: "", $ledgerCurrency: "", $ledgerPlans: [] as string[],
   };
   return { code: ledgerCode(lang), title: lang === "fr" ? "Mes comptes du mois" : "Monthly spending", initialState };
 }

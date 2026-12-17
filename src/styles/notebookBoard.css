@@ -1,0 +1,108 @@
+/* Real OpenUI NotebookBoard — bounded sheet, clean right edge, 1-by-1 spiral tear & 3D hinged turn. */
+.nb-board-stage {
+  position: relative; width: 100%; display: flex; flex-direction: column; align-items: center;
+  padding: 18px 12px 12px;
+}
+.nb-board-box {
+  position: relative;
+  pointer-events: auto;
+  width: clamp(320px, 34vw, 430px); max-width: 430px; min-width: 320px;
+  height: clamp(340px, 53vh, 424px); max-height: 424px; min-height: 340px;
+}
+.nb-board-sketch {
+  position: absolute; inset: -16px; width: calc(100% + 32px); height: calc(100% + 32px);
+  pointer-events: none; z-index: 12; overflow: visible;
+}
+.nb-board-sketch-line { fill: none; stroke: var(--fg); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; opacity: 0.72; }
+.nb-board-sketch-guide { fill: none; stroke: var(--fg-muted); stroke-width: 1.2; stroke-linecap: round; opacity: 0.34; }
+.nb-board-sketch-margin { fill: none; stroke: var(--ink-amber, var(--warning)); stroke-width: 1.8; stroke-linecap: round; opacity: 0.85; }
+
+.nb-board-wrap { position: relative; width: 100%; height: 100%; z-index: 6; will-change: transform, opacity; transform-origin: 50% 50%; }
+.nb-board-wrap.is-closing {
+  opacity: 0 !important;
+  transform: scale(0.12) translate3d(0, 14px, 0) !important;
+  pointer-events: none;
+  transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease;
+}
+.nb-board-wrap.is-reduced-fade { animation: nbReducedFade 240ms ease both; }
+@keyframes nbReducedFade { from { opacity: 0; } to { opacity: 1; } }
+
+.nb-board-shell {
+  position: relative; width: 100%; height: 100%; display: flex; align-items: stretch;
+  padding: 6px 8px 8px 0; border-radius: 14px 18px 18px 14px; background-color: #231C17;
+  box-shadow: var(--nb-shadow); will-change: opacity, transform;
+}
+.nb-board-paper {
+  position: relative; z-index: 6; flex: 1; min-width: 0; min-height: 0; margin-left: 11px;
+  display: flex; flex-direction: column; background: var(--paper-bg);
+  border-radius: 4px 12px 12px 4px; border: 1px solid rgba(24, 22, 19, 0.09); overflow: hidden;
+  will-change: clip-path, opacity, transform;
+}
+.nb-board-paper::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 42px; pointer-events: none; z-index: 4;
+  background: linear-gradient(90deg, rgba(22, 18, 14, 0.13) 0%, rgba(22, 18, 14, 0.045) 14px, transparent 42px);
+}
+:is(:root.dark, [data-theme="dark"]) .nb-board-paper::before {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.12) 14px, transparent 42px);
+}
+
+.nb-board-content { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; min-height: 100%; padding-bottom: 18px; }
+.nb-board-ruling-bg { position: absolute; inset: 0 -18px 0 -48px; pointer-events: none; z-index: 0; }
+.nb-board-content > :not(.nb-board-ruling-bg) { position: relative; z-index: 2; }
+.nb-board-free {
+  flex: none; width: 100%; min-height: 56px; margin-top: 2px; padding: 0; border: 0; outline: none; resize: none;
+  background: transparent; color: var(--fg); font: 400 14px/28px var(--font-sans); overflow: hidden;
+}
+.nb-board-free::placeholder { color: var(--fg-muted); opacity: 0.72; }
+
+/* Tear zone strictly on margin left of title (0px overlap) */
+.nb-tear-corner {
+  position: absolute; top: 0; left: 16px; width: 28px; height: 34px; z-index: 10;
+  cursor: grab; touch-action: none; background: transparent; border: 0; padding: 0;
+}
+.nb-tear-corner:active { cursor: grabbing; }
+.nb-tear-curl {
+  position: absolute; top: 0; left: 0; width: 0; height: 0; border-style: solid;
+  border-width: 18px 18px 0 0; border-bottom-right-radius: 5px;
+  border-color: var(--paper-stack-2) transparent transparent transparent;
+  box-shadow: 1.5px 1.5px 4px rgba(24, 22, 19, 0.16);
+  opacity: 0.45; transform: scale(0.78); transform-origin: top left; pointer-events: none;
+  transition: opacity 180ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+.nb-tear-corner:hover .nb-tear-curl, .nb-tear-corner:focus-visible .nb-tear-curl { opacity: 1; transform: scale(1.06); }
+
+/* Hinged 3D spiral page-turn overlay */
+.nb-flip-sheet {
+  position: absolute; inset: 0; z-index: 14; pointer-events: none;
+  background: var(--paper-bg); border-radius: 4px 12px 12px 4px; border: 1px solid rgba(24, 22, 19, 0.12);
+  transform-origin: 14px 50%; backface-visibility: hidden; will-change: transform, opacity, box-shadow; overflow: hidden;
+}
+.nb-flip-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(24, 22, 19, 0.02) 0%, rgba(24, 22, 19, 0.16) 72%, rgba(24, 22, 19, 0.28) 100%); opacity: 0; }
+.nb-flip-cast { position: absolute; inset: 0; z-index: 11; pointer-events: none; background: linear-gradient(90deg, rgba(20, 16, 12, 0.22) 0%, rgba(20, 16, 12, 0.06) 45%, transparent 78%); opacity: 0; }
+.nb-tear-fleck { position: absolute; left: 26px; width: 4px; height: 4px; border-radius: 1px; z-index: 18; background: var(--paper-bg); border: 1px solid rgba(24, 22, 19, 0.22); pointer-events: none; }
+
+/* Flying Trait avatar during live OpenUI drawing — exact same size as DesktopCompanion for 0ms seamless handoff */
+.nb-avatar-carrier { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 20; pointer-events: none; will-change: transform; }
+.nb-avatar-carrier .trait-slot { --s: 56px; translate: -50% -50%; }
+.nb-board-box[data-dragging="true"] { cursor: grabbing; user-select: none; }
+.nb-board-box .notebook-head { cursor: grab; touch-action: none; }
+.nb-board-box .notebook-head:active { cursor: grabbing; }
+.nb-board-box .notebook-head input, .nb-board-box .notebook-head button { cursor: auto; }
+.nb-board-box .notebook-head button { cursor: pointer; }
+.nb-board-box .notebook-title { font-size: 15px; min-width: 0; }
+.nb-board-box .nb-line-input { font-size: 13px; }
+.nb-board-box :is(input, textarea):is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+
+/* Draggable torn loose sheet */
+.nb-torn-sheet {
+  position: fixed; left: 0; top: 0; z-index: 85; width: 224px; min-height: 188px;
+  border-radius: 3px 11px 11px 3px; background: var(--paper-bg); border: 1px solid var(--line-strong);
+  box-shadow: 0 18px 42px -8px rgba(20, 16, 12, 0.30), 0 4px 12px rgba(20, 16, 12, 0.14);
+  padding: 10px 12px 12px 18px; user-select: none; touch-action: none; cursor: grab; will-change: transform;
+}
+.nb-torn-sheet:active { cursor: grabbing; }
+.nb-torn-sheet::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(24, 22, 19, 0.18) 0 3px, transparent 3px 7px);
+  border-right: 1px dashed rgba(24, 22, 19, 0.12);
+}

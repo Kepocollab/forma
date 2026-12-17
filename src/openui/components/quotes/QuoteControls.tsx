@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { useId, useState } from "react";
+import { AtelierSelect } from "@/components/studio/AtelierSelect";
 import type { QuoteLimits } from "@/context/impact/quoteLimits";
 import { parseCentsStrict } from "@/context/impact/quotesMath";
 
@@ -20,15 +21,17 @@ export function QuoteControls({ fr, limits, currency, disabled, update }: Props)
       <div className="fq-rule">
         <label htmlFor={filterId}>{fr ? "Réception" : "Arrival"}</label>
         <div className="fq-bound">
-          <select id={filterId} data-testid="quote-rule" value={!filterDelay ? "off" : strictDays ? "strict" : "inclusive"}
-            onChange={(e) => {
-              const strict = e.target.value === "strict";
-              update({ filterDelay: e.target.value !== "off", strictDays: strict, maxDays: strict ? Math.max(maxDays, 1) : maxDays });
-            }}>
-            <option value="off">{fr ? "Sans limite" : "Any time"}</option>
-            <option value="inclusive">{fr ? "Sous" : "Within"}</option>
-            <option value="strict">{fr ? "Moins de" : "Under"}</option>
-          </select>
+          <AtelierSelect id={filterId} testId="quote-rule" ariaLabel={fr ? "Réception" : "Arrival"} align="end" disabled={disabled}
+            value={!filterDelay ? "off" : strictDays ? "strict" : "inclusive"}
+            options={[
+              { value: "off", label: fr ? "Sans limite" : "Any time" },
+              { value: "inclusive", label: fr ? "Sous" : "Within" },
+              { value: "strict", label: fr ? "Moins de" : "Under" },
+            ]}
+            onChange={(next) => {
+              const strict = next === "strict";
+              update({ filterDelay: next !== "off", strictDays: strict, maxDays: strict ? Math.max(maxDays, 1) : maxDays });
+            }} />
           {filterDelay && <div className="fq-step">
             <button type="button" aria-label={fr ? "Un jour de moins" : "One day less"} onClick={() => setDays(maxDays - 1)} disabled={maxDays <= Number(strictDays)}><Minus size={13} /></button>
             <label>

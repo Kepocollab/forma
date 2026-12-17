@@ -1,4 +1,4 @@
-import { siblings, type Pieces } from "./spatialModel";
+import { pieceHalfExtents, siblings, type Pieces } from "./spatialModel";
 
 export type GuideLine = { axis: "x" | "y"; pos: number; from: number; to: number; kind: "center" | "edge" };
 export type ClearanceTick = {
@@ -15,10 +15,10 @@ function groupBounds(pieces: Pieces, id: string, width: number, height: number) 
   const origin = pieces[id]!;
   const group = siblings(pieces, id).map((k) => pieces[k]!);
   return {
-    minX: origin.x + Math.max(...group.map((q) => (q.w ?? 0) / 2 - q.x)),
-    maxX: origin.x + Math.min(...group.map((q) => width - (q.w ?? 0) / 2 - q.x)),
-    minY: origin.y + Math.max(...group.map((q) => (q.h ?? 0) / 2 - q.y)),
-    maxY: origin.y + Math.min(...group.map((q) => height - (q.h ?? 0) / 2 - q.y)),
+    minX: origin.x + Math.max(...group.map((q) => pieceHalfExtents(q).hw - q.x)),
+    maxX: origin.x + Math.min(...group.map((q) => width - pieceHalfExtents(q).hw - q.x)),
+    minY: origin.y + Math.max(...group.map((q) => pieceHalfExtents(q).hh - q.y)),
+    maxY: origin.y + Math.min(...group.map((q) => height - pieceHalfExtents(q).hh - q.y)),
   };
 }
 
@@ -61,7 +61,7 @@ function pushAxisTargets(out: Target[], center: number, half: number, from: numb
   if (half > 0) out.push({ pos: center - half, from, to, kind: "edge" }, { pos: center + half, from, to, kind: "edge" });
 }
 
-/** Magnetically snap a piece's center or outer edges to room centerlines and placed items. */
+/** Magnetically snap a piece's center or effective outer edges to room centerlines and placed items. */
 export function snapPieceToGuides(
   pieces: Pieces, id: string, rawX: number, rawY: number, width: number, height: number,
   options?: { threshold?: number; disabled?: boolean },
@@ -77,12 +77,12 @@ export function snapPieceToGuides(
   const yTargets: Target[] = [{ pos: height / 2, from: 0, to: width, kind: "center" }];
   for (const [k, other] of Object.entries(pieces)) {
     if (groupIds.has(k) || !other.placed) continue;
-    const ohw = (other.w ?? 0) / 2, ohh = (other.h ?? 0) / 2;
+    const { hw: ohw, hh: ohh } = pieceHalfExtents(other);
     pushAxisTargets(xTargets, other.x, ohw, other.y - ohh, other.y + ohh);
     pushAxisTargets(yTargets, other.y, ohh, other.x - ohw, other.x + ohw);
   }
 
-  const hw = (origin.w ?? 0) / 2, hh = (origin.h ?? 0) / 2;
+  const { hw, hh } = pieceHalfExtents(origin);
   const xOff = hw > 0 ? [0, -hw, hw] : [0], yOff = hh > 0 ? [0, -hh, hh] : [0];
   const sx = solveAxis(rawX, b.minX, b.maxX, xOff, xTargets, threshold);
   const sy = solveAxis(rawY, b.minY, b.maxY, yOff, yTargets, threshold);
@@ -101,20 +101,20 @@ const bandOverlaps = (aMin: number, aMax: number, aMid: number, bMin: number, bM
     : aMax > aMin ? bMid >= aMin - 1e-4 && bMid <= aMax + 1e-4
     : Math.abs(aMid - bMid) <= 0.15;
 
-/** Measure nearest metric distances (> 0.02 m) from dragged outer edges to walls or placed items. */
+/** Measure nearest metric distances (> 0.02 m) from effective outer edges to walls or placed items. */
 export function measureClearances(pieces: Pieces, id: string, width: number, height: number, fr: boolean): ClearanceTick[] {
   const p = pieces[id];
   if (!p) return [];
   const groupIds = new Set(siblings(pieces, id));
   const others = Object.entries(pieces).filter(([k, q]) => !groupIds.has(k) && q.placed).map(([, q]) => q);
-  const hw = (p.w ?? 0) / 2, hh = (p.h ?? 0) / 2;
+  const { hw, hh } = pieceHalfExtents(p);
   const left = p.x - hw, right = p.x + hw, top = p.y - hh, bottom = p.y + hh;
   const fmt = (d: number) => `${(Math.round(d * 100) / 100).toLocaleString(fr ? "fr-FR" : "en-US", { maximumFractionDigits: 2 })} m`;
   const ticks: ClearanceTick[] = [];
 
   let lx = 0, ly = p.y, rx = width, ry = p.y, ty = 0, tx = p.x, by = height, bx = p.x;
   for (const q of others) {
-    const qhw = (q.w ?? 0) / 2, qhh = (q.h ?? 0) / 2;
+    const { hw: qhw, hh: qhh } = pieceHalfExtents(q);
     const ql = q.x - qhw, qr = q.x + qhw, qt = q.y - qhh, qb = q.y + qhh;
     if (bandOverlaps(top, bottom, p.y, qt, qb, q.y)) {
       const midY = hh > 0 && qhh > 0 ? (Math.max(top, qt) + Math.min(bottom, qb)) / 2 : p.y;

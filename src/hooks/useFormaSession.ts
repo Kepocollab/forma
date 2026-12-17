@@ -10,11 +10,11 @@ import { deriveChainedState } from "@/engine/chainState";
 import { useSessionConnection } from "./useSessionConnection";
 import { useSessionBoot } from "./useSessionBoot";
 import { localStatus } from "@/engine/storageStatus";
-import type { EngineSource, LiveErrorInfo, LiveStatus, StreamMetrics, StreamMode } from "@/engine/types";
+import type { EngineSource, LiveErrorInfo, StreamMetrics, StreamMode } from "@/engine/types";
 import { createCustomWorkspaceId, isPrivateWorkspace, readLocalWorkspaceMirror, sanitizeDecisionNote, sanitizeStateSnapshot, workspaceIdForScenario, type SavedWorkspace } from "@/engine/workspaceStore";
 import { parseImportedOpenUiSnapshot } from "@/engine/openuiImport";
 import { migrateLegacyRentWorkspace } from "@/engine/rentHorizonMigration";
-import { INITIAL_METRICS, streamPhaseLabel, applyStateOverridesToCode, dispatchAction, formatEngineLabel, resetSnapshot, isFrenchLanguageSelected, readSavedLiveModel, saveLiveModelChoice, metricsForRestoredWorkspace, nextForkLabel, nextForkTitle, resumeWorkspace, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
+import { INITIAL_METRICS, streamPhaseLabel, applyStateOverridesToCode, dispatchAction, formatEngineLabel, resetSnapshot, isFrenchLanguageSelected, metricsForRestoredWorkspace, nextForkLabel, nextForkTitle, resumeWorkspace, upsertWorkspaceList, type ExportKind, type FormaActionEvent, type RunSurfaceOptions } from "@/hooks/sessionHelpers";
 import { RunRegistry } from "@/hooks/runRegistry";
 import { createRunActions } from "@/hooks/sessionRuns";
 import { shouldBootHome, reloadingWorkspace, rememberMode, rememberWorkspace, savedMode } from "@/hooks/autoLive";
@@ -34,14 +34,7 @@ export function useFormaSession() {
   const reapprove = useRef<((id: string, text: string) => void) | undefined>(undefined);
   const [showHome, setShowHome] = useState<boolean>(() => shouldBootHome({ restoring: Boolean(reloadingWorkspace(readLocalWorkspaceMirror())), hasShareHash: typeof window !== "undefined" && window.location.hash.includes("forma=") }));
   const [liveError, setLiveError] = useState<LiveErrorInfo | null>(null);
-  const { liveStatus, setLiveStatus, connection } = useSessionConnection(notify, () => setMode("live"), () => setLiveError(null));
-  const savedModelRef = useRef<string | null>(readSavedLiveModel());
-  const applyLiveStatus = (next: LiveStatus) => setLiveStatus(savedModelRef.current && next.available && next.models.includes(savedModelRef.current) ? { ...next, model: savedModelRef.current } : next);
-  function selectLiveModel(nextModel: string): void {
-    const clean = nextModel.trim(); if (!clean) return;
-    savedModelRef.current = clean; saveLiveModelChoice(clean);
-    setLiveStatus((prev) => ({ ...prev, model: clean })); notify(isFrenchLanguageSelected() ? `Modèle · ${clean}` : `Model · ${clean}`);
-  }
+  const { liveStatus, liveStatusRef, applyLiveStatus, selectLiveModel, connection } = useSessionConnection(notify, () => setMode("live"), () => setLiveError(null));
   const [registry] = useState(() => new RunRegistry()); useSyncExternalStore(registry.subscribe, registry.getVersion);
   const { workspaces, workspacesRef, persistNow, stageWorkspace, scheduleSave, settlePendingSave, replaceList, removePersisted, loadInto, peerDrafts, refreshFromDisk, acceptNumber, acceptAssignment } = useWorkspacePersistence(() => new Set([activeIdRef.current, ...registry.streamingIds()]), onPeer, id => registry.get(id)?.phase === "streaming");
   const undoHistory = useWorkspaceHistory(); const patchCountRef = useRef(0);
@@ -82,7 +75,7 @@ export function useFormaSession() {
     setMetrics(metricsForRestoredWorkspace(workspace.code, engine)); setRenderKey((k) => k + 1);
   }
   const change = useChangeRequests({ activeId:activeWorkspaceId,showHome,status:liveStatus,live:mode==="live",registry,notify, current:()=>workspacesRef.current.find(w=>w.id===activeIdRef.current),flush:()=>settlePendingSave("flush"), patch:(...args):Promise<void>=>runs.runPatch(...args),start:runSurface });
-  const runs = createRunActions({ changes:change.bridge, reapprove: (id, text) => reapprove.current?.(id, text), registry, activeId: activeIdRef, code: codeRef, liveState: liveStateRef, patchCount: patchCountRef, mode: modeRef, renamed: manuallyRenamedRef, workspaces: workspacesRef, persistNow, stage: stageWorkspace, flushSaves: () => settlePendingSave("flush"), recordUndo: (id, snapshot) => undoHistory.recordBeforeChange(id, snapshot), clearUndo: (id) => undoHistory.clear(id), notify, show: (workspace, engine) => restoreWorkspace(workspace, engine), setCode, setTitle, setScenarioId, setMetrics, setPatchCount, setLiveError, setHydrated: setHydratedState, bumpRender: () => setRenderKey((k) => k + 1), highlight: (symbols, lines) => { setPatchedSymbols(new Set(symbols)); setHighlightedLines(new Set(lines)); setPatchPulseKey((k) => k + 1); } });
+  const runs = createRunActions({ getLiveModel: () => liveStatusRef.current.model, changes:change.bridge, reapprove: (id, text) => reapprove.current?.(id, text), registry, activeId: activeIdRef, code: codeRef, liveState: liveStateRef, patchCount: patchCountRef, mode: modeRef, renamed: manuallyRenamedRef, workspaces: workspacesRef, persistNow, stage: stageWorkspace, flushSaves: () => settlePendingSave("flush"), recordUndo: (id, snapshot) => undoHistory.recordBeforeChange(id, snapshot), clearUndo: (id) => undoHistory.clear(id), notify, show: (workspace, engine) => restoreWorkspace(workspace, engine), setCode, setTitle, setScenarioId, setMetrics, setPatchCount, setLiveError, setHydrated: setHydratedState, bumpRender: () => setRenderKey((k) => k + 1), highlight: (symbols, lines) => { setPatchedSymbols(new Set(symbols)); setHighlightedLines(new Set(lines)); setPatchPulseKey((k) => k + 1); } });
   async function runSurface(opts: RunSurfaceOptions): Promise<void> { userActedRef.current = true; return startSurface(opts); }
   function openNewHome(): void { userActedRef.current = true; settlePendingSave("flush"); setToast(null); setShowHome(true); rememberWorkspace(""); }
   function runScenarioStarter(id: string): void { void runSurface({ scenarioId: id, pushHistory: false, instantStarter: true }); }
@@ -195,7 +188,7 @@ export function useFormaSession() {
     userActedRef.current = true; settlePendingSave("flush");
     const saved = workspacesRef.current.find((item) => item.id === id); if (!saved) return;
     const locked = saved.status !== "locked";
-    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Marked exploring");
+    if (persistNow({ ...saved, status: locked ? "locked" : "exploring", updatedAt: Date.now() }, true)) notify(locked ? french() ? "Espace verrouillé" : "Decision locked" : french() ? "Espace déverrouillé" : "Workspace unlocked");
   }
   function importOpenUiSnapshot(rawText: string, filename: string): void {
     const result = parseImportedOpenUiSnapshot(rawText, filename); if (!result.ok) { notify(french() ? "Fichier OpenUI invalide. Vérifie le format et sa taille." : `Invalid .openui: ${result.error}`); return; }

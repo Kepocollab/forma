@@ -151,11 +151,15 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
               data-testid={`compare-split-${pct}`}
               aria-pressed={split === pct}
               onClick={() => setSplit(pct)}
-              className={`forma-press h-6 rounded-full px-2 text-[12px] font-medium tabular-nums ${
-                split === pct ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-              }`}
+              className="forma-press forma-focus-glow inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-1"
             >
-              {pct}%
+              <span
+                className={`inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium tabular-nums transition-colors ${
+                  split === pct ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                }`}
+              >
+                {pct}%
+              </span>
             </button>
           ))}
         </div>
@@ -199,7 +203,7 @@ export function CompareSplitCanvas({ left, right, lang }: CompareSplitCanvasProp
             onPointerCancel={onDividerUp}
             onLostPointerCapture={onDividerUp}
             onKeyDown={onDividerKeyDown}
-            className="forma-focus-glow absolute inset-y-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
+            className="forma-focus-glow absolute inset-y-0 z-10 w-11 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
             style={{ left: `${split}%` }}
           >
             <span aria-hidden="true" className="mx-auto mt-5 block h-[calc(100%-20px)] w-[1.5px] bg-[var(--fg)] opacity-60" />

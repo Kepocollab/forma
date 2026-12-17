@@ -8,7 +8,7 @@ pub(super) fn locked_route(payload: &Json, config: &LiveConfig, model: &str, pat
     if !fixed { return Ok(None); }
     if config.provider != "openui-gateway"
         || config.endpoint() != "https://api.thesys.dev/v1/chat/completions"
-        || model != "google/gemini-4-neon-free"
+        || model != config.default_model
         || patch
         || payload.get("currentCode").and_then(Json::as_str).is_some_and(|s| !s.trim().is_empty())
         || matches!(payload.get("history"), Some(Json::Arr(history)) if !history.is_empty())

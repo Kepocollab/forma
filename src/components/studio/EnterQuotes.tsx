@@ -1,9 +1,12 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { AtelierSelect } from "./AtelierSelect";
 import { readTabDraft, setTabDraft } from "@/engine/tabDraft";
 import { hasOffer, quoteEntryIssues, type QuoteRow } from "./quoteEntry";
 import "./quoteEntry.css";
+
+const CURRENCIES = ["€", "$", "£"].map((symbol) => ({ value: symbol, label: symbol }));
 
 const fresh = (): QuoteRow => ({ name: "", amount: "", days: "" });
 const offersDraft = z.object({
@@ -81,11 +84,11 @@ export function EnterQuotes({ fr, compare, cancel }: {
   return <form ref={form} className="fs-entry qe-editor" data-testid="manual-quotes"
     onSubmit={(e) => { e.preventDefault(); submit(); }}>
     <div className="fs-entry-head">
-      <label>{fr ? "Devise" : "Currency"}
-        <select value={unit} onChange={(e) => setUnit(e.target.value)}>
-          {["€", "$", "£"].map(symbol => <option key={symbol}>{symbol}</option>)}
-        </select>
-      </label>
+      <span className="inline-flex items-center gap-2">
+        <span className="text-[13px] text-[var(--fg-muted)]">{fr ? "Devise" : "Currency"}</span>
+        <AtelierSelect testId="quote-currency" align="end" value={unit} options={CURRENCIES}
+          ariaLabel={fr ? "Devise" : "Currency"} className="w-[84px]" onChange={setUnit} />
+      </span>
       <button type="button" className="fs-icon" onClick={cancel} aria-label={fr ? "Fermer" : "Close"}><X size={16}/></button>
     </div>
     <div className="fs-row qe-head" aria-hidden="true">{cols.map(label => <span key={label}>{label}</span>)}</div>

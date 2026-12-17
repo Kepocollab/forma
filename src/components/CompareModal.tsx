@@ -4,6 +4,8 @@ import { CompareSplitCanvas } from "@/components/CompareSplitCanvas";
 import type { ContextLang } from "@/context/types";
 import { areComparableWorkspaces, comparableWorkspaces, comparisonPair } from "@/engine/workspaceComparison";
 import { compareForDisplay } from "./CompareInstruments";
+import { EmptyStatePlate } from "./studio/EmptyStatePlate";
+import { AtelierSelect } from "./studio/AtelierSelect";
 import { usePanelPresence } from "./studio/Popup";
 import { formatSignedDelta, type WorkspaceVerdict } from "@/engine/workspaceVerdict";
 import type { SavedWorkspace, WorkspaceStatus } from "@/engine/workspaceStore";
@@ -15,7 +17,7 @@ export interface CompareModalProps {
 }
 
 const SELECT =
-  "forma-focus-glow mt-1.5 h-10 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--signal)]";
+  "forma-focus-glow mt-1.5 min-h-11 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] max-sm:text-[16px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--focus-ring-edge)]";
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -93,7 +95,7 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
     if (!open) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const pane = dialogRef.current;
-    (pane?.querySelector("select") ?? pane?.querySelector("button"))?.focus({ preventScroll: true });
+    (pane?.querySelector<HTMLElement>('[role="combobox"]') ?? pane?.querySelector("button"))?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Escape") { event.preventDefault(); close(); return; }
@@ -142,14 +144,22 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
           <>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
               <div className="grid shrink-0 gap-3 px-4 py-3.5 sm:grid-cols-2 sm:px-5">
-                <label className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Base de référence" : "Baseline"}<select value={left.id} onChange={(event) => {
-                  const next = event.target.value;
-                  setLeftId(next);
-                  const nextLeft = workspaces.find((item) => item.id === next);
-                  const peers = nextLeft ? comparableWorkspaces(workspaces, nextLeft) : [];
-                  if (!peers.some((item) => item.id === rightId)) setRightId(peers[0]?.id ?? "");
-                }} className={SELECT}>{workspaces.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>))}</select></label>
-                <label className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Variante comparée" : "Compared option"}<select value={right?.id ?? ""} disabled={comparablePeers.length === 0} onChange={(event) => setRightId(event.target.value)} className={SELECT}>{comparablePeers.length > 0 ? comparablePeers.map((item) => (<option key={item.id} value={item.id}>{item.title}</option>)) : (<option value="">{fr ? "Aucune variante comparable" : "No comparable option"}</option>)}</select></label>
+                <div className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Base de référence" : "Baseline"}
+                  <AtelierSelect className={SELECT} ariaLabel={fr ? "Base de référence" : "Baseline"} value={left.id}
+                    options={workspaces.map((item) => ({ value: item.id, label: item.title }))}
+                    onChange={(next) => {
+                      setLeftId(next);
+                      const nextLeft = workspaces.find((item) => item.id === next);
+                      const peers = nextLeft ? comparableWorkspaces(workspaces, nextLeft) : [];
+                      if (!peers.some((item) => item.id === rightId)) setRightId(peers[0]?.id ?? "");
+                    }} />
+                </div>
+                <div className="min-w-0 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Variante comparée" : "Compared option"}
+                  <AtelierSelect className={SELECT} ariaLabel={fr ? "Variante comparée" : "Compared option"} value={right?.id ?? ""}
+                    disabled={comparablePeers.length === 0}
+                    options={comparablePeers.map((item) => ({ value: item.id, label: item.title }))}
+                    placeholder={fr ? "Aucune variante comparable" : "No comparable option"} onChange={setRightId} />
+                </div>
               </div>
 
               {right ? (
@@ -162,11 +172,11 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                     </div>
                   )}
                   {!comparison?.tools && leftVerdict && rightVerdict ? (
-                    <div className="grid shrink-0 grid-cols-2 gap-2.5 px-4 pb-3.5 sm:px-5">
+                    <div className="grid shrink-0 grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 px-4 pb-3.5 sm:px-5">
                       <VerdictCell label={left.title} verdict={leftVerdict} status={left.status} lang={lang} slot={0} />
                       <VerdictCell label={right.title} verdict={rightVerdict} status={right.status} lang={lang} slot={1} />
                       {delta !== null ? (
-                        <div style={slotStyle(2)} className="forma-reveal col-span-2 flex justify-center pt-0.5">
+                        <div style={slotStyle(2)} className="forma-reveal min-[380px]:col-span-2 flex justify-center pt-0.5">
                           <span data-testid="compare-delta" className={`forma-mask-roll inline-flex items-center rounded-full px-4 py-1.5 text-[14px] font-semibold tabular-nums transition-colors duration-200 ${deltaToneClass(delta)}`}>
                             {rightTag} vs {leftTag}: {formatSignedDelta(delta, rightVerdict.unit)}
                           </span>
@@ -215,15 +225,12 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-10 text-center" data-testid="compare-no-peer">
-                  <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? `Aucune variante comparable pour « ${left.title} ».` : `No comparable plan yet for "${left.title}".`}</p>
-                  <p className="max-w-[38ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Créez un Plan B pour comparer deux versions du même outil côte à côte." : "Create Plan B to compare two versions of this tool side by side."}</p>
-                  {onCreateVariant && (
-                    <button type="button" data-testid="compare-create-variant" onClick={() => onCreateVariant(left.id)}
-                      className="forma-press mt-1 inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--accent-fg)]">
-                      {fr ? "Créer Plan B" : "Create Plan B"}
-                    </button>
-                  )}
+                <div className="px-4 py-6 sm:px-5">
+                  <EmptyStatePlate variant="compare" testId="compare-no-peer" actionTestId="compare-create-variant"
+                    title={fr ? `Aucun Plan B pour « ${left.title} »` : `No Plan B for “${left.title}” yet`}
+                    hint={fr ? "Crée un Plan B pour voir deux versions du même espace côte à côte." : "Create a Plan B to see two versions of this space side by side."}
+                    actionLabel={onCreateVariant ? (fr ? "Créer un Plan B" : "Create a Plan B") : undefined}
+                    onAction={onCreateVariant ? () => onCreateVariant(left.id) : undefined} />
                 </div>
               )}
             </div>
@@ -244,9 +251,10 @@ export function CompareModal({ open, workspaces, activeId, lang = "en", onClose,
             ) : null}
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
-            <p className="text-[14px] font-medium text-[var(--fg)]">{fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}</p>
-            <p className="max-w-[36ch] text-[12px] leading-snug text-[var(--fg-muted)]">{fr ? "Enregistrez deux espaces — ou dupliquez-en un et ajustez une hypothèse — pour les comparer côte à côte." : "Save two workspaces — or duplicate one and tweak a hypothesis — to see them side by side."}</p>
+          <div className="px-4 py-6 sm:px-5">
+            <EmptyStatePlate variant="compare" testId="compare-empty"
+              title={fr ? "Rien à comparer pour l’instant" : "Nothing to compare yet"}
+              hint={fr ? "Enregistre deux espaces — ou duplique celui-ci et ajuste une hypothèse." : "Save two spaces — or duplicate this one and tweak an assumption."} />
           </div>
         )}
       </div>

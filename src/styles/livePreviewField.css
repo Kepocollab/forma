@@ -1,0 +1,292 @@
+/*
+ * Light-mode 6-column alternating infinite vertical marquee of frozen OpenUI miniature pages.
+ * Zero box-shadow / mask-image / backdrop-filter thrash; will-change ONLY on the 6 .fm-bg-track layers.
+ */
+
+.fm-bg-field {
+  user-select: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  contain: strict;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(0);
+  color-scheme: light;
+  --bg-canvas: #FAF7F2;
+  --fg: #181613;
+  --surface: #FFFFFF;
+  --surface-alt: #F3EEE5;
+  --surface-hover: #EAE3D7;
+  --fg-muted: #5C554C;
+  --line: rgba(24, 22, 19, 0.09);
+  --line-strong: rgba(24, 22, 19, 0.17);
+  --accent: #181613;
+  --accent-fg: #FAF7F2;
+  --signal: #1E5A78;
+}
+
+.fm-bg-field[data-hidden="true"] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.fm-bg-field[data-hidden="true"] .fm-bg-track {
+  animation-play-state: paused;
+}
+
+.fm-bg-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--bg-canvas) 0%,
+    transparent 10%,
+    transparent 86%,
+    var(--bg-canvas) 100%
+  );
+}
+
+.fm-bg-grid {
+  --bg-gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bg-gap);
+  width: 100%;
+  height: 100%;
+  padding-inline: 10px;
+  align-items: start;
+}
+
+.fm-companion-stage .fm-bg-field .fm-bg-grid {
+  transition: opacity 320ms var(--ease-morph);
+}
+
+.fm-companion-stage .fm-bg-field[data-ready="false"] .fm-bg-grid {
+  opacity: 0;
+}
+
+@media (min-width: 640px) {
+  .fm-bg-grid {
+    --bg-gap: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-inline: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .fm-bg-grid {
+    --bg-gap: clamp(12px, 1.15vw, 15px);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding-inline: clamp(12px, 1.4vw, 20px);
+  }
+}
+
+.fm-bg-col {
+  min-width: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+.fm-bg-track {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bg-gap);
+  padding-bottom: var(--bg-gap);
+  will-change: transform;
+  animation: fm-marquee-up-2 var(--col-dur, 40s) linear infinite;
+  animation-delay: var(--col-delay, 0s);
+}
+
+.fm-bg-col[data-dir="down"] .fm-bg-track {
+  animation-name: fm-marquee-down-2;
+}
+
+.fm-bg-field[data-copies="3"] .fm-bg-track {
+  animation-name: fm-marquee-up-3;
+}
+
+.fm-bg-field[data-copies="3"] .fm-bg-col[data-dir="down"] .fm-bg-track {
+  animation-name: fm-marquee-down-3;
+}
+
+.fm-companion-stage[data-dragging-companion="true"] .fm-bg-tile {
+  pointer-events: none;
+}
+
+@keyframes fm-marquee-up-2 {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -50%, 0); }
+}
+
+@keyframes fm-marquee-down-2 {
+  from { transform: translate3d(0, -50%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes fm-marquee-up-3 {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -33.333333%, 0); }
+}
+
+@keyframes fm-marquee-down-3 {
+  from { transform: translate3d(0, -33.333333%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+/* Strictly contained card island — 1px hairline, zero shadow bloat, single shared scale. */
+.fm-bg-tile {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 10 / 11.5;
+  contain: strict;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg-canvas);
+  opacity: 0.82;
+  overflow: hidden;
+  pointer-events: auto;
+  transform-origin: 50% 50%;
+}
+
+.fm-bg-field:not([data-intro])[data-hidden="false"][data-reveal="a"] .fm-bg-col {
+  animation: fm-col-arrive-a 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) both;
+}
+
+.fm-bg-field:not([data-intro])[data-hidden="false"][data-reveal="b"] .fm-bg-col {
+  animation: fm-col-arrive-b 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) both;
+}
+
+@keyframes fm-col-arrive-a {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes fm-col-arrive-b {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.fm-bg-page {
+  pointer-events: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.fm-bg-page .fs-live-thumb {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-canvas);
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  transition: none;
+}
+
+.fm-companion-stage .fm-bg-field .fs-live-thumb-stage {
+  transform: scale(var(--thumb-scale, 0.25)) !important;
+}
+
+.fm-bg-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-canvas);
+}
+
+/* Whisper-quiet title pill revealed only on intent without backdrop-filter thrash. */
+.fm-bg-title {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 8px;
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--glass-modal);
+  color: var(--fg);
+  font: 520 0.75rem/1.25 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
+}
+
+@media (hover: hover) {
+  .fm-companion-stage .fm-bg-field .fm-bg-tile:hover .fm-bg-title {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Serene luminous halo + prompt dim veil cushioning the centered orb without offscreen grid surface re-blending. */
+.fm-bg-halo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 46% 38% at 50% 48%,
+    color-mix(in srgb, var(--bg-canvas) 82%, transparent) 0%,
+    color-mix(in srgb, var(--bg-canvas) 44%, transparent) 56%,
+    transparent 100%
+  );
+}
+
+.fm-bg-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--bg-canvas);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-morph);
+}
+
+.fm-bg-field[data-dimmed="true"] .fm-bg-veil {
+  opacity: 0.52;
+}
+
+@media (max-width: 639px) {
+  .fm-bg-halo {
+    background: radial-gradient(
+      ellipse 78% 36% at 50% 46%,
+      color-mix(in srgb, var(--bg-canvas) 84%, transparent) 0%,
+      color-mix(in srgb, var(--bg-canvas) 46%, transparent) 58%,
+      transparent 100%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-bg-track,
+  .fm-bg-tile {
+    animation: none !important;
+    transform: none !important;
+  }
+  .fm-bg-tile:hover .fm-bg-title { transform: none; }
+}
+
+/* Let clicks pass through the centered layout shell to the scrolling gallery wall. */
+.fm-companion-stage > .fm-companion-center {
+  pointer-events: none;
+  padding-inline: clamp(14px, 3vw, 24px);
+}
+.fm-companion-stage > .fm-companion-center > * {
+  pointer-events: auto;
+}

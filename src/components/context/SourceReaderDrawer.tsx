@@ -4,6 +4,7 @@ import type { DraftReview } from "@/hooks/workspaceChoices";
 import type { ContextLang, LocalSource, NormalizedRect, RetentionMode, SourceExcerpt } from "@/context/types";
 import { formatBytes, formatSourceKindLabel, getSourceCopy } from "./contextLabels";
 import { useReaderPresence } from "./useReaderPresence";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { SourceReaderContent } from "./SourceReaderContent";
 
 export interface SourceReaderDrawerProps {
@@ -34,27 +35,23 @@ const MIN_WIDTH = 320;
 const MAX_WIDTH = 640;
 
 export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
-  const {open,closing,
-  source,
-  excerpts,
-  highlightedExcerptId,
-  mode,
-  lang,
-  triggerEl,
-  workspaceHasUpdates, draftReview,
-  onClose,
-  onChangeRetention,
-  onRemoveSource,
-  onForgetSource,
-  onReattachSource,
-  onChangeIncludedPages,
-  onChangeIncludedColumns,
-  onToggleExcerpt,
-  onUpdateExcerptText,
-  onUpdateImageRegion,
-  onViewWorkspaceChanges,
-  }=useReaderPresence(props);
+  const live = useReaderPresence(props);
+  const { open } = live;
+  const presence = usePanelPresence(open, 260);
+  const retained = useRef(live);
+  const removed = useRef(false);
+  if (live.source) retained.current = live;
+  if (open) removed.current = false;
+  const view = live.source ? live : retained.current;
+  const compact = Boolean(view.draftReview);
+  const {
+    source, excerpts, highlightedExcerptId, mode, lang, triggerEl, workspaceHasUpdates, draftReview,
+    onChangeRetention, onRemoveSource, onForgetSource, onReattachSource, onChangeIncludedPages,
+    onChangeIncludedColumns, onToggleExcerpt, onUpdateExcerptText, onUpdateImageRegion, onViewWorkspaceChanges,
+  } = view;
+  const onClose = live.onClose;
   const copy = getSourceCopy(lang);
+  const removeAndClose = (action: () => void) => { removed.current = true; action(); onClose(); };
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -96,13 +93,19 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
     };
   }, [open, triggerEl]);
 
-  if (!source || (!open && !closing)) return null;
+  const mounted = !removed.current && (open || live.closing || (!compact && presence));
+  const exiting = !open && !compact;
+  const exitShift = typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches
+    ? "translate3d(0, 100%, 0)" : "translate3d(100%, 0, 0)";
+  if (!source || !mounted) return null;
 
   const isDeviceRetained = source.retention === "device";
   const isDetached = source.availability === "detached";
   const kindLabel = formatSourceKindLabel(source.kind, lang);
   const fr=lang==="fr";
-  const metaLine = draftReview ? (fr ? "Dans ta demande" : "In your request") : source.sizeBytes > 0 ? `${kindLabel} · ${formatBytes(source.sizeBytes)}` : kindLabel;
+  const metaLine = draftReview
+    ? (fr ? "Dans ta demande" : "In your request")
+    : [kindLabel, source.sizeBytes > 0 ? formatBytes(source.sizeBytes) : "", source.author ?? ""].filter(Boolean).join(" · ");
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) return;
@@ -140,13 +143,13 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
   }
 
   return (
-    <div className="fc-drawer-layer" data-open={open} inert={closing} aria-hidden={closing||undefined}>
+    <div className="fc-drawer-layer" data-open={open} inert={!open} aria-hidden={!open || undefined}>
       <button
         type="button"
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
-        data-closing={closing} className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
+        data-closing={!open ? "true" : "false"} className="fc-drawer-scrim forma-scrim forma-backdrop-scrim"
       />
       <aside
         ref={drawerRef}
@@ -154,8 +157,9 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
         aria-modal="true"
         aria-labelledby="fc-reader-title"
         data-testid={open ? "source-reader-drawer" : undefined} data-compact={Boolean(draftReview)}
-        data-resizing={resizing}
-        style={{ "--fc-drawer-w": `${width}px` } as React.CSSProperties}
+        data-kind={source.kind}
+        data-resizing={resizing} data-closing={!open ? "true" : "false"}
+        style={{ "--fc-drawer-w": `${width}px`, transform: exiting ? exitShift : undefined, opacity: exiting ? 0 : undefined, transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)" } as React.CSSProperties}
         className="fc-reader-drawer"
       >
         <div
@@ -205,26 +209,16 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="fc-drawer-body">
           {isDetached ? (
-            <div data-testid="reader-detached-state" className="space-y-3 rounded-[16px] bg-[var(--surface-alt)] p-4">
+            <div data-testid="reader-detached-state" className="fc-drawer-note">
               <p className="text-[13px] font-medium text-[var(--fg)]">{copy.detachedTitle}</p>
               <p className="text-[12px] leading-snug text-[var(--fg-muted)]">{copy.keepOnDeviceNote}</p>
-              <input
-                ref={reattachInputRef}
-                type="file"
-                accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg"
-                onChange={handleReattachFile}
-                className="sr-only"
-                tabIndex={-1}
-              />
+              <input ref={reattachInputRef} type="file" accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg"
+                onChange={handleReattachFile} className="sr-only" tabIndex={-1} />
               {onReattachSource ? (
-                <button
-                  type="button"
-                  data-testid="reader-reattach-btn"
-                  onClick={() => reattachInputRef.current?.click()}
-                  className="fc-btn-primary forma-press"
-                >
+                <button type="button" data-testid="reader-reattach-btn"
+                  onClick={() => reattachInputRef.current?.click()} className="fc-btn-primary forma-press">
                   <Paperclip size={13} strokeWidth={2} aria-hidden="true" />
                   <span>{copy.reattachSource}</span>
                 </button>
@@ -248,41 +242,28 @@ export function SourceReaderDrawer(props: SourceReaderDrawerProps) {
         </div>
 
         <footer className="fc-drawer-foot">
-          <label className="relative flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              data-testid="reader-retention-toggle"
-              checked={isDeviceRetained}
+          <label className="fc-retention">
+            <input type="checkbox" data-testid="reader-retention-toggle" checked={isDeviceRetained}
               onChange={(e) => onChangeRetention(source.id, e.target.checked ? "device" : "memory")}
-              className="fc-checkbox-input"
-            />
+              className="fc-checkbox-input" />
             <span className="fc-checkbox-box mt-0.5" data-checked={isDeviceRetained} aria-hidden="true">
               {isDeviceRetained ? <Check size={11} strokeWidth={2.5} /> : null}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12.5px] font-medium text-[var(--fg)]">{draftReview ? fr ? "Garder l’extrait après l’envoi" : "Keep the excerpt after sending" : copy.keepOnDevice}</span>
-              <span className="mt-0.5 block text-[12px] leading-snug text-[var(--fg-muted)]">{draftReview ? fr ? "Sur cet appareil, dans le nouvel espace." : "On this device, in the new workspace." : copy.keepOnDeviceNote}</span>
+            <span className="fc-retention-copy">
+              <span className="fc-retention-title">{draftReview ? fr ? "Garder l’extrait après l’envoi" : "Keep the excerpt after sending" : copy.keepOnDevice}</span>
+              <span className="fc-retention-note">{draftReview ? fr ? "Sur cet appareil, dans le nouvel espace." : "On this device, in the new workspace." : copy.keepOnDeviceNote}</span>
             </span>
           </label>
-
-          <div className="mt-3 flex items-center justify-start gap-2 border-t border-[var(--line)] pt-3">
+          <div className="fc-drawer-foot-actions">
             {mode === "draft" ? (
-              <button
-                type="button"
-                data-testid="reader-remove-draft-btn"
-                onClick={() => { onRemoveSource(source.id); onClose(); }}
-                className="fc-btn-secondary forma-press"
-              >
+              <button type="button" data-testid="reader-remove-draft-btn"
+                onClick={() => removeAndClose(() => onRemoveSource(source.id))} className="fc-btn-secondary forma-press">
                 <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
                 <span>{copy.removeDraft}</span>
               </button>
             ) : (
-              <button
-                type="button"
-                data-testid="reader-forget-btn"
-                onClick={() => { onForgetSource(source.id); onClose(); }}
-                className="fc-btn-secondary forma-press"
-              >
+              <button type="button" data-testid="reader-forget-btn"
+                onClick={() => removeAndClose(() => onForgetSource(source.id))} className="fc-btn-secondary forma-press">
                 <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />
                 <span>{copy.forgetSource}</span>
               </button>

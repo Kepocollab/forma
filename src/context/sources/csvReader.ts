@@ -2,7 +2,7 @@ import type { LocalSource, RetentionMode, SourceExcerpt } from "../types";
 import { MAX_CSV_ROWS, computeFingerprint, makeSourceId } from "./limits";
 
 export interface ParsedCsv {
-  delimiter: "," | ";";
+  delimiter: "," | ";" | "\t";
   headers: string[];
   rows: string[][];
   truncated: boolean;
@@ -10,16 +10,18 @@ export interface ParsedCsv {
 
 const PRIVATE_COLUMN_RE = /priv[eé]|interne|internal|secret|commentaire\s+priv|confidentiel/i;
 const MISSING_VALUE_RE = /^(?:[-–—]+|n\/?a|null|none|aucun|nd|tbd|\?)$/i;
+const HEADER_HINT = /^(?:date|libell[ée]s?|description|montant|amount|d[ée]bit|debit|cr[ée]dit|credit|solde|balance|valeur|value|cat[ée]gor(?:ie|y)|category|prix|price|total|fournisseur|prestataire|supplier|vendor|tva|vat|r[ée]f[ée]rence|reference|devise|currency|statut|status|dur[ée]e|duration|quantit[ée]|quantity|type|sens|nature|d[ée]lai)\b/i;
+const NUMERIC_CELL = /^[\s\-+()€$£%.,\d\u00a0\u202f]+$/;
 
 function stripBom(raw: string): string {
   return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
 }
 
-function detectDelimiter(raw: string): "," | ";" {
+function detectDelimiter(raw: string): "," | ";" | "\t" {
   let inQuotes = false;
   let commas = 0;
   let semis = 0;
-  let lines = 0;
+  let tabs = 0;
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i];
     if (ch === "\"") {
@@ -27,18 +29,50 @@ function detectDelimiter(raw: string): "," | ";" {
       else inQuotes = !inQuotes;
       continue;
     }
-    if (!inQuotes) {
-      if (ch === ",") commas += 1;
-      else if (ch === ";") semis += 1;
-      else if (ch === "\n" || ch === "\r") {
-        if (commas > 0 || semis > 0 || ++lines >= 3) break;
-      }
+    if (inQuotes) continue;
+    if (ch === ",") commas += 1;
+    else if (ch === ";") semis += 1;
+    else if (ch === "\t") tabs += 1;
+    else if (ch === "\n" || ch === "\r") {
+      if (commas > 0 || semis > 0 || tabs > 0) break;
     }
   }
+  if (tabs > commas && tabs > semis) return "\t";
   return semis > 0 && semis >= commas ? ";" : ",";
 }
 
-/** Full RFC-4180 CSV parser with UTF-8 BOM stripping, `,` / `;` auto-detection, and multiline quotes. */
+function headerScore(cells: string[], modal: number): number {
+  const filled = cells.filter((cell) => cell.trim() !== "");
+  if (filled.length < 2) return 0;
+  const labels = filled.filter((cell) => !NUMERIC_CELL.test(cell.trim()));
+  if (labels.length < Math.max(2, Math.ceil(filled.length / 2))) return 0;
+  return (filled.length === modal ? 20 : -10) + Math.min(4, labels.filter((cell) => HEADER_HINT.test(cell.trim())).length) * 6 + labels.length;
+}
+
+/**
+ * Real BNP / SG / Crédit Agricole / Boursorama exports start with 2–8 metadata rows
+ * (`Compte;FR76…`, `Solde;…`, blank line) before the actual header row.
+ */
+function findHeaderIndex(records: string[][]): number {
+  const counts = new Map<number, number>();
+  for (const record of records) {
+    const width = record.filter((cell) => cell.trim() !== "").length;
+    if (width > 0) counts.set(width, (counts.get(width) ?? 0) + 1);
+  }
+  let modal = 0;
+  for (const [width, count] of counts) if (count > (counts.get(modal) ?? 0) || (count === (counts.get(modal) ?? 0) && width > modal)) modal = width;
+  let best = -1, bestScore = 0, scanned = 0;
+  for (let i = 0; i < records.length && scanned < 12; i += 1) {
+    const record = records[i] ?? [];
+    if (!record.some((cell) => cell.trim() !== "")) continue;
+    scanned += 1;
+    const score = headerScore(record, modal || 1);
+    if (score > bestScore) { best = i; bestScore = score; }
+  }
+  return best >= 0 ? best : Math.max(0, records.findIndex((record) => record.some((cell) => cell.trim() !== "")));
+}
+
+/** Full RFC-4180 CSV/TSV parser with BOM stripping, `,` / `;` / tab auto-detection, and multiline quotes. */
 export function parseCsvText(raw: string, maxRows = MAX_CSV_ROWS): ParsedCsv {
   const clean = stripBom(raw);
   const delimiter = detectDelimiter(clean);
@@ -74,16 +108,12 @@ export function parseCsvText(raw: string, maxRows = MAX_CSV_ROWS): ParsedCsv {
     }
   }
 
-  if (field.length > 0 || row.length > 0) {
-    row.push(field);
-    records.push(row);
-  }
-  while (records.length > 0 && (records[records.length - 1]?.every((c) => c.trim() === "") ?? false)) {
-    records.pop();
-  }
+  if (field.length > 0 || row.length > 0) { row.push(field); records.push(row); }
 
-  const headers = (records[0] ?? []).map((cell) => cell.trim());
-  const dataRecords = records.slice(1);
+  const headerIndex = findHeaderIndex(records);
+  const headers = (records[headerIndex] ?? []).map((cell) => cell.trim());
+  const dataRecords = records.slice(headerIndex + 1)
+    .filter((cells) => cells.some((cell) => cell.trim() !== ""));
   const truncated = dataRecords.length > maxRows;
   const rows = (truncated ? dataRecords.slice(0, maxRows) : dataRecords).map((cells) => {
     const normalized = cells.map((cell) => cell.trim());
@@ -148,7 +178,7 @@ export function isPrivateColumnHeader(header: string): boolean {
   return PRIVATE_COLUMN_RE.test(header);
 }
 
-function escapeCsvCell(cell: string, delimiter: "," | ";"): string {
+function escapeCsvCell(cell: string, delimiter: "," | ";" | "\t"): string {
   if (cell.includes(delimiter) || cell.includes("\"") || cell.includes("\n") || cell.includes("\r")) {
     return `"${cell.replace(/"/g, "\"\"")}"`;
   }
@@ -159,7 +189,7 @@ export function serializeCsvColumns(
   headers: readonly string[],
   rows: readonly (readonly string[])[],
   includedColumns: readonly number[],
-  delimiter: "," | ";" = ";",
+  delimiter: "," | ";" | "\t" = ";",
 ): string {
   const validCols = Array.from(new Set(includedColumns))
     .filter((index) => Number.isInteger(index) && index >= 0 && index < headers.length)
@@ -205,7 +235,7 @@ export function readCsvSource(params: {
     retention: params.retention ?? "memory",
     fingerprint: computeFingerprint(cleanRaw),
     sizeBytes: params.sizeBytes,
-    mimeType: "text/csv",
+    mimeType: parsed.delimiter === "\t" ? "text/tab-separated-values" : "text/csv",
     rowCount: parsed.rows.length,
     ...(parsed.truncated ? { csvTruncated: true } : {}),
     columnCount: parsed.headers.length,

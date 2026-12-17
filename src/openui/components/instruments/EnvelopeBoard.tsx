@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { ArrowDownToLine, Undo2 } from "lucide-react";
 import { z } from "zod";
@@ -59,7 +59,40 @@ export const EnvelopeBoard = defineComponent({
     const [message,setMessage] = useState("");
     const [undo,setUndo] = useState<string>();
     const grip = useRef("");
+    const lanesRef = useRef<HTMLDivElement>(null);
+    const prevRects = useRef(new Map<string, { left: number; top: number }>());
+    const flipAnims = useRef(new Map<string, Animation>());
     const fr = props.lang === "fr";
+    useEffect(() => () => { flipAnims.current.forEach((a) => a.cancel()); flipAnims.current.clear(); }, []);
+    useLayoutEffect(() => {
+      const box = lanesRef.current;
+      if (!box) return;
+      const boxRect = box.getBoundingClientRect();
+      const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+      const nextMap = new Map<string, { left: number; top: number }>();
+      const moves: Array<{ id: string; el: HTMLElement; dx: number; dy: number }> = [];
+      for (const el of box.querySelectorAll<HTMLElement>("[data-envelope-id]")) {
+        const id = el.dataset.envelopeId;
+        if (!id) continue;
+        const r = el.getBoundingClientRect();
+        const cur = { left: r.left - boxRect.left, top: r.top - boxRect.top };
+        nextMap.set(id, cur);
+        if (reduce) continue;
+        const prev = prevRects.current.get(id);
+        if (!prev) continue;
+        const dx = prev.left - cur.left, dy = prev.top - cur.top;
+        if (Math.hypot(dx, dy) >= 2) moves.push({ id, el, dx, dy });
+      }
+      prevRects.current = nextMap;
+      for (const { id, el, dx, dy } of moves) {
+        if (typeof el.animate !== "function") continue;
+        flipAnims.current.get(id)?.cancel();
+        try {
+          const anim = el.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 280, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+          flipAnims.current.set(id, anim);
+        } catch { /* Ignore unsupported keyframes in JSDOM. */ }
+      }
+    });
     function move(id: string, group: string) {
       const row = entries.find(item => item.id === id);
       if (readOnly || !row || !groups.includes(group) || where(row) === group) return;
@@ -87,7 +120,7 @@ export const EnvelopeBoard = defineComponent({
         fr?"Certaines lignes sont illisibles. Totaux partiels.":"Some entries could not be read. Partial totals." :
         fr?"Renseigne les montants manquants pour obtenir le total.":"Enter the missing prices to see the total."}</p>}
       {!entries.length && <p className="fm-instrument-note">{fr ? "Aucune enveloppe à répartir." : "No envelopes to sort."}</p>}
-      <div className="fm-envelope-lanes">
+      <div ref={lanesRef} className="fm-envelope-lanes">
         {groups.map(group => {
           const cards = entries.filter(row => where(row) === group);
           const numbers = cards.map(summary.amount);
@@ -99,7 +132,7 @@ export const EnvelopeBoard = defineComponent({
             <div className="fm-envelope-head">
               <h3>{group}</h3><span>{numbers.includes(null) ? fr?"Total incomplet":"Incomplete total" : formatCentsValue(total,props.currency)}</span>
             </div>
-            {cards.map(row => <div key={row.id} className="fm-envelope-row"><button type="button" className="forma-press fm-envelope-card"
+            {cards.map(row => <div key={row.id} data-envelope-id={row.id} className="fm-envelope-row"><button type="button" className="forma-press fm-envelope-card"
               data-testid={"envelope-entry-"+row.id}
               draggable={!readOnly} aria-pressed={active === row.id} disabled={readOnly} onClick={() => setActive(active === row.id ? "" : row.id)}
               onDragStart={event => { grip.current=row.id; setActive(row.id); event.dataTransfer.effectAllowed="move"; event.dataTransfer.setData("text/plain",row.id); }}

@@ -1,0 +1,36 @@
+/* The avatar ↔ window link, for any window: liquid rim, "drop to link" capsule, reading line. */
+.lk-layer { position: absolute; inset: 0; pointer-events: none; }
+.lk-layer > * { position: absolute; pointer-events: none; }
+
+/* The liquid: the window's own colour, only where it rises beyond its edges (clipped). */
+.lk-skin { left: 0; top: 0; width: 0; height: 0; overflow: visible; }
+.lk-skin path, .lk-skin circle { fill: var(--lk-fill, var(--wd-surface, #FAF8F4)); }
+.lk-skin g { filter: drop-shadow(0 -1px 0 color-mix(in srgb, var(--fg, #1B1916) 10%, transparent)); }
+.lk-skin[data-phase="linked"] g { filter: drop-shadow(0 -1px 0 color-mix(in srgb, var(--warning, #E9A84C) 60%, transparent)); }
+
+/* "Drop to link" capsule, beside the avatar, while it hovers above a window. */
+.lk-hint {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
+  background: var(--fg, #1B1916); color: var(--surface, #FAF8F4); font: 600 13px/1 var(--font-sans);
+  white-space: nowrap; box-shadow: 0 10px 24px -12px rgba(12, 10, 8, .5);
+  opacity: 0; scale: .92; transition: opacity 180ms ease-out, scale 260ms cubic-bezier(.22, 1, .36, 1);
+}
+.lk-hint[data-show] { opacity: 1; scale: 1; }
+
+/* The linked window says so with a quiet warm ring. */
+[data-link-window][data-link-state="linked"] { outline: 1.5px solid color-mix(in srgb, var(--warning, #E9A84C) 55%, transparent); outline-offset: -1px; }
+
+/* While linked, the avatar and its repères stay above a maximised window. */
+html[data-link-active="true"] [data-testid="desktop-companion-layer"] { z-index: 320 !important; }
+html[data-link-active="true"] [data-testid="desktop-companion-orb"] { z-index: 320; }
+
+/* Warm neutral focus ring only for keyboard users; no native blue outline anywhere. */
+.rp-pin:focus, .rp-act:focus, .rp-ib:focus, .rp-nav:focus, .rp-send:focus, .rp-dock input:focus { outline: none; }
+.rp-pin:focus-visible, .rp-act:focus-visible, .rp-ib:focus-visible, .rp-nav:focus-visible, .rp-send:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fg, #181613) 38%, transparent); outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-hint { transition: none; animation: none; }
+  .rp-card, .rp-dock, .rp-pin, .rp-mark { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

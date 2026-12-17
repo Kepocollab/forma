@@ -1,7 +1,7 @@
 /* Optical-glass Studio Command Palette (lazy-loaded with CommandPalette.tsx). */
 .forma-cmd-overlay {
   position: fixed; inset: 0; z-index: 65; display: flex; align-items: flex-start; justify-content: center;
-  padding: clamp(12px, 10vh, 92px) 12px 16px;
+  padding: clamp(12px, 10svh, 92px) 12px 16px;
 }
 .forma-cmd-sheet.forma-modal-sheet {
   display: flex; flex-direction: column; width: min(100%, 620px); max-height: min(78dvh, 560px); overflow: hidden;
@@ -23,6 +23,10 @@
 .forma-cmd-input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .forma-cmd-list {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px 10px;
+}
+.forma-cmd-empty {
+  margin: 4px 4px 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface-alt); color: var(--fg-muted); font-size: 13px; line-height: 1.4;
 }
 .forma-cmd-group + .forma-cmd-group { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .forma-cmd-group-label {
@@ -71,6 +75,7 @@
   display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px;
   padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface-alt);
   font-family: var(--font-sans); font-size: 12px; font-weight: 540; line-height: 1; color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
   .forma-cmd-item { transition: none; }

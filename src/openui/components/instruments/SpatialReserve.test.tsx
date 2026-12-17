@@ -1,8 +1,6 @@
 import { Renderer } from "@openuidev/react-lang";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RoomThumbnail } from "@/components/studio/WorkspaceThumbnail";
-import type { RoomMark } from "@/engine/homePreviewInstruments";
 import { FormaHostContext } from "../../hostContext";
 import { formaLibrary } from "../../library";
 import { collisions, movePiece, readLayout, staged } from "./spatialModel";
@@ -26,32 +24,7 @@ function render(layout: object, readOnly = false, lang = "fr") {
     </FormaHostContext.Provider>,
   );
 }
-const mark: RoomMark = { kind:"object", placed:false, active:true, x:.2, y:.8, w:0, h:0 };
-const mini = (marks: RoomMark[]) => renderToStaticMarkup(<RoomThumbnail room={{type:"spatial",aspect:4/3,marks}}/>);
-
 describe("Spatial reserve, not a fictional arrangement", () => {
-  it("ignores placeholder coordinates in a thumbnail until a placement was confirmed", () => {
-    const elsewhere = {...mark, x:.85, y:.15};
-    expect(mini([mark])).toBe(mini([elsewhere]));
-    expect(mini([{...mark, placed:true}])).not.toBe(mini([{...elsewhere, placed:true}]));
-  });
-
-  it("distinguishes fittings by geometry and keeps the selected item visible in either location", () => {
-    const inactive = {...mark, active:false};
-    for (const placed of [true,false]) {
-      const wall = {...inactive, placed, kind:"wall"};
-      expect(mini([wall])).not.toBe(mini([{...wall,kind:"fixture"}]));
-      expect(mini([wall])).not.toBe(mini([{...wall,active:true}]));
-      expect(mini([{...mark,placed}])).not.toBe(mini([{...inactive,placed}]));
-    }
-  });
-
-  it("keeps the reserve in the same object-first order as the open instrument", () => {
-    const fitting = {...mark,kind:"fixture",active:false};
-    expect(mini([fitting,mark])).toBe(mini([mark,fitting]));
-    expect(mini([mark,fitting])).not.toBe(mini([mark,{...fitting,placed:true}]));
-  });
-
   it("shows a single possible location and keeps the others off the plan", () => {
     const html = render({selected:"d"});
     expect(html).toContain("0/3");

@@ -6,7 +6,7 @@
  * or opt-in local IndexedDB). Nothing here holds external paths or credentials.
  */
 
-export type SourceKind = "text" | "markdown" | "csv" | "pdf" | "image" | "workspace";
+export type SourceKind = "text" | "markdown" | "csv" | "pdf" | "image" | "video" | "audio" | "code" | "doc" | "workspace";
 export type RetentionMode = "memory" | "device";
 export type SourceAvailability = "ready" | "detached" | "error";
 export type FactOrigin = "observed" | "calculated" | "proposed" | "user";
@@ -32,7 +32,13 @@ export interface LocalSource {
   columnCount?: number;
   width?: number;
   height?: number;
+  durationSec?: number;
+  decodeMs?: number;
   previewDataUrl?: string;
+  /** Zero-copy browser Blob URL for instant <0.5ms previews (revoked on remove). */
+  objectUrl?: string;
+  /** Compact JPEG data URL prepared asynchronously for real multimodal Vision AI ingestion. */
+  aiImageDataUrl?: string;
   errorMessage?: string;
   addedAt: number;
   /** For @workspace mentions: source workspace id and captured revision. */

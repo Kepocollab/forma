@@ -90,7 +90,11 @@ export function readDay(state: Record<string, unknown>): DayPlan {
 
 export function buildDayProgram(prompt: string): { code: string; title: string; initialState: Record<string, unknown> } | null {
   const day = parseDayPrompt(prompt);
-  if (!day) return null;
+  return day ? dayProgramFor(day) : null;
+}
+
+/** The planner for an already parsed day, e.g. one the home preview completed with its shown start. */
+export function dayProgramFor(day: DayPlan): { code: string; title: string; initialState: Record<string, unknown> } {
   const label = safeLabel(day.tasks[0]?.label ?? "").slice(0, 38).trim();
   return makeProgram(day, `${day.lang === "fr" ? "Planning" : "Schedule"} · ${label}`);
 }

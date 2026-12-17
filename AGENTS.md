@@ -56,7 +56,7 @@ Every work cycle enforces strict role separation:
 
 - **OpenUI Runtime & Lang:** `.agents/skills/openui/SKILL.md` (official `thesysdev/skills` + 19 references)
 - **Engineering Discipline:** `.agents/skills/test-driven-development/SKILL.md`, `verification-before-completion/SKILL.md`, `systematic-debugging/SKILL.md`, `requesting-code-review/SKILL.md`, `code-hygiene/SKILL.md`
-- **Design & Motion Craft:** `.agents/skills/luminous-kinetic-craft/SKILL.md`, `.agents/skills/burn-the-chat-design/SKILL.md`, `.agents/skills/kinetic-morph-da/SKILL.md`, plus global `~/.agents/skills/` (`impeccable`, `ui-anti-bloat-craft`, `ui-motion-craft`, `modern-web-guidance`, `unslop`, `hallmark`, `mac-ram-guard`)
+- **Design & Motion Craft:** `.agents/skills/luminous-kinetic-craft/SKILL.md`, `.agents/skills/burn-the-chat-design/SKILL.md`, `.agents/skills/kinetic-morph-da/SKILL.md`, `.agents/skills/avatar-draw-mockups/SKILL.md`, `.agents/skills/forma-desktop-drawable/SKILL.md`, plus global `~/.agents/skills/` (`impeccable`, `ui-anti-bloat-craft`, `ui-motion-craft`, `modern-web-guidance`, `unslop`, `hallmark`, `mac-ram-guard`)
 - **Orchestration:** `.agents/skills/opencode-worker-orchestration/SKILL.md`
 
 ---

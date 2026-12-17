@@ -1,14 +1,17 @@
 import { useId, useState } from "react";
 import { RgbPixelBackdrop } from "./studio/RgbPixelBackdrop";
 import { ReceiptEngine } from "./studio/ReceiptEngine";
+import { BlueprintGhost } from "./studio/BlueprintGhost";
 import type { ContextLang } from "@/context/types";
 
 export interface GenerationBlueprintProps {
   phase: string;
   isStreaming: boolean;
+  exiting?: boolean;
   lang?: ContextLang;
   compact?: boolean;
   prompt?: string;
+  partialCode?: string;
   hasFirstChunk?: boolean;
   linesReceived?: number;
   onContinueElsewhere?: () => void;
@@ -40,14 +43,16 @@ function RequestDetails({ text, fr }: { text: string; fr: boolean }) {
 export function GenerationBlueprint({
   phase,
   isStreaming,
+  exiting = false,
   lang = "en",
   compact,
   prompt,
+  partialCode,
   hasFirstChunk,
   linesReceived,
   onContinueElsewhere,
 }: GenerationBlueprintProps) {
-  if (!isStreaming) return null;
+  if (!isStreaming && !exiting) return null;
   const fr = lang === "fr";
   const received = hasFirstChunk ?? (linesReceived ?? 0) > 0;
   const repairing = /repair|répar/i.test(phase);
@@ -62,33 +67,39 @@ export function GenerationBlueprint({
 
   return (
     <div
-      data-testid="forma-generation-blueprint"
+      data-testid={exiting ? undefined : "forma-generation-blueprint"}
       data-stage={stage}
-      className="forma-handoff fs-make relative"
+      data-exiting={exiting ? "true" : undefined}
+      aria-hidden={exiting || undefined}
+      className={`forma-handoff fs-make relative${exiting ? " pointer-events-none opacity-0 transition-opacity duration-150 ease-[var(--ease-morph)] motion-reduce:transition-none" : ""}`}
+      style={exiting ? { position: "absolute", inset: "0 0 auto 0", zIndex: 2, minBlockSize: "min(200px, 30dvh)" } : undefined}
       data-compact={compact || undefined}
     >
-      <RgbPixelBackdrop active={isStreaming} />
-      <div className="fs-make-receipt relative z-[1]">
-        {!compact && <ReceiptEngine stage={stage} />}
-        <span role="status" aria-live="polite" aria-atomic="true" className="forma-handoff-state">
-          {status}
-        </span>
-        {echo ? (
-          <p dir="auto" className="forma-handoff-request">{echo}</p>
-        ) : (
-          text && <RequestDetails key={text} text={text} fr={fr} />
-        )}
-        {onContinueElsewhere && (
-          <button
-            type="button"
-            className="fs-away forma-press forma-focus-glow"
-            data-testid="wait-elsewhere"
-            onClick={onContinueElsewhere}
-          >
-            {fr ? "Parcourir mes espaces pendant la construction" : "Browse spaces while building"}
-          </button>
-        )}
-      </div>
+      <RgbPixelBackdrop active={isStreaming && !exiting} />
+      {!exiting && (
+        <div className="fs-make-receipt relative z-[1]">
+          {!compact && <ReceiptEngine stage={stage} />}
+          <span role="status" aria-live="polite" aria-atomic="true" className="forma-handoff-state">
+            {status}
+          </span>
+          {echo ? (
+            <p dir="auto" className="forma-handoff-request">{echo}</p>
+          ) : (
+            text && <RequestDetails key={text} text={text} fr={fr} />
+          )}
+          {onContinueElsewhere && (
+            <button
+              type="button"
+              className="fs-away forma-press forma-focus-glow"
+              data-testid="wait-elsewhere"
+              onClick={onContinueElsewhere}
+            >
+              {fr ? "Parcourir mes espaces pendant la construction" : "Browse spaces while building"}
+            </button>
+          )}
+          <BlueprintGhost prompt={text} partialCode={partialCode} />
+        </div>
+      )}
     </div>
   );
 }

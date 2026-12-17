@@ -66,7 +66,7 @@ export const OptionRow = defineComponent({
           <span className="mt-1 flex items-center gap-2">
             <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-hover)]">
               <span
-                className="forma-bar-grow block h-full w-full origin-left rounded-full bg-gradient-to-r from-[var(--violet,var(--signal))] to-[var(--ink-data,var(--signal))] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                className="forma-bar-grow block h-full w-full origin-left rounded-full bg-gradient-to-r from-[color-mix(in_srgb,var(--ink-data,var(--signal))_78%,var(--cyan))] to-[var(--ink-data,var(--signal))] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${score / 100})`, "--bar-scale": String(score / 100) } as CSSProperties}
               />
             </span>

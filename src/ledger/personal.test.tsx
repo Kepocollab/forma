@@ -15,18 +15,21 @@ function render(data: Record<string, unknown>, readOnly = false) {
   const view = ledgerView(data)!;
   return renderToStaticMarkup(
     <PersonalLedger view={view} readOnly={readOnly} batches={data.$ledger as string[]} rules={[]}
-      setBatches={() => {}} setMonth={() => {}} setRules={() => {}} setCurrency={() => {}} setBudget={() => {}} />,
+      plans={[]} today="2026-12-14"
+      setBatches={() => {}} setMonth={() => {}} setRules={() => {}} setPlans={() => {}}
+      setCurrency={() => {}} setBudget={() => {}} />,
   );
 }
 
 describe("first opening and return", () => {
-  it("offers a blank editable purchase, date, category and budget at once", () => {
+  it("opens on the safe-to-spend screen with quick expense entry", () => {
     const html = render(state);
-    expect(html).toContain("Ajouter la dépense");
-    expect(html).toContain('aria-label="Montant"');
-    expect(html).toContain('aria-label="Catégorie"');
-    expect(html).toContain('aria-label="Date"');
+    expect(html).toContain('data-testid="ledger-quick"');
+    expect(html).toContain('aria-label="Montant rapide"');
+    expect(html).toContain("Ajouter ce montant");
     expect(html).toContain('aria-label="Budget mensuel"');
+    expect(html).toContain("restent sur cet appareil");
+    expect(html).not.toContain('aria-label="Montant"');
     expect(html).not.toContain("Cumul par jour");
   });
   it("uses today's local date for the selected month only", () => {
@@ -40,7 +43,8 @@ describe("first opening and return", () => {
     expect(current).toContain("Modifier la dépense");
     const locked = render(active, true);
     expect(locked).not.toContain("Modifier la dépense");
-    expect(locked).not.toContain("Ajouter la dépense");
+    expect(locked).not.toContain('data-testid="ledger-quick"');
+    expect(locked).not.toContain("Ajouter ce montant");
     expect(locked).not.toContain("ledger-budget");
     expect(locked).toContain("12,90");
   });

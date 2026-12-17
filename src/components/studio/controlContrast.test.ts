@@ -19,8 +19,8 @@ describe("Encres: distinguish the working surfaces from the data", () => {
   it("uses opaque, contrasted neutrals for the controls in either theme", () => {
     expect(light).toContain("--bg-canvas: var(--forma-ink)");
     expect(light).toContain("--fg: var(--forma-graphite)");
-    expect(dark).toContain("--bg-canvas: #000000");
-    expect(dark).toContain("--fg: var(--forma-ink)");
+    expect(dark).toContain("--bg-canvas: #12110F");
+    expect(dark).toContain("--fg: #F5F1E9");
     expect(light).toContain("--accent: var(--fg);");
     expect(light).toContain("--accent-fg: var(--bg-canvas);");
     expect(tokens).not.toMatch(/--(?:accent|signal|fg|positive|warning|surface)[\w-]*:\s*var\(--(?:forma-amber|ink-)/);

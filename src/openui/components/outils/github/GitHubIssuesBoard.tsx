@@ -1,0 +1,245 @@
+/* G08 · GitHubIssuesBoard — Porte-fiches tickets GitHub réels (lecture seule, filtre & lien direct ↗). */
+import { useCallback, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import "@/styles/outils-git.css";
+import "@/styles/outils-github.css";
+import { OutilFrame, SmoothHeight, anim, EASE, flip } from "../cadre";
+import { LiquidTime } from "../temps/LiquidTime";
+import { useGitToolState } from "../git/gitShared";
+import {
+  buildDefaultIssues,
+  extractOwnerRepoHint,
+  fmtGhDate,
+  safeGhUrl,
+  useLiveGitHubOverview,
+} from "./githubShared";
+
+const schema = z.object({
+  title: z.string().default("Tickets ouverts"),
+  items: z.array(z.string()).default([]),
+  state: reactive(z.string()),
+  lang: z.enum(["fr", "en"]).default("fr"),
+});
+
+interface IssuesState {
+  readonly filter: "all" | "urgent";
+}
+
+interface ViewIssue {
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly labels: readonly string[];
+  readonly author: string;
+  readonly updatedAt: string;
+  readonly url: string | null;
+  readonly urgent: boolean;
+  readonly note: string;
+}
+
+const URGENT_RX = /\b(?:urgent|critical|blocker|bug|high|p0|p1|security)\b/i;
+const isIssuesState = (v: unknown): v is IssuesState =>
+  Boolean(v && typeof v === "object" && ((v as IssuesState).filter === "all" || (v as IssuesState).filter === "urgent"));
+
+export const GitHubIssuesBoard = defineComponent({
+  name: "GitHubIssuesBoard",
+  description:
+    'Read-only GitHub issues board with live repo issues, client-side label/urgent filtering, and direct GitHub links. Pass title, optional items[], reactive $state, lang.',
+  props: schema,
+  component: ({ props, bindSource }) => {
+    const host = useFormaHost();
+    const readOnly = Boolean(host?.readOnly);
+    const lang = props.lang === "en" ? "en" : "fr";
+    const fr = lang === "fr";
+    const field = useStateField("state", props.state);
+    const rawItems = Array.isArray(props.items) ? props.items : [];
+    const title = props.title.trim() || (fr ? "Tickets ouverts" : "Open issues");
+    const seedKey = `${title}|${rawItems.join("|")}|${lang}`;
+
+    const repoHint = extractOwnerRepoHint(props.title, ...rawItems);
+    const { data, repo, loading, refresh } = useLiveGitHubOverview(repoHint);
+
+    const fallback = useCallback((): IssuesState => ({ filter: "all" }), []);
+    const [model, commit] = useGitToolState("gh-issues", seedKey, field, readOnly, isIssuesState, fallback, rawItems.length === 0);
+    const [openId, setOpenId] = useState<string | null>(null);
+    const [search, setSearch] = useState("");
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const roving = useRovingHighlight(".gt-tab");
+
+    const isLive = Boolean(data);
+    const issues: readonly ViewIssue[] = data
+      ? data.issues.map((it) => ({
+          id: `gh-${it.number}`,
+          number: it.number,
+          title: it.title,
+          labels: it.labels,
+          author: it.author,
+          updatedAt: fmtGhDate(it.updatedAt, lang),
+          url: safeGhUrl(it.url),
+          urgent: it.labels.some((l) => URGENT_RX.test(l)),
+          note: `@${it.author}${it.labels.length ? ` · ${it.labels.join(", ")}` : ""}`,
+        }))
+      : buildDefaultIssues(rawItems, lang).map((it) => ({
+          id: it.id,
+          number: it.num,
+          title: it.title,
+          labels: it.urgent ? ["urgent"] : [it.repo],
+          author: "demo",
+          updatedAt: "",
+          url: null,
+          urgent: it.urgent,
+          note: it.note,
+        }));
+
+    const getRows = useCallback(
+      () => Array.from(listRef.current?.querySelectorAll<HTMLElement>(".gis-row[data-flip-id]") ?? []),
+      [],
+    );
+
+    const setFilter = (f: IssuesState["filter"]) => {
+      if (f === model.filter) return;
+      flip(getRows, () => flushSync(() => commit({ filter: f })));
+    };
+
+    const onSignature = useCallback(() => {
+      getRows().forEach((r, i) => {
+        anim(r, [{ transform: "translateY(5px)", opacity: 0.6 }, { transform: "none", opacity: 1 }], { duration: 240, delay: i * 40, easing: EASE.settle });
+      });
+    }, [getRows]);
+
+    const q = search.trim().toLowerCase();
+    const visible = issues.filter((it) => {
+      if (model.filter === "urgent" && !it.urgent) return false;
+      if (!q) return true;
+      return (
+        it.title.toLowerCase().includes(q) ||
+        `#${it.number}`.includes(q) ||
+        it.labels.some((l) => l.toLowerCase().includes(q)) ||
+        it.author.toLowerCase().includes(q)
+      );
+    });
+
+    const totalOpen = data ? data.openIssues : issues.length;
+    const badgeTxt = fr ? `${totalOpen} ouverts` : `${totalOpen} open`;
+    const repoUrl = safeGhUrl(data?.htmlUrl ? `${data.htmlUrl}/issues` : undefined);
+
+    return (
+      <OutilFrame
+        toolId="gh-issues"
+        title={fr ? "Porte-fiches Issues" : "GitHub Issues"}
+        ink="amber"
+        collapsedLabel={badgeTxt}
+        selectedText={visible.map((i) => `#${i.number} ${i.title}`).join("\n") || badgeTxt}
+        onSignature={onSignature}
+      >
+        <div {...(bindSource ? bindSource() : {})} className="obj paper gt-card" data-testid="outil-gh-issues">
+          <div className="gt-top">
+            <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+              <h3 className="ttl truncate" data-ink="">{isLive && repo ? `${title} · ${repo}` : title}</h3>
+              {!isLive ? (
+                <span className="text-[12px] text-[var(--fg-muted)]">
+                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
+                </span>
+              ) : null}
+            </div>
+            <span className="gt-badge is-ink num" data-role="openBadge">
+              <LiquidTime text={badgeTxt} running={false} done={false} />
+            </span>
+          </div>
+
+          <div className="gdf-bar" data-sk="struct">
+            <div
+              className="gt-tabs forma-roving-host"
+              ref={roving.containerRef}
+              onPointerMove={roving.onPointerMove}
+              onPointerLeave={roving.onPointerLeave}
+              onFocusCapture={roving.onFocusCapture}
+              onBlurCapture={roving.onBlurCapture}
+            >
+              <RovingPill style={roving.pillStyle} />
+              {(["all", "urgent"] as const).map((f) => (
+                <button key={f} type="button" className="gt-tab" aria-pressed={model.filter === f} onClick={() => setFilter(f)}>
+                  {f === "all" ? (fr ? "Tous" : "All") : "Urgent"}
+                </button>
+              ))}
+            </div>
+            <div className="gt-line-wrap">
+              <input
+                type="text"
+                className="gt-line-in"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                placeholder={fr ? "Filtrer par label ou mot-clé…" : "Filter by label or keyword…"}
+                aria-label={fr ? "Filtrer les issues" : "Filter issues"}
+              />
+            </div>
+          </div>
+
+          <SmoothHeight>
+            <div ref={listRef} className="gis-list max-h-[240px] overflow-y-auto" data-ink="">
+              {visible.length === 0 ? (
+                <div className="gcm-empty">
+                  {isLive && issues.length === 0
+                    ? (fr ? `Aucune issue ouverte sur ${repo || "ce dépôt"}.` : `No open issues on ${repo || "this repository"}.`)
+                    : (fr ? "Aucun ticket dans cette vue." : "No issues in this view.")}
+                </div>
+              ) : null}
+              {visible.slice(0, 12).map((it) => (
+                <div key={it.id} className="gis-row" data-flip-id={it.id} data-open={openId === it.id ? "true" : undefined}>
+                  <div className="gis-main" style={{ gridTemplateColumns: "minmax(0, 1fr) auto" }}>
+                    <button type="button" className="gis-btn truncate" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
+                      <span className="num text-[var(--fg-muted)] mr-1.5">#{it.number}</span>
+                      <span>{it.title}</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {it.labels[0] ? (
+                        <span className={`gt-badge${it.urgent ? " is-err" : ""}`}>{it.labels[0]}</span>
+                      ) : null}
+                      {it.url ? (
+                        <a
+                          href={it.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="icon-btn no-underline"
+                          aria-label={fr ? `Ouvrir #${it.number} sur GitHub` : `Open #${it.number} on GitHub`}
+                          title={fr ? "Ouvrir sur GitHub ↗" : "Open on GitHub ↗"}
+                        >
+                          ↗
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="gis-det">
+                    <div>
+                      <div className="gis-det-txt" style={{ paddingLeft: "10px" }}>
+                        {it.note}{it.updatedAt ? ` · ${it.updatedAt}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </SmoothHeight>
+
+          <div className="gpr-foot">
+            <button type="button" className="chip" disabled={loading} onClick={refresh}>
+              {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
+            </button>
+            {repoUrl ? (
+              <a href={repoUrl} target="_blank" rel="noopener noreferrer" className="chip no-underline">
+                {fr ? "Issues sur GitHub ↗" : "Issues on GitHub ↗"}
+              </a>
+            ) : (
+              <span className="gt-badge">{fr ? "Lecture seule" : "Read-only"}</span>
+            )}
+          </div>
+        </div>
+      </OutilFrame>
+    );
+  },
+});

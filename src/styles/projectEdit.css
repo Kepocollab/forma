@@ -15,8 +15,8 @@
 .fp .fp-project :is(.fp-project-form, .fp-project-tools) :is(button, input, select) { min-width: 0; }
 .fp .fp-project :is(button, input, select):focus-visible {
   outline: none;
-  border-color: var(--signal);
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  border-color: var(--focus-ring-edge);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .fp .fp-project select { display: inline-flex; align-items: center; line-height: 1.2; }
 .fp .fp-project :where(.fp-project-form, .fp-project-tools) button {
@@ -42,7 +42,9 @@
   font-size: 13px;
 }
 .fp-project-meta .fp-project-heading { display: flex; align-items: center; gap: 7px; }
-.fp-project-meta:hover .fp-project-heading { color: var(--fp-fg); }
+@media (hover: hover) {
+  .fp-project-meta:hover .fp-project-heading { color: var(--fp-fg); }
+}
 .fp-project-heading strong {
   text-overflow: ellipsis;
   overflow: hidden;
@@ -214,6 +216,7 @@
 @media (pointer: coarse) {
   .fp .fp-project :is(.fp-project-form, .fp-project-tools) :is(button, input:not([type=checkbox]), select),
   .fp-project-parents label { min-height: 44px; }
+  .fp-project-form :is(input:not([type=checkbox]), select) { font-size: 16px; }
 }
 @container (max-width: 550px) {
   .fp-project-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
@@ -250,6 +253,9 @@
   .fp .fp-project-date input[type=date] { width: 100%; }
   .fp-project-fields { gap: 8px; }
   .fp-project-fields select { padding-inline: 6px; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .fp .fp-project .fp-project-date > span button { min-width: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fp .fp-project :is(button, .fp-project-form) { transition: none; animation: none; }

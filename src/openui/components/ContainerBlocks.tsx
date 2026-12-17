@@ -1,6 +1,6 @@
 import { isElementNode } from "@openuidev/lang-core";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { defineComponent } from "@openuidev/react-lang";
+import { defineComponent, useIsStreaming } from "@openuidev/react-lang";
 import { z } from "zod";
 import { patchAttrs, patchClass, usePatchHighlight } from "../patchHighlight";
 import { ActionStrip } from "./blocks/ActionBlocks";
@@ -20,19 +20,15 @@ import { SliderControl } from "./interactive/SliderControl";
 import { TimelineBoard } from "./interactive/TimelineBoard";
 import { ToggleSwitch } from "./interactive/ToggleSwitch";
 import { WeightedMatrix } from "./interactive/WeightedMatrix";
-import { ProjectPlan } from "./plan/ProjectPlan";
-import { StoryBoard } from "./story/StoryBoard";
-import { QuoteDecision } from "./quotes/QuoteDecision";
-import { EvidenceGrid } from "./evidence/EvidenceGrid";
-import { AssignmentBoard } from "./composition/AssignmentBoard";
-import { PlaceBoard } from "./geography/PlaceBoard";
-import { MonthlyLedger } from "@/ledger/MonthlyLedger";
-import { DayPlanner } from "@/day/DayPlanner";
 import { DayMeasure } from "./instruments/DayMeasure";
-import { EnvelopeBoard } from "./instruments/EnvelopeBoard";
-import { ReviewDeck } from "./instruments/ReviewDeck";
-import { MarkupBoard } from "./instruments/MarkupBoard";
-import { SpatialBoard } from "./instruments/SpatialBoard";
+import {
+  AssignmentBoard, DayPlanner, EnvelopeBoard, EvidenceGrid, MarkupBoard, MediaBoard,
+  MonthlyLedger, NotebookBoard, PlaceBoard, ProjectPlan, QuoteDecision, ReviewDeck, SpatialBoard, StoryBoard,
+} from "@/openui/lazyBoards";
+import { ALL_OUTIL_REFS } from "@/openui/lazyOutils";
+import { ALL_GIT_OUTIL_REFS } from "@/openui/lazyGitOutils";
+import { ALL_WORKSPACE_REFS } from "@/openui/lazyWorkspaceOutils";
+import { ALL_MONID_REFS } from "@/openui/lazyMonidOutils";
 import { InstrumentPin } from "@/components/studio/InstrumentPin";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
@@ -56,6 +52,12 @@ const contentBlocks = [
   EnvelopeBoard.ref,
   ReviewDeck.ref,
   MarkupBoard.ref,
+  MediaBoard.ref,
+  NotebookBoard.ref,
+  ...ALL_OUTIL_REFS,
+  ...ALL_GIT_OUTIL_REFS,
+  ...ALL_WORKSPACE_REFS,
+  ...ALL_MONID_REFS,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);
@@ -80,6 +82,13 @@ function isInteractiveColumn(node: unknown): boolean {
   return hasInteractiveControl(items);
 }
 
+function isControlColumnCandidate(node: unknown, streaming: boolean): boolean {
+  if (isInteractiveColumn(node)) return true;
+  if (!streaming || !isElementNode(node) || node.typeName !== "ControlPanel") return false;
+  const items = Array.isArray(node.props.items) ? node.props.items : [];
+  return items.length === 0;
+}
+
 export const ControlPanel = defineComponent({
   name: "ControlPanel",
   description:
@@ -94,7 +103,7 @@ export const ControlPanel = defineComponent({
     const isMeasure = Boolean(items.length && items.every((item) => isElementNode(item) && item.typeName === "SliderControl"));
     const isInteractive = hasInteractiveControl(items);
     const surfaceClass = isInteractive
-      ? "rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]"
+      ? "rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 [@media(max-height:780px)]:p-3 [@media(max-height:740px)]:p-2.5 shadow-[var(--shadow-card)]"
       : "";
     return (
       <section
@@ -103,7 +112,7 @@ export const ControlPanel = defineComponent({
         {...patchAttrs(isPatched, pulseKey)}
         aria-label={title || undefined}
         data-measure-panel={isMeasure ? "" : undefined}
-        className={`forma-reveal flex min-w-0 flex-col gap-2.5 ${surfaceClass} ${patchClass(isPatched, pulseKey)}`}
+        className={`forma-reveal flex min-w-0 flex-col gap-2.5 [@media(max-height:780px)]:gap-2 [@media(max-height:740px)]:gap-1.5 ${surfaceClass} ${patchClass(isPatched, pulseKey)}`}
       >
         {title ? <h3 className="px-0.5 pb-0.5 text-[12px] font-semibold leading-4 text-[var(--fg-muted)]">{title}</h3> : null}
         {renderNode(items)}
@@ -124,13 +133,14 @@ export const SectionGrid = defineComponent({
   }),
   component: ({ props, renderNode, bindSource }) => {
     const gridRef = useRef<HTMLDivElement>(null);
+    const streaming = useIsStreaming();
     useLayoutContinuity(gridRef);
     const children = props.children ?? [];
     let colClass = "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
     if (props.columns === "2") {
       if (children.length === 2) {
         const leftInteractive = isInteractiveColumn(children[0]);
-        const rightInteractive = isInteractiveColumn(children[1]);
+        const rightInteractive = isControlColumnCandidate(children[1], streaming);
         if (!leftInteractive && rightInteractive) {
           colClass = "grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(290px,0.85fr)] lg:items-start";
         } else if (leftInteractive && !rightInteractive) {
@@ -138,6 +148,8 @@ export const SectionGrid = defineComponent({
         } else {
           colClass = "grid-cols-1 lg:grid-cols-2 lg:items-start";
         }
+      } else if (streaming && children.length === 1 && !isInteractiveColumn(children[0])) {
+        colClass = "grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(290px,0.85fr)] lg:items-start";
       } else {
         colClass = "grid-cols-1 lg:grid-cols-2 lg:items-start";
       }
@@ -146,7 +158,7 @@ export const SectionGrid = defineComponent({
       <div
         ref={gridRef}
         {...(bindSource ? bindSource() : {})}
-        className={`forma-reveal grid gap-4 ${colClass}`}
+        className={`forma-reveal grid gap-4 [@media(max-height:780px)]:gap-3 [@media(max-height:740px)]:gap-2.5 ${colClass}`}
       >
         {renderNode(children)}
       </div>
@@ -183,11 +195,22 @@ const surfaceUnion = z.union([
   Disclosure.ref,
 ]);
 
-const blockKey = (node: unknown, fallback: number) => isElementNode(node) ? node.statementId ?? node.componentId ?? fallback : fallback;
+/** Stable identities across progressive headers/removals: no replay of mounted entrances. */
+function blockKeys(nodes: readonly unknown[]): string[] {
+  const seen = new Map<string, number>();
+  return nodes.map((node, index) => {
+    const base = isElementNode(node)
+      ? node.statementId ?? node.componentId ?? `${node.typeName}:${String(node.props.title ?? "")}`
+      : `block:${index}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}#${count}`;
+  });
+}
 
 // Named, actionable objects only. Never pin a title, decorative line or generic description.
 const pinnable = new Set([
-  "SpatialBoard", "AssignmentBoard", "DayMeasure", "EnvelopeBoard", "MarkupBoard", "PlaceBoard", "ReviewDeck",
+  "SpatialBoard", "AssignmentBoard", "DayMeasure", "EnvelopeBoard", "MarkupBoard", "MediaBoard", "PlaceBoard", "ReviewDeck",
   "ComparisonBoard", "WeightedMatrix", "BudgetSplit", "DataTable", "TimelineBoard", "ChecklistBoard",
   "ProjectPlan", "QuoteDecision", "EvidenceGrid", "MonthlyLedger", "DayPlanner", "StoryBoard",
 ]);
@@ -233,6 +256,7 @@ export const Surface = defineComponent({
     const previous=layout.current;
     const proof=previous && previous!=="keep" ? previous : host?.headerProof;
     const visible=visibleSurfaceChildren(children,proof,previous==="keep");
+    const keys=blockKeys(visible);
 
     useLayoutEffect(()=>{
       // Once an instrument has painted, neither a late proof nor an incomplete
@@ -243,12 +267,12 @@ export const Surface = defineComponent({
     return <article
       ref={surfaceRef}
       {...(bindSource ? bindSource() : {})}
-      className="forma-surface flex min-w-0 flex-col gap-4 sm:gap-5"
+      className="forma-surface flex min-w-0 flex-col gap-4 sm:gap-5 [@media(max-height:780px)]:gap-3 [@media(max-height:740px)]:gap-2"
     >
       {visible.map((node, i) => {
         const type=isElementNode(node) ? node.typeName : undefined;
         const tranche=type ? TRANCHE_BY_TYPE[type] : undefined;
-        return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={blockKey(node,i)}>
+        return <div className="forma-tool-block" data-tool-tranche={tranche} style={{ "--slot-index": Math.min(i, 5) } as CSSProperties} key={keys[i]}>
           {pinFor(node)}{renderNode(node)}
         </div>;
       })}

@@ -8,8 +8,8 @@ WORKER_NAME="${1:?worker-name required}"
 PROMPT_FILE="${2:?prompt-file required}"
 OUT_LOG="${3:-}"
 CLI="/Applications/OpenCode.app/Contents/Resources/opencode-cli"
-PRIMARY_MODEL="opencode-go/muse-ember-1.1-free#max"
-FALLBACK_MODEL="opencode/muse-ember-1.1-free#max"
+PRIMARY_MODEL="${OPENCODE_WORKER_MODEL:-opencode-go/deepseek-v4.1-flash-fast#max}"
+FALLBACK_MODEL="${OPENCODE_WORKER_FALLBACK:-opencode/deepseek-v4.1-flash-free#max}"
 
 if [[ ! -x "$CLI" ]]; then
   echo "ERROR: OpenCode CLI not found at $CLI" >&2

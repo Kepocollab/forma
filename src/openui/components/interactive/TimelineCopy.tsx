@@ -27,7 +27,7 @@ export const timelineCopy = {
   },
 } as const;
 
-export const renameTimelineClass = "forma-press grid size-9 shrink-0 place-items-center self-center rounded-full text-[var(--fg-muted)] opacity-0 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] group-hover:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100";
+export const renameTimelineClass = "forma-press grid size-9 shrink-0 place-items-center self-center rounded-full text-[var(--fg-muted)] opacity-0 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--focus-ring-edge)] group-hover:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100";
 
 /** Returning focus on keyboard finishes must not steal focus from natural blur/Tab. */
 export function useTimelineRename() {

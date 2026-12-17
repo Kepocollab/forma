@@ -38,6 +38,17 @@ export interface LiveKeyConfig {
   model?: string;
 }
 
+/** One structured attachment forwarded to the live model (real Vision image or extracted text). */
+export interface LiveAttachmentPart {
+  kind: "image" | "text";
+  label: string;
+  mimeType?: string;
+  /** Compact `data:image/jpeg;base64,...` or `data:image/png;base64,...` for real Vision LLMs. */
+  dataUrl?: string;
+  /** Clean extracted text content for non-image files (code, DOCX, CSV, PDF, audio/video metadata). */
+  text?: string;
+}
+
 /** Structured error surfaced by the live transport, shown in the banner. */
 export interface LiveErrorInfo {
   type: string;

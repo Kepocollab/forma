@@ -72,7 +72,7 @@ describe("approved edits at the Vercel proxy", () => {
       expect(outgoing.model).toBe(MODEL);
       expect(outgoing.provider).toBeUndefined();
       expect(outgoing.messages.map(({ role }) => role)).toEqual(["system", "assistant", "user"]);
-      expect(outgoing.messages[0]?.content).toContain("ReviewDeck");
+      expect(outgoing.messages[0]?.content).toContain("WeightedMatrix");
       expect(outgoing.messages[0]?.content).toContain("PATCH MODE");
       expect(outgoing.messages[0]?.content).toContain("]]>openui:config\n");
       expect(outgoing.messages[1]?.content).toBe(PROGRAM);

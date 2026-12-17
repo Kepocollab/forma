@@ -15,7 +15,7 @@
   -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%);
   border: 1px solid var(--glass-capsule-border); border-radius: 999px;
   box-shadow: var(--capsule-shadow);
-  transition: border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph), background-color 200ms var(--ease-morph);
+  transition: border-color var(--dur-hover) var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .forma-glass-bar { background: var(--surface); }
@@ -23,14 +23,14 @@
 .forma-dock input { width: 0; min-height: 44px; }
 .forma-dock.forma-glass-bar:has(input:focus-visible),
 .forma-dock.forma-glass-bar:has(input:focus) {
-  border-color: var(--signal);
+  border-color: var(--focus-ring-edge);
   box-shadow: var(--capsule-shadow), var(--focus-ring-glow);
 }
 .forma-glass-bar:focus-visible,
 .forma-glass-bar button:focus-visible,
 .forma-send-orb:focus-visible {
   outline: 2px solid transparent;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 .forma-send-orb, .fs-accent-action {
   border: 1px solid var(--line-strong);
@@ -39,20 +39,20 @@
 .forma-send-orb {
   flex: 0 0 auto; width: 48px; height: 48px; border-radius: 999px;
   display: grid; place-items: center;
-  transition: transform 180ms var(--ease-morph), box-shadow 220ms var(--ease-morph), background-color 200ms var(--ease-morph), color 180ms var(--ease-morph);
+  transition: transform 240ms var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover), opacity 160ms var(--ease-hover);
 }
 .forma-send-orb:enabled:active { transform: scale(0.93); }
 .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
-  background: linear-gradient(135deg, var(--signal), var(--violet));
-  color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.26);
+  background: linear-gradient(135deg, var(--signal), var(--signal-ink));
+  color: var(--forma-ink);
+  border-color: var(--rim-top);
   box-shadow: var(--capsule-orb-shadow);
 }
 :root.dark .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled),
 [data-theme="dark"] .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
-  background: linear-gradient(135deg, var(--signal), var(--cyan));
+  background: linear-gradient(135deg, var(--signal), var(--signal-ink));
   color: var(--forma-graphite);
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: var(--rim-top);
 }
 .fs-accent-action { background: var(--accent); color: var(--accent-fg); border-color: var(--accent-edge,var(--accent)); }
 .forma-send-orb:disabled { color: var(--fg-muted); opacity: 0.72; cursor: not-allowed; }
@@ -61,7 +61,8 @@
 .forma-dock-grip {
   width: 38px; height: 40px; display: grid; place-items: center; flex: none;
   border-radius: 999px; color: var(--fg-muted); cursor: grab; touch-action: none;
-  transition: color 160ms var(--ease-morph), transform 150ms var(--ease-tactile);
+  background-color: transparent;
+  transition: color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover), transform 150ms var(--ease-tactile);
 }
 .forma-capsule-stage[data-dragging=true] .forma-dock-grip { cursor: grabbing; transform: scale(0.94); }
 .forma-grip-dots { display: grid; grid-template-columns: repeat(2, 3px); gap: 3px; pointer-events: none; }
@@ -72,18 +73,18 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   flex: 0 1 auto; min-width: 0; min-height: 48px;
   padding: 8px 18px; font-size: 14px; font-weight: 560; cursor: pointer;
-  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
+  transition: transform 150ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover);
 }
 .forma-capsule-pill:active { transform: scale(0.975); }
 .forma-capsule-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.forma-capsule-pill > svg:first-child { transition: transform 220ms var(--ease-morph); }
+.forma-capsule-pill > svg:first-child { transition: transform var(--dur-hover) var(--ease-hover); }
 
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar { justify-content: center; padding-inline: 12px 6px; }
 .forma-capsule-stage[data-phase=streaming] .forma-glass-bar::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px;
-  background: linear-gradient(110deg, transparent 18%, var(--signal) 40%, var(--violet) 52%, var(--cyan) 64%, transparent 84%);
+  background: linear-gradient(110deg, transparent 22%, var(--signal) 46%, var(--ink-amber) 58%, transparent 82%);
   background-size: 240% 100%;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
   animation: forma-stream-border 2.1s linear infinite;
 }
@@ -97,21 +98,20 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 40px; padding: 8px 14px; border-radius: 999px; color: var(--fg);
   font-size: 14px; font-weight: 560;
-  transition: transform 150ms var(--ease-tactile), background-color 160ms var(--ease-morph);
+  transition: transform 150ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-hover), color var(--dur-hover) var(--ease-hover);
 }
 .forma-capsule-stop:active { transform: scale(0.95); }
 .forma-dock-snap-guide {
   position: fixed; z-index: 59; border: 1px dashed var(--signal); border-radius: 999px; pointer-events: none;
-  transition: border-color 160ms var(--ease-morph), transform 180ms var(--ease-morph), opacity 160ms var(--ease-morph);
+  transition: border-color var(--dur-hover) var(--ease-hover), transform 180ms var(--ease-hover), opacity 160ms var(--ease-hover);
 }
 .forma-dock-snap-guide[data-active=true] { border-color: var(--signal); transform: scale(1.03); }
 .forma-capsule-pill > span { position: relative; padding-block-end: 1px; }
 @media (hover: hover) {
   .forma-capsule-pill.forma-glass-bar:hover { background: var(--capsule-fill-hover); border-color: var(--line-strong); }
-  .forma-capsule-pill:hover > svg:first-child { transform: scale(1.06); }
   .forma-capsule-stop:hover { background: var(--surface-hover); }
   .forma-send-orb:enabled:hover {
-    transform: scale(1.06);
+    transform: translate3d(0, -1px, 0);
     box-shadow: 0 0 22px color-mix(in srgb, var(--signal) 45%, transparent), var(--capsule-orb-shadow);
   }
   .forma-dock-grip:hover { background: var(--surface-hover); color: var(--fg); }

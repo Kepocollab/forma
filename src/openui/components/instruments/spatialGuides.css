@@ -39,3 +39,37 @@
   font: 600 12px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
+
+.fm-motion-trail {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fm-trail-sweep 480ms var(--ease-morph) both;
+}
+
+.fm-arrival-halo {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1.5px;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fm-halo-pulse 520ms var(--ease-morph) both;
+}
+
+@keyframes fm-trail-sweep {
+  0% { stroke-dashoffset: 1; opacity: 0.85; }
+  65% { stroke-dashoffset: 0; opacity: 0.55; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fm-halo-pulse {
+  0% { transform: scale(0.45); opacity: 0.65; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-motion-trail, .fm-arrival-halo { display: none; animation: none; }
+}

@@ -1,0 +1,300 @@
+import { areSpringsSettled, clamp, createSprings, rubberBand, snapSpringsToTargets, stepPendulum, type Pendulum } from "./traitPhysics";
+import { TraitTrail } from "./traitTrail";
+import { SlotRect } from "./slotRect";
+import { addFresh } from "./addFresh";
+import type { TraitBase } from "./traitCues";
+
+export type TraitMode = TraitBase | "enter" | "wink" | "done" | "oops" | "shrink" | "grow" | "hold" | "drag" | "land" | "home"
+  | "spin" | "settle" | "fall" | "tumble" | "dizzy" | "getup" | "send";
+export type Eyes = "neutral" | "wide" | "happy" | "squeeze" | "spiral";
+export type Mouth = "none" | "smile" | "grin" | "o" | "bigo" | "hmm" | "flat" | "tongue" | "wavy" | "smirk";
+export type Brows = "none" | "raise" | "focus" | "worried";
+export interface TraitOptions { tether: "free" | "leash" | "stay"; bounds?: string }
+
+const BASES: readonly TraitMode[] = ["idle", "listen", "think", "repair", "work"];
+const QUIET_BASES: readonly TraitMode[] = ["idle", "listen"];
+const BOBBING: readonly TraitMode[] = [...BASES, "settle"];
+const DEG = 180 / Math.PI;
+const POINTER_QUIET_MS = 1400;
+
+const pointer = { x: -1e4, y: -1e4, t: -1e9 };
+const rigs = new Set<TraitRig>();
+const onPointerMove = (e: PointerEvent): void => {
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now();
+  for (const rig of rigs) rig.wake();
+};
+const onPointerLeave = (): void => { pointer.t = -1e9; };
+export const wait = (ms: number): Promise<void> => new Promise((resolve) => { window.setTimeout(resolve, ms); });
+const must = <T extends Element>(root: Element, selector: string): T => {
+  const el = root.querySelector<T>(selector);
+  if (!el) throw new Error(`Trait rig is missing ${selector}`);
+  return el;
+};
+
+/** Physics, gaze and GPU-composited rendering of the Trait. Halts rAF cleanly when settled. */
+export class TraitRig {
+  protected readonly s = createSprings();
+  private readonly springs = Object.values(this.s);
+  protected mode: TraitMode = "idle";
+  protected base: TraitBase = "idle";
+  protected token = 0;
+  protected omega = 0;
+  protected combo = 0;
+  protected fallBase = 0;
+  protected look: { dx: number; dy: number } | null = null;
+  protected readonly reduced: boolean;
+  protected readonly stage: HTMLElement;
+  protected readonly ground: SVGPathElement;
+  protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null };
+  protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
+  private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
+  private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
+  private readonly stars: SVGPathElement[]; private readonly trail: TraitTrail; private readonly slotRect: SlotRect;
+  private readonly seed = Math.random() * 10; private readonly flashTimers = new Map<string, number>();
+  private readonly written = new Map<Element, string>();
+  private away = false; private animating = false; private arcsVisible = false; private starsVisible = false;
+  private prox: "over" | "close" | "far" | null = null;
+  private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0;
+  protected dead = false;
+
+  constructor(protected readonly slot: HTMLElement, protected readonly opts: TraitOptions) {
+    this.slotRect = new SlotRect(slot);
+    this.body = must<HTMLElement>(slot, ".trait-body");
+    this.stage = must<HTMLElement>(slot, ".trait-stage");
+    this.rootLayer = must<HTMLElement>(slot, ".trait-root-layer");
+    this.propsLayer = must<HTMLElement>(slot, ".trait-props-layer");
+    this.faceLayer = must<HTMLElement>(slot, ".trait-face-layer");
+    this.eyesLayer = must<HTMLElement>(slot, ".trait-eyes-layer");
+    this.arcs = must<SVGGElement>(slot, ".p-arcs");
+    this.ground = must<SVGPathElement>(slot, ".trait-ground");
+    this.stars = [...slot.querySelectorAll<SVGPathElement>(".p-star")];
+    this.trail = new TraitTrail(slot);
+    this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (rigs.size === 0) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    }
+    rigs.add(this);
+  }
+
+  start(): void { this.scheduleBlink(); this.wake(); }
+  wake(): void { if (!this.dead && !this.raf) { this.last = performance.now(); this.raf = window.requestAnimationFrame(this.tick); } }
+
+  destroy(): void {
+    this.dead = true; this.token += 1;
+    window.cancelAnimationFrame(this.raf); this.raf = 0;
+    window.clearTimeout(this.blinkTimer); window.clearTimeout(this.blinkClearTimer);
+    for (const timer of this.flashTimers.values()) window.clearTimeout(timer);
+    this.trail.destroy(); this.slotRect.destroy();
+    rigs.delete(this);
+    if (rigs.size === 0) {
+      window.removeEventListener("pointermove", onPointerMove);
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+    }
+  }
+
+  protected refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
+
+  protected face(eyes: Eyes, mouth: Mouth = "none", brows: Brows = "none"): void {
+    const d = this.stage.dataset;
+    if (d.eyes !== eyes) d.eyes = eyes;
+    if (d.mouth !== mouth) d.mouth = mouth;
+    if (d.brows !== brows) d.brows = brows;
+  }
+
+  protected state(name: "think" | "work" | "sweat" | "ground", on: boolean): void { this.stage.classList.toggle(`s-${name}`, on); }
+
+  protected flash(name: string, ms: number): void {
+    const cls = `f-${name}`;
+    addFresh(this.stage, cls);
+    window.clearTimeout(this.flashTimers.get(name));
+    this.flashTimers.set(name, window.setTimeout(() => this.stage.classList.remove(cls), ms));
+  }
+
+  protected blinkNow(): void {
+    if (this.reduced || document.hidden) return;
+    this.stage.classList.add("blink");
+    if (this.isBase()) { this.s.sy.vel -= 0.28; this.s.sx.vel += 0.16; this.wake(); }
+    window.clearTimeout(this.blinkClearTimer);
+    this.blinkClearTimer = window.setTimeout(() => this.stage.classList.remove("blink"), 145);
+  }
+
+  private scheduleBlink(): void {
+    if (this.dead || this.reduced) return;
+    window.clearTimeout(this.blinkTimer);
+    this.blinkTimer = window.setTimeout(() => {
+      if (this.dead) return;
+      const eyes = this.stage.dataset.eyes;
+      if (eyes === "neutral" || eyes === "wide") {
+        this.blinkNow();
+        if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240);
+      }
+      this.scheduleBlink();
+    }, 2300 + Math.random() * 4200);
+  }
+
+  protected normRot(): void { const n = Math.round(this.s.rot.v / 360) * 360; this.s.rot.v -= n; this.s.rot.t -= n; }
+  protected isBase(mode: TraitMode = this.mode): boolean { return BASES.includes(mode); }
+  protected reset(): void {
+    const s = this.s;
+    this.look = null; this.prox = null; s.an.t = 1;
+    for (const name of ["think", "work", "sweat", "ground"] as const) this.state(name, false);
+    for (const spring of [s.rot, s.ox, s.oy, s.sx, s.sy, s.sz]) spring.reset();
+    s.sx.t = 1; s.sy.t = 1; s.sz.t = this.zoom; s.ox.t = 0; s.oy.t = 0;
+    this.normRot(); s.rot.t = 0;
+    if (this.opts.tether !== "stay") {
+      if (Math.hypot(s.px.v, s.py.v) > 2) { s.px.tune(90, 17); s.py.tune(90, 17); } else { s.px.reset(); s.py.reset(); }
+      s.px.t = 0; s.py.t = 0;
+    }
+    this.wake();
+  }
+
+  protected applyBasePose(): void {
+    this.mode = this.base; this.look = null; this.prox = null;
+    this.state("think", this.base === "think" || this.base === "repair");
+    this.state("work", this.base === "work");
+    this.state("sweat", false); this.state("ground", false);
+    this.stage.classList.remove("s-hand", "f-snap");
+    if (this.base === "listen") this.face("neutral", "smile");
+    else if (this.base === "think") this.face("neutral", "hmm", "raise");
+    else if (this.base === "repair") this.face("neutral", "flat", "focus");
+    else if (this.base === "work") this.face("neutral", "tongue", "focus");
+    else this.face("neutral");
+    this.wake();
+  }
+
+  protected rest(): void { this.reset(); this.applyBasePose(); }
+
+  private tick = (now: number): void => {
+    this.raf = 0;
+    if (document.hidden) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
+    this.last = now;
+    if (this.update(dt, now) && !this.dead) this.raf = window.requestAnimationFrame(this.tick);
+    else if (this.animating) { this.animating = false; this.slot.removeAttribute("data-animating"); }
+  };
+
+  private update(dt: number, now: number): boolean {
+    const r = this.slotRect.get();
+    if (r.width < 1) return false;
+    const s = this.s, m = this.mode, t = now / 1000;
+    this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2;
+    const S = this.size * s.sz.v, live = now - pointer.t < POINTER_QUIET_MS;
+    const dragging = m === "hold" || m === "drag", spinning = m === "spin" || m === "fall", hang = this.size * 0.52 * s.sz.v;
+
+    let tx = this.look ? this.look.dx : live ? clamp((pointer.x - this.slotX - s.px.v) / 260, -1, 1) : 0;
+    let ty = this.look ? this.look.dy : live ? clamp((pointer.y - this.slotY - s.py.v) / 220, -1, 1) : 0;
+    if (m === "idle") {
+      const d = live ? Math.hypot(pointer.x - this.slotX - s.px.v, pointer.y - this.slotY - s.py.v) : 1e9;
+      const prox = d < S * 0.6 ? "over" : d < S * 1.9 ? "close" : "far";
+      if (prox !== this.prox) { this.prox = prox; this.face(prox === "over" ? "happy" : "neutral", prox === "far" ? "none" : "smile"); }
+      s.rot.t = s.gx.v * 6;
+    } else if (m === "listen") {
+      tx = live ? tx * 0.45 : 0; ty = 0.5 + (live ? ty * 0.2 : 0); s.rot.t = s.gx.v * 4;
+    } else if (m === "think" || m === "repair") {
+      const pace = m === "repair" ? 1.5 : 1;
+      tx = 0.55 * Math.sin(t * 0.7 * pace + this.seed) + 0.2 * Math.sin(t * 1.9 * pace + this.seed * 2);
+      ty = -0.62 + 0.14 * Math.sin(t * 1.1 * pace + this.seed); s.rot.t = 5 + s.gx.v * 5 + Math.sin(t * 1.15 * pace) * 1.5;
+    } else if (m === "work") {
+      tx = -0.15 + 0.35 * Math.sin(t * 0.9 + this.seed); ty = -0.68 + 0.1 * Math.sin(t * 2.3); s.rot.t = 4 + Math.sin(t * 6) * 1.4;
+    } else if (m === "dizzy") s.rot.t = this.fallBase + 100 + Math.sin(t * 2.4) * 8;
+    if (m === "fall" || m === "tumble" || m === "dizzy") { tx = 0; ty = 0; }
+    s.gx.t = tx; s.gy.t = ty;
+
+    if (dragging) {
+      let px = this.drag.x - this.slotX, py = this.drag.y - this.slotY;
+      if (this.opts.tether === "leash") [px, py] = rubberBand(px, py, this.size * 2.4);
+      else if (this.drag.bounds) {
+        const b = this.drag.bounds;
+        px = clamp(this.drag.x, b.left + S * 0.6, b.right - S * 0.6) - this.slotX;
+        py = clamp(this.drag.y, b.top + S * 0.2, b.bottom - S * 1.1) - this.slotY;
+      }
+      s.px.t = px; s.py.t = py;
+      s.sy.t = 1.1 + Math.min(Math.hypot(s.px.vel, s.py.vel) / 5000, 0.1); s.sx.t = 0.98 / s.sy.t;
+    }
+    if (spinning) {
+      this.omega *= Math.exp(-(m === "fall" ? 2.1 : 1.35) * dt);
+      s.rot.v += this.omega * dt; s.rot.t = s.rot.v; s.rot.vel = this.omega;
+      if (m === "fall") { s.sx.t = 1 - 0.34 * Math.abs(Math.sin(t * 15)) * Math.min(1, this.omega / 2200); s.ox.t = Math.sin(t * 7) * 5; }
+      else if (this.omega < 260) { this.mode = "settle"; s.rot.t = Math.ceil(s.rot.v / 360) * 360; s.rot.tune(130, 13); this.face("neutral", "smile"); }
+    }
+    if (m === "settle" && Math.abs(s.rot.v - s.rot.t) < 0.8 && Math.abs(s.rot.vel) < 10) { this.combo = 0; this.omega = 0; this.rest(); }
+    if (m === "home" && Math.hypot(s.px.v, s.py.v) < 1.5 && Math.hypot(s.px.vel, s.py.vel) < 20) this.rest();
+    const quiet = !live && QUIET_BASES.includes(m);
+    s.bob.t = BOBBING.includes(m) && !quiet && !this.reduced ? 1 : 0;
+
+    const pend = this.drag.pend, steps = Math.ceil(dt * 240), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      if (dragging && !this.reduced) stepPendulum(pend, hang, s.px.accel(), s.py.accel(), h);
+      for (const spring of this.springs) if (!((spinning || dragging) && spring === s.rot)) spring.step(h);
+    }
+    if (this.reduced) for (const spring of this.springs) if (!dragging || (spring !== s.px && spring !== s.py)) spring.snap(spring.t);
+    if (dragging) {
+      s.rot.v = -pend.theta * DEG; s.rot.vel = -pend.omega * DEG; s.rot.t = s.rot.v;
+      const decay = Math.exp(-dt / 0.13); this.drag.resX *= decay; this.drag.resY *= decay;
+    }
+
+    const [bx, by] = this.bodyOffset(dragging, hang);
+    const away = dragging || (this.opts.tether !== "stay" && Math.hypot(bx, by) > 1);
+    if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
+    if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) {
+      this.trail.add(this.slotX + bx, this.slotY + by, now);
+    }
+    if (this.trail.active()) this.trail.draw(now, S * 0.5, this.ink, r.left, r.top);
+
+    const canSleep = quiet && !away && !this.trail.active() && !this.look && areSpringsSettled(this.springs);
+    if (canSleep) snapSpringsToTargets(this.springs);
+    if (!this.animating && !canSleep) { this.animating = true; this.slot.setAttribute("data-animating", "true"); }
+    this.render(dt, t, dragging, hang);
+    return !canSleep;
+  }
+
+  protected bodyOffset(dragging: boolean, hang: number): [number, number] {
+    const s = this.s;
+    if (!dragging) return [s.px.v, s.py.v];
+    const th = this.reduced ? 0 : this.drag.pend.theta;
+    return [s.px.v + hang * Math.sin(th) + this.drag.resX, s.py.v + hang * Math.cos(th) + this.drag.resY];
+  }
+
+  private write(el: Element, value: string, apply: () => void): void {
+    if (this.written.get(el) === value) return;
+    this.written.set(el, value); apply();
+  }
+
+  private render(dt: number, t: number, dragging: boolean, hang: number): void {
+    const s = this.s, m = this.mode, k = s.sz.v, f = (n: number, p = 2) => n.toFixed(p);
+    const pxUnit = (this.size * 2.79) / 240;
+    this.bobPhase += dt * (m === "think" ? 0.9 : 1.25);
+    const oy = s.oy.v + s.bob.v * Math.sin(this.bobPhase + this.seed) * (m === "think" ? 2.4 : 1.8);
+    const shift = 43 * k * (1 - s.sy.v) * s.an.v;
+
+    const rootCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f((oy + shift) * pxUnit)}px, 0) scale3d(${f(s.sx.v * k, 4)}, ${f(s.sy.v * k, 4)}, 1) rotate(${f(s.rot.v)}deg)`;
+    this.write(this.rootLayer, rootCss, () => { this.rootLayer.style.transform = rootCss; });
+    const propsCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f(oy * pxUnit)}px, 0) scale(${f(k, 4)})`;
+    this.write(this.propsLayer, propsCss, () => { this.propsLayer.style.transform = propsCss; });
+    const faceCss = `translate3d(${f(s.gx.v * 2.6 * pxUnit, 2)}px, ${f(s.gy.v * 2 * pxUnit, 2)}px, 0)`;
+    this.write(this.faceLayer, faceCss, () => { this.faceLayer.style.transform = faceCss; });
+    const eyesCss = `translate3d(${f(s.gx.v * 4.2 * pxUnit, 2)}px, ${f(s.gy.v * 3.4 * pxUnit, 2)}px, 0)`;
+    this.write(this.eyesLayer, eyesCss, () => { this.eyesLayer.style.transform = eyesCss; });
+    const [bx, by] = this.bodyOffset(dragging, hang);
+    const bodyT = `translate3d(${f(bx, 1)}px, ${f(by, 1)}px, 0)`;
+    this.write(this.body, bodyT, () => { this.body.style.transform = bodyT; });
+
+    const spun = m === "spin" || m === "fall" || m === "settle";
+    const speed = spun ? clamp((Math.abs(s.rot.vel) - 700) / 1500, 0, 0.85) : 0;
+    if (speed > 0.002) {
+      this.arcsVisible = true; this.arcs.style.opacity = f(speed, 3);
+      this.arcs.setAttribute("transform", `rotate(${f((s.rot.v * 0.18) % 360, 1)} 50 50)`);
+    } else if (this.arcsVisible) { this.arcsVisible = false; this.arcs.style.opacity = "0"; }
+
+    const dazed = m === "dizzy" || m === "tumble";
+    if (dazed) {
+      this.starsVisible = true;
+      this.stars.forEach((star, i) => {
+        const a = t * 3.2 + i * 2.094, sn = Math.sin(a);
+        star.setAttribute("transform", `translate(${f(50 + Math.cos(a) * 32)} ${f(-6 + sn * 8)}) scale(${f(1 + 0.35 * sn, 3)})`);
+        star.style.opacity = sn < 0 ? "0.45" : "1";
+      });
+    } else if (this.starsVisible) { this.starsVisible = false; this.stars.forEach((star) => { star.style.opacity = "0"; }); }
+  }
+}

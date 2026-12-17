@@ -23,33 +23,47 @@ fn fnv_mix(seed: u64, parts: &[&str]) -> u64 {
     hash ^ (hash >> 33)
 }
 
-fn revision(config: &LiveConfig) -> String {
+fn revision(config: &LiveConfig, model: &str) -> String {
     // Deterministic across restarts for the same env/session credential + route
     // without exposing any credential bytes to the browser.
     let key = config.api_key.as_deref().unwrap_or("");
     let endpoint = config.endpoint();
-    let parts = [config.provider, config.source, config.default_model.as_str(), endpoint.as_str(), key];
+    let parts = [config.provider, config.source, model, config.default_model.as_str(), endpoint.as_str(), key];
     let hi = fnv_mix(0xcbf29ce484222325, &parts);
     let lo = fnv_mix(0x84222325cbf29ce4, &parts);
     format!("{hi:016x}{lo:016x}")
 }
 
-pub(crate) fn status(config: &LiveConfig) -> Option<Json> {
+pub(crate) fn status_for_model(config: &LiveConfig, model: &str) -> Option<Json> {
     let origin = match (config.provider, config.endpoint().as_str(), config.source) {
         ("openai-compatible", "https://api.openai.com/v1/chat/completions", "env" | "session") => "https://api.openai.com",
         ("openui-gateway", "https://api.thesys.dev/v1/chat/completions", "env" | "session") => "https://api.thesys.dev",
         _ => "",
     };
     if origin.is_empty() || config.api_key.as_deref().is_none_or(|key| key.trim().is_empty()) ||
-        config.default_model.is_empty() || config.default_model.len() > 128 { return None; }
-    let token = revision(config);
+        model.is_empty() || model.len() > 128 { return None; }
+    let token = revision(config, model);
     Some(Json::Obj(vec![
         ("origin".into(), Json::Str(origin.to_owned())),
         ("provider".into(), Json::Str(config.provider.to_owned())),
-        ("model".into(), Json::Str(config.default_model.clone())),
+        ("model".into(), Json::Str(model.to_owned())),
         ("source".into(), Json::Str(config.source.to_owned())),
         ("revision".into(), Json::Str(token)),
     ]))
+}
+
+pub(crate) fn status(config: &LiveConfig) -> Option<Json> {
+    status_for_model(config, &config.default_model)
+}
+
+pub(crate) fn routes_map(config: &LiveConfig) -> Option<Json> {
+    let mut entries = Vec::new();
+    for model in &config.models {
+        if let Some(route) = status_for_model(config, model) {
+            entries.push((model.clone(), route));
+        }
+    }
+    if entries.is_empty() { None } else { Some(Json::Obj(entries)) }
 }
 
 const ROUTE_KEYS: &[&str] = &["origin", "provider", "model", "source", "revision"];
@@ -96,16 +110,18 @@ fn route_shape(approved: &Json) -> bool {
         matches!(token.len(), 20..=128) && token.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }
 
-fn check_route(approved: &Json, config: &LiveConfig) -> Result<(), Rejection> {
-    let selected = status(config);
+fn check_route(approved: &Json, config: &LiveConfig) -> Result<String, Rejection> {
+    let model = approved.get("model").and_then(Json::as_str).unwrap_or("");
+    let allowlisted = model == config.default_model || config.models.iter().any(|allowed| allowed == model);
+    let selected = if allowlisted { status_for_model(config, model) } else { None };
     if selected.is_some_and(|selected| ROUTE_KEYS.iter().all(|key| selected.get(key) == approved.get(key))) {
-        Ok(())
+        Ok(model.to_owned())
     } else {
         Err((409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.".to_owned()))
     }
 }
 
-pub(super) fn request(body: &Json, config: &LiveConfig) -> Result<Option<String>, Rejection> {
+pub(super) fn request(body: &Json, config: &LiveConfig) -> Result<Option<(String, String)>, Rejection> {
     // Retire the legacy envelope outright. Otherwise its root prompt could
     // become an ordinary generation after a mixed deployment or downgrade.
     if body.get("reviewedRoute").is_some() { return Err(invalid()); }
@@ -122,18 +138,19 @@ pub(super) fn request(body: &Json, config: &LiveConfig) -> Result<Option<String>
     let approved = field.get("route").filter(|route| route_shape(route)).ok_or_else(invalid)?;
     let value = text(field.get("value"), 480, false).ok_or_else(invalid)?;
     let instruction = text(field.get("instruction"), 1600, true).ok_or_else(invalid)?;
-    check_route(approved, config)?;
-    Ok(Some(Json::Obj(vec![
+    let model = check_route(approved, config)?;
+    let input = Json::Obj(vec![
         ("value".into(), Json::Str(value.to_owned())),
         ("instruction".into(), Json::Str(instruction.to_owned())),
-    ]).to_json_string()))
+    ]).to_json_string();
+    Ok(Some((input, model)))
 }
 
 fn variant_invalid() -> Rejection {
     (400, "approved_variant_invalid", "Only the approved text can be sent to create this variant.".to_owned())
 }
 
-pub(super) fn variant(body: &Json, config: &LiveConfig) -> Result<Option<String>, Rejection> {
+pub(super) fn variant(body: &Json, config: &LiveConfig) -> Result<Option<(String, String)>, Rejection> {
     let Some(envelope) = body.get("approvedVariant") else { return Ok(None); };
     if !fields_match(body, &["approvedVariant"], &["currentCode", "model"]) ||
         !fields_match(envelope, &["route", "prompt"], &[]) ||
@@ -143,14 +160,15 @@ pub(super) fn variant(body: &Json, config: &LiveConfig) -> Result<Option<String>
     }
     let approved = envelope.get("route").filter(|route| route_shape(route)).ok_or_else(variant_invalid)?;
     let prompt = text(envelope.get("prompt"), 16000, true).ok_or_else(variant_invalid)?;
-    check_route(approved, config)?;
-    Ok(Some(prompt.to_owned()))
+    let model = check_route(approved, config)?;
+    Ok(Some((prompt.to_owned(), model)))
 }
 
 /// The approved reference and instruction are separate data, never ordinary patch input.
 pub(super) struct Edit<'a> {
     pub(super) instruction: &'a str,
     pub(super) program: &'a str,
+    pub(super) model: String,
 }
 
 fn edit_invalid() -> Rejection {
@@ -179,14 +197,15 @@ pub(super) fn edit<'a>(body: &'a Json, config: &LiveConfig) -> Result<Option<Edi
     let approved = envelope.get("route").filter(|route| route_shape(route)).ok_or_else(edit_invalid)?;
     let instruction = edit_text(envelope.get("instruction"), 4000).ok_or_else(edit_invalid)?;
     let program = edit_text(envelope.get("program"), 8000).ok_or_else(edit_invalid)?;
-    check_route(approved, config)?;
-    Ok(Some(Edit { instruction, program }))
+    let model = check_route(approved, config)?;
+    Ok(Some(Edit { instruction, program, model }))
 }
 
 
 pub(super) struct Creation<'a> {
     pub(super) prompt: &'a str,
     pub(super) revision: &'a str,
+    pub(super) model: String,
 }
 
 pub(super) fn creation<'a>(body: &'a Json, config: &LiveConfig) -> Result<Option<Creation<'a>>, Rejection> {
@@ -201,7 +220,7 @@ pub(super) fn creation<'a>(body: &'a Json, config: &LiveConfig) -> Result<Option
     let approved = envelope.get("route").filter(|route| route_shape(route)).ok_or_else(invalid)?;
     let prompt = edit_text(envelope.get("prompt"), 16000).ok_or_else(invalid)?;
     let revision = approved.get("revision").and_then(Json::as_str).ok_or_else(invalid)?;
-    check_route(approved, config)?;
-    Ok(Some(Creation { prompt, revision }))
+    let model = check_route(approved, config)?;
+    Ok(Some(Creation { prompt, revision, model }))
 }
 

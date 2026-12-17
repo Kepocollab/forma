@@ -12,6 +12,7 @@ import { budgetStatus, dayStatus, readBudget } from "@/openui/components/instrum
 import { collisions, isFitting, readLayout, size, staged, validId } from "@/openui/components/instruments/spatialModel";
 import type { HomePreview } from "./homePreview";
 import { restoredTableSort, sortTableRows } from "@/openui/components/interactive/tableSort";
+import { parseMediaBoardState, resolveMediaEntries, type DeclaredMediaItem } from "@/openui/components/instruments/mediaModel";
 
 export type RoomMark = { x:number; y:number; w:number; h:number; active:boolean; placed:boolean; kind:string };
 export type ToolPlot =
@@ -211,11 +212,30 @@ export function instrument(id: string, program:Program, ws:SavedWorkspace, fr:bo
     return { id, priority:65, tool:"map", kind:"evidence", primary:plural(places.rows.length,fr,fr ? "lieu" : "place",fr ? "lieux" : "places"),
       secondary:places.rows.slice(0,2).map(p=>p.label).join(" · "), chart:{type:"places",target:id,places,fr} };
   }
+  if (node.name === "MediaBoard") {
+    const items: DeclaredMediaItem[] = [];
+    for (const ref of list(args[1])) {
+      const entry = ref.k === "Ref" ? program.get(ref.n)?.node : undefined;
+      if (entry?.k !== "Comp" || entry.name !== "MediaItem") continue;
+      const itemId = text(entry.args[0]), itemTitle = text(entry.args[1]);
+      if (!itemId || !itemTitle) continue;
+      items.push({ id: itemId, title: itemTitle, kind: text(entry.args[2]) === "video" ? "video" : "image" });
+    }
+    const resolved = resolveMediaEntries(items, parseMediaBoardState(raw(2)));
+    return {
+      id,
+      priority: 64,
+      kind: "other",
+      primary: resolved.length + " " + (fr ? (resolved.length <= 1 ? "média" : "médias") : (resolved.length === 1 ? "media" : "media items")),
+      secondary: resolved.slice(0, 2).map((item) => item.title).join(" · ") || text(args[0]),
+      chart: { type: "structure", count: resolved.length, style: "lanes" },
+    };
+  }
 }
 
 /** Resolve from reachable statements only. Source order is not a user preference. */
 export function composedPreview(ws:SavedWorkspace, fr:boolean, pin:string): (Facts & {pin?:string}) | undefined {
-  if (!pin && !/\b(AssignmentBoard|DayMeasure|EnvelopeBoard|MarkupBoard|ReviewDeck|SpatialBoard|PlaceBoard|DataTable|TimelineBoard|ChecklistBoard)\s*\(/.test(ws.code)) return;
+  if (!pin && !/\b(AssignmentBoard|DayMeasure|EnvelopeBoard|MarkupBoard|ReviewDeck|SpatialBoard|PlaceBoard|DataTable|TimelineBoard|ChecklistBoard|MediaBoard)\s*\(/.test(ws.code)) return;
   try {
     const program = readRefineProgram(ws.code);
     const root = program.get("root")?.node;

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { X } from "lucide-react";
 import type { Mark } from "./imageMarkupState";
 import { markPercent, overlappingPins, pinGeometry, type PhotoSize, type Position } from "./markupPositions";
@@ -31,10 +31,44 @@ export function MarkupPins({ img, marks, active, locked, fr, select, add, update
   const chooser = useRef<HTMLDivElement | null>(null);
   const focusAfter = useRef<FocusTarget | null>(null);
   const grip = useRef<Grip | null>(null);
+  const prevPins = useRef(new Map<string, { relX: number; relY: number }>());
+  const pinAnims = useRef(new Map<string, Animation>());
   const id = useId();
   const [size, setSize] = useState<PhotoSize>({ width: 0, height: 0 });
   const [picker, setPicker] = useState<Picker | null>(null);
   const [draft, setDraft] = useState<{ index: number; point: Position }>();
+  useEffect(() => () => { pinAnims.current.forEach((a) => a.cancel()); pinAnims.current.clear(); }, []);
+  useLayoutEffect(() => {
+    const area = plane.current;
+    if (!area) return;
+    const base = area.getBoundingClientRect();
+    if (!base.width || !base.height) return;
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const dragging = Boolean(grip.current || draft);
+    const nextMap = new Map<string, { relX: number; relY: number }>();
+    const moves: Array<{ key: string; el: HTMLElement; dx: number; dy: number }> = [];
+    for (const el of area.querySelectorAll<HTMLElement>("[data-mark-pin]")) {
+      const key = el.dataset.markPin;
+      if (key === undefined) continue;
+      const r = el.getBoundingClientRect();
+      const cur = { relX: r.left - base.left, relY: r.top - base.top };
+      nextMap.set(key, cur);
+      if (reduce || dragging) continue;
+      const prev = prevPins.current.get(key);
+      if (!prev) continue;
+      const dx = prev.relX - cur.relX, dy = prev.relY - cur.relY;
+      if (Math.hypot(dx, dy) >= 2) moves.push({ key, el, dx, dy });
+    }
+    prevPins.current = nextMap;
+    for (const { key, el, dx, dy } of moves) {
+      if (typeof el.animate !== "function") continue;
+      pinAnims.current.get(key)?.cancel();
+      try {
+        const anim = el.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }], { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" });
+        pinAnims.current.set(key, anim);
+      } catch { /* Ignore in JSDOM. */ }
+    }
+  });
   const groups = useMemo(() => overlappingPins(marks, size), [marks, size]);
   const open = picker ? groups.find(group => group.length > 1 && group.includes(picker.seed)) : undefined;
   const chosen = open && picker?.chosen !== null && picker?.chosen !== undefined && open.includes(picker.chosen) ? picker.chosen : null;

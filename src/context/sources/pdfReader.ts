@@ -9,6 +9,7 @@ import {
   makeSourceId,
   withTimeout,
 } from "./limits";
+import { createTrackedObjectUrl } from "./mediaUtils";
 
 const EXCLUDED_PDF_PAGE_RE =
   /volontairement\s+exclue|note\s+interne[^\n]*exclure|annexe\s+interne|ne\s+pas\s+inclure|internal\s+appendix|do\s+not\s+(?:include|share|send)\s+(?:this\s+)?(?:page|appendix)|not\s+for\s+(?:sharing|distribution)/i;
@@ -84,7 +85,8 @@ async function renderPageToDataUrl(
 
   try {
     await page.render({ canvas, viewport }).promise;
-    return canvas.toDataURL("image/png");
+    const webp = canvas.toDataURL("image/webp", 0.82);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
   } catch {
     return undefined;
   } finally {
@@ -212,6 +214,9 @@ export async function readPdfSource(params: {
       page.cleanup();
     }
 
+    const pdfObjectUrl = typeof Blob !== "undefined"
+      ? createTrackedObjectUrl(new Blob([new Uint8Array(params.bytes)], { type: "application/pdf" }))
+      : undefined;
     const source: LocalSource = {
       id: sourceId,
       ownerWorkspaceId: params.ownerWorkspaceId,
@@ -225,6 +230,7 @@ export async function readPdfSource(params: {
       mimeType: "application/pdf",
       pageCount: pdfDoc.numPages,
       ...(coverPreview ? { previewDataUrl: coverPreview } : {}),
+      ...(pdfObjectUrl ? { objectUrl: pdfObjectUrl } : {}),
       addedAt: Date.now(),
       rawText: pages.map((p) => p.text).filter(Boolean).join("\n\n"),
       pdfPages: pages,

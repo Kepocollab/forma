@@ -4,6 +4,7 @@ import citiesCode from "./programs/cities.openui?raw";
 import runningCode from "./programs/running.openui?raw";
 import { customizeProgramWithPrompt } from "./paramParser";
 import { allocationProgram } from "./programs/allocation";
+import { buildNotebookProgram, isNotebookIntent } from "./notebookIntent";
 import { laptopChecklistProgram, laptopProgram } from "./programs/laptop";
 import {
   laptopBudgetPatch,
@@ -118,7 +119,7 @@ interface MatchRule {
 
 const MATCH_RULES: MatchRule[] = [
   { id: "laptop-checklist", keywords: ["pre-purchase", "pre purchase", "before you buy", "laptop checklist", "checkout checklist", "finalist checklist"] },
-  { id: "laptop", keywords: ["laptop", "macbook", "thinkpad", "notebook", "computer", "battery", "spec", "checkout", "gear", "ordinateur", "pc portable"] },
+  { id: "laptop", keywords: ["laptop", "macbook", "thinkpad", "computer", "battery", "spec", "checkout", "gear", "ordinateur", "pc portable"] },
   {
     id: "rent-vs-buy", exactWords: ["rent"],
     keywords: [
@@ -223,7 +224,7 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
     if (tools) return "issue" in tools ? {
       id: "instruments", title: tools.issue, code: 'root = Surface([header])\nheader = SurfaceHeader(' + JSON.stringify(tools.issue) + ')',
     } : tools;
-    const composed = !requested && (assignmentProgram(prompt)  ?? placeProgramFromPrompt(prompt));
+    const composed = !requested && (assignmentProgram(prompt) ?? placeProgramFromPrompt(prompt));
     if (composed) return composed;
     const training = !requested && runningPlan(prompt);
     if (training) return training;
@@ -231,6 +232,7 @@ export function resolveLocalScenario(input: { scenarioId?: string; prompt?: stri
     if (planned) return planned;
     const universal = universalInstant(prompt);
     if (universal) return universal;
+    if (!requested && isNotebookIntent(prompt)) return buildNotebookProgram(prompt);
   }
   const matched = prompt.length > 0 ? matchProgramId(prompt) : null;
   return toScenario(matched ?? FALLBACK_ID, prompt);

@@ -8,7 +8,7 @@ import {
 } from "./liveShared";
 import { normalizeOpenUiSyntax } from "./liveRepair";
 import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
-import { abortError, fetchWithTimeout, hasUsableProgram, now } from "./transport";
+import { abortError, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveKeyConfig } from "./types";
 
 const CONNECT_TIMEOUT_MS = 35_000;
@@ -81,8 +81,13 @@ export async function streamBrowserCompletion(
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
   const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
+  const sysContent = options.systemAddendum?.startsWith("STRICT:")
+    ? options.systemAddendum
+    : options.systemAddendum
+      ? `${basePrompt}\n\n${options.systemAddendum}`
+      : basePrompt;
   const messages = [
-    { role: "system", content: options.systemAddendum ? `${basePrompt}\n\n${options.systemAddendum}` : basePrompt },
+    { role: "system", content: sysContent },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
     { role: "user", content: options.prompt },
   ];
@@ -119,25 +124,32 @@ export async function streamBrowserCompletion(
   let raw = "";
   let cleaned = "";
   let ttfcMs: number | null = null;
+  const flush = createStreamCoalescer((body, ttfc) => {
+    if (ttfcMs === null) ttfcMs = ttfc;
+    options.onCode(body, ttfc);
+  });
   try {
     await readSseStream(
       response.body,
       (frame) => {
         if (frame.event === "ping") return;
         const payload = readOpenAiFrame(frame);
-        if (payload.error) throw new LiveStreamError(payload.error);
+        if (payload.error) {
+          if (!options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
+          throw new LiveStreamError(payload.error);
+        }
         if (payload.done) { complete=true; return false; }
         if (payload.delta.length === 0) return;
         raw += payload.delta;
         cleaned = normalizeOpenUiSyntax(raw);
         if (!hasUsableProgram(cleaned)) return;
-        if (ttfcMs === null) ttfcMs = Math.round(now() - startedAt);
-        options.onCode(cleaned, ttfcMs);
+        flush(cleaned, startedAt, false);
       },
       options.signal,
     );
   } catch (error) {
     if (options.signal.aborted) throw abortError();
+    if (!options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
     if (error instanceof LiveStreamError) throw error;
     if (error instanceof SseIdleTimeout) throw new LiveStreamError({ type: "timeout", message: "The live stream stopped sending data." });
     throw new LiveStreamError({ type: "stream_error", message: "The live stream failed." });
@@ -147,5 +159,7 @@ export async function streamBrowserCompletion(
   if (!hasUsableProgram(cleaned)) {
     throw new LiveStreamError({ type: "empty_stream", message: "The live model returned no usable OpenUI program." });
   }
-  return { code: cleaned.trimEnd(), ttfcMs };
+  const code = cleaned.trimEnd();
+  flush(code, startedAt, true);
+  return { code, ttfcMs };
 }

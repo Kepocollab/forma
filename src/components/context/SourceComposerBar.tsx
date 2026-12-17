@@ -5,6 +5,7 @@ import type { PasteOffer } from "@/engine/composerDrafts";
 import type { FactReview } from "@/context/sources/factReview";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { getSourceCopy } from "./contextLabels";
 import {
   PasteExcerptModal,
@@ -57,6 +58,15 @@ export interface SourceComposerBarProps {
 }
 
 const VISIBLE_CHIP_LIMIT = 3;
+
+/** Only the explicit synthetic sample brief may suggest a next surface.
+ * A user's own attachment (`.md`, `.txt`, CSV…) stays a calm pill with
+ * zero unsolicited banners, whatever the dispatcher computes locally. */
+const SAMPLE_TITLE = /\s\((?:exemple|sample)\)$/iu;
+function isExplicitSample(sources: ReadonlyArray<LocalSource>): boolean {
+  const only = sources.length === 1 ? sources[0] : undefined;
+  return Boolean(only) && SAMPLE_TITLE.test((only?.title ?? "").trim());
+}
 
 function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, reviews }: {
   reviews?: readonly FactReview[];
@@ -122,7 +132,7 @@ export function SourceComposerBar({
   getMentionFacts,
   onSelectMention,
   onCloseMention,
-  pastedPlainText,
+  pastedOffer,
   onConvertPastedToSource,
   onDismissPastedOffer,
   pasteModalOpen = false,
@@ -137,26 +147,32 @@ export function SourceComposerBar({
       : suggestedAction?.label.trim() ?? "";
 
   const hasSources = sources.length > 0;
-  const hasPasteOffer = Boolean(pastedPlainText && pastedPlainText.trim().length > 0 && onConvertPastedToSource);
-  const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && hasSources);
+  const hasPasteOffer = Boolean(pastedOffer && pastedOffer.text.trim().length > 0 && onConvertPastedToSource);
+  // Unsolicited actions were the loudest complaint when attaching a `.md`: the
+  // tray now only proposes a sample-brief next step, never one for user files.
+  const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && isExplicitSample(sources));
+  const hasTray = hasSources || hasPasteOffer || pasteModalOpen;
+  const trayPresent = usePanelPresence(hasTray, 240);
 
   const mention = mentionOpen ? (
     <WorkspaceMentionMenu open lang={lang} workspaces={mentionWorkspaces} getFacts={getMentionFacts}
       onSelect={onSelectMention} onClose={onCloseMention} />
   ) : null;
   // A floating chooser is not a source tray: it must consume zero layout.
-  if (!hasSources && !hasPasteOffer && !pasteModalOpen) return mention;
+  if (!trayPresent) return mention;
 
   const visibleSources = expanded ? sources : sources.slice(0, VISIBLE_CHIP_LIMIT);
   const hiddenCount = Math.max(0, sources.length - VISIBLE_CHIP_LIMIT);
 
   return (
+    <div className="fcb-tray-collapse" data-open={hasTray ? "true" : "false"}>
+      <div className="fcb-tray-inner">
     <div data-testid="source-composer-bar" className="fc-composer-bar">
       {mention}
 
       {hasSources ? (
         <div className={fileAction ? "fs-file-tools" : undefined}>
-        <div className="fc-chip-strip" role="list" aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
+        <div className="fc-chip-strip fcb-chip-strip" role="list" data-count={visibleSources.length} aria-label={lang === "fr" ? "Sources jointes" : "Attached sources"}>
           {visibleSources.map((source) => (
             <div key={source.id} role="listitem" className="min-w-0">
               {source.kind === "workspace" ? <WorkspaceFactChip source={source} excerpts={excerpts} lang={lang} reviews={factReviews?.get(source.id)}
@@ -236,6 +252,8 @@ export function SourceComposerBar({
           onSubmit={onPasteTextAsSource}
         />, document.body
       ) : null}
+    </div>
+      </div>
     </div>
   );
 }

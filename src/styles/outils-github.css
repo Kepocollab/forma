@@ -1,0 +1,181 @@
+/* Forma — Famille GitHub (En ligne : 5 instruments dessinés par Trait, 120 Hz zéro saccade). */
+
+/* Switch Forma sobre haute visibilité Clair & Sombre (WCAG >= 3:1) */
+.gh-switch {
+  position: relative; flex: none; width: 42px; height: 24px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 22%, var(--paper));
+  box-shadow: inset 0 0 0 1.2px var(--control-edge); cursor: pointer;
+  transition: background-color 220ms var(--ease-settle), box-shadow 220ms var(--ease-settle);
+}
+.gh-switch::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 220ms var(--ease-settle), background-color 220ms var(--ease-settle);
+}
+.gh-switch[aria-checked="true"] { background: var(--forest); box-shadow: inset 0 0 0 1.2px var(--forest); }
+.gh-switch[aria-checked="true"]::after { transform: translateX(18px); background: #FFFFFF; }
+
+/* ── 06 · GitHubPrGate ── */
+.gpr-gates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.gpr-gate { padding: 8px 9px; border-radius: 9px; background: var(--chip); display: flex; flex-direction: column; gap: 3px; }
+.gpr-val { font-size: 12.5px; font-weight: 640; color: var(--forest); transition: color 220ms var(--ease-settle); }
+.gpr-val.is-wait { color: var(--amber); }
+.gpr-notes { display: flex; flex-direction: column; gap: 6px; }
+.gpr-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 9px; background: var(--chip);
+  transition: background-color 200ms var(--ease-settle);
+}
+.gpr-note-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gpr-who { font-size: 12px; color: var(--fg-muted); }
+.gpr-msg { font-size: 12.5px; font-weight: 560; }
+.gpr-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gpr-stamp {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px;
+  background: var(--positive-soft); color: var(--forest); font-size: 12px; font-weight: 620; white-space: nowrap;
+}
+:root.dark .gpr-stamp, [data-theme="dark"] .gpr-stamp { color: #86E0B1; background: rgba(74, 155, 111, 0.24); }
+
+/* ── 07 · GitHubDiffLens ── */
+.gdf-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gdf-sum { display: flex; flex-direction: column; gap: 6px; }
+.gdf-sum-row {
+  padding: 9px 11px; border-radius: 9px; background: var(--chip);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.gdf-lines { display: flex; flex-direction: column; gap: 2px; padding: 7px; border-radius: 10px; background: var(--chip); }
+.gdf-ln {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 6px; align-items: center;
+  padding: 4px 7px; border-radius: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 1.42;
+}
+.gdf-ln.is-add { background: var(--positive-soft); }
+.gdf-ln.is-del { background: var(--prism-warm-soft); }
+.gdf-sig { font-weight: 700; text-align: center; }
+.gdf-ln.is-add .gdf-sig { color: var(--forest); }
+.gdf-ln.is-del .gdf-sig { color: var(--verm); }
+.gdf-nbtn {
+  height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: var(--paper);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 560; color: var(--fg-muted); cursor: pointer;
+}
+.gdf-nbtn:hover { color: var(--fg); }
+.gdf-note-drawer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 240ms var(--ease-settle), opacity 180ms var(--ease-tactile); }
+.gdf-note-drawer.is-open { grid-template-rows: 1fr; opacity: 1; }
+.gdf-note-drawer > div { overflow: hidden; }
+.gdf-note {
+  position: relative; margin: 3px 0 4px 24px; padding: 5px 9px 5px 12px; border-radius: 7px; background: var(--paper);
+  font-size: 12px; color: var(--fg);
+}
+.gdf-note::before {
+  content: ""; position: absolute; left: 4px; top: 5px; bottom: 5px; width: 2.5px; border-radius: 99px; background: var(--prussian);
+}
+.gdf-curt {
+  position: relative; height: 164px; border-radius: 10px; overflow: hidden; background: var(--chip);
+  touch-action: none; cursor: ew-resize; user-select: none;
+}
+.gdf-pane { position: absolute; inset: 0; padding: 11px 12px 36px; display: flex; flex-direction: column; gap: 7px; }
+.gdf-before { background: color-mix(in srgb, var(--verm) 6%, var(--paper)); align-items: flex-start; }
+.gdf-after { background: color-mix(in srgb, var(--forest) 8%, var(--paper)); align-items: flex-end; text-align: right; will-change: clip-path; }
+.gdf-ptop { display: flex; align-items: center; gap: 6px; max-width: 47%; }
+.gdf-pcard {
+  width: 46%; min-width: 158px; padding: 9px 10px; border-radius: 8px; background: var(--paper);
+  box-shadow: 0 1px 2px rgba(24, 22, 19, 0.06); display: flex; flex-direction: column; gap: 4px;
+}
+.gdf-after .gdf-pcard { align-items: flex-end; }
+.gdf-ppill { display: inline-flex; width: fit-content; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.gdf-ppill.is-old { background: var(--prism-warm-soft); color: var(--verm); }
+.gdf-ppill.is-new { background: var(--positive-soft); color: var(--forest); }
+.gdf-pcode { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.38; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: var(--fg-muted); }
+.gdf-handle { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--prussian); pointer-events: none; will-change: transform; }
+.gdf-handle::after {
+  content: "↔"; position: absolute; left: 50%; bottom: 7px; translate: -50% 0;
+  width: 28px; height: 22px; border-radius: 999px; background: var(--prussian); color: #FFFDF9;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; box-shadow: 0 2px 7px rgba(24, 22, 19, 0.25);
+}
+
+/* ── 08 · GitHubIssuesBoard ── */
+.gis-list { display: flex; flex-direction: column; gap: 6px; }
+.gis-row { display: flex; flex-direction: column; border-radius: 9px; background: var(--chip); transition: background-color 180ms var(--ease-settle); }
+.gis-main { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 9px; }
+.gis-chk {
+  width: 26px; height: 26px; border: 1.6px solid var(--control-edge); border-radius: 7px;
+  background: var(--paper); color: var(--paper); display: inline-grid; place-items: center;
+  cursor: pointer; font-size: 13px; font-weight: 700;
+  transition: background-color 180ms var(--ease-settle), border-color 180ms var(--ease-settle), transform 160ms var(--ease-settle);
+}
+.gis-chk:active { transform: scale(0.88); }
+.gis-row.is-done .gis-chk { background: var(--forest); border-color: var(--forest); }
+.gis-btn { border: 0; background: none; padding: 2px 0; text-align: left; cursor: pointer; font-size: 12.5px; font-weight: 580; color: var(--fg); min-width: 0; }
+.gis-det { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms var(--ease-settle), opacity 200ms var(--ease-tactile); }
+.gis-row[data-open="true"] .gis-det { grid-template-rows: 1fr; opacity: 1; }
+.gis-det > div { overflow: hidden; }
+.gis-det-txt { padding: 0 10px 9px 44px; font-size: 12px; color: var(--fg-muted); }
+.gis-comp { display: flex; align-items: center; gap: 9px; padding: 2px 2px 0; }
+.gis-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg); flex: none; opacity: 0.72; }
+
+/* ── 09 · GitHubCiBench ── */
+.gci-box { padding: 8px 8px 4px; border-radius: 10px; background: var(--chip); }
+.gci-svg { display: block; width: 100%; height: 82px; overflow: visible; }
+.gci-wire { fill: none; stroke: var(--line-strong); stroke-width: 2.8; stroke-linecap: round; transition: stroke 260ms var(--ease-morph); }
+.gci-wire.is-ok { stroke: var(--forest); }
+.gci-wire.is-err { stroke: var(--verm); }
+.gci-st { cursor: pointer; }
+.gci-ring { fill: var(--paper); stroke: var(--control-edge); stroke-width: 2.2; transition: stroke 220ms var(--ease-settle), fill 220ms var(--ease-settle); }
+.gci-ring.is-ok { stroke: var(--forest); fill: color-mix(in srgb, var(--forest) 14%, var(--paper)); }
+.gci-ring.is-err { stroke: var(--verm); fill: color-mix(in srgb, var(--verm) 14%, var(--paper)); }
+.gci-ring.is-run { stroke: var(--amber); fill: color-mix(in srgb, var(--amber) 18%, var(--paper)); }
+.gci-ring.is-sel { stroke-width: 3; }
+.gci-lbl { font-size: 12px; font-weight: 600; fill: var(--fg); text-anchor: middle; pointer-events: none; }
+.gci-ico { font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.gci-diag {
+  position: relative; padding: 10px 12px 10px 15px; border-radius: 9px; background: var(--prism-warm-soft);
+  display: flex; flex-direction: column; gap: 3px; transition: background-color 240ms var(--ease-settle);
+}
+.gci-diag::before {
+  content: ""; position: absolute; left: 5px; top: 7px; bottom: 7px; width: 3px; border-radius: 99px;
+  background: var(--verm); transition: background-color 240ms var(--ease-settle);
+}
+.gci-diag.is-ok { background: var(--positive-soft); }
+.gci-diag.is-ok::before { background: var(--forest); }
+.gci-diag.is-wait { background: var(--chip); }
+.gci-diag.is-wait::before { background: var(--control-edge); }
+.gci-dhead { font-size: 12.5px; font-weight: 640; }
+.gci-dbody { font-size: 12px; color: var(--fg); line-height: 1.4; }
+.gci-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gci-fix { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 560; cursor: pointer; }
+
+/* ── 10 · GitHubRepoShelf ── */
+.grp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.grp-tile { padding: 9px 10px; border-radius: 9px; background: var(--chip); display: flex; flex-direction: column; gap: 3px; }
+.grp-val { font-size: 18px; font-weight: 640; letter-spacing: -0.025em; color: var(--fg); line-height: 1.15; }
+.grp-val.is-ink { color: var(--ink); }
+.grp-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; gap: 2px; }
+.grp-seg { height: 100%; border-radius: 999px; transition: width 320ms var(--ease-morph); }
+.grp-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--fg-muted); }
+.grp-lkey { display: inline-flex; align-items: center; gap: 5px; }
+.grp-ldash { width: 10px; height: 3px; border-radius: 99px; display: inline-block; }
+.grp-drawer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 280ms var(--ease-settle), opacity 220ms var(--ease-tactile); }
+.grp-drawer.is-open { grid-template-rows: 1fr; opacity: 1; }
+.grp-drawer > div { overflow: hidden; }
+.grp-dbox { padding: 11px; border-radius: 10px; background: var(--chip); display: flex; flex-direction: column; gap: 8px; }
+.grp-notes { margin: 0; padding-left: 16px; font-size: 12px; color: var(--fg); display: flex; flex-direction: column; gap: 3px; }
+.grp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* Fenêtres internes bornées : aucune carte GitHub ne dépasse ~480 px (tracé Trait cohérent, fitScale 1). */
+.outil-frame .gdf-sum,
+.outil-frame .gdf-lines,
+.outil-frame .gis-list,
+.outil-frame .gpr-notes {
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 520px) {
+  .gpr-gates, .grp-tiles { grid-template-columns: 1fr 1fr; }
+  .gpr-gates > :last-child:nth-child(odd),
+  .grp-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-switch, .gh-switch::after, .gdf-note-drawer, .gis-det, .grp-drawer { transition-duration: 0.01ms !important; }
+}

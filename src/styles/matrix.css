@@ -1,0 +1,296 @@
+/* WeightedMatrix instrument: answer headline, tipping tracks, ranking rows with
+   stacked contribution bars, explanation ledger, compact weight presets.
+   Tokens only — one workspace ink family, hairlines, two contours per column. */
+
+.matrix-head { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 2px 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--warning) 22%, var(--line)); }
+.matrix-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+/* One big answer: #1, its name, its live score. Warm Atelier inks only. */
+.matrix-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; row-gap: 4px; min-width: 0; }
+.matrix-verdict-rank { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--positive) 34%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 13px; line-height: 18px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--positive); }
+.matrix-verdict-name {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -.03em;
+  color: var(--fg);
+}
+.matrix-verdict-score {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1px;
+  min-width: 5ch;
+  font-size: clamp(26px, 2.3vw, 32px);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.matrix-verdict-unit { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fg-muted); }
+.matrix-headline {
+  margin: 0;
+  max-inline-size: 68ch;
+  font-size: clamp(15px, 1.05vw, 16px);
+  line-height: 22px;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.matrix-headline-lead { font-weight: 600; }
+.matrix-headline-ink { font-weight: 600; color: var(--ink-data, var(--signal)); }
+
+/* Layout: ranking first on narrow stages, criteria + ranking beside the ledger on wide ones. */
+.matrix-grid { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.matrix-main { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.matrix-ranking-slot { order: -1; }
+@container (min-width: 40rem) {
+  .matrix-grid:has(> .matrix-explainer) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(15rem, 0.9fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  .matrix-grid:has(> .matrix-explainer[data-open="false"]) { display: flex; flex-direction: column; }
+  .matrix-main { grid-column: 1; grid-row: 1; }
+  .matrix-explainer { grid-column: 2; grid-row: 1; }
+  .matrix-ranking-slot { order: 0; }
+}
+
+/* One bordered group for the criteria; rows are separated by hairlines. */
+.matrix-criteria {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.matrix-criteria > * + * { border-top: 1px solid var(--line); }
+
+.matrix-criterion {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 6px 14px 4px;
+}
+.matrix-criterion::before {
+  content: "";
+  position: absolute;
+  inset-block: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--ink-data, var(--signal));
+  opacity: 0;
+  transform: scaleY(0.6);
+  transition: opacity 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), transform 240ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.matrix-criterion[data-linked="true"]::before { opacity: 1; transform: none; }
+
+.matrix-criterion-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.matrix-criterion-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  transition: color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.matrix-criterion:is([data-linked="true"], :focus-within) .matrix-criterion-label { color: var(--fg); }
+.matrix-criterion-share {
+  flex-shrink: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  transition: color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.matrix-criterion-share[data-preview="true"] { color: var(--signal-ink); }
+
+.matrix-track { position: relative; display: flex; min-width: 0; }
+.matrix-tip-rail {
+  position: absolute;
+  inset-inline: 9px;
+  top: 0;
+  height: 44px;
+  pointer-events: none;
+}
+.matrix-tip-tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  background: var(--control-edge);
+  opacity: 0.8;
+  transform: translate3d(-50%, -50%, 0) scaleY(1);
+  animation: matrix-tip-tick-in 320ms var(--ease-morph) both;
+  animation-delay: calc(var(--tip-index, 0) * 90ms);
+}
+.matrix-tip-tick[data-tone="ink"] { background: var(--ink-data, var(--signal)); opacity: 1; }
+
+.matrix-tip-row { position: relative; height: 14px; margin-inline: 9px; }
+.matrix-tip-label {
+  position: absolute;
+  left: calc(var(--tip-ratio, 0.5) * 100%);
+  top: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-muted);
+  transform: translate3d(var(--tip-tx, -50%), 0, 0);
+  animation: matrix-tip-label-in 320ms var(--ease-morph) both;
+  animation-delay: calc(var(--tip-index, 0) * 90ms);
+}
+.matrix-tip-label[data-tone="ink"] { color: var(--ink-data, var(--signal)); }
+
+/* One contour for the ranking: rows, one shared legend, then the quiet add row. */
+.matrix-ranking-slot {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.matrix-ranking {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--line);
+}
+
+.matrix-row-stack {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* Stepped ink mixed toward the neutral edge: every step clears 3:1 on the card, both themes. */
+.matrix-segment {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge));
+  transition: opacity 220ms var(--ease-morph);
+}
+.matrix-segment[data-muted="true"] { opacity: 0.78; }
+.matrix-stack-rest { position: absolute; inset: 0; background: var(--surface-alt); }
+.matrix-row-score {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 1px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.matrix-row-score-unit { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted); }
+
+.matrix-legend {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+.matrix-legend-item { display: inline-flex; min-width: 0; align-items: center; gap: 6px; }
+.matrix-legend-swatch {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge));
+}
+.matrix-legend-name { min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
+
+/* "+ Add option" is a quiet row inside the ranking contour, never a third box. */
+.matrix-add-row { border-top: 1px solid var(--line); }
+.matrix-add-row > div > button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.matrix-add-row > div > button:hover { background: var(--surface-hover); color: var(--fg); }
+.matrix-add-row form { padding: 14px; border-radius: 0; background: var(--surface-alt); }
+
+@keyframes matrix-tip-tick-in {
+  from { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleY(0.3); }
+  to { opacity: 1; transform: translate3d(-50%, -50%, 0) scaleY(1); }
+}
+@keyframes matrix-tip-label-in {
+  from { opacity: 0; transform: translate3d(var(--tip-tx, -50%), 4px, 0); }
+  to { opacity: 1; transform: translate3d(var(--tip-tx, -50%), 0, 0); }
+}
+
+/* Phones and coarse pointers: 44px presets, 16px add fields, nothing spills at 320px. */
+@media (max-width: 640px), (pointer: coarse) {
+  .matrix-explainer .matrix-preset,
+  .matrix-explainer .matrix-preset-action,
+  .matrix-ranking button,
+  .matrix-explainer .matrix-details-toggle,
+  .matrix-criterion .forma-range-input { min-width: 44px; min-height: 44px; }
+  .matrix-add-row form input, .matrix-add-row form textarea,
+  .matrix-add-row form select,
+  .matrix-ranking input, .matrix-ranking select, .matrix-ranking textarea { font-size: max(16px, 1em); }
+  .matrix-criterion-label, .matrix-legend-name { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .matrix-tip-tick,
+  .matrix-tip-label { animation: none; }
+  .matrix-criterion::before,
+  .matrix-criterion-label,
+  .matrix-criterion-share,
+  .matrix-segment,
+  .matrix-add-row > div > button { transition: none; }
+}

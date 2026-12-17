@@ -1,25 +1,23 @@
 import "@/styles/workshop.css";
-import "@/styles/workIndex.css";
 import "@/styles/listReturn.css";
-import { ArrowUp, Table2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type FormEvent } from "react";
-import { singleWorkingSelection } from "@/context/impact/tableRequest";
-import { quickStart } from "@/engine/quickStart";
-import { getChromeCopy } from "@/components/chromeCopy";
-import { BlankTools } from "./studio/BlankTools";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent, type FormEvent } from "react";
 import { EnterQuotes } from "./studio/EnterQuotes";
+import { useAuroraLive } from "./studio/aurora/useAuroraLive";
 import { RgbPixelBackdrop } from "./studio/RgbPixelBackdrop";
-import type { HomePreview, EverydayTool } from "@/engine/homePreview";
+import { isDarkTheme } from "./studio/rgbBackdropPalette";
+import { FormaOrb, type CompanionMood } from "./companion/FormaOrb";
+import { LiquidPromptMorph } from "./companion/LiquidPromptMorph";
+import { followHomeTrait } from "./companion/followTrait";
+import { playSendFx } from "./companion/send/sendFx";
+import { LivePreviewField } from "./companion/LivePreviewField";
+import { galleryCalm, pauseGallery } from "./companion/galleryMount";
+import type { SavedWorkspace } from "@/engine/workspaceStore";
 import { setTabDraft, setVolatileTabDraft, isVolatileTabDraft, tabDrafts } from "@/engine/tabDraft";
-import { preparePasteOffer, stripPastedOffer, withoutAt, type PasteOffer } from "@/engine/composerDrafts";
-import { WorkspaceCards } from "./studio/WorkspaceCards";
-import { WorkshopMark } from "./studio/WorkshopMark";
+import type { PasteOffer } from "@/engine/composerDrafts";
 import type { ContextLang } from "@/context/types";
-import { SourceAttachButton, SourceComposerBar, type SourceComposerBarProps } from "@/components/context";
-import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
-
-const DIAL_CHIPS_EN = ["$2,500 emergency fund", "€4,500 Japan trip", "45 min focus"] as const;
-const DIAL_CHIPS_FR = ["2 500 € fonds d’urgence", "4 500 € voyage Japon", "45 min concentration"] as const;
+import type { SourceComposerBarProps } from "@/components/context";
+import { useIntroReplay } from "./companion/intro/introReplay";
+import { SavedFolderButton } from "./creations/SavedFolderIcon";
 
 export interface HomeSourceProps {
   issue?: string;
@@ -32,58 +30,148 @@ export interface HomeSourceProps {
 }
 
 export interface HomeCanvasProps {
-  onSubmitPrompt: (prompt: string) => void;
+  onLaunchDesktopPrompt?: (prompt: string, origin: { x: number; y: number }) => void;
+  desktopActive?: boolean;
   isStreaming?: boolean;
   lang?: ContextLang;
-  recentWorkspaces?: readonly HomePreview[];
-  onSelectRecent?: (id: string) => void;
-  onRemoveRecent?: (id: string) => void;
+  /** The living workspaces drawn as the companion field behind the orb. */
+  workspaces?: readonly SavedWorkspace[];
+  /** True once a live key is configured, so the entrance never nags for one. */
+  liveAvailable?: boolean;
+  onOpenConnect?: () => void;
+  onQuickConnectKey?: (apiKey: string) => Promise<void> | void;
   sourceSlot?: HomeSourceProps;
   offline?: boolean;
-  onUseAI?: () => void;
-  onCreate?: (id: EverydayTool) => void;
   onCompareManual?: (csv: string, goal: string) => void;
+  openQuotesKey?: number;
+}
+
+const API_DISMISSED_KEY = "forma-api-prompt-dismissed";
+const INTRO_KEY = "forma-intro-played";
+const EMPTY_WORKSPACES: readonly SavedWorkspace[] = [];
+/** The short return entrance (pop + wink) before the key invitation shows. */
+const ENTER_MS = 1300;
+
+function apiPromptDismissed(): boolean {
+  try { return window.sessionStorage.getItem(API_DISMISSED_KEY) === "1"; } catch { return false; }
+}
+
+function introPlayed(): boolean {
+  try { return window.sessionStorage.getItem(INTRO_KEY) === "1"; } catch { return false; }
+}
+
+function rememberIntro(): void {
+  try { window.sessionStorage.setItem(INTRO_KEY, "1"); } catch { /* private mode */ }
+}
+
+function rememberApiDismissed(): void {
+  try { window.sessionStorage.setItem(API_DISMISSED_KEY, "1"); } catch { /* private mode */ }
 }
 
 export function HomeCanvas({
-  onSubmitPrompt,
-  isStreaming = false,
-  lang = "en",
-  recentWorkspaces = [],
-  onSelectRecent,
-  onRemoveRecent,
-  sourceSlot,
-  offline,
-  onUseAI,
-  onCreate,
-  onCompareManual,
+  isStreaming = false, lang = "en", workspaces, liveAvailable = false, onOpenConnect, onQuickConnectKey,
+  sourceSlot, offline, onCompareManual, openQuotesKey = 0, onLaunchDesktopPrompt, desktopActive = false,
 }: HomeCanvasProps) {
   const fr = lang === "fr";
-  const returning = recentWorkspaces.length > 0;
-  const requestId = useId();
+  const returning = (workspaces?.length ?? 0) > 0;
   const [prompt, setPrompt] = useState(() => {
     const saved = tabDrafts("home").prompt;
     return typeof saved === "string" ? saved : "";
   });
-  const [quotes, setQuotes] = useState(false);
-  const [caret, setCaret] = useState<number>();
-  const [turn, setTurn] = useState<string>();
-  const lastOffline = useRef(offline);
+  const [quotes, setQuotes] = useState(() => openQuotesKey > 0 && Boolean(onCompareManual));
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [showApiPrompt, setShowApiPrompt] = useState(false);
+  const [mood, setMood] = useState<CompanionMood>("entering");
+  const [intro, setIntro] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [isDark, setIsDark] = useState(isDarkTheme);
+  const [lightMounted, setLightMounted] = useState(() => !isDarkTheme());
   const homeRef = useRef<HTMLElement | null>(null);
-  useLayoutContinuity(homeRef);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const dialDraggingRef = useRef(false);
-  const copy = getChromeCopy(lang);
-  const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
-  const canSend = prompt.trim().length > 0 || hasSources;
-  const tableCopy = sourceSlot?.onWorkingCopy && !isStreaming && turn === undefined &&
-    singleWorkingSelection(sourceSlot.composer.sources, sourceSlot.composer.excerpts);
-
+  const launchTimer = useRef(0);
   const volatilePrompt = useRef(isVolatileTabDraft("home", "prompt"));
-  function updatePrompt(next: string) {
+  const interactedRef = useRef(false);
+  const promptOpenRef = useRef(promptOpen);
+  promptOpenRef.current = promptOpen;
+  const showApiPromptRef = useRef(showApiPrompt);
+  showApiPromptRef.current = showApiPrompt;
+  const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
+  const canSend = (prompt.trim().length > 0 || hasSources) && !isStreaming;
+
+  const settleEntrance = useCallback((): void => {
+    setIntro(false);
+    if (interactedRef.current) return;
+    if (liveAvailable || offline || apiPromptDismissed()) { setMood("idle"); return; }
+    setShowApiPrompt(true);
+    setMood("api-prompt");
+  }, [liveAvailable, offline]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const apply = (dark: boolean) => { setIsDark(dark); if (!dark) setLightMounted(true); };
+    const syncTheme = () => apply(isDarkTheme());
+    const onThemeSync = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      apply(next === "dark" || (next !== "light" && isDarkTheme()));
+    };
+    syncTheme();
+    window.addEventListener("forma:theme-sync", onThemeSync);
+    const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(syncTheme) : null;
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    return () => { window.removeEventListener("forma:theme-sync", onThemeSync); observer?.disconnect(); };
+  }, []);
+
+  useEffect(() => {
+    if (openQuotesKey > 0 && onCompareManual) setQuotes(true);
+  }, [openQuotesKey, onCompareManual]);
+
+  // Top bar "Replay intro": unmount the entrance, then play it again from the top.
+  useIntroReplay(() => {
+    interactedRef.current = false; setPromptOpen(false); setShowApiPrompt(false); setMood("idle"); setIntro(false);
+    window.requestAnimationFrame(() => setIntro(true));
+  });
+
+  // Entrance: the full choreography once per session, then either ask for the missing key or rest.
+  const entranceDecided = useRef(false);
+  useEffect(() => {
+    if (entranceDecided.current) return;
+    entranceDecided.current = true;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { settleEntrance(); return; }
+    if (introPlayed()) {
+      let alive = true, timer = 0;
+      void galleryCalm().then(() => { if (alive) timer = window.setTimeout(settleEntrance, ENTER_MS); });
+      return () => { alive = false; window.clearTimeout(timer); };
+    }
+    rememberIntro();
+    setIntro(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A key that lands while the invitation is showing retires it for good.
+  useEffect(() => {
+    if (!showApiPrompt || (!liveAvailable && !offline)) return;
+    rememberApiDismissed();
+    setShowApiPrompt(false);
+    setMood((current: CompanionMood) => (current === "api-prompt" ? "idle" : current));
+  }, [liveAvailable, offline, showApiPrompt]);
+
+  // A refused request (no key, offline…) stops the companion thinking: it listens again.
+  const issue = sourceSlot?.issue;
+  useEffect(() => { if (issue && mood === "conjuring") setMood("listening"); }, [issue, mood]);
+  useEffect(() => () => { if (launchTimer.current) window.clearTimeout(launchTimer.current); }, []);
+  useEffect(() => { if (!desktopActive) return; interactedRef.current = true; setMood("idle"); setPromptOpen(false); }, [desktopActive]);
+
+  // Attaching a source is the user's intent to build: open the liquid prompt and listen.
+  useEffect(() => {
+    if (!hasSources) return;
+    interactedRef.current = true;
+    setShowApiPrompt(false);
+    setPromptOpen(true);
+    setMood("listening");
+  }, [hasSources]);
+
+  function updatePrompt(next: string): void {
     setPrompt(next);
-    setTurn(undefined);
     if (!next) volatilePrompt.current = false;
     const write = volatilePrompt.current ? setVolatileTabDraft : setTabDraft;
     write("home", "prompt", next.trim() ? next : null);
@@ -91,91 +179,80 @@ export function HomeCanvas({
     if (sourceSlot && offer && offer.after !== next) sourceSlot.onOfferPlainText(null);
   }
 
-  useEffect(() => {
-    if (returning || window.matchMedia("(pointer: coarse)").matches) return;
-    const raf = window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [returning]);
+  const dismissApiPrompt = useCallback((): void => {
+    interactedRef.current = true;
+    rememberApiDismissed();
+    setShowApiPrompt(false);
+    setMood((current: CompanionMood) => (current === "api-prompt" ? "idle" : current));
+  }, []);
 
-  useEffect(() => {
-    const field = inputRef.current;
-    if (!field || returning) return;
-    const syncCaret = () => {
-      if (!dialDraggingRef.current && document.activeElement === field) {
-        setCaret(field.selectionStart);
-      }
-    };
-    document.addEventListener("selectionchange", syncCaret);
-    field.addEventListener("select", syncCaret);
-    return () => {
-      document.removeEventListener("selectionchange", syncCaret);
-      field.removeEventListener("select", syncCaret);
-    };
-  }, [returning, quotes]);
+  const closePrompt = useCallback((): void => {
+    pauseGallery(420);
+    interactedRef.current = true;
+    setPromptOpen(false);
+    if (!isStreaming) setMood("idle");
+  }, [isStreaming]);
 
-  useEffect(() => {
-    if (lastOffline.current === offline) return;
-    lastOffline.current = offline;
-    sourceSlot?.clearIssue?.();
-  }, [offline, sourceSlot]);
+  const togglePrompt = useCallback((): void => {
+    pauseGallery(520);
+    interactedRef.current = true;
+    setIntro(false);
+    if (showApiPromptRef.current) dismissApiPrompt();
+    if (promptOpenRef.current) { closePrompt(); return; }
+    setPromptOpen(true);
+    setMood("listening");
+  }, [closePrompt, dismissApiPrompt]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const value = prompt.trim();
-    if ((!value && !hasSources) || isStreaming || turn !== undefined) return;
+    if ((!value && !hasSources) || isStreaming) return;
     window.dispatchEvent(new CustomEvent("forma:rgb-pulse"));
-    const blank = offline && !hasSources && quickStart(value);
-    if (blank && onCreate && (blank !== "quotes" || onCompareManual)) {
-      sourceSlot?.clearIssue?.();
-      updatePrompt("");
-      if (blank === "quotes") setQuotes(true);
-      else onCreate(blank);
-      return;
-    }
-    onSubmitPrompt(value);
+    const orb = document.querySelector('[data-testid="forma-companion-orb"]')?.getBoundingClientRect();
+    const origin = { x: orb ? orb.left + orb.width / 2 : window.innerWidth / 2, y: orb ? orb.top + orb.height / 2 : window.innerHeight / 2 };
+    playSendFx(inputRef.current);
+    const text = value || (fr ? "Analyse mes fichiers" : "Analyze my files");
+    pauseGallery(420);
+    interactedRef.current = true;
+    setMood("conjuring");
+    updatePrompt("");
+    setPromptOpen(false);
+    if (!onLaunchDesktopPrompt) return;
+    void import("@/desktop/WindowsDesktopStage");
+    if (launchTimer.current) window.clearTimeout(launchTimer.current);
+    launchTimer.current = window.setTimeout(() => {
+      launchTimer.current = 0;
+      onLaunchDesktopPrompt(text, origin);
+    }, 260);
   }
 
-  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+  function handlePaste(event: ReactClipboardEvent<HTMLTextAreaElement>): void {
     if (!sourceSlot) return;
-    const files = event.clipboardData?.files;
-    if (files && files.length > 0) {
-      event.preventDefault();
-      sourceSlot.composer.onAddFiles(files);
-      return;
-    }
-    const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!text) return;
-    volatilePrompt.current = true;
-    const field = event.currentTarget;
-    sourceSlot.onOfferPlainText(preparePasteOffer(text, field.value, field.selectionStart, field.selectionEnd,
-      { multiline: true, maxLength: field.maxLength }));
+    const data = event.clipboardData;
+    const text = data.getData("text/plain");
+    if (!text && data.files.length > 0) { event.preventDefault(); sourceSlot.composer.onAddFiles(data.files); }
   }
 
-  function handleDrop(event: DragEvent<HTMLFormElement>): void {
+  function handleDrop(event: DragEvent<HTMLElement>): void {
     if (!sourceSlot) return;
     event.preventDefault();
     setDragOver(false);
-    if (event.dataTransfer.files.length > 0) {
-      sourceSlot.composer.onAddFiles(event.dataTransfer.files);
-      return;
-    }
+    if (event.dataTransfer.files.length > 0) { sourceSlot.composer.onAddFiles(event.dataTransfer.files); return; }
     const text = event.dataTransfer.getData("text/plain").trim();
     if (text) sourceSlot.composer.onPasteTextAsSource(text);
   }
 
-  function cancelQuotes() {
+  function cancelQuotes(): void {
     setQuotes(false);
-    window.requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=open-blank-tools]")?.focus());
+    window.requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=forma-companion-orb]")?.focus());
   }
 
+  const auroraLive = useAuroraLive();
   if (quotes && onCompareManual) {
     return (
-      <section className="fs-home" data-testid="forma-home-canvas" data-returning="true" data-has-sources={hasSources}
+      <section className="fs-home fm-companion-stage" data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning}
         onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing && !e.defaultPrevented) cancelQuotes(); }}>
-        <RgbPixelBackdrop />
-        <div className="relative z-[1]">
+        <div className="fm-companion-quotes relative z-[1] mx-auto w-full max-w-[620px] px-4 pt-5 pb-16 sm:px-6">
           <h1>{fr ? "Comparer des devis" : "Compare quotes"}</h1>
           <EnterQuotes fr={fr} compare={onCompareManual} cancel={cancelQuotes} />
           {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
@@ -184,111 +261,28 @@ export function HomeCanvas({
     );
   }
 
-  const placeholder = hasSources ? copy.placeholderHomeAttached : fr ? "Écris ta demande…" : "Write your request…";
+  useEffect(() => (!desktopActive && (promptOpen || showApiPrompt) ? followHomeTrait(homeRef.current) : undefined), [desktopActive, promptOpen, showApiPrompt]);
+  const moodNow: CompanionMood = isStreaming ? "thinking" : mood;
   return (
-    <section ref={homeRef} data-testid="forma-home-canvas" data-has-sources={hasSources} data-returning={returning} className="fs-home">
-      <RgbPixelBackdrop />
-      <div className="fs-workshop relative z-[1]">
-        <div className="fs-home-inputs">
-          <div className="fs-workshop-heading">
-            <h1>
-              <span className="forma-mask-clip">
-                <span className="forma-home-mask-roll">{returning ? (fr ? "Mes espaces" : "My spaces") : copy.homeHeading}</span>
-              </span>
-            </h1>
-            {!returning && (
-              <p>
-                {offline
-                  ? (fr ? "Décris ton besoin, puis ajuste le résultat." : "Describe what you need, then shape the result.")
-                  : (fr ? "Décris ton besoin à l’IA. La molette ajuste les quantités."
-                    : "Tell AI what you need. Turn the dial to adjust quantities.")}
-              </p>
-            )}
-          </div>
-          <div className="fs-request-frame">
-            <form className="fs-compose" data-over={dragOver} onSubmit={handleSubmit}
-              onDragOver={(event) => { if (sourceSlot) { event.preventDefault(); setDragOver(true); } }}
-              onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
-              {sourceSlot && <SourceComposerBar {...sourceSlot.composer} isHome
-                onSelectMention={(id, facts) => {
-                  const added = sourceSlot.composer.onSelectMention(id, facts);
-                  if (added && withoutAt(prompt) !== prompt) updatePrompt(withoutAt(prompt));
-                  return added;
-                }}
-                fileAction={tableCopy && <button type="button" data-testid="open-working-table" className="fs-copy-table forma-press"
-                  onClick={() => sourceSlot.onWorkingCopy?.(!!prompt.trim())}
-                  aria-description={fr ? "Copie modifiable des colonnes cochées dans un nouvel espace. Fichier d’origine intact."
-                    : "An editable copy of checked columns in a new space. Your original file stays unchanged."}>
-                  <Table2 size={15} aria-hidden="true" />{fr ? "Ouvrir sans IA" : "Open without AI"}
-                </button>}
-                suggestedAction={null}
-                onConvertPastedToSource={() => {
-                  const rest = stripPastedOffer(prompt, sourceSlot.composer.pastedOffer);
-                  if (rest === null || sourceSlot.composer.onConvertPastedToSource?.() !== true) return false;
-                  updatePrompt(rest);
-                  return true;
-                }} />}
-              {returning && <label htmlFor={requestId} className="fs-new-request-label">{fr ? "Nouvelle demande" : "New request"}</label>}
-              <div className="forma-home-prompt-wrap" data-has-text={canSend}>
-                <div className="forma-glass-bar forma-home-bar forma-focus-glow forma-bar-unroll">
-                  {sourceSlot && <SourceAttachButton lang={lang} isHome onAddFiles={sourceSlot.composer.onAddFiles}
-                    onOpenPasteModal={sourceSlot.composer.onOpenPasteModal} onOpenWorkspaceMention={sourceSlot.composer.onOpenWorkspaceMention} />}
-                  <textarea id={returning ? requestId : undefined} ref={inputRef} rows={1} data-testid="forma-home-input" value={turn ?? prompt} maxLength={2000}
-                    onPointerUp={(event) => { if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart); }}
-                    onKeyUp={(event) => { if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart); }}
-                    onChange={(event) => {
-                      if (!dialDraggingRef.current) setCaret(event.currentTarget.selectionStart);
-                      const next = event.target.value;
-                      updatePrompt(next);
-                      if (sourceSlot?.issue) sourceSlot.clearIssue?.();
-                      if (sourceSlot && /(?:^|\s)@$/.test(next)) sourceSlot.onOpenMention();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault(); e.currentTarget.form?.requestSubmit();
-                      }
-                    }}
-                    onPaste={handlePaste} enterKeyHint="send" autoComplete="off" disabled={isStreaming}
-                    placeholder={placeholder} aria-label={returning ? undefined : copy.askForma} />
-                </div>
-                <button type="submit" data-testid="forma-home-send-orb" data-has-text={canSend} aria-label={copy.sendPrompt}
-                  disabled={isStreaming || !canSend || turn !== undefined} className="forma-send-orb forma-send-spin forma-orb-arrive forma-press">
-                  <ArrowUp size={19} strokeWidth={2.1} aria-hidden="true" />
-                </button>
-              </div>
-              {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue">{sourceSlot.issue}</p>}
-            </form>
-            {!returning && !isStreaming && (
-              <div className="forma-home-stagger mt-2.5 flex flex-wrap items-center gap-1.5" style={{ "--stagger-index": 4 } as CSSProperties}>
-                {(fr ? DIAL_CHIPS_FR : DIAL_CHIPS_EN).map((chip, i) => (
-                  <button key={chip} type="button" data-testid={`home-dial-chip-${i}`}
-                    onClick={() => { updatePrompt(chip); setCaret(chip.length); sourceSlot?.clearIssue?.(); inputRef.current?.focus({ preventScroll: true }); }}
-                    className="forma-press forma-focus-glow min-h-10 cursor-pointer rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--fg)] [@media(pointer:coarse)]:min-h-11">
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            )}
-            {onCreate && onCompareManual && !isStreaming && (
-              <div className="forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
-                <BlankTools fr={fr} onCreate={(id) => { sourceSlot?.clearIssue?.(); if (id === "quotes") setQuotes(true); else onCreate(id); }} />
-              </div>
-            )}
-            {offline && (
-              <div className="fs-offline forma-home-stagger" style={{ "--stagger-index": 4 } as CSSProperties}>
-                <span>{fr ? "Hors ligne" : "Offline"}</span>
-                <button type="button" className="forma-press" onClick={onUseAI}>{fr ? "Reprendre avec l’IA" : "Resume with AI"}</button>
-              </div>
-            )}
-          </div>
+    <section ref={homeRef} className="fs-home fm-companion-stage" data-testid="forma-home-canvas" data-has-sources={hasSources}
+      data-returning={returning} data-dragging={dragOver}
+      onDragOver={(event) => { if (!sourceSlot) return; event.preventDefault(); setDragOver(true); }}
+      onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
+      {isDark ? <RgbPixelBackdrop active={isStreaming} /> : null}
+      {lightMounted ? <LivePreviewField workspaces={workspaces ?? EMPTY_WORKSPACES} lang={lang} dimmed={promptOpen} hidden={isDark && !auroraLive} /> : null}
+      <div className="fm-companion-center relative z-[1] flex flex-1 flex-col items-center justify-center pb-[124px] min-[880px]:pb-6">
+        <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"}
+          style={desktopActive ? { opacity: 0, pointerEvents: "none" } : undefined} inert={desktopActive ? true : undefined}>
+          {desktopActive ? null : <FormaOrb mood={moodNow} open={promptOpen} lang={lang} onClick={togglePrompt} intro={intro} onIntroEnd={settleEntrance} />}
+          <LiquidPromptMorph open={promptOpen} onClose={closePrompt} prompt={prompt} onPromptChange={updatePrompt}
+            onSubmit={handleSubmit} onPaste={handlePaste} inputRef={inputRef} isStreaming={isStreaming} canSend={canSend} lang={lang}
+            sourceSlot={sourceSlot} showApiPrompt={showApiPrompt}
+            onOpenConnectModal={() => { dismissApiPrompt(); onOpenConnect?.(); }}
+            onDismissApiPrompt={dismissApiPrompt} onQuickApiKey={onQuickConnectKey} />
+          {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue fm-companion-issue">{sourceSlot.issue}</p>}
         </div>
-        {!returning && (
-          <WorkshopMark fr={fr} interrupted={!!sourceSlot?.issue} phrase={prompt} caret={caret}
-            onDragChange={(dragging) => { dialDraggingRef.current = dragging; }}
-            onPreview={setTurn} onAdjust={(next, pos) => { updatePrompt(next); setCaret(pos); sourceSlot?.clearIssue?.(); }} />
-        )}
       </div>
-      <WorkspaceCards cards={recentWorkspaces} fr={fr} onOpen={onSelectRecent} onRemove={onRemoveRecent} />
+      <SavedFolderButton lang={lang} hidden={desktopActive} />
     </section>
   );
 }

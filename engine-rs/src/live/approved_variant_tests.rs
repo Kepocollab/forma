@@ -60,7 +60,7 @@ fn approved_variant_creates_a_full_openui_program_from_only_the_approved_text() 
     let Some(Json::Arr(messages)) = outbound.get("messages") else { panic!("messages"); };
     assert_eq!(messages.len(), 2);
     let system = messages[0].get("content").and_then(Json::as_str).expect("OpenUI system");
-    assert!(system.contains("ReviewDeck"));
+    assert!(system.contains("WeightedMatrix"));
     assert!(system.starts_with("]]>openui:config\n"));
     assert_eq!(messages[1].get("content").and_then(Json::as_str), Some(PROMPT));
 }

@@ -1,0 +1,71 @@
+/* Styles partagés : Calendrier déroulant Forma (OutilDatePicker) & Saisie chiffres du ciel (SkyNumberInput). */
+.outil-dp {
+  position: fixed; z-index: 2147482900; width: 268px; padding: 10px; border-radius: 16px;
+  background: var(--glass-modal); border: 1px solid var(--line-strong); box-shadow: var(--shadow-z3);
+  -webkit-backdrop-filter: blur(16px) saturate(135%); backdrop-filter: blur(16px) saturate(135%);
+  animation: dp-in 200ms var(--ease-settle) both; user-select: none; -webkit-user-select: none;
+}
+.outil-dp[data-closing] { pointer-events: none; animation: dp-out 150ms var(--ease-tactile) both; }
+.outil-dp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.outil-dp-nav { width: 30px; height: 30px; min-width: 30px; min-height: 30px; border-radius: 9px; }
+.outil-dp-month {
+  font: 600 13.5px/1.2 var(--font-editorial); color: var(--fg); text-align: center;
+  animation: dp-month-in 240ms var(--ease-settle) backwards;
+}
+.outil-dp-month[data-dir="-1"] { animation-name: dp-month-prev; }
+.outil-dp-dow {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 4px;
+  text-align: center; font-size: 11px; font-weight: 600; color: var(--fg-muted);
+}
+.outil-dp-grid {
+  position: relative; display: grid; grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, 32px); gap: 2px; height: 202px;
+  animation: dp-month-in 240ms var(--ease-settle) backwards;
+}
+.outil-dp-grid[data-dir="-1"] { animation-name: dp-month-prev; }
+.outil-dp-day {
+  position: relative; z-index: 1; width: 100%; height: 32px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--fg); font-size: 12.5px; font-weight: 540; cursor: pointer;
+  display: grid; place-items: center;
+  animation: dp-cell-in 220ms var(--ease-settle) calc(var(--d-idx, 0) * 4ms) backwards;
+  transition: transform 160ms var(--ease-settle), color 140ms var(--ease-tactile), background-color 160ms var(--ease-settle);
+}
+.outil-dp-day:active { transform: scale(0.9); transition-duration: 80ms; }
+.outil-dp-day.is-out { color: var(--fg-muted); opacity: 0.42; }
+.outil-dp-day.is-today { box-shadow: inset 0 0 0 1.4px var(--line-strong); font-weight: 660; }
+.outil-dp-day.is-sel { background: var(--ink, var(--fg)); color: var(--paper); font-weight: 660; }
+@keyframes dp-in { from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.95); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes dp-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.96); } }
+@keyframes dp-month-in { from { opacity: 0; transform: translate3d(12px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes dp-month-prev { from { opacity: 0; transform: translate3d(-12px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes dp-cell-in { from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.92); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+
+/* SkyNumberInput : chiffres qui tombent doucement du ciel en fondu liquide. */
+.sky-in-wrap {
+  position: relative; display: inline-flex; align-items: center; min-width: 82px; height: 34px;
+  padding: 0 10px; border-radius: 10px; background: var(--paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent);
+  transition: box-shadow 200ms var(--ease-settle);
+}
+.sky-in-wrap:focus-within { box-shadow: inset 0 0 0 1.6px var(--ink, var(--fg)); }
+.sky-in-native {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 10px; border: 0;
+  background: transparent; color: transparent; caret-color: var(--ink, var(--fg));
+  font-size: 16px; font-weight: 620; outline: none;
+}
+.sky-in-native::placeholder { color: transparent; }
+.sky-in-wrap .sky-in-native:is(:focus, :focus-visible) { outline: none; background: transparent; box-shadow: none; }
+.sky-in-mirror {
+  display: inline-flex; align-items: baseline; gap: 0.5px; pointer-events: none;
+  font-size: 16px; font-weight: 620; color: var(--fg); overflow: hidden; padding: 2px 0;
+}
+.sky-ph { color: var(--fg-muted); opacity: 0.55; }
+.sky-suf { margin-left: 3px; font-size: 13px; font-weight: 560; color: var(--fg-muted); }
+.sky-ch { display: inline-block; animation: sky-char-drop 260ms var(--ease-settle) backwards; will-change: transform, opacity, filter; }
+@keyframes sky-char-drop {
+  0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.86); filter: blur(2px); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outil-dp, .outil-dp-month, .outil-dp-grid, .outil-dp-day, .sky-ch { animation: none !important; filter: none !important; }
+}

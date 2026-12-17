@@ -1,5 +1,4 @@
 import type { ClipboardEvent } from "react";
-import { preparePasteOffer } from "@/engine/composerDrafts";
 import {
   ProvenancePopover,
   RemoteConsentModal,
@@ -7,6 +6,7 @@ import {
   SourceReaderDrawer,
   type SourceComposerBarProps,
 } from "@/components/context";
+import { SourceBubblePreview } from "@/components/context/SourceBubblePreview";
 import type { useContextWorkspace } from "@/hooks/useContextWorkspace";
 
 type ContextHook = ReturnType<typeof useContextWorkspace>;
@@ -39,14 +39,14 @@ export function buildComposerProps(ctx: ContextHook): Omit<SourceComposerBarProp
   };
 }
 
+/** Paste images directly as files; plain text pastes normally without auto-source nagging. */
 export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInputElement>): void {
-  if (e.clipboardData.files.length > 0) {
+  const data = e.clipboardData;
+  const plain = data.getData("text/plain");
+  if (!plain.trim() && data.files.length > 0) {
     e.preventDefault();
-    ctx.onAddFiles(e.clipboardData.files);
-    return;
+    ctx.onAddFiles(data.files);
   }
-  const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
-  ctx.setPastedOffer(preparePasteOffer(e.clipboardData.getData("text/plain"), value, selectionStart, selectionEnd, { multiline: false, maxLength }));
 }
 
 /** Hosts floating source previews, the resizable reader drawer, provenance popover, and remote consent modal. */
@@ -63,12 +63,22 @@ export function ContextOverlays({ ctx, onSelectWorkspace }: { ctx: ContextHook; 
         onClose={() => ctx.setHoverState(null)}
       />
 
+      <SourceBubblePreview
+        open={Boolean(ctx.drawerState?.mode === "draft" && ctx.drawerSource)}
+        source={ctx.drawerState?.mode === "draft" ? ctx.drawerSource : null}
+        excerpts={ctx.drawerExcerpts}
+        lang={ctx.lang}
+        anchorEl={ctx.drawerState?.triggerEl ?? null}
+        onClose={() => ctx.setDrawerState(null)}
+        onRemoveSource={ctx.removeDraftSource}
+      />
+
       <SourceReaderDrawer
-        open={Boolean(ctx.drawerState && ctx.drawerSource)}
-        source={ctx.drawerSource}
+        open={Boolean(ctx.drawerState?.mode === "workspace" && ctx.drawerSource)}
+        source={ctx.drawerState?.mode === "workspace" ? ctx.drawerSource : null}
         excerpts={ctx.drawerExcerpts}
         highlightedExcerptId={ctx.drawerState?.excerptId ?? null}
-        mode={ctx.drawerState?.mode ?? "draft"}
+        mode="workspace"
         lang={ctx.lang}
         triggerEl={ctx.drawerState?.triggerEl ?? null}
         workspaceHasUpdates={ctx.drawerWorkspaceHasUpdates} draftReview={ctx.draftReview}
