@@ -8,7 +8,7 @@
 import { VERTEX_SRC } from "./shaderSource";
 import { FIRE_FRAGMENT } from "./fireSource";
 import { BURN_FROM, BURN_TAIL, burnFront, igniteGlow, planBurn, type BurnPlan } from "./burnPlan";
-import { sampleField, type FieldGrid } from "./burnField";
+import { sampleField, sampleFieldMax, type FieldGrid } from "./burnField";
 import { burntOutline } from "./burnClip";
 import { strikeSpark, warmSparkNodes } from "./burnSpark";
 import { quadReady, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
@@ -35,7 +35,7 @@ const MAX_HOLD_MS = 1500;
 interface Run {
   mode: BurnMode;
   plan: BurnPlan;
-  grid: FieldGrid;
+  grid: FieldGrid | null;
   to: number;
   start: number;
   duration: number;
@@ -143,7 +143,9 @@ export function igniteBurn(mode: BurnMode, x: number, y: number, options?: Ignit
   const twin = options?.twin === true;
   const waitForTarget = options?.waitForTarget !== false;
   const plan = planBurn(x, y, width, height, undefined, { twin });
-  const grid = sampleField(plan, width, height, CELL);
+  const clipActive = waitForTarget || target !== null;
+  const grid = clipActive ? sampleField(plan, width, height, CELL) : null;
+  const to = (grid ? grid.max : sampleFieldMax(plan, width, height)) + BURN_TAIL;
   let resolve: () => void = () => undefined;
   const promise = new Promise<void>((done) => { resolve = done; });
   const duration = options?.durationMs ?? (mode === "reveal" ? REVEAL_MS : CONSUME_MS);
@@ -160,7 +162,7 @@ export function igniteBurn(mode: BurnMode, x: number, y: number, options?: Ignit
     mode,
     plan,
     grid,
-    to: grid.max + BURN_TAIL,
+    to,
     start,
     duration,
     width,
@@ -260,7 +262,7 @@ function frame(now: number): void {
     finish(r, endClip);
     return;
   }
-  if (now - r.clipAt >= CLIP_MS) {
+  if (r.grid && now - r.clipAt >= CLIP_MS) {
     r.clipAt = now;
     const loops = burntOutline(r.grid, front);
     if (r.mode === "reveal") setClip(loops ? `path(evenodd, "${loops}")` : HIDDEN);

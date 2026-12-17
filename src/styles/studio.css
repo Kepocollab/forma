@@ -230,8 +230,8 @@
   .fs-icon:enabled:active, .fs-unsaved:enabled:active, .fs-primary:enabled:active { transform: scale(0.95); }
   .fs-item:enabled:active { transform: scale(0.985); }
   .fs-space-name svg:last-child { transition: transform var(--dur-hover) var(--ease-hover); }
-  .fs-popup { animation: fs-studio-open 150ms var(--ease-morph) both; }
-  .fs-popup[data-closing=true] { animation: fs-studio-close 120ms var(--ease-tactile) both; }
+  .fs-popup { animation: fs-studio-open 200ms var(--ease-morph) both; }
+  .fs-popup[data-closing=true] { animation: fs-studio-close 170ms var(--ease-tactile) both; }
   .fs-menu-page { animation: fs-page-enter 220ms var(--ease-morph) both; }
   .fs-before { animation: fs-studio-open 300ms var(--ease-morph) backwards; }
   @keyframes fs-studio-open {

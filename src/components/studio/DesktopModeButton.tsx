@@ -25,6 +25,7 @@ export interface RealDesktopButtonProps {
 
 type BurnFx = typeof import("@/desktop/fx/burnDirector");
 let burnFx: BurnFx | null = null;
+const MIN_PROBE_SPIN_MS = 650;
 
 /** Warm the desktop chunk and its GPU programs on intent, so the click lights the fire at once. */
 const prefetchDesktop = () => {
@@ -45,8 +46,6 @@ const warmBurnOnly = () => {
 export function DesktopModeButton({ lang = "en", active = false, onClick }: DesktopModeButtonProps): JSX.Element {
   const fr = lang === "fr";
   useEffect(() => {
-    // Compile the PC's shaders while idle, before any click, but never during the home
-    // intro: loading its styles and nodes restyles the whole page (~60 ms, a visible hitch).
     let cancelled = false;
     let idle: number | undefined;
     let timer = 0;
@@ -104,29 +103,49 @@ export function RealDesktopButton({
 }: RealDesktopButtonProps): JSX.Element {
   const fr = lang === "fr";
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const activeRunRef = useRef(0);
   const [os, setOs] = useState<DesktopTargetOs>(() => detectDesktopTargetOs());
   const [open, setOpen] = useState(false);
   const [bridgeState, setBridgeState] = useState<RealDesktopBridgeState>("idle");
 
   useEffect(() => {
     setOs(detectDesktopTargetOs());
+    const timer = window.setTimeout(() => {
+      if (!document.querySelector(".intro-stage")) warmBurnOnly();
+    }, 3200);
+    return () => window.clearTimeout(timer);
   }, []);
 
-  const checkBridge = useCallback(async (autoLaunch: boolean): Promise<boolean> => {
+  const fireTwinBurnAt = useCallback((el: HTMLElement | null) => {
+    const r = el?.getBoundingClientRect();
+    const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
+    const cy = r ? r.top + r.height / 2 : window.innerHeight / 2;
+    if (burnFx) {
+      void burnFx.igniteBurn("reveal", cx, cy, { twin: true, waitForTarget: false, durationMs: 920 });
+      return;
+    }
+    void import("@/desktop/fx/burnDirector").then((fx) => {
+      burnFx = fx;
+      void fx.igniteBurn("reveal", cx, cy, { twin: true, waitForTarget: false, durationMs: 920 });
+    });
+  }, []);
+
+  const checkBridge = useCallback(async (autoLaunch: boolean, spin = false): Promise<boolean> => {
     if (isTauriRuntime()) {
       setBridgeState("launched");
       return true;
     }
-    setBridgeState("probing");
+    if (spin) setBridgeState("probing");
+    const startedAt = performance.now();
     const health = await probeRealDesktop();
+    if (spin) {
+      const waitMs = Math.max(0, MIN_PROBE_SPIN_MS - (performance.now() - startedAt));
+      if (waitMs > 0) await new Promise((r) => window.setTimeout(r, waitMs));
+    }
     if (!health.running) {
       setBridgeState("offline");
       return false;
     }
-    if (health.platform === "mac" || health.platform === "windows") {
-      setOs(health.platform);
-    }
+    if (health.platform === "mac" || health.platform === "windows") setOs(health.platform);
     if (autoLaunch) {
       const launched = await launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme });
       setBridgeState(launched ? "launched" : "ready");
@@ -136,30 +155,24 @@ export function RealDesktopButton({
     return true;
   }, [fr, theme]);
 
-  const triggerBurn = async (el: HTMLButtonElement): Promise<void> => {
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const fx = burnFx ?? await import("@/desktop/fx/burnDirector");
-    burnFx = fx;
-    await fx.igniteBurn("reveal", cx, cy, { twin: true, waitForTarget: false, durationMs: 950 });
-  };
-
-  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleTriggerClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     onBeforeOpen?.();
+    warmBurnOnly();
     if (open) {
-      activeRunRef.current += 1;
       setOpen(false);
       return;
     }
-    const runId = ++activeRunRef.current;
-    const burnDone = triggerBurn(event.currentTarget);
-    const probeDone = checkBridge(true);
-    void Promise.all([burnDone, probeDone]).then(([, launched]) => {
-      if (activeRunRef.current !== runId) return;
-      if (launched && isTauriRuntime()) return;
-      setOpen(true);
+    const anchor = event.currentTarget;
+    // Open the launcher popup right away with smooth Popup transition; only burn directly if native app is already live.
+    setOpen(true);
+    void checkBridge(false, false).then((running) => {
+      if (running) fireTwinBurnAt(anchor);
     });
+  };
+
+  const handleLaunchFromPopup = async (buttonEl: HTMLElement | null): Promise<boolean> => {
+    fireTwinBurnAt(buttonEl ?? triggerRef.current);
+    return checkBridge(true, true);
   };
 
   const osLabel = os === "mac" ? "Mac" : "Windows";
@@ -181,7 +194,7 @@ export function RealDesktopButton({
         aria-expanded={open}
         aria-label={title}
         title={title}
-        onClick={handleClick}
+        onClick={handleTriggerClick}
         onPointerEnter={warmBurnOnly}
         onPointerDown={warmBurnOnly}
         onFocus={warmBurnOnly}
@@ -195,8 +208,8 @@ export function RealDesktopButton({
         os={os}
         onSelectOs={setOs}
         bridgeState={bridgeState}
-        onRecheck={() => { void checkBridge(false); }}
-        onLaunchBridge={() => { void launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme }).then((ok) => { if (ok) setBridgeState("launched"); }); }}
+        onRecheck={() => checkBridge(false, true)}
+        onLaunch={handleLaunchFromPopup}
         close={() => setOpen(false)}
         lang={lang}
       />
