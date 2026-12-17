@@ -1,9 +1,7 @@
 /**
  * Pure helpers shared by the repère hooks: stable page/folder identity across scrolling,
- * live-block re-matching for real Chrome pages, initial anchor ratios and the reply cache.
+ * live-block re-matching for real Chrome pages, and initial anchor ratios.
  */
-import type { ReperesReply } from "./repereProtocol";
-
 const TRANSIENT_PARAMS = new Set(["t", "si", "pp", "feature", "fbclid", "gclid"]);
 const LOCAL_PATH = /^(?:[a-z]:[\\/]|\\\\|\/|\.{1,2}[\\/]|~[\\/])/i;
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -103,20 +101,4 @@ export function anchorRatioOf(el: Element, win: Element): number | undefined {
   const w = win.getBoundingClientRect(), r = el.getBoundingClientRect();
   if (!(w.height > 0)) return undefined;
   return Math.max(0, Math.min(1, (r.top - w.top) / w.height));
-}
-
-const CACHE_MAX = 24, CACHE_TTL = 5 * 60 * 1000;
-const cache = new Map<string, { readonly reply: ReperesReply; readonly at: number }>();
-
-export function cachedReply(key: string): ReperesReply | null {
-  const hit = cache.get(key);
-  if (!hit) return null;
-  if (Date.now() - hit.at > CACHE_TTL) { cache.delete(key); return null; }
-  return hit.reply;
-}
-
-export function rememberReply(key: string, reply: ReperesReply): void {
-  cache.delete(key);
-  if (cache.size >= CACHE_MAX) { const oldest = cache.keys().next().value; if (oldest !== undefined) cache.delete(oldest); }
-  cache.set(key, { reply, at: Date.now() });
 }

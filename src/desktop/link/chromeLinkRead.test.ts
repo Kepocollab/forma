@@ -89,9 +89,9 @@ interface FakeDocument {
 type EvalResult = { blocks?: Array<Record<string, unknown>>; text?: string; scrollX?: number; scrollY?: number };
 function evalPageExpr(expr: string, doc: FakeDocument): EvalResult {
   const win = { innerWidth: 1000, innerHeight: 800, scrollX: doc.scrollX, scrollY: doc.scrollY };
-  const style = () => ({ display: "block", visibility: "visible", opacity: "1" });
+  const style = (el?: DomEl) => ({ display: el?.attrs["data-test-display"] ?? "block", visibility: el?.attrs["data-test-visibility"] ?? "visible", opacity: el?.attrs["data-test-opacity"] ?? "1" });
   const fn = new Function("window", "document", "getComputedStyle", `return ${expr};`) as unknown as (
-    w: typeof win, d: FakeDocument, g: () => { display: string; visibility: string; opacity: string },
+    w: typeof win, d: FakeDocument, g: (el?: DomEl) => { display: string; visibility: string; opacity: string },
   ) => EvalResult;
   return fn(win, doc, style);
 }
@@ -215,12 +215,13 @@ describe("Chrome avatar-link page text reading", () => {
 
   it("extracts readable img src filename stems when alt is missing and reads active dialogs outside main", () => {
     const body = new DomEl("body");
-    const main = new DomEl("main", {}, { left: 0, top: 0, width: 1000, height: 800 });
+    const main = new DomEl("main", {}, { left: 0, top: 0, width: 1000, height: 800 }, "Contenu principal de la page. ".repeat(6));
     const img1 = new DomEl("img", { src: "https://cdn.example/250px-Tour_Eiffel_nuit.jpg" }, { left: 40, top: 60, width: 240, height: 160 });
     const img2 = new DomEl("img", { src: "https://cdn.example/250px-Musee_Louvre.jpg" }, { left: 320, top: 60, width: 240, height: 160 });
     main.append(img1, img2);
     const dialog = new DomEl("div", { role: "dialog" }, { left: 200, top: 180, width: 420, height: 220 }, "Accepter les préférences de cookies");
-    body.append(main, dialog);
+    const hiddenDialog = new DomEl("div", { role: "dialog", "data-test-display": "none" }, { left: 200, top: 180, width: 420, height: 220 }, "Dialogue masqué secret");
+    body.append(main, dialog, hiddenDialog);
     const doc: FakeDocument = {
       documentElement: { clientWidth: 1000, clientHeight: 800 }, body, scrollX: 0, scrollY: 0,
       querySelector: (sel) => body.querySelector(sel), querySelectorAll: (sel) => body.querySelectorAll(sel),
@@ -230,6 +231,13 @@ describe("Chrome avatar-link page text reading", () => {
     const labels = (res.blocks ?? []).filter((b) => b.kind === "media").map((b) => b.text).sort();
     expect(labels).toEqual(["Musee Louvre", "Tour Eiffel nuit"]);
     expect(res.text).toContain("Accepter les préférences de cookies");
+    expect(res.text).not.toContain("Dialogue masqué secret");
+    const body2 = new DomEl("body"), main2 = new DomEl("main", {}, { left: 0, top: 0, width: 800, height: 200 }, "Court");
+    const hidden2 = new DomEl("div", { role: "dialog", "data-test-display": "none" }, { left: 10, top: 10, width: 200, height: 100 }, "Caché dans le body");
+    body2.append(main2, new DomEl("p", {}, { left: 10, top: 220, width: 400, height: 40 }, "Texte utile hors main"), hidden2);
+    const shortRoot = evalPageExpr(exprs.extract, { ...doc, body: body2, querySelector: (s) => body2.querySelector(s), querySelectorAll: (s) => body2.querySelectorAll(s) });
+    expect(shortRoot.text).toContain("Texte utile hors main");
+    expect(shortRoot.text).not.toContain("Caché dans le body");
   });
 
   it("clears stale page state on navigation and runs a post-hydration refresh in realChromeBridge", () => {

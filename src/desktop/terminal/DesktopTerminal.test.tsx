@@ -110,6 +110,9 @@ describe("DesktopTerminal arbitrary stack traces and shell commands", () => {
 
     const singleErr = executeTerminalInput("SyntaxError: Unexpected token '}'");
     expect(singleErr.lines[0]?.level).toBe("err");
+    const frameErr = executeTerminalInput("    at renderBoard (src/board.tsx:28:14)");
+    expect(frameErr.lines[0]?.level).toBe("err");
+    expect(frameErr.lines[0]?.text).toContain("renderBoard");
     const customCmd = executeTerminalInput("cargo test --workspace");
     expect(customCmd.lines[0]?.tag).toBe("$");
     expect(customCmd.lines[0]?.text).toBe("cargo test --workspace");

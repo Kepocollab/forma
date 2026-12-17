@@ -1,9 +1,6 @@
-/**
- * Keeps the repères glued to their window (it moves, scrolls, resizes, wobbles): marks and
- * pins follow their place, the bar follows the window, and the card glides to the place it
- * talks about with a soft spring, so it never jumps nor leaves the screen. Every tick reads
- * the DOM first, then writes only changed values; the loop sleeps once everything settled.
- */
+/** Keeps the repères glued to their window (moves, scrolls, resizes, wobbles): marks and pins
+ * follow their place, the bar follows Trait, the card glides with a soft spring. Every tick
+ * reads the DOM first, then writes only changed values; the loop sleeps once settled. */
 import { useEffect, useRef, type RefObject } from "react";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
 import { cardPlace, dockPlace, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
@@ -49,24 +46,16 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     const setHeight = (el: HTMLElement | null | undefined, h: number) => { if (!el) return; const m = memoOf(el), v = `${h}px`; if (m.h !== v) { m.h = v; el.style.height = v; } };
     const setVisible = (el: HTMLElement | null | undefined, on: boolean) => { if (!el) return; const m = memoOf(el), v = on ? "" : "hidden"; if (m.vis !== v) { m.vis = v; el.style.visibility = v; } };
     const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side", value: string) => {
-      if (!el) return;
-      const m = memoOf(el), k = `data:${key}`;
-      if (m[k] === value) return;
-      m[k] = value;
+      if (!el) return; const m = memoOf(el), k = `data:${key}`; if (m[k] === value) return; m[k] = value;
       if (value) el.dataset[key] = value; else delete el.dataset[key];
     };
     const setVar = (el: HTMLElement | null | undefined, name: string, value: string) => {
-      if (!el) return;
-      const m = memoOf(el), k = `var:${name}`;
-      if (m[k] === value) return;
-      m[k] = value;
+      if (!el) return; const m = memoOf(el), k = `var:${name}`; if (m[k] === value) return; m[k] = value;
       if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
     };
     const setZIndex = (el: HTMLElement | null | undefined, z: number) => {
-      if (!el) return;
-      const m = memoOf(el), v = String(z);
-      if (m.z === v) return;
-      m.z = v; el.style.zIndex = v;
+      if (!el) return; const m = memoOf(el), v = String(z);
+      if (m.z === v) return; m.z = v; el.style.zIndex = v;
     };
 
     const hideAll = () => {
@@ -241,10 +230,8 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     if (ro && layerEl) ro.observe(layerEl);
     let watchedCard: Element | null = null;
     const watchCard = (card: HTMLDivElement | null) => {
-      if (!ro || card === watchedCard) return;
-      if (watchedCard) ro.unobserve(watchedCard);
-      watchedCard = card;
-      if (card) ro.observe(card);
+      if (!ro || card === watchedCard) return; if (watchedCard) ro.unobserve(watchedCard);
+      watchedCard = card; if (card) ro.observe(card);
     };
     const mo = new MutationObserver(schedule), tbEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body');
     if (win) mo.observe(win.el, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class", "data-scroll-y"], childList: true, subtree: true });

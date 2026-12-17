@@ -213,7 +213,7 @@ describe("repères scroll, thinking card removal and dismiss locks", () => {
 
   it("keeps hook modules and edited surface files within the 270/300-line hygiene caps", () => {
     expect(lineCount(hook)).toBeLessThanOrEqual(270);
-    expect(lineCount(sync)).toBeLessThanOrEqual(300);
+    expect(lineCount(sync)).toBeLessThanOrEqual(270);
     expect(lineCount(src("src/desktop/link/ReperesOverlay.tsx"))).toBeLessThanOrEqual(300);
     expect(lineCount(src("src/desktop/link/RepereCard.tsx"))).toBeLessThanOrEqual(300);
     expect(lineCount(src("src/desktop/link/reperesScroll.ts"))).toBeLessThanOrEqual(300);

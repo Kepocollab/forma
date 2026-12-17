@@ -1,78 +1,82 @@
 /**
  * Browser-side page reader for the real Chrome link bridge: a clean text summary plus up to
- * 24 visible semantic blocks normalized to viewport ratios, with prominent visual/media cards
- * prioritized over scattered text. Extracted generically from DOM semantics and geometry —
- * never keyed to any site. Secrets and private fields are redacted.
+ * 24 visible semantic blocks normalized to viewport ratios. Extracted generically from DOM
+ * semantics and geometry — never keyed to any site. Secrets and private fields are redacted.
  */
-const CORE = `
-  const vw = window.innerWidth || document.documentElement.clientWidth || 1;
-  const vh = window.innerHeight || document.documentElement.clientHeight || 1;
-  const SECRET = /\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}|\\bBearer\\s+[A-Za-z0-9._~+\\/-]{16,}\\b|\\bgh[pousr]_[A-Za-z0-9]{20,}|\\bgithub_pat_[A-Za-z0-9_]{20,}|\\bmonid_(?:live|test)_[A-Za-z0-9_-]{12,}|\\bAKIA[0-9A-Z]{16}\\b|\\bxox[abpr]-[A-Za-z0-9-]{10,}|\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|\\b[A-Fa-f0-9]{40,}\\b/gi;
-  const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim().replace(SECRET, '[secret masqué]');
-  const PRIVATE = 'input[type="password"], input[type="hidden"], [data-private], [autocomplete*="password"], [autocomplete^="cc-"], [autocomplete="cc-number"]';
-  const SKIP = 'script, style, noscript, template, svg, iframe, [aria-hidden="true"], [hidden]';
-  const CHROME_SKIP = 'header, nav, [role="banner"], [role="navigation"]';
-  const srcStemLabel = (el) => {
-    const img = el.tagName === 'IMG' ? el : (el.querySelector ? el.querySelector('img[src]') : null);
-    const raw = img ? (img.getAttribute('src') || '') : '';
-    if (!raw || raw.startsWith('data:')) return '';
-    let base = raw.split(/[?#]/)[0].split('/').pop() || '';
-    try { base = decodeURIComponent(base); } catch {}
-    base = base.replace(/^\\d+px-/i, '').replace(/\\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').replace(/\\b[0-9a-f]{8,}\\b/gi, '').replace(/\\s+/g, ' ').trim();
-    if (base.length < 4 || !/[a-zA-Z\\u00C0-\\u024F]{3}/.test(base)) return '';
-    if (/^(?:image|img|photo|picture|thumb|thumbnail|default|unnamed|asset|media|icon|banner|cover|avatar|logo|file)\\d*$/i.test(base)) return '';
-    return clean(base).slice(0, 80);
-  };
-  const visualLabel = (el) => {
-    const own = clean(el.getAttribute('alt') || el.getAttribute('aria-label') || el.getAttribute('title') || '');
-    if (own) return own;
-    const inner = el.tagName === 'VIDEO' ? el : (el.querySelector ? el.querySelector('img[alt], video[aria-label], video[title]') : null);
-    const innerLabel = inner ? clean(inner.getAttribute('alt') || inner.getAttribute('aria-label') || inner.getAttribute('title') || '') : '';
-    if (innerLabel) return innerLabel;
-    const fig = el.closest ? el.closest('figure') : null;
-    const cap = (el.querySelector && el.querySelector('figcaption')) || (fig && fig.querySelector('figcaption'));
-    const capText = cap ? clean(cap.innerText || cap.textContent || '') : '';
-    if (capText) return capText.slice(0, 140);
-    const link = el.closest ? el.closest('a') : null;
-    if (link && link !== el) {
-      const lt = clean(link.getAttribute('aria-label') || link.getAttribute('title') || link.innerText || link.textContent || '');
-      if (lt && lt.length <= 140) return lt;
-    }
-    let node = el;
-    for (let depth = 0; depth < 5 && node && node.parentElement && node.parentElement !== document.body; depth++) {
-      node = node.parentElement;
-      const heads = node.querySelectorAll ? Array.from(node.querySelectorAll('h1, h2, h3, h4, [role="heading"], figcaption, a[title], a[aria-label], a')) : [];
-      for (const h of heads) {
-        if (h === el) continue;
-        const ht = clean(h.getAttribute('title') || h.getAttribute('aria-label') || h.innerText || h.textContent || '');
-        if (ht) return ht.slice(0, 140);
-      }
-      const ownText = clean(node.innerText || node.textContent || '');
-      if (ownText && ownText.length <= 220) return ownText.slice(0, 140);
-    }
-    const fallback = clean(el.innerText || el.textContent || '');
-    if (fallback) return fallback.slice(0, 140);
-    if (el.tagName === 'VIDEO') return clean(document.title || 'Vidéo').slice(0, 80);
-    const stem = srcStemLabel(el);
-    if (stem) return stem;
-    const rr = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-    if (rr && rr.width >= 120 && rr.height >= 72) return clean(document.title || 'Image').slice(0, 80);
-    return '';
-  };
-  const extractBlocks = () => {
+const BLOCK_SCAN = `
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 1;
+    const SECRET = /\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}|\\bBearer\\s+[A-Za-z0-9._~+\\/-]{16,}\\b|\\bgh[pousr]_[A-Za-z0-9]{20,}|\\bgithub_pat_[A-Za-z0-9_]{20,}|\\bmonid_(?:live|test)_[A-Za-z0-9_-]{12,}|\\bAKIA[0-9A-Z]{16}\\b|\\bxox[abpr]-[A-Za-z0-9-]{10,}|\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|\\b[A-Fa-f0-9]{40,}\\b/gi;
+    const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim().replace(SECRET, '[secret masqué]');
+    const PRIVATE = 'input[type="password"], input[type="hidden"], [data-private], [autocomplete*="password"], [autocomplete^="cc-"], [autocomplete="cc-number"]';
+    const SKIP = 'script, style, noscript, template, svg, iframe, [aria-hidden="true"], [hidden]';
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const round = (v) => Math.round(v * 10000) / 10000;
-    const visible = (el) => {
+    const shown = (el) => {
+      if (el.closest(SKIP) || el.closest(PRIVATE)) return false;
       const cs = getComputedStyle(el);
       return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05;
     };
-    const inViewport = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
-    const BLOCK_SELECTOR = 'h2, h3, h4, button, input:not([type="password"]):not([type="hidden"]), textarea, a, p, li, td, [role="alert"], [role="status"], [data-price], summary, blockquote';
+    const clipped = (r) => Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    const inView = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    const VISUAL = 'video, picture, figure, canvas, img[src], a:has(img), a:has(video), [role="img"]';
+    const CARD = 'article, li, [role="listitem"], section, a, div';
+    const srcStem = (el) => {
+      const src = el.getAttribute('src') || el.getAttribute('data-src') || '';
+      if (!src || /^data:/i.test(src)) return '';
+      let file = src.split(/[?#]/)[0].split('/').filter(Boolean).pop() || '';
+      try { file = decodeURIComponent(file); } catch {}
+      file = file.replace(/\\.[a-z0-9]{2,5}$/i, '').replace(/^\\d+px[-_]/i, '').replace(/[_+]+/g, ' ').replace(/-+/g, ' ').replace(/\\s+/g, ' ').trim();
+      if (!file || /^(?:image|img|photo|picture|thumbnail|thumb|untitled|blank|spacer|pixel|logo|icon|avatar)$/i.test(file)) return '';
+      return file.charAt(0).toUpperCase() + file.slice(1);
+    };
+    const visualLabel = (el) => {
+      const own = clean(el.getAttribute('alt') || el.getAttribute('aria-label') || el.getAttribute('title') || '');
+      if (own) return own;
+      const inner = el.querySelector ? el.querySelector('img[alt], video[aria-label], video[title], canvas[aria-label], [role="img"][aria-label]') : null;
+      const innerLabel = inner ? clean(inner.getAttribute('alt') || inner.getAttribute('aria-label') || inner.getAttribute('title') || '') : '';
+      if (innerLabel) return innerLabel;
+      const fig = el.closest('figure');
+      const cap = fig && fig.querySelector('figcaption');
+      const capText = cap ? clean(cap.textContent) : '';
+      if (capText) return capText;
+      if (el.tagName === 'A') {
+        const link = clean(el.innerText || el.textContent || '');
+        if (link && link.length <= 140) return link;
+      }
+      let node = el.parentElement;
+      for (let depth = 0; depth < 3 && node; depth++, node = node.parentElement) {
+        if (!node.matches(CARD)) continue;
+        const kids = Array.from(node.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"], a, figcaption'));
+        for (const kid of kids) {
+          if (kid === el || el.contains(kid) || kid.contains(el)) continue;
+          const t = clean(kid.getAttribute('aria-label') || kid.textContent || '');
+          if (t && t.length >= 2 && t.length <= 140) return t;
+        }
+        const ownText = clean(node.textContent || '');
+        if (ownText && ownText.length >= 2 && ownText.length <= 140) return ownText;
+      }
+      return srcStem(el);
+    };
+    const visuals = [], visualEls = new Set();
+    for (const el of Array.from(document.querySelectorAll(VISUAL))) {
+      if (!shown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 84 || r.height < 56 || !inView(r)) continue;
+      if (visuals.some((v) => v.el.contains(el))) continue;
+      const label = visualLabel(el);
+      if (!label) continue;
+      visuals.push({ el, text: label, r, isField: false, isMedia: true });
+      visualEls.add(el);
+    }
+    const BLOCK_SELECTOR = 'h1, h2, h3, h4, [role="heading"], article, p, li, a, button, input:not([type="password"]):not([type="hidden"]), textarea, [role="alert"], [role="status"], tr, td, [data-price], strong, b, summary, blockquote';
     const raw = [];
     for (const el of Array.from(document.querySelectorAll(BLOCK_SELECTOR))) {
-      if (el.closest(SKIP) || el.closest(PRIVATE) || el.closest(CHROME_SKIP) || !visible(el)) continue;
+      if (visualEls.has(el) || el.closest(SKIP) || el.closest(PRIVATE)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) <= 0.05) continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 24 || r.height < 12 || !inViewport(r)) continue;
+      if (r.width < 24 || r.height < 12 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
       const tag = el.tagName, isField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON';
       let value = '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') {
@@ -88,12 +92,13 @@ const CORE = `
         value = clean(el.innerText || el.textContent || '');
       }
       if (!value) continue;
-      if (value.length > 220 && el.querySelector && el.querySelector(BLOCK_SELECTOR)) continue;
-      raw.push({ el, text: value, r, isField, isMedia: false });
+      if (value.length > 220 && el.querySelector(BLOCK_SELECTOR)) continue;
+      raw.push({ el, text: value, r, isField });
     }
     raw.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+    const candidates = raw.slice(0, 160);
     const byText = new Map();
-    for (const item of raw.slice(0, 160)) {
+    for (const item of candidates) {
       const key = item.text.toLowerCase(), area = item.r.width * item.r.height;
       const prev = byText.get(key);
       if (!prev || area < prev.area) byText.set(key, { item, area });
@@ -105,94 +110,83 @@ const CORE = `
       const own = item.text.toLowerCase(), joined = kids.map((k) => k.text).join(' ').toLowerCase();
       return !(joined.includes(own) || own.length <= joined.length * 1.15);
     });
-    const VISUAL_SELECTOR = 'video, picture, figure, canvas, img[src], a:has(img), a:has(video), [role="img"]';
-    const iou = (a, b) => {
-      const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
-      const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-      const inter = ix * iy, areaA = Math.max(1, a.width * a.height), areaB = Math.max(1, b.width * b.height);
-      return inter / (areaA + areaB - inter);
-    };
-    const media = [];
-    for (const el of Array.from(document.querySelectorAll(VISUAL_SELECTOR))) {
-      if (el.closest(SKIP) || el.closest(PRIVATE) || el.closest(CHROME_SKIP) || !visible(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 84 || r.height < 56 || !inViewport(r)) continue;
-      const label = visualLabel(el);
-      if (!label) continue;
-      if (media.some((m) => m.el.contains(el) && iou(m.r, r) >= 0.55)) continue;
-      for (let k = media.length - 1; k >= 0; k--) if (el.contains(media[k].el) && iou(media[k].r, r) >= 0.55) media.splice(k, 1);
-      media.push({ el, text: label, r, isField: false, isMedia: true });
-    }
-    const textBlocks = picked.filter((item) => {
-      if (media.some((m) => m.el === item.el)) return false;
-      return !media.some((m) => m.el.contains(item.el) && (m.text.toLowerCase().includes(item.text.toLowerCase()) || item.text.toLowerCase().includes(m.text.toLowerCase())));
-    });
-    const areaScore = (item) => Math.min(1, (item.r.width * item.r.height) / (vw * vh));
     const reading = (a, b) => a.r.top - b.r.top || a.r.left - b.r.left;
-    const mediaTop = media.slice().sort((a, b) => areaScore(b) - areaScore(a) || reading(a, b)).slice(0, 12);
-    const weightOf = (item) => {
-      const tag = item.el.tagName, role = item.el.getAttribute ? item.el.getAttribute('role') || '' : '';
-      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SUMMARY' || role === 'alert' || role === 'status' || (item.el.matches && item.el.matches('[data-price]'))) return 3.2;
-      if (tag === 'TD' || tag === 'BLOCKQUOTE') return 2.4;
-      if (/^H[2-4]$/.test(tag)) return 2.0;
-      return 1;
-    };
-    const slots = Math.max(0, 24 - mediaTop.length);
-    const textTop = textBlocks.slice().sort((a, b) => {
-      const sa = weightOf(a) * (1 + areaScore(a) * 3), sb = weightOf(b) * (1 + areaScore(b) * 3);
-      return sb - sa || reading(a, b);
-    }).slice(0, slots);
-    const chosen = mediaTop.concat(textTop).sort(reading);
-    return chosen.map((item, i) => {
+    picked.sort(reading);
+    const mediaPicked = visuals.slice().sort((a, b) => clipped(b.r) - clipped(a.r) || reading(a, b)).slice(0, 12).sort(reading);
+    const seen = new Set(mediaPicked.map((item) => item.text.toLowerCase()));
+    picked = picked.filter((item) => !seen.has(item.text.toLowerCase()));
+    const textBudget = Math.max(0, 24 - mediaPicked.length);
+    let textPicked = picked;
+    if (picked.length > textBudget) {
+      const score = (item) => {
+        const el = item.el, tag = el.tagName, role = (el.getAttribute('role') || '').toLowerCase();
+        const title = tag === 'H1' && role !== 'alert' && role !== 'status';
+        const heading = /^H[2-6]$/.test(tag) || role === 'heading';
+        const key = item.isField || tag === 'SUMMARY' || tag === 'INPUT' || tag === 'TEXTAREA' || role === 'alert' || role === 'status' || el.getAttribute('data-price') !== null;
+        const weight = title ? 0.4 : heading ? 3.2 : key ? 2.4 : tag === 'P' || tag === 'BLOCKQUOTE' ? 1.4 : 1;
+        return weight + Math.sqrt(clipped(item.r) / (vw * vh)) * 2.2;
+      };
+      textPicked = picked.map((item) => ({ item, s: score(item) })).sort((a, b) => b.s - a.s || reading(a.item, b.item)).slice(0, textBudget).map((entry) => entry.item).sort(reading);
+    }
+    const combined = [...mediaPicked, ...textPicked].sort(reading);
+    const blocks = combined.slice(0, 24).map((item, i) => {
       const x = round(clamp(item.r.left / vw, 0, 1)), y = round(clamp(item.r.top / vh, 0, 1));
-      const w = round(clamp(item.r.width / vw, 0.01, 1 - x)), h = round(clamp(item.r.height / vh, 0.01, 1 - y));
+      const w = round(clamp(item.r.width / vw, 0.01, Math.max(0.01, 1 - x))), h = round(clamp(item.r.height / vh, 0.01, Math.max(0.01, 1 - y)));
       const kind = item.isMedia ? 'media' : item.isField ? 'field' : item.r.height <= 36 ? 'line' : 'zone';
       return { id: 'cb' + (i + 1), text: item.text.slice(0, 140), x, y, w, h, kind };
     });
-  };
+    return { blocks, scrollX: Math.round(window.scrollX || 0), scrollY: Math.round(window.scrollY || 0) };
 `;
 
-/** Lightweight viewport blocks + scroll position only (no full-page text clone). */
+/** Fast block + scroll snapshot used on scroll; skips the heavy text clone. */
 export const PAGE_BLOCKS_EXPR = `(() => {
-  try {
-    ${CORE}
-    return { blocks: extractBlocks(), scrollX: Math.round(window.scrollX || 0), scrollY: Math.round(window.scrollY || 0) };
-  } catch (error) {
+  try {${BLOCK_SCAN}  } catch (error) {
     return { blocks: [], scrollX: 0, scrollY: 0 };
   }
 })()`;
 
-/** Full reader: clean page text summary plus viewport blocks and scroll position. */
 export const PAGE_EXTRACT_EXPR = `(() => {
   try {
-    ${CORE}
+    const SECRET = /\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}|\\bBearer\\s+[A-Za-z0-9._~+\\/-]{16,}\\b|\\bgh[pousr]_[A-Za-z0-9]{20,}|\\bgithub_pat_[A-Za-z0-9_]{20,}|\\bmonid_(?:live|test)_[A-Za-z0-9_-]{12,}|\\bAKIA[0-9A-Z]{16}\\b|\\bxox[abpr]-[A-Za-z0-9-]{10,}|\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|\\b[A-Fa-f0-9]{40,}\\b/gi;
+    const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim().replace(SECRET, '[secret masqué]');
+    const PRIVATE = 'input[type="password"], input[type="hidden"], [data-private], [autocomplete*="password"], [autocomplete^="cc-"], [autocomplete="cc-number"]';
     const meta = document.querySelector('meta[name="description"]');
     const desc = clean(meta ? meta.getAttribute('content') || '' : '');
-    const readNode = (node) => {
-      const clone = node.cloneNode(true);
-      clone.querySelectorAll('script,style,noscript,template,svg,iframe,' + PRIVATE).forEach((n) => n.remove());
-      const headings = Array.from(clone.querySelectorAll('h1,h2,h3,[role="heading"]')).map((h) => clean(h.textContent)).filter(Boolean).slice(0, 14);
-      const bodyText = clean(clone.innerText || clone.textContent || '');
-      return { headings, bodyText };
-    };
     const root = document.querySelector('main, article, [role="main"]') || document.body;
-    const dialogs = Array.from(document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')).filter((d) => {
-      const cs = getComputedStyle(d); const r = d.getBoundingClientRect();
-      return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && r.width >= 120 && r.height >= 60;
-    });
     let text = desc.slice(0, 4600);
-    if (root || dialogs.length) {
-      let info = root ? readNode(root) : { headings: [], bodyText: '' };
-      if (root && root !== document.body && info.bodyText.length < 120 && document.body) info = readNode(document.body);
-      const dialogTexts = dialogs.filter((d) => !root || !root.contains(d)).map((d) => readNode(d).bodyText).filter(Boolean);
+    if (root) {
+      const readNode = (node) => {
+        const clone = node.cloneNode(true);
+        const liveDialogs = Array.from(node.querySelectorAll('[role="dialog"], dialog[open]'));
+        const clonedDialogs = Array.from(clone.querySelectorAll('[role="dialog"], dialog[open]'));
+        liveDialogs.forEach((dlg, i) => {
+          const cloneDlg = clonedDialogs[i], cs = getComputedStyle(dlg), r = dlg.getBoundingClientRect();
+          if (!cloneDlg) return;
+          if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) <= 0.05 || r.width < 120 || r.height < 60) cloneDlg.remove();
+        });
+        clone.querySelectorAll('script,style,noscript,template,svg,iframe,' + PRIVATE).forEach((n) => n.remove());
+        const headings = Array.from(clone.querySelectorAll('h1,h2,h3,[role="heading"]')).map((h) => clean(h.textContent)).filter(Boolean).slice(0, 14);
+        return { headings, bodyText: clean(clone.innerText || clone.textContent || '') };
+      };
+      let scope = root, info = readNode(root);
+      if (root !== document.body && info.bodyText.length < 120 && document.body) { scope = document.body; info = readNode(document.body); }
       const parts = [];
-      if (dialogTexts.length) parts.push('Dialogue actif: ' + dialogTexts.join(' | ').slice(0, 1200));
       if (desc) parts.push('Description: ' + desc);
       if (info.headings.length) parts.push('Titres: ' + info.headings.join(' | '));
       if (info.bodyText) parts.push(info.bodyText);
+      const extras = [];
+      for (const dlg of Array.from(document.querySelectorAll('[role="dialog"], dialog[open]'))) {
+        if (scope.contains(dlg)) continue;
+        const cs = getComputedStyle(dlg), dr = dlg.getBoundingClientRect();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) <= 0.05 || dr.width < 120 || dr.height < 60) continue;
+        const dt = clean(dlg.innerText || dlg.textContent || '');
+        if (dt && !extras.includes(dt)) extras.push(dt);
+      }
+      if (extras.length) parts.push(extras.join('\\n'));
       text = parts.join('\\n\\n').slice(0, 4600);
     }
-    return { text, blocks: extractBlocks(), scrollX: Math.round(window.scrollX || 0), scrollY: Math.round(window.scrollY || 0) };
+    const page = (() => {${BLOCK_SCAN}    })();
+    return { text, blocks: page.blocks, scrollX: page.scrollX, scrollY: page.scrollY };
   } catch (error) {
     return { text: '', blocks: [], scrollX: 0, scrollY: 0 };
   }
