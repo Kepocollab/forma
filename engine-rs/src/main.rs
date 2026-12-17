@@ -6,8 +6,10 @@
 mod entities;
 mod env_config;
 mod git;
+mod git_discover;
 mod github;
 mod github_cfg;
+mod github_oauth;
 mod http;
 mod json;
 mod live;
@@ -84,7 +86,7 @@ fn handle(
         .as_deref()
         .filter(|origin| http::is_local_origin(origin));
     if request.method != "OPTIONS" {
-        if let Some(res) = git::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), cors_origin) {
+        if let Some(res) = git::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {
             return res;
         }
         if let Some(res) = github::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {

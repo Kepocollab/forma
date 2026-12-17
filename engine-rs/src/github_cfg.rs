@@ -91,6 +91,10 @@ pub fn handle_clear() -> String {
     status_json()
 }
 
+pub fn set_authenticated(username: String, token: String) {
+    with_config(|c| { c.username = Some(username); c.token = Some(token); c.default_repo = None; });
+}
+
 struct CurlConfigFile { path: PathBuf }
 
 impl CurlConfigFile {

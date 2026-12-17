@@ -15,17 +15,20 @@ const MAX_DIFF_LINES: usize = 45;
 const MAX_CONFLICTS: usize = 8;
 const REDACTED: &str = "[redacted sensitive file]";
 
-pub fn handle_route(stream: &mut TcpStream, method: &str, path: &str, query: Option<&str>, cors_origin: Option<&str>) -> Option<io::Result<()>> {
+pub fn handle_route(stream: &mut TcpStream, method: &str, path: &str, query: Option<&str>, body: &str, cors_origin: Option<&str>) -> Option<io::Result<()>> {
     if !path.starts_with("/api/git/") { return None; }
-    if method != "GET" {
-        return Some(http::write_json(stream, 405, r#"{"ok":false,"error":"method_not_allowed"}"#, cors_origin));
-    }
-    let res = match path {
-        "/api/git/status" => handle_status(query),
-        "/api/git/log" => handle_log(query),
-        "/api/git/branches" => handle_branches(query),
-        "/api/git/diff" => handle_diff(query),
-        "/api/git/conflicts" => handle_conflicts(query),
+    let res = match (method, path) {
+        ("GET", "/api/git/discover") => crate::git_discover::handle_discover(),
+        ("POST", "/api/git/select") => crate::git_discover::handle_select(body),
+        ("DELETE", "/api/git/select") => Ok(crate::git_discover::clear_active_repo()),
+        ("GET", "/api/git/status") => handle_status(query),
+        ("GET", "/api/git/log") => handle_log(query),
+        ("GET", "/api/git/branches") => handle_branches(query),
+        ("GET", "/api/git/diff") => handle_diff(query),
+        ("GET", "/api/git/conflicts") => handle_conflicts(query),
+        (_, "/api/git/discover" | "/api/git/select" | "/api/git/status" | "/api/git/log" | "/api/git/branches" | "/api/git/diff" | "/api/git/conflicts") => {
+            return Some(http::write_json(stream, 405, r#"{"ok":false,"error":"method_not_allowed"}"#, cors_origin));
+        }
         _ => return Some(http::write_json(stream, 404, r#"{"ok":false,"error":"not_found"}"#, cors_origin)),
     };
     Some(match res {
@@ -71,6 +74,7 @@ fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, ()> {
 
 fn resolve_repo(query: Option<&str>) -> Result<(PathBuf, String, String), &'static str> {
     let candidate = query_param(query, "repo")
+        .or_else(|| crate::git_discover::active_repo().map(|p| p.to_string_lossy().into_owned()))
         .or_else(|| std::env::var("FORMA_GIT_REPO").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
         .unwrap_or_else(|| ".".to_string());
     let canon = std::fs::canonicalize(&candidate).map_err(|_| "not_a_git_repo")?;

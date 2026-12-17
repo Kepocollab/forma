@@ -59,10 +59,12 @@ pub fn handle_route(
         ("GET", "/api/github/status") => Ok(github_cfg::status_json()),
         ("POST", "/api/github/config") => github_cfg::handle_config(body),
         ("DELETE", "/api/github/config") => { clear_cache(); Ok(github_cfg::handle_clear()) }
+        ("POST", "/api/github/oauth/start") => crate::github_oauth::handle_start(),
+        ("POST", "/api/github/oauth/poll") => crate::github_oauth::handle_poll(),
         ("GET", "/api/github/overview") => handle_overview(query),
         ("GET", "/api/github/pr-diff") => handle_pr_diff(query),
         ("GET", "/api/github/repos") => handle_repos(query),
-        (_, "/api/github/status" | "/api/github/config" | "/api/github/overview" | "/api/github/pr-diff" | "/api/github/repos") => {
+        (_, "/api/github/status" | "/api/github/config" | "/api/github/oauth/start" | "/api/github/oauth/poll" | "/api/github/overview" | "/api/github/pr-diff" | "/api/github/repos") => {
             return Some(http::write_json(stream, 405, r#"{"ok":false,"error":"method_not_allowed"}"#, cors_origin));
         }
         _ => return Some(http::write_json(stream, 404, r#"{"ok":false,"error":"not_found"}"#, cors_origin)),
@@ -124,9 +126,9 @@ fn handle_repos(query: Option<&str>) -> Result<String, (u16, &'static str)> {
     let token = github_cfg::effective_token();
     let target = requested.clone().or_else(github_cfg::configured_username).unwrap_or_default();
     let subpath = if token.is_some() && requested.is_none() {
-        "/user/repos?sort=updated&per_page=8&type=owner".to_string()
+        "/user/repos?sort=updated&per_page=20&affiliation=owner,collaborator,organization_member".to_string()
     } else if !target.is_empty() {
-        format!("/users/{target}/repos?sort=updated&per_page=8")
+        format!("/users/{target}/repos?sort=updated&per_page=16")
     } else {
         return Err((400, "invalid_username"));
     };
@@ -135,7 +137,7 @@ fn handle_repos(query: Option<&str>) -> Result<String, (u16, &'static str)> {
     let (status, raw) = gh_get(&subpath, token.as_deref()).map_err(|_| (502, "github_upstream_error"))?;
     if status != 200 { return Err(map_upstream_err(status)); }
     let Json::Arr(items) = Json::parse(&raw).map_err(|_| (502, "github_upstream_error"))? else { return Err((502, "github_upstream_error")); };
-    let repos: Vec<Json> = items.into_iter().take(8).map(|r| Json::Obj(vec![
+    let repos: Vec<Json> = items.into_iter().take(20).map(|r| Json::Obj(vec![
         ("fullName".into(), Json::Str(jstr(&r, "full_name"))), ("name".into(), Json::Str(jstr(&r, "name"))),
         ("description".into(), Json::Str(jstr(&r, "description"))), ("stars".into(), Json::Num(jnum(&r, "stargazers_count"))),
         ("language".into(), Json::Str(jstr(&r, "language"))), ("updatedAt".into(), Json::Str(jstr(&r, "updated_at"))),
