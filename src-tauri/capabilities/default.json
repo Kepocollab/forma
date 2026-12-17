@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the Forma overlay window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-set-click-through",
+    "allow-desktop-info",
+    "allow-hide-overlay",
+    "allow-show-overlay",
+    "allow-overlay-ready",
+    "allow-set-hit-regions",
+    "allow-focus-overlay"
+  ]
+}

@@ -87,6 +87,19 @@ Open [the preview](http://127.0.0.1:4178/) in a fresh browser profile so persona
 
 For a Vercel deployment, import the repository with the Vite build preset. `vercel.json` routes navigation and the live proxy. Optional server-side credentials include `THESYS_API_KEY` for OpenUI Gateway or `OPENAI_API_KEY` for an OpenAI-compatible provider. Keep credentials out of client builds and version control.
 
+## Try it on a real desktop
+
+Forma Desktop is a Tauri v2 shell for macOS and Windows. It runs the same app and adds a transparent companion on the real desktop: Trait reacts beside your windows, the OpenUI tools open as live interfaces, and the sandbox windows (Terminal, Explorer, Chrome) can be linked to the companion. It needs Node.js 22+ and Rust stable.
+
+```sh
+npm ci
+npm run desktop:dev
+```
+
+`desktop:dev` builds the `forma-engine` sidecar, copies it to `src-tauri/binaries/` for the host target triple, then starts Tauri. To build local installers, run `npm run desktop:build`; outputs land under `src-tauri/target/release/bundle/` (`.dmg` and `.app` on macOS, `.msi` and NSIS `.exe` on Windows). `python3 scripts/verify-native.py` exercises the native desktop layer headlessly against a local server or preview.
+
+When Forma Desktop is running, the web app’s **Tester en réel** (*Test on PC*) button finds it through the local bridge on `127.0.0.1:4323` and asks it to reveal Trait and its objects on the real desktop. The app also starts the engine sidecar on `127.0.0.1:4319`, the same loopback port as local development. `.github/workflows/desktop.yml` builds the macOS and Windows installers on GitHub Actions for manual runs and `v*` tags, and attaches them to the release on a tag push.
+
 ## How it works
 
 The same `@openuidev/react-lang` renderer runs local and streamed OpenUI programs. `src/openui/library.ts` declares the components. `@openuidev/lang-core` validates programs. The streaming engine applies edits with `mergeStatements`. You can inspect the program under **⋯ → Inspect OpenUI**.

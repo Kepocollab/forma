@@ -37,6 +37,8 @@ export interface DesktopCompanionProps {
   sourceSlot?: CompanionSourceSlot;
   desktopNodes?: readonly DesktopFileNode[];
   onMountedChange?: (mounted: boolean) => void;
+  /** Resting place when no prompt supplied its own origin (native desktop docks it near the pill). */
+  homeOrigin?: { readonly x: number; readonly y: number };
 }
 interface Point { x: number; y: number }
 interface Viewport { w: number; h: number }
@@ -64,11 +66,11 @@ function hasDesktopDrag(data: DataTransfer | null): boolean {
 }
 
 export function DesktopCompanion({
-  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange,
+  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange, homeOrigin,
 }: DesktopCompanionProps) {
   const fr = lang === "fr";
   const [viewport, setViewport] = useState<Viewport>(readViewport);
-  const originRef = useRef<Point>(initialPrompt?.origin ?? centerSpot(readViewport()));
+  const originRef = useRef<Point>(initialPrompt?.origin ?? homeOrigin ?? centerSpot(readViewport()));
   const reduced = useRef(prefersReduced());
   const [base, setBase] = useState<TraitBase>("idle");
   const [cue, setCue] = useState<TraitCue | null>(null);

@@ -1,0 +1,288 @@
+/* Forma Desktop native shell (Tauri v2): transparent full-work-area overlay on the real OS
+   desktop. Curtain → twin-flame reveal → Forma apps, Trait and OpenUI tools, plus a compact
+   launcher pill. Semantic tokens only; motion on transform/opacity; honors reduced motion. */
+
+html[data-shell="native"],
+html[data-shell="native"] body,
+html[data-shell="native"] #root {
+  background: transparent !important;
+}
+
+html[data-shell="native"] body {
+  overflow: hidden;
+}
+
+html[data-shell="native"] #forma-desktop-host {
+  background: transparent;
+}
+
+/* Launch curtain: opaque Forma canvas clipped away by the fire until the real desktop shows. */
+.ns-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 66;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(90% 80% at 78% 14%, color-mix(in oklab, var(--signal) 7%, transparent) 0%, transparent 62%),
+    var(--bg-canvas);
+  color: var(--fg);
+}
+
+.ns-curtain-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 26px/1 var(--font-sans);
+  letter-spacing: -0.035em;
+  color: var(--fg);
+  animation: ns-curtain-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-curtain[data-revealing="true"] .ns-curtain-brand {
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+
+/* Real-desktop stage: same window frames as the web sandbox, no wallpaper/taskbar/icons. */
+.wd-stage.wd-native {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100dvh;
+  background: transparent !important;
+}
+
+.wd-stage.wd-native::after {
+  display: none;
+}
+
+.wd-stage.wd-native .wd-win {
+  max-height: calc(100% - 16px);
+}
+
+/* Launcher pill, bottom-right. */
+.ns-root {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  transform-origin: 100% 100%;
+  animation: ns-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-handle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--glass-modal);
+  box-shadow: var(--shadow-z3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+  color: var(--fg);
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .ns-handle:hover {
+    transform: translate3d(0, -1px, 0);
+  }
+}
+
+.ns-handle:active {
+  transform: scale(0.96);
+}
+
+.ns-root[data-open="true"] .ns-handle {
+  box-shadow: var(--shadow-z3), 0 0 0 1px color-mix(in oklab, var(--signal) 22%, transparent);
+}
+
+.ns-pop {
+  width: 212px;
+  padding: 10px 8px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--glass-modal);
+  box-shadow: var(--shadow-z3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  transform-origin: 100% 100%;
+  animation: ns-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-pop-title {
+  margin: 0 0 6px;
+  padding: 2px 8px 0;
+  font: 600 12px/1.3 var(--font-sans);
+  letter-spacing: -0.01em;
+  color: var(--fg-muted);
+}
+
+.ns-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ns-roving {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  right: 4px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--surface-hover);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms var(--ease-hover);
+}
+
+.ns-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg);
+  font: 500 12.5px/1.2 var(--font-sans);
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-hover), transform 160ms var(--ease-hover);
+}
+
+.ns-item svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.ns-item:hover {
+  background: var(--surface-hover);
+}
+
+.ns-item:active {
+  transform: scale(0.985);
+}
+
+.ns-item[data-minimized="true"] {
+  color: var(--fg-muted);
+}
+
+.ns-item[data-active="true"] svg {
+  color: var(--fg);
+}
+
+.ns-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ns-item-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.ns-section {
+  margin: 0 0 3px;
+  padding: 2px 8px 0;
+  font: 600 12px/1.3 var(--font-sans);
+  color: var(--fg-muted);
+}
+
+.ns-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line-strong);
+  opacity: 0.7;
+}
+
+.ns-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.ns-root :focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
+}
+
+.ns-handle:focus-visible {
+  box-shadow: var(--shadow-z3), var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
+}
+
+@keyframes ns-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ns-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ns-curtain-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-root,
+  .ns-pop,
+  .ns-curtain-brand {
+    animation-duration: 1ms;
+  }
+  .ns-curtain[data-revealing="true"] .ns-curtain-brand {
+    transition: none;
+  }
+  .ns-handle,
+  .ns-item,
+  .ns-roving {
+    transition: none;
+  }
+  .ns-handle:hover,
+  .ns-handle:active,
+  .ns-item:active {
+    transform: none;
+  }
+}

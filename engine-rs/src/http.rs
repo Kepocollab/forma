@@ -106,9 +106,11 @@ const LOOPBACK_ORIGINS: [&str; 6] = [
     "http://[::1]",
     "https://[::1]",
 ];
+const TAURI_ORIGINS: [&str; 3] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 
-/// True only for a bare loopback origin with an optional non-zero port.
+/// True only for a bare loopback origin with an optional non-zero port, or an exact bare Tauri webview origin.
 pub fn is_local_origin(origin: &str) -> bool {
+    if TAURI_ORIGINS.contains(&origin) { return true; }
     let Some(rest) = LOOPBACK_ORIGINS
         .iter()
         .find_map(|base| origin.strip_prefix(*base))
@@ -275,8 +277,8 @@ mod tests {
     #[test]
     fn accepts_bare_and_ported_loopback_origins() {
         for origin in [
-            "http://localhost", "https://localhost", "http://localhost:5173", "http://127.0.0.1",
-            "https://127.0.0.1:8443", "http://[::1]", "https://[::1]:3000",
+            "http://localhost", "https://localhost", "http://localhost:5173", "http://127.0.0.1", "https://127.0.0.1:8443",
+            "http://[::1]", "https://[::1]:3000", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",
         ] {
             assert!(is_local_origin(origin), "should accept {origin}");
         }
@@ -285,10 +287,11 @@ mod tests {
     #[test]
     fn rejects_foreign_spoofed_and_malformed_origins() {
         for origin in [
-            "*", "null", "", "https://evil.com", "http://localhost.evil.com",
-            "http://127.0.0.1/path", "http://user@localhost", "http://localhost:",
-            "http://localhost:0", "http://localhost:65536", "http://localhost:123456",
-            "http://localhost:12ab", "ftp://localhost", "HTTP://LOCALHOST", " http://localhost",
+            "*", "null", "", "https://evil.com", "http://localhost.evil.com", "http://127.0.0.1/path", "http://user@localhost",
+            "http://localhost:", "http://localhost:0", "http://localhost:65536", "http://localhost:123456", "http://localhost:12ab",
+            "ftp://localhost", "HTTP://LOCALHOST", " http://localhost", "tauri://localhost.evil.com", "tauri://localhost:1234",
+            "http://tauri.localhost/path", "http://tauri.localhost:1234", "https://tauri.localhost/", " https://tauri.localhost",
+            "http://tauri.localhost.evil.com", "http://evil.tauri.localhost", "tauri://localhost/", "TAURI://localhost",
         ] {
             assert!(!is_local_origin(origin), "should reject {origin}");
         }

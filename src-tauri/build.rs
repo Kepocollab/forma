@@ -1,0 +1,16 @@
+fn main() {
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(
+            tauri_build::AppManifest::new().commands(&[
+                "set_click_through",
+                "desktop_info",
+                "hide_overlay",
+                "show_overlay",
+                "overlay_ready",
+                "set_hit_regions",
+                "focus_overlay",
+            ]),
+        ),
+    )
+    .expect("failed to run tauri-build");
+}

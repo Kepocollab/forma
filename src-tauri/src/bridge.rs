@@ -1,0 +1,239 @@
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tauri::AppHandle;
+
+use crate::{launch_overlay, platform, StateSnapshot, VERSION};
+
+const BIND_ADDR: &str = "127.0.0.1:4323";
+const MAX_HEADERS: usize = 16 * 1024;
+const MAX_BODY: usize = 64 * 1024;
+
+pub fn start(app: AppHandle) {
+    let listener = match TcpListener::bind(BIND_ADDR) {
+        Ok(listener) => listener,
+        Err(err) => {
+            eprintln!("[bridge] cannot bind {BIND_ADDR}: {err}; continuing without bridge");
+            return;
+        }
+    };
+
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => {
+                    let app = app.clone();
+                    thread::spawn(move || {
+                        if let Err(err) = handle(stream, &app) {
+                            eprintln!("[bridge] request error: {err}");
+                        }
+                    });
+                }
+                Err(err) => eprintln!("[bridge] accept error: {err}"),
+            }
+        }
+    });
+}
+
+struct Request {
+    method: String,
+    path: String,
+    origin: Option<String>,
+    body: Vec<u8>,
+}
+
+fn find_header_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|window| window == b"\r\n\r\n")
+}
+
+fn read_request(stream: &mut TcpStream) -> io::Result<Option<Request>> {
+    let mut buf = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 4096];
+
+    let header_end = loop {
+        if let Some(pos) = find_header_end(&buf) {
+            break pos;
+        }
+        if buf.len() > MAX_HEADERS {
+            return Ok(None);
+        }
+        let read = stream.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(None);
+        }
+        buf.extend_from_slice(&chunk[..read]);
+    };
+
+    let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+    let mut lines = head.lines();
+    let Some(request_line) = lines.next() else {
+        return Ok(None);
+    };
+    let mut parts = request_line.split_whitespace();
+    let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
+        return Ok(None);
+    };
+
+    let mut origin = None;
+    let mut content_length = 0usize;
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        match name.trim().to_ascii_lowercase().as_str() {
+            "origin" => origin = Some(value.trim().to_string()),
+            "content-length" => {
+                content_length = value.trim().parse::<usize>().unwrap_or(0).min(MAX_BODY)
+            }
+            _ => {}
+        }
+    }
+
+    let body_start = header_end + 4;
+    let body_end = body_start + content_length;
+    while buf.len() < body_end {
+        let read = stream.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..read]);
+    }
+
+    let body = buf[body_start..body_end.min(buf.len())].to_vec();
+    let path = target.split('?').next().unwrap_or(target).to_string();
+    Ok(Some(Request {
+        method: method.to_string(),
+        path,
+        origin,
+        body,
+    }))
+}
+
+const PUBLIC_ORIGINS: [&str; 1] = ["https://forma-tau-ten.vercel.app"];
+
+fn origin_allowed(origin: &str) -> bool {
+    if matches!(origin, "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost") {
+        return true;
+    }
+    if PUBLIC_ORIGINS.contains(&origin) {
+        return true;
+    }
+    let local_port = |prefix: &str| {
+        origin.strip_prefix(prefix).is_some_and(|port| {
+            !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit())
+        })
+    };
+    local_port("http://127.0.0.1:") || local_port("http://localhost:")
+}
+
+fn write_cors_head(status_line: &str, origin: Option<&str>, extra: &str) -> String {
+    let mut head = format!("{status_line}\r\nConnection: close\r\nVary: Origin\r\n");
+    if let Some(origin) = origin {
+        head.push_str(&format!(
+            "Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Allow-Headers: content-type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+        ));
+    }
+    head.push_str(extra);
+    head
+}
+
+fn send(
+    stream: &mut TcpStream,
+    status: u16,
+    reason: &str,
+    body: &str,
+    origin: Option<&str>,
+) -> io::Result<()> {
+    let status_line = format!("HTTP/1.1 {status} {reason}");
+    if body.is_empty() && status == 204 {
+        let head = write_cors_head(&status_line, origin, "\r\n");
+        return stream.write_all(head.as_bytes());
+    }
+    let extra = format!(
+        "Content-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    let head = write_cors_head(&status_line, origin, &extra);
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body.as_bytes())?;
+    stream.flush()
+}
+
+fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+
+    let Some(request) = read_request(&mut stream)? else {
+        return Ok(());
+    };
+    // Reject any foreign browser origin outright (including /launch and /state):
+    // loopback requests without Origin (tray/curl/tests) stay allowed.
+    if request.origin.as_deref().is_some_and(|value| !origin_allowed(value)) {
+        return send(&mut stream, 403, "Forbidden", r#"{"ok":false,"error":"forbidden_origin"}"#, None);
+    }
+    let origin = request.origin.as_deref().filter(|value| origin_allowed(value));
+
+    match (request.method.as_str(), request.path.as_str()) {
+        ("OPTIONS", _) => send(&mut stream, 204, "No Content", "", origin),
+        ("GET", "/health") => {
+            let body = json!({
+                "ok": true,
+                "platform": platform(),
+                "version": VERSION
+            })
+            .to_string();
+            send(&mut stream, 200, "OK", &body, origin)
+        }
+        ("GET", "/state") => {
+            let body = StateSnapshot::diag(app).to_string();
+            send(&mut stream, 200, "OK", &body, origin)
+        }
+        ("POST", "/launch") => {
+            let mut payload: Value = serde_json::from_slice(&request.body).unwrap_or_else(|_| json!({}));
+            if !payload.is_object() {
+                payload = json!({});
+            }
+            launch_overlay(app, payload);
+            send(&mut stream, 200, "OK", r#"{"ok":true}"#, origin)
+        }
+        _ => send(
+            &mut stream,
+            404,
+            "Not Found",
+            r#"{"ok":false,"error":"not_found"}"#,
+            origin,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::origin_allowed;
+
+    #[test]
+    fn allows_loopback_tauri_and_vercel_origins_only() {
+        for origin in [
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "http://127.0.0.1:5179",
+            "http://localhost:4178",
+            "https://forma-tau-ten.vercel.app",
+        ] {
+            assert!(origin_allowed(origin), "should allow {origin}");
+        }
+        for origin in [
+            "https://evil.test",
+            "tauri://localhost.evil.test",
+            "http://127.0.0.1.evil.test",
+            "https://vercel.app",
+            "https://evil.vercel.app",
+            "https://forma-tau-ten.vercel.app.evil.test",
+            "http://localhost:",
+        ] {
+            assert!(!origin_allowed(origin), "should reject {origin}");
+        }
+    }
+}

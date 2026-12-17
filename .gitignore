@@ -18,3 +18,8 @@ tmp/
 .playwright-tmp/
 .forma-data/
 *.tsbuildinfo
+
+# Tauri desktop build outputs
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/

@@ -1,3 +1,5 @@
+import { isNativeWebview } from "@/utils/nativeFetch";
+
 const CONNECT_TIMEOUT_MS = 1200;
 const PROBE_TTL_MS = 45_000;
 
@@ -22,7 +24,11 @@ export function markBackendProbe(available: boolean): void {
 }
 
 export function localInstallation(): boolean {
-  return typeof location === "undefined" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  return (
+    typeof location === "undefined" ||
+    ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ||
+    isNativeWebview()
+  );
 }
 
 /** Allow extra cold-start headroom on remote serverless probes while failing fast locally. */

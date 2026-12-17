@@ -12,7 +12,9 @@
     "test": "vitest run --maxWorkers=1",
     "typecheck": "tsc --noEmit",
     "hygiene": "python3 scripts/check-hygiene.py",
-    "guard": "python3 scripts/check-hygiene.py && python3 scripts/check-perimeters.py"
+    "guard": "python3 scripts/check-hygiene.py && python3 scripts/check-perimeters.py",
+    "desktop:dev": "node scripts/desktop-sidecar.mjs && tauri dev",
+    "desktop:build": "node scripts/desktop-sidecar.mjs && tauri build"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
@@ -36,6 +38,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChromeBookmark } from "./chromeSites";
+import { isNativeWebview } from "@/utils/nativeFetch";
 
 export type RealChromeStatus = "connecting" | "live" | "offline";
 export type RealChromeMouseAction = "move" | "down" | "up";
@@ -95,6 +96,7 @@ export function mouseButton(button: number): RealChromeButton { return button ==
 function resolveWsUrl(): string {
   const configured: unknown = import.meta.env.VITE_REAL_CHROME_WS_URL;
   if (typeof configured === "string" && configured.trim().length > 0) return configured.trim();
+  if (isNativeWebview()) return "ws://127.0.0.1:4321/ws-chrome";
   return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws-chrome`;
 }
 function asRecord(value: unknown): Record<string, unknown> | null {
