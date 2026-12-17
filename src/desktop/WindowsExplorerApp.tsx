@@ -157,25 +157,27 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
   const items = getFolderChildren(nodes, currentFolderId, search);
   const visible = items.filter((node) => node.id !== "drive-c" || Boolean(search.trim()));
   const folders = visible.filter((node) => node.kind === "folder"), files = visible.filter((node) => node.kind === "file");
+  const [menuOpen, setMenuOpen] = useState(false); const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null); const [paneShown, setPaneShown] = useState(false); const [paneMounted, setPaneMounted] = useState(false);
   const selected = selectedId ? getNodeById(nodes, selectedId) ?? null : null;
   const selectedVisible = selected && visible.some((node) => node.id === selected.id) ? selected : null;
-  const previewNode = previewOpen ? (selectedVisible?.kind === "file" ? selectedVisible : files[0] ?? null) : null;
+  const previewNode = paneShown && selectedVisible?.kind === "file" ? selectedVisible : null;
   const crumbs = getBreadcrumbs(nodes, currentFolderId), section = sectionFor(nodes, currentFolderId);
   const grouped = currentFolderId === "home" && !search.trim() && viewMode === "icons" && !previewOpen;
-  const [menuOpen, setMenuOpen] = useState(false); const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null); const [paneMounted, setPaneMounted] = useState(false);
   const navRef = useRef<HTMLElement | null>(null); const lastPreviewRef = useRef<DesktopFileNode | null>(null);
   if (previewNode) lastPreviewRef.current = previewNode;
-  const shownNode = previewOpen ? previewNode : (paneMounted ? lastPreviewRef.current : null);
-  const paneOpen = previewOpen && Boolean(shownNode);
-  useEffect(() => { if (previewOpen) { setPaneMounted(true); return; } const timer = window.setTimeout(() => setPaneMounted(false), 250); return () => window.clearTimeout(timer); }, [previewOpen]);
+  const paneOpen = paneShown && Boolean(previewNode);
+  const shownNode = paneOpen ? previewNode : (paneMounted ? lastPreviewRef.current : null);
+  useEffect(() => { setPaneShown(false); }, [currentFolderId]);
+  useEffect(() => { if (paneShown && selectedVisible?.kind !== "file") setPaneShown(false); }, [paneShown, selectedVisible]);
+  useEffect(() => { if (paneOpen) { setPaneMounted(true); return; } const timer = window.setTimeout(() => setPaneMounted(false), 250); return () => window.clearTimeout(timer); }, [paneOpen]);
   useEffect(() => { if (!deletingId) return; const timer = window.setTimeout(() => { controller.deleteSelected(); setDeletingId(null); }, 170); return () => window.clearTimeout(timer); }, [deletingId]);
   useEffect(() => { navRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }); }, [section]);
 
   const openNode = (node: DesktopFileNode) => {
     if (node.kind === "folder") return controller.navigateTo(node.id, "in");
     if (node.ext === "url" && node.url) return onOpenUrl(node.url, node.name);
-    controller.selectNode(node.id); controller.setPreviewOpen(true);
+    controller.selectNode(node.id); setPaneShown(true);
   };
   const select = (id: string) => { controller.selectNode(id); setRenamingId(null); }; const commitRename = (value: string) => { controller.renameSelected(value); setRenamingId(null); };
   const varStyle = (index: number) => ({ "--i": Math.min(index, 6) } as CSSProperties);
@@ -284,7 +286,7 @@ export function WindowsExplorerApp({ controller, lang, onOpenUrl }: { controller
             </div>
           </div>
           <div className="wd-ex-preview-slot" data-open={paneOpen ? "true" : "false"} aria-hidden={!paneOpen} inert={!paneOpen}>
-            {paneMounted && shownNode && <ExplorerPreviewPane node={shownNode} lang={lang} onClose={() => controller.setPreviewOpen(false)} onOpenUrl={onOpenUrl} onUpdateContent={controller.updateContent} />}
+            {paneMounted && shownNode && <ExplorerPreviewPane node={shownNode} lang={lang} onClose={() => setPaneShown(false)} onOpenUrl={onOpenUrl} onUpdateContent={controller.updateContent} />}
           </div>
         </div>
         <div className="wd-ex-status">

@@ -22,7 +22,7 @@ export interface TraitCompanionProps {
   className?: string;
   testId?: string;
   actorRef?: RefObject<TraitActor | null>;
-  /** First click of a series, Enter or Space. Spam clicks only spin. */
+  /** First two clicks of a series, Enter or Space. Spam clicks (>= 3) only spin. */
   onActivate?: () => void;
 }
 
@@ -120,7 +120,8 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     if (suppressClick.current) { suppressClick.current = false; return; }
     const current = actor.current;
     if (event.detail === 0) { current?.nudge(); onActivate?.(); return; }
-    if ((current ? current.click() : 1) === 1) onActivate?.();
+    const combo = current ? current.click() : 1;
+    if (combo >= 1 && combo <= 2) onActivate?.();
   }
 
   return (

@@ -38,36 +38,16 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
   useEffect(() => {
     let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";
     let wheelDy = 0, winH = 0, moving = false, lastScrollY: string | null = null, lastList: readonly LiveMark[] | null = null;
-    const at = { x: 0, y: 0, ready: false };
+    const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const memo = new WeakMap<HTMLElement, Memo>();
     const smooth = new Map<number, { mx: number; my: number; px: number; py: number; mk: boolean }>();
     const memoOf = (el: HTMLElement): Memo => { let m = memo.get(el); if (!m) { m = {}; memo.set(el, m); } return m; };
 
-    const put = (el: HTMLElement | null | undefined, x: number, y: number) => {
-      if (!el) return;
-      const m = memoOf(el), v = `${x}px ${y}px`;
-      if (m.tr === v) return;
-      m.tr = v; el.style.translate = v;
-    };
-    const setWidth = (el: HTMLElement | null | undefined, w: number) => {
-      if (!el) return;
-      const m = memoOf(el), v = `${w}px`;
-      if (m.w === v) return;
-      m.w = v; el.style.width = v;
-    };
-    const setHeight = (el: HTMLElement | null | undefined, h: number) => {
-      if (!el) return;
-      const m = memoOf(el), v = `${h}px`;
-      if (m.h === v) return;
-      m.h = v; el.style.height = v;
-    };
-    const setVisible = (el: HTMLElement | null | undefined, on: boolean) => {
-      if (!el) return;
-      const m = memoOf(el), v = on ? "" : "hidden";
-      if (m.vis === v) return;
-      m.vis = v; el.style.visibility = v;
-    };
+    const put = (el: HTMLElement | null | undefined, x: number, y: number) => { if (!el) return; const m = memoOf(el), v = `${x}px ${y}px`; if (m.tr !== v) { m.tr = v; el.style.translate = v; } };
+    const setWidth = (el: HTMLElement | null | undefined, w: number) => { if (!el) return; const m = memoOf(el), v = `${w}px`; if (m.w !== v) { m.w = v; el.style.width = v; } };
+    const setHeight = (el: HTMLElement | null | undefined, h: number) => { if (!el) return; const m = memoOf(el), v = `${h}px`; if (m.h !== v) { m.h = v; el.style.height = v; } };
+    const setVisible = (el: HTMLElement | null | undefined, on: boolean) => { if (!el) return; const m = memoOf(el), v = on ? "" : "hidden"; if (m.vis !== v) { m.vis = v; el.style.visibility = v; } };
     const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side", value: string) => {
       if (!el) return;
       const m = memoOf(el), k = `data:${key}`;
@@ -95,7 +75,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       setVisible(refs.card.current, false);
       setVisible(refs.dock.current, false);
       setVisible(refs.scan.current, false);
-      at.ready = false; last = 0;
+      at.ready = false; dkAt.ready = false; last = 0;
     };
 
     const frame = (now: number) => {
@@ -168,14 +148,20 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const tb = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body')?.getBoundingClientRect();
       const dock = dockPlace(W, screen, tb && (tb.left !== 0 || tb.top !== 0) ? { x: tb.left - half, y: tb.top - half, w: half * 2, h: half * 2 } : null, bubbleScaleForZoom(zoom));
       const place = card ? cardPlace(W, anchor, cardH, dock, screen, layouts.flatMap((l) => (l?.pin ? [l.pin] : []))) : null;
-      let settling = false;
+      const kc = 1 - Math.pow(1 - 0.2, dt / 16.7);
+      const dkFar = Math.abs(dock.x - dkAt.x) > 520 || Math.abs(dock.y - dkAt.y) > 520;
+      if (!dkAt.ready || dkFar || reduced) { dkAt.x = dock.x; dkAt.y = dock.y; dkAt.ready = true; }
+      else { dkAt.x += (dock.x - dkAt.x) * kc; dkAt.y += (dock.y - dkAt.y) * kc; }
+      const dockSettling = Math.abs(dock.x - dkAt.x) > 0.35 || Math.abs(dock.y - dkAt.y) > 0.35;
+      if (!dockSettling) { dkAt.x = dock.x; dkAt.y = dock.y; }
+      let settling = dockSettling;
       if (card && place) {
-        const kc = 1 - Math.pow(1 - 0.2, dt / 16.7);
         const far = Math.abs(place.x - at.x) > 500 || Math.abs(place.y - at.y) > 500;
         if (!at.ready || far || reduced || card.dataset.side !== place.side) { at.x = place.x; at.y = place.y; at.ready = true; }
         else { at.x += (place.x - at.x) * kc; at.y += (place.y - at.y) * kc; }
-        settling = Math.abs(place.x - at.x) > 0.35 || Math.abs(place.y - at.y) > 0.35;
-        if (!settling) { at.x = place.x; at.y = place.y; }
+        const cardSettling = Math.abs(place.x - at.x) > 0.35 || Math.abs(place.y - at.y) > 0.35;
+        if (!cardSettling) { at.x = place.x; at.y = place.y; }
+        settling = settling || cardSettling;
       }
       const draggingWin = isDraggingWindow(), baseZ = win.z;
 
@@ -218,7 +204,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const dk = refs.dock.current;
       if (dk) {
         setZIndex(dk, baseZ + 2);
-        put(dk, dock.x - L.left, dock.y - L.top);
+        put(dk, dkAt.x - L.left, dkAt.y - L.top);
         setWidth(dk, dock.w);
         setVisible(dk, true);
       }

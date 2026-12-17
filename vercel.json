@@ -18,6 +18,7 @@
     { "source": "/api/live/status", "destination": "/api/live" },
     { "source": "/api/monid/:path*", "destination": "/api/monid" },
     { "source": "/api/github/:path*", "destination": "/api/github" },
+    { "source": "/api/google/:path*", "destination": "/api/google" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
@@ -29,6 +30,9 @@
       "maxDuration": 45
     },
     "api/github.ts": {
+      "maxDuration": 25
+    },
+    "api/google.ts": {
       "maxDuration": 25
     }
   }

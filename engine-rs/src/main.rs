@@ -10,6 +10,8 @@ mod git_discover;
 mod github;
 mod github_cfg;
 mod github_oauth;
+mod google_api;
+mod google_oauth;
 mod http;
 mod json;
 mod live;
@@ -92,6 +94,7 @@ fn handle(
         if let Some(res) = github::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) {
             return res;
         }
+        if let Some(res) = google_api::handle_route(&mut stream, &request.method, &request.path, query.as_deref(), &request.body, cors_origin) { return res; }
     }
     match (request.method.as_str(), request.path.as_str()) {
         ("OPTIONS", _) => http::write_no_content(&mut stream, cors_origin),

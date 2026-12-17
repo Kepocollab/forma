@@ -4,11 +4,12 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
+import { fetchGoogleDrive, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
 import { EASE, emitOutilToast, prefersReduced } from "../cadre/outilKit";
 import {
-  buildDriveDocs, formatDriveCopy, parseWorkspaceJson,
+  buildDriveDocs, formatDriveCopy, mapLiveDriveFiles, parseWorkspaceJson,
   type DriveDocItem, type DrivePersistedState, type WorkspaceLang,
 } from "./workspaceLogic";
 
@@ -21,15 +22,15 @@ const schema = z.object({
 
 function SheetArt({ doc }: { readonly doc: DriveDocItem }) {
   if (doc.kind === "sheet") {
+    const cells = doc.url
+      ? ["A1", "B1", "C1", "—", "—", "✓"]
+      : ["Rev.", "2 684 €", "+400 €", "Loyer", "1 010 €", "2027"];
     return (
       <div className="ws-pg-viz">
         <div className="ws-pg-grid">
-          <span className="ws-pg-cell">Rev.</span>
-          <span className="ws-pg-cell">2 684 €</span>
-          <span className="ws-pg-cell hi">+400 €</span>
-          <span className="ws-pg-cell">Loyer</span>
-          <span className="ws-pg-cell">1 010 €</span>
-          <span className="ws-pg-cell hi">2027</span>
+          {cells.map((label, i) => (
+            <span key={i} className={`ws-pg-cell${i === 2 || i === 5 ? " hi" : ""}`}>{label}</span>
+          ))}
         </div>
         <div className="ws-pg-bars" aria-hidden="true">
           <i style={{ height: "44%" }} /><i style={{ height: "62%" }} /><i style={{ height: "78%" }} /><i style={{ height: "96%" }} />
@@ -85,7 +86,20 @@ export const DriveTray = defineComponent({
     const lang: WorkspaceLang = props.lang;
     const fr = lang === "fr";
     const query = props.query ?? "";
-    const docs = useMemo(() => buildDriveDocs(query), [query]);
+    const [liveOn, setLiveOn] = useState(false);
+    const [liveDocs, setLiveDocs] = useState<readonly DriveDocItem[] | null>(null);
+    const [liveTick, setLiveTick] = useState(0);
+    useEffect(() => subscribeGoogleScope("drive", (on) => { setLiveOn(on); setLiveTick((n) => n + 1); }), []);
+    useEffect(() => {
+      if (!liveOn) { setLiveDocs(null); return; }
+      let alive = true; const ac = new AbortController();
+      void fetchGoogleDrive(query, ac.signal).then((res) => {
+        if (alive && !ac.signal.aborted) setLiveDocs(res ? mapLiveDriveFiles(res.files, lang) : []);
+      });
+      return () => { alive = false; ac.abort(); };
+    }, [liveOn, query, lang, liveTick]);
+    const demoDocs = useMemo(() => buildDriveDocs(query), [query]);
+    const docs = liveOn ? (liveDocs ?? []) : demoDocs;
     const seedKey = `${query}::${props.focusFirst ? "1" : "0"}`;
     const [focusId, setFocusId] = useState<string | null>(() => {
       if (props.focusFirst && docs[0]) return docs[0].id;
@@ -225,14 +239,22 @@ export const DriveTray = defineComponent({
                       type="button"
                       className="ws-mini-pill done"
                       style={{ background: "var(--ws-drive-btn)" }}
-                      onClick={(e) => { e.stopPropagation(); emitOutilToast(fr ? `Ouverture · ${doc.shortTitle}` : `Opening · ${doc.shortTitle}`); }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (doc.url) window.open(doc.url, "_blank", "noopener,noreferrer");
+                        emitOutilToast(fr ? `Ouverture · ${doc.shortTitle}` : `Opening · ${doc.shortTitle}`);
+                      }}
                     >
                       {fr ? "Ouvrir ↗" : "Open ↗"}
                     </button>
                     <button
                       type="button"
                       className="ws-mini-pill"
-                      onClick={(e) => { e.stopPropagation(); emitOutilToast(fr ? `Lien copié · ${doc.shortTitle}` : `Link copied · ${doc.shortTitle}`); }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (doc.url) void navigator.clipboard?.writeText(doc.url).catch(() => {});
+                        emitOutilToast(fr ? `Lien copié · ${doc.shortTitle}` : `Link copied · ${doc.shortTitle}`);
+                      }}
                     >
                       {fr ? "Lien" : "Link"}
                     </button>

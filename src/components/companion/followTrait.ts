@@ -9,9 +9,12 @@ export function followDesktopTrait(
   gap: number,
 ): () => void {
   if (!el || typeof window === "undefined") return () => {};
-  let raf = 0;
-  let last = "";
-  const step = () => {
+  const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let raf = 0, last = "", lastTime = 0, ready = false, cx = 0, cy = 0;
+  let sideAbove: boolean | null = null;
+  const step = (now: number) => {
+    const dt = lastTime ? Math.min(0.048, Math.max(0.001, (now - lastTime) / 1000)) : 0.016;
+    lastTime = now;
     const body = document.querySelector<HTMLElement>(selector);
     if (body) {
       const r = body.getBoundingClientRect();
@@ -21,11 +24,21 @@ export function followDesktopTrait(
         const vw = window.innerWidth, vh = window.innerHeight;
         const half = Math.min(width, Math.max(0, vw - 24)) / 2;
         const minX = half + 12, maxX = Math.max(minX, vw - half - 12);
-        const x = Math.min(Math.max(r.left, minX), maxX);
-        const above = r.top > vh / 2;
-        const y = above ? r.top - g : r.top + g;
-        el.dataset.side = above ? "above" : "below";
-        const next = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, ${above ? "-100%" : "0"})`;
+        const tx = Math.min(Math.max(r.left, minX), maxX);
+        if (sideAbove === null) sideAbove = r.top > vh / 2;
+        else if (sideAbove && r.top < vh / 2 - 24) sideAbove = false;
+        else if (!sideAbove && r.top > vh / 2 + 24) sideAbove = true;
+        const boxH = el.offsetHeight || 56;
+        const ty = sideAbove ? Math.max(12, r.top - g - boxH) : Math.min(vh - boxH - 56, r.top + g);
+        if (!ready || reduced) { cx = tx; cy = ty; ready = true; }
+        else {
+          const k = 1 - Math.exp(-dt * 16);
+          cx += (tx - cx) * k; cy += (ty - cy) * k;
+          if (Math.abs(tx - cx) < 0.2) cx = tx;
+          if (Math.abs(ty - cy) < 0.2) cy = ty;
+        }
+        el.dataset.side = sideAbove ? "above" : "below";
+        const next = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate(-50%, 0)`;
         if (next !== last) { last = next; el.style.transform = next; }
       }
     }

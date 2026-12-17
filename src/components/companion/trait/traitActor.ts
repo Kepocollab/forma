@@ -243,31 +243,31 @@ export class TraitActor extends TraitRig {
     if (await this.w(180, tk)) s.oy.t = 0;
   }
 
-  /** A click spins it; quick repeats spin faster until it falls over. Returns the combo count. */
+  /** Clicks 1–2 give a gentle nod (letting double-click close chat); click 3 mini-spins; heavy spam spins faster until fall. */
   click(): number {
     const s = this.s;
     this.wake();
     if (KNOCKED.includes(this.mode)) { s.sx.vel += 3; s.sy.vel -= 3; return 0; }
     const now = performance.now();
-    this.combo = now - this.lastClick < 700 ? this.combo + 1 : 1;
-    this.lastClick = now;
-    const c = this.combo;
+    this.combo = now - this.lastClick < 480 ? this.combo + 1 : 1;
+    this.lastClick = now; const c = this.combo;
     s.sx.t = 1; s.sy.t = 1;
     if (this.reduced) { void this.done(); return c; }
+    if (c <= 2) { this.face("happy", "smile"); s.sy.vel -= 1.6; s.sx.vel += 1.4; return c; }
     if (this.mode !== "spin") {
       this.token += 1; this.look = null; s.an.t = 1; s.oy.t = 0; this.normRot();
       for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
       if (this.mode !== "settle") this.omega = 0;
     }
     this.mode = "spin";
-    this.omega = Math.min(3600, Math.max(0, this.omega) + 560 + c * 140);
-    this.face(c >= 6 ? "squeeze" : c >= 3 ? "wide" : "happy", c >= 6 ? "wavy" : c >= 3 ? "bigo" : "grin");
+    this.omega = c === 3 ? 420 : Math.min(3600, Math.max(0, this.omega) + 560 + c * 140);
+    this.face(c >= 8 ? "squeeze" : c >= 4 ? "wide" : "happy", c >= 8 ? "wavy" : c >= 4 ? "bigo" : "grin");
     s.sy.vel -= 2.2; s.sx.vel += 2;
-    if (c >= 8) void this.fall();
+    if (c >= 10) void this.fall();
     return c;
   }
 
-  /** Keyboard activation: one friendly turn, never a combo. */
+  /** Keyboard activation: one friendly nod, never a combo. */
   nudge(): void { this.lastClick = 0; this.click(); }
 
   private async fall(): Promise<void> {

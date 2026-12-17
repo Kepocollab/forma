@@ -5,10 +5,11 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GmailIcon } from "@/components/studio/GoogleBrandIcons";
+import { fetchGoogleGmail, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
 import { EASE, anim, emitOutilToast, prefersReduced } from "../cadre/outilKit";
-import { buildGmailItems, formatGmailCopy, parseWorkspaceJson, reorderGmailStack, type GmailFilter, type GmailItem, type GmailPersistedState, type WorkspaceLang } from "./workspaceLogic";
+import { buildGmailItems, buildGmailLiveQuery, formatGmailCopy, mapLiveGmailMessages, parseWorkspaceJson, reorderGmailStack, type GmailFilter, type GmailItem, type GmailPersistedState, type WorkspaceLang } from "./workspaceLogic";
 
 const schema = z.object({
   filter: z.enum(["inbox", "unread", "archive", "trash", "spam", "all"]).default("inbox"), query: z.string().default(""),
@@ -50,6 +51,9 @@ export const GmailStack = defineComponent({
     });
     const [open, setOpen] = useState(false);
     const [reply, setReply] = useState("");
+    const [liveOn, setLiveOn] = useState(false);
+    const [liveItems, setLiveItems] = useState<readonly GmailItem[] | null>(null);
+    const [liveTick, setLiveTick] = useState(0);
     const modelRef = useRef(model); modelRef.current = model;
     const openRef = useRef(open); openRef.current = open;
     const lastSavedRef = useRef(""); const lastSeedRef = useRef(seedKey);
@@ -57,7 +61,17 @@ export const GmailStack = defineComponent({
     const stageRef = useRef<HTMLDivElement | null>(null); const frontRef = useRef<HTMLDivElement | null>(null);
     const b2Ref = useRef<HTMLDivElement | null>(null); const replyRef = useRef<HTMLInputElement | null>(null);
     const clickCleanupRef = useRef<(() => void) | null>(null);
-    const baseItems = buildGmailItems(model.filter, model.query, lang);
+    useEffect(() => subscribeGoogleScope("gmail", (on) => { setLiveOn(on); setLiveTick((n) => n + 1); }), []);
+    useEffect(() => {
+      if (!liveOn) { setLiveItems(null); return; }
+      let alive = true; const ac = new AbortController();
+      void fetchGoogleGmail(buildGmailLiveQuery(model.filter, model.query), ac.signal).then((res) => {
+        if (alive && !ac.signal.aborted) setLiveItems(res ? mapLiveGmailMessages(res.messages, lang) : []);
+      });
+      return () => { alive = false; ac.abort(); };
+    }, [liveOn, model.filter, model.query, lang, liveTick]);
+    const baseItems = liveOn ? (liveItems ?? []) : buildGmailItems(model.filter, model.query, lang);
+    const baseItemsRef = useRef(baseItems); baseItemsRef.current = baseItems;
     const stack = reorderGmailStack(baseItems, model.archivedIds, model.order);
     const topMail: GmailItem | undefined = stack[0];
     const topId = topMail?.id ?? "";
@@ -172,7 +186,7 @@ export const GmailStack = defineComponent({
       if (busyRef.current) return;
       const cur = modelRef.current, lastId = cur.archivedIds[cur.archivedIds.length - 1];
       if (!lastId) return;
-      const inView = buildGmailItems(cur.filter, cur.query, lang).some((item) => item.id === lastId);
+      const inView = baseItemsRef.current.some((item) => item.id === lastId);
       const next: GmailPersistedState = {
         order: [lastId, ...cur.order.filter((id) => id !== lastId)], archivedIds: cur.archivedIds.slice(0, -1),
         filter: inView ? cur.filter : "inbox", query: inView ? cur.query : "",
@@ -180,7 +194,7 @@ export const GmailStack = defineComponent({
       setOpen(false); setReply("");
       flushSync(() => commit(next));
       anim(frontRef.current, [{ transform: "translate3d(140px,-18px,0) rotate(9deg) scale(0.95)", opacity: 0 }, { transform: "translate3d(0,0,0) rotate(0deg) scale(1)", opacity: 1 }], { duration: 320, easing: EASE.settle });
-    }, [commit, lang]);
+    }, [commit]);
 
     const resetFilters = useCallback(() => { commit({ order: [], archivedIds: modelRef.current.archivedIds, filter: "inbox", query: "" }); setOpen(false); }, [commit]);
     const showAll = useCallback(() => { commit({ ...DEFAULT_STATE }); setOpen(false); }, [commit]);
