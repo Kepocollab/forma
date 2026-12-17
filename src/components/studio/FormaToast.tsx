@@ -1,15 +1,19 @@
 import "@/styles/toast.css";
-import { Check, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { ContextLang } from "@/context/types";
+import { ModelBrandIcon } from "./AiBrandIcons";
 import { usePanelPresence } from "./Popup";
 
 export interface FormaToastData {
   id: number;
   message: string;
+  modelId?: string;
   undoable?: boolean;
   durationMs?: number;
   onUndo?: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export interface FormaToastProps {
@@ -32,7 +36,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   onDismissRef.current = onDismiss;
 
   if (toast && toast !== displayed) setDisplayed(toast);
-  const present = usePanelPresence(Boolean(toast), 220);
+  const present = usePanelPresence(Boolean(toast), 320);
 
   useEffect(() => {
     if (!present && !toast && displayed) setDisplayed(null);
@@ -72,7 +76,6 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   if (!present || !displayed) return null;
 
   const closing = !toast;
-  const durationMs = displayed.durationMs ?? (displayed.undoable ? 5000 : 2800);
   const fr = lang === "fr";
 
   return (
@@ -91,9 +94,20 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
         }}
       >
-        <span className="forma-toast-icon" aria-hidden="true">
-          <Check size={13} strokeWidth={2.4} />
+        <span key={displayed.id} className="forma-toast-icon" aria-hidden="true">
+          <span className="forma-toast-sparks">
+            <i style={{ transform: "rotate(0deg)" }} />
+            <i style={{ transform: "rotate(60deg)" }} />
+            <i style={{ transform: "rotate(120deg)" }} />
+            <i style={{ transform: "rotate(180deg)" }} />
+            <i style={{ transform: "rotate(240deg)" }} />
+            <i style={{ transform: "rotate(300deg)" }} />
+          </span>
+          <svg className="forma-toast-check" width="13" height="13" viewBox="0 0 24 24" fill="none">
+            <path d="M5 12.5 9.5 17 19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </span>
+        {displayed.modelId ? <ModelBrandIcon modelId={displayed.modelId} size={15} /> : null}
         <span className="forma-toast-msg">{displayed.message}</span>
         {displayed.undoable && displayed.onUndo ? (
           <button
@@ -103,6 +117,15 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
             onClick={() => displayed.onUndo?.()}
           >
             {fr ? "Annuler" : "Undo"}
+          </button>
+        ) : displayed.actionLabel && displayed.onAction ? (
+          <button
+            type="button"
+            data-testid="forma-toast-action"
+            className="forma-toast-undo forma-press"
+            onClick={() => { displayed.onAction?.(); onDismissRef.current(); }}
+          >
+            {displayed.actionLabel}
           </button>
         ) : null}
         <button
@@ -114,12 +137,6 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
         >
           <X size={14} strokeWidth={2} aria-hidden="true" />
         </button>
-        <span
-          key={displayed.id}
-          aria-hidden="true"
-          className="forma-toast-progress"
-          style={{ "--toast-duration": `${durationMs}ms` } as CSSProperties}
-        />
       </div>
     </div>
   );

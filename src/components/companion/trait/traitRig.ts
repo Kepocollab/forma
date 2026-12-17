@@ -4,12 +4,12 @@ import { SlotRect } from "./slotRect";
 import { addFresh } from "./addFresh";
 import type { TraitBase } from "./traitCues";
 
-export type TraitMode = TraitBase | "enter" | "done" | "oops" | "shrink" | "grow" | "hold" | "drag" | "land" | "home"
-  | "spin" | "settle" | "fall" | "tumble" | "dizzy" | "getup";
+export type TraitMode = TraitBase | "enter" | "wink" | "done" | "oops" | "shrink" | "grow" | "hold" | "drag" | "land" | "home"
+  | "spin" | "settle" | "fall" | "tumble" | "dizzy" | "getup" | "send";
 export type Eyes = "neutral" | "wide" | "happy" | "squeeze" | "spiral";
-export type Mouth = "none" | "smile" | "grin" | "o" | "bigo" | "hmm" | "flat" | "tongue" | "wavy";
+export type Mouth = "none" | "smile" | "grin" | "o" | "bigo" | "hmm" | "flat" | "tongue" | "wavy" | "smirk";
 export type Brows = "none" | "raise" | "focus" | "worried";
-export interface TraitOptions { tether: "free" | "leash"; bounds?: string }
+export interface TraitOptions { tether: "free" | "leash" | "stay"; bounds?: string }
 
 const BASES: readonly TraitMode[] = ["idle", "listen", "think", "repair", "work"];
 const QUIET_BASES: readonly TraitMode[] = ["idle", "listen"];
@@ -46,7 +46,7 @@ export class TraitRig {
   protected readonly stage: HTMLElement;
   protected readonly ground: SVGPathElement;
   protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null };
-  protected size = 56; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
+  protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
   private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
   private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
   private readonly stars: SVGPathElement[]; private readonly trail: TraitTrail; private readonly slotRect: SlotRect;
@@ -112,9 +112,11 @@ export class TraitRig {
   }
 
   protected blinkNow(): void {
+    if (this.reduced || document.hidden) return;
     this.stage.classList.add("blink");
+    if (this.isBase()) { this.s.sy.vel -= 0.28; this.s.sx.vel += 0.16; this.wake(); }
     window.clearTimeout(this.blinkClearTimer);
-    this.blinkClearTimer = window.setTimeout(() => this.stage.classList.remove("blink"), 110);
+    this.blinkClearTimer = window.setTimeout(() => this.stage.classList.remove("blink"), 145);
   }
 
   private scheduleBlink(): void {
@@ -133,32 +135,39 @@ export class TraitRig {
 
   protected normRot(): void { const n = Math.round(this.s.rot.v / 360) * 360; this.s.rot.v -= n; this.s.rot.t -= n; }
   protected isBase(mode: TraitMode = this.mode): boolean { return BASES.includes(mode); }
-
   protected reset(): void {
     const s = this.s;
     this.look = null; this.prox = null; s.an.t = 1;
     for (const name of ["think", "work", "sweat", "ground"] as const) this.state(name, false);
     for (const spring of [s.rot, s.ox, s.oy, s.sx, s.sy, s.sz]) spring.reset();
-    s.sx.t = 1; s.sy.t = 1; s.sz.t = 1; s.ox.t = 0; s.oy.t = 0;
+    s.sx.t = 1; s.sy.t = 1; s.sz.t = this.zoom; s.ox.t = 0; s.oy.t = 0;
     this.normRot(); s.rot.t = 0;
-    const away = Math.hypot(s.px.v, s.py.v) > 2;
-    if (away) { s.px.tune(90, 17); s.py.tune(90, 17); } else { s.px.reset(); s.py.reset(); }
-    s.px.t = 0; s.py.t = 0;
+    if (this.opts.tether !== "stay") {
+      if (Math.hypot(s.px.v, s.py.v) > 2) { s.px.tune(90, 17); s.py.tune(90, 17); } else { s.px.reset(); s.py.reset(); }
+      s.px.t = 0; s.py.t = 0;
+    }
     this.wake();
   }
 
-  protected rest(): void {
-    this.reset();
-    this.mode = this.base;
+  protected applyBasePose(): void {
+    this.mode = this.base; this.look = null; this.prox = null;
+    this.state("think", this.base === "think" || this.base === "repair");
+    this.state("work", this.base === "work");
+    this.state("sweat", false); this.state("ground", false);
+    this.stage.classList.remove("s-hand", "f-snap");
     if (this.base === "listen") this.face("neutral", "smile");
-    else if (this.base === "think") { this.face("neutral", "hmm", "raise"); this.state("think", true); }
-    else if (this.base === "repair") { this.face("neutral", "flat", "focus"); this.state("think", true); }
-    else if (this.base === "work") { this.face("neutral", "tongue", "focus"); this.state("work", true); }
+    else if (this.base === "think") this.face("neutral", "hmm", "raise");
+    else if (this.base === "repair") this.face("neutral", "flat", "focus");
+    else if (this.base === "work") this.face("neutral", "tongue", "focus");
     else this.face("neutral");
+    this.wake();
   }
+
+  protected rest(): void { this.reset(); this.applyBasePose(); }
 
   private tick = (now: number): void => {
     this.raf = 0;
+    if (document.hidden) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
     if (this.update(dt, now) && !this.dead) this.raf = window.requestAnimationFrame(this.tick);
@@ -226,7 +235,7 @@ export class TraitRig {
     }
 
     const [bx, by] = this.bodyOffset(dragging, hang);
-    const away = dragging || Math.hypot(bx, by) > 1;
+    const away = dragging || (this.opts.tether !== "stay" && Math.hypot(bx, by) > 1);
     if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
     if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) {
       this.trail.add(this.slotX + bx, this.slotY + by, now);

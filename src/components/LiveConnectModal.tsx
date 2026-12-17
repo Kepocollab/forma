@@ -1,8 +1,10 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { X } from "lucide-react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { Check, Laptop, Sparkles, X } from "lucide-react";
+import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { DEFAULT_GATEWAY_MODELS, PROVIDER_PRESETS, presetById, presetForBaseUrl, presetForModels, type ProviderPreset } from "@/engine/providerCatalog";
 import { ApiKeyField, KEY_COMMAND, LIVE_FIELD_CLASS, LIVE_LABEL_CLASS, LiveModalRow, ProviderGrid } from "./LiveConnectFields";
+import { ProviderBrandIcon } from "./studio/AiBrandIcons";
 import { FormaModelPicker } from "./studio/FormaModelPicker";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
@@ -31,7 +33,7 @@ export interface LiveConnectModalProps {
   onSelectModel?: (model: string) => void;
 }
 
-const MODE_BUTTON = "forma-press me-auto inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)]";
+const MODE_BUTTON = "forma-press forma-wave-host me-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-[var(--accent-fg)] transition-transform duration-200";
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function isInsecureRemoteHttp(value: string): boolean {
@@ -62,13 +64,18 @@ export function LiveConnectModal({
   const [advancedEndpoint, setAdvancedEndpoint] = useState(started.id === "custom");
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const lastErrorRef = useRef<string | null>(null);
+  if (error) lastErrorRef.current = error;
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [modePulse, setModePulse] = useState(false);
   const [closing, setClosing] = useState(false);
   const [mounted, setMounted] = useState(open);
   const preset = presetById(presetId);
   const editableEndpoint = preset.id === "custom" || advancedEndpoint;
   const copyTimer = useRef<number | null>(null);
+  const modeTimer = useRef<number | null>(null);
+  const modeWave = useOpticalWave("signal");
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const lens = useTravelLens(preset.id, String(open && editKey));
   const submittingRef = useRef(false);
@@ -107,7 +114,7 @@ export function LiveConnectModal({
     setModel(defaultModel ?? next.defaultModel);
     setAdvancedEndpoint(next.id === "custom");
     customDraft.current = next.id === "custom" ? { base: defaultBaseUrl ?? "", model: defaultModel ?? next.defaultModel } : { base: "", model: "" };
-    setApiKey(""); setError(null); setSubmitting(false); submittingRef.current = false;
+    setApiKey(""); setError(null); setSubmitting(false); setModePulse(false); submittingRef.current = false;
   }, [open, startWithKeyForm, defaultProvider, defaultModel, defaultBaseUrl]);
 
   useEffect(() => {
@@ -130,10 +137,25 @@ export function LiveConnectModal({
     return () => { window.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus({ preventScroll: true }); };
   }, [open, liveAvailable, startWithKeyForm]);
 
-  useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    if (modeTimer.current !== null) window.clearTimeout(modeTimer.current);
+  }, []);
   if (!mounted) return null;
 
-  const overviewModels = models?.length ? models : preset.models.length > 0 ? preset.models : DEFAULT_GATEWAY_MODELS;
+  function triggerModeSwitch(event: ReactMouseEvent<HTMLButtonElement>, action: () => void): void {
+    modeWave.trigger(event, "signal");
+    setModePulse(true);
+    action();
+    if (modeTimer.current !== null) window.clearTimeout(modeTimer.current);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
+    modeTimer.current = window.setTimeout(() => { setModePulse(false); onClose(); }, 210);
+  }
+
+  const isGatewayFree = (id: string) => /(?:-free|:free)$/i.test(id);
+  const rawOverview = models?.length ? models : preset.models.length > 0 ? preset.models : DEFAULT_GATEWAY_MODELS;
+  const freeOverview = preset.id === "openui-gateway" ? rawOverview.filter(isGatewayFree) : rawOverview;
+  const overviewModels = freeOverview.length > 0 ? freeOverview : DEFAULT_GATEWAY_MODELS;
   const modelChoices = preset.id === "openui-gateway" ? overviewModels : preset.models.length > 0 ? preset.models : [model];
   const requestBase = editableEndpoint ? baseUrl.trim() : preset.baseUrl;
   function choosePreset(next: ProviderPreset): void {
@@ -187,8 +209,10 @@ export function LiveConnectModal({
           </button>
         </div>
         <LiveModalRow open={!editKey}>
-          <p className="truncate text-[13px] font-medium text-[var(--fg)]">{fr ? preset.labelFr : preset.label}</p>
-          <p className="mt-1 truncate text-[12px] text-[var(--fg-muted)]">{preset.baseUrl || (fr ? "Endpoint personnalisé" : "Custom endpoint")}</p>
+          <div className="flex items-center gap-2.5">
+            <ProviderBrandIcon id={preset.id} size={18} />
+            <p className="truncate text-[14px] font-semibold text-[var(--fg)]">{fr ? preset.labelFr : preset.label}</p>
+          </div>
         </LiveModalRow>
         <LiveModalRow open={editKey}>
           <ProviderGrid
@@ -225,19 +249,26 @@ export function LiveConnectModal({
           />
         </LiveModalRow>
         <LiveModalRow open={!editKey}>
-          <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{isLiveMode
-            ? (fr ? "L’IA recevra ta demande libre. Tu choisis les extraits à joindre." : "Free-form prompts go to AI. You choose which excerpts to include.")
-            : (fr ? "Sur cet appareil. Tes demandes restent locales tant que tu n’actives pas l’IA." : "On this device. Requests stay local until you turn on AI.")}</p>
-          <button type="button" className="forma-press inline-flex min-h-11 items-center underline underline-offset-4" onClick={() => setCustom(true)}>
+          <button type="button" className="forma-press inline-flex min-h-11 items-center text-[13px] text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]" onClick={() => setCustom(true)}>
             {connected ? (fr ? "Changer ma clé" : "Change my key") : (fr ? "Utiliser ma clé" : "Use my key")}
           </button>
         </LiveModalRow>
-        {error ? <p role="alert" className="mb-3.5 rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error}</p> : null}
+        <LiveModalRow open={Boolean(error)}>
+          <p role={error ? "alert" : undefined} className="rounded-[12px] bg-[var(--warning-soft)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--warning)]">{error ?? lastErrorRef.current}</p>
+        </LiveModalRow>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {!editKey && isLiveMode && onUseOfflineInstant ? (
-            <button type="button" onClick={() => { onUseOfflineInstant(); onClose(); }} className={MODE_BUTTON}>{fr ? "Sur cet appareil" : "On this device"}</button>
+            <button type="button" onPointerDown={modeWave.onPointerDown} onClick={(e) => triggerModeSwitch(e, onUseOfflineInstant)}
+              className={`${MODE_BUTTON} ${modePulse ? "scale-[0.96]" : ""}`}>
+              {modePulse ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Laptop size={14} strokeWidth={1.9} aria-hidden="true" />}
+              <span>{fr ? "Sur cet appareil" : "On this device"}</span>
+            </button>
           ) : !editKey && !isLiveMode && liveAvailable && onSwitchToLive ? (
-            <button type="button" onClick={() => { onSwitchToLive(); onClose(); }} className={MODE_BUTTON}>{fr ? "Utiliser l’IA" : "Use AI"}</button>
+            <button type="button" onPointerDown={modeWave.onPointerDown} onClick={(e) => triggerModeSwitch(e, onSwitchToLive)}
+              className={`${MODE_BUTTON} ${modePulse ? "scale-[0.96]" : ""}`}>
+              {modePulse ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />}
+              <span>{fr ? "Utiliser l’IA" : "Use AI"}</span>
+            </button>
           ) : null}
           {!editKey && connected && onDisconnect ? (
             <button type="button" onClick={() => { onDisconnect(); onClose(); }} className="forma-press forma-ghost me-auto inline-flex min-h-11 items-center rounded-full px-3 text-[12px] font-medium text-[var(--fg-muted)]">{fr ? "Déconnecter ma clé" : "Disconnect key"}</button>

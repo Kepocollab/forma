@@ -15,7 +15,7 @@
 }
 .fa-board :is(h2,h3,ul,p) { margin:0; padding:0; }
 .fa-board :is(button,input,summary) { min-block-size:44px; min-inline-size:0; }
-.fa-board :is(button,input,summary):focus-visible { outline:none; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
+.fa-board :is(button,input,summary):focus-visible { outline:none; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .fa-board :is(h2,p,span)[tabindex="-1"] { outline:none; scroll-margin:6rem; }
 .fa-head { display:flex; flex-wrap:wrap; gap:4px 16px; min-height:44px; align-items:baseline; padding-top:5px; }
 .fa-head h2 {

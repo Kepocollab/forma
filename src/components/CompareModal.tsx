@@ -17,7 +17,7 @@ export interface CompareModalProps {
 }
 
 const SELECT =
-  "forma-focus-glow mt-1.5 min-h-11 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] max-sm:text-[16px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--signal)]";
+  "forma-focus-glow mt-1.5 min-h-11 w-full cursor-pointer rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[14px] max-sm:text-[16px] font-medium text-[var(--fg)] outline-none transition-colors duration-200 focus-visible:border-[var(--focus-ring-edge)]";
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 

@@ -86,7 +86,6 @@ describe("platformShortcut", () => {
         <TopBar theme="dark" onToggleTheme={() => {}} inspectorOpen={false} onToggleInspector={() => {}}
           isStreaming={false} onReset={() => {}} canReset={false} mode="live" liveAvailable={true} onOpenPalette={() => {}} />,
       );
-      expect(topBarHtml).toContain("Ctrl+Shift+K");
       expect(topBarHtml).not.toContain("⌘");
     } finally {
       Object.defineProperty(globalThis, "navigator", { configurable: true, value: origNav });
@@ -256,7 +255,8 @@ describe("P0 CommandPalette build-prompt routing & overlay parity", () => {
         isStreaming={false} onReset={() => {}} canReset={false} mode="live" liveAvailable onOpenPalette={() => {}} />,
     );
     expect(top).toContain('width="21" height="21"');
-    expect(top).toContain('data-testid="space-command-palette"');
     expect(top).toContain('data-testid="space-more"');
+    expect(top).toContain('data-testid="space-home"');
+    expect(top).not.toContain("⌘");
   });
 });

@@ -11,7 +11,7 @@
 }
 .forma-geo :is(input, select, button, summary, .geo-viewport):focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 .forma-geo :is(input, select, button) { color: inherit; }
 .forma-geo :is(button, summary, select):not(:disabled) { cursor: pointer; }
@@ -49,7 +49,7 @@
 .geo-footer > .geo-source > .geo-top { flex: 0 0 auto; }
 .geo-footer > .geo-source > :is([role="status"], details) { flex: 1 0 100%; }
 .geo-active { min-width: 0; border-inline-start: 1px solid var(--line-strong); padding-inline-start: 12px; }
-.geo-active:focus-visible { outline: none; border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.geo-active:focus-visible { outline: none; border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .geo-active-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 44px; flex-wrap: wrap; }
 .geo-active-heading strong { font-weight: 680; }
 .geo-active-tools { display: flex; align-items: center; flex: none; gap: 8px; }
@@ -180,7 +180,7 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   margin-block-start: 6px; border-block-start: 1px solid var(--line-strong); gap: 2px 8px;
 }
-.geo-homonyms:focus { outline: none; border-radius: 10px; border-color: transparent; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.geo-homonyms:focus { outline: none; border-radius: 10px; border-color: transparent; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .geo-homonyms button {
   min-block-size: 44px; text-align: left; padding: 6px 4px; font-weight: 570; font-size: .875rem;
   text-decoration: underline; text-underline-offset: .19em; text-decoration-color: var(--fg-muted);

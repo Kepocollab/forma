@@ -2,70 +2,73 @@ import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
 import { formaLibrary } from "./library";
 import { formaPromptOptions } from "./promptConfig";
 
-/**
- * Host-composed instruments: the app builds these from verified local inputs
- * (statements, quotes, storyboards, days, envelopes, decks, markup, generic
- * disclosures), so the model is told never to author them itself.
- */
-const HOST_COMPOSED = [
-  "MonthlyLedger",
-  "QuoteDecision",
-  "StoryBoard",
-  "StoryShot",
-  "DayPlanner",
-  "DayMeasure",
-  "EnvelopeBoard",
-  "ReviewDeck",
-  "MarkupBoard",
-  "Disclosure",
-] as const;
-
-/** Quote/ledger verbs only those host instruments call. */
 const HOST_FUNCTIONS = [
-  "FormatCents",
-  "SumCents",
-  "QuoteWinner",
-  "QuoteBestTotal",
-  "QuoteGap",
-  "SumMinutes",
-  "RemainingMinutes",
-  "FormatMinutes",
+  "FormatCents", "SumCents", "QuoteWinner", "QuoteBestTotal", "QuoteGap",
+  "SumMinutes", "RemainingMinutes", "FormatMinutes",
 ] as const;
 
-const HOST_COMPONENTS = new Set<string>(HOST_COMPOSED);
+const KEPT_COMPONENTS = new Set<string>([
+  "Surface", "SurfaceHeader", "MetricStrip", "MetricTile", "ProjectionChart", "SparkBar",
+  "SliderControl", "ChoiceBar", "SelectControl", "ComparisonBoard", "OptionRow",
+  "WeightedMatrix", "MatrixCriterion", "MatrixCandidate", "BudgetSplit", "BudgetSlice",
+  "TimelineBoard", "TimelineItem", "ChecklistBoard", "CheckItem", "ActionStrip", "ActionButton",
+  "ControlPanel", "SectionGrid", "ToggleSwitch", "DataTable", "TableRow",
+  "ProjectPlan", "PlanTask", "PlanIdea", "SpatialBoard", "PlaceBoard", "EvidenceGrid",
+  "AssignmentBoard", "MediaBoard", "MediaItem", "NotebookBoard",
+  "KitchenTimer", "MorningRoutine", "LeaveWhen", "SleepCycles", "CountdownBlock",
+  "WeeklyEnvelopes", "BillSplit", "SubDial", "SavingsJar", "UnitPriceScale",
+  "ShoppingList", "WeeklyMenu", "RecipeCard", "ChoreWheel", "LoanTags",
+  "PillBox", "WaterGlass", "HabitGrid", "PlantWatering", "FridgeMagnets",
+  "GitCommitBox", "GitTimeMachine", "GitBranchSwitch", "GitSyncBridge", "GitConflictArbiter",
+  "GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf",
+  "GmailStack", "DriveTray", "CalendarPlanner",
+  "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet",
+  "OutilClarify", "OutilPluginPrompt", "OutilFallback", "LogStream",
+]);
+
+const COMPACT_SIGNATURES: Readonly<Record<string, string>> = {
+  Surface: "Surface(children: Block[])",
+  SectionGrid: 'SectionGrid(columns: "2" | "3", children: Block[])',
+  ControlPanel: "ControlPanel(title?: string, items: Block[])",
+};
+
 const HOST_CALLS = new Set<string>(HOST_FUNCTIONS);
 const refName = (node: unknown): string | null => {
   const ref = (node as { $ref?: unknown } | null)?.$ref;
   return typeof ref === "string" && ref.startsWith("#/$defs/") ? ref.slice(8) : null;
 };
-/** Remove host-composed names from the `A | B` unions printed in kept signatures. */
-const stripUnion = (signature: string): string => HOST_COMPOSED.reduce(
-  (text, name) => text
-    .replace(new RegExp(`\\b${name}\\s*\\|\\s*`, "g"), "")
-    .replace(new RegExp(`\\s*\\|\\s*\\b${name}\\b`, "g"), ""),
-  signature,
-);
 
-/** Copy a spec without host-composed components, their schema refs and their verbs. */
+function compactDescription(desc: string | undefined): string | undefined {
+  if (!desc) return desc;
+  const clean = desc.replace(/\s+/g, " ").trim();
+  if (clean.length <= 78) return clean;
+  const firstStop = clean.indexOf(". ");
+  if (firstStop > 12 && firstStop <= 78) return clean.slice(0, firstStop + 1);
+  return `${clean.slice(0, 75).trimEnd()}…`;
+}
+
+/** Copy a spec keeping core studio blocks, NotebookBoard, all 36 tools (20 daily + 5 Git + 5 GitHub + 3 Workspace + 3 Monid), and 3 status cards. */
 export function buildSlimLibrarySpec(spec: LibrarySpec): LibrarySpec {
-  const prune = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(prune).filter((item) => item !== null);
+  const isDropped = (name: string): boolean => Object.hasOwn(spec.components, name) && !KEPT_COMPONENTS.has(name);
+  const prune = (node: unknown, stripDesc = false): unknown => {
+    if (Array.isArray(node)) return node.map((item) => prune(item, stripDesc)).filter((item) => item !== null);
     if (!node || typeof node !== "object") return node;
     const name = refName(node);
-    if (name && HOST_COMPONENTS.has(name)) return null;
+    if (name && isDropped(name)) return null;
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
+      if (stripDesc && key === "description") continue;
       if (key === "properties" && value && typeof value === "object") {
         const props: Record<string, unknown> = {};
         for (const [prop, child] of Object.entries(value as Record<string, unknown>)) {
-          const kept = prune(child);
+          const kept = prune(child, stripDesc);
           if (kept !== null) props[prop] = kept;
         }
         out[key] = props;
       } else if (key === "required" && Array.isArray(value)) {
-        out[key] = value.filter((entry) => typeof entry !== "string" || !HOST_COMPONENTS.has(entry));
+        out[key] = value.filter((entry) => typeof entry !== "string" || !isDropped(entry));
       } else {
-        const kept = prune(value);
+        const kept = prune(value, stripDesc);
         if (kept !== null) out[key] = kept;
       }
     }
@@ -75,8 +78,8 @@ export function buildSlimLibrarySpec(spec: LibrarySpec): LibrarySpec {
     ? (prune({
         ...spec.schema,
         $defs: Object.fromEntries(Object.entries(spec.schema.$defs ?? {})
-          .filter(([name]) => !HOST_COMPONENTS.has(name))
-          .map(([name, def]) => [name, prune(def)])),
+          .filter(([name]) => !isDropped(name))
+          .map(([name, def]) => [name, prune(def, true)])),
       }) as LibrarySpec["schema"])
     : undefined;
   const schema = slimSchema?.functions
@@ -85,28 +88,29 @@ export function buildSlimLibrarySpec(spec: LibrarySpec): LibrarySpec {
   return {
     ...spec,
     components: Object.fromEntries(Object.entries(spec.components)
-      .filter(([name]) => !HOST_COMPONENTS.has(name))
-      .map(([name, component]) => [name, { ...component, signature: stripUnion(component.signature) }])),
-    // Group notes are restated razor-sharp in `additionalRules`; keep the group names only.
+      .filter(([name]) => !isDropped(name))
+      .map(([name, component]) => [name, {
+        signature: COMPACT_SIGNATURES[name] ?? component.signature,
+        description: compactDescription(component.description),
+      }])),
     componentGroups: spec.componentGroups
-      ?.map((group) => ({ ...group, components: group.components.filter((name) => !HOST_COMPONENTS.has(name)), notes: [] }))
+      ?.map((group) => ({ ...group, components: group.components.filter((name) => !isDropped(name)), notes: [] }))
       .filter((group) => group.components.length > 0),
     functions: spec.functions
-      ? Object.fromEntries(Object.entries(spec.functions).filter(([name]) => !HOST_CALLS.has(name)))
+      ? Object.fromEntries(Object.entries(spec.functions)
+          .filter(([name]) => !HOST_CALLS.has(name))
+          .map(([name, fn]) => [name, { ...fn, description: compactDescription(fn.description) }]))
       : undefined,
     schema,
   };
 }
 
-/** Shared slim spec: the sync script and both builders always render the same bytes. */
 export const formaSlimSpec = buildSlimLibrarySpec(formaLibrary.toSpec() as LibrarySpec);
 
-/** Prompt handed to the OpenUI Gateway: Cloud's managed config plus the slim library. */
 export function buildCloudSystemPrompt(): string {
   return generateSystemPrompt({ cloud: true, library: formaSlimSpec, promptOptions: formaPromptOptions });
 }
 
-/** Prompt handed to any OpenAI-compatible model via the server proxy. */
 export function buildDirectSystemPrompt(): string {
   return generateSystemPrompt({ library: formaSlimSpec, promptOptions: formaPromptOptions });
 }

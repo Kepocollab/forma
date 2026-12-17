@@ -23,8 +23,12 @@ import { WeightedMatrix } from "./interactive/WeightedMatrix";
 import { DayMeasure } from "./instruments/DayMeasure";
 import {
   AssignmentBoard, DayPlanner, EnvelopeBoard, EvidenceGrid, MarkupBoard, MediaBoard,
-  MonthlyLedger, PlaceBoard, ProjectPlan, QuoteDecision, ReviewDeck, SpatialBoard, StoryBoard,
+  MonthlyLedger, NotebookBoard, PlaceBoard, ProjectPlan, QuoteDecision, ReviewDeck, SpatialBoard, StoryBoard,
 } from "@/openui/lazyBoards";
+import { ALL_OUTIL_REFS } from "@/openui/lazyOutils";
+import { ALL_GIT_OUTIL_REFS } from "@/openui/lazyGitOutils";
+import { ALL_WORKSPACE_REFS } from "@/openui/lazyWorkspaceOutils";
+import { ALL_MONID_REFS } from "@/openui/lazyMonidOutils";
 import { InstrumentPin } from "@/components/studio/InstrumentPin";
 import { useLayoutContinuity } from "@/hooks/useLayoutContinuity";
 
@@ -49,6 +53,11 @@ const contentBlocks = [
   ReviewDeck.ref,
   MarkupBoard.ref,
   MediaBoard.ref,
+  NotebookBoard.ref,
+  ...ALL_OUTIL_REFS,
+  ...ALL_GIT_OUTIL_REFS,
+  ...ALL_WORKSPACE_REFS,
+  ...ALL_MONID_REFS,
 ] as const;
 
 const contentUnion = z.union(contentBlocks);

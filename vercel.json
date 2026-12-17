@@ -16,12 +16,20 @@
   ],
   "rewrites": [
     { "source": "/api/live/status", "destination": "/api/live" },
+    { "source": "/api/monid/:path*", "destination": "/api/monid" },
+    { "source": "/api/github/:path*", "destination": "/api/github" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
     "api/live.ts": {
       "includeFiles": "engine-rs/prompts/*.txt",
       "maxDuration": 60
+    },
+    "api/monid.ts": {
+      "maxDuration": 45
+    },
+    "api/github.ts": {
+      "maxDuration": 25
     }
   }
 }

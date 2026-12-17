@@ -5,12 +5,16 @@ import { areSpringsSettled, createSprings, snapSpringsToTargets } from "./trait/
 import { buildPrismLut, injectWaveAt, stepWaveGrid, type LatticeGrid } from "@/components/studio/rgbBackdropPalette";
 
 describe("Home 200x gallery budget & single-leader freeze", () => {
-  it("caps desktop gallery columns at 6 x 3 = 18 unique slots (<= 36 DOM tiles at 2x)", () => {
+  it("fills all 6 x 4 = 24 gallery slots with all 20 Outils + 4 Notebooks (zero empty slots)", () => {
     const cols = buildGalleryColumns("en", [], 42);
     expect(cols).toHaveLength(6);
-    for (const col of cols) expect(col).toHaveLength(3);
-    const uniqueKeys = new Set(cols.flat().map((c) => c.key));
-    expect(uniqueKeys.size).toBe(12);
+    for (const col of cols) expect(col).toHaveLength(4);
+    const flat = cols.flat();
+    expect(flat.every((c) => !c.empty)).toBe(true);
+    const uniqueKeys = new Set(flat.map((c) => c.key));
+    expect(uniqueKeys.size).toBe(24);
+    const toolCount = flat.filter((c) => Boolean(c.toolId)).length;
+    expect(toolCount).toBe(20);
   });
 
   it("claims only one leader per cacheKey and freezes snapshots for instant reuse", async () => {

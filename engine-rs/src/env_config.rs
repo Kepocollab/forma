@@ -8,32 +8,21 @@ use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
 
 const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
 const OPENAI_BASE: &str = "https://api.openai.com/v1";
-const GATEWAY_MODEL: &str = "google/gemini-4-neon-free";
-const DIRECT_MODEL: &str = "gpt-4.1-mini";
+const GATEWAY_MODEL: &str = "google/gemini-4-hydrogen-free";
+const DIRECT_MODEL: &str = "gpt-6.2-sol";
 const DOTENV: &str = ".env";
 /// Same six direct-provider fallbacks as the TypeScript `/api/live` bridge.
 const ENV_FALLBACKS: [(&str, &str, &str); 6] = [
-    ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"),
+    ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-4-neon"),
     ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
-    ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
-    ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-haiku-4-5"),
+    ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon"),
+    ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-5-5"),
     ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
     ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"),
 ];
-const DEFAULT_MODELS: [&str; 13] = [
-    "google/gemini-4-neon-free",
-    "google/gemini-3-flash",
-    "openai/gpt-4.1-mini",
-    "anthropic/claude-haiku-4.5",
-    "openai/gpt-5-mini",
-    "google/gemini-3-pro",
-    "openai/gpt-4.1",
-    "openai/gpt-5",
-    "anthropic/claude-sonnet-4",
-    "anthropic/claude-sonnet-4.5",
-    "anthropic/claude-sonnet-5",
-    "gpt-4.1-mini",
-    "gpt-4.1",
+const DEFAULT_MODELS: [&str; 2] = [
+    "google/gemini-4-hydrogen-free",
+    "google/gemini-3.1-flash-lite-free",
 ];
 
 /// Credentials, provider and model allowlist for the `/api/live` bridge.
@@ -255,6 +244,6 @@ mod tests {
         ]));
         assert_eq!(direct.provider, "openai-compatible");
         assert_eq!(direct.base_url, "https://api.openai.com/v1");
-        assert_eq!(direct.default_model, "gpt-4.1-mini");
+        assert_eq!(direct.default_model, "gpt-6.2-sol");
     }
 }

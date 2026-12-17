@@ -14,7 +14,7 @@
 }
 :is(.fm-spatial,.fm-measure,.fm-envelope,.fm-deck,.fm-markup) :is(button,input,summary):focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 .fm-spatial :is(.fm-spatial-head,.fm-spatial-name,.fm-spatial-actions,.fm-spatial-add) button {
   min-inline-size: 44px; min-block-size: 44px; display: inline-flex; align-items: center; justify-content: center;

@@ -104,8 +104,7 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
     const enHtml = renderToStaticMarkup(<PlanStage {...viewProps("blocks", "en")} />);
     expect(enHtml).toContain("Planned launch");
     expect(enHtml).toContain("+6 days");
-    expect(enHtml).toContain("1 / 4 done");
-    expect(enHtml).toContain("Mark done");
+    expect(enHtml).toContain('aria-label="Mark Prototype as done"');
     expect(enHtml).toContain("Critical");
     expect(enHtml).toContain("5 days");
     expect(enHtml).not.toContain("spare");
@@ -130,8 +129,7 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
 
     const frHtml = renderToStaticMarkup(<PlanStage {...viewProps("blocks", "fr")} />);
     expect(frHtml).toContain("+6 jours");
-    expect(frHtml).toContain("1 / 4 terminé");
-    expect(frHtml).toContain("Terminer");
+    expect(frHtml).toContain('aria-label="Marquer Prototype comme terminé"');
     expect(frHtml).toContain("Critique");
   });
 
@@ -160,7 +158,7 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
     },
   );
 
-  it("toggles task completion in 1 click (todo <-> done) across PlanCheckButton and all 6 views + footer", () => {
+  it("toggles task completion in 1 click (todo <-> done) across PlanCheckButton and the plan views", () => {
     const onToggle = vi.fn();
     const stopPropagation = vi.fn();
     const tree = PlanCheckButton({
@@ -192,7 +190,6 @@ describe("ProjectPlan visual hierarchy, header/footer separation, and 1-click ch
       KanbanView(viewProps("kanban", "en", model)),
       CalendarView(viewProps("calendar", "en", model)),
       MindMapView(viewProps("mindmap", "en", model)),
-      PlanFooter(viewProps("blocks", "en", model)),
     ];
     for (const viewTree of trees) {
       const checks = findByType(viewTree, (el) => el.type === PlanCheckButton);

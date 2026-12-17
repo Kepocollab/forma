@@ -110,7 +110,7 @@
     box-shadow 200ms var(--ease-morph);
 }
 .forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal), var(--shadow-thumb);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge), var(--shadow-thumb);
 }
 @media (hover: hover) {
   .forma-range-wrap:hover .forma-range-thumb {

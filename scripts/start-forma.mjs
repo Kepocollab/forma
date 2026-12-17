@@ -25,7 +25,10 @@ const VITE_BIN = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
  * (Node 20.12+ refuses to spawn .cmd files without a shell).
  */
 function viteCommand(args) {
-  if (existsSync(VITE_BIN)) return { command: process.execPath, args: [VITE_BIN, ...args], shell: false };
+  if (existsSync(VITE_BIN)) {
+    const cliArgs = args[0] === "vite" ? args.slice(1) : args;
+    return { command: process.execPath, args: [VITE_BIN, ...cliArgs], shell: false };
+  }
   const win = process.platform === "win32";
   return { command: win ? "npx.cmd" : "npx", args, shell: win };
 }

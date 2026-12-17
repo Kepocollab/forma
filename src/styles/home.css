@@ -1,7 +1,7 @@
 /* Sizing of the prompt and the manual-currency form is shared by mobile and desktop. */
 .fs-compose { position: relative; }
 .fs-compose[data-over=true] {
-  outline: 1.5px solid var(--signal);
+  outline: 1.5px solid var(--focus-ring-edge);
   outline-offset: 6px;
   border-radius: 16px;
   box-shadow: var(--focus-ring-glow);
@@ -94,7 +94,7 @@
 .fs-home .qe-editor .fs-row .fs-icon { width: 44px; height: 44px; }
 .fs-entry :is(input, select, button):focus-visible {
   outline: 2px solid transparent;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 @media (hover:hover) {
   .fs-entry :is(.fs-new,.fs-icon):hover { background: var(--surface-alt); }

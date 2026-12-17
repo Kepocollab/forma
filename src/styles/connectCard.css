@@ -1,0 +1,114 @@
+/* Simulated connector link: a small card that grows from its pill. No scrim, nothing blocked. */
+.cc-card {
+  position: fixed; z-index: 70; width: min(300px, calc(100vw - 24px)); overflow: hidden;
+  border-radius: 20px; border: 1px solid var(--line-strong);
+  background-color: var(--glass-modal, var(--glass-surface, var(--surface)));
+  color: var(--fg); box-shadow: var(--shadow-card);
+  transform-origin: calc(100% - 40px) -8px;
+  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cc-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cc-card[data-leaving] { animation: cc-out 180ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
+.cc-inner { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cc-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 0 4px; }
+.cc-logo { display: inline-flex; color: var(--fg); }
+.cc-title { font-size: 14px; font-weight: 600; }
+.cc-tag { font-size: 11.5px; color: var(--fg-muted); }
+.cc-x {
+  margin-left: auto; width: 28px; height: 28px; border-radius: 999px; display: inline-flex;
+  align-items: center; justify-content: center; color: var(--fg-muted);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.cc-x:hover { color: var(--fg); background: var(--surface-hover); }
+.cc-step { display: flex; flex-direction: column; gap: 8px; animation: cc-step 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+.cc-account {
+  position: relative; width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 10px 12px; border-radius: 14px; border: 0; background: var(--surface-alt);
+  transition: background-color 180ms ease, opacity 320ms ease, filter 320ms ease,
+    transform 160ms var(--ease-tactile, ease);
+}
+.cc-account:enabled:hover { background: var(--surface-hover); }
+.cc-account:enabled:active { transform: scale(0.98); }
+.cc-account[data-static] { cursor: default; opacity: 1; }
+.cc-avatar {
+  width: 32px; height: 32px; border-radius: 999px; flex: none; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11.5px; font-weight: 700; background: var(--fg); color: var(--surface);
+  transition: background-color 320ms ease;
+}
+.cc-avatar[data-img] {
+  width: 38px; height: 38px; overflow: hidden;
+  background: radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--warning, #E9A84C) 34%, var(--surface)) 0%, var(--surface) 72%);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.cc-avatar img { width: 84%; height: 84%; object-fit: contain; transform: translateY(1px); pointer-events: none; user-select: none; }
+.cc-step[data-unlinking] .cc-avatar[data-img] { background: var(--surface-alt); }
+.cc-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.cc-who strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-who small { font-size: 12px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A chevron that turns into a spinning arc while linking. */
+.cc-go {
+  width: 16px; height: 16px; flex: none; border: 2px solid transparent;
+  border-right-color: var(--fg-muted); border-top-color: var(--fg-muted); border-radius: 1px;
+  transform: rotate(45deg) scale(.55); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 240ms ease;
+}
+.cc-account:enabled:hover .cc-go { transform: translateX(2px) rotate(45deg) scale(.55); }
+.cc-account[data-busy] .cc-go { border-radius: 999px; transform: none; border-top-color: transparent; animation: cc-spin 700ms linear infinite; }
+.cc-account[data-busy] { cursor: progress; }
+
+/* Linked: a live dot. Unlinking: the dot goes out and the account greys away. */
+.cc-on {
+  width: 8px; height: 8px; border-radius: 999px; flex: none; margin-right: 4px;
+  background: var(--ink-teal, #1a9c7a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-teal, #1a9c7a) 22%, transparent);
+  transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease;
+}
+.cc-step[data-unlinking] .cc-on { transform: scale(0); opacity: 0; }
+.cc-step[data-unlinking] .cc-account { opacity: .55; filter: grayscale(1); }
+.cc-step[data-unlinking] .cc-avatar { background: var(--fg-muted); }
+
+.cc-unlink {
+  height: 38px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--fg); border: 0; background: var(--surface-alt);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.cc-unlink:enabled:hover { background: var(--surface-hover); }
+.cc-unlink:disabled { color: var(--fg-muted); cursor: progress; }
+.cc-spin {
+  width: 13px; height: 13px; border-radius: 999px; border: 2px solid currentColor; border-top-color: transparent;
+  animation: cc-spin 700ms linear infinite;
+}
+
+.cc-end { flex-direction: row; align-items: center; gap: 10px; padding: 8px 6px 4px; font-size: 14px; font-weight: 600; }
+.cc-badge {
+  width: 26px; height: 26px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fg); color: var(--surface); animation: cc-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cc-end[data-kind="unlinked"] .cc-badge {
+  background: var(--surface-alt); color: var(--fg); border: 1px solid var(--line-strong);
+  animation: cc-unplug 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The "linked" dot on a pill: pops in, shrinks out. */
+.cc-pill-dot {
+  position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 999px; pointer-events: none;
+  background: var(--ink-teal, #1a9c7a); box-shadow: 0 0 0 2px var(--surface-alt);
+  animation: cc-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cc-pill-dot[data-out] { animation: cc-dot-out 260ms cubic-bezier(0.4, 0, 1, 1) both; }
+.cc-item-sub { margin-left: auto; font-size: 12px; color: var(--fg-muted); display: inline-flex; align-items: center; gap: 6px; }
+.cc-item-sub[data-on] { color: var(--fg); font-weight: 560; }
+
+@keyframes cc-in { from { opacity: 0; transform: translate3d(0, -6px, 0) scale(.92); } }
+@keyframes cc-out { to { opacity: 0; transform: translate3d(0, -4px, 0) scale(.95); } }
+@keyframes cc-step { from { opacity: 0; transform: translate3d(0, 4px, 0); filter: blur(2px); } }
+@keyframes cc-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes cc-unplug { from { opacity: 0; transform: translate3d(-6px, 0, 0) rotate(-35deg) scale(.6); } }
+@keyframes cc-dot-out { to { opacity: 0; transform: scale(0); } }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cc-card, .cc-card[data-leaving], .cc-step, .cc-badge, .cc-end[data-kind="unlinked"] .cc-badge,
+  .cc-pill-dot, .cc-pill-dot[data-out] { animation-duration: 1ms; }
+  .cc-card { transition: none; }
+  .cc-account[data-busy] .cc-go, .cc-spin { animation-duration: 2s; }
+}

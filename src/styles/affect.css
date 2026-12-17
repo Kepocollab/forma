@@ -175,7 +175,7 @@
   font-size: clamp(16px,2.75vw,18px); line-height: 1.42; color: inherit; background: transparent;
   field-sizing: content; border: none; border-radius: 0; border-bottom: 2px solid var(--control-edge);
 }
-.fs-revision textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--signal); }
+.fs-revision textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--focus-ring-edge); }
 .fs-revision button:disabled { opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
   .fs-revision { animation: forma-assembled-block 180ms var(--ease-morph) backwards; }

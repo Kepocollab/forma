@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST, buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi, streamLivePatch } from "./liveClient";
+import { OPENAI_DEFAULT_MODEL } from "./liveShared";
 import { validateOpenUiProgram } from "./liveRepair";
 import { backendProbeKnownUnavailable } from "./transport";
 import { loadWorkspaces, saveWorkspace } from "./workspaceStore";
@@ -74,7 +75,7 @@ describe("configureLiveKey", () => {
   it("keeps the key in RAM when the static deploy returns 404", async () => {
     stubFetch(() => Promise.resolve(new Response("not found", { status: 404 })));
     const status = await configureLiveKey({ apiKey: "demo-static-key", provider: "openai-compatible" });
-    expect(status).toEqual({ available: true, provider: "openai-compatible", model: "gpt-4.1-mini", models: ["gpt-4.1-mini"], source: "browser" });
+    expect(status).toEqual({ available: true, provider: "openai-compatible", model: OPENAI_DEFAULT_MODEL, models: [OPENAI_DEFAULT_MODEL], source: "browser" });
     expect(hasSessionLiveKey()).toBe(true);
     stubFetch(rejectFetch);
     await expect(fetchLiveStatus()).resolves.toMatchObject({ available: true, source: "browser" });
@@ -210,7 +211,7 @@ describe("api/live stateless proxy helpers", () => {
   it("builds env status payloads without leaking keys", () => {
     expect(buildLiveStatus({})).toMatchObject({ ok: true, available: false, provider: "none", model: "", source: "none", statelessProxy: true });
     const gateway = buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token" });
-    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-neon-free", source: "env", statelessProxy: true }); expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
+    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-hydrogen-free", source: "env", statelessProxy: true }); expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
     const openai = buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", OPENUI_MODEL: "custom-model" });
     expect(openai).toMatchObject({ available: true, provider: "openai-compatible", model: "custom-model", statelessProxy: true }); expect(openai.models).toContain("custom-model"); expect(JSON.stringify(openai)).not.toContain("demo-openai-token");
   });

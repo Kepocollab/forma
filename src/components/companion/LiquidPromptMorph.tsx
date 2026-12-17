@@ -25,9 +25,9 @@ export interface LiquidPromptMorphProps {
 
 type MorphPhase = "closed" | "opening" | "open" | "closing";
 
-const OPEN_MS = 480;
-const CLOSE_MS = 360;
-const FOCUS_DELAY_MS = 190;
+const OPEN_MS = 340;
+const CLOSE_MS = 220;
+const FOCUS_DELAY_MS = 120;
 
 function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -59,8 +59,24 @@ export function LiquidPromptMorph({
   const [error, setError] = useState<string | null>(null);
   const bubbleTitle = useId();
   const keyInputRef = useRef<HTMLInputElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
-  // Keep the bar mounted through the reverse droplet morph, then unmount/inert.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (rootRef.current?.contains(target)) return;
+      if (target.closest('[data-testid="forma-companion-orb"], [data-testid="desktop-companion-orb"], [data-testid="source-attach-menu"], [data-testid="source-bubble-preview"]')) return;
+      closeRef.current();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open]);
+
+  // Keep the bar mounted through the closing fade, then unmount/inert.
   useEffect(() => {
     const calm = reducedMotion();
     if (open) {
@@ -137,6 +153,7 @@ export function LiquidPromptMorph({
 
   return (
     <div
+      ref={rootRef}
       className="forma-lq"
       data-phase={visualPhase}
       data-open={open ? "true" : "false"}
@@ -144,14 +161,12 @@ export function LiquidPromptMorph({
     >
       {active && (
         <div className="forma-lq-dock">
-          <span className="forma-lq-neck" aria-hidden="true" />
           {hasSources && composer && (
             <div className="forma-lq-sources">
               <SourceComposerBar {...composer} isHome />
             </div>
           )}
           <div className="forma-lq-bar-wrap">
-            <span className="forma-lq-drop" aria-hidden="true" />
             <form
               className="forma-lq-bar"
               data-multiline={multiline ? "true" : "false"}

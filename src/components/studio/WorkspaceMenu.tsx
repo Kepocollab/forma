@@ -1,31 +1,31 @@
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { getChromeCopy } from "../chromeCopy";
 import { DecisionNoteBar } from "../DecisionNoteBar";
 import { ExportMenu } from "../ExportMenu";
 import type { TopBarProps } from "../TopBar";
-import { FormaModelPicker } from "./FormaModelPicker";
+import { ModelBrandIcon } from "./AiBrandIcons";
+import { formatModelName, modelFamilyKey } from "./FormaModelPicker";
 import { KbdHint } from "./KbdHint";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { briefContent, downloadTextFile } from "@/engine/exportSurface";
 import { MAX_BACKUP_BYTES, readBackup, writeBackup } from "@/engine/localBackup";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
 import { nextForkLabel, slugifyFilename } from "@/hooks/sessionHelpers";
-import { localStatus } from "@/engine/storageStatus";
-import { setTabDraft, tabDrafts } from "@/engine/tabDraft";
+import { tabDrafts } from "@/engine/tabDraft";
 
-export type MenuPage = "main" | "advanced" | "export" | "note" | "settings" | "delete" | "reset" | "history";
+export type MenuPage = "main" | "advanced" | "export" | "note" | "settings" | "models" | "delete" | "reset" | "history";
 type Props = {
   header: TopBarProps; page: MenuPage; go: (next: MenuPage) => void; close: () => void;
   status: "saved" | "pending" | "failed";
 };
 
-function Item({ children, onClick, arrow, confirm, test, label, disabled, live, hint, keys }: {
+function Item({ children, onClick, arrow, confirm, test, label, live, hint, keys }: {
   children: ReactNode; onClick: () => void; arrow?: boolean; confirm?: boolean; test?: string;
-  label?: string; disabled?: boolean; live?: "live" | "offline"; hint?: ReactNode; keys?: string;
+  label?: string; live?: "live" | "offline"; hint?: ReactNode; keys?: string;
 }) {
   return <button type="button" className="fs-item forma-press text-[14px]" onClick={onClick} data-testid={test} role="menuitem"
-    aria-label={label} aria-keyshortcuts={keys} disabled={disabled} data-live-status={live}>
+    aria-label={label} aria-keyshortcuts={keys} data-live-status={live}>
     {confirm && <Check size={15} aria-hidden="true" />}<span>{children}</span>{hint ? <span className="ms-auto inline-flex">{hint}</span> : null}{arrow && <ChevronRight className="fs-next" size={14} aria-hidden="true" />}
   </button>;
 }
@@ -34,7 +34,6 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
   const { session: s, source, showHome, lang = "en" } = h;
   const fr = lang === "fr";
   const c = getChromeCopy(lang);
-  const input = useRef<HTMLInputElement>(null);
   const roving = useRovingHighlight(".fs-item");
   const { clear: clearRoving } = roving;
   // A page swap replaces every option: drop the stale pill before Popup refocuses.
@@ -49,32 +48,9 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
     export: c.exportLabel,
     note: c.noteLabel,
     settings: fr ? "Réglages" : "Settings",
+    models: fr ? "Modèle" : "Model",
     delete: fr ? "Supprimer l’espace" : "Delete space",
     reset: c.resetAria,
-  };
-  const choose = async (file?: File) => {
-    if (!file || !s) return;
-    if (input.current) input.current.value = "";
-    try {
-      if (file.size > MAX_BACKUP_BYTES) throw new Error();
-      const text = await file.text();
-      if (file.name.toLowerCase().endsWith(".openui")) {
-        h.onImportOpenUi?.(text, file.name);
-      } else {
-        const restored = readBackup(text);
-        if (!restored) throw new Error();
-        const { forms, ...copy } = restored;
-        for (const [field, draft] of Object.entries(forms ?? {})) setTabDraft(copy.id, field, draft);
-        s.restoreCopy(copy);
-        s.notify(localStatus(restored.id) === "failed"
-          ? (fr ? "Copie ouverte en mémoire uniquement" : "Opened a temporary copy in memory")
-          : (fr ? "Copie restaurée sur cet appareil" : "Restored a copy on this device"));
-      }
-      close();
-    } catch {
-      close();
-      s.notify(fr ? "Fichier invalide ou trop volumineux" : "Invalid or oversized file");
-    }
   };
   const backup = () => {
     if (!item || !s) return;
@@ -87,11 +63,29 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
     downloadTextFile(`${slugifyFilename(item.title)}.forma`, text, "application/json");
   };
   const homeSettings = page === "main" && showHome;
-  const parent = page === "reset" || page === "delete" ? "settings" : "main";
+  const parent: MenuPage = page === "models" ? (showHome ? "main" : "settings") : (page === "reset" || page === "delete" ? "settings" : "main");
   const forkLabel = item ? nextForkLabel(item.title, (s?.workspaces ?? []).map((w) => w.title)) : c.planBShort;
-  const baseModels = s?.liveStatus.models.length ? s.liveStatus.models : DEFAULT_GATEWAY_MODELS;
-  const currentModel = s?.liveStatus.model || baseModels[0] || "";
+  const rawModels = s?.liveStatus.models.length ? s.liveStatus.models : DEFAULT_GATEWAY_MODELS;
+  const isGateway = !s?.liveStatus.provider || s.liveStatus.provider === "openui-gateway" || s.liveStatus.provider === "none";
+  const gatewayFree = isGateway ? rawModels.filter((id) => /(?:-free|:free)$/i.test(id)) : rawModels;
+  const baseModels = gatewayFree.length > 0 ? gatewayFree : DEFAULT_GATEWAY_MODELS;
+  const rawCurrent = s?.liveStatus.model || "";
+  const currentModel = (isGateway && !/(?:-free|:free)$/i.test(rawCurrent)) ? (baseModels[0] ?? "") : (rawCurrent || baseModels[0] || "");
   const modelOptions = currentModel && !baseModels.includes(currentModel) ? [currentModel, ...baseModels] : baseModels;
+  const groupedModels = (() => {
+    const map = new Map<string, string[]>();
+    const seenLabels = new Set<string>();
+    for (const id of modelOptions) {
+      const label = formatModelName(id).toLowerCase();
+      if (seenLabels.has(label)) continue;
+      seenLabels.add(label);
+      const fam = modelFamilyKey(id);
+      const list = map.get(fam) ?? [];
+      list.push(id);
+      map.set(fam, list);
+    }
+    return [...map.values()];
+  })();
 
   return <div data-testid="space-menu" className="fs-menu forma-roving-host" role={page === "note" ? "group" : "menu"} aria-label={names[page]} data-page={page}
     ref={roving.containerRef} onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
@@ -147,17 +141,12 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
     {page === "note" && s && <DecisionNoteBar note={s.decisionNote} lang={lang} onSave={(text) => { close(); s.updateWorkspaceNote(text); }} />}
     {(page === "settings" || homeSettings) && <>
       {s && (
-        <div className="fs-model-row">
-          <span className="fs-model-label">{fr ? "Modèle" : "Model"}</span>
-          <FormaModelPicker
-            testId="space-model-select"
-            ariaLabel={fr ? "Modèle" : "Model"}
-            value={currentModel}
-            options={modelOptions}
-            lang={lang}
-            onChange={(modelId) => s.selectLiveModel(modelId)}
-          />
-        </div>
+        <Item test="space-model-select" label={fr ? "Modèle" : "Model"} arrow onClick={() => go("models")}>
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <ModelBrandIcon modelId={currentModel} size={15} />
+            <span className="truncate">{formatModelName(currentModel)}</span>
+          </span>
+        </Item>
       )}
       <Item test="toggle-theme" keys="Alt+T" hint={<KbdHint shortcut={{ alt: true, key: "T" }} />} onClick={act(h.onToggleTheme)}>
         {h.theme === "dark" ? (fr ? "Passer en mode clair" : "Switch to light theme") : (fr ? "Passer en mode sombre" : "Switch to dark theme")}
@@ -167,13 +156,27 @@ export function WorkspaceMenu({ header: h, page, go, close, status }: Props) {
         live={h.mode === "live" && h.liveAvailable ? "live" : "offline"} onClick={act(h.onOpenConnectLive)}>
         {fr ? "Fournisseur IA" : "AI provider"}
       </Item>
-      <hr />
-      <Item test="restore-backup" onClick={() => input.current?.click()}>{fr ? "Restaurer une sauvegarde (.forma)" : "Restore backup (.forma)"}</Item>
-      <input type="file" accept=".forma,.openui" hidden ref={input} onChange={(e) => { void choose(e.target.files?.[0]); }} />
-      {!showHome && !h.isStreaming && <>
+      {!showHome && !h.isStreaming && (h.canReset || !locked) && <>
+        <hr />
         {h.canReset && <Item onClick={() => go("reset")}>{c.resetAria}</Item>}
         {!locked && <Item test="space-delete" onClick={() => go("delete")}>{names.delete}</Item>}
       </>}
+    </>}
+    {page === "models" && s && <>
+      {groupedModels.map((group, gi) => (
+        <div key={group[0] ?? gi}>
+          {gi > 0 ? <hr /> : null}
+          {group.map((id) => (
+            <Item key={id} test={`model-opt-${id}`} onClick={() => { s.selectLiveModel(id); go(parent); }}
+              hint={id === currentModel ? <Check size={14} strokeWidth={2.2} className="text-[var(--signal)]" aria-hidden="true" /> : undefined}>
+              <span className="inline-flex min-w-0 items-center gap-2.5">
+                <ModelBrandIcon modelId={id} size={15} />
+                <span className="truncate">{formatModelName(id)}</span>
+              </span>
+            </Item>
+          ))}
+        </div>
+      ))}
     </>}
     {(page === "delete" || page === "reset") && item && s && <>
       <p className="fs-caption text-[12px] leading-snug [overflow-wrap:anywhere]"><strong>{item.title}</strong><br />

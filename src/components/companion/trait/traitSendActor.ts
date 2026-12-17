@@ -1,0 +1,157 @@
+import { TraitActor } from "./traitActor";
+
+export interface ScreenPoint { x: number; y: number }
+
+/** Trait SVGs share one viewBox: -70 -70 240 240. */
+const VIEW_MIN = -70;
+const VIEW_SIZE = 240;
+const MOUTH: ScreenPoint = { x: 50, y: 64 };
+/** Thumb tip of the snapping hand, placed at translate(84 -26) scale(.9) in the props layer. */
+const THUMB: ScreenPoint = { x: 84 + 15 * 0.9, y: -26 + 4 * 0.9 };
+const SIP_GAP_MS = 80;
+
+/** Every mounted Trait that can eat or burn a sent message. */
+const live = new Set<TraitSendActor>();
+
+/** The Trait whose mouth is closest to the field being sent. */
+export function nearestTrait(to: DOMRect): TraitSendActor | null {
+  const cx = to.left + to.width / 2, cy = to.top + to.height / 2;
+  let best: TraitSendActor | null = null, bestDistance = Infinity;
+  for (const actor of live) {
+    const p = actor.mouthPoint();
+    if (!p) continue;
+    const d = Math.hypot(p.x - cx, p.y - cy);
+    if (d < bestDistance) { bestDistance = d; best = actor; }
+  }
+  return best;
+}
+
+const bySlot = new WeakMap<Element, TraitSendActor>();
+/** The Trait mounted in this slot (the companion's button), if any. */
+export function traitActorOf(slot: Element | null): TraitSendActor | null { return slot ? bySlot.get(slot) ?? null : null; }
+
+/** The send reactions: aspirate the message with satisfaction, or snap the fingers and let it burn. */
+export class TraitSendActor extends TraitActor {
+  private lastSip = 0;
+
+  override start(): void { live.add(this); bySlot.set(this.slot, this); super.start(); }
+  override destroy(): void { live.delete(this); bySlot.delete(this.slot); super.destroy(); }
+
+  /** Hops onto a screen point (where its feet rest) and stays there, eyes on what is below. */
+  async perchAt(x: number, y: number): Promise<void> {
+    const s = this.s, tk = ++this.token, lift = this.size * 0.46 * s.sz.v;
+    this.mode = "land"; this.look = { dx: 0, dy: 0.6 };
+    for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
+    s.px.tune(150, 19); s.py.tune(150, 19);
+    s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY;
+    s.oy.tune(260, 16); s.oy.t = this.reduced ? 0 : -18; this.face("wide", "o"); this.wake();
+    if (!await this.w(200, tk)) return;
+    s.oy.t = 0;
+    if (!await this.w(140, tk)) return;
+    s.sy.vel -= 4.2; s.sx.vel += 3.4; this.face("happy", "smile"); this.blinkNow();
+    if (!await this.w(380, tk)) return;
+    this.applyBasePose(); this.look = { dx: 0, dy: 0.6 };
+  }
+
+  /** Keeps its feet on a moving point (the window is being dragged). */
+  follow(x: number, y: number): void {
+    const s = this.s, lift = this.size * 0.46 * s.sz.v;
+    s.px.tune(900, 60); s.py.tune(900, 60);
+    s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY; this.wake();
+  }
+
+  /** Where it reads: dx -1..1 across, dy -1..1 down. null gives the gaze back to the pointer. */
+  gaze(dx: number | null, dy = 0.6): void { this.look = dx === null ? null : { dx, dy }; this.wake(); }
+
+  /** A little hop back to its own spot. */
+  async goHome(): Promise<void> {
+    const s = this.s, tk = ++this.token;
+    this.look = null; this.mode = "home";
+    s.px.tune(110, 17); s.py.tune(110, 17); s.px.t = 0; s.py.t = 0;
+    s.oy.t = this.reduced ? 0 : -14; this.face("neutral", "smile"); this.wake();
+    if (await this.w(200, tk)) s.oy.t = 0;
+  }
+
+  protected override reset(): void {
+    this.stage.classList.remove("s-hand", "f-snap");
+    super.reset();
+  }
+
+  private point(selector: string, at: ScreenPoint): ScreenPoint | null {
+    const svg = this.slot.querySelector(selector);
+    if (!svg || !svg.isConnected) return null;
+    const r = svg.getBoundingClientRect();
+    if (r.width < 1) return null;
+    return { x: r.left + ((at.x - VIEW_MIN) / VIEW_SIZE) * r.width, y: r.top + ((at.y - VIEW_MIN) / VIEW_SIZE) * r.height };
+  }
+
+  /** Viewport position of the open mouth; measures .m-bigo directly so letters hit dead-center. */
+  mouthPoint(): ScreenPoint | null {
+    const m = this.stage.querySelector(".m-bigo");
+    if (m && m.isConnected) {
+      const r = m.getBoundingClientRect();
+      if (r.width > 0.5) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return this.point(".trait-face-svg", MOUTH);
+  }
+  thumbPoint(): ScreenPoint | null { return this.point(".trait-props-svg", THUMB); }
+
+  /** Eyes squeezed, mouth wide open, stretched tall: it starts to inhale. */
+  inhale(): boolean {
+    if (this.held()) return false;
+    this.begin("send");
+    this.face("squeeze", "bigo");
+    this.s.sy.t = 1.07; this.s.sx.t = 0.955;
+    return true;
+  }
+
+  /** One letter swallowed: a tiny gulp. */
+  sip(): void {
+    if (this.mode !== "send") return;
+    const now = performance.now();
+    if (now - this.lastSip < SIP_GAP_MS) return;
+    this.lastSip = now;
+    this.s.sy.vel -= 0.9; this.s.sx.vel += 0.7;
+    this.wake();
+  }
+
+  /** The last letter: a big gulp, a hop, two chews and a satisfied grin. */
+  async gulp(): Promise<void> {
+    if (this.mode !== "send") return;
+    const tk = this.token, s = this.s;
+    s.sy.t = 1; s.sx.t = 1; s.sy.vel -= 6; s.sx.vel += 5; s.oy.vel -= 30;
+    this.face("happy", "grin"); this.flash("burst", 800); this.wake();
+    if (!await this.w(170, tk)) return;
+    this.face("happy", "o"); s.sy.vel -= 2.4; s.sx.vel += 2;
+    if (!await this.w(160, tk)) return;
+    this.face("happy", "grin"); s.sy.vel -= 1.8;
+    if (await this.w(620, tk)) this.rest();
+  }
+
+  /** The inked hand rises beside its head, fingers pinched. */
+  raiseHand(): boolean {
+    if (this.held()) return false;
+    this.begin("send");
+    this.face("neutral", "hmm");
+    this.stage.classList.add("s-hand");
+    return true;
+  }
+
+  /** Snap: thumb up, a wink and a smirk. No wave. */
+  snap(): void {
+    if (this.mode !== "send") return;
+    this.stage.classList.add("f-snap");
+    this.face("neutral", "smirk"); this.flash("wink", 520);
+    this.s.sy.vel -= 2.2; this.s.sx.vel += 1.6;
+    this.wake();
+  }
+
+  /** The text is ash: the hand goes, a pleased little hop. */
+  async burnt(): Promise<void> {
+    this.stage.classList.remove("s-hand", "f-snap");
+    if (this.mode !== "send") return;
+    const tk = this.token;
+    this.face("happy", "smile"); this.s.oy.vel -= 40; this.s.sy.vel -= 2; this.wake();
+    if (await this.w(700, tk)) this.rest();
+  }
+}

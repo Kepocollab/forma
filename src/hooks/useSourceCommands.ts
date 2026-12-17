@@ -6,6 +6,7 @@ import { destinationLabel, variantDestination } from "@/engine/liveShared";
 import { canShareSelection, type ConsentScope } from "./consentOwnership";
 import { instrumentRequest } from "@/composition/instruments";
 import { applyHomeRoute, routeHomePrompt } from "@/engine/homeRouter";
+import { routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
 import { supportsLocalPrompt } from "@/engine/scenarios";
 import { assignmentRequest } from "@/composition/program";
 import { placeProgramFromPrompt } from "@/geography/program";
@@ -16,8 +17,11 @@ import { approvedContext } from "./approvedContext";
 import { localAnswerAllowed } from "./autoLive";
 import { runLocalRefine } from "./sourceCommandLocal";
 import { setTabDraft } from "@/engine/tabDraft";
-import { analyzeSourcesForWorkspace, buildApprovedRemotePayload, buildRemoteConsentRequest } from "@/context/impact";
+import { analyzeSourcesForWorkspace, buildApprovedRemotePayload, buildRemoteConsentRequest, collectLiveAttachments, hasMediaAttachment, mediaConsentItemId } from "@/context/impact";
 import { readCsvSource } from "@/context/sources/csvReader";
+import { prepareAiVisionDataUrl } from "@/context/sources/mediaUtils";
+import { setNextLiveAttachments } from "@/engine/liveClient";
+import type { LiveAttachmentPart } from "@/engine/types";
 import type { LocalSource, RemoteConsentRequest, SourceExcerpt, WorkspaceContextRecord } from "@/context/types";
 import type { useFormaSession } from "@/hooks/useFormaSession";
 import type { useContextImpact } from "./useContextImpact";
@@ -28,6 +32,25 @@ interface Args {
   activeRecord?: WorkspaceContextRecord; activeWsId: string;
   draftSources: LocalSource[]; draftExcerpts: SourceExcerpt[];
   saveRecord: (record: WorkspaceContextRecord) => void; clearDraft: () => void;
+}
+
+/** Prepares compact Vision JPEGs when missing, then collects validated live multimodal attachments. */
+async function liveAttachmentsFor(sources: readonly LocalSource[], excerpts: readonly SourceExcerpt[]): Promise<LiveAttachmentPart[]> {
+  const prepared: LocalSource[] = await Promise.all(sources.map(async (source) => {
+    if (source.availability !== "ready" || source.aiImageDataUrl) return source;
+    const kind = source.kind;
+    const url = kind === "image" ? source.objectUrl ?? (source.previewDataUrl?.startsWith("data:image/") ? source.previewDataUrl : undefined) : kind === "video" ? source.objectUrl : undefined;
+    if ((kind !== "image" && kind !== "video") || !url) return source;
+    const vision = await prepareAiVisionDataUrl(url, kind);
+    if (!vision.dataUrl) return source;
+    return {
+      ...source, aiImageDataUrl: vision.dataUrl,
+      ...(source.width === undefined && vision.width !== undefined ? { width: vision.width } : {}),
+      ...(source.height === undefined && vision.height !== undefined ? { height: vision.height } : {}),
+      ...(source.durationSec === undefined && vision.durationSec !== undefined ? { durationSec: vision.durationSec } : {}),
+    };
+  }));
+  return collectLiveAttachments(prepared, excerpts);
 }
 
 export function useSourceCommands(args: Args) {
@@ -106,6 +129,8 @@ export function useSourceCommands(args: Args) {
       clearDraft();
       return "local";
     }
+    const gitFallback = routeGitOutilPrompt(clean, frUI() ? "fr" : "en");
+    if (gitFallback) { session.openLocalSurface({ scenarioId: `outil-${gitFallback.toolIds[0]}`, title: gitFallback.title, code: gitFallback.code, localOnly: true, submittedPrompt: clean }); clearDraft(); return "local"; }
     return "unresolved";
   }
 
@@ -140,6 +165,7 @@ export function useSourceCommands(args: Args) {
     clearIssue();
     const fr = frUI();
     const hasSources = draftSources.length > 0;
+    const hasSendable = draftExcerpts.some(e => e.selected) || draftSources.some(hasMediaAttachment);
     const keyReady = scope.status.available && scope.status.provider !== "none";
     const liveReady = session.mode === "live" && keyReady;
     const keyNeeded = fr
@@ -184,7 +210,7 @@ export function useSourceCommands(args: Args) {
     if (hasSources && executeLocalCreation(clean, draftSources, draftExcerpts)) return "local";
     if (liveReady) {
       if (hasSources) {
-        if (draftExcerpts.some(e => e.selected)) consent(clean, false);
+        if (hasSendable) consent(clean, false);
         else setSourceIssue(fr
           ? "Sélectionne les passages à envoyer, ou détache le fichier."
           : "Select the passages to send, or detach the file.");
@@ -201,7 +227,7 @@ export function useSourceCommands(args: Args) {
     }
     if (session.mode === "live") {
       if (hasSources) {
-        setSourceIssue(!draftExcerpts.some(e => e.selected)
+        setSourceIssue(!hasSendable
           ? fr ? "Sélectionne le passage ou les colonnes à utiliser." : "Select the passage or columns to use."
           : fr ? "Ce fichier reste joint. Son analyse libre demande une IA — ajoute une clé dans Réglages."
             : "Your file stays attached. Open-ended analysis needs AI — add a key in Settings.");
@@ -221,7 +247,7 @@ export function useSourceCommands(args: Args) {
     return "stream";
   }
 
-  function approveRemoteConsent(selectedIds: string[]) {
+  async function approveRemoteConsent(selectedIds: string[]) {
     if (!consentReq || !canShareSelection(consentReq.scope, scope)) return;
     const approvedVariant=variantDestination(consentReq.scope.status);
     if (!approvedVariant) return;
@@ -240,19 +266,32 @@ export function useSourceCommands(args: Args) {
     const approved = approvedContext(workspaceId, filtered, scope.sources ?? [], scope.excerpts ?? [], frUI() ? "fr" : "en");
     const home = !consentReq.retry && !consentReq.refine;
     const submittedHomePrompt = home ? filtered.items.find(item => item.kind === "prompt" && item.included)?.preview ?? null : null;
-    void session.runSurface({ prompt: payload, pushHistory: false, localOnly: true, approvedVariant, workspaceId, submittedHomePrompt });
+    const includedIds = new Set(filtered.items.filter(item => item.included).map(item => item.id));
+    const includedExcerpts = (scope.excerpts ?? []).filter(excerpt => includedIds.has(excerpt.id));
+    const mediaIds = new Set((scope.sources ?? []).filter(source => includedIds.has(mediaConsentItemId(source.id))).map(source => source.id));
+    const excerptSources = new Set(includedExcerpts.map(excerpt => excerpt.sourceId));
+    const includedSources = (scope.sources ?? []).flatMap((source): LocalSource[] => {
+      if (mediaIds.has(source.id)) return [source];
+      if (!excerptSources.has(source.id)) return [];
+      // Unchecked media item: send only the approved text excerpt, never the underlying image/keyframe/bytes.
+      if (source.kind === "image" || source.kind === "video" || source.kind === "audio") {
+        return [{ ...source, aiImageDataUrl: undefined, objectUrl: undefined, ...(source.kind === "image" ? { previewDataUrl: undefined } : {}) }];
+      }
+      return [source];
+    });
+    const attachments = await liveAttachmentsFor(includedSources, includedExcerpts);
+    setNextLiveAttachments(attachments);
+    void Promise.resolve(session.runSurface({ prompt: payload, pushHistory: false, localOnly: true, approvedVariant, workspaceId, submittedHomePrompt })).catch(() => undefined).finally(() => setNextLiveAttachments(null));
     // startSurface reserves its own local slot before the first network tick.
     // Never bind attachments to a different space when its response arrives late.
     if (!session.registry.get(workspaceId) || !session.currentWorkspace(workspaceId)?.localOnly) return;
     if (approved) saveRecord(approved);
     if (home) clearDraft();
   }
-
   function refuseRemoteConsent() {
     setConsentReq(null);
     if (consentReq?.refine || consentReq?.retry) session.notify(frUI() ? "Envoi annulé. L’espace reste intact." : "Not sent. Your workspace is unchanged.");
     else setSourceIssue(frUI() ? "Rien n’a été envoyé. Ta source reste jointe." : "Nothing was sent. Your source is still attached.");
   }
-
   return { openWorkingCopy, submitPromptWithSources, executeLocalCreation, compareManual, consentReq, reapprove, approveRemoteConsent, refuseRemoteConsent, sourceIssue, clearIssue };
 }

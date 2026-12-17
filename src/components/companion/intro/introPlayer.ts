@@ -1,7 +1,9 @@
-import { isDarkTheme } from "@/components/studio/rgbBackdropPalette";
 import { IntroField } from "./introField";
 import { snapPoint, type GlovePose } from "./gloveHand";
 import { addFresh } from "../trait/addFresh";
+import { IntroClock, waveArrival } from "./introClock";
+import type { IntroWall } from "./introWall";
+import { startSnapSky } from "./snapSky";
 
 export interface IntroEls {
   host: HTMLElement;
@@ -24,11 +26,13 @@ const back: Ease = (u) => { const k = 1.9; return 1 + (k + 1) * (u - 1) ** 3 + k
 const fallIn: Ease = (u) => u * u;
 const f = (n: number, p = 2): string => n.toFixed(p);
 const HAND_AT = { x: 78, y: 16, scale: 1.3 };
+/** From the start of `play()` to the snap, summed from the choreography's waits below. */
+const SNAP_AFTER_MS = 4030;
 
 /**
  * Home entrance choreography: lands facing us, inspects the stage, hops around,
- * snaps its glove (aligning cards in Light mode or firing an expanding T-RGB
- * shockwave in Dark mode), then spins back and waves. Zero SVG boil filters.
+ * snaps its glove (time hangs, then a shockwave sweeps the wall of chat away
+ * and lays the home out in order), then spins back and waves. Zero SVG filters.
  */
 export class IntroPlayer {
   private readonly a: Record<Key, number> = { k: 0.55, ox: 0, oy: 16, sx: 1, sy: 1, rot: 0, ang: 0, gx: 0, gy: 0, hand: 0, hrot: 0, bob: 0 };
@@ -40,34 +44,34 @@ export class IntroPlayer {
   private bobPhase = 0;
   private last = 0;
   private pxUnit = (56 * 2.79) / 240;
-  private ring: SVGSVGElement | null = null;
-  private ringCircle: SVGCircleElement | null = null;
-  private ringOn = false;
+  private readonly waits = new Set<{ at: number; tk: number; resolve: (alive: boolean) => void }>();
   private prepared = false;
-  private ringAt = 0;
-  private ringOrigin = { x: 0, y: 0, max: 0 };
   private lastHandOpacity = "";
   private lastFaceOpacity = "";
 
-  constructor(private readonly els: IntroEls, private readonly field: IntroField, private readonly stage: HTMLElement | null) {}
+  constructor(
+    private readonly els: IntroEls,
+    private readonly field: IntroField,
+    private readonly stage: HTMLElement | null,
+    private readonly clock: IntroClock,
+    private readonly wall: IntroWall | null,
+  ) {}
 
-  /** Measures companion scale once and prepares gallery/ring ahead of motion. */
+  /** Measures the companion's scale once, ahead of motion. */
   prepare(): void {
     if (this.prepared) return;
     this.prepared = true;
     const rawS = Number.parseFloat(getComputedStyle(this.els.host).getPropertyValue("--s")) || 56;
     this.pxUnit = (rawS * 2.79) / 240;
-    if (!isDarkTheme()) {
-      this.field.chaos();
-      this.mountRing();
-    }
   }
 
   async play(): Promise<boolean> {
     const tk = ++this.token, a = this.a;
     this.prepare();
     this.face("wide", "o");
-    this.last = performance.now();
+    // The snap lands while the wall is still filling: about 70 % of its words are out by then.
+    this.wall?.pace(SNAP_AFTER_MS, 0.7);
+    this.last = this.clock.tick(performance.now());
     this.raf = window.requestAnimationFrame(this.tick);
     const ok = (ms: number) => this.wait(ms, tk);
 
@@ -147,25 +151,22 @@ export class IntroPlayer {
     this.timers.clear();
     for (const t of this.tweens) t.done();
     this.tweens.clear();
+    for (const w of this.waits) w.resolve(false);
+    this.waits.clear();
     this.field.release();
-    this.ring?.remove();
-    this.ring = null;
-    this.ringCircle = null;
   }
 
   private alive(tk: number): boolean { return tk === this.token; }
 
+  /** Waits on the intro's clock, so a pause in time stretches it. */
   private wait(ms: number, tk: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const id = window.setTimeout(() => { this.timers.delete(id); resolve(this.alive(tk)); }, ms);
-      this.timers.add(id);
-    });
+    return new Promise((resolve) => { this.waits.add({ at: this.clock.v + ms, tk, resolve }); });
   }
 
   private to(key: Key, to: number, ms: number, ease: Ease = out): Promise<void> {
     return new Promise((done) => {
       for (const t of this.tweens) if (t.key === key) { this.tweens.delete(t); t.done(); }
-      this.tweens.add({ key, from: this.a[key], to, start: performance.now(), dur: Math.max(1, ms), ease, done });
+      this.tweens.add({ key, from: this.a[key], to, start: this.clock.v, dur: Math.max(1, ms), ease, done });
     });
   }
 
@@ -189,62 +190,29 @@ export class IntroPlayer {
 
   private pose(pose: GlovePose): void { this.els.hand.dataset.pose = pose; }
 
-  private mountRing(): void {
-    const host = this.stage;
-    if (!host || this.ring) return;
-    const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    ring.setAttribute("class", "intro-ring");
-    ring.setAttribute("aria-hidden", "true");
-    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    circle.setAttribute("pathLength", "1");
-    circle.setAttribute("r", "0");
-    circle.style.opacity = "0";
-    ring.appendChild(circle);
-    host.appendChild(ring);
-    this.ring = ring;
-    this.ringCircle = circle;
-  }
-
   private snap(): void {
     const tk = this.token;
     const id = window.setTimeout(() => { this.timers.delete(id); if (this.alive(tk)) this.snapNow(); }, 0);
     this.timers.add(id);
   }
 
+  /** The snap: time hangs, then the wave sweeps the wall away and the tiles land in its wake. */
   private snapNow(): void {
     const [x, y] = snapPoint();
     const ctm = this.els.hand.getScreenCTM();
     const host = this.stage;
     if (!ctm || !host) return;
     const p = new DOMPoint(x, y).matrixTransform(ctm);
-
-    if (isDarkTheme()) {
-      window.dispatchEvent(new CustomEvent("forma:rgb-pulse", {
-        detail: { x: p.x, y: p.y, strength: 2.2, radius: 1.6 },
-      }));
-      return;
+    const now = performance.now();
+    let reach: number;
+    if (this.wall) reach = this.wall.snap(p.x, p.y, now);
+    else {
+      const box = host.getBoundingClientRect();
+      reach = Math.hypot(Math.max(p.x - box.left, box.right - p.x), Math.max(p.y - box.top, box.bottom - p.y)) + 80;
+      this.clock.warp(now);
     }
-
-    const box = host.getBoundingClientRect();
-    this.field.order(p.x, p.y);
-    if (!this.ring) return;
-    this.ringOn = true;
-    this.ringAt = performance.now();
-    const cx = p.x - box.left, cy = p.y - box.top;
-    this.ringOrigin = { x: cx, y: cy, max: Math.hypot(Math.max(cx, box.width - cx), Math.max(cy, box.height - cy)) + 40 };
-  }
-
-  private drawRing(now: number): void {
-    const c = this.ringCircle;
-    if (!c || !this.ringOn) return;
-    const u = Math.min(1, (now - this.ringAt) / 1100);
-    const r = 6 + (this.ringOrigin.max - 6) * out(u);
-    c.setAttribute("cx", f(this.ringOrigin.x, 1));
-    c.setAttribute("cy", f(this.ringOrigin.y, 1));
-    c.setAttribute("r", f(r, 1));
-    c.style.strokeDashoffset = f(Math.max(0, 1 - u / 0.35), 3);
-    c.style.opacity = f(u < 0.55 ? 0.9 : 0.9 * (1 - (u - 0.55) / 0.45), 3);
-    if (u >= 1) { this.ringOn = false; c.setAttribute("r", "0"); c.style.opacity = "0"; }
+    this.field.reveal(p.x, p.y, (dist) => waveArrival(dist, reach));
+    startSnapSky(p.x, p.y, reach, now);
   }
 
   private write(el: Element, val: string, apply: () => void): void {
@@ -254,15 +222,15 @@ export class IntroPlayer {
 
   private tick = (now: number): void => {
     this.raf = window.requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
-    this.last = now;
+    const v = this.clock.tick(now);
+    const dt = Math.min(0.05, Math.max(0, (v - this.last) / 1000));
+    this.last = v;
     for (const t of this.tweens) {
-      const u = Math.min(1, (now - t.start) / t.dur);
+      const u = Math.min(1, (v - t.start) / t.dur);
       this.a[t.key] = t.from + (t.to - t.from) * t.ease(u);
       if (u >= 1) { this.tweens.delete(t); t.done(); }
     }
-    this.field.frame();
-    this.drawRing(now);
+    for (const w of this.waits) if (v >= w.at) { this.waits.delete(w); w.resolve(this.alive(w.tk)); }
     this.render(dt);
   };
 
@@ -285,7 +253,11 @@ export class IntroPlayer {
     this.write(e.eyesLayer, eyesCss, () => { e.eyesLayer.style.transform = eyesCss; });
 
     const hx = 50 + a.ox + HAND_AT.x * a.k, hy = 50 + oy + HAND_AT.y * a.k;
-    const handT = `translate(${f(hx)} ${f(hy)}) rotate(${f(a.hrot, 1)}) scale(${f(HAND_AT.scale * a.k * a.hand, 4)})`;
+    // Facing us (cs >= 0): screen-right is the character's left hand (thumb inward).
+    // Turned away (cs < 0): screen-right is its right hand, so mirror X for true right-hand anatomy.
+    const hs = HAND_AT.scale * a.k * a.hand;
+    const hFlip = cs < 0 ? -1 : 1;
+    const handT = `translate(${f(hx)} ${f(hy)}) rotate(${f(a.hrot, 1)}) scale(${f(hs * hFlip, 4)} ${f(hs, 4)})`;
     this.write(e.hand, handT, () => e.hand.setAttribute("transform", handT));
     const handOp = a.hand > 0.02 ? "1" : "0";
     if (handOp !== this.lastHandOpacity) { this.lastHandOpacity = handOp; e.hand.style.opacity = handOp; }

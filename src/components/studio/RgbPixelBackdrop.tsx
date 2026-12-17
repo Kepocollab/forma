@@ -10,6 +10,8 @@ import {
   type PrismLut,
   type RgbPulseDetail,
 } from "./rgbBackdropPalette";
+import { AURORA_SKY_EVENT, getActiveSky } from "./aurora/auroraCurve";
+import { drawAuroraSky } from "./aurora/auroraSky";
 
 interface Props {
   /** Boosts ambient prism wave energy during active loading/streaming. */
@@ -81,7 +83,7 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
     const resize = () => {
       grid.width = window.innerWidth; grid.height = window.innerHeight;
       const area = grid.width * grid.height;
-      dpr = Math.min(area > 2_000_000 ? 1.5 : 2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.25, window.devicePixelRatio || 1);
       grid.pitch = area > 2_000_000 ? 22 : 18;
       const bw = Math.max(1, Math.round(grid.width * dpr)), bh = Math.max(1, Math.round(grid.height * dpr));
       canvas.width = bw; canvas.height = bh; baseCanvas.width = bw; baseCanvas.height = bh;
@@ -103,9 +105,10 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
       if (!active && !pointerHot && pulses.length === 0 && hasWaveEnergy && now - lastExciteMs >= 1400) {
         grid.waveH.fill(0); grid.waveV.fill(0); hasWaveEnergy = false;
       }
-      const busy = active || hasWaveEnergy || pulses.length > 0 || pointerHot;
+      const sky = getActiveSky(now);
+      const busy = active || hasWaveEnergy || pulses.length > 0 || pointerHot || sky !== null;
       if (!busy) { drawStatic(); return; }
-      const minFrameMs = hasWaveEnergy || pulses.length > 0 || pointerHot ? 15.5 : 32;
+      const minFrameMs = hasWaveEnergy || pulses.length > 0 || pointerHot || sky ? 15.5 : 32;
       if (now - lastPaint < minFrameMs) { rafId = window.requestAnimationFrame(renderFrame); return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastPaint) / 1000));
       lastPaint = now;
@@ -197,10 +200,11 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
         }
       }
       ctx.globalAlpha = 1;
+      if (sky) drawAuroraSky(ctx, grid, sky, now);
       rafId = window.requestAnimationFrame(renderFrame);
     };
 
-    const wake = () => { if (!reduceQuery.matches && !document.hidden && !rafId) { lastPaint = performance.now() - 50; rafId = window.requestAnimationFrame(renderFrame); } };
+    const wake = () => { if (!reduceQuery.matches && !document.hidden && !rafId && !document.documentElement.hasAttribute?.("data-forma-desktop")) { lastPaint = performance.now() - 50; rafId = window.requestAnimationFrame(renderFrame); } };
     const setPointer = (x: number, y: number) => { tx = x; ty = y; lastPointerMs = performance.now(); lastExciteMs = lastPointerMs; if (!pointerSeen) { px = tx; py = ty; pointerSeen = true; } };
     const triggerPulse = (cx: number, cy: number, strengthMul = 1, radiusMul = 1) => {
       const now = performance.now();
@@ -229,16 +233,18 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
       const rMul = clamp(typeof d?.radius === "number" && Number.isFinite(d.radius) ? d.radius : 1, 0.25, 4);
       triggerPulse(cx, cy, sMul, rMul);
     };
+    const onAurora = () => { lastExciteMs = performance.now(); wake(); };
     const onResize = () => { resize(); if (reduceQuery.matches || document.hidden) drawStatic(); else wake(); };
     const onVisibility = () => { if (document.hidden) { if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; } } else wake(); };
     const themeObserver = new MutationObserver(() => { paintBase(); if (rafId === 0) drawStatic(); });
 
     resize();
-    if (!reduceQuery.matches && !document.hidden) triggerPulse(grid.width >= 640 ? grid.width * 0.68 : grid.width * 0.5, grid.height * 0.44, 8.2 / 12.5, 168 / 130);
-    if (reduceQuery.matches || document.hidden) drawStatic(); else wake();
+    drawStatic();
+    if (!reduceQuery.matches && !document.hidden && (active || getActiveSky(performance.now()))) wake();
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("forma:rgb-pulse", onPulseEvent);
+    window.addEventListener(AURORA_SKY_EVENT, onAurora);
     window.addEventListener("resize", onResize, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     reduceQuery.addEventListener("change", onResize);
@@ -249,6 +255,7 @@ export function RgbPixelBackdrop({ active = false, className = "" }: Props) {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("forma:rgb-pulse", onPulseEvent);
+      window.removeEventListener(AURORA_SKY_EVENT, onAurora);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
       reduceQuery.removeEventListener("change", onResize);

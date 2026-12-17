@@ -48,13 +48,13 @@ describe("checkServerRateLimit", () => {
 });
 
 describe("api/live free gateway default", () => {
-  it("defaults to google/gemini-4-neon-free, first in DEFAULT_MODELS, without leaking the key", () => {
-    expect(GATEWAY_DEFAULT_MODEL).toBe("google/gemini-4-neon-free");
-    expect(DEFAULT_MODELS[0]).toBe("google/gemini-4-neon-free");
+  it("defaults to google/gemini-4-hydrogen-free, first in DEFAULT_MODELS, without leaking the key", () => {
+    expect(GATEWAY_DEFAULT_MODEL).toBe("google/gemini-4-hydrogen-free");
+    expect(DEFAULT_MODELS[0]).toBe("google/gemini-4-hydrogen-free");
     const gateway = buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token" });
-    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-neon-free", source: "env", statelessProxy: true });
-    expect(gateway.models[0]).toBe("google/gemini-4-neon-free");
-    expect(gateway.models).toContain("openai/gpt-4.1-mini");
+    expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-hydrogen-free", source: "env", statelessProxy: true });
+    expect(gateway.models[0]).toBe("google/gemini-4-hydrogen-free");
+    expect(gateway.models).toEqual(["google/gemini-4-hydrogen-free", "google/gemini-3.1-flash-lite-free"]);
     expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
   });
 });
@@ -77,7 +77,7 @@ describe("api/live rate limiting", () => {
     expect(byokText).not.toContain("demo-byok-key");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const upstreamBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { model: string };
-    expect(upstreamBody.model).toBe("google/gemini-4-neon-free");
+    expect(upstreamBody.model).toBe("google/gemini-4-hydrogen-free");
   });
 
   it("preserves an upstream 429 promotion_blocked error verbatim (BYOK reaches upstream)", async () => {

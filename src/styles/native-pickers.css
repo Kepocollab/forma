@@ -13,7 +13,7 @@ select:not([multiple]) {
   text-overflow: ellipsis;
   border-radius: 12px;
 }
-select:not([multiple]):focus-visible { outline: none; border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+select:not([multiple]):focus-visible { outline: none; border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 @supports (appearance: base-select) and selector(::picker(select)) {
   select:not([multiple]) { display: inline-flex; align-items: center; justify-content: space-between; }
   select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
@@ -62,7 +62,7 @@ select:not([multiple]):focus-visible { outline: none; border-color: var(--signal
   }
 }
 :where(details > summary) { cursor: pointer; }
-:where(details > summary):focus-visible { outline: none; border-radius: 8px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+:where(details > summary):focus-visible { outline: none; border-radius: 8px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 @supports selector(details::details-content) {
   @media (prefers-reduced-motion: no-preference) {
     details::details-content { opacity: 0; transition: opacity 165ms var(--ease-morph), content-visibility 165ms; transition-behavior: allow-discrete; }

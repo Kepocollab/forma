@@ -76,7 +76,7 @@
 }
 .fm-image-import input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .fm-image-import input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
-.fm-image-import:has(input:focus-visible) { outline: none; border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.fm-image-import:has(input:focus-visible) { outline: none; border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .fm-mark-controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .fm-mark-controls .fm-instrument-note { flex-basis: 100%; }
 .fm-markup-fields input { min-inline-size: 0; width: 100%; min-block-size: 44px; padding: 5px 8px; border-block-end: 1px solid var(--control-edge); }

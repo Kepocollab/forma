@@ -223,7 +223,7 @@
 }
 .rd-deck :is(button,textarea):focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 @container review-deck (width < 440px) {
   .rd-heading { flex-wrap: wrap; }

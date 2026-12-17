@@ -24,11 +24,11 @@ const source = (issue?: string): HomeSourceProps => ({
 });
 
 const home = (extra: Partial<ComponentProps<typeof HomeCanvas>> = {}) =>
-  renderToStaticMarkup(<HomeCanvas onSubmitPrompt={noop} {...extra} />);
+  renderToStaticMarkup(<HomeCanvas {...extra} />);
 
 describe("The companion home is one quiet stage for the person's real work", () => {
   it("renders the orb on a living field with no headline wall, chips, or ready-made tools", () => {
-    const html = home({ lang: "en", onCreate: noop, onCompareManual: noop });
+    const html = home({ lang: "en", onCompareManual: noop });
     expect(html).toContain('data-testid="forma-home-canvas"');
     expect(html).toContain("fm-companion-stage");
     expect(html).toContain("fm-companion-center");
@@ -37,7 +37,7 @@ describe("The companion home is one quiet stage for the person's real work", () 
   });
 
   it("keeps the French companion equally silent about templates and recipes", () => {
-    const html = home({ lang: "fr", onCreate: noop, onCompareManual: noop });
+    const html = home({ lang: "fr", onCompareManual: noop });
     expect(html).not.toMatch(/Qu’est-ce que tu cherches|prend forme|Outils prêts|Créer sans écrire|Sur cet appareil|Hors ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
   });
@@ -47,13 +47,8 @@ describe("The companion home is one quiet stage for the person's real work", () 
     expect(empty).toContain('data-returning="false"');
     const living = home({ lang: "fr", workspaces: [space("forma-sample-today", "Ma journée"), space("forma-sample-ledger", "Dépenses du mois")] });
     expect(living).toContain('data-returning="true"');
-    expect(living).toContain("Ma journée");
-    expect(living).toContain("Dépenses du mois");
-  });
-
-  it("stays compatible with callers that still pass previews instead of saved workspaces", () => {
-    const html = home({ lang: "en", recentWorkspaces: [{ id: "saved", title: "Mon outil" }] });
-    expect(html).toContain('data-returning="true"');
+    expect(living).toContain("fm-bg-field");
+    expect(living).toContain("fm-bg-tile");
   });
 
   it("opens the prompt surface as soon as a source is attached", () => {
@@ -63,7 +58,7 @@ describe("The companion home is one quiet stage for the person's real work", () 
   });
 
   it("keeps the quote comparison reachable without a text wall around it", () => {
-    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onSubmitPrompt={noop} onCompareManual={noop} openQuotesKey={1} />);
+    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onCompareManual={noop} openQuotesKey={1} />);
     expect(html).toContain('data-testid="forma-home-canvas"');
     expect(html).toContain("Comparer des devis");
     expect(html).toContain('data-testid="manual-quotes"');
@@ -76,7 +71,7 @@ describe("The companion home is one quiet stage for the person's real work", () 
   });
 
   it("never renders an offline apology: the companion just waits", () => {
-    const html = home({ lang: "fr", offline: true, onUseAI: noop });
+    const html = home({ lang: "fr", offline: true });
     expect(html).not.toMatch(/Hors ligne|Revenir en ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
   });

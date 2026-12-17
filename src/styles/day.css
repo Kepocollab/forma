@@ -12,7 +12,7 @@
 .forma-day :is(input, button, fieldset) { min-width: 0; min-inline-size: 0; font: inherit; letter-spacing: inherit; }
 .forma-day fieldset, .dy-cockpit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .forma-day :is(input, button) { color: inherit; border: 0; }
-.forma-day :is(input, button, [role=slider]):focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
+.forma-day :is(input, button, [role=slider]):focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .forma-day button {
   display: inline-flex; gap: 6px; justify-content: center; align-items: center; font-size: 13px; font-weight: 500;
   border-radius: 999px; min-height: 36px; padding: 8px 12px; cursor: pointer; color: var(--fg-muted);
@@ -93,11 +93,11 @@
   min-height: 34px; cursor: text; box-shadow: none;
   transition: background-color 220ms var(--ease-morph), box-shadow 220ms var(--ease-morph);
 }
-.forma-day .dy-minutes:has(input:focus-visible) { box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.forma-day .dy-minutes:has(input:focus-visible) { box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .forma-day .dy-minutes input:is(:focus, :focus-visible),
 .forma-day .dy-new:is(:focus, :focus-visible),
 .forma-day .dy-day-rail input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
-.forma-day .dy-day-rail:has(input:focus-visible) .dy-day-slots { box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.forma-day .dy-day-rail:has(input:focus-visible) .dy-day-slots { box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .forma-day .dy-minutes input {
   appearance: textfield; width: 4.5ch; text-align: right; height: 28px; font-size: 14px;
   font-weight: 540; font-variant-numeric: tabular-nums; color: var(--fg);

@@ -143,7 +143,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const content = root.querySelector<HTMLElement>(".fs-menu-page");
     if (!content) return;
-    const depth: Record<string, number> = { main: 0, advanced: 1, export: 1, settings: 1, note: 1, history: 1, delete: 2, reset: 2 };
+    const depth: Record<string, number> = { main: 0, advanced: 1, export: 1, settings: 1, note: 1, history: 1, models: 2, delete: 2, reset: 2 };
     const nextDepth = page ? depth[page] ?? 1 : 1;
     const previousDepth = previous ? depth[previous] ?? 1 : 1;
     const direction = nextDepth >= previousDepth ? 1 : -1;

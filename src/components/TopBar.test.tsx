@@ -58,14 +58,20 @@ describe("TopBar chrome purity (LOT 27)", () => {
   });
 
   it("keeps WorkspaceMenu settings focused without offline toggle or bottom status line", () => {
+    const session = {
+      workspaces: [],
+      activeWorkspaceId: "",
+      liveStatus: { models: ["google/gemini-4-hydrogen-free"], provider: "openui-gateway", model: "google/gemini-4-hydrogen-free" },
+    } as unknown as NonNullable<TopBarProps["session"]>;
     for (const lang of ["en", "fr"] as const) {
       const html = renderToStaticMarkup(
-        <WorkspaceMenu header={{ ...baseProps, lang, showHome: true, onLanguage: () => undefined }} page="settings" go={() => undefined} close={() => undefined} status="saved" />,
+        <WorkspaceMenu header={{ ...baseProps, lang, showHome: true, onLanguage: () => undefined, session }} page="settings" go={() => undefined} close={() => undefined} status="saved" />,
       );
       expect(html).toContain('data-testid="toggle-theme"');
       expect(html).toContain('data-testid="toggle-language"');
       expect(html).toContain('data-testid="forma-connection-settings"');
-      expect(html).toContain('data-testid="restore-backup"');
+      expect(html).toContain('data-testid="space-model-select"');
+      expect(html).not.toContain('data-testid="restore-backup"');
       expect(html).not.toContain('data-testid="forma-offline-setting"');
       expect(html).not.toContain('data-testid="connection-scope"');
       expect(html).not.toMatch(/Work offline|Travailler hors ligne|Resume with AI|Reprendre avec l’IA|Saved locally|Enregistré localement/);

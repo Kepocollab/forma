@@ -48,7 +48,7 @@
   color:var(--fg-muted);background:var(--surface);
 }
 [data-table-line][data-table-active] {background:var(--surface-alt);}
-.table-row-pencil:focus-visible { outline:none; box-shadow:inset 0 0 0 1.5px var(--signal), var(--focus-ring-glow); }
+.table-row-pencil:focus-visible { outline:none; box-shadow:inset 0 0 0 1.5px var(--focus-ring-edge), var(--focus-ring-glow); }
 [data-table-active]>.table-row-pencil, .table-row-pencil:is(:hover,:focus-visible) {
   color:var(--fg);background:var(--surface-alt);
 }
@@ -76,7 +76,7 @@
   font-size: .8125rem; line-height: 1.35;
 }
 .table-edit-count { color: var(--fg-muted); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.table-data-scroller:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--signal), var(--focus-ring-glow); }
+.table-data-scroller:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus-ring-edge), var(--focus-ring-glow); }
 .table-edit-trigger, .table-edit-save {
   display: inline-flex; align-items: center; justify-content: center;
   min-block-size: 36px; padding-inline: 12px; border-radius: 8px;
@@ -86,7 +86,7 @@
 .table-edit-trigger { color: var(--fg); background: transparent; }
 .table-edit-trigger[aria-expanded="true"] { background: var(--surface-hover); }
 .table-edit-trigger:focus-visible, .table-edit-save:focus-visible, .table-editor-field input:focus-visible {
-  outline: none; border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  outline: none; border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .table-edit-save { background: var(--fg); color: var(--surface); }
 .table-edit-save:disabled { opacity: .46; cursor: default; }

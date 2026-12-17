@@ -11,14 +11,22 @@ import { exactCents } from "@/ledger/values";
 import { readStateDecls } from "@/plan/planCode";
 import { classifyPlanCommand, planRefine } from "@/plan/planRefine";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
+import { ALL_OUTIL_IDS, OUTIL_META, routeOutilPrompt } from "./outilsIntent";
+import { routeGitOutilPrompt } from "./gitOutilsIntent";
+import { routeWorkspacePrompt } from "./workspaceIntent";
+import { linkedConnectors } from "@/connectors/demo/registry";
+import { sanitizeOpenUiLiterals } from "./openuiSanitize";
+import { buildLogProgram, logReply, logTitle, readLogRequest } from "./logsIntent";
 
 export interface HomeRoute {
-  kind: "ledger" | "day" | "plan" | "spatial";
+  kind: "ledger" | "day" | "plan" | "spatial" | "outil" | "logs";
   workspaceId: string;
   title: string;
   label: string;
   changes: Record<string, unknown>;
   code?: string;
+  scenarioId?: string;
+  prompt?: string;
 }
 
 export interface HomeRouteQuery {
@@ -35,6 +43,7 @@ export interface HomeRouteQuery {
 export interface HomeRouteSession {
   selectWorkspace: (id: string) => void;
   commitLocalPatch: (patch: { code?: string; stateChanges: Record<string, unknown>; label?: string }) => boolean;
+  openLocalSurface?: (opts: { submittedPrompt?: string; scenarioId: string; title: string; code: string; state?: Record<string, unknown>; localOnly?: boolean }) => string;
 }
 
 /** Lowercase, unaccented text for matching only; typographic apostrophes fold to a plain one. */
@@ -229,30 +238,60 @@ function spatialRoute(query: HomeRouteQuery, text: string, typed: string, lang: 
   return null;
 }
 
-/**
- * Routes a Home request into an existing unlocked space, or returns null so the request still
- * creates its own surface. Unmatched assets, locked spaces and named-object misses all fall
- * through: a near miss must never edit the wrong tool.
- */
+function outilPatch(ws: SavedWorkspace, typed: string, lang: ContextLang, openToolIds?: readonly [typeof ALL_OUTIL_IDS[number]]): HomeRoute | null {
+  const res = routeOutilPrompt(typed, { lang, currentCode: ws.code, ...(openToolIds ? { openToolIds } : {}) });
+  if (res.kind !== "tool") return null;
+  return { kind: "outil", workspaceId: ws.id, title: ws.title, label: res.reply, changes: {}, code: sanitizeOpenUiLiterals(res.code).code };
+}
+
+function outilRoute(workspaces: readonly SavedWorkspace[], typed: string, text: string, lang: ContextLang): HomeRoute | null {
+  const routed = routeOutilPrompt(typed, { lang });
+  const fresh = NEW_SPACE.test(text);
+  if (routed.kind === "tool" && routed.toolIds.length > 0) {
+    const first = routed.toolIds[0]!;
+    if (!fresh && routed.toolIds.length === 1) {
+      const openWs = matching(workspaces, (item) => item.code.includes(`${OUTIL_META[first].component}(`))[0];
+      const patched = openWs ? outilPatch(openWs, typed, lang, [first]) : null;
+      if (patched) return patched;
+    }
+    return { kind: "outil", workspaceId: "", scenarioId: `outil-${first}`, title: routed.title, label: routed.reply, changes: {}, code: sanitizeOpenUiLiterals(routed.code).code, prompt: typed };
+  }
+  if (fresh) return null;
+  const openAny = matching(workspaces, (item) => ALL_OUTIL_IDS.some((id) => item.code.includes(`${OUTIL_META[id].component}(`)))[0];
+  return openAny ? outilPatch(openAny, typed, lang) : null;
+}
+
+/** Routes a Home request into an existing space or a 20-Outils surface; misses fall through. */
 export function routeHomePrompt(query: HomeRouteQuery): HomeRoute | null {
-  // Typed text keeps its spelling and accents for labels; matching uses the folded copy.
   const typed = query.prompt.replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, " ").trim();
   const text = plain(typed);
-  if (!text || text.length > 160 || query.refine || query.hasDraftSources) return null;
-  if (NEW_SPACE.test(text) || CLOCK_RANGE.test(text)) return null;
+  if (!text || text.length > 160 || query.refine || query.hasDraftSources || CLOCK_RANGE.test(text)) return null;
   const lang = query.lang ?? "fr";
-  const now = query.now ?? new Date();
-  const budget = readBudget(text, lang);
-  if (budget !== null) return budgetRoute(query.workspaces, budget, lang);
-  const spend = readSpend(text, lang);
-  if (spend) return spendRoute(query.workspaces, spend, lang, now);
-  return dayRoute(query, typed, localToday(now), lang)
-    ?? planRoute(query, planInstruction(typed), lang)
-    ?? spatialRoute(query, text, typed, lang);
+  const logs = readLogRequest(typed);
+  if (logs) return { kind: "logs", workspaceId: "", scenarioId: "logs", title: logTitle(logs, lang), label: logReply(logs, lang), changes: {}, code: buildLogProgram(logs, lang), prompt: typed };
+  if (!NEW_SPACE.test(text)) {
+    const now = query.now ?? new Date();
+    const budget = readBudget(text, lang);
+    if (budget !== null) return budgetRoute(query.workspaces, budget, lang);
+    const spend = readSpend(text, lang);
+    if (spend) return spendRoute(query.workspaces, spend, lang, now);
+    const existing = dayRoute(query, typed, localToday(now), lang) ?? planRoute(query, planInstruction(typed), lang) ?? spatialRoute(query, text, typed, lang);
+    if (existing) return existing;
+  }
+  const wsHit = routeWorkspacePrompt(typed, { lang, connectedPlugins: linkedConnectors().map((c) => c.id) });
+  if (wsHit.kind === "workspace") return { kind: "outil", workspaceId: "", scenarioId: `outil-${wsHit.toolIds[0]}`, title: wsHit.title, label: wsHit.reply, changes: {}, code: sanitizeOpenUiLiterals(wsHit.code).code, prompt: typed };
+  const gitHit = routeGitOutilPrompt(typed, lang);
+  if (gitHit?.confidence === "explicit") return { kind: "outil", workspaceId: "", scenarioId: `outil-${gitHit.toolIds[0]}`, title: gitHit.title, label: gitHit.reply, changes: {}, code: sanitizeOpenUiLiterals(gitHit.code).code, prompt: typed };
+  return outilRoute(query.workspaces, typed, text, lang);
 }
 
 /** Selects the target space, then commits into it, so the toast Undo reverts in that same space. */
 export function applyHomeRoute(session: HomeRouteSession, route: HomeRoute): boolean {
+  if ((route.kind === "outil" || route.kind === "logs") && !route.workspaceId) {
+    if (!session.openLocalSurface) return false;
+    session.openLocalSurface({ scenarioId: route.scenarioId ?? "outil", title: route.title, code: route.code ?? "", state: route.changes, localOnly: true, submittedPrompt: route.prompt });
+    return true;
+  }
   session.selectWorkspace(route.workspaceId);
   return route.code === undefined
     ? session.commitLocalPatch({ stateChanges: route.changes, label: route.label })

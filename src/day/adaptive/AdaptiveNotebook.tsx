@@ -13,6 +13,7 @@ export interface AdaptiveNotebookProps {
   onBeginSheetTear: (pageId: string, clientX: number, clientY: number) => void;
   dropHighlighted?: boolean;
   notebookRef?: React.RefObject<HTMLDivElement | null>;
+  onClose?: () => void;
 }
 
 const PAPER_ORDER: readonly PaperStyle[] = ["lined", "grid", "dotted", "blank"];
@@ -40,10 +41,11 @@ function runPageTurn(paper: HTMLDivElement | null, body: HTMLDivElement | null, 
 }
 function applyCurl(paper: HTMLDivElement | null, perf: HTMLDivElement | null, crease: HTMLDivElement | null, under: HTMLDivElement | null, p: number, dx: number): void {
   const c = Math.max(0, Math.min(1, p));
-  if (perf) { perf.style.opacity = c > 0.02 ? "1" : "0"; perf.style.transform = `scaleY(${Math.min(1, c * 1.45).toFixed(3)})`; }
-  if (crease) { crease.style.opacity = (c * 0.92).toFixed(2); crease.style.transform = `translate3d(${(-10 + c * 24).toFixed(1)}%,${(c * 8).toFixed(1)}%,0) rotate(${(-4 + c * 8).toFixed(1)}deg)`; }
+  const notch = c > 0.06 && c < 0.92 ? Math.sin(c * Math.PI * 11) * 0.55 * c : 0;
+  if (perf) { perf.style.opacity = c > 0.02 ? "1" : "0"; perf.style.transform = `scaleY(${Math.min(1, c * 1.25).toFixed(3)})`; }
+  if (crease) { crease.style.opacity = (c * 0.94).toFixed(2); crease.style.transform = `translate3d(${(-10 + c * 26).toFixed(1)}%,${(c * 9).toFixed(1)}%,0) rotate(${(-4 + c * 9 + notch).toFixed(2)}deg)`; }
   if (under) under.style.opacity = (c * 0.72).toFixed(2);
-  if (paper) paper.style.transform = `perspective(1200px) translate3d(${(c * 30 + dx * 0.14).toFixed(1)}px,${(c * 44).toFixed(1)}px,${(c * 22).toFixed(1)}px) rotateX(${(-c * 15).toFixed(2)}deg) rotateY(${(c * 20).toFixed(2)}deg) rotateZ(${(c * 5.8).toFixed(2)}deg)`;
+  if (paper) paper.style.transform = `perspective(1200px) translate3d(${(c * 28 + dx * 0.16).toFixed(1)}px,${(c * 42).toFixed(1)}px,${(c * 24).toFixed(1)}px) rotateX(${(-c * 14).toFixed(2)}deg) rotateY(${(c * 19).toFixed(2)}deg) rotateZ(${(c * 6.2 + notch).toFixed(2)}deg)`;
 }
 function resetCurl(paper: HTMLDivElement | null, perf: HTMLDivElement | null, crease: HTMLDivElement | null, under: HTMLDivElement | null): void {
   if (paper) { paper.style.transform = ""; paper.style.opacity = "1"; }
@@ -57,10 +59,9 @@ function findFreeSlot(graph: EntityGraph, duration = 30): number {
   return 540;
 }
 
-export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheetTear, dropHighlighted, notebookRef }: AdaptiveNotebookProps) {
+export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheetTear, dropHighlighted, notebookRef, onClose }: AdaptiveNotebookProps) {
   const nb = graph.visuals.notebook, pages = graph.notebookPages, fr = lang === "fr";
   const activeIdx = Math.max(0, pages.findIndex((p) => p.id === nb.activePageId)), activePage = pages[activeIdx] ?? pages[0]!;
-  const stackEdges = pages.map((p, idx) => ({ p, idx })).filter(({ idx }) => idx !== activeIdx).slice(0, 5);
   const wireUid = useId().replace(/:/g, ""), wireColor = nb.spiralColor || "#9E9689";
   const wireHi = mixHex(wireColor, "#FFFFFF", 0.62), wireLo = mixHex(wireColor, "#1C1916", 0.45);
   const shellRef = useRef<HTMLDivElement | null>(null), paperRef = useRef<HTMLDivElement | null>(null), bodyRef = useRef<HTMLDivElement | null>(null);
@@ -142,14 +143,15 @@ export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheet
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX, sy = e.clientY;
-    let targetP = 0, dispP = 0, lx = sx, ly = sy, dispDx = 0, detached = false, releasing = false, raf = 0;
-    const tick = () => {
+    let targetP = 0, dispP = 0, lx = sx, ly = sy, dispDx = 0, detached = false, releasing = false, raf = 0, lastT = performance.now();
+    const tick = (now: number) => {
       if (detached) { raf = 0; return; }
-      const snap = reducedMotion();
-      dispP = snap ? targetP : dispP + (targetP - dispP) * 0.45;
-      dispDx = snap ? (releasing ? 0 : lx - sx) : dispDx + ((releasing ? 0 : lx - sx) - dispDx) * 0.45;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+      const snap = reducedMotion(), follow = 1 - Math.exp(-dt * (releasing ? 16 : 28));
+      dispP = snap ? targetP : dispP + (targetP - dispP) * follow;
+      dispDx = snap ? (releasing ? 0 : lx - sx) : dispDx + ((releasing ? 0 : lx - sx) - dispDx) * follow;
       if (!snap) applyCurl(paperRef.current, perfRef.current, creaseRef.current, underRef.current, dispP, dispDx);
-      if (!releasing && dispP >= 0.55) {
+      if (!releasing && dispP >= 0.6) {
         detached = true; raf = 0;
         if (paperRef.current) paperRef.current.style.opacity = "0.08";
         window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp);
@@ -161,11 +163,15 @@ export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheet
         }
         onBeginSheetTear(activePage.id, lx, ly); return;
       }
-      if (releasing && dispP <= 0.008) { raf = 0; resetCurl(paperRef.current, perfRef.current, creaseRef.current, underRef.current); return; }
+      if (releasing && dispP <= 0.006) { raf = 0; resetCurl(paperRef.current, perfRef.current, creaseRef.current, underRef.current); return; }
       raf = requestAnimationFrame(tick);
     };
-    const ensure = () => { if (!raf && !detached) raf = requestAnimationFrame(tick); };
-    const onMove = (ev: PointerEvent) => { lx = ev.clientX; ly = ev.clientY; targetP = Math.min(1, Math.max(0, ly - sy) / 195); ensure(); };
+    const ensure = () => { if (!raf && !detached) { lastT = performance.now(); raf = requestAnimationFrame(tick); } };
+    const onMove = (ev: PointerEvent) => {
+      lx = ev.clientX; ly = ev.clientY;
+      targetP = Math.min(1, Math.max(0, (lx - sx) * 0.55 + (ly - sy) * 0.95) / 185);
+      ensure();
+    };
     const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); if (!detached) { releasing = true; targetP = 0; ensure(); } };
     window.addEventListener("pointermove", onMove, { passive: true }); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onUp);
     ensure();
@@ -173,20 +179,10 @@ export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheet
 
   return (
     <article ref={setShell} data-testid="adaptive-notebook" className={`notebook-shell ${dropHighlighted || dragHover ? "is-drop-target" : ""}`}
-      style={{ backgroundColor: nb.coverColor || "#231C17", ["--nb-stack-pad" as string]: `${stackEdges.length * 7}px` }}
+      style={{ backgroundColor: nb.coverColor || "#231C17" }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-forma-entity")) { e.preventDefault(); e.dataTransfer.dropEffect = "link"; setDragHover(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragHover(false); }} onDrop={handleDrop}>
       <div className="notebook-cover-rim" aria-hidden="true" />
-      {stackEdges.length > 0 && (
-        <div className="notebook-page-stack" aria-label={fr ? "Pages du carnet" : "Notebook pages"}>
-          {stackEdges.map(({ p, idx }, slot) => (
-            <button key={p.id} type="button" className="nb-stack-edge" style={{ right: `${(stackEdges.length - 1 - slot) * 7}px`, zIndex: stackEdges.length - slot }}
-              title={p.title || `Page ${idx + 1}`} aria-label={`${fr ? "Aller à la page" : "Go to page"} ${idx + 1}`} onClick={() => switchPage(p.id)}>
-              <span className="nb-stack-edge-num">{idx + 1}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <div className="notebook-under-paper" aria-hidden="true"><div className="notebook-under-ruling notebook-ruling-layer" data-paper={nb.paperStyle} /><div ref={underRef} className="tear-under-shadow" /></div>
       <div className="notebook-spine" aria-hidden="true">
         {Array.from({ length: 11 }, (_, i) => (
@@ -204,8 +200,11 @@ export function AdaptiveNotebook({ graph, lang, dispatch, onNotify, onBeginSheet
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dispatch({ type: "tear_off_page", pageId: activePage.id, saveSheet: true, looseSheet: false }); onNotify(fr ? "Page enregistrée." : "Page saved.", true); } }}><span className="tear-corner-curl" /></button>
         <div className="notebook-head">
           <input className="notebook-title" type="text" value={activePage.title} aria-label={fr ? "Titre de la page" : "Page title"} onChange={(e) => dispatch({ type: "update_notebook_page", pageId: activePage.id, title: e.target.value })} />
-          <button type="button" className="notebook-ruling-btn" title={fr ? "Changer la réglure du papier" : "Switch paper ruling"}
-            onClick={() => { const next = PAPER_ORDER[(PAPER_ORDER.indexOf(nb.paperStyle) + 1) % PAPER_ORDER.length]!; dispatch({ type: "update_notebook_visuals", paperStyle: next }); runPageTurn(paperRef.current, bodyRef.current, next); }}>{PAPER_LABELS[lang][nb.paperStyle]}</button>
+          <div className="notebook-head-actions">
+            <button type="button" className="notebook-ruling-btn" title={fr ? "Changer la réglure du papier" : "Switch paper ruling"}
+              onClick={() => { const next = PAPER_ORDER[(PAPER_ORDER.indexOf(nb.paperStyle) + 1) % PAPER_ORDER.length]!; dispatch({ type: "update_notebook_visuals", paperStyle: next }); runPageTurn(paperRef.current, bodyRef.current, next); }}>{PAPER_LABELS[lang][nb.paperStyle]}</button>
+            {onClose && <button type="button" className="notebook-close-btn" aria-label={fr ? "Fermer le carnet" : "Close notebook"} title={fr ? "Fermer le carnet" : "Close notebook"} onClick={onClose}>×</button>}
+          </div>
         </div>
         <div ref={bodyRef} className="notebook-sheet-body" onClick={(e) => {
           if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains("nb-sheet-content")) return;

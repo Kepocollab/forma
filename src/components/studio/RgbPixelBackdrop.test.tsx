@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("RgbPixelBackdrop idle rAF budget", () => {
-  it("halts requestAnimationFrame after initial settle and wakes on pointermove", () => {
+  it("boots with zero idle rAF and wakes on pointermove", () => {
     let now = 0;
     const rafQueue = new Map<number, FrameRequestCallback>();
     const listeners = new Map<string, Set<(e: unknown) => void>>();
@@ -89,7 +89,7 @@ describe("RgbPixelBackdrop idle rAF budget", () => {
     RgbPixelBackdrop({ active: false });
     expect(env.effects.length).toBe(1);
     const cleanup = env.effects[0]!();
-    expect(rafQueue.size).toBe(1);
+    expect(rafQueue.size).toBe(0);
 
     const stepFrames = (durationMs: number, stepMs = 50) => {
       const target = now + durationMs;

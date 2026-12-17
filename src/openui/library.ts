@@ -1,3 +1,6 @@
+import "@/styles/table-editor.css";
+import "./components/interactive/measureEntry.css";
+import "./components/geography/geography.css";
 import { createLibrary } from "@openuidev/react-lang";
 import { CopySummary, PatchSurface } from "./actions";
 import { PlanWindow } from "./compositionFunctions";
@@ -64,6 +67,7 @@ import {
   MediaBoard,
   MediaItem,
   MonthlyLedger,
+  NotebookBoard,
   PlaceBoard,
   PlanIdea,
   PlanTask,
@@ -74,6 +78,11 @@ import {
   StoryBoard,
   StoryShot,
 } from "@/openui/lazyBoards";
+import { ALL_OUTIL_COMPONENTS } from "@/openui/lazyOutils";
+import { ALL_GIT_OUTIL_COMPONENTS } from "@/openui/lazyGitOutils";
+import { ALL_WORKSPACE_COMPONENTS } from "@/openui/lazyWorkspaceOutils";
+import { ALL_MONID_COMPONENTS } from "@/openui/lazyMonidOutils";
+import { LogStream } from "@/openui/lazyLogs";
 
 export { formaPromptOptions } from "./promptConfig";
 
@@ -94,6 +103,7 @@ export const formaLibrary = createLibrary({
     PlaceBoard,
     MediaBoard,
     MediaItem,
+    NotebookBoard,
     Disclosure,
     DayPlanner,
     MonthlyLedger,
@@ -132,11 +142,16 @@ export const formaLibrary = createLibrary({
     PlanIdea,
     StoryBoard,
     StoryShot,
+    LogStream,
+    ...ALL_OUTIL_COMPONENTS,
+    ...ALL_GIT_OUTIL_COMPONENTS,
+    ...ALL_WORKSPACE_COMPONENTS,
+    ...ALL_MONID_COMPONENTS,
   ],
   componentGroups: [
     {
       name: "Surface",
-      components: ["Surface", "SurfaceHeader", "SpatialBoard", "PlaceBoard"],
+      components: ["Surface", "SurfaceHeader", "SpatialBoard", "PlaceBoard", "NotebookBoard", "OutilClarify", "OutilPluginPrompt", "OutilFallback"],
       notes: ["Start at root = Surface([...]). Use one heading at most; stand-alone boards supply their own."],
     },
     {
@@ -201,9 +216,56 @@ export const formaLibrary = createLibrary({
       ],
     },
     {
+      name: "Logs",
+      components: ["LogStream"],
+      notes: ['For logs, recent commits, CI failures or "what happened" questions use root = Surface([LogStream(...)]). The host reads the lines; never write log lines yourself.'],
+    },
+    {
       name: "Actions",
       components: ["ActionStrip", "ActionButton"],
       notes: ["ActionButton only inside ActionStrip; use at most one primary per strip."],
+    },
+    {
+      name: "Temps",
+      components: ["KitchenTimer", "MorningRoutine", "LeaveWhen", "SleepCycles", "CountdownBlock"],
+      notes: [],
+    },
+    {
+      name: "Argent",
+      components: ["WeeklyEnvelopes", "BillSplit", "SubDial", "SavingsJar", "UnitPriceScale"],
+      notes: [],
+    },
+    {
+      name: "Maison",
+      components: ["ShoppingList", "WeeklyMenu", "RecipeCard", "ChoreWheel", "LoanTags"],
+      notes: [],
+    },
+    {
+      name: "Vivant",
+      components: ["PillBox", "WaterGlass", "HabitGrid", "PlantWatering", "FridgeMagnets"],
+      notes: [],
+    },
+    {
+      name: "Git",
+      components: ["GitCommitBox", "GitTimeMachine", "GitBranchSwitch", "GitSyncBridge", "GitConflictArbiter"],
+      notes: [],
+    },
+    {
+      name: "GitHub",
+      components: ["GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf"],
+      notes: [],
+    },
+    {
+      name: "Workspace",
+      components: ["GmailStack", "DriveTray", "CalendarPlanner"],
+      notes: [
+        "For ANY Gmail, Google Drive, or Google Calendar question (even broad/ambiguous ones like 'j'ai des mails ?', 'qu'est-ce qui se passe aujourd'hui ?', 'où est mon CV ?'), emit GmailStack, DriveTray, or CalendarPlanner (or combine them in Surface([...])). Never dump emails or calendars as prose.",
+      ],
+    },
+    {
+      name: "Monid",
+      components: ["MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet"],
+      notes: ["Use MonidTrendPulse for TikTok/YouTube/X trends, MonidReviewGauge for product reviews & best prices, MonidSignalSheet for live web/news market watch."],
     },
   ],
   functions: [

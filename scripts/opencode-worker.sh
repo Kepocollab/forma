@@ -8,7 +8,7 @@ WORKER_NAME="${1:?worker-name required}"
 PROMPT_FILE="${2:?prompt-file required}"
 OUT_LOG="${3:-}"
 CLI="/Applications/OpenCode.app/Contents/Resources/opencode-cli"
-PRIMARY_MODEL="${OPENCODE_WORKER_MODEL:-opencode-go/deepseek-v4.1-flash#max}"
+PRIMARY_MODEL="${OPENCODE_WORKER_MODEL:-opencode-go/deepseek-v4.1-flash-fast#max}"
 FALLBACK_MODEL="${OPENCODE_WORKER_FALLBACK:-opencode/deepseek-v4.1-flash-free#max}"
 
 if [[ ! -x "$CLI" ]]; then

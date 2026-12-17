@@ -24,7 +24,7 @@ describe("provider catalog", () => {
       if (preset.id === "custom") {
         expect(preset.baseUrl).toBe("");
         expect(preset.models).toEqual([]);
-        expect(preset.defaultModel).toBe("gpt-4.1-mini");
+        expect(preset.defaultModel).toBe("gpt-6.2-sol");
         expect(preset.labelFr).toBe("Autre (HTTPS)");
         continue;
       }
@@ -33,7 +33,8 @@ describe("provider catalog", () => {
       expect(preset.models).toContain(preset.defaultModel);
     }
     expect(new Set(PROVIDER_PRESETS.map((preset) => preset.baseUrl).filter(Boolean)).size).toBe(8);
-    expect(DEFAULT_GATEWAY_MODELS[0]).toBe("google/gemini-4-neon-free");
+    expect(DEFAULT_GATEWAY_MODELS[0]).toBe("google/gemini-4-hydrogen-free");
+    expect(DEFAULT_GATEWAY_MODELS).toEqual(["google/gemini-4-hydrogen-free", "google/gemini-3.1-flash-lite-free"]);
     expect(presetById("openui-gateway").models).toBe(DEFAULT_GATEWAY_MODELS);
     expect(presetById("missing-provider").id).toBe("openui-gateway");
   });
@@ -73,10 +74,10 @@ describe("provider catalog", () => {
   });
 
   it("recovers the provider from the curated fast-model list on reconnect", () => {
-    expect(presetForModels(["google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5", "openai/gpt-4.1-mini", "deepseek/deepseek-chat-v3-0324"])?.id).toBe("openrouter");
-    expect(presetForModels(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "my-model"])?.id).toBe("gemini");
+    expect(presetForModels(["google/gemini-4-neon", "anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "deepseek/deepseek-chat"])?.id).toBe("openrouter");
+    expect(presetForModels(["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash", "my-model"])?.id).toBe("gemini");
     expect(presetForModels(["llama-3.3-70b-versatile", "qwen-qwq-32b"])?.id).toBe("groq");
-    expect(presetForModels(["gpt-4.1-mini"])).toBeUndefined();
+    expect(presetForModels(["gpt-6.2-sol"])).toBeUndefined();
     expect(presetForModels([])).toBeUndefined();
   });
 
@@ -97,10 +98,10 @@ describe("provider catalog", () => {
 
 describe("server env fallbacks", () => {
   const fallbacks = [
-    ["OPENROUTER_API_KEY", "google/gemini-2.5-flash"],
+    ["OPENROUTER_API_KEY", "google/gemini-4-neon"],
     ["DEEPSEEK_API_KEY", "deepseek-chat"],
-    ["GEMINI_API_KEY", "gemini-2.5-flash"],
-    ["ANTHROPIC_API_KEY", "claude-haiku-4-5"],
+    ["GEMINI_API_KEY", "gemini-4-neon"],
+    ["ANTHROPIC_API_KEY", "claude-sonnet-5-5"],
     ["GROQ_API_KEY", "llama-3.3-70b-versatile"],
     ["MISTRAL_API_KEY", "mistral-small-latest"],
   ] as const;
@@ -116,9 +117,9 @@ describe("server env fallbacks", () => {
 
   it("keeps THESYS, OPENUI and OPENAI precedence intact", () => {
     expect(buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token", ANTHROPIC_API_KEY: "demo-anthropic-token" }))
-      .toMatchObject({ provider: "openui-gateway", model: "google/gemini-4-neon-free" });
+      .toMatchObject({ provider: "openui-gateway", model: "google/gemini-4-hydrogen-free" });
     expect(buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", GEMINI_API_KEY: "demo-gemini-token" }))
-      .toMatchObject({ provider: "openai-compatible", model: "gpt-4.1-mini" });
+      .toMatchObject({ provider: "openai-compatible", model: "gpt-6.2-sol" });
     expect(buildLiveStatus({ ANTHROPIC_API_KEY: "demo-anthropic-token", OPENUI_MODEL: "claude-sonnet-4" }))
       .toMatchObject({ available: true, model: "claude-sonnet-4" });
   });

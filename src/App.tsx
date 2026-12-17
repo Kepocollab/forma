@@ -14,7 +14,7 @@ import { FieldScope, FieldQuery } from "@/components/dock/FieldQuery";
 import { CommandDock } from "@/components/CommandDock";
 import { ContextOverlays, buildComposerProps, handleContextPaste } from "@/components/ContextOverlays";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
-import { HomeCanvas } from "@/components/HomeCanvas";
+import { HomeCanvas, type HomeSourceProps } from "@/components/HomeCanvas";
 import { LiveBanner } from "@/components/LiveBanner";
 import { TopBar } from "@/components/TopBar";
 import { hasRenderableSurface } from "@/engine/transport";
@@ -26,8 +26,10 @@ import { createWorkspaceItemsSelector, type WorkspaceItemsSelector } from "@/hoo
 import { useFormaSession } from "@/hooks/useFormaSession";
 import { withRunState } from "@/hooks/workspaceRunItems";
 import "@/openui/encres.css";
-import "@/openui/components/geography/geography.css";
 import "@/components/studio/instrumentPin.css";
+import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
+import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
+import type { SavedCreation } from "@/storage/savedCreations";
 
 const loadSurfaceStage = () => import("@/components/SurfaceStage");
 const SurfaceStage = lazy(() => loadSurfaceStage().then((m) => ({ default: m.SurfaceStage })));
@@ -35,11 +37,19 @@ const OpenUiInspector = lazy(() => import("@/components/OpenUiInspector").then((
 const CompareModal = lazy(() => import("@/components/CompareModal").then((m) => ({ default: m.CompareModal })));
 const LiveConnectModal = lazy(() => import("@/components/LiveConnectModal").then((m) => ({ default: m.LiveConnectModal })));
 const CommandPalette = lazy(() => import("@/components/studio/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const WindowsDesktopStage = lazy(() => import("@/desktop/WindowsDesktopStage").then((m) => ({ default: m.WindowsDesktopStage })));
+const OutilsShowcaseStage = lazy(() => import("@/components/studio/OutilsShowcaseStage").then((m) => ({ default: m.OutilsShowcaseStage })));
+const MonidMockupsStage = lazy(() => import("@/components/studio/MonidMockupsStage").then((m) => ({ default: m.MonidMockupsStage })));
 
 type Theme = "light" | "dark";
 const readInitialTheme = (): Theme => (typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 export function App() {
+  const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  if (params?.get("qa-monid") === "1") return <Suspense fallback={null}><MonidMockupsStage /></Suspense>;
+  return params?.get("qa-outils") === "1" ? <Suspense fallback={null}><OutilsShowcaseStage /></Suspense> : <MainApp />;
+}
+function MainApp() {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
@@ -50,16 +60,15 @@ export function App() {
   const [compareMounted, setCompareMounted] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMounted, setPaletteMounted] = useState(false);
-  const [quotesTrigger, setQuotesTrigger] = useState(0);
+  const [desktopMode, setDesktopMode] = useState(false); const [desktopSkipBurn, setDesktopSkipBurn] = useState(false); const [desktopAvatarMounted, setDesktopAvatarMounted] = useState(false);
+  const [desktopPrompt, setDesktopPrompt] = useState<{ id: number; prompt: string; origin: { x: number; y: number } } | null>(null);
+  const [desktopCreation, setDesktopCreation] = useState<SavedCreation | null>(null); const [quotesTrigger, setQuotesTrigger] = useState(0);
   const [toastNotice, setToastNotice] = useState<FormaToastData | null>(null);
   const toastSeqRef = useRef(0);
 
   const session = useFormaSession();
   const ctx = useContextWorkspace(session);
-  useEffect(() => {
-    document.documentElement.lang = ctx.lang;
-    document.title = ctx.lang === "fr" ? "Forma — Mes espaces" : "Forma — Build Live Tools";
-  }, [ctx.lang]);
+  useEffect(() => { document.documentElement.lang = ctx.lang; document.title = "Forma"; }, [ctx.lang]);
   const selection = useSmartSelection(session.activeWorkspaceId);
   const [, setInspectorStateTick] = useState(0);
   const inspectorOpenRef = useRef(inspectorOpen);
@@ -71,23 +80,15 @@ export function App() {
   const sessionUndoRef = useRef(session.undo);
   sessionUndoRef.current = session.undo;
   const dismissToast = useCallback(() => { setToastNotice(null); clearToastRef.current(); }, []);
-  const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number) => {
-    setToastNotice({
-      id: ++toastSeqRef.current,
-      message,
-      undoable: Boolean(undoable && onUndo),
-      durationMs: durationMs ?? (undoable ? 5000 : 2800),
-      onUndo: onUndo ? () => { setToastNotice(null); onUndo(); } : undefined,
-    });
+  const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number, modelId?: string) => {
+    setToastNotice({ id: ++toastSeqRef.current, message, modelId, undoable: Boolean(undoable && onUndo), durationMs: durationMs ?? (undoable ? 5000 : 2800), onUndo: onUndo ? () => { setToastNotice(null); onUndo(); } : undefined });
   }, []);
   useEffect(() => { setToastNotice(null); }, [session.activeWorkspaceId, session.showHome]);
-  useEffect(() => {
-    if (session.toast) pushToast(session.toast.message, session.toast.undoable, session.toast.undoable ? () => sessionUndoRef.current() : undefined);
-  }, [session.toast, pushToast]);
+  useEffect(() => { if (session.toast) pushToast(session.toast.message, session.toast.undoable, session.toast.undoable ? () => sessionUndoRef.current() : undefined); }, [session.toast, pushToast]);
   useEffect(() => {
     const onNotify = (event: Event) => {
-      const d = (event as CustomEvent<{ message?: string; undoable?: boolean; durationMs?: number; onUndo?: () => void }>).detail;
-      if (d?.message) pushToast(d.message, d.undoable, d.onUndo, d.durationMs);
+      const d = (event as CustomEvent<{ message?: string; undoable?: boolean; durationMs?: number; onUndo?: () => void; modelId?: string }>).detail;
+      if (d?.message) pushToast(d.message, d.undoable, d.onUndo, d.durationMs, d.modelId);
     };
     window.addEventListener("forma:notify", onNotify);
     return () => window.removeEventListener("forma:notify", onNotify);
@@ -112,21 +113,22 @@ export function App() {
     try { localStorage.setItem("forma-theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const toggleTheme = useCallback(() => {
-    const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    runThemeWave(next, () => setTheme(next));
-  }, []);
+  const toggleTheme = useCallback(() => { const next: Theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; runThemeWave(next, () => setTheme(next)); }, []);
   const handleStateUpdate = useCallback((snapshot: Record<string, unknown>) => {
     session.handleStateUpdate(snapshot);
     if (inspectorOpenRef.current) setInspectorStateTick((n) => n + 1);
   }, [session]);
-  const closeConnect = useCallback(() => setConnectOpen(false), []);
-  const closeCompare = useCallback(() => setCompareOpen(false), []);
-  const closePalette = useCallback(() => setPaletteOpen(false), []);
-  const toggleInspector = useCallback(() => setInspectorOpen((open) => !open), []);
-  const openCompare = useCallback(() => { session.flushPendingSave(); setCompareOpen(true); }, [session]);
-  const openConnect = useCallback(() => { setConnectDirectKey(false); setConnectOpen(true); }, []);
-  const requestQuotes = useCallback(() => setQuotesTrigger((k) => k + 1), []);
+  const closeConnect = useCallback(() => setConnectOpen(false), []); const closeCompare = useCallback(() => setCompareOpen(false), []); const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const toggleInspector = useCallback(() => setInspectorOpen((open) => !open), []); const requestQuotes = useCallback(() => setQuotesTrigger((k) => k + 1), []);
+  const openCompare = useCallback(() => { session.flushPendingSave(); setCompareOpen(true); }, [session]); const openConnect = useCallback(() => { setConnectDirectKey(false); setConnectOpen(true); }, []);
+  const clearDesktopPrompt = useCallback(() => setDesktopPrompt(null), []); const clearDesktopCreation = useCallback(() => setDesktopCreation(null), []);
+  const launchDesktopPrompt = useCallback((prompt: string, origin: { x: number; y: number }) => {
+    void import("@/desktop/fx/burnDirector").then((fx) => fx.igniteBurn("reveal", origin.x, origin.y));
+    setDesktopSkipBurn(false); setDesktopPrompt({ id: Date.now(), prompt, origin }); setDesktopMode(true);
+  }, []);
+  const launchDesktopCreation = useCallback((creation: SavedCreation) => {
+    setDesktopSkipBurn(true); setDesktopCreation(creation); setDesktopMode(true);
+  }, []);
 
   const handleSubmitPrompt = useCallback((prompt: string) => {
     const refine = session.code.length > 0;
@@ -159,10 +161,12 @@ export function App() {
   );
   const [review, setReview] = useState<"before" | "plan" | null>(null);
   useEffect(() => setReview(null), [session.activeWorkspaceId, session.showHome, ctx.activeProposal?.id]);
-  const home = useStudioHome(session, workspaceItems, ctx.lang);
+  const home = useStudioHome(session, ctx.lang);
   // Seeding still runs on first visit: the three sample morning spaces become the real background previews.
   useHomeToday(session, ctx.lang);
   const travel = useStudioTravel(session.showHome ? "" : session.activeWorkspaceId);
+  const homeSources: HomeSourceProps = { issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
+    onWorkingCopy: (preserve: boolean) => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) };
   const canCompare = session.workspaces.length >= 2;
   const active = session.workspaces.find((w) => w.id === session.activeWorkspaceId);
   const local = Boolean(active && isPrivateWorkspace(active));
@@ -195,10 +199,11 @@ export function App() {
           onFork={surfaceReady ? () => session.duplicateWorkspace(session.activeWorkspaceId) : undefined}
           onOpenCompare={openCompare} onOpenConnectLive={openConnect}
           onExport={session.exportActiveWorkspace} onImportOpenUi={session.importOpenUiSnapshot}
-          showHome={session.showHome} onLogoClick={() => { travel.back(); session.openNewHome(); }} lang={ctx.lang}
+          showHome={session.showHome} onLogoClick={() => { if (session.showHome && triggerPhenix()) return; travel.back(); session.openNewHome(); }} lang={ctx.lang}
           paletteOpen={paletteOpen} onOpenPalette={openPalette}
           onAddFiles={ctx.onAddFiles} onPasteTextAsSource={ctx.onPasteTextAsSource}
           onOpenPasteModal={() => ctx.setPasteModalOpen(true)}
+          desktopMode={desktopMode} onToggleDesktopMode={() => { setDesktopSkipBurn(false); setDesktopMode((open) => !open); }}
         />
       </div>
 
@@ -211,14 +216,12 @@ export function App() {
 
           {session.showHome ? (
             <HomeCanvas
-              onSubmitPrompt={(prompt) => { travel.open(); ctx.submitPromptWithSources(prompt, false); }}
-              isStreaming={false} lang={ctx.lang} recentWorkspaces={home.previews}
-              offline={session.mode === "instant"} onUseAI={() => session.setMode("live")}
-              onCreate={home.create} onCompareManual={ctx.compareManual} openQuotesKey={quotesTrigger}
+              onLaunchDesktopPrompt={launchDesktopPrompt} desktopActive={desktopMode && desktopAvatarMounted}
+              isStreaming={false} lang={ctx.lang}
+              offline={session.mode === "instant"}
+              onCompareManual={ctx.compareManual} openQuotesKey={quotesTrigger}
               workspaces={session.workspaces} liveAvailable={session.liveStatus.available} onOpenConnect={openConnect}
-              onQuickConnectKey={(apiKey) => session.connectLiveKey({ provider: "openui-gateway", baseUrl: "https://api.thesys.dev/v1/embed", model: DEFAULT_GATEWAY_MODELS[0] ?? "google/gemini-4-neon-free", apiKey }, ctx.lang)}
-              sourceSlot={{ issue: ctx.sourceIssue, clearIssue: ctx.clearIssue, composer: sharedComposer,
-                onWorkingCopy: (preserve) => { travel.open(); ctx.openWorkingCopy(preserve); }, onPasteImageBytes: ctx.onPasteImageBytes, onOfferPlainText: ctx.setPastedOffer, onOpenMention: () => ctx.setMentionOpen(true) }}
+              onQuickConnectKey={(apiKey) => session.connectLiveKey({ provider: "openui-gateway", baseUrl: "https://api.thesys.dev/v1/embed", model: DEFAULT_GATEWAY_MODELS[0] ?? "google/gemini-4-hydrogen-free", apiKey }, ctx.lang)} sourceSlot={homeSources}
             />
           ) : null}
 
@@ -280,7 +283,14 @@ export function App() {
 
       <ContextOverlays ctx={ctx} onSelectWorkspace={session.selectWorkspace} />
 
-      <FormaToast toast={compareOpen || connectOpen || paletteOpen ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />
+      {desktopMode ? <Suspense fallback={null}>
+        <WindowsDesktopStage lang={ctx.lang} theme={theme} onToggleTheme={toggleTheme} skipBurn={desktopSkipBurn} initialPrompt={desktopPrompt} onClearInitialPrompt={clearDesktopPrompt} initialCreation={desktopCreation} onClearInitialCreation={clearDesktopCreation} sourceSlot={homeSources}
+          onAvatarMountedChange={setDesktopAvatarMounted}
+          onExit={() => { setDesktopMode(false); setDesktopSkipBurn(false); setDesktopPrompt(null); setDesktopCreation(null); }} />
+      </Suspense> : null}
+
+      <SavedCreationsHost lang={ctx.lang} onLaunchCreation={desktopMode ? undefined : launchDesktopCreation} />
+      <FormaToast toast={compareOpen || connectOpen || paletteOpen || desktopMode ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />
     </div>
     </FieldScope>
   );

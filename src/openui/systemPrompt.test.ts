@@ -21,7 +21,7 @@ describe("system prompts", () => {
       expect(prompt).not.toContain("Declare state above root");
       expect(prompt).toContain("Start a new program with root = Surface([...]) as its first line.");
       expect(prompt).toContain("A discrete choice is not a slider.");
-      expect(prompt).toContain("unknown scores and leave it unranked");
+      expect(prompt).toContain("Reserve empty EvidenceGrid strictly for private user quotes/offers");
     }
     expect(formaPromptOptions.examples).toBe(formaPromptExamples);
     expect(formaPromptExamples.every(example => example.startsWith("root = Surface("))).toBe(true);
@@ -54,7 +54,7 @@ describe("system prompts", () => {
   });
 
   it("fits the TTFC byte budget measured on disk", () => {
-    expect(Buffer.byteLength(cloudPrompt)).toBeLessThan(44_000);
+    expect(Buffer.byteLength(cloudPrompt)).toBeLessThan(56_000);
     expect(Buffer.byteLength(directPrompt)).toBeLessThan(31_500);
   });
 

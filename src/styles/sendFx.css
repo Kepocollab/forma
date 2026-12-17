@@ -1,0 +1,9 @@
+/* Send effects: the sent text leaves its field and is aspirated by Trait, or burns in place. */
+.send-fx { position: fixed; inset: 0; z-index: 82; pointer-events: none; contain: strict; --send-fx-char: #3b2a1e; }
+:root.dark .send-fx, [data-theme="dark"] .send-fx { --send-fx-char: #5a4636; }
+.send-fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.send-fx-ch { position: absolute; left: 0; top: 0; white-space: pre; line-height: 1; transform-origin: 50% 50%; will-change: transform, opacity; contain: layout style; }
+
+/* The real field keeps its value for the app but shows nothing while its letters fly. */
+[data-send-fx] { color: transparent !important; -webkit-text-fill-color: transparent !important; caret-color: transparent !important; }
+[data-send-fx]::placeholder { color: transparent !important; -webkit-text-fill-color: transparent !important; }

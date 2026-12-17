@@ -1,6 +1,4 @@
 import type { ClipboardEvent } from "react";
-import { preparePasteOffer } from "@/engine/composerDrafts";
-import { meaningfulClipboardText } from "@/context/sources/textReader";
 import {
   ProvenancePopover,
   RemoteConsentModal,
@@ -8,6 +6,7 @@ import {
   SourceReaderDrawer,
   type SourceComposerBarProps,
 } from "@/components/context";
+import { SourceBubblePreview } from "@/components/context/SourceBubblePreview";
 import type { useContextWorkspace } from "@/hooks/useContextWorkspace";
 
 type ContextHook = ReturnType<typeof useContextWorkspace>;
@@ -40,23 +39,14 @@ export function buildComposerProps(ctx: ContextHook): Omit<SourceComposerBarProp
   };
 }
 
-/** Excel/Sheets/Slack copy a table AND an image: the real text always wins over an empty-OCR capture. */
+/** Paste images directly as files; plain text pastes normally without auto-source nagging. */
 export function handleContextPaste(ctx: ContextHook, e: ClipboardEvent<HTMLInputElement>): void {
   const data = e.clipboardData;
   const plain = data.getData("text/plain");
-  const table = meaningfulClipboardText(plain, data.getData("text/html"));
-  if (!table && data.files.length > 0) {
+  if (!plain.trim() && data.files.length > 0) {
     e.preventDefault();
     ctx.onAddFiles(data.files);
-    return;
   }
-  if (!plain.trim() && table) {
-    e.preventDefault();
-    ctx.onPasteTextAsSource(table);
-    return;
-  }
-  const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
-  ctx.setPastedOffer(preparePasteOffer(plain, value, selectionStart, selectionEnd, { multiline: false, maxLength }));
 }
 
 /** Hosts floating source previews, the resizable reader drawer, provenance popover, and remote consent modal. */
@@ -73,12 +63,22 @@ export function ContextOverlays({ ctx, onSelectWorkspace }: { ctx: ContextHook; 
         onClose={() => ctx.setHoverState(null)}
       />
 
+      <SourceBubblePreview
+        open={Boolean(ctx.drawerState?.mode === "draft" && ctx.drawerSource)}
+        source={ctx.drawerState?.mode === "draft" ? ctx.drawerSource : null}
+        excerpts={ctx.drawerExcerpts}
+        lang={ctx.lang}
+        anchorEl={ctx.drawerState?.triggerEl ?? null}
+        onClose={() => ctx.setDrawerState(null)}
+        onRemoveSource={ctx.removeDraftSource}
+      />
+
       <SourceReaderDrawer
-        open={Boolean(ctx.drawerState && ctx.drawerSource)}
-        source={ctx.drawerSource}
+        open={Boolean(ctx.drawerState?.mode === "workspace" && ctx.drawerSource)}
+        source={ctx.drawerState?.mode === "workspace" ? ctx.drawerSource : null}
         excerpts={ctx.drawerExcerpts}
         highlightedExcerptId={ctx.drawerState?.excerptId ?? null}
-        mode={ctx.drawerState?.mode ?? "draft"}
+        mode="workspace"
         lang={ctx.lang}
         triggerEl={ctx.drawerState?.triggerEl ?? null}
         workspaceHasUpdates={ctx.drawerWorkspaceHasUpdates} draftReview={ctx.draftReview}

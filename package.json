@@ -11,7 +11,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run --maxWorkers=1",
     "typecheck": "tsc --noEmit",
-    "hygiene": "python3 scripts/check-hygiene.py"
+    "hygiene": "python3 scripts/check-hygiene.py",
+    "guard": "python3 scripts/check-hygiene.py && python3 scripts/check-perimeters.py"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",

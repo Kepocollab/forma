@@ -79,6 +79,12 @@
   .gw-trigger::after, .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
   .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
 }
+@media (max-width: 420px) {
+  .gw-trigger { height: 34px; padding: 0 5px; }
+  .gw-trigger::after { inset: 0; }
+  .fs-header .fs-icon.gw-settings-btn { width: 34px; height: 34px; }
+  .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar { animation: none; transition: none; }

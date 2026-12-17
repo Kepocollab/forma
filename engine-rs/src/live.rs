@@ -128,9 +128,12 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(_) | None => DIRECT_PROMPT,
     };
     let patched_system: String;
+    let custom_addendum = payload.get("systemAddendum").and_then(Json::as_str).map(str::trim).unwrap_or("");
     let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
-        else if patch_mode { patch::PATCH_ADDENDUM } else { "" };
-    let system = if addendum.is_empty() { base_system }
+        else if patch_mode { patch::PATCH_ADDENDUM } else { custom_addendum };
+    let system = if !reviewed && !patch_mode && custom_addendum.starts_with("STRICT:") {
+        custom_addendum
+    } else if addendum.is_empty() { base_system }
         else { patched_system = format!("{base_system}\n\n{addendum}"); &patched_system };
     let mut messages = vec![message("system", system)];
     if let Some(edit) = edit {

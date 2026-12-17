@@ -1,0 +1,49 @@
+/* Secret « Phénix »: the Trait burns and is redrawn by its own hand. Everything is pointer-transparent. */
+.fm-companion-anchor[data-phenix] .trait-body { visibility: hidden; }
+
+.phx { position: fixed; inset: 0; z-index: 80; pointer-events: none; contain: layout style; }
+.phx-dim {
+  position: fixed; inset: 0; opacity: 0;
+  background: radial-gradient(circle at var(--phx-cx, 50%) var(--phx-cy, 40%), transparent 10%, rgba(28, 16, 6, .2) 72%);
+}
+:root.dark .phx-dim, [data-theme="dark"] .phx-dim {
+  background: radial-gradient(circle at var(--phx-cx, 50%) var(--phx-cy, 40%), transparent 10%, rgba(0, 0, 0, .55) 72%);
+}
+.phx-warm {
+  position: fixed; left: 0; top: 0; width: 640px; height: 640px; margin: -320px 0 0 -320px; opacity: 0; mix-blend-mode: multiply;
+  background: radial-gradient(circle, rgba(255, 150, 60, .55), rgba(255, 120, 40, .18) 28%, rgba(255, 110, 30, .05) 48%, transparent 66%);
+}
+:root.dark .phx-warm, [data-theme="dark"] .phx-warm {
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 140, 50, .42), rgba(255, 100, 30, .14) 28%, rgba(255, 90, 20, .04) 48%, transparent 66%);
+}
+.phx-box { position: fixed; }
+.phx-box > canvas, .phx-box > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.phx-gl { opacity: 0; }
+.phx-fx, .phx-hands { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+.phx-ink { fill: none; stroke: var(--phx-fg); stroke-linecap: round; stroke-linejoin: round; }
+.phx-fill { fill: var(--phx-surface); }
+.phx-inkf { fill: var(--phx-fg); }
+.phx-amberf { fill: var(--phx-amber); }
+.phx-amber { fill: none; stroke: var(--phx-amber); stroke-linecap: round; stroke-width: 2.6; }
+.phx-tongue { fill: #E8A3A0; stroke: var(--phx-fg); stroke-width: 2.2; stroke-linejoin: round; }
+.phx-wouf { font-family: var(--font-editorial, Georgia, serif); font-style: italic; font-size: 17px; fill: var(--fg); }
+
+.phx-hs { stroke: var(--phx-fg); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.phx-wood { fill: #EBCFA5; }
+.phx-body { fill: var(--phx-amber); }
+.phx-ferrule { fill: #B9B2A6; }
+.phx-eraser { fill: #E8A3A0; }
+.phx-line { fill: none; stroke: rgba(0, 0, 0, .22); stroke-width: 1; }
+.phx-palm { fill: var(--phx-surface); stroke: var(--phx-fg); stroke-width: 2.2; stroke-linejoin: round; }
+
+.phx-toast {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); translate: -50% 12px; opacity: 0;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 16px 8px 8px; border-radius: 999px;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-z2, 0 14px 34px rgba(0, 0, 0, .12)); font-size: 13.5px; line-height: 1.35;
+}
+.phx-toast[hidden] { display: none; }
+.phx-toast svg { width: 34px; height: 28px; flex: none; overflow: visible; --phx-fg: var(--fg); --phx-surface: var(--surface); }
+.phx-toast small { color: var(--fg-muted); font-size: inherit; }

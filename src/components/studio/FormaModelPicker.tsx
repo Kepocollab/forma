@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from "react-dom";
 import type { ContextLang } from "@/context/types";
 import { popupPosition, usePanelPresence } from "./Popup";
+import { ModelBrandIcon } from "./AiBrandIcons";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 
 export interface FormaModelPickerProps {
@@ -17,20 +18,51 @@ export interface FormaModelPickerProps {
   onChange: (modelId: string) => void;
 }
 
-/** Formats raw model ids into fast-first studio labels without status-dot or AI-badge clutter. */
-export function formatModelOption(id: string, lang: ContextLang = "en"): string {
-  const fr = lang === "fr";
-  const short = (id.includes("/") ? id.split("/")[1] ?? id : id).replace(/-free$/i, "");
-  const base = short
+/** Formats raw model ids into clean, authentic model names (logo carries the maker identity). */
+export function formatModelName(id: string): string {
+  const low = id.toLowerCase();
+  if (low === "scaledown/toolcall:free") return "ScaleDown Toolcall";
+  const short = (id.includes("/") ? id.split("/")[1] ?? id : id)
+    .replace(/(?:-free|:free)$/i, "")
+    .replace(/-it$/i, "")
+    .replace(/-a\d+b(?:-reasoning)?$/i, "")
+    .replace(/^mistral-(.+)-latest$/i, "mistral-$1");
+  if (/^o[134](?:-|$)/i.test(short)) return short.toLowerCase();
+  return short
+    .replace(/(\d)-(\d)(?=-|$)/g, "$1.$2")
+    .replace(/-v(\d)/gi, " $1")
     .replace(/-/g, " ")
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
     .replace(/^Gemini\s+/i, "Gemini ")
     .replace(/^Gpt\s+/i, "GPT-")
-    .replace(/^Claude\s+/i, "Claude ");
-  const lower = id.toLowerCase();
-  if (lower.includes("neon")) return `${base} · ${fr ? "Ultra-rapide" : "Ultra-fast"}`;
-  if (lower.includes("flash") || lower.includes("mini") || lower.includes("haiku")) return `${base} · ${fr ? "Rapide" : "Fast"}`;
-  return base;
+    .replace(/^Claude\s+/i, "Claude ")
+    .replace(/^Deepseek\s+/i, "DeepSeek ")
+    .replace(/^Glm\b/i, "GLM")
+    .replace(/^Lfm\b/i, "LFM")
+    .replace(/\bVl\b/g, "VL")
+    .replace(/\b(\d+(?:\.\d+)?)b\b/gi, "$1B");
+}
+
+export function modelFamilyKey(id: string): string {
+  const low = id.toLowerCase();
+  if (low.includes("gemma")) return "gemma";
+  if (low.includes("gemini") || low.startsWith("google/")) return "google";
+  if (low.includes("gpt") || low.startsWith("openai/") || /^o[134]-/.test(low)) return "openai";
+  if (low.includes("claude") || low.startsWith("anthropic/")) return "anthropic";
+  if (low.includes("nemotron") || low.startsWith("nvidia/")) return "nvidia";
+  if (low.includes("glm") || low.startsWith("z-ai/")) return "zai";
+  if (low.includes("llama") || low.startsWith("meta/")) return "meta";
+  if (low.startsWith("liquid/") || low.includes("lfm-")) return "liquid";
+  if (low.startsWith("recursive/")) return "recursive";
+  if (low.startsWith("scaledown/")) return "scaledown";
+  if (low.includes("deepseek")) return "deepseek";
+  if (low.includes("mistral") || low.includes("mixtral")) return "mistral";
+  if (low.includes("qwen")) return "qwen";
+  return "other";
+}
+
+export function formatModelOption(id: string, _lang: ContextLang = "en"): string {
+  return formatModelName(id);
 }
 
 const MAX_MENU_HEIGHT = 360;
@@ -156,6 +188,7 @@ export function FormaModelPicker({
         disabled={disabled || normalized.length === 0}
         onClick={() => (open ? closeMenu(false) : openMenu(selectedIndex >= 0 ? selectedIndex : 0))}
         onKeyDown={onTriggerKeyDown} className={className}>
+        {activeValue ? <ModelBrandIcon modelId={activeValue} size={15} /> : null}
         <span className="min-w-0 flex-1 truncate text-left tabular-nums">{displayLabel}</span>
         <ChevronDown size={15} strokeWidth={1.9} aria-hidden="true"
           className={`shrink-0 text-[var(--fg-muted)] motion-safe:transition-transform duration-200 [transition-timing-function:var(--ease-morph)] ${open ? "rotate-180" : ""}`} />
@@ -175,6 +208,7 @@ export function FormaModelPicker({
                   data-value={modelId} aria-selected={selected} data-highlighted={index === highlighted ? "true" : "false"}
                   onPointerEnter={() => setHighlighted(index)} onClick={() => selectAt(index)}
                   className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] leading-4 text-[var(--fg)] ${selected ? "font-semibold" : "font-medium"}`}>
+                  <ModelBrandIcon modelId={modelId} size={15} />
                   <span className="min-w-0 flex-1 truncate tabular-nums">{formatModelOption(modelId, lang)}</span>
                   {selected ? <Check size={14} strokeWidth={2.1} aria-hidden="true" className="shrink-0 text-[var(--signal)]" /> : <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
                 </div>

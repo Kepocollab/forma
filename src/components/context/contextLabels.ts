@@ -61,7 +61,11 @@ export function formatSourceKindLabel(kind: SourceKind, lang: ContextLang): stri
   switch (kind) {
     case "pdf": return "PDF";
     case "csv": return "CSV";
-    case "image": return lang === "fr" ? "Image" : "Image";
+    case "image": return "Image";
+    case "video": return lang === "fr" ? "Vidéo" : "Video";
+    case "audio": return "Audio";
+    case "code": return "Code";
+    case "doc": return "Document";
     case "markdown": return "Markdown";
     case "workspace": return lang === "fr" ? "Espace" : "Workspace";
     case "text": return lang === "fr" ? "Texte" : "Text";

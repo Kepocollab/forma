@@ -16,16 +16,54 @@ const light: Job[] = [];
 const waiters: (() => void)[] = [];
 let pumping = false;
 let quietTimer = 0;
+let pausedUntil = 0;
+let pausedLock = false;
 const QUIET_MS = 60;
-const LIGHT_BUDGET_MS = 6;
-const MAX_FROZEN_CACHE = 24;
+const PENDING_CHECK_MS = 48;
+const HEAVY_YIELD_MS = 55;
+const MAX_FROZEN_CACHE = 36;
 
-/** Two painted frames, or 120 ms when the tab is hidden and frames stop. */
-function afterPaint(next: () => void): void {
+/** Temporarily yields background gallery hydration during interactive transitions (chat morph, clicks). */
+export function pauseGallery(ms: number): void {
+  pausedUntil = Math.max(pausedUntil, performance.now() + ms);
+}
+
+/** Holds background gallery hydration for the whole intro choreography until released. */
+export function setGalleryPaused(paused: boolean): void {
+  pausedLock = paused;
+}
+
+/** Next painted frame, yielding cleanly between heavy OpenUI mounts to keep 60fps. */
+function afterPaint(next: () => void, yieldMs = 0): void {
   let done = false;
-  const go = () => { if (!done) { done = true; window.setTimeout(next, 0); } };
-  window.requestAnimationFrame(() => window.requestAnimationFrame(go));
-  window.setTimeout(go, 120);
+  const go = () => { if (!done) { done = true; next(); } };
+  const fire = () => {
+    if (pausedLock) {
+      window.setTimeout(fire, PENDING_CHECK_MS);
+      return;
+    }
+    const remainingPause = Math.max(0, pausedUntil - performance.now());
+    if (remainingPause > 0) {
+      window.setTimeout(fire, Math.ceil(remainingPause));
+      return;
+    }
+    if (yieldMs > 0 && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(go, { timeout: 120 });
+      return;
+    }
+    window.setTimeout(go, yieldMs);
+  };
+  let framed = false;
+  window.requestAnimationFrame(() => {
+    framed = true;
+    fire();
+  });
+  window.setTimeout(() => {
+    if (!framed) {
+      framed = true;
+      fire();
+    }
+  }, yieldMs + 140);
 }
 
 function flushWaitersIfIdle(): void {
@@ -39,13 +77,15 @@ function flushWaitersIfIdle(): void {
 }
 
 function pump(): void {
-  const job = heavy.shift();
-  if (job) job();
-  else {
-    const start = performance.now();
-    while (light.length > 0 && performance.now() - start < LIGHT_BUDGET_MS) light.shift()?.();
+  if (heavy.length === 0 && light.length === 0) { pumping = false; flushWaitersIfIdle(); return; }
+  if (pausedLock || pausedUntil - performance.now() > 4) {
+    afterPaint(pump, heavy.length > 0 ? HEAVY_YIELD_MS : 0);
+    return;
   }
-  if (heavy.length > 0 || light.length > 0) { afterPaint(pump); return; }
+  const ranHeavy = heavy.length > 0;
+  if (ranHeavy) heavy.shift()?.();
+  else light.shift()?.();
+  if (heavy.length > 0 || light.length > 0) { afterPaint(pump, ranHeavy ? HEAVY_YIELD_MS : 0); return; }
   pumping = false;
   flushWaitersIfIdle();
 }
@@ -55,7 +95,7 @@ function enqueue(list: Job[], job: Job): () => void {
   const run = () => { if (live) job(); };
   list.push(run);
   window.clearTimeout(quietTimer);
-  if (!pumping) { pumping = true; afterPaint(pump); }
+  if (!pumping) { pumping = true; afterPaint(pump, heavy.length > 0 ? HEAVY_YIELD_MS : 0); }
   return () => {
     live = false;
     const i = list.indexOf(run);
@@ -66,7 +106,7 @@ function enqueue(list: Job[], job: Job): () => void {
 
 /** A live OpenUI miniature: one per turn. */
 export const queueMount = (job: Job): (() => void) => enqueue(heavy, job);
-/** A cheap DOM clone: several per turn within a 5 ms budget. */
+/** A cheap DOM clone: strictly one per animation frame. */
 export const queueClone = (job: Job): (() => void) => enqueue(light, job);
 
 /** Resolves once queued miniatures and active lazy captures finish, or on timeout. */

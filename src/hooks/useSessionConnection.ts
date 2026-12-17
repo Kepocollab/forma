@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { DEFAULT_LIVE_STATUS, clearLiveKey, configureLiveKey, type LiveKeyConfig } from "@/engine/liveClient";
 import { GATEWAY_DEFAULT_MODEL, withSelectedLiveModel } from "@/engine/liveShared";
 import type { LiveStatus } from "@/engine/types";
-import { isFrenchLanguageSelected, readSavedLiveModel, saveLiveModelChoice } from "./sessionHelpers";
+import { readSavedLiveModel, saveLiveModelChoice } from "./sessionHelpers";
+import { formatModelName } from "@/components/studio/FormaModelPicker";
 
 type Notice = (message: string) => void;
 
@@ -39,7 +40,12 @@ export function useSessionConnection(notify: Notice, connected: () => void, rese
     savedModelRef.current = clean;
     saveLiveModelChoice(clean);
     setLiveStatus((prev) => withSelectedLiveModel(prev, clean));
-    notify(isFrenchLanguageSelected() ? `Modèle · ${clean}` : `Model · ${clean}`);
+    const label = formatModelName(clean);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("forma:notify", { detail: { message: label, modelId: clean } }));
+    } else {
+      notify(label);
+    }
   }
 
   async function connectLiveKey(config: LiveKeyConfig, lang = "en"): Promise<void> {

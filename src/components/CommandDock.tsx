@@ -10,6 +10,7 @@ import type { StreamMode } from "@/engine/types";
 import { DOCK_ANCHORS, clampToViewport, isDockDragEnabled, nearestAnchorId, resolveAnchorTopLeft, type DockAnchorId, type DockPoint, type DockSize } from "@/components/dock/dockAnchors";
 import { LiquidMergeOverlay } from "@/components/dock/LiquidDockFilters";
 import { DockCompanion } from "@/components/companion/DockCompanion";
+import { playSendFx } from "@/components/companion/send/sendFx";
 
 export interface CommandDockProps {
   workspaceId: string;
@@ -97,8 +98,8 @@ export function CommandDock({ workspaceId, onSubmitPrompt, isStreaming, onStop, 
     if (!value && !hasDraftSources) { retract(); return; }
     const result = onSubmitPrompt(value);
     if (result === "preserve") return;
-    setSubmitted((prev) => ({ prompt: value, key: (prev?.key ?? 0) + 1 }));
-    retract();
+    playSendFx(inputRef.current); // reads the input before React clears it
+    setSubmitted((prev) => ({ prompt: value, key: (prev?.key ?? 0) + 1 })); retract();
   }
   function handleSubmit(event: FormEvent<HTMLFormElement>): void { event.preventDefault(); submitPrompt(); }
   function handleStop(): void {

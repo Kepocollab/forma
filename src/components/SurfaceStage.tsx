@@ -235,7 +235,7 @@ export function SurfaceStage({
         data-refining={run?.phase === "streaming" && run.kind === "refine" ? "true" : undefined}
         data-mode={host.readOnly ? "locked" : isPlanBWorkspace(saved) ? "plan-b" : "live"}
         data-ink={workspaceInk({ id: activeId, scenarioId: saved?.scenarioId, code: saved?.code || session.code, ink: saved?.ink })}
-        className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--signal)] shadow-[var(--focus-ring-glow)]" : ""}`}
+        className={`relative min-w-0 ${dragOver ? "forma-focus-glow rounded-[18px] ring-2 ring-[var(--focus-ring-edge)] shadow-[var(--focus-ring-glow)]" : ""}`}
       >
         {surfaceReady ? <ToolThemeBackdrop title={saved?.title} code={effectiveCode || saved?.code || session.code} scenarioId={saved?.scenarioId} /> : null}
         {showBefore && <div className="fs-before relative z-[1]">

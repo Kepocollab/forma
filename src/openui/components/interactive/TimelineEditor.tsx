@@ -8,7 +8,7 @@ import { useFormaHost } from "../../hostContext";
 import { renameTimelineClass, timelineCopy, useTimelineLanguage, useTimelineRename } from "./TimelineCopy";
 
 const fieldClass =
-  "min-h-11 w-full min-w-0 rounded-[9px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 py-1 text-base leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] sm:min-h-9 sm:text-[14px]";
+  "min-h-11 w-full min-w-0 rounded-[9px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 py-1 text-base leading-5 text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--focus-ring-edge)] sm:min-h-9 sm:text-[14px]";
 
 /** Compact Title / Phase / Window composer for user-added milestones. */
 export function TimelineAddForm({
@@ -106,14 +106,14 @@ export function TimelineAddForm({
       <button
         type="submit"
         disabled={title.trim().length === 0}
-        className="forma-press min-h-11 cursor-pointer rounded-[9px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-5 text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] sm:min-h-9"
+        className="forma-press min-h-11 cursor-pointer rounded-[9px] bg-[var(--accent)] px-2.5 text-[13px] font-medium leading-5 text-[var(--accent-fg)] disabled:cursor-default disabled:opacity-40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--focus-ring-edge)] sm:min-h-9"
       >
         {words.add}
       </button>
       <button
         type="button"
         onClick={onClose}
-        className="forma-press min-h-11 cursor-pointer rounded-[9px] px-2 py-1 text-[13px] font-medium leading-5 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)] sm:min-h-9"
+        className="forma-press min-h-11 cursor-pointer rounded-[9px] px-2 py-1 text-[13px] font-medium leading-5 text-[var(--fg-muted)] hover:text-[var(--fg)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--focus-ring-edge)] sm:min-h-9"
       >
         {words.cancel}
       </button>
@@ -160,7 +160,7 @@ export function CustomTimelineRow({
           disabled={readOnly}
           onPointerDown={wave.onPointerDown}
           onClick={(event) => { wave.trigger(event, !item.done ? "positive" : "signal"); onToggle(); }}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--signal)]"
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 text-left disabled:cursor-default focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--focus-ring-edge)]"
         >
           <CheckGlyph checked={item.done} shape="circle" className="mt-0.5" />
           <span className="flex min-w-0 flex-1 flex-col gap-1">

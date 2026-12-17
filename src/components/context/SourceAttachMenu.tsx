@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardPaste, FileText, FileUp, Layers, Plus } from "lucide-react";
+import { CalendarDays, FileText, FileUp, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import { Popup } from "../studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
@@ -31,8 +31,6 @@ export function SourceAttachButton({
   isHome = false,
   disabled = false,
   onAddFiles,
-  onOpenPasteModal,
-  onOpenWorkspaceMention,
   onTrySampleBrief,
 }: SourceAttachButtonProps) {
   const copy = getSourceCopy(lang);
@@ -55,7 +53,7 @@ export function SourceAttachButton({
         ref={fileRef}
         data-testid="source-file-input"
         type="file"
-        accept=".txt,.md,.csv,.tsv,.pdf,.png,.jpg,.jpeg,.eml,.html,.htm,.ics,.ical,.vcs"
+        accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.odt,.csv,.tsv,.txt,.md,.json,.yaml,.yml,.xml,.html,.htm,.eml,.ics,.ical,.vcs,.ts,.tsx,.js,.jsx,.mjs,.py,.rs,.go,.java,.c,.cpp,.h,.css,.scss,.sql,.sh,.toml,.ini,.env,.log"
         multiple
         onChange={handleFileChange}
         className="sr-only"
@@ -102,32 +100,12 @@ export function SourceAttachButton({
                 <button
                   type="button"
                   role="menuitem"
-                  data-testid="source-attach-paste"
-                  onClick={() => { setOpen(false); onOpenPasteModal(); }}
-                  className="fs-item forma-press"
-                >
-                  <ClipboardPaste size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{copy.pasteExcerpt}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
                   data-testid="source-attach-ics"
                   onClick={() => { setOpen(false); icsRef.current?.click(); }}
                   className="fs-item forma-press"
                 >
                   <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
                   <span>{fr ? "Importer un calendrier" : "Import a calendar"}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="source-attach-workspace"
-                  onClick={() => { setOpen(false); onOpenWorkspaceMention(); }}
-                  className="fs-item forma-press"
-                >
-                  <Layers size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{copy.fromWorkspace}</span>
                 </button>
                 {isHome && onTrySampleBrief ? (
                   <button

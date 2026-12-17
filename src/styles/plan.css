@@ -25,7 +25,7 @@ article:has(> .fp) { padding: 0; gap: 0; overflow: clip; border: 0 !important; b
   transition: opacity 140ms var(--fp-tactile), background-color 220ms var(--ease-hover), border-color 220ms var(--ease-hover), color 220ms var(--ease-hover), transform 140ms var(--fp-tactile);
 }
 .fp button:disabled { opacity: .4; cursor: default; }
-.fp button:focus-visible, .fp input:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); }
+.fp button:focus-visible, .fp input:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .fp-main { padding: 0 var(--fp-pad); }
 .fp-body { min-width: 0; padding: 0; margin: 0; border: 0; }
 .fp-body:disabled .fp-scene { pointer-events: none; }

@@ -5,6 +5,7 @@
 .fs-header {
   min-height: var(--header-h); max-width: 1440px; margin: 0 auto; padding: 6px clamp(10px,2vw,32px); gap: 10px;
   color: var(--fg); border-block-end: 1px solid var(--line); overflow-x: clip;
+  user-select: none; -webkit-user-select: none;
 }
 .fs-header button, .fs-popup button { cursor: pointer; }
 .fs-header button:focus:not(:focus-visible), .fs-popup button:focus:not(:focus-visible) {
@@ -13,7 +14,7 @@
 }
 .fs-header button:focus-visible, .fs-popup :focus-visible, .fs-home :focus-visible:not(textarea) {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px color-mix(in srgb, var(--signal) 68%, transparent);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .fs-logo { flex: none; gap: 8px; min-height: 44px; min-width: 44px; padding-inline: 6px; border-radius: 999px;
   font: 610 18px/1 var(--font-display,var(--font-sans)); letter-spacing: -.035em; }
@@ -89,7 +90,7 @@
 .fs-caption { padding: 8px 14px 6px; color: var(--fg-muted); font-size: 12px; line-height: 1.4; text-wrap: pretty; }
 .fs-back { margin-bottom: 4px; font-weight: 600; }
 .fs-rename { border: 1px solid var(--control-edge); margin-bottom: 6px; padding-inline: 12px 6px; border-radius: 10px; }
-.fs-rename:has(:focus-visible) { border-color: var(--signal); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.fs-rename:has(:focus-visible) { border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 .fs-rename input { padding: 8px 2px; min-width: 0; flex: 1; font-weight: 560; border-radius: 7px; }
 .fs-rename input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .fs-scroll {
@@ -118,6 +119,8 @@
   font: 550 12px/1 var(--font-sans); font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 0 var(--line-strong);
 }
+/* Selected row in OpenUI data tables inherits the instrument ink axis. */
+[data-testid="forma-data-table"] [data-row-id][data-selected=true] { box-shadow: inset 3px 0 0 var(--ink-data, var(--fg)); }
 
 /* OpenUiInspector soft-wrap & crisp horizontal scroll affordance without touching CodeStream. */
 #forma-inspector .forma-scroll-shadows { scrollbar-width: thin; scrollbar-color: var(--control-edge) transparent; }
@@ -175,8 +178,15 @@
   .fs-actions { gap: 2px; }
   .fs-sep { display: none; }
 }
+@media (max-width: 520px) {
+  .fs-header { padding-inline: 8px; gap: 2px; }
+  .fs-actions { gap: 2px; }
+}
+@media (max-width: 420px) {
+  .fs-header .fs-icon { width: 34px; height: 34px; }
+}
 @media (max-width: 380px) {
-  .fs-header:has(.fs-spaces-trigger) .fs-logo span { display: none; }
+  .fs-header .fs-logo span { display: none; }
 }
 .forma-close-x {
   touch-action: manipulation;

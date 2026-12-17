@@ -22,9 +22,11 @@ function render(data: Record<string, unknown>, readOnly = false) {
 }
 
 describe("first opening and return", () => {
-  it("opens on the safe-to-spend screen with one secondary expense trigger", () => {
+  it("opens on the safe-to-spend screen with quick expense entry", () => {
     const html = render(state);
-    expect(html).toContain("Ajouter la dépense");
+    expect(html).toContain('data-testid="ledger-quick"');
+    expect(html).toContain('aria-label="Montant rapide"');
+    expect(html).toContain("Ajouter ce montant");
     expect(html).toContain('aria-label="Budget mensuel"');
     expect(html).toContain("restent sur cet appareil");
     expect(html).not.toContain('aria-label="Montant"');
@@ -41,7 +43,8 @@ describe("first opening and return", () => {
     expect(current).toContain("Modifier la dépense");
     const locked = render(active, true);
     expect(locked).not.toContain("Modifier la dépense");
-    expect(locked).not.toContain("Ajouter la dépense");
+    expect(locked).not.toContain('data-testid="ledger-quick"');
+    expect(locked).not.toContain("Ajouter ce montant");
     expect(locked).not.toContain("ledger-budget");
     expect(locked).toContain("12,90");
   });

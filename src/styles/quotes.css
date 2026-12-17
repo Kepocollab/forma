@@ -11,7 +11,7 @@
 .fq button:disabled, .fq select:disabled, .fq-dialog button:disabled { cursor: default; }
 .fq :focus-visible, .fq-dialog :focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
   border-radius: 8px;
 }
 .fq-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 35%); gap: 24px; align-items: start; }
@@ -176,7 +176,7 @@
     touch-action: none;
   }
   .fq-scale input:disabled { pointer-events: none; }
-  .fq-scale:has(:focus-visible) { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); border-radius: 8px; }
+  .fq-scale:has(:focus-visible) { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); border-radius: 8px; }
   .fq-scale input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 }
 .fq-grid {

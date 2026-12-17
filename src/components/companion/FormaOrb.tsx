@@ -1,9 +1,10 @@
-import { memo, useEffect, useState, type JSX } from "react";
+import { memo, useEffect, useRef, useState, type JSX } from "react";
 import "@/styles/companion.css";
 import { TraitCompanion } from "./trait/TraitCompanion";
 import { homeBase, type HomeMood, type TraitCue } from "./trait/traitCues";
 import { IntroStage } from "./intro/IntroStage";
 import { galleryCalm } from "./galleryMount";
+import { PhenixEgg } from "./phenix/PhenixEgg";
 
 export type CompanionMood = HomeMood;
 
@@ -17,7 +18,7 @@ export interface FormaOrbProps {
   onIntroEnd?: () => void;
 }
 
-const WINK_AFTER_MS = 760;
+const WINK_AFTER_MS = 1080;
 
 const OPEN_LABEL: Record<CompanionMood, { fr: string; en: string }> = {
   entering: { fr: "Forma arrive. Ouvrir l’invite", en: "Forma is arriving. Open the prompt" },
@@ -35,6 +36,7 @@ const OPEN_LABEL: Record<CompanionMood, { fr: string; en: string }> = {
  */
 export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intro = false, onIntroEnd }: FormaOrbProps): JSX.Element {
   const [cue, setCue] = useState<TraitCue | null>(null);
+  const anchor = useRef<HTMLSpanElement | null>(null);
   const [waiting, setWaiting] = useState(mood === "entering");
   useEffect(() => {
     if (!waiting) return;
@@ -55,10 +57,11 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
   const label = open ? (lang === "fr" ? "Fermer l’invite de Forma" : "Close Forma’s prompt") : OPEN_LABEL[mood][lang];
 
   return (
-    <span className="fm-companion-anchor" data-intro={intro ? "" : undefined} data-waiting={waiting && !intro ? "" : undefined}>
+    <span ref={anchor} className="fm-companion-anchor" data-intro={intro ? "" : undefined} data-waiting={waiting && !intro ? "" : undefined}>
       <TraitCompanion base={homeBase(mood)} cue={cue} tether="free" bounds=".fm-companion-stage"
         label={label} expanded={open} className="fm-companion-trait" testId="forma-companion-orb" onActivate={onClick} />
       {intro && <IntroStage onDone={() => onIntroEnd?.()} />}
+      {!intro && <PhenixEgg anchor={anchor} lang={lang} />}
     </span>
   );
 });

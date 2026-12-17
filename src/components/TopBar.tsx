@@ -1,5 +1,5 @@
 import { ChevronDown, Clock3, Ellipsis, Lock, Redo2, Settings2, TriangleAlert, Undo2 } from "lucide-react";
-import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatShortcut } from "@/utils/platformShortcut";
 import { FieldContext } from "./dock/useWritingField";
 import { FormaMark } from "./FormaMark";
@@ -7,6 +7,8 @@ import { getChromeCopy } from "./chromeCopy";
 import { WorkspaceBar, type WorkspaceBarProps } from "./WorkspaceBar";
 import { KbdHint } from "./studio/KbdHint";
 import { Popup } from "./studio/Popup";
+import { DesktopModeButton } from "./studio/DesktopModeButton";
+import { ReplayIntroButton } from "./studio/ReplayIntroButton";
 import { GitToolsMenu } from "./studio/GitToolsMenu";
 import { GoogleWorkspaceMenu } from "./studio/GoogleWorkspaceMenu";
 import { WorkspaceMenu, type MenuPage } from "./studio/WorkspaceMenu";
@@ -52,6 +54,8 @@ export interface TopBarProps {
   onPasteTextAsSource?: (text: string, meta?: { title?: string; author?: string }) => void | boolean;
   onOpenPasteModal?: () => void;
   onOpenCalendar?: () => void;
+  desktopMode?: boolean;
+  onToggleDesktopMode?: () => void;
 }
 
 const noFields = () => () => undefined;
@@ -60,8 +64,6 @@ export function TopBar(props: TopBarProps) {
   const { spaces, showHome, lang = "en", onLogoClick } = props;
   const [open, setOpen] = useState<"spaces" | MenuPage | null>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
-  const homeSpacesRef = useRef<HTMLButtonElement>(null);
-  const homeSpacesId = useId();
   const moreRef = useRef<HTMLButtonElement>(null);
   const current = spaces?.items.find((w) => w.id === spaces.activeId);
   const status = useSyncExternalStore(watchStorage, () => localStatus(current?.id ?? ""), () => "saved" as const);
@@ -73,7 +75,6 @@ export function TopBar(props: TopBarProps) {
     : "Unsaved draft. Closing or reloading this tab will discard it.";
   const copy = getChromeCopy(lang);
   const label = showHome ? (fr ? "Réglages" : "Settings") : copy.workspaceActions;
-  const spacesLabel = fr ? "Mes espaces" : "Spaces";
   const titleLabel = fr ? "Changer ou renommer l’espace" : "Switch or rename space";
   const more = open !== null && open !== "spaces";
   const editable = !showHome && current && current.status !== "locked" && !props.isStreaming ? props.session : undefined;
@@ -96,18 +97,6 @@ export function TopBar(props: TopBarProps) {
         <FormaMark size={21} isStreaming={props.isStreaming} />
         <span>Forma</span>
       </button>
-      {showHome && spaces && spaces.items.length > 0 && <>
-        <button ref={homeSpacesRef} type="button" className="fs-spaces-trigger forma-press forma-focus-glow" data-testid="home-spaces"
-          aria-haspopup="menu" aria-controls={open === "spaces" ? homeSpacesId : undefined} aria-expanded={open === "spaces"}
-          title={fr ? "Ouvrir mes espaces" : "Open saved spaces"} onClick={() => setOpen(open === "spaces" ? null : "spaces")}>
-          <span>{spacesLabel}</span><ChevronDown size={14} aria-hidden="true" />
-        </button>
-        <Popup id={homeSpacesId} anchor={homeSpacesRef} align="start" kind="menu" label={spacesLabel} close={close} open={open === "spaces"} wide>
-          <WorkspaceBar {...spaces} lang={lang} onRename={undefined}
-            onSelect={(id) => { close(); spaces.onSelect(id); }}
-            onNew={() => { close(); onLogoClick?.(); }} onRetry={(id) => { close(); spaces.onRetry?.(id); }} />
-        </Popup>
-      </>}
       {!showHome && spaces && current && <>
         <span className="fs-sep" aria-hidden>/</span>
         <button ref={titleRef} type="button" className="fs-space-name forma-press forma-focus-glow" data-testid="space-title" aria-expanded={open === "spaces"}
@@ -147,7 +136,9 @@ export function TopBar(props: TopBarProps) {
             <Redo2 size={17} aria-hidden />
           </button>
         )}
-        <GitToolsMenu onBeforeOpen={close} />
+        {!props.desktopMode && <ReplayIntroButton lang={lang} onHome={showHome} goHome={() => { close(); onLogoClick?.(); }} />}
+        <DesktopModeButton lang={lang} active={props.desktopMode} onClick={props.onToggleDesktopMode} />
+        <GitToolsMenu lang={lang} onBeforeOpen={close} />
         <GoogleWorkspaceMenu
           lang={lang}
           onAddFiles={props.onAddFiles}

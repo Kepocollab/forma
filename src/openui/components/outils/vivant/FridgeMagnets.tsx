@@ -1,0 +1,242 @@
+/* 20 · Frigo : à consommer — porte de frigo et magnets triés par urgence, suggestion du soir et suivi anti-gaspillage. */
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { defineComponent, reactive, useIsStreaming, useStateField } from "@openuidev/react-lang";
+import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
+import "@/styles/outils-vivant.css";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { OutilFrame } from "../cadre/OutilFrame";
+import { flip, pop, shake } from "../cadre/outilKit";
+import { useOutilSelection } from "../cadre/outilSelection";
+import { LiquidTime } from "../temps/LiquidTime";
+import { formatFridgeSelection, parseFridgePaste } from "./vivantClipboard";
+import { hydrateFridgeState, readToolFallback, writeToolSnapshot } from "./vivantHydrate";
+import { fridgeDayLabel, fridgeTilt, suggestFridge, type FridgeItem, type FridgeState } from "./vivantLogic";
+import { animateFridgeRemoval, animateFridgeSignature, useRollReveal } from "./vivantMotion";
+
+const schema = z.object({
+  items: z.array(z.string()).default([]),
+  state: reactive(z.string()),
+  lang: z.enum(["fr", "en"]).default("fr"),
+});
+
+const DAY_CHOICES = [1, 3, 7] as const;
+
+export const FridgeMagnets = defineComponent({
+  name: "FridgeMagnets",
+  description:
+    "Interactive fridge door with tilted expiry magnets sorted by urgency, cook-first suggestions, eaten/tossed actions, and waste tracker. Pass items (\"Poulet:2\"), reactive $state, and lang.",
+  props: schema,
+  component: ({ props, bindSource }) => {
+    const field = useStateField("state", props.state);
+    const host = useFormaHost();
+    const streaming = useIsStreaming();
+    const readOnly = Boolean(host?.readOnly);
+    const lang = props.lang === "en" ? "en" : "fr";
+    const fr = lang === "fr";
+    const rawItems = Array.isArray(props.items) ? props.items.filter((s): s is string => typeof s === "string") : [];
+    const propsSig = JSON.stringify(rawItems);
+
+    const [fallback, setFallback] = useState<FridgeState | null>(() => {
+      const raw = typeof field.value === "string" ? field.value.trim() : "";
+      return raw.startsWith("{") ? null : readToolFallback<FridgeState>("frigo", propsSig);
+    });
+
+    const fridgeState = hydrateFridgeState(field.value, rawItems, fallback);
+    const sorted = [...fridgeState.items].sort((a, b) => a.days - b.days);
+    const selection = useOutilSelection(sorted.map((it) => String(it.id)));
+    const magnetRoving = useRovingHighlight(".fr-mag");
+    const clearSelection = selection.clearSelection;
+    useEffect(() => {
+      if (typeof window === "undefined") return;
+      const onWinDown = (e: PointerEvent) => {
+        const el = e.target instanceof Element ? e.target : null;
+        if (!el?.closest(".fr-mag, .outil-ctx-menu")) clearSelection();
+      };
+      window.addEventListener("pointerdown", onWinDown, true);
+      return () => window.removeEventListener("pointerdown", onWinDown, true);
+    }, [clearSelection]);
+
+    const [adding, setAdding] = useState(false);
+    const [draftName, setDraftName] = useState("");
+    const [draftDays, setDraftDays] = useState<number>(3);
+
+    const ulRef = useRef<HTMLUListElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const suggRef = useRef<HTMLParagraphElement | null>(null);
+    const wasteRef = useRef<HTMLElement | null>(null);
+    const removingRef = useRef(false);
+    const fridgeStateRef = useRef(fridgeState);
+    fridgeStateRef.current = fridgeState;
+
+    const suggestion = suggestFridge(sorted, lang);
+    useRollReveal(suggRef, suggestion);
+    const getMagnetEls = useCallback(
+      () => Array.from(ulRef.current?.querySelectorAll<HTMLElement>(".fr-mag") ?? []),
+      [],
+    );
+
+    const commit = useCallback(
+      (next: FridgeState) => {
+        if (readOnly || streaming) return;
+        setFallback(null);
+        field.setValue(JSON.stringify(next));
+        writeToolSnapshot("frigo", propsSig, next);
+      },
+      [field, propsSig, readOnly, streaming],
+    );
+
+    const removeSelected = (how: "eat" | "toss") => {
+      if (readOnly || streaming || removingRef.current || selection.selectedIds.length === 0) return;
+      const targets = new Set(selection.selectedIds);
+      removingRef.current = true;
+      animateFridgeRemoval(ulRef.current, targets, how, () => {
+        removingRef.current = false;
+        const latest = fridgeStateRef.current;
+        const removedCount = latest.items.filter((it) => targets.has(String(it.id))).length;
+        const nextItems = latest.items.filter((it) => !targets.has(String(it.id)));
+        flip(getMagnetEls, () => flushSync(() => {
+          selection.clearSelection();
+          commit({
+            ...latest,
+            items: nextItems,
+            waste: how === "toss" ? latest.waste + removedCount : latest.waste,
+          });
+        }));
+        if (how === "toss") window.requestAnimationFrame(() => pop(wasteRef.current, 0.6));
+      });
+    };
+
+    const handleSubmit = (e: FormEvent) => {
+      e.preventDefault();
+      if (readOnly || streaming) return;
+      const clean = draftName.trim();
+      if (!clean) {
+        shake(inputRef.current);
+        return;
+      }
+      const nextSeq = fridgeState.seq + 1;
+      const nextItem: FridgeItem = { id: nextSeq, name: clean.replace(/^./, (c) => c.toUpperCase()), days: draftDays };
+      setAdding(false);
+      setDraftName("");
+      flip(getMagnetEls, () => flushSync(() => commit({ ...fridgeState, items: [...fridgeState.items, nextItem], seq: nextSeq })));
+    };
+
+    const onDraftKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setAdding(false); e.currentTarget.blur(); }
+      else if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+    };
+
+    const onSignature = useCallback(() => animateFridgeSignature(ulRef.current), []);
+    const activeItems = sorted.filter((it) => selection.isSelected(String(it.id)));
+    const activeSummary = activeItems.length === 1 ? activeItems[0]!.name : activeItems.length > 1 ? `${activeItems.length} ${fr ? "produits" : "items"}` : "";
+
+    return (
+      <OutilFrame
+        toolId="frigo"
+        title={fr ? "Frigo : à consommer" : "Fridge: eat first"}
+        ink="forest"
+        collapsedLabel={suggestion}
+        selectedText={formatFridgeSelection(selection.selectedIds, sorted, lang)}
+        canPaste={(txt) => !readOnly && parseFridgePaste(txt).length > 0}
+        onPasteText={(txt) => {
+          const parsed = parseFridgePaste(txt);
+          if (parsed.length === 0) return;
+          let seq = fridgeState.seq;
+          const newItems: FridgeItem[] = parsed.map((p) => ({ id: (seq += 1), name: p.name, days: p.days }));
+          flip(getMagnetEls, () => flushSync(() => commit({ ...fridgeState, items: [...fridgeState.items, ...newItems].slice(0, 14), seq })));
+        }}
+        onSignature={onSignature}
+      >
+        <div {...(bindSource ? bindSource() : {})} className="obj fr" data-sk-nocontour="" data-testid="outil-frigo">
+          <div className="fr-door" data-sk="">
+            <div className="fr-top">
+              <span className="sec">{fr ? "À cuisiner d’abord" : "Cook first"}</span>
+              <p ref={suggRef} className="fr-sugg" data-ink="">{suggestion}</p>
+            </div>
+            <span className="fr-split" data-sk="" aria-hidden="true" />
+            <div
+              ref={magnetRoving.containerRef} className="fr-mags-host forma-roving-host"
+              onPointerMove={magnetRoving.onPointerMove} onPointerLeave={magnetRoving.onPointerLeave}
+              onFocusCapture={magnetRoving.onFocusCapture} onBlurCapture={magnetRoving.onBlurCapture}
+            >
+            <RovingPill style={magnetRoving.pillStyle} />
+            <ul ref={ulRef} className="fr-mags">
+              {sorted.map((it) => {
+                const idStr = String(it.id);
+                const selected = selection.isSelected(idStr);
+                return (
+                  <li key={it.id} data-fridge-id={it.id} style={{ "--t": `${fridgeTilt(it.id)}deg` } as CSSProperties}>
+                    <button
+                      type="button"
+                      className={`fr-mag${it.days <= 1 ? " is-urgent" : ""}`}
+                      data-id={it.id}
+                      data-selected={selected ? "true" : undefined}
+                      aria-pressed={selected}
+                      onClick={(e) => {
+                        setAdding(false);
+                        if (!e.shiftKey && !e.metaKey && !e.ctrlKey && selection.selectedIds.length === 1 && selected) {
+                          selection.clearSelection();
+                        } else {
+                          selection.toggleSelect(idStr, { shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
+                        }
+                      }}
+                      onContextMenu={() => { if (!selected) selection.toggleSelect(idStr); }}
+                    >
+                      <span className="fr-dot" aria-hidden="true" />
+                      <span className="fr-n">{it.name}</span>
+                      <span className="fr-d num"><LiquidTime text={fridgeDayLabel(it.days, lang)} running={false} done={false} /></span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            </div>
+            <div className="fr-act" aria-live="polite">
+              {adding ? (
+                <form className="fr-form" onSubmit={handleSubmit}>
+                  <span className="fr-in-wrap">
+                    <input
+                      ref={inputRef}
+                      autoFocus
+                      className="fr-in"
+                      placeholder={fr ? "Produit" : "Item"}
+                      maxLength={20}
+                      aria-label={fr ? "Produit" : "Item"}
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      onKeyDown={onDraftKeyDown}
+                    />
+                  </span>
+                  {DAY_CHOICES.map((d) => (
+                    <button key={d} type="button" className="chip fr-dd" aria-pressed={draftDays === d} onClick={() => setDraftDays(d)}>
+                      {d} {fr ? "j" : "d"}
+                    </button>
+                  ))}
+                  <button type="submit" className="btn-primary">{fr ? "Poser" : "Add"}</button>
+                </form>
+              ) : activeItems.length > 0 ? (
+                <>
+                  <span className="fr-for">{activeSummary}</span>
+                  <button type="button" className="btn-primary fr-eat" disabled={readOnly} onClick={() => removeSelected("eat")}>{fr ? "Mangé" : "Eaten"}</button>
+                  <button type="button" className="chip fr-toss" disabled={readOnly} onClick={() => removeSelected("toss")}>{fr ? "Jeté" : "Tossed"}</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="chip fr-add" disabled={readOnly} onClick={() => { setAdding(true); selection.clearSelection(); }}>{fr ? "+ Ajouter" : "+ Add"}</button>
+                  <span className="fr-waste">
+                    {fr ? "Jeté ce mois : " : "Tossed this month: "}
+                    <b ref={wasteRef} className="num"><LiquidTime text={String(fridgeState.waste)} running={false} done={false} /></b>
+                  </span>
+                </>
+              )}
+            </div>
+            <span className="fr-handle" data-sk="" aria-hidden="true" />
+            <span className="fr-handle fr-handle-top" aria-hidden="true" />
+          </div>
+        </div>
+      </OutilFrame>
+    );
+  },
+});

@@ -11,7 +11,7 @@
   opacity:1; color:var(--signal-ink, var(--signal)); background:var(--signal-soft);
 }
 .fs-instrument-pin > button:focus-visible {
-  opacity:1; outline:2px solid transparent; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  opacity:1; outline:2px solid transparent; box-shadow:var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 @media (hover:hover) {
   .fs-instrument-pin > button:hover { opacity:1; color:var(--fg); background:var(--surface-hover); }

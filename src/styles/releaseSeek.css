@@ -19,7 +19,7 @@
 }
 .fp .fp-goal:focus-visible { outline: none; box-shadow: none; }
 .fp-delta-wrap:has(.fp-goal:focus-visible) .fp-delta {
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal); border-color: var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); border-color: var(--focus-ring-edge);
 }
 @media (hover: hover) {
   .fp-delta-wrap:hover .fp-delta[data-interactive="true"] {
@@ -56,7 +56,7 @@
 .fp-seek summary { cursor: pointer; color: var(--fg); }
 .fp-seek details { margin-top: 5px; }
 .fp-seek label:nth-last-child(2):first-child { grid-column: 1 / -1; }
-.fp-seek select:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal); }
+.fp-seek select:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
 @container (max-width: 670px) {
   .fp-seek { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 6px 0 12px; }
   .fp .fp-seek-actions button { padding: 0 12px; font-size: 12px; }

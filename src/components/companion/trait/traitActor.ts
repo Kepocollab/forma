@@ -26,7 +26,13 @@ export class TraitActor extends TraitRig {
   setBase(base: TraitBase): void {
     if (base === this.base) return;
     this.base = base;
-    if (this.isBase()) { this.token += 1; this.rest(); }
+    if (this.isBase()) {
+      this.token += 1;
+      const s = this.s;
+      for (const sp of [s.rot, s.ox, s.oy, s.sx, s.sy, s.sz]) sp.reset();
+      s.sx.t = 1; s.sy.t = 1; s.sz.t = this.zoom; s.ox.t = 0; s.oy.t = 0; s.an.t = 1;
+      this.applyBasePose();
+    }
     this.wake();
   }
 
@@ -38,8 +44,19 @@ export class TraitActor extends TraitRig {
     else if (kind === "done") void this.done();
     else if (kind === "oops") void this.oops();
     else if (kind === "stopped") void this.stopped();
-    else if (kind === "shrink") void this.resize(0.72);
-    else void this.resize(1.32);
+    else if (kind === "shrink") void this.resize(0.72 * this.zoom);
+    else void this.resize(1.32 * this.zoom);
+  }
+
+  /** A new resting size (right-click + / −): the body swells or squeezes into it, then settles. */
+  async zoomTo(z: number, animate = true): Promise<void> {
+    const up = z > this.zoom, s = this.s; this.zoom = z; this.wake();
+    if (!animate || this.reduced) { s.sz.snap(z); return; } const tk = this.begin(up ? "grow" : "shrink");
+    this.face(up ? "wide" : "squeeze", up ? "bigo" : "flat"); this.flash(up ? "burst" : "comp", 560);
+    s.sz.tune(up ? 230 : 300, up ? 10 : 17); s.sz.t = z;
+    if (up) { s.sy.vel += 3.2; s.sx.vel -= 2.4; } else { s.sx.vel += 2.6; s.sy.vel -= 2; }
+    if (!await this.w(620, tk)) return;
+    this.face("happy", up ? "grin" : "smile"); if (await this.w(420, tk)) this.rest();
   }
 
   /** One streamed line: a nod and a pencil stroke while drawing. */
@@ -53,33 +70,50 @@ export class TraitActor extends TraitRig {
     this.wake();
   }
 
-  private held(): boolean { return this.mode === "hold" || this.mode === "drag"; }
+  protected held(): boolean { return this.mode === "hold" || this.mode === "drag"; }
 
-  private begin(mode: TraitMode): number {
+  protected begin(mode: TraitMode): number {
     this.token += 1; this.omega = 0; this.combo = 0;
     this.reset(); this.mode = mode;
     this.wake();
     return this.token;
   }
 
-  private async w(ms: number, tk: number): Promise<boolean> { await wait(ms); return !this.dead && this.token === tk; }
+  protected async w(ms: number, tk: number): Promise<boolean> { await wait(ms); return !this.dead && this.token === tk; }
 
   private async enter(): Promise<void> {
     const tk = this.begin("enter"), s = this.s;
     if (this.reduced) { this.rest(); return; }
-    s.sz.snap(0.3); s.sz.tune(240, 9); s.sz.t = 1; s.oy.snap(-24); s.oy.t = 0; s.sy.v = 1.2; s.sx.v = 0.85;
-    this.face("wide", "o");
-    if (!await this.w(300, tk)) return;
-    s.sy.vel -= 5; s.sx.vel += 4.5; this.flash("dust", 600); this.face("happy", "smile");
-    if (!await this.w(380, tk)) return;
-    this.rest();
+    s.sz.snap(0.76 * this.zoom); s.sz.tune(140, 14); s.sz.t = this.zoom;
+    s.oy.snap(-190); s.oy.tune(68, 2.5); s.oy.vel = 0; s.oy.t = 0;
+    s.sy.snap(1.16); s.sx.snap(0.86); s.sy.t = 1.22; s.sx.t = 0.82;
+    s.rot.snap(-9); s.rot.tune(110, 13); s.rot.t = 0;
+    this.look = { dx: 0, dy: 0.45 }; this.face("wide", "o");
+    if (!await this.w(210, tk)) return;
+    s.oy.tune(220, 14); s.oy.t = 0;
+    s.sy.tune(260, 12); s.sx.tune(260, 12);
+    s.sy.t = 0.72; s.sx.t = 1.28; s.sy.vel -= 3.2; s.sx.vel += 2.8; s.rot.t = 5;
+    this.look = { dx: 0, dy: -0.18 }; this.flash("dust", 580); this.face("happy", "smile");
+    if (!await this.w(115, tk)) return;
+    s.oy.tune(200, 11); s.oy.vel = -380; s.oy.t = 0;
+    s.sy.t = 1.15; s.sx.t = 0.87; s.rot.t = -3;
+    if (!await this.w(275, tk)) return;
+    s.sy.t = 1; s.sx.t = 1; s.rot.t = 0; s.sy.vel -= 3.4; s.sx.vel += 3.0; this.look = null;
+    if (!await this.w(420, tk)) return;
+    this.applyBasePose();
   }
 
   private async wink(): Promise<void> {
     if (!this.isBase()) return;
-    const tk = this.token;
-    this.face("neutral", "smile"); this.flash("wink", 430);
-    if (await this.w(760, tk) && this.isBase()) this.rest();
+    const tk = this.begin("wink"), s = this.s;
+    if (this.reduced) { this.face("neutral", "smile"); this.flash("wink", 600); if (await this.w(680, tk)) this.applyBasePose(); return; }
+    s.rot.tune(110, 14); s.rot.t = 7.5;
+    s.sy.tune(190, 15); s.sx.tune(190, 15); s.sy.t = 0.94; s.sx.t = 1.05;
+    s.oy.tune(150, 15); s.oy.t = -4;
+    this.look = { dx: 0.28, dy: -0.1 }; this.face("neutral", "smile"); this.flash("wink", 540);
+    if (!await this.w(540, tk)) return;
+    s.rot.t = 0; s.sy.t = 1; s.sx.t = 1; s.oy.t = 0; s.sy.vel += 0.9; s.sx.vel -= 0.7; this.look = null;
+    if (await this.w(360, tk)) this.applyBasePose();
   }
 
   private async done(): Promise<void> {
@@ -119,7 +153,7 @@ export class TraitActor extends TraitRig {
     const tk = this.begin(factor < 1 ? "shrink" : "grow"), s = this.s;
     if (factor < 1) {
       this.face("squeeze", "flat"); this.state("sweat", true);
-      s.sz.t = 1.08; s.sy.t = 1.05;
+      s.sz.t = 1.08 * this.zoom; s.sy.t = 1.05;
       if (!await this.w(320, tk)) return;
       this.flash("comp", 700); s.sz.tune(560, 28); s.sz.t = factor; s.sx.t = 1.15; s.sy.t = 0.8;
       if (!await this.w(170, tk)) return;
@@ -135,7 +169,7 @@ export class TraitActor extends TraitRig {
       this.face("happy", "grin");
     }
     if (!await this.w(850, tk)) return;
-    s.sz.tune(300, 13); s.sz.t = 1; this.face("neutral", "smile");
+    s.sz.tune(300, 13); s.sz.t = this.zoom; this.face("neutral", "smile");
     if (await this.w(520, tk)) this.rest();
   }
 
@@ -202,6 +236,7 @@ export class TraitActor extends TraitRig {
     s.py.t = b ? clamp(this.slotY + by + vy * 0.1, b.top + S * 0.6, b.bottom - S * 1.1) - this.slotY : by;
     if (!await this.w(170, tk)) return;
     s.sy.vel -= 4.5; s.sx.vel += 4;
+    if (this.opts.tether === "stay") { if (await this.w(340, tk)) this.applyBasePose(); return; }
     if (!await this.w(950, tk)) return;
     this.mode = "home"; this.face("neutral", "smile");
     s.px.tune(90, 17); s.py.tune(90, 17); s.px.t = 0; s.py.t = 0; s.oy.t = -10;

@@ -21,8 +21,8 @@ The Vite dev server proxies `/api` to `http://127.0.0.1:4319` by default.
 | Method | Path | Response |
 | :--- | :--- | :--- |
 | `OPTIONS` | any | `204` + CORS headers |
-| `GET` | `/api/health` | `{"ok":true,"engine":"forma-rust","version":"0.1.0","scenarios":3}` |
-| `GET` | `/api/scenarios` | `[{id,title,prompt,tag}]` for the three main scenarios |
+| `GET` | `/api/health` | `{"ok":true,"engine":"forma-rust","version":"0.1.0","scenarios":6}` |
+| `GET` | `/api/scenarios` | `[{id,title,prompt,tag}]` for the six main scenarios |
 | `POST` | `/api/stream` | SSE: `meta`, one `line` per program line, `done` |
 | `POST` | `/api/patch` | SSE: same framing for a `mergeStatements` delta |
 
@@ -46,8 +46,10 @@ data: {"ok":true}
 
 ## Content
 
-Screens: `savings`, `laptop`, `sprint`, plus chained `allocation` and
-`laptop-checklist`. Patches: `savings-stress`, `laptop-budget`, `sprint-protect`.
+Screens (6): `savings`, `rent-vs-buy`, `laptop`, `sprint`, `travel`,
+`subscriptions`, plus chained `allocation` and `laptop-checklist`. Patches (6):
+`savings-stress`, `laptop-budget`, `sprint-protect`, `travel-cut`,
+`rent-stress`, `sub-trim`.
 Prompt-only requests are scored against keywords and fall back to `savings`.
 
 The programs follow the real `src/openui/library.ts` contract:

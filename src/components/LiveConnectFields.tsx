@@ -4,18 +4,19 @@ import { useOpticalWave } from "@/hooks/useOpticalWave";
 import type { TravelLensState } from "@/hooks/useTravelLens";
 import { useWidthMorph } from "@/hooks/useWidthMorph";
 import { PROVIDER_PRESETS, type ProviderPreset } from "@/engine/providerCatalog";
+import { ProviderBrandIcon } from "./studio/AiBrandIcons";
 
 export const KEY_COMMAND = "npx @openuidev/cli@latest generate-api-key";
-export const LIVE_FIELD_CLASS = "forma-focus-glow h-11 min-h-11 w-full scroll-my-4 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--signal)]";
+export const LIVE_FIELD_CLASS = "forma-focus-glow h-11 min-h-11 w-full scroll-my-4 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--focus-ring-edge)]";
 export const LIVE_LABEL_CLASS = "mb-1.5 block text-[12px] leading-[18px] font-medium text-[var(--fg-muted)]";
 
-const PILL = "forma-press relative z-10 inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-2 text-[12px] font-medium sm:px-3";
-const ROW = "grid transition-[grid-template-rows] duration-300 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none";
+const PILL = "forma-press relative z-10 inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[12px] font-medium sm:px-2.5";
+const ROW = "grid transition-[grid-template-rows,opacity] duration-300 [transition-timing-function:var(--ease-morph)] motion-reduce:transition-none";
 
 /** 0fr <-> 1fr grid rows keep every view mounted while its height glides, with a 6px optical gutter so focus rings never clip. */
 export function LiveModalRow({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div aria-hidden={!open || undefined} className={`${ROW} ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+    <div aria-hidden={!open || undefined} className={`${ROW} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
       <div inert={!open} className="min-h-0 -mx-1.5 px-1.5 overflow-hidden overflow-clip">
         <div className="pt-1.5 pb-3.5">{children}</div>
       </div>
@@ -48,24 +49,25 @@ export function ProviderGrid({
         {PROVIDER_PRESETS.map((option) => (
           <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => onChoosePreset(option)} aria-pressed={preset.id === option.id}
             className={`${PILL} ${preset.id === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
-            {fr ? option.labelFr : option.label}
+            <ProviderBrandIcon id={option.id} size={14} />
+            <span className="truncate">{fr ? option.labelFr : option.label}</span>
           </button>
         ))}
       </div>
-      <div className="mt-2.5 flex min-h-[68px] flex-col justify-center">
+      <div className="mt-2.5 flex flex-col justify-center">
         {preset.id === "custom" ? null : (
           <button type="button" aria-expanded={advancedEndpoint} aria-controls="live-base-url" onClick={onToggleAdvanced}
             className="forma-press inline-flex min-h-11 w-fit items-center text-[12px] text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]">
             {fr ? "Endpoint avancé" : "Custom endpoint"}
           </button>
         )}
-        {editableEndpoint ? (
-          <div className={preset.id === "custom" ? "forma-blur-swap" : "forma-blur-swap mt-1"}>
+        <LiveModalRow open={editableEndpoint}>
+          <div className={preset.id === "custom" ? "" : "mt-0.5"}>
             <label className={LIVE_LABEL_CLASS} htmlFor="live-base-url">{fr ? "Adresse du fournisseur" : "Base URL"}</label>
             <input id="live-base-url" value={baseUrl} onChange={(event) => onChangeBase(event.target.value)}
               placeholder={preset.baseUrl || "https://api.example.com/v1"} autoComplete="off" spellCheck={false} className={LIVE_FIELD_CLASS} />
           </div>
-        ) : null}
+        </LiveModalRow>
       </div>
     </>
   );

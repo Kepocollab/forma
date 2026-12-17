@@ -1,0 +1,239 @@
+/* Forma — Famille Git (Local : 5 instruments dessinés par Trait, 120 Hz zéro saccade). */
+:root {
+  --git-seg-active: #FFFFFF;
+  --git-seg-shadow: 0 1px 3px rgba(24, 22, 19, 0.11), 0 0 0 1px var(--line);
+}
+:root.dark, [data-theme="dark"] {
+  --git-seg-active: #35302A;
+  --git-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(245, 241, 233, 0.16);
+}
+:root.dark .gt-badge.is-ok, [data-theme="dark"] .gt-badge.is-ok { color: #86E0B1; background: rgba(74, 155, 111, 0.24); }
+:root.dark .gt-badge.is-err, [data-theme="dark"] .gt-badge.is-err { color: #FCA5A5; background: rgba(220, 90, 74, 0.24); }
+:root.dark .gt-badge.is-warn, [data-theme="dark"] .gt-badge.is-warn { color: #FCD38D; background: rgba(217, 146, 46, 0.24); }
+:root.dark .gt-badge.is-ink, [data-theme="dark"] .gt-badge.is-ink { color: #F7C2A6; background: rgba(212, 120, 82, 0.28); }
+
+/* Primitives partagées Git & GitHub (<= 468 px pour fitScale === 1 sans saut sur bureau) */
+.outil-frame[data-outil-id^="git-"],
+.outil-frame[data-outil-id^="gh-"] { max-height: min(82vh, 560px) !important; }
+.gt-card { width: 468px; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.gt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gt-meta { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 560; color: var(--fg-muted); }
+.gt-mono { font-family: var(--font-mono); }
+.gt-plus { color: var(--positive); font-weight: 620; }
+.gt-minus { color: var(--prism-warm); font-weight: 620; }
+
+.gt-badge {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px;
+  background: var(--chip); color: var(--fg-muted); font-size: 12px; font-weight: 580; white-space: nowrap;
+  transition: background-color 220ms var(--ease-settle), color 220ms var(--ease-settle);
+}
+.gt-badge.is-ink { background: var(--ink-soft); color: var(--ink); }
+.gt-badge.is-ok { background: var(--positive-soft); color: var(--positive); }
+.gt-badge.is-err { background: var(--prism-warm-soft); color: var(--prism-warm); }
+.gt-badge.is-warn { background: var(--warning-soft); color: var(--warning); }
+
+/* Champ texte souligné à l'encre (zéro boîte bleue) */
+.gt-line-wrap { position: relative; flex: 1; min-width: 130px; padding-bottom: 3px; }
+.gt-line-wrap::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.4px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent); pointer-events: none;
+}
+.gt-line-wrap::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.8px;
+  background: var(--ink); transform: scaleX(0); transform-origin: left center;
+  transition: transform 260ms var(--ease-settle); pointer-events: none;
+}
+.gt-line-wrap:hover::after, .gt-line-wrap:focus-within::after { transform: scaleX(1); }
+.gt-line-in {
+  width: 100%; height: 32px; padding: 2px 0; border: 0; background: transparent;
+  font-size: 13px; font-weight: 540; color: var(--fg); caret-color: var(--ink);
+}
+.gt-line-in:is(:focus, :focus-visible) { box-shadow: none; background: transparent; }
+.gt-line-in::placeholder { color: var(--fg-muted); opacity: 0.72; }
+
+/* Onglets pilule avec survol liquide (RovingPill) */
+.gt-tabs {
+  position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px;
+  background: var(--chip); max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.gt-tabs::-webkit-scrollbar { display: none; }
+.gt-tab {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--fg-muted); font-size: 12px; font-weight: 560; cursor: pointer; white-space: nowrap;
+  transition: color 180ms var(--ease-morph), background-color 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle);
+}
+.gt-tab[aria-pressed="true"], .gt-tab:hover { color: var(--fg); }
+.gt-tab[aria-pressed="true"] { font-weight: 630; background: var(--git-seg-active); box-shadow: var(--git-seg-shadow); }
+
+/* Révélation horizontale fluide sans saut de boutons voisins */
+.gt-slot-x {
+  display: inline-grid; grid-template-columns: 0fr; opacity: 0; pointer-events: none;
+  transition: grid-template-columns 260ms var(--ease-settle), opacity 200ms var(--ease-tactile);
+}
+.gt-slot-x.is-open { grid-template-columns: 1fr; opacity: 1; pointer-events: auto; }
+.gt-slot-x > span { overflow: hidden; display: inline-flex; }
+
+/* Barré gauche → droite */
+.gt-strike { position: relative; display: inline-block; }
+.gt-strike::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 53%; height: 1.5px; border-radius: 2px;
+  background: currentColor; transform: scaleX(0); transform-origin: left center;
+  transition: transform 280ms var(--ease-settle); pointer-events: none;
+}
+.is-done .gt-strike { color: var(--fg-muted); }
+.is-done .gt-strike::after { transform: scaleX(1); }
+
+/* Bouton primaire désactivé sobre et lisible */
+.gt-card .btn-primary:disabled { opacity: 1; background: var(--chip); color: var(--fg-muted); }
+
+/* ── 01 · GitCommitBox ── */
+/* Fenêtre verrouillée : même hauteur de carte pour 3 ou 300 fichiers (tracé Trait cohérent, fitScale 1). */
+.gcm-trays { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; min-width: 0; }
+.gcm-tray {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px; border-radius: 10px; background: var(--chip);
+  height: 228px; width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; contain: layout paint style;
+}
+.gcm-tray.is-staged { background: color-mix(in srgb, var(--terra) 9%, var(--paper)); }
+.gcm-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; flex: none; min-width: 0; }
+.gcm-head .sec { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcm-head .gt-badge:not(.is-ink) { background: var(--paper); color: var(--fg); }
+.gcm-cmd { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-muted); }
+.gcm-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 5px; padding-right: 2px; scrollbar-width: thin;
+}
+.gcm-empty { margin: auto 0; padding: 12px 4px; text-align: center; font-size: 12px; color: var(--fg-muted); }
+.gcm-more { flex: none; padding: 2px 4px 4px; font-size: 11.5px; font-weight: 540; color: var(--fg-muted); }
+.gcm-file {
+  display: flex; flex-direction: column; flex-shrink: 0; padding: 7px 8px; border-radius: 8px;
+  background: var(--paper); box-shadow: 0 1px 2px rgba(24, 22, 19, 0.06);
+  transition: background-color 160ms var(--ease-tactile);
+}
+.gcm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gcm-name {
+  border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; flex: 1;
+  font-size: 12px; font-weight: 590; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gcm-move {
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px; border: 0; border-radius: 7px;
+  background: var(--chip); color: var(--fg); font-size: 13px; font-weight: 640; cursor: pointer;
+  display: inline-grid; place-items: center; flex: none;
+  transition: transform 180ms var(--ease-settle), background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile);
+}
+.gcm-move:hover { background: var(--ink-soft); color: var(--ink); }
+.gcm-move:active { transform: scale(0.88); }
+.gcm-drawer {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 200ms var(--ease-settle), opacity 160ms var(--ease-tactile);
+  will-change: grid-template-rows, opacity;
+}
+.gcm-file[data-open="true"] .gcm-drawer { grid-template-rows: 1fr; opacity: 1; }
+.gcm-drawer > div { min-height: 0; overflow: hidden; }
+.gcm-path {
+  margin: 5px 0 0; padding-top: 5px; border-top: 1px solid var(--paper-line);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); overflow-wrap: anywhere;
+}
+.gcm-note { margin: 3px 0 0; font-size: 11.5px; color: var(--fg-muted); }
+.gcm-foot { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+
+/* ── 02 · GitTimeMachine ── */
+.gtm-ruler { position: relative; padding: 4px 0 0; touch-action: none; cursor: ew-resize; }
+.gtm-svg { display: block; width: 100%; height: 70px; overflow: visible; }
+.gtm-rail { stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; }
+.gtm-fill { stroke: var(--amber); stroke-width: 3; stroke-linecap: round; }
+.gtm-tick { stroke: var(--fg-muted); stroke-width: 1.5; stroke-linecap: round; }
+.gtm-node { fill: var(--paper); stroke: var(--fg); stroke-width: 2; cursor: pointer; transition: fill 180ms var(--ease-tactile), stroke 180ms var(--ease-tactile); }
+.gtm-node.is-on { fill: var(--amber); stroke: var(--amber); }
+.gtm-lbl { font-size: 12px; font-weight: 560; fill: var(--fg-muted); text-anchor: middle; pointer-events: none; }
+.gtm-lbl.is-on { fill: var(--fg); font-weight: 650; }
+.gtm-needle { pointer-events: none; will-change: transform; }
+.gtm-snap {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  padding: 11px 13px; border-radius: 10px; background: var(--chip);
+}
+.gtm-title { font-size: 14px; font-weight: 620; margin: 0 0 2px; }
+.gtm-sub { font-size: 12px; color: var(--fg-muted); }
+.gtm-stats { display: flex; gap: 7px; font-size: 13.5px; }
+.gtm-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ── 03 · GitBranchSwitch ── */
+.gbr-box { padding: 6px; border-radius: 10px; background: var(--chip); }
+.gbr-svg { display: block; width: 100%; height: 134px; overflow: visible; }
+.gbr-track { fill: none; stroke: var(--line-strong); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke 260ms var(--ease-morph); }
+.gbr-track.is-main { stroke: var(--fg); stroke-width: 2.8; }
+.gbr-track.is-active { stroke: var(--prussian); stroke-width: 3; }
+.gbr-track.is-merged { stroke: var(--forest); stroke-width: 2.8; }
+.gbr-track.is-paused { stroke: var(--fg-muted); stroke-dasharray: 5 5; opacity: 0.72; }
+.gbr-merge {
+  fill: none; stroke: var(--forest); stroke-width: 2.8; stroke-linecap: round;
+  stroke-dasharray: 140; stroke-dashoffset: 140; transition: stroke-dashoffset 480ms var(--ease-morph);
+}
+.gbr-merge.is-shown { stroke-dashoffset: 0; }
+.gbr-dot { fill: var(--paper); stroke: var(--fg); stroke-width: 2.2; cursor: pointer; transition: fill 200ms var(--ease-tactile), stroke 200ms var(--ease-tactile), opacity 240ms var(--ease-tactile); }
+.gbr-dot.is-active { fill: var(--prussian); stroke: var(--prussian); }
+.gbr-dot.is-merged { fill: var(--forest); stroke: var(--forest); }
+.gbr-name { font-size: 12px; font-weight: 600; fill: var(--fg); cursor: pointer; }
+.gbr-sub { font-size: 12px; font-weight: 560; fill: var(--fg-muted); cursor: pointer; }
+.gbr-pin { transition: transform 380ms var(--ease-morph); will-change: transform; pointer-events: none; }
+.gbr-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ── 04 · GitSyncBridge ── */
+.gbg-grid { display: grid; grid-template-columns: 144px minmax(0, 1fr) 144px; gap: 6px; align-items: stretch; }
+.gbg-pier { display: flex; flex-direction: column; gap: 6px; padding: 9px; border-radius: 10px; background: var(--chip); }
+.gbg-pname { font-size: 12.5px; font-weight: 640; }
+.gbg-psub { font-size: 12px; color: var(--fg-muted); }
+.gbg-list { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+.gbg-pkt {
+  position: relative; padding: 5px 8px 5px 11px; border-radius: 7px; background: var(--paper); font-size: 12px; font-weight: 560;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.gbg-pkt::before {
+  content: ""; position: absolute; left: 4px; top: 5px; bottom: 5px; width: 2.5px; border-radius: 99px; background: var(--prussian);
+}
+.gbg-pkt.is-remote::before { background: var(--amber); }
+.gbg-pkt.is-synced { color: var(--fg-muted); }
+.gbg-pkt.is-synced::before { background: var(--forest); }
+.gbg-mid { display: flex; align-items: center; justify-content: center; min-height: 132px; }
+.gbg-svg { width: 100%; height: 132px; overflow: visible; }
+.gbg-arc { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; transition: stroke 240ms var(--ease-morph); }
+.gbg-arc.is-push { stroke: var(--prussian); stroke-width: 2.4; }
+.gbg-arc.is-pull { stroke: var(--amber); stroke-width: 2.4; }
+.gbg-lbl { font-size: 12px; font-weight: 600; fill: var(--fg-muted); text-anchor: middle; }
+.gbg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ── 05 · GitConflictArbiter ── */
+.gcf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gcf-side {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border-radius: 10px;
+  background: var(--chip); border: 0; text-align: left; cursor: pointer;
+  transition: background-color 180ms var(--ease-settle), box-shadow 180ms var(--ease-settle), transform 180ms var(--ease-settle);
+}
+.gcf-side:active { transform: scale(0.98); }
+.gcf-side[aria-pressed="true"] { background: var(--ink-soft); box-shadow: inset 0 0 0 1.6px var(--ink); }
+.gcf-code {
+  margin: 0; padding: 6px 8px; border-radius: 7px; background: var(--paper);
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.42; white-space: pre-wrap; word-break: break-word;
+}
+.gcf-prev {
+  position: relative; padding: 9px 11px 9px 14px; border-radius: 9px; background: var(--positive-soft);
+  display: flex; flex-direction: column; gap: 4px; transition: background-color 240ms var(--ease-settle);
+}
+.gcf-prev::before {
+  content: ""; position: absolute; left: 5px; top: 7px; bottom: 7px; width: 3px; border-radius: 99px;
+  background: var(--forest); transition: background-color 240ms var(--ease-settle);
+}
+.gcf-prev.is-open { background: var(--prism-warm-soft); }
+.gcf-prev.is-open::before { background: var(--verm); }
+.gcf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 520px) {
+  .gt-card { width: 100%; padding: 14px; }
+  .gcm-trays, .gcf-grid, .gbg-grid { grid-template-columns: 1fr; }
+  .gcm-tray { height: 150px; }
+  .gbg-mid { min-height: 76px; }
+  .gbg-svg { height: 74px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gt-card *, .gt-card *::before, .gt-card *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

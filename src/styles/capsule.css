@@ -23,14 +23,14 @@
 .forma-dock input { width: 0; min-height: 44px; }
 .forma-dock.forma-glass-bar:has(input:focus-visible),
 .forma-dock.forma-glass-bar:has(input:focus) {
-  border-color: var(--signal);
+  border-color: var(--focus-ring-edge);
   box-shadow: var(--capsule-shadow), var(--focus-ring-glow);
 }
 .forma-glass-bar:focus-visible,
 .forma-glass-bar button:focus-visible,
 .forma-send-orb:focus-visible {
   outline: 2px solid transparent;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 .forma-send-orb, .fs-accent-action {
   border: 1px solid var(--line-strong);

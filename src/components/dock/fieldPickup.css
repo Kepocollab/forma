@@ -14,7 +14,7 @@
   background:transparent; color:var(--fg-muted);
 }
 .field-pickup svg { transition:color 120ms, transform 160ms var(--ease-morph); }
-.field-pickup:focus-visible { outline:none; box-shadow:inset 0 0 0 1.5px var(--signal), var(--focus-ring-glow); }
+.field-pickup:focus-visible { outline:none; box-shadow:inset 0 0 0 1.5px var(--focus-ring-edge), var(--focus-ring-glow); }
 .field-pickup[aria-expanded=true],.field-pickup:focus-visible { color:var(--fg); }
 @media (hover:hover) {
   .field-pickup:hover svg { color:var(--fg); transform:scale(1.13); }

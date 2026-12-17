@@ -4,6 +4,8 @@ import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/googleMenu.css";
 import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "./GoogleBrandIcons";
 import { Popup } from "./Popup";
+import { ConnectCard } from "./ConnectCard";
+import { useLinks } from "@/connectors/demo/links";
 
 export interface GoogleWorkspaceMenuProps {
   lang?: ContextLang;
@@ -20,8 +22,11 @@ const GOOGLE_TOOLS = [
   { id: "calendar", label: "Google Calendar", Icon: GoogleCalendarIcon },
 ] as const;
 
-export function GoogleWorkspaceMenu({ onBeforeOpen }: GoogleWorkspaceMenuProps) {
+export function GoogleWorkspaceMenu({ onBeforeOpen, lang = "fr" }: GoogleWorkspaceMenuProps) {
   const [open, setOpen] = useState(false);
+  const [card, setCard] = useState<(typeof GOOGLE_TOOLS)[number] | null>(null);
+  const links = useLinks();
+  const fr = lang !== "en";
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const roving = useRovingHighlight(".fs-item");
@@ -85,22 +90,26 @@ export function GoogleWorkspaceMenu({ onBeforeOpen }: GoogleWorkspaceMenuProps) 
         >
           <RovingPill style={roving.pillStyle} />
           <div className="fs-menu-page">
-            {GOOGLE_TOOLS.map(({ id, label, Icon }) => (
+            {GOOGLE_TOOLS.map((tool) => (
               <button
-                key={id}
+                key={tool.id}
                 type="button"
                 role="menuitem"
                 className="fs-item gw-item forma-press text-[14px]"
-                data-testid={`google-workspace-${id}`}
-                onClick={() => setOpen(false)}
+                data-testid={`google-workspace-${tool.id}`}
+                onClick={() => { setOpen(false); setCard(tool); }}
               >
-                <span className="gw-item-icon"><Icon size={20} /></span>
-                <span>{label}</span>
+                <span className="gw-item-icon"><tool.Icon size={20} /></span>
+                <span>{tool.label}</span>
+                <span className="cc-item-sub" data-on={links.has(tool.id) ? "" : undefined}>
+                  {links.has(tool.id) ? (fr ? "Connecté" : "Connected") : (fr ? "Connecter" : "Connect")}
+                </span>
               </button>
             ))}
           </div>
         </div>
       </Popup>
+      {card && <ConnectCard key={card.id} id={card.id} Icon={card.Icon} lang={fr ? "fr" : "en"} anchor={triggerRef} onClose={() => setCard(null)} />}
     </div>
   );
 }

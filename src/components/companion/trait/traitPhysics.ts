@@ -31,9 +31,9 @@ export type SpringName = "px" | "py" | "ox" | "oy" | "rot" | "sx" | "sy" | "sz" 
 
 /** stiffness, damping, rest value. */
 export const SPRING_DEFAULTS: Readonly<Record<SpringName, readonly [number, number, number]>> = {
-  px: [220, 26, 0], py: [220, 26, 0], ox: [200, 18, 0], oy: [200, 18, 0], rot: [170, 16, 0],
-  sx: [260, 13, 1], sy: [260, 13, 1], sz: [180, 14, 1], gx: [120, 15, 0], gy: [120, 15, 0],
-  an: [200, 22, 1], bob: [30, 11, 1],
+  px: [220, 26, 0], py: [220, 26, 0], ox: [180, 18, 0], oy: [180, 18, 0], rot: [115, 16, 0],
+  sx: [240, 14, 1], sy: [240, 14, 1], sz: [180, 14, 1], gx: [90, 16, 0], gy: [90, 16, 0],
+  an: [200, 22, 1], bob: [28, 11, 1],
 };
 
 export type SpringSet = Record<SpringName, Spring>;

@@ -11,40 +11,49 @@ import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseA
  */
 const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
-export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-neon-free";
-const OPENAI_DEFAULT_MODEL = "gpt-4.1-mini";
+export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
+const OPENAI_DEFAULT_MODEL = "gpt-6.2-sol";
 export const DEFAULT_MODELS = [
-  "google/gemini-4-neon-free",
-  "google/gemini-3-flash",
-  "openai/gpt-4.1-mini",
-  "anthropic/claude-haiku-4.5",
-  "openai/gpt-5-mini",
-  "google/gemini-3-pro",
-  "openai/gpt-4.1",
-  "openai/gpt-5",
-  "anthropic/claude-sonnet-4",
-  "anthropic/claude-sonnet-4.5",
-  "anthropic/claude-sonnet-5",
-  "gpt-4.1-mini",
-  "gpt-4.1",
+  "google/gemini-4-hydrogen-free",
+  "google/gemini-3.1-flash-lite-free",
 ];
 const MAX_HISTORY = 6;
 const MAX_CODE_CHARS = 8000;
 const MAX_PROMPT_CHARS = 16000;
 const MAX_TITLE_CHARS = 160;
 const MAX_ERROR_CHARS = 400;
+const MAX_ATTACHMENTS = 6;
+const MAX_ATTACHMENT_TEXT_CHARS = 24_000;
+const MAX_ATTACHMENT_IMAGE_CHARS = 2_500_000;
+const IMAGE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
 interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 const ENV_FALLBACKS = [
-  ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"], ["DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"],
-  ["GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"], ["ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-haiku-4-5"],
+  ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-4-neon"], ["DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"],
+  ["GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon"], ["ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-5-5"],
   ["GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"], ["MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"],
 ] as const;
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
-interface ChatMessage { role: string; content: string }
-
+type ChatContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ChatContentPart[] }
+interface CleanAttachment { label: string; dataUrl?: string; text?: string }
+/** Strictly validates optional `attachments` from the request body (max 6, safe image data URLs, clipped text). */
+function readAttachments(value: unknown): CleanAttachment[] {
+  if (!Array.isArray(value)) return [];
+  const out: CleanAttachment[] = [];
+  for (const raw of value.slice(0, MAX_ATTACHMENTS)) {
+    if (!isRecord(raw)) continue;
+    const label = clip(cleanString(raw.label).replace(/[\r\n]+/g, " "), 80) || "Attachment";
+    const kind = cleanString(raw.kind);
+    const url = typeof raw.dataUrl === "string" ? raw.dataUrl.trim() : "";
+    const text = typeof raw.text === "string" ? raw.text.trim() : "";
+    if (kind === "image" && url.length > 0 && url.length <= MAX_ATTACHMENT_IMAGE_CHARS && IMAGE_DATA_URL.test(url)) out.push({ label, dataUrl: url });
+    else if (kind === "text" && text.length > 0) out.push({ label, text: clip(text, MAX_ATTACHMENT_TEXT_CHARS) });
+  }
+  return out;
+}
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function clip(text: string, limit: number): string { return text.length <= limit ? text : `${text.slice(0, limit)}…`; }
@@ -65,15 +74,13 @@ function jsonResponse(status: number, payload: unknown, headers?: Record<string,
 }
 function errorResponse(status: number, type: string, message: string): Response { return jsonResponse(status, { ok: false, error: { type, message } }); }
 function availableStatus(provider: ChatProvider, model: string, models: string[]): LiveStatusPayload { return { ok: true, available: true, provider, model, models, source: "env", statelessProxy: true }; }
-
 function isPublicIpv4(host: string): boolean {
   const parts = host.split(".").map((part) => Number(part));
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
   const [a, b] = parts as [number, number, number, number];
   if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127)) return false;
   if ((a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0)) return false;
-  if ((a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0)) return false;
-  return true;
+  return !((a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0));
 }
 /** SSRF guard for caller BYOK bases: public https hosts only (no private/internal names). */
 export function isPublicHttpsBaseUrl(value: string): boolean {
@@ -81,22 +88,17 @@ export function isPublicHttpsBaseUrl(value: string): boolean {
   try { url = new URL(value.trim()); } catch { return false; }
   if (url.protocol !== "https:" || url.username.length > 0 || url.password.length > 0) return false;
   const host = url.hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
-  if (host.length === 0 || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false;
-  if (host.includes(":")) return false;
+  if (host.length === 0 || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.includes(":")) return false;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPublicIpv4(host);
   return host.includes(".") && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(host);
 }
-
 function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: ResolvedConfig | null } {
   const get = (key: keyof EnvLike): string => cleanString(env[key]);
-  const requested = get("OPENUI_MODEL");
-  const customBase = get("OPENUI_BASE_URL");
-  const thesys = get("THESYS_API_KEY");
+  const requested = get("OPENUI_MODEL"), customBase = get("OPENUI_BASE_URL"), thesys = get("THESYS_API_KEY");
   if (thesys.length > 0) {
     const custom = customBase.length > 0 && !isThesysGatewayBase(customBase) ? customBase : null;
     const provider: ChatProvider = custom === null ? "openui-gateway" : "openai-compatible";
-    const override = get("FORMA_OPENUI_MODEL") || requested;
-    const model = override.length > 0 ? override : GATEWAY_DEFAULT_MODEL;
+    const model = get("FORMA_OPENUI_MODEL") || requested || GATEWAY_DEFAULT_MODEL;
     const baseUrl = trimBase(custom ?? (customBase.length > 0 ? customBase : GATEWAY_BASE_URL));
     const models = serverAllowlist(env, model);
     return { status: availableStatus(provider, model, models), config: { apiKey: thesys, provider, baseUrl, defaultModel: model, models } };
@@ -110,7 +112,7 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
   }
   for (const [key, fallbackBase, fallbackModel] of ENV_FALLBACKS) {
     const apiKey = get(key); if (apiKey.length === 0) continue;
-    const model = requested.length > 0 ? requested : fallbackModel; const baseUrl = trimBase(customBase.length > 0 ? customBase : fallbackBase);
+    const model = requested.length > 0 ? requested : fallbackModel, baseUrl = trimBase(customBase.length > 0 ? customBase : fallbackBase);
     const models = serverAllowlist(env, model);
     return { status: availableStatus("openai-compatible", model, models), config: { apiKey, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
@@ -153,16 +155,16 @@ function serializeLiveState(value: unknown): string {
 function patchUserMessage(record: Record<string, unknown>, prompt: string): string {
   const instruction = cleanString(record.instruction) || cleanString(record.label) || prompt;
   const parts = [`Patch the current surface in place: ${instruction}`];
-  const patchId = cleanString(record.patchId);
+  const patchId = cleanString(record.patchId), stateText = serializeLiveState(record.liveState);
   if (patchId.length > 0) parts.push(`Patch id: ${patchId}`);
-  const stateText = serializeLiveState(record.liveState);
   if (stateText.length > 0) parts.push(`Live $state: ${stateText}`);
   parts.push("Return only the changed or added OpenUI Lang statements (plus the updated container statement if you add a child), with no fences or prose.");
   return parts.join("\n");
 }
 function buildMessages(record: Record<string, unknown>, prompt: string, system: string): ChatMessage[] {
-  const patch = isPatchMode(record);
-  const messages: ChatMessage[] = [{ role: "system", content: patch ? `${system}\n\n${PATCH_ADDENDUM}` : system }];
+  const patch = isPatchMode(record), add = cleanString(record.systemAddendum);
+  const sys = !patch && add.startsWith("STRICT:") ? add : patch ? `${system}\n\n${PATCH_ADDENDUM}` : add ? `${system}\n\n${add}` : system;
+  const messages: ChatMessage[] = [{ role: "system", content: sys }];
   if (Array.isArray(record.history)) {
     for (const item of record.history.slice(-MAX_HISTORY)) {
       if (!isRecord(item)) continue;
@@ -173,7 +175,15 @@ function buildMessages(record: Record<string, unknown>, prompt: string, system: 
   }
   const currentCode = cleanString(record.currentCode);
   if (currentCode.length > 0) messages.push({ role: "assistant", content: clip(currentCode, MAX_CODE_CHARS) });
-  messages.push({ role: "user", content: patch ? patchUserMessage(record, prompt) : prompt });
+  const attachments = readAttachments(record.attachments);
+  let userText = patch ? patchUserMessage(record, prompt) : prompt;
+  const textBlocks = attachments.filter((item) => item.text !== undefined).map((item) => `--- [${item.label}] ---\n${item.text}`);
+  if (textBlocks.length > 0) userText = `${userText}\n\n${textBlocks.join("\n\n")}`;
+  const imageUrls = attachments.flatMap((item) => (item.dataUrl ? [item.dataUrl] : []));
+  const content: string | ChatContentPart[] = imageUrls.length > 0
+    ? [{ type: "text", text: userText }, ...imageUrls.map((url): ChatContentPart => ({ type: "image_url", image_url: { url } }))]
+    : userText;
+  messages.push({ role: "user", content });
   return messages;
 }
 async function upstreamErrorResponse(upstream: Response): Promise<Response> {
@@ -192,12 +202,9 @@ function upstreamSignal(requestSignal: AbortSignal): { signal: AbortSignal; clea
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   const forward = (): void => controller.abort();
-  if (requestSignal.aborted) controller.abort();
-  else requestSignal.addEventListener("abort", forward, { once: true });
+  if (requestSignal.aborted) controller.abort(); else requestSignal.addEventListener("abort", forward, { once: true });
   const cleanup = (): void => { clearTimeout(timer); requestSignal.removeEventListener("abort", forward); };
-  const parts: AbortSignal[] = [controller.signal];
-  if (typeof AbortSignal.timeout === "function") parts.push(AbortSignal.timeout(UPSTREAM_TIMEOUT_MS));
-  if (typeof AbortSignal.any === "function") return { signal: AbortSignal.any([requestSignal, ...parts]), cleanup };
+  if (typeof AbortSignal.any === "function") return { signal: AbortSignal.any([requestSignal, controller.signal, ...(typeof AbortSignal.timeout === "function" ? [AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)] : [])]), cleanup };
   return { signal: controller.signal, cleanup };
 }
 function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig | Response {
@@ -248,15 +255,11 @@ export async function POST(request: Request): Promise<Response> {
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
   const baseEnv = approved ? resolveFromEnv(process.env).config : null;
-  const approvedResolved = approved && baseEnv && (baseEnv.models ?? [baseEnv.defaultModel]).includes(approved.route.model)
-    ? { ...baseEnv, defaultModel: approved.route.model }
-    : baseEnv;
+  const approvedResolved = approved && baseEnv && (baseEnv.models ?? [baseEnv.defaultModel]).includes(approved.route.model) ? { ...baseEnv, defaultModel: approved.route.model } : baseEnv;
   const resolved = approved ? approvedResolved : resolveRequestConfig(record);
   if (resolved instanceof Response) return resolved;
   const expectedRoute = resolved && approved && baseEnv ? describeReviewedRoute(resolved, baseEnv.defaultModel) : undefined;
-  if (resolved === null || approved && !sameReviewedRoute(approved.route, expectedRoute)) {
-    return errorResponse(409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.");
-  }
+  if (resolved === null || approved && !sameReviewedRoute(approved.route, expectedRoute)) return errorResponse(409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.");
   if (!resolved.byok) {
     const limit = checkServerRateLimit(extractClientIp(request.headers));
     if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
@@ -265,11 +268,9 @@ export async function POST(request: Request): Promise<Response> {
   const useCloudAutofix = isThesysGatewayBase(resolved.baseUrl) || resolved.provider === "openui-gateway";
   const promptKind: PromptKind = reviewed ? "reviewed" : edit ? (useCloudAutofix ? "approved-edit-cloud" : "approved-edit-direct") : useCloudAutofix ? "openui-gateway" : resolved.provider;
   try { systemPrompt = readSystemPrompt(promptKind); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
-  const messages: ChatMessage[] = approved ? [
-    { role: "system", content: systemPrompt },
-    ...(edit ? [{ role: "assistant", content: edit.program }] : []),
-    { role: "user", content: prompt },
-  ] : buildMessages(record, prompt, systemPrompt);
+  const messages: ChatMessage[] = approved
+    ? [{ role: "system", content: systemPrompt }, ...(edit ? [{ role: "assistant" as const, content: edit.program }] : []), { role: "user", content: prompt }]
+    : buildMessages(record, prompt, systemPrompt);
   let upstream: Response;
   const timeout = upstreamSignal(request.signal);
   try {
@@ -282,18 +283,12 @@ export async function POST(request: Request): Promise<Response> {
     timeout.cleanup();
     const detail = error instanceof Error && error.name === "AbortError" ? "Upstream provider timed out." : "Cannot reach the upstream provider.";
     return errorResponse(502, "upstream_error", detail);
-  }
-  timeout.cleanup();
+  } finally { timeout.cleanup(); }
   if (!upstream.ok) return upstreamErrorResponse(upstream);
-  if (approved && !/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) {
-    await upstream.body?.cancel().catch(() => undefined);
-    return errorResponse(502, "upstream_format", "The approved AI service did not return a stream.");
-  }
+  if (approved && !/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) { await upstream.body?.cancel().catch(() => undefined); return errorResponse(502, "upstream_format", "The approved AI service did not return a stream."); }
   if (upstream.body === null) return errorResponse(502, "upstream_error", "The upstream provider returned no stream.");
   const firstLine = edit ? "Approved edit" : reviewed ? "Text suggestion" : variant ? "Approved variant" : prompt.split("\n")[0] ?? "Live surface";
   const meta: StreamMeta = { scenarioId: edit ? "approved-edit" : clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
   const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined, Boolean(reviewed));
-  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store",
-    ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}),
-  } });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}) } });
 }

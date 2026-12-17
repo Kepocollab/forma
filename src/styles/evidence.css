@@ -31,7 +31,7 @@
 .forma-evidence button:enabled:active { transform: scale(0.96); }
 .forma-evidence :is(button, input):focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
 }
 .forma-evidence [aria-invalid=true],
 .ev-cell[data-excluded=true] :is(.ev-failure, .ev-amount) {
@@ -140,11 +140,11 @@
 .ev-cell:has(.ev-amount input:focus-visible) {
   outline: none;
   border-radius: 12px;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .ev-limit:has(input:focus-visible) {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .ev-candidate, .ev-amount, .ev-cell { cursor: text; }
 fieldset:disabled .ev-cell,

@@ -86,7 +86,8 @@
   --capsule-spec: inset 0 1px 0 rgba(255, 253, 248, 0.9);
   --capsule-shadow: 0 12px 30px rgba(43, 33, 22, 0.12), 0 2px 8px rgba(43, 33, 22, 0.06), inset 0 1px 0 rgba(255, 253, 248, 0.9);
   --capsule-orb-shadow: 0 8px 20px rgba(30, 90, 120, 0.24), inset 0 1px 0 rgba(255, 253, 248, 0.5);
-  --focus-ring-glow: 0 0 0 3px rgba(30, 90, 120, 0.24);
+  --focus-ring-glow: 0 0 0 3px rgba(24, 22, 19, 0.11);
+  --focus-ring-edge: rgba(24, 22, 19, 0.36);
 
   --font-display: var(--font-sans);
   --font-sans: "Geist Variable", system-ui, sans-serif;
@@ -171,7 +172,8 @@
   --capsule-spec: inset 0 1px 0 rgba(255, 253, 248, 0.16);
   --capsule-shadow: 0 16px 38px rgba(6, 5, 4, 0.72), inset 0 1px 0 rgba(255, 253, 248, 0.16);
   --capsule-orb-shadow: 0 8px 24px rgba(108, 180, 217, 0.28), inset 0 1px 0 rgba(255, 253, 248, 0.28);
-  --focus-ring-glow: 0 0 0 3px rgba(108, 180, 217, 0.30);
+  --focus-ring-glow: 0 0 0 3px rgba(245, 241, 233, 0.16);
+  --focus-ring-edge: rgba(245, 241, 233, 0.42);
 }
 
 @media (min-width: 640px) {
@@ -245,7 +247,7 @@
 
   :where(button, input, textarea, select, summary, a):focus-visible {
     outline: 2px solid transparent;
-    box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--signal);
+    box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
   }
   :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--signal); }
   :where(input, textarea)::placeholder { color: var(--fg-muted); opacity: 1; }

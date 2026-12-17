@@ -1,0 +1,225 @@
+/* Forma PC — edge-flush frosted taskbar with a floating dock cluster and
+   Start sheet. Blur lives only on these two surfaces; everything glides on
+   transform/opacity. */
+
+.wd-taskbar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 80; height: var(--wd-taskbar-h);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 12px;
+  color: var(--wd-fg); font-family: var(--wd-font);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--wd-specular) 48%, transparent) 0%, transparent 44%),
+    var(--wd-grain), var(--wd-glass);
+  border-top: 1px solid var(--wd-glass-edge);
+  box-shadow: inset 0 1px 0 var(--wd-specular), 0 -20px 44px -28px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35);
+  will-change: transform, opacity; transform-origin: 50% 100%;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease;
+}
+.wd-taskbar[data-retracted="true"] {
+  transform: translate3d(0, calc(100% + 12px), 0) scale(0.985);
+  opacity: 0;
+  pointer-events: none;
+}
+.wd-taskbar[data-floating="true"] {
+  box-shadow: inset 0 1px 0 var(--wd-specular), 0 -18px 42px -12px rgba(0, 0, 0, 0.42);
+}
+.wd-taskbar-hotzone {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 10px; z-index: 79;
+  pointer-events: auto; background: transparent;
+}
+
+.wd-tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wd-tb-back {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 9px;
+  border: 1px solid var(--wd-glass-edge); border-radius: 10px; background: var(--wd-field); color: var(--wd-fg);
+  box-shadow: inset 0 1px 0 var(--wd-specular), var(--wd-shadow-dock);
+  font: 560 12px/1 var(--wd-font); letter-spacing: -0.005em;
+  transition: background-color 150ms var(--wd-ease-std), border-color 150ms var(--wd-ease-std),
+    transform 200ms var(--wd-ease-out);
+}
+.wd-tb-back svg { transition: transform 240ms var(--wd-ease-out); }
+.wd-tb-back:active { transform: scale(0.96); transition-duration: 90ms; }
+
+.wd-tb-center {
+  display: flex; align-items: center; gap: 2px; justify-self: center; padding: 3px;
+  border: 1px solid var(--wd-glass-edge); border-radius: 15px;
+  background: color-mix(in srgb, var(--wd-field) 90%, transparent);
+  box-shadow: inset 0 1px 0 var(--wd-specular), var(--wd-shadow-dock);
+}
+.wd-tb-btn {
+  position: relative; width: 40px; height: 36px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--wd-fg);
+  transition: background-color 150ms var(--wd-ease-std), border-color 150ms var(--wd-ease-std);
+}
+.wd-tb-icon {
+  display: grid; place-items: center;
+  transition: transform 300ms cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+.wd-tb-icon svg { display: block; }
+@media (hover: hover) {
+  .wd-tb-back:hover { background: var(--wd-active); }
+  .wd-tb-back:hover svg { transform: translateX(-2px); }
+  .wd-tb-btn:hover { background: color-mix(in srgb, var(--wd-fg) 6%, transparent); }
+  .wd-tb-btn:hover .wd-tb-icon { transform: translate3d(0, -3px, 0) scale(1.06); }
+}
+.wd-tb-btn:active .wd-tb-icon {
+  transform: translate3d(0, 0, 0) scale(0.94);
+  transition-duration: 90ms; transition-timing-function: var(--wd-ease-out);
+}
+.wd-tb-btn[data-active="true"] {
+  background: color-mix(in srgb, var(--wd-fg) 8%, transparent);
+  border-color: color-mix(in srgb, var(--wd-glass-edge) 80%, transparent);
+}
+.wd-tb-ind {
+  position: absolute; left: 50%; bottom: 2px; width: 6px; height: 3px; margin-left: -3px; border-radius: 999px;
+  background: var(--wd-fg-2); opacity: 0; transform: scaleX(0.4); transform-origin: 50% 50%;
+  transition: transform 320ms cubic-bezier(0.34, 1.3, 0.64, 1), opacity 160ms linear, background-color 180ms linear;
+}
+.wd-tb-btn[data-running="true"] .wd-tb-ind { opacity: 0.58; transform: scaleX(1); }
+.wd-tb-btn[data-active="true"] .wd-tb-ind {
+  opacity: 1; transform: scaleX(3); background: var(--wd-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--wd-accent) 60%, transparent);
+}
+.wd-pane { transform-box: fill-box; transform-origin: center; transition: transform 280ms var(--wd-ease-out); }
+@media (hover: hover) {
+  .wd-tb-start:hover .wd-pane-tl { transform: translate(-0.7px, -0.7px); }
+  .wd-tb-start:hover .wd-pane-tr { transform: translate(0.7px, -0.7px); }
+  .wd-tb-start:hover .wd-pane-bl { transform: translate(-0.7px, 0.7px); }
+  .wd-tb-start:hover .wd-pane-br { transform: translate(0.7px, 0.7px); }
+}
+.wd-tb-start[data-active="true"] .wd-pane { transform: scale(0.86); }
+
+.wd-tb-right {
+  display: flex; align-items: center; justify-self: end; gap: 2px; min-width: 0; height: 36px;
+  padding: 0 8px 0 2px; border: 1px solid var(--wd-glass-edge); border-radius: 12px;
+  background: color-mix(in srgb, var(--wd-field) 90%, transparent);
+  box-shadow: inset 0 1px 0 var(--wd-specular), var(--wd-shadow-dock);
+}
+.wd-tb-theme {
+  width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--wd-fg-2);
+  transition: background-color 140ms linear, color 140ms linear, transform 200ms var(--wd-ease-out);
+}
+.wd-tb-theme:active { transform: scale(0.92); transition-duration: 90ms; }
+@media (hover: hover) {
+  .wd-tb-theme:hover { background: var(--wd-hover); color: var(--wd-fg); }
+}
+.wd-tray { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 7px; border-radius: 8px; color: var(--wd-fg); }
+.wd-tray svg { display: block; flex: none; }
+.wd-clock {
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px;
+  padding: 2px 6px 2px 7px; font: 400 11px/1.15 var(--wd-font); font-variant-numeric: tabular-nums;
+}
+.wd-clock-time { font-size: 12px; font-weight: 600; letter-spacing: -0.01em; }
+.wd-clock-date { font-size: 10.5px; color: var(--wd-fg-2); }
+.wd-taskbar button:focus-visible, .wd-start button:focus-visible {
+  outline: 2px solid var(--wd-accent); outline-offset: 2px;
+}
+
+/* Start menu */
+.wd-start-scrim { position: absolute; inset: 0 0 var(--wd-taskbar-h) 0; z-index: 70; }
+.wd-start {
+  --wd-start-w: min(572px, calc(100vw - 20px));
+  position: absolute; left: 50%; bottom: calc(var(--wd-taskbar-h) + 12px); z-index: 90;
+  width: var(--wd-start-w); margin-left: calc(var(--wd-start-w) / -2);
+  display: flex; flex-direction: column; overflow: hidden; color: var(--wd-fg); font-family: var(--wd-font);
+  border: 1px solid var(--wd-glass-edge); border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--wd-specular), var(--wd-shadow-menu);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--wd-specular) 40%, transparent) 0%, transparent 30%),
+    var(--wd-grain), var(--wd-glass-strong);
+  transform-origin: 50% 100%;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  animation: wd-start-in 320ms var(--wd-ease-out) both;
+}
+.wd-start[data-closing="true"] { animation: wd-start-out 170ms var(--wd-ease-in) forwards; pointer-events: none; }
+.wd-start-search {
+  display: flex; align-items: center; gap: 9px; height: 40px; margin: 22px 24px 0; padding: 0 14px;
+  border: 1px solid var(--wd-line); border-radius: 10px; background: var(--wd-field); color: var(--wd-fg-2);
+  transition: border-color 160ms var(--wd-ease-std), box-shadow 200ms var(--wd-ease-std), background-color 160ms var(--wd-ease-std);
+}
+.wd-start-search:focus-within {
+  border-color: color-mix(in srgb, var(--wd-accent) 55%, var(--wd-line));
+  background: var(--wd-glass-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wd-accent) 14%, transparent);
+}
+.wd-start-search input {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+  color: var(--wd-fg); font: 400 13px/1 var(--wd-font);
+}
+.wd-start-search input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.wd-start-search input::-webkit-search-cancel-button { display: none; }
+.wd-start-cap { margin: 20px 32px 4px; font: 600 12.5px/1 var(--wd-font); color: var(--wd-fg); }
+.wd-start-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; gap: 4px;
+  min-height: 132px; padding: 8px 18px 14px;
+}
+.wd-start-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--wd-fg);
+  font: 400 12px/1.25 var(--wd-font); text-align: center;
+  transition: background-color 150ms var(--wd-ease-std), border-color 150ms var(--wd-ease-std), transform 220ms var(--wd-ease-out);
+  animation: wd-tile-in 320ms var(--wd-ease-out) backwards; animation-delay: calc(60ms + var(--i, 0) * 28ms);
+}
+.wd-start-tile:active { transform: scale(0.97); transition-duration: 90ms; }
+.wd-start-tile-icon { display: grid; place-items: center; height: 36px; transition: transform 260ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+@media (hover: hover) {
+  .wd-start-tile:hover { background: var(--wd-hover); border-color: var(--wd-glass-edge); }
+  .wd-start-tile:hover .wd-start-tile-icon { transform: translate3d(0, -2px, 0) scale(1.05); }
+}
+.wd-start-tile:active .wd-start-tile-icon { transform: scale(0.94); transition-duration: 90ms; }
+.wd-start-glyph {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #ffffff;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--wd-accent) 70%, white), var(--wd-accent) 60%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 14px -6px color-mix(in srgb, var(--wd-accent) 80%, transparent);
+}
+.wd-start-empty { grid-column: 1 / -1; margin: 0; padding: 26px 0; text-align: center; font: 400 12px/1.6 var(--wd-font); color: var(--wd-fg-2); }
+.wd-start-empty span { display: block; font-size: 11px; opacity: 0.85; }
+.wd-start-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 28px;
+  border-top: 1px solid var(--wd-line); background: color-mix(in srgb, var(--wd-fg) 3%, transparent);
+}
+.wd-start-user { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.wd-start-avatar {
+  width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #fff;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--wd-accent) 60%, white), var(--wd-accent) 55%, color-mix(in srgb, var(--wd-accent) 70%, black));
+  font: 650 12.5px/1 var(--wd-font); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.wd-start-user-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wd-start-user-text strong { font: 560 12.5px/1.2 var(--wd-font); }
+.wd-start-user-text small { font: 400 11px/1.2 var(--wd-font); color: var(--wd-fg-2); }
+.wd-start-power {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--wd-fg);
+  font: 450 12px/1 var(--wd-font);
+  transition: background-color 130ms linear, border-color 130ms linear, transform 180ms var(--wd-ease-out);
+}
+.wd-start-power:active { transform: scale(0.96); }
+@media (hover: hover) {
+  .wd-start-power:hover { background: var(--wd-hover); border-color: var(--wd-glass-edge); }
+}
+
+@keyframes wd-start-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.97); } }
+@keyframes wd-start-out { to { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.98); } }
+@keyframes wd-tile-in { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.96); } }
+
+@media (max-width: 420px) {
+  .wd-taskbar { gap: 4px; padding: 0 8px; }
+  .wd-taskbar .wd-tb-center { gap: 1px; padding: 2px; border-radius: 13px; }
+  .wd-taskbar .wd-tb-btn { width: 32px; height: 32px; border-radius: 9px; }
+  .wd-taskbar .wd-tb-right { height: 32px; padding: 0 4px 0 1px; gap: 0; border-radius: 11px; }
+  .wd-taskbar .wd-tb-theme { width: 26px; height: 26px; }
+  .wd-taskbar .wd-clock { padding: 1px 3px 1px 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-start, .wd-start-tile { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+  .wd-tb-icon, .wd-tb-ind, .wd-tb-back svg, .wd-tb-back, .wd-start-tile, .wd-start-tile-icon,
+  .wd-pane, .wd-tb-theme, .wd-start-power { transition-duration: 1ms !important; }
+  .wd-tb-btn:hover .wd-tb-icon, .wd-tb-btn:active .wd-tb-icon,
+  .wd-start-tile:hover .wd-start-tile-icon, .wd-start-tile:active .wd-start-tile-icon { transform: none; }
+  .wd-tb-back:hover svg, .wd-tb-start:hover:not([data-active="true"]) .wd-pane { transform: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .wd-taskbar, .wd-start, .wd-menu { background: var(--wd-surface); }
+}

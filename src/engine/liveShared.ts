@@ -3,7 +3,7 @@ import { extractVisibleToolTitle } from "./toolTitle";
 import { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, PROVIDER_PRESETS, isTrustedProviderOrigin, presetForBaseUrl } from "./providerCatalog";
 export { DEFAULT_GATEWAY_MODELS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL };
 
-export const DEFAULT_LIVE_STATUS: LiveStatus = { available: false, provider: "none", model: "google/gemini-4-neon-free", models: [], source: "none" };
+export const DEFAULT_LIVE_STATUS: LiveStatus = { available: false, provider: "none", model: "google/gemini-4-hydrogen-free", models: [], source: "none" };
 
 /** Every curated HTTPS origin, derived from the read-only provider catalog. */
 const CURATED_ORIGINS = new Set(PROVIDER_PRESETS.flatMap((preset) => preset.baseUrl ? [new URL(preset.baseUrl).origin] : []));

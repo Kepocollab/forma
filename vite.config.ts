@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const rustEngineTarget = process.env.FORMA_RUST_URL ?? "http://127.0.0.1:4319";
+const chromeBridgeTarget = process.env.FORMA_CHROME_URL ?? "ws://127.0.0.1:4321";
 const vitestBoardAlias = process.env.VITEST
   ? [{ find: "@/openui/lazyBoards", replacement: path.resolve(import.meta.dirname, "src/openui/lazyBoards.eager.ts") }]
   : [];
@@ -75,6 +76,11 @@ export default defineConfig({
         target: rustEngineTarget,
         changeOrigin: false,
       },
+      "/ws-chrome": {
+        target: chromeBridgeTarget,
+        ws: true,
+        changeOrigin: false,
+      },
     },
   },
   preview: {
@@ -83,6 +89,11 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: rustEngineTarget,
+        changeOrigin: false,
+      },
+      "/ws-chrome": {
+        target: chromeBridgeTarget,
+        ws: true,
         changeOrigin: false,
       },
     },

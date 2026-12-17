@@ -1,0 +1,110 @@
+/* Forma PC — window frames. Open grows out of the launching icon, minimise
+   glides into the taskbar button, close drops back; maximise morphs (FLIP in JS). */
+
+.wd-window-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.wd-window-layer > .wd-win { pointer-events: auto; }
+
+.wd-win {
+  position: absolute; display: flex; flex-direction: column;
+  max-width: 100%; max-height: calc(100% - var(--wd-taskbar-h));
+  border-radius: 14px; overflow: hidden; background: var(--wd-surface); color: var(--wd-fg);
+  border: 1px solid var(--wd-edge); box-shadow: var(--wd-shadow-idle);
+  font-family: var(--wd-font); font-size: 13px; transform-origin: 50% 50%;
+  animation: wd-win-open 260ms var(--wd-ease-out) backwards;
+  transition: opacity 260ms var(--wd-ease-std), transform 380ms var(--wd-ease-out);
+}
+.wd-win[data-active="true"] {
+  border-color: color-mix(in srgb, var(--wd-accent) 26%, var(--wd-edge));
+  box-shadow: var(--wd-shadow-win);
+}
+.wd-win::after {
+  content: ""; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px 0 var(--wd-rim);
+}
+.wd-win[data-active="true"]::after {
+  box-shadow: inset 0 1px 0 var(--wd-rim), inset 0 0 0 1px color-mix(in srgb, var(--wd-accent) 34%, transparent);
+}
+.wd-win[data-dragging="true"], .wd-win[data-resizing="true"], .wd-win[data-morphing="true"] { transition: none; }
+.wd-win[data-morphing="true"] { will-change: transform, clip-path, opacity; contain: layout paint; }
+.wd-win[data-dragging="true"] { will-change: transform; box-shadow: var(--wd-shadow-lift); }
+.wd-win[data-resizing="true"] { will-change: transform; box-shadow: var(--wd-shadow-win); }
+.wd-win[data-dragging="true"] .wd-win-body iframe,
+.wd-win[data-resizing="true"] .wd-win-body iframe { pointer-events: none; }
+.wd-win[data-maximized="true"] { inset: 0; max-height: 100%; width: auto; height: auto; border-radius: 0; border: 0; }
+.wd-win[data-maximized="true"]::after { box-shadow: none; }
+.wd-win[data-minimized="true"] {
+  opacity: 0; pointer-events: none; border-radius: 18px;
+  will-change: transform, opacity; contain: layout paint;
+  transform: translate3d(var(--wd-min-x), var(--wd-min-y), 0) scale(0.14);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 70ms, border-radius 220ms ease;
+}
+.wd-win[data-closing="true"] { animation: wd-win-close 190ms var(--wd-ease-in) forwards; pointer-events: none; }
+
+.wd-win-bar {
+  display: flex; flex: none; align-items: stretch; height: 38px;
+  background: var(--wd-bar); border-bottom: 1px solid var(--wd-line);
+  transition: background-color 200ms var(--wd-ease-std);
+}
+.wd-win[data-active="false"] .wd-win-bar { background: color-mix(in oklab, var(--wd-bar) 55%, var(--wd-surface)); }
+.wd-win-drag {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px;
+  cursor: default; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.wd-win-bar[data-custom="true"] .wd-win-drag { padding: 0; }
+.wd-win-bar[data-custom="true"] .wd-win-drag > * { flex: 1 1 auto; min-width: 0; }
+.wd-win-appicon, .wd-win-appicon svg { display: block; flex: none; }
+.wd-win-title {
+  font: 500 12px/1 var(--wd-font); letter-spacing: -0.005em; color: var(--wd-fg-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wd-win[data-active="true"] .wd-win-title { color: var(--wd-fg); }
+
+.wd-win-controls { display: flex; flex: none; align-items: center; gap: 2px; padding: 0 5px 0 0; }
+.wd-cap {
+  width: 38px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--wd-fg);
+  transition: background-color 140ms linear, color 140ms linear, transform 200ms var(--wd-ease-out);
+}
+.wd-cap svg { transition: transform 260ms cubic-bezier(0.34, 1.45, 0.64, 1); }
+.wd-win[data-active="false"] .wd-cap { color: var(--wd-fg-2); }
+.wd-cap:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .wd-cap:hover { background: var(--wd-hover); }
+  .wd-cap-close:hover { background: var(--wd-danger-wash); color: var(--wd-danger); }
+}
+.wd-cap:active { background: var(--wd-active); transform: scale(0.92); transition-duration: 80ms; }
+.wd-cap:active svg { transform: scale(0.88); }
+.wd-cap-close:active { background: var(--wd-danger-active); color: var(--wd-danger); }
+
+.wd-win-body {
+  position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--wd-surface);
+  animation: wd-body-in 240ms var(--wd-ease-std) 70ms backwards;
+}
+.wd-win-resize { position: absolute; right: 0; bottom: 0; z-index: 7; width: 22px; height: 22px; cursor: se-resize; touch-action: none; }
+.wd-win-resize::after {
+  content: ""; position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; opacity: 0.36;
+  border-right: 1.5px solid var(--wd-fg-2); border-bottom: 1.5px solid var(--wd-fg-2); border-bottom-right-radius: 2px;
+  transition: opacity 160ms var(--wd-ease-std), transform 160ms var(--wd-ease-out);
+}
+@media (hover: hover) {
+  .wd-win-resize:hover::after { opacity: 0.72; transform: scale(1.08); }
+}
+
+/* Chrome and Explorer draw their own title strips: lend them the window bar. */
+.wd-stage .wd-win .wd-ch-tabstrip { --wd-ch-strip: var(--wd-bar); }
+.wd-stage .wd-win .wd-ex-tabs { --ex-chrome: var(--wd-bar); }
+
+@keyframes wd-win-open {
+  from { opacity: 0; transform: translate3d(var(--wd-from-x, 0px), var(--wd-from-y, 10px), 0) scale(var(--wd-from-s, 0.96)); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes wd-win-close { to { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.94); } }
+@keyframes wd-body-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-win, .wd-win::after, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
+    animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
+  }
+  .wd-win[data-minimized="true"] { transform: none; }
+  .wd-cap:active, .wd-cap:active svg, .wd-win-resize:hover::after { transform: none; }
+}

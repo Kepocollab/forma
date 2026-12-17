@@ -17,7 +17,7 @@
 
 :focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 
 .forma-focus-glow {
@@ -26,7 +26,7 @@
 .forma-focus-glow:focus-visible,
 .forma-focus-glow:has(:focus-visible) {
   outline: none;
-  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--signal);
+  box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
 .forma-focus-glow:has(:focus-visible) :is(input, select, textarea):is(:focus, :focus-visible) {
   outline: none;
@@ -260,14 +260,15 @@
   }
 }
 
-/* Circular clip-path ripple when toggling Dark <-> Light theme. */
-:root[data-theme-wave="true"]::view-transition-old(root),
-:root[data-theme-wave="true"]::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+/* Pure GPU-composited circular ink wave for Dark <-> Light theme switch. */
+.forma-theme-veil {
+  position: fixed;
+  z-index: 9999;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  contain: strict;
 }
-:root[data-theme-wave="true"]::view-transition-old(root) { z-index: 1; }
-:root[data-theme-wave="true"]::view-transition-new(root) { z-index: 9999; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

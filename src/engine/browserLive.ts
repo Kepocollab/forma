@@ -81,8 +81,13 @@ export async function streamBrowserCompletion(
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
   const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
+  const sysContent = options.systemAddendum?.startsWith("STRICT:")
+    ? options.systemAddendum
+    : options.systemAddendum
+      ? `${basePrompt}\n\n${options.systemAddendum}`
+      : basePrompt;
   const messages = [
-    { role: "system", content: options.systemAddendum ? `${basePrompt}\n\n${options.systemAddendum}` : basePrompt },
+    { role: "system", content: sysContent },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
     { role: "user", content: options.prompt },
   ];

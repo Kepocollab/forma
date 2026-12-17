@@ -1,5 +1,6 @@
-import { createElement, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createElement, useCallback, useLayoutEffect, useRef } from "react";
 import type { CSSProperties, FocusEvent, PointerEvent, RefObject } from "react";
+import { createLiquidRovingEngine, type LiquidPoint } from "./liquidRovingEngine";
 
 /** First entry snaps while invisible, then every move glides on the compositor. */
 export const ROVING_GLIDE =
@@ -39,7 +40,7 @@ export interface RovingHighlight {
   containerRef: RefObject<HTMLDivElement | null>;
   pillStyle: CSSProperties;
   onPointerMove: (event: PointerEvent<HTMLElement>) => void;
-  onPointerLeave: () => void;
+  onPointerLeave: (event?: PointerEvent<HTMLElement>) => void;
   onFocusCapture: (event: FocusEvent<HTMLElement>) => void;
   onBlurCapture: (event: FocusEvent<HTMLElement>) => void;
   showAt: (element: Element | null) => void;
@@ -52,70 +53,105 @@ function reducedMotion(): boolean {
 function itemFocused(host: HTMLElement | null, selector: string): boolean {
   return Boolean(host?.querySelector(`${selector}:focus-visible`));
 }
-/** Tracks hover and focus through event delegation: no per-item refs required. */
+function layoutRectInHost(host: HTMLElement, element: Element): RovingRect | null {
+  if (element instanceof HTMLElement && element.offsetWidth > 0 && element.offsetHeight > 0) {
+    let x = 0, y = 0;
+    let cur: HTMLElement | null = element;
+    while (cur && cur !== host) {
+      x += cur.offsetLeft;
+      y += cur.offsetTop;
+      cur = cur.offsetParent as HTMLElement | null;
+    }
+    if (cur === host) return { x, y, w: element.offsetWidth, h: element.offsetHeight };
+  }
+  const bounds = host.getBoundingClientRect();
+  return rovingRect({
+    left: bounds.left, top: bounds.top, clientLeft: host.clientLeft, clientTop: host.clientTop,
+    scrollLeft: host.scrollLeft, scrollTop: host.scrollTop,
+    scale: host.offsetWidth > 0 ? bounds.width / host.offsetWidth : 1,
+  }, element.getBoundingClientRect());
+}
+
+function pointerInHost(host: HTMLElement, clientX: number, clientY: number): LiquidPoint {
+  const b = host.getBoundingClientRect();
+  const scale = host.offsetWidth > 0 ? b.width / host.offsetWidth : 1;
+  return {
+    x: (clientX - b.left) / (scale || 1) - host.clientLeft + host.scrollLeft,
+    y: (clientY - b.top) / (scale || 1) - host.clientTop + host.scrollTop,
+  };
+}
+
+const INITIAL_PILL_STYLE: CSSProperties = rovingStyle(ROVING_REST);
+
+/** Tracks hover and focus through event delegation with 120 Hz liquid entry, glide, and exit physics. */
 export function useRovingHighlight(selector = "[data-roving-item]"): RovingHighlight {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const armedRef = useRef(false);
   const activeRef = useRef<Element | null>(null);
-  const frameRef = useRef<number | null>(null);
-  const [state, setState] = useState<RovingState>(ROVING_REST);
-  const cancel = useCallback(() => {
-    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
-    frameRef.current = null;
-  }, []);
+  const pillRef = useRef<HTMLElement | null>(null);
+  const engineRef = useRef(createLiquidRovingEngine());
 
-  const showAt = useCallback((element: Element | null) => {
+  const findPill = (host: HTMLElement | null): HTMLElement | null =>
+    host?.querySelector<HTMLElement>(".forma-roving-pill") ?? null;
+
+  const movePillTo = useCallback((element: Element | null, point?: LiquidPoint | null) => {
     const host = containerRef.current;
-    cancel();
-    if (!host || !element || !host.contains(element)) {
+    const pill = findPill(host);
+    const reduced = reducedMotion();
+    if (!host || !pill || !element || !host.contains(element)) {
       activeRef.current = null;
-      setState((prev) => (prev.visible ? nextRoving(prev, null, armedRef.current, reducedMotion()).state : prev));
+      if (pill && engineRef.current.isInside()) engineRef.current.leave(pill, point, reduced);
       return;
     }
-    const bounds = host.getBoundingClientRect();
-    const rect = rovingRect({
-      left: bounds.left, top: bounds.top, clientLeft: host.clientLeft, clientTop: host.clientTop,
-      scrollLeft: host.scrollLeft, scrollTop: host.scrollTop,
-      scale: host.offsetWidth > 0 ? bounds.width / host.offsetWidth : 1,
-    }, element.getBoundingClientRect());
+    const rect = layoutRectInHost(host, element);
     if (!rect) return;
     activeRef.current = element;
-    const step = nextRoving(ROVING_REST, rect, armedRef.current, reducedMotion());
-    setState(step.state);
-    if (!step.arm) return;
-    frameRef.current = window.requestAnimationFrame(() => {
-      frameRef.current = null;
-      armedRef.current = true;
-      setState((prev) => armRoving(prev));
-    });
-  }, [cancel]);
+    const freshPill = pillRef.current !== pill;
+    pillRef.current = pill;
+    if (!engineRef.current.isInside() || freshPill) engineRef.current.enter(pill, rect, point, reduced);
+    else engineRef.current.move(pill, rect, reduced);
+  }, []);
 
-  const clear = useCallback(() => { showAt(null); }, [showAt]);
+  const showAt = useCallback((element: Element | null) => { movePillTo(element, null); }, [movePillTo]);
+  const clear = useCallback(() => { movePillTo(null, null); }, [movePillTo]);
+
   const onPointerMove = useCallback((event: PointerEvent<HTMLElement>) => {
     if (event.pointerType === "touch") return;
+    const host = containerRef.current;
     const item = (event.target as Element | null)?.closest(selector) ?? null;
-    if (item && item !== activeRef.current) showAt(item);
-  }, [selector, showAt]);
-  const onPointerLeave = useCallback(() => {
-    if (!itemFocused(containerRef.current, selector)) showAt(null);
-  }, [selector, showAt]);
+    if (!host || !item) return;
+    const entering = !engineRef.current.isInside() || pillRef.current !== findPill(host);
+    if (entering || item !== activeRef.current) {
+      movePillTo(item, entering ? pointerInHost(host, event.clientX, event.clientY) : null);
+    }
+  }, [selector, movePillTo]);
+
+  const onPointerLeave = useCallback((event?: PointerEvent<HTMLElement>) => {
+    const host = containerRef.current;
+    if (itemFocused(host, selector)) return;
+    const pt = host && event ? pointerInHost(host, event.clientX, event.clientY) : null;
+    movePillTo(null, pt);
+  }, [selector, movePillTo]);
+
   const onFocusCapture = useCallback((event: FocusEvent<HTMLElement>) => {
     const target = event.target as Element | null;
     if (!target || target === event.currentTarget) return;
     const item = target.closest?.(selector) ?? null;
-    if (item) showAt(item);
-  }, [selector, showAt]);
+    if (!item) return;
+    try { if (!item.matches(":focus-visible")) return; } catch { /* jsdom fallback */ }
+    movePillTo(item, null);
+  }, [selector, movePillTo]);
+
   const onBlurCapture = useCallback((event: FocusEvent<HTMLElement>) => {
     const host = containerRef.current;
     const next = (event.relatedTarget as Element | null)?.closest?.(selector) ?? null;
-    if (next && host?.contains(next)) showAt(next);
-    else if (!itemFocused(host, selector)) showAt(null);
-  }, [selector, showAt]);
+    if (next && host?.contains(next)) movePillTo(next, null);
+    else if (!itemFocused(host, selector)) movePillTo(null, null);
+  }, [selector, movePillTo]);
 
-  useLayoutEffect(() => cancel, [cancel]);
+  useLayoutEffect(() => () => engineRef.current.cancel(), []);
 
   return {
-    containerRef, pillStyle: rovingStyle(state),
+    containerRef, pillStyle: INITIAL_PILL_STYLE,
     onPointerMove, onPointerLeave, onFocusCapture, onBlurCapture, showAt, clear,
   };
 }
