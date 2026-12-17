@@ -31,7 +31,7 @@ function killTree(proc, signal) {
 function rejectPending(reason) { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error(reason)); } pending.clear(); }
 function resetState() { ready = false; connectingPromise = null; clearIdle();
   const ws = cdpWs; cdpWs = null; if (ws) { try { ws.close(); } catch {} } rejectPending("Chrome stopped");
-  for (const tab of tabs) { clearTimeout(tab.metaTimer); clearTimeout(tab.scrollTimer); clearTimeout(tab.scrollSettle); } tabs.length = 0; activeTabId = null; pendingCommands.length = 0; }
+  for (const tab of tabs) { clearTabTimers(tab); } tabs.length = 0; activeTabId = null; pendingCommands.length = 0; }
 function shutdownChrome() {
   const proc = child, dir = profileDir; child = null; profileDir = null; resetState();
   if (!proc || proc.exitCode !== null || proc.signalCode !== null) { removeDir(dir); return; }
@@ -108,11 +108,14 @@ function handleScreencastFrame(sessionId, params) {
   const frame = Buffer.allocUnsafe(img.length + 1); frame[0] = isPng ? 2 : 1; img.copy(frame, 1);
   for (const client of clients) if (client.bufferedAmount <= 4 * 1024 * 1024) { try { client.sendBinary(frame); } catch {} }
 }
+function clearTabTimers(tab) { clearTimeout(tab.metaTimer); clearTimeout(tab.scrollTimer); clearTimeout(tab.scrollSettle); clearTimeout(tab.hydrateTimer); tab.metaTimer = tab.scrollTimer = tab.scrollSettle = tab.hydrateTimer = null; }
+function clearTabPage(tab) { clearTabTimers(tab); tab.navSeq = (tab.navSeq || 0) + 1; tab.pageBlocks = []; tab.pageText = ""; tab.scrollY = 0; }
 function scheduleMeta(tab, delay) { clearTimeout(tab.metaTimer); tab.metaTimer = setTimeout(() => { tab.metaTimer = null; refreshMeta(tab); }, delay); tab.metaTimer.unref?.(); }
+function scheduleHydrate(tab, delay = 900) { clearTimeout(tab.hydrateTimer); tab.hydrateTimer = setTimeout(() => { tab.hydrateTimer = null; refreshMeta(tab); }, delay); tab.hydrateTimer.unref?.(); }
 function scheduleScrollSync(tab) { if (!tab || !tab.sessionId || !tabs.includes(tab)) return;
-  const run = async () => {
+  const run = async () => { const seq = tab.navSeq || 0;
     const res = await quiet(cdp("Runtime.evaluate", { expression: PAGE_BLOCKS_EXPR, returnByValue: true }, tab.sessionId)), val = res && res.result && res.result.value;
-    if (!val || typeof val !== "object" || !tabs.includes(tab)) return; if (Array.isArray(val.blocks)) tab.pageBlocks = normalizeBlocks(val.blocks);
+    if (!val || typeof val !== "object" || !tabs.includes(tab) || (tab.navSeq || 0) !== seq) return; if (Array.isArray(val.blocks)) tab.pageBlocks = normalizeBlocks(val.blocks);
     tab.scrollY = Number(val.scrollY) || 0; pushState();
   };
   if (!tab.scrollTimer) { tab.scrollTimer = setTimeout(() => { tab.scrollTimer = null; run(); }, 60); tab.scrollTimer.unref?.(); }
@@ -120,18 +123,17 @@ function scheduleScrollSync(tab) { if (!tab || !tab.sessionId || !tabs.includes(
 }
 async function refreshMeta(tab) {
   if (!tab || !tab.sessionId || !tabs.includes(tab)) return;
+  const seq = tab.navSeq || 0;
   const hist = await quiet(cdp("Page.getNavigationHistory", {}, tab.sessionId));
   const entries = (hist && hist.entries) || [], index = (hist && hist.currentIndex) || 0, entry = entries[index];
-  if (!hist || !tabs.includes(tab)) return;
+  if (!hist || !tabs.includes(tab) || (tab.navSeq || 0) !== seq) return;
   if (entry) { if (entry.url && !entry.url.startsWith("chrome-error:")) tab.url = entry.url; if (entry.title) tab.title = entry.title; }
   tab.canBack = index > 0; tab.canForward = index < entries.length - 1;
   const pageRes = await quiet(cdp("Runtime.evaluate", { expression: PAGE_EXTRACT_EXPR, returnByValue: true }, tab.sessionId));
+  if (!tabs.includes(tab) || (tab.navSeq || 0) !== seq) return;
   const pageVal = pageRes && pageRes.result && pageRes.result.value;
   if (typeof pageVal === "string") tab.pageText = pageVal;
-  else if (pageVal && typeof pageVal === "object") {
-    if (typeof pageVal.text === "string") tab.pageText = pageVal.text;
-    tab.pageBlocks = normalizeBlocks(pageVal.blocks); if (Number.isFinite(Number(pageVal.scrollY))) tab.scrollY = Math.round(Number(pageVal.scrollY));
-  }
+  else if (pageVal && typeof pageVal === "object") { if (typeof pageVal.text === "string") tab.pageText = pageVal.text; tab.pageBlocks = normalizeBlocks(pageVal.blocks); if (Number.isFinite(Number(pageVal.scrollY))) tab.scrollY = Math.round(Number(pageVal.scrollY)); }
   pushState();
 }
 function onCdpEvent(method, params, sessionId) {
@@ -139,31 +141,24 @@ function onCdpEvent(method, params, sessionId) {
   const tab = tabs.find((t) => t.sessionId === sessionId);
   if (!tab) return;
   const frame = params.frame, main = !tab.mainFrameId || !params.frameId || params.frameId === tab.mainFrameId;
-  if (method === "Page.frameNavigated" && frame && !frame.parentId) { tab.mainFrameId = frame.id; if (frame.url && !frame.url.startsWith("chrome-error:")) tab.url = frame.url; scheduleMeta(tab, 70); }
-  else if (method === "Page.loadEventFired") { tab.loading = false; refreshMeta(tab); }
+  if (method === "Page.frameNavigated" && frame && !frame.parentId) { tab.mainFrameId = frame.id; const nextUrl = frame.url && !frame.url.startsWith("chrome-error:") ? frame.url : ""; if (nextUrl && nextUrl !== tab.url) { clearTabPage(tab); tab.url = nextUrl; } scheduleMeta(tab, 70); }
+  else if (method === "Page.loadEventFired") { tab.loading = false; refreshMeta(tab); scheduleHydrate(tab, 900); }
   else if (method === "Page.frameStartedLoading" && main) { if (!tab.loading) { tab.loading = true; pushState(); } }
-  else if (method === "Page.frameStoppedLoading" && main) { tab.loading = false; scheduleMeta(tab, 60); }
+  else if (method === "Page.frameStoppedLoading" && main) { tab.loading = false; scheduleMeta(tab, 60); scheduleHydrate(tab, 900); }
   else if (method === "Page.navigatedWithinDocument" && main) { if (params.url) tab.url = params.url; scheduleMeta(tab, 70); }
 }
 async function stopStream(tab) { if (!tab) return; tab.streaming = false; if (tab.sessionId) await quiet(cdp("Page.stopScreencast", {}, tab.sessionId)); }
-async function startStream(tab) {
-  if (!tab || !tab.sessionId) return;
-  const res = await quiet(cdp("Page.startScreencast", { format: "png", maxWidth: Math.round(viewport.width * viewport.dpr), maxHeight: Math.round(viewport.height * viewport.dpr), everyNthFrame: 1 }, tab.sessionId));
-  tab.streaming = res !== null;
-}
+async function startStream(tab) { if (!tab || !tab.sessionId) return; const res = await quiet(cdp("Page.startScreencast", { format: "png", maxWidth: Math.round(viewport.width * viewport.dpr), maxHeight: Math.round(viewport.height * viewport.dpr), everyNthFrame: 1 }, tab.sessionId)); tab.streaming = res !== null; }
 const applyMetrics = (tab) => (tab && tab.sessionId ? quiet(cdp("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, screenWidth: viewport.width, screenHeight: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false }, tab.sessionId)) : Promise.resolve());
-async function activateTab(id) {
-  const next = tabs.find((t) => t.id === id), prev = tabs.find((t) => t.id === activeTabId);
-  if (!next) return;
+async function activateTab(id) { const next = tabs.find((t) => t.id === id), prev = tabs.find((t) => t.id === activeTabId); if (!next) return;
   if (prev && prev.id !== next.id) await stopStream(prev);
   activeTabId = next.id; await quiet(cdp("Target.activateTarget", { targetId: next.id })); await quiet(cdp("Page.bringToFront", {}, next.sessionId));
-  await applyMetrics(next); await stopStream(next); await startStream(next); pushState();
-}
+  await applyMetrics(next); await stopStream(next); await startStream(next); pushState(); }
 async function createTab(url, activate) {
   let targetId, sessionId;
   try { ({ targetId } = await cdp("Target.createTarget", { url })); ({ sessionId } = await cdp("Target.attachToTarget", { targetId, flatten: true })); }
   catch { if (targetId) fire("Target.closeTarget", { targetId }); return null; }
-  const tab = { id: targetId, sessionId, url, title: hostOf(url), loading: true, canBack: false, canForward: false, streaming: false, metaTimer: null, mainFrameId: null, pageText: "", pageBlocks: [], scrollY: 0, scrollTimer: null, scrollSettle: null };
+  const tab = { id: targetId, sessionId, url, title: hostOf(url), loading: true, canBack: false, canForward: false, streaming: false, metaTimer: null, hydrateTimer: null, mainFrameId: null, pageText: "", pageBlocks: [], scrollY: 0, scrollTimer: null, scrollSettle: null };
   tabs.push(tab); await quiet(cdp("Page.enable", {}, sessionId));
   const rs = await quiet(cdp("Runtime.evaluate", { expression: "location.href + '|' + document.readyState", returnByValue: true }, sessionId));
   if (rs && rs.result && typeof rs.result.value === "string" && rs.result.value.endsWith("|complete") && !rs.result.value.startsWith("about:blank")) tab.loading = false;
@@ -173,7 +168,7 @@ async function createTab(url, activate) {
 async function closeTab(id) {
   const index = tabs.findIndex((t) => t.id === id);
   if (index === -1) return;
-  const tab = tabs[index], wasActive = activeTabId === id; clearTimeout(tab.metaTimer); clearTimeout(tab.scrollTimer); clearTimeout(tab.scrollSettle); tabs.splice(index, 1);
+  const tab = tabs[index], wasActive = activeTabId === id; clearTabTimers(tab); tabs.splice(index, 1);
   if (!tabs.length) {
     activeTabId = null; await quiet(cdp("Target.closeTarget", { targetId: id }));
     const closed = JSON.stringify({ type: "windowClosed" });
@@ -223,22 +218,22 @@ async function runCommand(cmd) {
   if (type === "mouse" || type === "wheel" || type === "key" || type === "paste") { handleInput(cmd); return; }
   if (type === "navigate" || type === "init") {
     const tab = active(), url = safeUrl(cmd.url); if (!tab || !url) return;
-    tab.loading = true; tab.url = url; tab.title = hostOf(url); pushState();
+    clearTabPage(tab); tab.loading = true; tab.url = url; tab.title = hostOf(url); pushState();
     const res = await quiet(cdp("Page.navigate", { url }, tab.sessionId)); if (res && res.errorText) { tab.loading = false; scheduleMeta(tab, 80); }
-    scheduleMeta(tab, 200);
   } else if (type === "newTab") { await createTab(tabs.length ? safeUrl(cmd.url, DEFAULT_URL) : DEFAULT_URL, true); }
   else if (type === "selectTab") { if (tabs.some((t) => t.id === cmd.id)) await activateTab(cmd.id); }
   else if (type === "closeTab") { await closeTab(cmd.id); }
   else if (type === "resize") { await resize(cmd); }
-  else if (type === "reload") { const tab = active(); if (!tab) return; tab.loading = true; pushState(); await quiet(cdp("Page.reload", {}, tab.sessionId)); scheduleMeta(tab, 150); }
+  else if (type === "reload") { const tab = active(); if (!tab) return; clearTabPage(tab); tab.loading = true; pushState(); await quiet(cdp("Page.reload", {}, tab.sessionId)); }
   else if (type === "back" || type === "forward") {
     const tab = active(); if (!tab) return;
     const hist = await quiet(cdp("Page.getNavigationHistory", {}, tab.sessionId));
     const entries = (hist && hist.entries) || [], index = ((hist && hist.currentIndex) || 0) + (type === "back" ? -1 : 1);
     if (!hist || index < 0 || index >= entries.length) return;
     const entry = entries[index];
+    clearTabPage(tab);
     await quiet(cdp("Page.navigateToHistoryEntry", { entryId: entry.id }, tab.sessionId));
-    tab.loading = true; tab.url = entry.url || tab.url; tab.title = entry.title || hostOf(tab.url); tab.canBack = index > 0; tab.canForward = index < entries.length - 1; pushState(); scheduleMeta(tab, 150);
+    tab.loading = true; tab.url = entry.url || tab.url; tab.title = entry.title || hostOf(tab.url); tab.canBack = index > 0; tab.canForward = index < entries.length - 1; pushState();
   }
 }
 function enqueue(task) { commandChain = commandChain.then(task).catch(() => {}); return commandChain; }

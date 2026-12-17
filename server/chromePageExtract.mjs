@@ -12,6 +12,17 @@ const CORE = `
   const PRIVATE = 'input[type="password"], input[type="hidden"], [data-private], [autocomplete*="password"], [autocomplete^="cc-"], [autocomplete="cc-number"]';
   const SKIP = 'script, style, noscript, template, svg, iframe, [aria-hidden="true"], [hidden]';
   const CHROME_SKIP = 'header, nav, [role="banner"], [role="navigation"]';
+  const srcStemLabel = (el) => {
+    const img = el.tagName === 'IMG' ? el : (el.querySelector ? el.querySelector('img[src]') : null);
+    const raw = img ? (img.getAttribute('src') || '') : '';
+    if (!raw || raw.startsWith('data:')) return '';
+    let base = raw.split(/[?#]/)[0].split('/').pop() || '';
+    try { base = decodeURIComponent(base); } catch {}
+    base = base.replace(/^\\d+px-/i, '').replace(/\\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').replace(/\\b[0-9a-f]{8,}\\b/gi, '').replace(/\\s+/g, ' ').trim();
+    if (base.length < 4 || !/[a-zA-Z\\u00C0-\\u024F]{3}/.test(base)) return '';
+    if (/^(?:image|img|photo|picture|thumb|thumbnail|default|unnamed|asset|media|icon|banner|cover|avatar|logo|file)\\d*$/i.test(base)) return '';
+    return clean(base).slice(0, 80);
+  };
   const visualLabel = (el) => {
     const own = clean(el.getAttribute('alt') || el.getAttribute('aria-label') || el.getAttribute('title') || '');
     if (own) return own;
@@ -42,6 +53,8 @@ const CORE = `
     const fallback = clean(el.innerText || el.textContent || '');
     if (fallback) return fallback.slice(0, 140);
     if (el.tagName === 'VIDEO') return clean(document.title || 'Vidéo').slice(0, 80);
+    const stem = srcStemLabel(el);
+    if (stem) return stem;
     const rr = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
     if (rr && rr.width >= 120 && rr.height >= 72) return clean(document.title || 'Image').slice(0, 80);
     return '';
@@ -54,7 +67,7 @@ const CORE = `
       return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05;
     };
     const inViewport = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
-    const BLOCK_SELECTOR = 'h2, h3, h4, button, input:not([type="password"]):not([type="hidden"]), textarea, a, p, li, tr, td, [role="alert"], [role="status"], [data-price], summary, blockquote';
+    const BLOCK_SELECTOR = 'h2, h3, h4, button, input:not([type="password"]):not([type="hidden"]), textarea, a, p, li, td, [role="alert"], [role="status"], [data-price], summary, blockquote';
     const raw = [];
     for (const el of Array.from(document.querySelectorAll(BLOCK_SELECTOR))) {
       if (el.closest(SKIP) || el.closest(PRIVATE) || el.closest(CHROME_SKIP) || !visible(el)) continue;
@@ -120,7 +133,7 @@ const CORE = `
     const weightOf = (item) => {
       const tag = item.el.tagName, role = item.el.getAttribute ? item.el.getAttribute('role') || '' : '';
       if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SUMMARY' || role === 'alert' || role === 'status' || (item.el.matches && item.el.matches('[data-price]'))) return 3.2;
-      if (tag === 'TR' || tag === 'TD' || tag === 'BLOCKQUOTE') return 2.4;
+      if (tag === 'TD' || tag === 'BLOCKQUOTE') return 2.4;
       if (/^H[2-4]$/.test(tag)) return 2.0;
       return 1;
     };
@@ -155,17 +168,28 @@ export const PAGE_EXTRACT_EXPR = `(() => {
     ${CORE}
     const meta = document.querySelector('meta[name="description"]');
     const desc = clean(meta ? meta.getAttribute('content') || '' : '');
-    const root = document.querySelector('main, article, [role="main"]') || document.body;
-    let text = desc.slice(0, 4600);
-    if (root) {
-      const clone = root.cloneNode(true);
+    const readNode = (node) => {
+      const clone = node.cloneNode(true);
       clone.querySelectorAll('script,style,noscript,template,svg,iframe,' + PRIVATE).forEach((n) => n.remove());
       const headings = Array.from(clone.querySelectorAll('h1,h2,h3,[role="heading"]')).map((h) => clean(h.textContent)).filter(Boolean).slice(0, 14);
       const bodyText = clean(clone.innerText || clone.textContent || '');
+      return { headings, bodyText };
+    };
+    const root = document.querySelector('main, article, [role="main"]') || document.body;
+    const dialogs = Array.from(document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')).filter((d) => {
+      const cs = getComputedStyle(d); const r = d.getBoundingClientRect();
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && r.width >= 120 && r.height >= 60;
+    });
+    let text = desc.slice(0, 4600);
+    if (root || dialogs.length) {
+      let info = root ? readNode(root) : { headings: [], bodyText: '' };
+      if (root && root !== document.body && info.bodyText.length < 120 && document.body) info = readNode(document.body);
+      const dialogTexts = dialogs.filter((d) => !root || !root.contains(d)).map((d) => readNode(d).bodyText).filter(Boolean);
       const parts = [];
+      if (dialogTexts.length) parts.push('Dialogue actif: ' + dialogTexts.join(' | ').slice(0, 1200));
       if (desc) parts.push('Description: ' + desc);
-      if (headings.length) parts.push('Titres: ' + headings.join(' | '));
-      if (bodyText) parts.push(bodyText);
+      if (info.headings.length) parts.push('Titres: ' + info.headings.join(' | '));
+      if (info.bodyText) parts.push(info.bodyText);
       text = parts.join('\\n\\n').slice(0, 4600);
     }
     return { text, blocks: extractBlocks(), scrollX: Math.round(window.scrollX || 0), scrollY: Math.round(window.scrollY || 0) };

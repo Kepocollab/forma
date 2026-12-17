@@ -53,7 +53,7 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   },
   addition: {
     sig: "BillSplit(place, people, items, tip, $state, lang)",
-    note: 'place: string; people: names[]; items: "Dish:price:mask" where mask "1,0,1" matches people order; tip: number 0..25.',
+    note: 'place: string; people: names[]; items: "Dish:price:mask" where mask "1,0,1" matches people order (if user gives only a total like 84€ for 3, emit ["Addition:84:1,1,1"] — NEVER []); tip: number 0..25.',
     call: (l, s) => `BillSplit(${J(l === "fr" ? "Bistrot" : "Bistro")}, ["Alex", "Sam"], ["Pizza:14:1,1", "Salade:9:0,1"], 10, ${s}, ${J(l)})`,
   },
   abonnements: {
@@ -245,8 +245,11 @@ export function buildToolStrictPrompt(toolId: DrawableToolId, lang: "fr" | "en")
 
 /** Builds a populated, directly manipulable WeightedMatrix fallback for `A vs B` desktop comparisons. */
 export function buildDesktopCompareFallback(prompt: string, lang: Lang): string | null {
-  const cleaned = prompt.trim().replace(/^(?:compare(?:r|-moi)?|choisi[rs]?|j['’]h[ée]site\s+entre|which\s+is\s+better|between|entre)\s+/i, "").replace(/[?!.]+$/, "");
-  const parts = cleaned.split(/\s+(?:vs\.?|versus|contre)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
+  const cleaned = prompt.trim().replace(/^(?:compare(?:r|-moi)?|choisi[rs]?|j['’]h[ée]site\s+entre|which\s+is\s+better|between|entre)\s+/i, "").replace(/\s+(?:pour|for)\s+[^?!.]+$/i, "").replace(/[?!.]+$/, "");
+  let parts = cleaned.split(/\s+(?:vs\.?|versus|contre)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
+  if (parts.length < 2 && /\b(?:compar|h[ée]site|entre|between|better)\b/i.test(prompt)) {
+    parts = cleaned.split(/\s+(?:et|ou|and|or)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
+  }
   if (parts.length < 2) return null;
   const opts = parts.slice(0, 4);
   const fr = lang !== "en";

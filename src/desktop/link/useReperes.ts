@@ -7,7 +7,7 @@ import { checkPatch, parsePatches, type DiffLine, type PatchProposal } from "./a
 import { AgentUnavailable, askLinkAgent, type ChatTurn } from "./linkAgent";
 import { providerOf, type LinkFiles, type LinkProvider } from "./linkProviders";
 import { MAX_MARKS, parseReperes, replyForHistory, type Repere, type ReperesReply, type Verdict } from "./repereProtocol";
-import { anchorRatioOf, placeKey } from "./reperesScroll";
+import { anchorRatioOf, anchorRatioXOf, placeKey } from "./reperesScroll";
 import { collectBlocks, reveal, type WindowBlocks } from "./windowBlocks";
 import { linkWindowById, type LinkWindow } from "./windowTargets";
 
@@ -16,7 +16,7 @@ export { placeKey } from "./reperesScroll";
 export type MarkStatus = "open" | "done";
 export interface LiveMark extends Repere {
   readonly el: Element | null; readonly status: MarkStatus;
-  readonly anchorText?: string; readonly anchorRatioY?: number;
+  readonly anchorText?: string; readonly anchorRatioX?: number; readonly anchorRatioY?: number;
   readonly patch?: { readonly proposal: PatchProposal; readonly diff: readonly DiffLine[]; readonly before?: string };
   readonly stale?: boolean;
   readonly note?: { readonly tone: "ok" | "warn"; readonly text: string };
@@ -52,8 +52,9 @@ function liveMarksOf(snap: Snapshot, r: ReperesReply): LiveMark[] {
   return picked.map((m) => {
     const block = m.anchor === "win" ? undefined : snap.read.blocks.find((b) => b.id === m.anchor);
     const el = m.anchor === "win" ? snap.win.el : snap.byId.get(m.anchor) ?? snap.win.el;
+    const ratioX = block ? anchorRatioXOf(block.el, snap.win.el) : undefined;
     const ratio = block ? anchorRatioOf(block.el, snap.win.el) : undefined;
-    return { ...m, el, status: "open", ...(block ? { anchorText: block.text } : {}), ...(ratio !== undefined ? { anchorRatioY: ratio } : {}) };
+    return { ...m, el, status: "open", ...(block ? { anchorText: block.text } : {}), ...(ratioX !== undefined ? { anchorRatioX: ratioX } : {}), ...(ratio !== undefined ? { anchorRatioY: ratio } : {}) };
   });
 }
 function patchMarks(snap: Snapshot, r: ReperesReply, full: string): LiveMark[] {

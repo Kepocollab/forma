@@ -111,10 +111,12 @@ export function parseBillData(
   const items: BillItemData[] = [];
   source.forEach((line, idx) => {
     const parts = line.split(/[:;|]/).map((p) => p.trim());
-    const name = parts[0];
-    const price = parseNum(parts[1] ?? "");
+    let name = parts[0] ?? "", price = parseNum(parts[1] ?? ""), maskRaw = parts[2] ?? "";
+    if (!name || !(price > 0)) {
+      const m = /^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*€?$/.exec(line.trim());
+      if (m) { name = m[1]?.trim() ?? ""; price = parseNum(m[2] ?? ""); maskRaw = ""; }
+    }
     if (!name || !(price > 0)) return;
-    const maskRaw = parts[2] ?? "";
     let who = effectivePeople.map(() => false);
     if (maskRaw) {
       const tokens = maskRaw.split(",").map((t) => t.trim());

@@ -64,6 +64,12 @@ class DomEl {
   }
   querySelector(selector: string): DomEl | null { return this.querySelectorAll(selector)[0] ?? null; }
   closest(selector: string): DomEl | null { for (let n: DomEl | null = this; n; n = n.parentElement) if (n.matches(selector)) return n; return null; }
+  remove(): void { if (!this.parentElement) return; const i = this.parentElement.children.indexOf(this); if (i >= 0) this.parentElement.children.splice(i, 1); this.parentElement = null; }
+  cloneNode(deep = false): DomEl {
+    const copy = new DomEl(this.tagName, { ...this.attrs }, { ...this.rect }, this.text);
+    if (deep) copy.append(...this.children.map((c) => c.cloneNode(true)));
+    return copy;
+  }
 }
 
 interface ExtractExprs { blocks: string; extract: string }
@@ -205,6 +211,32 @@ describe("Chrome avatar-link page text reading", () => {
     const live = collectBlocks(root as unknown as Element, () => true);
     expect(live.blocks.map((b) => b.text)).toEqual(["[Visuel] Casque audio", "[Visuel] Déjà préfixé", "Paragraphe normal"]);
     expect(live.text).toBe("[b1] [Visuel] Casque audio\n[b2] [Visuel] Déjà préfixé\n[b3] Paragraphe normal");
+  });
+
+  it("extracts readable img src filename stems when alt is missing and reads active dialogs outside main", () => {
+    const body = new DomEl("body");
+    const main = new DomEl("main", {}, { left: 0, top: 0, width: 1000, height: 800 });
+    const img1 = new DomEl("img", { src: "https://cdn.example/250px-Tour_Eiffel_nuit.jpg" }, { left: 40, top: 60, width: 240, height: 160 });
+    const img2 = new DomEl("img", { src: "https://cdn.example/250px-Musee_Louvre.jpg" }, { left: 320, top: 60, width: 240, height: 160 });
+    main.append(img1, img2);
+    const dialog = new DomEl("div", { role: "dialog" }, { left: 200, top: 180, width: 420, height: 220 }, "Accepter les préférences de cookies");
+    body.append(main, dialog);
+    const doc: FakeDocument = {
+      documentElement: { clientWidth: 1000, clientHeight: 800 }, body, scrollX: 0, scrollY: 0,
+      querySelector: (sel) => body.querySelector(sel), querySelectorAll: (sel) => body.querySelectorAll(sel),
+    };
+    const exprs = loadExprs();
+    const res = evalPageExpr(exprs.extract, doc);
+    const labels = (res.blocks ?? []).filter((b) => b.kind === "media").map((b) => b.text).sort();
+    expect(labels).toEqual(["Musee Louvre", "Tour Eiffel nuit"]);
+    expect(res.text).toContain("Accepter les préférences de cookies");
+  });
+
+  it("clears stale page state on navigation and runs a post-hydration refresh in realChromeBridge", () => {
+    const bridge = read("server/realChromeBridge.mjs");
+    expect(bridge).toContain("clearTabPage(tab)");
+    expect(bridge).toContain("tab.navSeq = (tab.navSeq || 0) + 1");
+    expect(bridge).toContain("scheduleHydrate(tab, 900)");
   });
 
   it("keeps generic Chrome extraction free of per-site overfitting", () => {

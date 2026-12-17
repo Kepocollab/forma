@@ -81,6 +81,17 @@ describe("repère geometry", () => {
       expect(above.pin!.x).toBe(below.pin!.x);
       expect(above.pin!.x + PIN).toBeLessThanOrEqual(W.x + W.w);
     }
+    const chromeUp = markLayout("el", { x: 110, y: -400, w: 200, h: 100 }, W, 92);
+    expect(chromeUp.edge).toBe("up");
+    expect(chromeUp.pin!.y).toBeGreaterThanOrEqual(W.y + 92);
+    // Wide single-line block ending well before window right edge: pin hugs end of text, not far-right margin.
+    const wideLine = markLayout("line", { x: 120, y: 200, w: 300, h: 20 }, { x: 100, y: 100, w: 900, h: 500 });
+    expect(wideLine.pin!.x).toBeLessThan(460);
+    // Card avoids visible pins in "over" mode when another corner is free.
+    const max: Box = { x: 0, y: 0, w: screen.vw, h: screen.bottom };
+    const dock = dockPlace(max, screen, { x: 700, y: 24, w: 60, h: 60 }, 1);
+    const avoided = cardPlace(max, { x: 80, y: 200, w: 200, h: 40 }, 180, dock, screen, [{ x: 1260, y: 700 }]);
+    expect(avoided.x).toBeLessThan(400);
   });
 
   it("places the bar next to Trait and card cleanly on a maximized window", () => {

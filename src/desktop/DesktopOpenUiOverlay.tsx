@@ -36,7 +36,7 @@ const STRICT_NOTEBOOK_ONLY =
   'STRICT: You can ONLY emit NotebookBoard (lined or grid). Emit ONLY:\n$notebook = ""\nnb = NotebookBoard(title, "lined" | "grid", ["SECTION", "[ ] task", "• item"], $notebook, "fr" | "en")\nroot = Surface([nb])\nUse "grid" if the user asks for a grid/grille/quadrillé/carreaux, otherwise "lined". Keep title <= 26 chars. HARD LIMIT: every item <= 40 characters, counted, or it is cut off on screen: write it like a note, not a sentence ("Payer facture · 2 016 € · 20/12"), drop filler words, never chain two facts in one item. NEVER emit any other component.';
 
 const DESKTOP_RICH_ADDENDUM =
-  "Desktop visualization mode: emit a compact, directly manipulable OpenUI Surface fitting cleanly above the fold. For product/tech/city comparisons (A vs B), ALWAYS emit a populated WeightedMatrix or ComparisonBoard with real criteria, scores (0-100), pros/cons, and specs — NEVER an empty EvidenceGrid. For ANY Gmail, Google Drive, or Google Calendar topic, ALWAYS emit GmailStack, DriveTray, or CalendarPlanner. For ANY Git/GitHub topic, ALWAYS pick the matching Git/GitHub Outil(s). If the user asks for multiple tools or a tool plus NotebookBoard in one prompt, emit ALL requested components together inside Surface([...]). Never reply in prose.";
+  "Desktop visualization mode: emit a compact, directly manipulable OpenUI Surface fitting cleanly above the fold. For product/tech/city comparisons (A vs B), ALWAYS emit a populated WeightedMatrix with real criteria, weights, scores (0-100), and pros/cons — NEVER an empty ComparisonBoard (which is only for concrete €/$ price quotes) or empty EvidenceGrid. For ANY Gmail, Google Drive, or Google Calendar topic, ALWAYS emit GmailStack, DriveTray, or CalendarPlanner. For ANY Git/GitHub topic, ALWAYS pick the matching Git/GitHub Outil(s). If the user asks for multiple tools or a tool plus NotebookBoard in one prompt, emit ALL requested components together inside Surface([...]). Never reply in prose.";
 
 export interface DesktopOverlayBounds { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; }
 export interface DesktopOpenUiTask { id: number; prompt: string; extraContext?: string; mode?: DesktopOpenUiMode; targetToolId?: DrawableToolId; savedCreation?: SavedCreation; }
@@ -171,7 +171,7 @@ export function DesktopOpenUiOverlay({ task, lang, onClose, onStatus, onChunk, o
       if (!safe) safe = buildLocalFallback(activePrompt, activeTargetTool, activeMode, lang, connectedPlugins, codeRef.current, lastContextRef.current);
       if (containsSecretLeak(safe)) safe = buildFallbackProgram(lang === "fr" ? "Contenu filtré" : "Content filtered", lang === "fr" ? "Sortie bloquée par sécurité." : "Output blocked for safety.", lang);
       const fresh = activeMode === "notebook" || isNotebookIntent(activePrompt) ? assignFreshNotebookIds(safe) : safe, prev = codeRef.current, merged = mergeBase(fresh);
-      codeRef.current = merged; setCode(merged); setStreaming(false); cbRef.current.onStatus?.("done");
+      if (!activeTargetTool) preloadSavedCreationChunks(merged); codeRef.current = merged; setCode(merged); setStreaming(false); cbRef.current.onStatus?.("done");
       if (merged === prev && prev) { const ids = activeTargetTool ? [activeTargetTool] : openToolsInCode(fresh); for (const id of ids) redrawOutil(id); }
     };
     const fullPrompt = task.extraContext ? `${activePrompt}\n\nContexte extrait des fichiers:\n${task.extraContext}` : activePrompt; const systemAddendum = activeTargetTool ? buildToolStrictPrompt(activeTargetTool, lang) : notebookOnly ? STRICT_NOTEBOOK_ONLY : DESKTOP_RICH_ADDENDUM;
@@ -272,7 +272,7 @@ export function DesktopOpenUiOverlay({ task, lang, onClose, onStatus, onChunk, o
   if (surfaceKind === "notebook" && typeof window !== "undefined") {
     const orb = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body')?.getBoundingClientRect();
     const vw = window.innerWidth, nbW = Math.min(430, Math.max(320, vw * 0.34));
-    if (orb && vw >= nbW + 140) { const cx = orb.left + orb.width / 2; const targetLeft = cx + 48 + nbW <= vw - 24 ? cx + 48 : Math.max(24, cx - 48 - nbW); offsetStyle = { transform: `translate3d(${Math.round(targetLeft + nbW / 2 - vw / 2)}px, 0, 0)` }; }
+    if (orb && vw >= nbW + 140) { const cx = orb.left + orb.width / 2, pad = Math.round(orb.width / 2 + 28); const targetLeft = cx + pad + nbW <= vw - 24 ? cx + pad : Math.max(24, cx - pad - nbW); offsetStyle = { transform: `translate3d(${Math.round(targetLeft + nbW / 2 - vw / 2)}px, 0, 0)` }; }
   }
   const wrapClass = surfaceKind === "notebook" ? "pointer-events-auto relative max-h-full max-w-full" : surfaceKind === "outil" ? "pointer-events-none fixed inset-0 overflow-visible"
     : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto p-1" : "pointer-events-auto relative max-h-[calc(100vh-84px)] w-[min(86vw,840px)] overflow-y-auto rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-5 pb-6 pr-12 sm:p-6 sm:pb-7 sm:pr-14 shadow-[var(--shadow-z3)]";

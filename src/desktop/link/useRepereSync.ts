@@ -117,8 +117,11 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const liveBlocks = Array.from(win.el.querySelectorAll("[data-link-block]"));
       const hasLiveBlocks = liveBlocks.length > 0;
       const liveLayerEl = win.el.querySelector(".wd-ch-live-blocks"), scrollAttr = liveLayerEl ? liveLayerEl.getAttribute("data-scroll-y") : null;
+      const contentEl = liveLayerEl ?? win.el.querySelector(".wd-ch-viewport, .wd-body");
+      const contentHead = contentEl ? Math.max(42, Math.round(contentEl.getBoundingClientRect().top - W.y)) : 42;
       if (scrollAttr !== null && scrollAttr !== lastScrollY) { lastScrollY = scrollAttr; wheelDy = 0; }
       if (list !== lastList) { lastList = list; smooth.clear(); }
+      const usedLive = new Set<Element>();
       let anchor: Box = { x: W.x, y: W.y + 22, w: W.w, h: 44 };
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
@@ -126,19 +129,19 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
         let el: Element | null = null, parked: Box | null = null, matched: Element | null = null;
         if (m.anchor === "win") el = win.el;
         else if (hasLiveBlocks && m.anchorText) {
-          matched = matchLiveBlock(liveBlocks, m.anchorText);
-          if (matched) el = matched;
+          matched = matchLiveBlock(liveBlocks, m.anchorText, { used: usedLive, hintX: m.anchorRatioX, hintY: m.anchorRatioY, winRect: W });
+          if (matched) { usedLive.add(matched); el = matched; }
           else parked = { x: W.x + 24, y: scrollBias === "up" ? W.y - 40 : W.y + W.h + 40, w: Math.min(260, W.w - 48), h: 24 };
         } else el = m.el && m.el.isConnected ? m.el : win.el;
         let layout: MarkLayout;
-        if (parked) layout = markLayout("line", parked, W);
+        if (parked) layout = markLayout("line", parked, W, contentHead);
         else {
           const target = el ?? win.el;
           const isWin = m.anchor === "win" || target === win.el;
           const r = target.getBoundingClientRect();
           const kindAttr = target.getAttribute("data-link-kind"), field = target.matches(FIELD) || kindAttr === "field" || kindAttr === "media";
           const rawBox = boxOf(r), box = matched ? { ...rawBox, y: rawBox.y - wheelDy } : rawBox;
-          layout = markLayout(markKind(isWin, box, W, field), box, W);
+          layout = markLayout(markKind(isWin, box, W, field), box, W, contentHead);
         }
         const isLive = hasLiveBlocks && m.anchor !== "win" && Boolean(m.anchorText);
         if (!isLive || reduced || !layout.pin) smooth.delete(i);
@@ -164,7 +167,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const traitEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-hit');
       const traitBox = traitEl ? boxOf(traitEl.getBoundingClientRect()) : null;
       const dock = dockPlace(W, screen, traitBox, bubbleScaleForZoom(readZoom()));
-      const place = card ? cardPlace(W, anchor, cardH, dock, screen) : null;
+      const place = card ? cardPlace(W, anchor, cardH, dock, screen, layouts.flatMap((l) => (l?.pin ? [l.pin] : []))) : null;
       let settling = false;
       if (card && place) {
         const kc = 1 - Math.pow(1 - 0.2, dt / 16.7);

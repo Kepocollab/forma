@@ -286,8 +286,15 @@ export async function fetchCompanionRaw(
     signal?.removeEventListener("abort", onAbort);
   }
 }
-/** Action-first AI router call (returns raw tag or fallback refusal). */
+/** Action-first AI router call with one quiet retry on transient failures (returns raw tag or fallback refusal). */
 export async function fetchCompanionReply(prompt: string, lang: Lang, signal?: AbortSignal): Promise<string> {
-  const raw = await fetchCompanionRaw(prompt, COMPANION_ACTION_PROMPT, signal, true);
-  return raw ?? `[CANNOT] ${fallbackCompanionReply(lang)}`;
+  const first = await fetchCompanionRaw(prompt, COMPANION_ACTION_PROMPT, signal, true);
+  if (first !== null || signal?.aborted) return first ?? `[CANNOT] ${fallbackCompanionReply(lang)}`;
+  await new Promise<void>((resolve) => {
+    const id = globalThis.setTimeout(resolve, 400);
+    signal?.addEventListener("abort", () => { globalThis.clearTimeout(id); resolve(); }, { once: true });
+  });
+  if (signal?.aborted) return `[CANNOT] ${fallbackCompanionReply(lang)}`;
+  const retry = await fetchCompanionRaw(prompt, COMPANION_ACTION_PROMPT, signal, true);
+  return retry ?? `[CANNOT] ${fallbackCompanionReply(lang)}`;
 }

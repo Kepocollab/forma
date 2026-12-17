@@ -126,7 +126,7 @@ export const BillSplit = defineComponent({
             <div className="rc-top">
               <span className="ttl rc-title" data-ink="">{props.place || "Chez Paulette"}</span>
               <span className="rc-sub">
-                {model.items.length} {fr ? "plats" : "items"} · {people.length} {fr ? "personnes" : "people"}
+                {model.items.length} {fr ? (model.items.length > 1 ? "plats" : "plat") : (model.items.length > 1 ? "items" : "item")} · {people.length} {fr ? (people.length > 1 ? "personnes" : "personne") : (people.length > 1 ? "people" : "person")}
               </span>
             </div>
 

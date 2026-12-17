@@ -151,18 +151,39 @@ describe("repères scroll, thinking card removal and dismiss locks", () => {
     expect(hook).toContain('let place = placeKey(providerOf(windowId)?.place ?? "")');
     expect(hook).toContain('const next = placeKey(providerOf(windowId)?.place ?? "")');
     expect(hook).toContain("anchorText: block.text");
+    expect(hook).toContain("anchorRatioX: ratioX");
     expect(hook).toContain("anchorRatioY: ratio");
-    expect(hook).toContain("readonly anchorText?: string; readonly anchorRatioY?: number;");
+    expect(hook).toContain("readonly anchorText?: string; readonly anchorRatioX?: number; readonly anchorRatioY?: number;");
   });
 
   it("re-matches live Chrome blocks on scroll, tracks wheel bias and parks off-screen pins", () => {
     expect(sync).toContain('win.el.querySelectorAll("[data-link-block]")');
-    expect(sync).toContain("matchLiveBlock(liveBlocks, m.anchorText)");
+    expect(sync).toContain("matchLiveBlock(liveBlocks, m.anchorText, { used: usedLive, hintX: m.anchorRatioX, hintY: m.anchorRatioY, winRect: W })");
     expect(sync).toContain('let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";');
     expect(sync).toContain('win.el.addEventListener("wheel", onWheel');
     expect(sync).toContain('win.el.removeEventListener("wheel", onWheel)');
     expect(sync).toContain("W.y - 40 : W.y + W.h + 40");
-    expect(sync).toContain('markLayout("line", parked, W)');
+    expect(sync).toContain('markLayout("line", parked, W, contentHead)');
+  });
+
+  it("disambiguates duplicate-label live blocks via claimed set and spatial proximity", () => {
+    const mk = (id: string, text: string, left: number, top: number): Element => ({
+      getAttribute: (name: string) => (name === "data-link-text" ? text : name === "data-link-block" ? id : null),
+      getBoundingClientRect: () => ({ left, top, width: 120, height: 80, right: left + 120, bottom: top + 80 }),
+    }) as unknown as Element;
+    const a = mk("cb1", "Photo ville", 100, 100);
+    const b = mk("cb2", "Photo ville", 300, 100);
+    const c = mk("cb3", "Photo ville", 100, 260);
+    const winRect = { x: 0, y: 0, w: 500, h: 400 };
+    const used = new Set<Element>();
+    const m1 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.6, hintY: 0.25, winRect });
+    expect(m1).toBe(b);
+    used.add(m1!);
+    const m2 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.65, winRect });
+    expect(m2).toBe(c);
+    used.add(m2!);
+    const m3 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.25, winRect });
+    expect(m3).toBe(a);
   });
 
   it("draws media visuals with a crisp element frame and tracks live window z-index", () => {

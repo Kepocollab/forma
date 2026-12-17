@@ -110,8 +110,8 @@ const GUIDES: Readonly<Record<DrawableToolId, ToolGuide>> = {
     notWhen: "Grocery shopping list, weekly menu, or full recipe steps.",
   },
   "git-commit": {
-    whenToUse: "Inspect modified/untracked files and staged status (read-only).",
-    notWhen: "Past commit history, branch list, or PR review.",
+    whenToUse: "Local Git repository status (git status): modified/untracked/staged files (read-only).",
+    notWhen: "Past commit history, branch list, GitHub stars/releases, or PR review.",
   },
   "git-temps": {
     whenToUse: "Browse commit history and past versions (read-only).",
@@ -147,7 +147,7 @@ const GUIDES: Readonly<Record<DrawableToolId, ToolGuide>> = {
   },
   "gh-depot": {
     whenToUse: "GitHub account/repo overview: stars, releases, versions, activity.",
-    notWhen: "Detailed PR review, single file diff, or git history.",
+    notWhen: "Local git status/files (use git-commit), PR review, or single file diff.",
   },
   gmail: {
     whenToUse: "Search inbox emails, unread messages, senders, and attachments.",

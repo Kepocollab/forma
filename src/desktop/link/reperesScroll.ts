@@ -40,23 +40,62 @@ export function placeKey(raw: string): string {
 
 const normalizeText = (raw: string | null | undefined): string => (raw ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
+export interface MatchLiveOptions {
+  readonly used?: ReadonlySet<Element>;
+  readonly hintX?: number;
+  readonly hintY?: number;
+  readonly winRect?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+}
+
+function pickBestCandidate(candidates: readonly Element[], opts?: MatchLiveOptions): Element | null {
+  if (!candidates.length) return null;
+  const used = opts?.used;
+  const fresh = used ? candidates.filter((el) => !used.has(el)) : candidates;
+  const pool = fresh.length ? fresh : candidates;
+  if (pool.length === 1 || !opts?.winRect || !(opts.winRect.w > 0) || !(opts.winRect.h > 0) || (opts.hintX === undefined && opts.hintY === undefined)) {
+    return pool[0] ?? null;
+  }
+  const { x: wx, y: wy, w: ww, h: wh } = opts.winRect;
+  const hx = opts.hintX ?? 0.5, hy = opts.hintY ?? 0.5;
+  let best = pool[0]!, bestDist = Infinity;
+  for (const el of pool) {
+    if (typeof el.getBoundingClientRect !== "function") continue;
+    const r = el.getBoundingClientRect();
+    const rx = (r.left - wx) / ww, ry = (r.top - wy) / wh;
+    const d = Math.hypot(rx - hx, ry - hy);
+    if (d < bestDist) { bestDist = d; best = el; }
+  }
+  return best;
+}
+
 /**
  * Re-finds the live `[data-link-block]` matching the text captured when the repère was made,
- * even after real Chrome renumbered its blocks on scroll. Null once it leaves the viewport.
+ * even after real Chrome renumbered its blocks on scroll. Uses spatial proximity and an
+ * already-claimed set so duplicate-label visuals never collapse onto the first match.
  */
-export function matchLiveBlock(blocks: readonly Element[], anchorText: string | undefined): Element | null {
+export function matchLiveBlock(blocks: readonly Element[], anchorText: string | undefined, opts?: MatchLiveOptions): Element | null {
   const want = normalizeText(anchorText);
   if (!want) return null;
   const texts = blocks.map((el) => normalizeText(el.getAttribute("data-link-text")));
-  for (let i = 0; i < blocks.length; i++) if (texts[i] === want) return blocks[i] ?? null;
+  const exact: Element[] = [];
+  for (let i = 0; i < blocks.length; i++) if (texts[i] === want && blocks[i]) exact.push(blocks[i]!);
+  if (exact.length) return pickBestCandidate(exact, opts);
   const trimmed = want.endsWith("…") ? want.slice(0, -1).trim() : want;
   const keys = trimmed !== want && trimmed.length >= 12 ? [want, trimmed] : want.length >= 12 ? [want] : [];
   if (!keys.length) return null;
+  const fuzzy: Element[] = [];
   for (let i = 0; i < blocks.length; i++) {
     const raw = texts[i] ?? "";
-    if (raw.length >= 12 && keys.some((k) => raw.includes(k) || k.includes(raw))) return blocks[i] ?? null;
+    if (raw.length >= 12 && keys.some((k) => raw.includes(k) || k.includes(raw)) && blocks[i]) fuzzy.push(blocks[i]!);
   }
-  return null;
+  return pickBestCandidate(fuzzy, opts);
+}
+
+/** Relative horizontal/vertical place (0..1) of an element inside its window, for disambiguation. */
+export function anchorRatioXOf(el: Element, win: Element): number | undefined {
+  const w = win.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (!(w.width > 0)) return undefined;
+  return Math.max(0, Math.min(1, (r.left - w.left) / w.width));
 }
 
 /** Relative vertical place (0..1) of an element inside its window, for initial anchoring. */
