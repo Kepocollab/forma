@@ -7,12 +7,16 @@ import "./styles/aurora.css";
 import "./styles/studio.css";
 import "./styles/home.css";
 import { App } from "./App";
+import { installMainResumeHandshake } from "./desktop/native/mainHandshake";
 import { installNativeFetch, isNativeWebview } from "./utils/nativeFetch";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Missing #root mount element");
 
-if (isNativeWebview()) installNativeFetch();
+if (isNativeWebview()) {
+  installNativeFetch();
+  installMainResumeHandshake();
+}
 
 createRoot(rootEl).render(
   <StrictMode>

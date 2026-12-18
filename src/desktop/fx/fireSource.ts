@@ -4,6 +4,8 @@
  * an incandescent edge; flames and smoke rise off the edge, sparks drift up.
  * The burnt hole itself stays transparent: the real page shows through it
  * (the CPU clips that page to the same field, see burnClip).
+ * Native reveals may sample a live app snapshot (uCover=1 + uCoverTex) inside
+ * its CSS-pixel rect; outside the rect the sheet is transparent.
  * Distances are in CSS pixels: D > 0 is paper still standing.
  */
 import { FIELD_GLSL, NOISE_GLSL } from "./burnField";
@@ -21,6 +23,10 @@ uniform float uLift;
 uniform float uFade;
 uniform float uPaper;
 uniform vec3 uPaperCol;
+uniform sampler2D uCoverTex;
+uniform float uCover;
+uniform vec2 uCoverPos;
+uniform vec2 uCoverSize;
 uniform vec2 uIg0;
 uniform vec2 uIg1;
 uniform vec2 uIg2;
@@ -45,6 +51,15 @@ vec3 blackbody(float x) {
 }
 
 vec4 over(vec4 top, vec4 base) { return top + base * (1.0 - top.a); }
+
+// Native cover snapshot: texture sampled in CSS px (y up), alpha only inside its rect.
+vec4 sheetAt(vec2 css) {
+  vec2 span = max(uCoverSize, vec2(1.0));
+  vec2 q = (css - uCoverPos) / span;
+  float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
+  vec3 rgb = texture2D(uCoverTex, clamp(q, 0.0, 1.0)).rgb;
+  return vec4(rgb, inside);
+}
 
 float sparks(vec2 p, float t, float layer) {
   float size = mix(26.0, 40.0, layer);
@@ -71,8 +86,15 @@ void main() {
   float spark = uIgnite * (exp(-dot(ig, ig) / 90.0) * 2.4 + exp(-length(ig) / 26.0) * 0.6);
   vec4 sparkLight = vec4(vec3(1.0, 0.62, 0.3) * spark, min(1.0, spark * 0.5 * uLift));
   float paperOn = step(0.5, uPaper);
+  float shotOn = paperOn * step(0.5, uCover);
   if (df > 0.3 || df < -0.22) {
     // Native GPU cover: paint the unburnt sheet opaquely, keep the hole transparent.
+    if (shotOn > 0.5) {
+      vec4 sheet = sheetAt(css);
+      float shotOut = step(0.0, df) * sheet.a;
+      gl_FragColor = over(sparkLight * uFade, vec4(sheet.rgb * shotOut, shotOut));
+      return;
+    }
     float coverOut = paperOn * step(0.0, df);
     gl_FragColor = over(sparkLight * uFade, vec4(uPaperCol * coverOut, coverOut));
     return;
@@ -93,14 +115,23 @@ void main() {
   float sc = 1.0 - smoothstep(0.0, scW, Dv - charW);
   sc *= sc;
   float scA = sc * mix(0.4, 0.86, uLift) * smoothstep(-2.0, 0.0, Dv);
-  vec4 col = vec4(mix(vec3(0.62, 0.42, 0.2), vec3(0.28, 0.13, 0.05), sc) * scA, scA);
+  vec4 matte = vec4(mix(vec3(0.62, 0.42, 0.2), vec3(0.28, 0.13, 0.05), sc) * scA, scA);
 
   float lip = 1.0 + 2.4 * noise(s * 52.0 - uSeed);
   float edgeIn = smoothstep(-lip - 0.8, -lip + 0.4, Dv);
   float crust = (1.0 - smoothstep(charW, charW + 3.5, Dv)) * edgeIn;
   float ashy = 1.0 - smoothstep(-lip, 0.6, Dv);
   vec3 crustC = mix(vec3(0.04, 0.034, 0.03), vec3(0.2, 0.185, 0.17), ashy * 0.75) * (0.75 + 0.5 * fibre);
-  col = over(vec4(crustC, 1.0) * crust, col);
+  matte = over(vec4(crustC, 1.0) * crust, matte);
+
+  // Snapshot cover: opaque char/crust exists only where the app sheet stood; glow/flames stay wide.
+  vec4 sheet = vec4(0.0);
+  float sheetA = 1.0;
+  if (shotOn > 0.5) {
+    sheet = sheetAt(css);
+    sheetA = sheet.a;
+  }
+  vec4 col = matte * sheetA;
 
   // The burning edge: a band of glowing embers, white-hot where it meets the hole.
   float e = clamp(Dv / emberW, 0.0, 1.0);
@@ -138,6 +169,12 @@ void main() {
   col += vec4(vec3(1.0, 0.66, 0.28) * sp * 1.8, sp * 0.45 * uLift);
   col += sparkLight;
   col.a = min(col.a, 1.0);
+  if (shotOn > 0.5) {
+    float shotCover = paperOn * edgeIn * sheet.a;
+    vec4 shotBase = vec4(sheet.rgb * shotCover, shotCover);
+    gl_FragColor = over(col, shotBase);
+    return;
+  }
   float paperCover = paperOn * edgeIn;
   vec4 paperBase = vec4(uPaperCol * paperCover, paperCover);
   vec4 fire = col * mix(uFade, 1.0, paperOn);

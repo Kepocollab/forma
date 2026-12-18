@@ -42,7 +42,7 @@ TOOL_PROMPT = "Prépare mes notes de réunion"
 LINK_QUESTION = "Que contient cette fenêtre ?"
 REAL_NOTE_NAME = "forma-real-note.txt"
 REAL_NOTE_TEXT = "Forma — note réelle\nBudget imprimante : 320 €\nLivraison : 4 jours ouvrés\n"
-SNAPSHOT_NAMES = ("reveal_open", "dock_open", "chat_open", "attach_menu", "sources_attached", "tool_drawn", "link_active", "link_card")
+SNAPSHOT_NAMES = ("burn", "reveal_open", "dock_open", "chat_open", "attach_menu", "sources_attached", "tool_drawn", "link_active", "link_card")
 
 # Pass/fail gates. Raw numbers are always reported alongside so thresholds can be tuned.
 LIMITS: Dict[str, float] = {
@@ -626,7 +626,7 @@ class Harness:
             f = idle.get("frames") or {}
             ok = f.get("frames", 0) >= lim["idle_min_frames"] and f.get("p95Ms", 1e9) <= lim["idle_p95_ms"] and f.get("maxMs", 1e9) <= lim["idle_max_ms"]
             self.timing_check("idle_frames_smooth", ok, {"frames": f, "dpr": idle.get("dpr"), "reduced": idle.get("reduced"), "limits": {k: lim[k] for k in ("idle_min_frames", "idle_p95_ms", "idle_max_ms")}})
-        self.collect_snapshots(["reveal_open"])
+        self.collect_snapshots(["burn", "reveal_open"])
 
     # =================== 2. click-through, dock open / hover / close ===================
     def find_empty_point(self) -> Optional[Tuple[float, float, Dict[str, Any]]]:
@@ -995,7 +995,14 @@ class Harness:
         self.mouse.press_here()
         time.sleep(0.32)  # hold: Trait grabs after 240 ms
         self.mouse.drag_to(dsx, dsy, steps=26, duration=0.72)
-        time.sleep(0.52)  # dwell: avatar body catches up and the liquid swell rises over the real window
+        time.sleep(0.52)  # hint "Lâcher pour relier" visible over the real window
+        # Sticky release: once the hint is shown, moving off the top surface before releasing must still link.
+        off_x = max(12.0, min(vw - 12.0, dest[0] + 40.0))
+        off_y = max(12.0, min(vh - 12.0, tw[1] + min(tw[3] * 0.62, 260.0)))
+        osx, osy = self.css_to_screen(off_x, off_y)
+        self.mouse.drag_to(osx, osy, steps=10, duration=0.22)
+        release_css = (off_x, off_y)
+        time.sleep(0.2)
         self.mouse.release_here()
         link_ev = self.diag.wait("link_active", pred=lambda e: e.get("active") is True and str(e.get("target") or "").startswith("real-"), after=md, timeout=5.0, alive=self.alive)
         if link_ev is None:
@@ -1007,6 +1014,9 @@ class Harness:
         self.check("trait_drag_links_real_window", True, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phase": link_ev.get("phase"), "skinPathLen": link_ev.get("skinPathLen"),
                                                            "target": link_ev.get("target"), "kind": link_ev.get("kind"), "app": link_ev.get("app"), "rects": link_ev.get("rects"),
                                                            "hoverSeen": hover_ev is not None, "dragMs": int((time.time() - drag_ts) * 1000)})
+        off_surface = release_css[1] > tw[1] + 34.0 + 12.0
+        self.check("drop_links_after_release_off_surface", off_surface and bool(hover_ev),
+                   {"releaseCss": [round(release_css[0], 1), round(release_css[1], 1)], "windowTop": tw[1], "surfaceBottom": tw[1] + 34.0, "hoverSeen": hover_ev is not None})
         self.check("link_target_is_real_macos_window", link_ev.get("kind") == "real" and str(link_ev.get("target") or "").startswith("real-")
                    and link_ev.get("app") == "TextEdit" and not sim_open,
                    {"kind": link_ev.get("kind"), "target": link_ev.get("target"), "app": link_ev.get("app"), "simulatedWindowsOpened": len(sim_open)})
@@ -1066,6 +1076,46 @@ class Harness:
                     text = (card.get("text") or "").strip()
                     self.check("link_card_text_non_empty", len(text) > 0, {"chars": len(text), "text": text[:220], "title": card.get("title"), "rect": card.get("rect")})
         self.collect_snapshots(["link_active", "link_card", "dock_open"], timeout=8.0)
+
+    # =================== 6. « Masquer » returns smoothly to the app window ===================
+    def step_masquer(self) -> None:
+        tg = self.targets(pred=lambda t: (t.get("rects") or {}).get("dock_handle") is not None, timeout=2.0) or {}
+        handle = (tg.get("rects") or {}).get("dock_handle")
+        if handle is None:
+            self.check("masquer_returns_to_app", False, {"error": "dock_handle_missing"})
+            return
+        st = self.aim(handle, "dock_handle_for_masquer")
+        if st is None:
+            self.check("masquer_returns_to_app", False, {"error": "dock_handle_not_hit_region", **self.aim_detail("dock_handle", handle, st)})
+            return
+        m = self.diag.mark()
+        self.mouse.click_here()
+        opened = self.diag.wait("dock_open", after=m, timeout=3.5, alive=self.alive)
+        if opened is None:
+            self.check("masquer_returns_to_app", False, {"error": "dock_did_not_open", "diag": self.diag.tail(8)})
+            return
+        time.sleep(0.3)
+        ml = self.diag.mark()
+        tl = self.diag.wait("targets", pred=lambda t: any(i.get("testid") == "native-dock-hide" for i in (t.get("dock_items") or [])), after=ml, timeout=2.5, alive=self.alive)
+        items = (tl or {}).get("dock_items") or opened.get("items") or []
+        hide_item = next((i for i in items if i.get("testid") == "native-dock-hide" or "masquer" in (i.get("text") or "").lower() or "hide" in (i.get("text") or "").lower()), None)
+        if hide_item is None:
+            self.check("masquer_returns_to_app", False, {"error": "hide_item_missing", "items": [i.get("text") for i in items]})
+            return
+        st_h = self.aim(hide_item["rect"], "dock_hide_item")
+        if st_h is None:
+            self.check("masquer_returns_to_app", False, {"error": "hide_item_not_hit_region", **self.aim_detail("dock_hide", hide_item["rect"], st_h)})
+            return
+        click_ts = time.time()
+        self.mouse.click_here()
+        back = self.wait_state(lambda s: s.get("visible") is False and s.get("appVisible") is True, 5.0, interval=0.05, alive_check=True)
+        latency = int((time.time() - click_ts) * 1000)
+        if back is None:
+            self.check("masquer_returns_to_app", False, {"error": "app_not_restored", "state": self.get_state(), "diag": self.diag.tail(8), "latencyMs": latency})
+            return
+        self.check("masquer_returns_to_app", True, {"latencyMs": latency, "state": {k: back.get(k) for k in ("visible", "appVisible", "engine")}})
+        self.check("masquer_return_latency_reasonable", 40 <= latency <= 1500, {"latencyMs": latency})
+        self.park_cursor()
 
     # =================== cleanup ===================
     def cleanup(self) -> Dict[str, Any]:
@@ -1143,7 +1193,7 @@ class Harness:
                         self.check(name, False, {"skipped": "os_input_unavailable", "reason": self.mouse.reason})
             else:
                 self.check("os_input_available", True, {"ax_trusted": True, "post_access": True})
-                for step_name, fn in (("dock", self.step_dock), ("chat", self.step_chat), ("tool", self.step_tool), ("link", self.step_link)):
+                for step_name, fn in (("dock", self.step_dock), ("chat", self.step_chat), ("tool", self.step_tool), ("link", self.step_link), ("masquer", self.step_masquer)):
                     try:
                         fn()
                     except Abort as exc:

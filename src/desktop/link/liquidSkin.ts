@@ -7,9 +7,11 @@
  * On top, the whole window wobbles like jelly from its bottom edge (jy = squash), through
  * the CSS `scale` property so it composes with whatever transform the window already uses.
  * The skin is drawn over any window from the outside: a clip keeps only what rises beyond
- * its edges, so the window's own content is never covered. The rAF loop runs only while
+ * its edges, so the window's own content is never covered. Real OS windows (hostless) add
+ * a thin warm rim around the whole frame instead of jelly. The rAF loop runs only while
  * something moves.
  */
+import { REAL_RIM_HOVER, REAL_RIM_LINKED, REAL_RIM_SPRING, realDisplacement, realRim, windowClipPath } from "./liquidReal";
 
 interface Spring { v: number; t: number; vel: number; k: number; c: number }
 const spring = (v: number, k: number, c: number): Spring => ({ v, t: v, vel: 0, k, c });
@@ -29,6 +31,8 @@ export class LiquidSkin {
   /** Bump height, its position on the top edge, its width; jelly squash. */
   readonly A = spring(0, 240, 13); readonly B = spring(100, 420, 36); readonly sig = spring(24, 220, 26);
   readonly jy = spring(0, 300, 11);
+  /** Outward rim of real windows (stays 0 for DOM windows, which rise instead). */
+  readonly rim = spring(0, REAL_RIM_SPRING.k, REAL_RIM_SPRING.c);
   /** The scale and origin applied right now, to read the window's true box back. */
   private applied = { sx: 1, sy: 1, ox: 0, oy: 0 };
   private ripples: Ripple[] = [];
@@ -39,7 +43,9 @@ export class LiquidSkin {
   private drop = { on: false, x: 0, y: 0, vy: 0 };
 
   constructor(private readonly host: HTMLElement | null, private readonly path: SVGPathElement, private readonly svg: SVGSVGElement,
-    private readonly bead: SVGCircleElement | null = null, private readonly clip: SVGPathElement | null = null) {}
+    private readonly bead: SVGCircleElement | null = null, private readonly clip: SVGPathElement | null = null) {
+    if (this.host) delete this.svg.dataset.real; else this.svg.dataset.real = "true";
+  }
 
   /** Rebuilds the perimeter for a new size (the svg overflows by 60 px around, 110 px above). */
   resize(w: number, h: number, r = 12): void {
@@ -48,7 +54,7 @@ export class LiquidSkin {
     this.w = w; this.h = h; this.r = r;
     this.svg.setAttribute("viewBox", `-60 -110 ${w + 120} ${h + 170}`);
     // Everything outside the window's own rounded box: the liquid shows only where it rises.
-    this.clip?.setAttribute("d", `M-60,-110H${w + 60}V${h + 60}H-60Z M${r},0H${w - r}A${r},${r} 0 0 1 ${w},${r}V${h - r}A${r},${r} 0 0 1 ${w - r},${h}H${r}A${r},${r} 0 0 1 0,${h - r}V${r}A${r},${r} 0 0 1 ${r},0Z`);
+    this.clip?.setAttribute("d", windowClipPath(w, h, r));
     const L = w - 2 * r, Mh = h - 2 * r, Q = (Math.PI * r) / 2;
     const arc = (cx: number, cy: number, a0: number, u: number): [number, number, number, number] => {
       const a = ((a0 + 90 * u) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -86,10 +92,16 @@ export class LiquidSkin {
 
   /** Anticipation while the avatar hovers above: a small swell follows it (null = flat). */
   hover(lx: number | null): void {
-    if (lx === null) { tune(this.A, 240, 16); this.A.t = 0; this.wake(); return; }
+    if (lx === null) {
+      tune(this.A, 240, 16); this.A.t = 0;
+      if (!this.host) this.rim.t = 0;
+      this.wake(); return;
+    }
     const x = clamp(lx, 56, this.w - 56);
     if (Math.abs(this.A.v) < 1) this.B.v = x;
-    tune(this.B, 420, 36); this.B.t = x; tune(this.A, 240, 13); this.A.t = 9; this.sig.t = 30; this.wake();
+    tune(this.B, 420, 36); this.B.t = x; tune(this.A, 240, 13); this.A.t = 9; this.sig.t = 30;
+    if (!this.host) this.rim.t = REAL_RIM_HOVER;
+    this.wake();
   }
 
   /** The avatar lands at x with a downward speed: the surface catches it and holds a meniscus. */
@@ -98,6 +110,7 @@ export class LiquidSkin {
     this.B.t = x; if (Math.abs(this.A.v) < 1) this.B.v = x;
     tune(this.A, 240, 13); this.A.vel -= 120 * imp; this.A.t = 5; this.sig.t = 21;
     this.jy.vel -= 0.3 * imp;
+    if (!this.host) { this.rim.t = REAL_RIM_LINKED; this.rim.vel += 18 * imp; }
     this.ripple(x, 5.5 * imp); this.wake();
   }
 
@@ -110,9 +123,11 @@ export class LiquidSkin {
 
   /** Let go: the neck snaps, the surface drops back with a wave and a little shiver. */
   snap(): void {
-    if (this.A.v > 14 && !this.reduced) this.drop = { on: true, x: this.B.v, y: -this.A.v + 4, vy: -40 };
+    const lift = this.A.v + realRim(!this.host, this.rim.v);
+    if (this.A.v > 14 && !this.reduced) this.drop = { on: true, x: this.B.v, y: -lift + 4, vy: -40 };
     tune(this.A, 240, 16); tune(this.sig, 220, 26);
     this.A.t = 0; this.sig.t = 24;
+    if (!this.host) this.rim.t = 0;
     this.ripple(this.B.v, 4); this.jy.vel += this.reduced ? 0 : 0.16; this.wake();
   }
 
@@ -123,7 +138,9 @@ export class LiquidSkin {
   }
 
   /** Top of the meniscus, where the avatar sits, relative to the window's top-left. */
-  perch(): { x: number; y: number } { return this.toHost(this.B.v, -this.A.v); }
+  perch(): { x: number; y: number } {
+    return this.toHost(this.B.v, -(this.A.v + realRim(!this.host, this.rim.v)));
+  }
 
   /** The window's true box from what the screen shows (the jelly taken out). */
   unscale(r: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
@@ -138,6 +155,8 @@ export class LiquidSkin {
     this.tf = "";
     this.svg.style.scale = ""; this.svg.style.transformOrigin = "";
     this.path.setAttribute("d", ""); this.d = ""; this.bead?.setAttribute("r", "0");
+    delete this.svg.dataset.real;
+    this.rim.v = this.rim.t = this.rim.vel = 0;
     this.applied = { sx: 1, sy: 1, ox: 0, oy: 0 };
   }
 
@@ -152,12 +171,12 @@ export class LiquidSkin {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     const steps = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / steps;
-    for (let i = 0; i < steps; i++) for (const s of [this.A, this.B, this.sig, this.jy]) stepSpring(s, h);
+    for (let i = 0; i < steps; i++) for (const s of [this.A, this.B, this.sig, this.jy, this.rim]) stepSpring(s, h);
     this.ripples = this.ripples.filter((rp) => now - rp.t0 < WAVE_LIFE);
     this.stepDrop(dt);
     this.renderShape(now);
     this.renderJelly();
-    const moving = this.drop.on || this.ripples.length > 0 || !settled(this.A, 0.03) || !settled(this.B, 0.2) || !settled(this.sig, 0.05) || !settled(this.jy, 2e-4);
+    const moving = this.drop.on || this.ripples.length > 0 || !settled(this.A, 0.03) || !settled(this.B, 0.2) || !settled(this.sig, 0.05) || !settled(this.jy, 2e-4) || !settled(this.rim, 0.02);
     if (moving || this.dirty) this.wake();
   };
 
@@ -181,14 +200,15 @@ export class LiquidSkin {
     for (let i = 0; i < N; i++) {
       const si = this.S[i] ?? 0;
       let dd = Math.abs(si - sb); dd = Math.min(dd, P - dd);
-      let disp = a * Math.exp(-dd * dd * inv);
+      let rise = a * Math.exp(-dd * dd * inv);
       for (const rp of this.ripples) {
         const age = (now - rp.t0) / 1000;
         let d2 = Math.abs(si - rp.s); d2 = Math.min(d2, P - d2);
         const front = WAVE_SPEED * age - d2;
         if (front <= 0) continue;
-        disp += rp.amp * Math.exp(-age * WAVE_DECAY) * Math.exp(-d2 / 280) * Math.sin(WAVE_K * (d2 - WAVE_SPEED * age)) * Math.min(1, front / 60);
+        rise += rp.amp * Math.exp(-age * WAVE_DECAY) * Math.exp(-d2 / 280) * Math.sin(WAVE_K * (d2 - WAVE_SPEED * age)) * Math.min(1, front / 60);
       }
+      const disp = realDisplacement(!this.host, this.rim.v, rise);
       X[i] = (this.PX[i] ?? 0) + (this.NX[i] ?? 0) * disp; Y[i] = (this.PY[i] ?? 0) + (this.NY[i] ?? 0) * disp;
     }
     const f = (v: number) => v.toFixed(1), x0 = X[N - 1] ?? 0, y0 = Y[N - 1] ?? 0;

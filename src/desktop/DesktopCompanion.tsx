@@ -41,6 +41,9 @@ export interface DesktopCompanionProps {
   homeOrigin?: { readonly x: number; readonly y: number };
   /** Native overlay: keep the full hand-drawn avatar inside safe viewport margins while dragging. */
   nativeSafeBounds?: boolean;
+  /** Native cover prewarm: layer is inert and can be clipped to the snapshot rect until open. */
+  prewarm?: boolean;
+  prewarmClip?: string | null;
 }
 interface Point { x: number; y: number }
 interface Viewport { w: number; h: number }
@@ -68,7 +71,7 @@ function hasDesktopDrag(data: DataTransfer | null): boolean {
 }
 
 export function DesktopCompanion({
-  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange, homeOrigin, nativeSafeBounds = false,
+  phase, lang, initialPrompt = null, onConsumePrompt, onOpenChromeSearch, onOpenExplorer, onRunOpenUiPrompt, openUiPhase = "idle", pulseRef, avoidRect = null, sourceSlot, desktopNodes, onMountedChange, homeOrigin, nativeSafeBounds = false, prewarm = false, prewarmClip = null,
 }: DesktopCompanionProps) {
   const fr = lang === "fr";
   const [viewport, setViewport] = useState<Viewport>(readViewport);
@@ -252,14 +255,16 @@ export function DesktopCompanion({
   const halo = "0 0 0 8px color-mix(in oklab, var(--signal) 16%, transparent), 0 0 30px 8px color-mix(in oklab, var(--signal) 24%, transparent)";
 
   return createPortal(
-    <div data-testid="desktop-companion-layer" inert={phase === "leaving" ? true : undefined}
-      style={{ position: "fixed", inset: 0, zIndex: 80, pointerEvents: "none", opacity: 1 }}>
+    <div data-testid="desktop-companion-layer" data-prewarm={prewarm ? "true" : undefined}
+      inert={phase === "leaving" || prewarm ? true : undefined} aria-hidden={prewarm || undefined}
+      style={{ position: "fixed", inset: 0, zIndex: 80, pointerEvents: "none", opacity: 1,
+        clipPath: prewarm && prewarmClip ? prewarmClip : undefined }}>
       <div className="wd-desktop-companion-bounds" data-native-bounds={nativeSafeBounds ? "true" : undefined} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
         <div style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, pointerEvents: "none", transform: `translate3d(${center.x}px, ${center.y}px, 0)`, transition: reduced.current ? undefined : `transform 420ms ${EASE}` }}>
           <div ref={orbWrapRef} data-drop-target={dragOver ? "true" : undefined} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
             style={{ position: "absolute", left: 0, top: 0, display: "flex", transform: "translate3d(-50%, -50%, 0)", pointerEvents: "none", borderRadius: "50%",
               boxShadow: dragOver ? halo : "0 0 0 0 transparent, 0 0 0 0 transparent", transition: reduced.current ? undefined : `box-shadow 180ms ${EASE}` }}>
-            <TraitCompanion base={base} cue={cue} tether="stay" bounds=".wd-desktop-companion-bounds"
+            <TraitCompanion base={base} cue={cue} tether="stay" bounds=".wd-desktop-companion-bounds" prewarm={prewarm}
               label={fr ? "Forma — demander sur le bureau" : "Forma — ask on the desktop"} expanded={chatOpen}
               className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} />
           </div>

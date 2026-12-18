@@ -44,11 +44,20 @@ export interface NativeDesktopStageProps {
   stageRef: RefObject<HTMLDivElement | null>;
   initialPrompt?: DesktopPromptLaunch | null;
   onConsumeInitialPrompt?: () => void;
+  /** Cover-time prewarm: mounted under the snapshot curtain, inert and masked until open. */
+  prewarm?: boolean;
+  /** First prewarm paint mounts only the Trait shell; true adds the remaining layers + dock. */
+  hydrated?: boolean;
+  /** Clip-path keeping the prewarmed Trait inside the snapshot cover rect on wide displays. */
+  prewarmClip?: string | null;
 }
 
 const NO_WINDOWS: readonly NativeDockWindow[] = [];
 
-export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRef, initialPrompt = null, onConsumeInitialPrompt }: NativeDesktopStageProps) {
+export function NativeDesktopStage({
+  lang, theme, onToggleTheme, onHide, stageRef, initialPrompt = null, onConsumeInitialPrompt,
+  prewarm = false, hydrated = true, prewarmClip = null,
+}: NativeDesktopStageProps) {
   const fr = lang === "fr";
   const [toast, setToast] = useState<FormaToastData | null>(null);
   const [openUiTask, setOpenUiTask] = useState<DesktopOpenUiTask | null>(null);
@@ -59,7 +68,7 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
   const wm = useDesktopWindows(fr, onActivate);
   const { open: openApp, close: closeApp } = wm;
   const nativeSources = useNativeSources(lang);
-  useNativeRealWindows(true);
+  useNativeRealWindows(hydrated);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -151,49 +160,67 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
 
   return createPortal(
     <>
-      <div ref={stageRef} className="wd-stage wd-native" data-testid="native-desktop-stage" data-phase="ready" style={stageStyle}>
+      <div
+        ref={stageRef}
+        className="wd-stage wd-native"
+        data-testid={prewarm ? undefined : "native-desktop-stage"}
+        data-phase="ready"
+        data-warm={prewarm ? (hydrated ? "2" : "1") : undefined}
+        style={stageStyle}
+      >
         <div className="wd-window-layer">
-          {terminal.element}
-          <LinkLayer lang={lang} enabled />
-          {wm.windows.explorer.open && (
-            <WindowsWindow {...frame("explorer")} appIcon={<WinExplorerIcon size={16} />} titlebarContent={<ExplorerTabStrip controller={explorer} lang={lang} />}>
-              <WindowsExplorerApp controller={explorer} lang={lang} onOpenUrl={openChromeUrl} />
-            </WindowsWindow>
-          )}
-          {wm.windows.chrome.open && (
-            <WindowsWindow {...frame("chrome")} appIcon={<ChromeLogoIcon size={16} />} titlebarContent={<ChromeTabStrip controller={chrome} lang={lang} />}>
-              <WindowsChromeApp controller={chrome} lang={lang} draggingWindow={false} />
-            </WindowsWindow>
-          )}
-          {wm.windows.trash.open && (
-            <WindowsWindow {...frame("trash")} customTitlebar={false} appIcon={<WinTrashIcon size={16} />}>
-              <WindowsTrashApp nodes={explorer.nodes} lang={lang} onRestore={explorer.restoreNode} onDeleteForever={explorer.deleteNodeById} onEmpty={explorer.emptyTrash} />
-            </WindowsWindow>
+          {hydrated && (
+            <>
+              {terminal.element}
+              <LinkLayer lang={lang} enabled />
+              {wm.windows.explorer.open && (
+                <WindowsWindow {...frame("explorer")} appIcon={<WinExplorerIcon size={16} />} titlebarContent={<ExplorerTabStrip controller={explorer} lang={lang} />}>
+                  <WindowsExplorerApp controller={explorer} lang={lang} onOpenUrl={openChromeUrl} />
+                </WindowsWindow>
+              )}
+              {wm.windows.chrome.open && (
+                <WindowsWindow {...frame("chrome")} appIcon={<ChromeLogoIcon size={16} />} titlebarContent={<ChromeTabStrip controller={chrome} lang={lang} />}>
+                  <WindowsChromeApp controller={chrome} lang={lang} draggingWindow={false} />
+                </WindowsWindow>
+              )}
+              {wm.windows.trash.open && (
+                <WindowsWindow {...frame("trash")} customTitlebar={false} appIcon={<WinTrashIcon size={16} />}>
+                  <WindowsTrashApp nodes={explorer.nodes} lang={lang} onRestore={explorer.restoreNode} onDeleteForever={explorer.deleteNodeById} onEmpty={explorer.emptyTrash} />
+                </WindowsWindow>
+              )}
+            </>
           )}
         </div>
       </div>
-      <NativeDock
-        lang={lang} theme={theme} windows={dockWindows} terminalOpen={Boolean(terminal.element)}
-        onOpenApp={(id) => wm.open(id)} onOpenTerminal={() => terminal.icon.run(new DOMRect(0, 0, 1, 1))}
-        onOpenCreations={() => openCreationsFolder(null)} onToggleTheme={onToggleTheme} onHide={onHide}
-      />
-      <SavedCreationsHost lang={lang} />
-      <FormaToast toast={toast} lang={lang} onDismiss={() => setToast(null)} />
-      <DesktopOpenUiOverlay task={openUiTask} lang={lang} onClose={handleCloseOpenUi}
-        onStatus={setOpenUiPhase} onChunk={handleChunkOpenUi} onOverlayBounds={setOverlayBounds} />
-      <DesktopCompanion phase="ready" lang={lang} initialPrompt={initialPrompt} onConsumePrompt={onConsumeInitialPrompt}
+      {hydrated && (
+        <>
+          <NativeDock
+            lang={lang} theme={theme} windows={dockWindows} terminalOpen={Boolean(terminal.element)} prewarm={prewarm}
+            onOpenApp={(id) => wm.open(id)} onOpenTerminal={() => terminal.icon.run(new DOMRect(0, 0, 1, 1))}
+            onOpenCreations={() => openCreationsFolder(null)} onToggleTheme={onToggleTheme} onHide={onHide}
+          />
+          <SavedCreationsHost lang={lang} />
+          <FormaToast toast={toast} lang={lang} onDismiss={() => setToast(null)} />
+          <DesktopOpenUiOverlay task={openUiTask} lang={lang} onClose={handleCloseOpenUi}
+            onStatus={setOpenUiPhase} onChunk={handleChunkOpenUi} onOverlayBounds={setOverlayBounds} />
+        </>
+      )}
+      <DesktopCompanion phase={prewarm ? "burn" : "ready"} lang={lang} initialPrompt={initialPrompt} onConsumePrompt={onConsumeInitialPrompt}
+        prewarm={prewarm} prewarmClip={prewarmClip}
         onOpenChromeSearch={handleChromeSearch} onOpenExplorer={handleOpenExplorer} onRunOpenUiPrompt={handleRunOpenUi}
         desktopNodes={explorer.nodes} openUiPhase={openUiPhase} pulseRef={pulseRef} avoidRect={overlayBounds}
         homeOrigin={homeOrigin} nativeSafeBounds sourceSlot={nativeSources.slot} />
-      <NativeSourceOverlays
-        lang={lang}
-        pasteOpen={nativeSources.pasteOpen}
-        onClosePaste={nativeSources.closePaste}
-        onPasteText={nativeSources.slot.composer.onPasteTextAsSource}
-        preview={nativeSources.preview}
-        excerpts={nativeSources.slot.composer.excerpts}
-        onClosePreview={nativeSources.closePreview}
-      />
+      {hydrated && (
+        <NativeSourceOverlays
+          lang={lang}
+          pasteOpen={nativeSources.pasteOpen}
+          onClosePaste={nativeSources.closePaste}
+          onPasteText={nativeSources.slot.composer.onPasteTextAsSource}
+          preview={nativeSources.preview}
+          excerpts={nativeSources.slot.composer.excerpts}
+          onClosePreview={nativeSources.closePreview}
+        />
+      )}
     </>,
     desktopHost(),
   );

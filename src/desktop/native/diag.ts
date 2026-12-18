@@ -29,7 +29,7 @@ export function installNativeDiag(): void {
   // WKWebView snapshots are opt-in separately (FORMA_LIVE_SNAPSHOTS=1); off keeps frame timing clean.
   const snap = win.__FORMA_NATIVE_SNAPSHOTS__ === true ? createSnapshotter() : (_name: string, _delayMs: number): void => undefined;
 
-  let revealStart: number | null = null, curtainT: number | null = null, startSource = "none", revealDone = false, stageOpenT = 0, idleSent = false;
+  let revealStart: number | null = null, curtainT: number | null = null, startSource = "none", revealDone = false, stageOpenT = 0, idleSent = false, warmStep = "";
   let lastHover: string | null = null, dockOpen = false, dockCloseStart: number | null = null, chatOpenNow = false, attachOpen = false, lastSources = "";
   const tools = new Map<Element, ToolTrack>(), wins = new Map<Element, string>();
   let linkPhase = "idle", linkActive = false, linkWinT = 0, lastPathLen = -1, lastCardText = "";
@@ -37,6 +37,7 @@ export function installNativeDiag(): void {
   const markReveal = (source: string, now: number): void => {
     if (revealStart !== null || revealDone) return;
     revealStart = now; startSource = source; emit("reveal_start", { source }, now);
+    snap("burn", 520);
   };
   window.addEventListener("forma-launch", (e: Event) => {
     const detail = (e as CustomEvent<{ prompt?: string } | undefined>).detail, now = performance.now();
@@ -97,8 +98,17 @@ export function installNativeDiag(): void {
     const curtain = q('[data-testid="native-curtain"]'), stage = q('[data-testid="native-desktop-stage"]');
     // Curtain only (after Masquer / relaunch): reset so the next reveal is tracked too.
     if (!stage && revealDone && curtain) {
-      revealDone = false; idleSent = false; revealStart = null; curtainT = null; startSource = "none";
+      revealDone = false; idleSent = false; revealStart = null; curtainT = null; startSource = "none"; warmStep = "";
     }
+    // Cover-time prewarm progress (stage mounted masked under the snapshot; testid only at open).
+    const warm = q<HTMLElement>("[data-warm]")?.dataset.warm ?? "";
+    if (warm && curtain?.getAttribute("data-revealing") === "true" && !revealDone) {
+      if (warm !== warmStep) {
+        warmStep = warm;
+        const from = revealStart ?? now;
+        emit("stage_warm", { step: warm, from: r1(from), to: r1(now), frames: stats(from, now) }, now);
+      }
+    } else if (!warm && warmStep && revealDone) warmStep = "";
     if (curtain?.getAttribute("data-revealing") === "true" && curtainT === null) { curtainT = now; markReveal("curtain", now); }
     if (stage && !revealDone) {
       revealDone = true; stageOpenT = now;
@@ -240,7 +250,7 @@ export function installNativeDiag(): void {
   const mo = new MutationObserver(() => { dirty = true; });
   mo.observe(document.documentElement, {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ["data-revealing", "data-closing", "data-open", "data-draw-state", "data-phase", "data-link-active", "data-forma-notebook-drawing", "data-restored", "data-app", "data-link-state", "data-testid", "data-outil-id"],
+    attributeFilter: ["data-revealing", "data-closing", "data-open", "data-draw-state", "data-phase", "data-link-active", "data-forma-notebook-drawing", "data-restored", "data-app", "data-link-state", "data-testid", "data-outil-id", "data-warm"],
   });
   const tick = (now: number): void => {
     sampler.push(now);

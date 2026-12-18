@@ -2,6 +2,7 @@ import { IntroField } from "./introField";
 import { snapPoint, type GlovePose } from "./gloveHand";
 import { addFresh } from "../trait/addFresh";
 import { IntroClock, waveArrival } from "./introClock";
+import { turnFaceOpacity } from "./introTurn";
 import type { IntroWall } from "./introWall";
 import { startSnapSky } from "./snapSky";
 
@@ -243,10 +244,11 @@ export class IntroPlayer {
     this.write(e.rootLayer, bodyCss, () => { e.rootLayer.style.transform = bodyCss; });
     this.write(e.backLayer, bodyCss, () => { e.backLayer.style.transform = bodyCss; });
 
-    const ang = (a.ang * Math.PI) / 180, cs = Math.cos(ang), sn = Math.sin(ang), squash = Math.max(0.04, Math.abs(cs));
-    const faceCss = `translate3d(${f((sn * 30 + a.gx * 2.6) * u, 2)}px, ${f(a.gy * 2 * u, 2)}px, 0) scale3d(${f(squash, 3)}, 1, 1)`;
+    const ang = (a.ang * Math.PI) / 180, cs = Math.cos(ang);
+    // Rigid and centered while the turn fades it: no squash or sideways slide, so eyes and brows stay aligned.
+    const faceCss = `translate3d(${f(a.gx * 2.6 * u, 2)}px, ${f(a.gy * 2 * u, 2)}px, 0)`;
     this.write(e.faceLayer, faceCss, () => { e.faceLayer.style.transform = faceCss; });
-    const faceOp = f(Math.min(1, Math.max(0, (cs + 0.05) / 0.3)), 3);
+    const faceOp = f(turnFaceOpacity(a.ang), 3);
     if (faceOp !== this.lastFaceOpacity) { this.lastFaceOpacity = faceOp; e.faceLayer.style.opacity = faceOp; }
 
     const eyesCss = `translate3d(${f(a.gx * 4.2 * u, 2)}px, ${f(a.gy * 3.4 * u, 2)}px, 0)`;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cover-painted"
+description = "Enables the cover_painted command without any pre-configured scope."
+commands.allow = ["cover_painted"]
+
+[[permission]]
+identifier = "deny-cover-painted"
+description = "Denies the cover_painted command without any pre-configured scope."
+commands.deny = ["cover_painted"]

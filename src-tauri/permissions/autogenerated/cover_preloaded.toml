@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cover-preloaded"
+description = "Enables the cover_preloaded command without any pre-configured scope."
+commands.allow = ["cover_preloaded"]
+
+[[permission]]
+identifier = "deny-cover-preloaded"
+description = "Denies the cover_preloaded command without any pre-configured scope."
+commands.deny = ["cover_preloaded"]

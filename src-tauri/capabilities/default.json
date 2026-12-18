@@ -8,6 +8,8 @@
     "allow-set-click-through",
     "allow-desktop-info",
     "allow-hide-overlay",
+    "allow-main-painted",
+    "allow-return-revealed",
     "allow-show-overlay",
     "allow-enter-real-desktop",
     "allow-overlay-ready",
@@ -17,6 +19,9 @@
     "allow-real-windows",
     "allow-real-window-read",
     "allow-diag-report",
-    "allow-diag-snapshot"
+    "allow-diag-snapshot",
+    "allow-main-cover",
+    "allow-cover-preloaded",
+    "allow-cover-painted"
   ]
 }

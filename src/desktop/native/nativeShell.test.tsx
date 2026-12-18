@@ -120,6 +120,12 @@ describe("NativeDock", () => {
     expect(html).not.toContain('class="ns-pop"');
   });
 
+  it("mounts hidden under the snapshot cover while prewarming", () => {
+    const html = renderToStaticMarkup(<NativeDock {...base} prewarm />);
+    expect(html).toContain('data-prewarm="true"');
+    expect(html).toContain('data-testid="native-dock-handle"');
+  });
+
   it("renders the dock popover options, windows and closing state through the roving groups", () => {
     const props = {
       fr: true, theme: "dark" as const, terminalOpen: true,
@@ -250,5 +256,13 @@ describe("native.css", () => {
     expect(css).toContain("background: var(--glass-modal)");
     expect(css).toContain("background: var(--surface)");
     expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*ns-pop\[data-closing="true"\][\s\S]*animation: none/);
+  });
+
+  it("masks the prewarmed stage under the curtain and fire until open", () => {
+    const css = readFileSync(new URL("./native.css", import.meta.url), "utf8");
+    expect(css).toContain('html[data-shell="native"] .ns-curtain { z-index: 84 !important; }');
+    expect(css).toContain('html[data-shell="native"] canvas[data-testid="desktop-burn"] { z-index: 86 !important; }');
+    expect(css).toMatch(/\.ns-root\[data-prewarm="true"\]\s*\{[^}]*visibility:\s*hidden[^}]*animation:\s*none/);
+    expect(css).toMatch(/\.trait-slot\[data-prewarm="true"\] \.trait-body\s*\{\s*opacity:\s*1/);
   });
 });

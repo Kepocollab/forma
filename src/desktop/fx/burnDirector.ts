@@ -16,7 +16,7 @@ import { strikeSpark, warmSparkNodes } from "./burnSpark";
 import { quadFailed } from "./glPool";
 import {
   currentFire, desktopHost, drawFire, ensureNativeFire, FIRE_MAX_PIXELS, hideFire, litWebFire,
-  MAX_HOLD_MS, NATIVE_MAX_PIXELS, shrinkWebFireLater, warmFire, type FireFrame,
+  MAX_HOLD_MS, NATIVE_MAX_PIXELS, shrinkWebFireLater, warmFire, type CoverShot, type FireFrame,
 } from "./burnFire";
 
 export { desktopHost } from "./burnFire";
@@ -29,6 +29,8 @@ export interface IgniteBurnOptions {
   durationMs?: number;
   /** Native overlay profile: GPU paper cover, cached geometry, lighter canvas, throttled clip fallback. */
   native?: boolean;
+  /** Snapshot of the real app window to burn as the native paper sheet (falls back to uPaperCol). */
+  cover?: CoverShot | null;
 }
 
 export const REVEAL_MS = 2200;
@@ -167,7 +169,8 @@ export function igniteBurn(mode: BurnMode, x: number, y: number, options?: Ignit
     maxPixels: native ? NATIVE_MAX_PIXELS : FIRE_MAX_PIXELS,
     grid: geom.grid, to: geom.to, start, held: 0, duration, cell, douse, last: start,
     clipMs: native ? NATIVE_CLIP_MS : CLIP_MS, clipAt: -Infinity, waitForTarget,
-    configured: false, paperOn: false, theme: "", fireDead: false, promise, resolve,
+    configured: false, paperOn: false, coverOn: false, coverShot: cover ? options?.cover ?? null : null,
+    theme: "", fireDead: false, promise, resolve,
   };
   if (target) target.dataset.burning = "true";
   if (watchdog) window.clearTimeout(watchdog);
@@ -261,7 +264,9 @@ function frame(now: number): void {
       const q = ensureNativeFire(r);
       if (q) {
         const pending = r.gpu === "pending";
-        drawFire(q, r, now, front, p, pending);
+        // Keep uPaper=1 for the whole native cover: the canvas owns the sheet even after the DOM
+        // curtain turns transparent (uCover=1 samples the snapshot, else flat uPaperCol).
+        drawFire(q, r, now, front, p, true);
         if (pending) {
           if (!q.quad.lost() && currentFire()) activateCover(r);
           else switchToFallback(r, front);

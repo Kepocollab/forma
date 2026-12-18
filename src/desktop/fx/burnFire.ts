@@ -7,13 +7,22 @@ import { VERTEX_SRC } from "./shaderSource";
 import { FIRE_FRAGMENT } from "./fireSource";
 import { igniteGlow, type BurnPlan } from "./burnPlan";
 import { activeTheme, paperColor } from "./burnCover";
-import { quadFailed, quadReady, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
+import { bindCoverTexture, quadFailed, quadReady, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
 
 const FIRE: QuadSpec = { vertex: VERTEX_SRC, fragment: FIRE_FRAGMENT, extensions: ["OES_standard_derivatives"] };
 export const FIRE_MAX_PIXELS = 260_000;
 export const NATIVE_MAX_PIXELS = 180_000;
 export const MAX_HOLD_MS = 1500;
 const FADE_TAIL = 0.1;
+
+/** Snapshot of the app window burned as the native paper sheet (rect in top-left CSS px). */
+export interface CoverShot {
+  image: TexImageSource;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface FireFrame {
   width: number;
@@ -24,6 +33,8 @@ export interface FireFrame {
   held: number;
   configured: boolean;
   paperOn: boolean;
+  coverOn: boolean;
+  coverShot: CoverShot | null;
   theme: string;
   fireDead: boolean;
 }
@@ -113,6 +124,12 @@ export function currentFire(): PooledQuad | null {
   return fire && !fire.quad.lost() ? fire : null;
 }
 
+/** Uploads the app snapshot ahead of the launch event so the first fire frame never pays for it. */
+export function warmCoverTexture(image: TexImageSource | null): void {
+  const q = currentFire();
+  if (q && image) bindCoverTexture(q, image);
+}
+
 export function hideFire(): void {
   if (fire) fire.canvas.style.display = "none";
 }
@@ -162,9 +179,12 @@ export function drawFire(q: PooledQuad, r: FireFrame, now: number, front: number
   const cw = q.canvas.width;
   const ch = q.canvas.height;
   const theme = activeTheme();
-  if (!r.configured || r.paperOn !== paper) {
+  const shot = paper ? r.coverShot : null;
+  const coverOn = shot ? bindCoverTexture(q, shot.image) : false;
+  if (!r.configured || r.paperOn !== paper || r.coverOn !== coverOn) {
     r.configured = true;
     r.paperOn = paper;
+    r.coverOn = coverOn;
     gl.set("uRes", [cw, ch]);
     gl.set("uScale", cw / r.width);
     gl.set("uIg0", r.plan.ig0);
@@ -173,6 +193,12 @@ export function drawFire(q: PooledQuad, r: FireFrame, now: number, front: number
     gl.set("uIgDelay", r.plan.delays);
     gl.set("uSeed", r.plan.seed);
     gl.set("uPaper", paper ? 1 : 0);
+    gl.set("uCover", coverOn ? 1 : 0);
+    if (coverOn && shot) {
+      // GL is y-up while snapshot geometry is top-left CSS px: convert to the rect's bottom edge.
+      gl.set("uCoverPos", [shot.x, r.height - (shot.y + shot.h)]);
+      gl.set("uCoverSize", [shot.w, shot.h]);
+    }
     r.theme = "";
   }
   if (r.theme !== theme) {

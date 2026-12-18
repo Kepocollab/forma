@@ -5,6 +5,8 @@ fn main() {
                 "set_click_through",
                 "desktop_info",
                 "hide_overlay",
+                "main_painted",
+                "return_revealed",
                 "show_overlay",
                 "enter_real_desktop",
                 "overlay_ready",
@@ -15,6 +17,9 @@ fn main() {
                 "real_window_read",
                 "diag_report",
                 "diag_snapshot",
+                "main_cover",
+                "cover_preloaded",
+                "cover_painted",
             ]),
         ),
     )

@@ -24,6 +24,8 @@ export interface NativeDockProps {
   onOpenCreations: () => void;
   onToggleTheme: () => void;
   onHide: () => void;
+  /** Mounted under the snapshot curtain before open: hidden until the cover lifts. */
+  prewarm?: boolean;
 }
 
 type DockPhase = "closed" | "open" | "closing";
@@ -32,7 +34,7 @@ const ROVING_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 
 export function NativeDock({
   lang, theme, windows, terminalOpen,
-  onOpenApp, onOpenTerminal, onOpenCreations, onToggleTheme, onHide,
+  onOpenApp, onOpenTerminal, onOpenCreations, onToggleTheme, onHide, prewarm = false,
 }: NativeDockProps): JSX.Element {
   const fr = lang === "fr";
   const [phase, setPhase] = useState<DockPhase>("closed");
@@ -43,11 +45,12 @@ export function NativeDock({
   const rootRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
 
-  // Warm the popup's shadow/border layer once while idle so the very first open stays at 60 fps.
+  // Warm the popup's shadow/border layer once after the cover lifts so the very first open stays at 60 fps.
   useEffect(() => {
+    if (prewarm) return undefined;
     const timer = window.setTimeout(() => setWarm(false), 380);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [prewarm]);
 
   const openDock = useCallback(() => setPhase("open"), []);
   const closeDock = useCallback(() => {
@@ -116,7 +119,7 @@ export function NativeDock({
   };
 
   return (
-    <div className="ns-root" ref={rootRef} data-open={open ? "true" : "false"}>
+    <div className="ns-root" ref={rootRef} data-open={open ? "true" : "false"} data-prewarm={prewarm ? "true" : undefined}>
       {warm && <div className="ns-prewarm" aria-hidden="true" />}
       {mounted && (
         <NativeDockPopover

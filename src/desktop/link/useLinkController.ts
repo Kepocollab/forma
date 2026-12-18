@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import { LiquidSkin } from "./liquidSkin";
-import { dropLinks, overSurface } from "./linkZone";
+import { dropLinks, latchWindow, latchX, overSurface } from "./linkZone";
 import type { LinkedWindowInfo, LinkPhase, Point, WinBox } from "./linkTypes";
 import { linkWindowById, pickWindow, subscribeWindowTargets, surfaceColor, type LinkWindow } from "./windowTargets";
 const DRAGGING = "[data-dragging-companion]";
@@ -30,13 +30,11 @@ export function useLinkController(enabled: boolean) {
   const target = useRef<string | null>(null);
   const skin = useRef<{ id: string; el: HTMLElement | null; s: LiquidSkin; base: WinBox } | null>(null);
   // blocked: the window just pulled off, until the gesture leaves it. grabY: where a linked avatar was picked up.
-  const drag = useRef<{ on: boolean; x: number; y: number; blocked: string | null; grabY: number | null }>({ on: false, x: 0, y: 0, blocked: null, grabY: null });
+  // latched: the window whose hint showed during this drag; release anywhere links to it.
+  const drag = useRef<{ on: boolean; x: number; y: number; blocked: string | null; grabY: number | null; latched: string | null }>({ on: false, x: 0, y: 0, blocked: null, grabY: null, latched: null });
   const markTarget = useCallback((w: LinkWindow | null, state: LinkPhase) => {
     const root = document.documentElement;
-    if (!w) {
-      delete root.dataset.linkTarget; delete root.dataset.linkKind; delete root.dataset.linkApp;
-      return;
-    }
+    if (!w) { delete root.dataset.linkTarget; delete root.dataset.linkKind; delete root.dataset.linkApp; return; }
     root.dataset.linkTarget = w.id;
     root.dataset.linkKind = w.kind;
     if (w.app) root.dataset.linkApp = w.app; else delete root.dataset.linkApp;
@@ -49,9 +47,7 @@ export function useLinkController(enabled: boolean) {
     if (next === "idle") { clearLinkStates(); markTarget(null, next); }
     else markTarget(w, next);
     const ring = refs.current.ring;
-    if (ring) {
-      ring.dataset.phase = w && w.kind === "real" ? next : "";
-    }
+    if (ring) ring.dataset.phase = w && w.kind === "real" ? next : "";
   }, [markTarget]);
   /** The skin of this window, placed around it; a new window gets a new skin. */
   const skinOn = useCallback((w: LinkWindow): { s: LiquidSkin; base: WinBox } | null => {
@@ -146,8 +142,7 @@ export function useLinkController(enabled: boolean) {
     const seen = new MutationObserver(() => {
       const now = performance.now();
       if (now - last < NOTICE_MS) return;
-      last = now; n += 1;
-      const cur = skin.current;
+      last = now; n += 1; const cur = skin.current;
       if (cur) cur.s.ripple(cur.s.perch().x, 1.2);
       actor()?.gaze(((n * 37) % 100) / 100 - 0.5, 0.62);
     });
@@ -167,14 +162,25 @@ export function useLinkController(enabled: boolean) {
     const evaluate = () => {
       const d = drag.current, body = bodyAt(), ph = phaseRef.current;
       if (!body || ph === "linked") return;
+      // A shown hint is a promise: the latched window stays hovered until release, wherever the pointer goes.
+      const latchId = latchWindow(d.latched, null, d.blocked), held = latchId ? linkWindowById(latchId) : null;
+      if (d.latched && !held) d.latched = null;
+      if (held) {
+        const cur = skinOn(held);
+        if (!cur) return;
+        target.current = held.id;
+        const at = latchX(overSurface(body, held.rect, true) ? body.x : d.x, cur.base);
+        cur.s.hover(at - cur.base.x); hintAt(cur.base, at - cur.base.x, held.z);
+        if (ph !== "hover") setPhase("hover");
+        return;
+      }
       const pts: Point[] = d.on ? [body, { x: d.x, y: d.y }] : [body];
       const w = pickWindow(pts, ph === "hover" ? target.current : null);
       if (d.blocked && (!w || w.id !== d.blocked || (d.grabY !== null && d.grabY - d.y > SNAP_LIFT + 40))) d.blocked = null;
       if (w && w.id !== d.blocked) {
         if (target.current !== w.id) {
           if (ph === "hover") skin.current?.s.hover(null);
-          const old = linkWindowById(target.current);
-          if (old?.el) delete old.el.dataset.linkState;
+          const old = linkWindowById(target.current); if (old?.el) delete old.el.dataset.linkState;
           target.current = w.id;
           if (w.el) w.el.dataset.linkState = "hover";
           markTarget(w, "hover");
@@ -184,6 +190,7 @@ export function useLinkController(enabled: boolean) {
         const at = overSurface(body, w.rect, true) ? body.x : d.x;
         cur.s.hover(at - cur.base.x); hintAt(cur.base, at - cur.base.x, w.z);
         if (ph !== "hover") setPhase("hover");
+        d.latched = latchWindow(d.latched, w.id, d.blocked);
       } else if (ph === "hover") { skin.current?.s.hover(null); setPhase("idle"); }
     };
     const loop = () => {
@@ -193,8 +200,7 @@ export function useLinkController(enabled: boolean) {
     };
     const catchOn = (w: LinkWindow, x: number) => {
       target.current = w.id;
-      const cur = skinOn(w);
-      if (!cur) return;
+      const cur = skinOn(w); if (!cur) return;
       cur.s.land(x - cur.base.x, 1);
       setPhase("linked"); setInfo(infoOf(w, cur.base));
       // The avatar handles its own release first; the perch overrides its glide one frame later.
@@ -215,14 +221,20 @@ export function useLinkController(enabled: boolean) {
     // A gesture ends once: hand release seen at the window, avatar release, or a lost drag flag.
     const end = (at?: Point) => {
       cancelAnimationFrame(raf); raf = 0;
-      const d = drag.current, shown = phaseRef.current === "hover";
-      if (!d.on && !shown) { d.on = false; return; }
+      const d = drag.current, shown = phaseRef.current === "hover", latched = d.latched, blocked0 = d.blocked;
+      if (!d.on && !shown && !latched) { d.on = false; return; }
       if (at) { d.x = at.x; d.y = at.y; }
       d.on = true;                                   // the release point counts in this last look
+      const lockId = phaseRef.current !== "linked" ? latchWindow(latched, null, blocked0) : null;
+      const lock = lockId ? linkWindowById(lockId) : null, cur0 = skin.current;
+      if (lock && cur0 && cur0.id === lock.id) {     // hint shown: release anywhere links there, no clearing look
+        d.on = false; d.blocked = null; d.grabY = null; d.latched = null;
+        catchOn(lock, latchX(d.x, cur0.base)); return;
+      }
       if (phaseRef.current !== "linked") evaluate();
       const ph = phaseRef.current, cur = skin.current, w = linkWindowById(target.current), body = bodyAt();
       const blocked = d.blocked;
-      d.on = false; d.blocked = null; d.grabY = null;  // every new gesture starts fresh
+      d.on = false; d.blocked = null; d.grabY = null; d.latched = null;  // every new gesture starts fresh
       if (ph === "linked") { if (cur) cur.s.land(d.x - cur.base.x, 0.4); requestAnimationFrame(() => perchNow(true)); return; }
       if (w && cur && w.id !== blocked && dropLinks(shown || ph === "hover", cur.s.A.v, true)) {
         catchOn(w, body && overSurface(body, w.rect, true) ? body.x : d.x); return;
@@ -242,7 +254,7 @@ export function useLinkController(enabled: boolean) {
         const pulled = d.grabY - e.clientY;
         const near = e.clientX >= b.x - 40 && e.clientX <= b.x + b.w + 40 && e.clientY >= b.y - ABOVE && e.clientY <= b.y + b.h;
         if (near && pulled < SNAP_LIFT) cur.s.stretch(e.clientX - b.x, Math.max(5, pulled + 18));
-        else { d.blocked = target.current; unlink(false); }
+        else { d.blocked = target.current; d.latched = null; unlink(false); }
         return;
       }
       if (!raf) raf = requestAnimationFrame(loop);

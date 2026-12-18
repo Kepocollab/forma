@@ -3,6 +3,7 @@ mod deeplink;
 mod engine;
 mod input;
 mod overlay;
+mod return_app;
 mod snapshot;
 mod tray;
 mod windows;
@@ -13,7 +14,7 @@ mod ax_read;
 #[cfg(target_os = "macos")]
 mod macos_cf;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::sync::Mutex;
 
@@ -69,6 +70,11 @@ pub struct OverlayState {
     #[allow(dead_code)]
     phase: AtomicU8,
     pending: Mutex<Option<Value>>,
+    cover: Mutex<Option<snapshot::Cover>>,
+    enter_seq: AtomicU64,
+    launched: AtomicU64,
+    capture_done: AtomicU64,
+    pub ret: return_app::ReturnState,
     pub hit: input::HitState,
 }
 
@@ -103,11 +109,6 @@ fn show_overlay(app: AppHandle) {
     overlay::enter_overlay(&app, json!({}));
 }
 
-#[tauri::command]
-fn hide_overlay(app: AppHandle) {
-    overlay::leave_overlay(&app);
-}
-
 /// Native app button "Tester en réel": enter the real-desktop overlay directly.
 #[tauri::command]
 fn enter_real_desktop(app: AppHandle, lang: Option<String>, theme: Option<String>) {
@@ -127,6 +128,30 @@ fn set_hit_regions(regions: Vec<[f64; 4]>, state: State<OverlayState>) {
 #[tauri::command]
 fn report_phase(phase: u8, state: State<OverlayState>) {
     state.phase.store(phase.min(4), Ordering::Relaxed);
+}
+
+/// The live main-app snapshot for the pending overlay reveal (base64 PNG + overlay CSS rect).
+/// Waits off the UI thread in case the overlay boots before the capture finished.
+#[tauri::command]
+async fn main_cover(app: AppHandle, seq: Option<u64>) -> Option<Value> {
+    tauri::async_runtime::spawn_blocking(move || snapshot::read_cover(&app, seq))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Overlay ack: the snapshot is decoded/prefetched, dispatch the launch event now.
+#[tauri::command]
+fn cover_preloaded(app: AppHandle, seq: Option<u64>) {
+    if let Some(seq) = seq {
+        overlay::cover_preloaded(&app, seq);
+    }
+}
+
+/// Overlay ack: the cover is painted; hide the app window and begin the burn.
+#[tauri::command]
+fn cover_painted(app: AppHandle, seq: Option<u64>) {
+    overlay::cover_painted(&app, seq);
 }
 
 /// Diagnostics only: save a PNG snapshot of the real overlay WKWebView to `path`.
@@ -203,7 +228,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_click_through,
             desktop_info,
-            hide_overlay,
+            return_app::hide_overlay,
+            return_app::main_painted,
+            return_app::return_revealed,
             show_overlay,
             enter_real_desktop,
             overlay_ready,
@@ -213,7 +240,10 @@ pub fn run() {
             real_windows,
             real_window_read,
             diag_report,
-            diag_snapshot
+            diag_snapshot,
+            main_cover,
+            cover_preloaded,
+            cover_painted
         ])
         .on_window_event(|window, event| {
             // Closing the normal app window keeps Forma alive in the Dock/tray.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-return-revealed"
+description = "Enables the return_revealed command without any pre-configured scope."
+commands.allow = ["return_revealed"]
+
+[[permission]]
+identifier = "deny-return-revealed"
+description = "Denies the return_revealed command without any pre-configured scope."
+commands.deny = ["return_revealed"]

@@ -24,6 +24,8 @@ export interface TraitCompanionProps {
   actorRef?: RefObject<TraitActor | null>;
   /** First two clicks of a series, Enter or Space. Spam clicks (>= 3) only spin. */
   onActivate?: () => void;
+  /** Native cover prewarm: paint the figure at rest before the actor's ready flag/effect runs. */
+  prewarm?: boolean;
 }
 
 interface Press { id: number; x: number; y: number; held: boolean; moved: boolean; timer: number; }
@@ -32,7 +34,7 @@ const HOLD_MS = 240;
 const DRAG_SLOP = 4;
 
 /** The hand-drawn companion as one accessible button: hover, hold, drag, throw, click and spin. */
-export function TraitCompanion({ base, cue, tether, bounds, label, expanded, className, testId, actorRef, onActivate }: TraitCompanionProps): JSX.Element {
+export function TraitCompanion({ base, cue, tether, bounds, label, expanded, className, testId, actorRef, onActivate, prewarm = false }: TraitCompanionProps): JSX.Element {
   const slotRef = useRef<HTMLButtonElement | null>(null);
   const actor = useRef<TraitActor | null>(null);
   const press = useRef<Press | null>(null);
@@ -126,7 +128,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
 
   return (
     <button ref={slotRef} type="button" className={className ? `trait-slot ${className}` : "trait-slot"}
-      data-testid={testId} data-trait-base={base} aria-label={label} aria-expanded={expanded}
+      data-testid={testId} data-trait-base={base} data-prewarm={prewarm ? "true" : undefined} aria-label={label} aria-expanded={expanded}
       onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onContextMenu={(e) => {
         e.preventDefault(); e.stopPropagation();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropLinks, HOLD, overSurface, REACH_ABOVE, REACH_BELOW, REACH_SIDE } from "./linkZone";
+import { dropLinks, HOLD, latchWindow, latchX, overSurface, REACH_ABOVE, REACH_BELOW, REACH_SIDE } from "./linkZone";
 
 const box = { x: 100, y: 200, w: 600, h: 380 };
 
@@ -24,5 +24,19 @@ describe("link zone: what swells is what links", () => {
     expect(dropLinks(false, 6, true)).toBe(true);
     expect(dropLinks(false, 0.5, true)).toBe(false);
     expect(dropLinks(true, 20, false)).toBe(false);
+  });
+
+  it("latches the shown hover window for the rest of the gesture", () => {
+    expect(latchWindow(null, "a", null)).toBe("a");
+    expect(latchWindow("a", "b", null)).toBe("a");
+    expect(latchWindow("a", null, null)).toBe("a");
+    expect(latchWindow("a", null, "a")).toBeNull();
+    expect(latchWindow(null, "a", "a")).toBeNull();
+  });
+
+  it("lands a latched drop at the pointer x kept on the window", () => {
+    expect(latchX(250, box)).toBe(250);
+    expect(latchX(20, box)).toBe(100);
+    expect(latchX(900, box)).toBe(700);
   });
 });

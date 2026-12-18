@@ -16,6 +16,16 @@ export interface NativeLaunchPayload {
   theme?: "light" | "dark";
   prompt?: string;
   source?: string;
+  /** Rust capture sequence for the main-app snapshot cover (internal handshake). */
+  coverSeq?: number;
+}
+
+export interface NativeMainCover {
+  png: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export type NativeHitRect = readonly [number, number, number, number];
@@ -62,15 +72,60 @@ export async function desktopInfo(): Promise<DesktopInfo | null> {
   }
 }
 
-export function hideOverlay(): Promise<void> {
+export interface NativeHidePayload {
+  theme?: "light" | "dark";
+  lang?: "fr" | "en";
+  /** True once the overlay painted the return snapshot cover; unlocks the smooth handoff. */
+  cover?: boolean;
+}
+
+export function hideOverlay(payload?: NativeHidePayload): Promise<void> {
   const api = getInternals();
   if (!api) return Promise.resolve();
   try {
-    return Promise.resolve(api.invoke<void>("hide_overlay")).catch(() => undefined);
+    const args = {
+      theme: payload?.theme ?? null,
+      lang: payload?.lang ?? null,
+      cover: payload?.cover === true,
+    };
+    return Promise.resolve(api.invoke<void>("hide_overlay", args)).catch(() => undefined);
   } catch {
     /* Native command unavailable: no-op. */
     return Promise.resolve();
   }
+}
+
+/** Main-window handshake: applies the overlay theme, paints two frames and acks the shell. */
+export async function notifyMainPainted(seq: number): Promise<void> {
+  const api = getInternals();
+  if (!api || !Number.isInteger(seq) || seq <= 0) return;
+  try {
+    await api.invoke<void>("main_painted", { seq });
+  } catch {
+    /* Bounded shell watchdog finishes the return if the ack is lost. */
+  }
+}
+
+/** Overlay handshake: the return cover finished fading onto the live main window. */
+export async function notifyReturnRevealed(seq: number): Promise<void> {
+  const api = getInternals();
+  if (!api || !Number.isInteger(seq) || seq <= 0) return;
+  try {
+    await api.invoke<void>("return_revealed", { seq });
+  } catch {
+    /* Bounded shell watchdog hides the overlay if the ack is lost. */
+  }
+}
+
+/** Subscribes to the shell's return-reveal cue (`forma-return-reveal`). */
+export function onReturnReveal(handler: (seq: number) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const listener = (event: Event) => {
+    const raw = (event as CustomEvent<{ seq?: unknown }>).detail?.seq;
+    if (typeof raw === "number" && Number.isInteger(raw) && raw > 0) handler(raw);
+  };
+  window.addEventListener("forma-return-reveal", listener);
+  return () => window.removeEventListener("forma-return-reveal", listener);
 }
 
 function sanitizeLaunch(raw: unknown): NativeLaunchPayload {
@@ -81,6 +136,7 @@ function sanitizeLaunch(raw: unknown): NativeLaunchPayload {
   if (data.theme === "light" || data.theme === "dark") out.theme = data.theme;
   if (typeof data.prompt === "string" && data.prompt.trim()) out.prompt = data.prompt.trim().slice(0, 4000);
   if (typeof data.source === "string") out.source = data.source.slice(0, 32);
+  if (typeof data.coverSeq === "number" && Number.isInteger(data.coverSeq) && data.coverSeq > 0) out.coverSeq = data.coverSeq;
   return out;
 }
 
@@ -96,6 +152,49 @@ export async function notifyOverlayReady(): Promise<NativeLaunchPayload | null> 
     return raw ? sanitizeLaunch(raw) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Fetches the snapshot of the real app window (base64 PNG + overlay CSS rect) captured for this
+ * launch. Waits off the UI thread in Rust if the capture is still running; null = paper fallback.
+ */
+export async function claimMainCover(seq?: number): Promise<NativeMainCover | null> {
+  const api = getInternals();
+  if (!api) return null;
+  try {
+    const raw: unknown = await api.invoke<unknown>("main_cover", { seq: seq ?? null });
+    if (!raw || typeof raw !== "object") return null;
+    const data = raw as Record<string, unknown>;
+    const { png, x, y, w, h } = data;
+    if (typeof png !== "string" || png.length < 16) return null;
+    if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number") return null;
+    if (![x, y, w, h].every(Number.isFinite) || w < 8 || h < 8) return null;
+    return { png, x, y, w, h };
+  } catch {
+    return null;
+  }
+}
+
+/** Tells the native shell the snapshot is decoded/prefetched so it can dispatch the launch. */
+export async function notifyCoverPreloaded(seq?: number): Promise<void> {
+  const api = getInternals();
+  if (!api) return;
+  try {
+    await api.invoke<void>("cover_preloaded", { seq: seq ?? null });
+  } catch {
+    /* Handshake is best-effort; the shell watchdog falls back to plain launch. */
+  }
+}
+
+/** Tells the native shell the cover is painted: it hides the app window, then the burn starts. */
+export async function notifyCoverPainted(seq?: number): Promise<void> {
+  const api = getInternals();
+  if (!api) return;
+  try {
+    await api.invoke<void>("cover_painted", { seq: seq ?? null });
+  } catch {
+    /* Never throw on the reveal path. */
   }
 }
 

@@ -44,20 +44,42 @@ html[data-shell="native"] .wd-stage[data-snap="top"]::after {
   background: color-mix(in oklab, var(--surface) 92%, transparent);
 }
 
-/* Launch curtain: opaque Forma canvas clipped away by the fire until the real desktop shows. */
+/* Launch curtain: transparent while idle; shows either the real app snapshot cover or the flat
+   paper fallback. The WebGL fire canvas samples the same snapshot while it burns it away. */
 .ns-curtain {
-  position: fixed; inset: 0; z-index: 66; display: grid; place-items: center;
+  position: fixed; inset: 0; z-index: 66; display: grid; place-items: center; overflow: hidden;
+  background: transparent; color: var(--fg); pointer-events: none;
+}
+/* Cover-time stage prewarm: the desktop stage/Trait (z 80) and dock (z 90) mount under the
+   snapshot before the burn, so keep the curtain above the Trait layer and the WebGL fire above
+   the curtain. The snapshot masks Trait until the flame hole reveals it; at open the curtain
+   simply unmounts and the fire hides, so no z-order flips and no re-raster on the handoff. */
+html[data-shell="native"] .ns-curtain { z-index: 84 !important; }
+html[data-shell="native"] canvas[data-testid="desktop-burn"] { z-index: 86 !important; }
+html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity: 1; }
+.ns-curtain[data-cover="paper"] {
   background:
     radial-gradient(90% 80% at 78% 14%, color-mix(in oklab, var(--signal) 7%, transparent) 0%, transparent 62%),
     var(--bg-canvas);
-  color: var(--fg);
 }
+.ns-cover-shot {
+  position: absolute; display: block; max-width: none; pointer-events: none;
+  user-select: none; -webkit-user-drag: none;
+}
+.ns-curtain[data-gpu-reveal="true"] .ns-cover-shot { visibility: hidden; }
 .ns-curtain-brand {
   display: flex; align-items: center; gap: 12px;
   font: 600 26px/1 var(--font-sans); letter-spacing: -0.035em; color: var(--fg);
-  animation: ns-curtain-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  opacity: 0; pointer-events: none;
+}
+.ns-curtain[data-cover="paper"]:not([data-revealing="true"]) .ns-curtain-brand {
+  opacity: 1; animation: ns-curtain-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ns-curtain[data-revealing="true"] .ns-curtain-brand { opacity: 0; transition: opacity 180ms linear; }
+.ns-curtain[data-returning="true"] .ns-curtain-brand { opacity: 0; }
+/* Return handoff: the retained app snapshot fades onto the live main window underneath it. */
+.ns-curtain.ns-return { transition: opacity 120ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ns-curtain.ns-return[data-leaving="true"] { opacity: 0; }
 
 /* Real-desktop stage: same window frames as the web sandbox, no wallpaper/taskbar/icons. */
 .wd-stage.wd-native { position: fixed; inset: 0; z-index: 60; width: 100%; height: 100dvh; background: transparent !important; }
@@ -72,6 +94,8 @@ html[data-shell="native"] .wd-stage[data-snap="top"]::after {
   transform-origin: 100% 100%; pointer-events: none;
   animation: ns-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* Mounted hidden under the snapshot cover; removing the flag at open starts the ns-enter pop. */
+.ns-root[data-prewarm="true"] { visibility: hidden; animation: none; pointer-events: none; }
 .ns-handle {
   position: relative; display: grid; place-items: center;
   width: 44px; height: 44px; padding: 0;
@@ -168,6 +192,7 @@ html[data-shell="native"] .wd-stage[data-snap="top"]::after {
 @media (prefers-reduced-motion: reduce) {
   .ns-root, .ns-pop, .ns-pop[data-closing="true"], .ns-curtain-brand { animation: none; }
   .ns-curtain[data-revealing="true"] .ns-curtain-brand { transition: none; }
+  .ns-curtain.ns-return { transition: none; }
   .ns-handle, .ns-handle::after, .ns-item, .ns-roving { transition: none; }
   .ns-handle:hover, .ns-handle:active, .ns-item:active { transform: none; }
 }

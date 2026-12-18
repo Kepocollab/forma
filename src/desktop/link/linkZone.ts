@@ -23,6 +23,20 @@ export function overSurface(body: Point, box: WinBox, holding: boolean): boolean
     && body.y >= box.y - REACH_ABOVE - m && body.y <= box.y + REACH_BELOW + m;
 }
 
+/** Where a latched drop lands: the pointer x, kept on the window's top edge. */
+export function latchX(x: number, box: WinBox): number {
+  return Math.min(box.x + box.w, Math.max(box.x, x));
+}
+
+/**
+ * The drag's latch: once the hint has shown, that window stays the target until release
+ * (wherever the pointer slips); a blocked window — just pulled off — is never latched.
+ */
+export function latchWindow(latched: string | null, candidate: string | null, blocked: string | null): string | null {
+  if (latched && latched !== blocked) return latched;
+  return candidate && candidate !== blocked ? candidate : null;
+}
+
 /** What a drop does: link when the swell is up or still visibly there. */
 export function dropLinks(swelling: boolean, swellHeight: number, armed: boolean): boolean {
   return armed && (swelling || swellHeight > VISIBLE_SWELL);
