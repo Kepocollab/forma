@@ -11,6 +11,8 @@ fn main() {
                 "set_hit_regions",
                 "focus_overlay",
                 "report_phase",
+                "real_windows",
+                "real_window_read",
                 "diag_report",
                 "diag_snapshot",
             ]),

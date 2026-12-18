@@ -171,6 +171,18 @@ describe("Silent Action-First Trait companion (costumes, custom SVGs, rich visua
     expect(rescuedViz.action).toEqual({ kind: "draw", prompt: "Visualise-moi ça en tableau" });
   });
 
+  it("routes explicit notebook / meeting-prep asks locally without a flaky AI router round-trip", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const { env, calls } = createTestEnv();
+      executeDesktopPrompt("Prépare mes notes de réunion", "", env);
+      expect(calls.openUi).toEqual([{ prompt: "Prépare mes notes de réunion", ctx: undefined, mode: "notebook" }]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("keeps linked connectors from disabling AI action routing on unrelated prompts", async () => {
     link("gmail");
     expect(classifyDesktopPrompt("Mets-toi en princesse", "fr").kind).toBe("accessory");

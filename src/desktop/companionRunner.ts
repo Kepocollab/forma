@@ -15,6 +15,7 @@ import type { CompanionSpeechTone } from "./CompanionReplyBubble";
 import { runDesktopAccessoryAction } from "./companionAccessory";
 import { COMPANION_ACTION_PROMPT, dispatchCompanionAiAction, parseCompanionAction, type DesktopOpenUiMode } from "./companionAction";
 import { cannotReply, classifyDesktopPrompt, cleanBubbleReply, fallbackCompanionReply, fetchCompanionRaw, offlineFallbackDesktopIntent } from "./companionSpeech";
+import { isNotebookIntent } from "@/engine/notebookIntent";
 
 const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
 
@@ -113,6 +114,13 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
       env.showCannot(intent.reply, "cannot");
       env.fireCue("oops");
     });
+    return;
+  }
+
+  // Explicit notebook / meeting-prep / brain-dump asks open the notebook locally first:
+  // the model router is not needed and the overlay still streams the real OpenUI board.
+  if (intent.kind === "chat" && isNotebookIntent(text)) {
+    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook");
     return;
   }
 

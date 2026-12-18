@@ -5,6 +5,13 @@ mod input;
 mod overlay;
 mod snapshot;
 mod tray;
+mod windows;
+#[cfg(target_os = "macos")]
+mod ax_ffi;
+#[cfg(target_os = "macos")]
+mod ax_read;
+#[cfg(target_os = "macos")]
+mod macos_cf;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::OnceLock;
@@ -128,6 +135,24 @@ async fn diag_snapshot(app: AppHandle, path: String) -> Result<(), String> {
     snapshot::snapshot(&app, path).await
 }
 
+/// Real macOS windows on screen (overlay CSS coordinates, front-to-back) + AX trust state.
+/// Async + blocking pool: CoreGraphics polling never stalls the Tauri main thread / webview.
+#[tauri::command]
+async fn real_windows(app: AppHandle) -> Value {
+    tauri::async_runtime::spawn_blocking(move || windows::list(&app))
+        .await
+        .unwrap_or_else(|_| json!({ "windows": [], "trusted": false }))
+}
+
+/// Reads visible text blocks of one real window via Accessibility (relative to its clipped box).
+/// AX calls can block up to their messaging timeout: always keep them off the main thread.
+#[tauri::command]
+async fn real_window_read(app: AppHandle, pid: i64, window_id: i64) -> Value {
+    tauri::async_runtime::spawn_blocking(move || windows::read(&app, pid, window_id))
+        .await
+        .unwrap_or_else(|_| json!({ "trusted": false, "reason": "join_error", "blocks": [] }))
+}
+
 /// Diagnostics only (FORMA_NATIVE_DIAG=1 + FORMA_DIAG_OUT): appends one JSONL line.
 #[tauri::command]
 fn diag_report(line: String) {
@@ -185,6 +210,8 @@ pub fn run() {
             set_hit_regions,
             focus_overlay,
             report_phase,
+            real_windows,
+            real_window_read,
             diag_report,
             diag_snapshot
         ])

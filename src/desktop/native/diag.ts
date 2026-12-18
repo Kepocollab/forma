@@ -4,6 +4,7 @@
  * reporting them with frame-window stats through `diagSampler`. Never changes app behavior.
  */
 import { createFrameSampler, createSnapshotter, emit, itemsOf, q, qa, r1, rectOf, type DiagWindow, type Rect } from "./diagSampler";
+import { realWindowTargets } from "../link/windowTargets";
 
 type ToolKind = "notebook" | "rich" | "outil";
 interface ToolTrack { kind: ToolKind; toolId: string; state: string; renderedAt: number; drawStart: number; drawn: boolean }
@@ -20,6 +21,11 @@ export function installNativeDiag(): void {
   const t0 = performance.now(), reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   emit("diag_ready", { vw: window.innerWidth, vh: window.innerHeight, dpr: window.devicePixelRatio, reduced, path: location.pathname }, t0);
   const sampler = createFrameSampler(), stats = sampler.stats;
+  window.addEventListener("error", (e: ErrorEvent) => emit("js_error", { message: String(e.message ?? "").slice(0, 180), src: String(e.filename ?? "").slice(-80), line: e.lineno ?? 0 }));
+  window.addEventListener("unhandledrejection", (e: PromiseRejectionEvent) => {
+    const r = e.reason as unknown;
+    emit("js_rejection", { reason: String(r instanceof Error ? `${r.name}: ${r.message}` : r).slice(0, 220) });
+  });
   // WKWebView snapshots are opt-in separately (FORMA_LIVE_SNAPSHOTS=1); off keeps frame timing clean.
   const snap = win.__FORMA_NATIVE_SNAPSHOTS__ === true ? createSnapshotter() : (_name: string, _delayMs: number): void => undefined;
 
@@ -35,6 +41,10 @@ export function installNativeDiag(): void {
   window.addEventListener("forma-launch", (e: Event) => {
     const detail = (e as CustomEvent<{ prompt?: string } | undefined>).detail, now = performance.now();
     emit("reveal_launch", { hasPrompt: Boolean(detail?.prompt) }, now); markReveal("launch", now);
+  }, true);
+  window.addEventListener("forma:link-read", (e: Event) => {
+    const d = (e as CustomEvent<Record<string, unknown>>).detail ?? {};
+    emit("link_read", { windowId: d.windowId, kind: d.kind, blocks: d.blocks, trusted: d.trusted, masked: d.masked, reason: d.reason, app: d.app, sample: d.sample });
   }, true);
   document.addEventListener("pointerover", (e: Event) => {
     const item = e.target instanceof Element ? e.target.closest(".ns-pop .ns-item") : null;
@@ -55,9 +65,13 @@ export function installNativeDiag(): void {
 
   const linkSnapshot = (from: number, now: number): Record<string, unknown> => {
     const svg = q<SVGSVGElement>(".lk-skin"), pathEl = svg?.querySelector<SVGPathElement>("g path") ?? null, targetEl = q(".wd-win[data-link-state]");
+    const rootEl = document.documentElement;
     let pathLen = 0;
     if (pathEl) { try { const len = pathEl.getTotalLength(); pathLen = Number.isFinite(len) ? r1(len) : 0; } catch { pathLen = 0; } }
-    return { phase: svg?.getAttribute("data-phase") ?? "idle", active: document.documentElement.dataset.linkActive === "true", skinPathLen: pathLen, target: targetEl?.getAttribute("data-app") ?? null,
+    const target = rootEl.dataset.linkTarget || targetEl?.getAttribute("data-app") || null;
+    const kind = rootEl.dataset.linkKind || (targetEl ? "dom" : "");
+    const app = rootEl.dataset.linkApp || "";
+    return { phase: svg?.getAttribute("data-phase") ?? "idle", active: rootEl.dataset.linkActive === "true", skinPathLen: pathLen, target, kind, app,
       rects: { skin: rectOf(svg), card: rectOf(q(".rp-card")), dock: rectOf(q(".rp-dock")), hint: rectOf(q(".lk-hint[data-show]")) }, frames: stats(from, now) };
   };
 
@@ -72,7 +86,9 @@ export function installNativeDiag(): void {
     }
     const pop = q(".ns-pop"), menu = q('[data-testid="source-attach-menu"]:not([data-closing="true"])'), svg = q(".lk-skin");
     return { rects: keyRects(), dock_open: q(".ns-root")?.dataset.open === "true", dock_items: itemsOf(pop, ".ns-item"), attach_items: itemsOf(menu, "button"), hits,
-      link: { active: document.documentElement.dataset.linkActive === "true", phase: svg?.getAttribute("data-phase") ?? "idle", card: (q(".rp-card")?.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 200) },
+      real_windows: realWindowTargets().map((w) => ({ id: w.id, app: w.app ?? "", title: w.title, rect: [r1(w.rect.x), r1(w.rect.y), r1(w.rect.w), r1(w.rect.h)] })),
+      real_ax: document.documentElement.dataset.realAx ?? "",
+      link: { active: document.documentElement.dataset.linkActive === "true", phase: svg?.getAttribute("data-phase") ?? "idle", target: document.documentElement.dataset.linkTarget ?? "", app: document.documentElement.dataset.linkApp ?? "", card: (q(".rp-card")?.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 200) },
       windows: qa<HTMLElement>(".wd-win[data-link-window]").map((el) => ({ app: el.dataset.app ?? "", title: el.dataset.linkTitle ?? "", rect: rectOf(el) })) };
   };
 
@@ -89,7 +105,7 @@ export function installNativeDiag(): void {
       const from = revealStart ?? now;
       emit("reveal_done", { startSource, durationMs: revealStart === null ? null : r1(now - from), curtainMs: curtainT === null ? null : r1(now - curtainT), frames: stats(from, now) }, now);
       emit("stage_open", { rects: keyRects(), hasCurtain: Boolean(curtain) }, now);
-      snap("reveal_open", 650);
+      snap("reveal_open", 950);
       window.setTimeout(() => {
         if (idleSent) return;
         idleSent = true;
@@ -104,7 +120,7 @@ export function installNativeDiag(): void {
       if (!dockOpen) {
         dockOpen = true; dockCloseStart = null;
         emit("dock_open", { rect: rectOf(pop), items: itemsOf(pop, ".ns-item") }, now);
-        snap("dock_open", 320);
+        snap("dock_open", 470);
         window.setTimeout(() => emit("dock_open_frames", { from: r1(now), to: r1(now + 350), frames: stats(now, now + 350) }), 360);
       }
     } else if (dockOpen) {
@@ -213,7 +229,7 @@ export function installNativeDiag(): void {
       if (Math.abs(curLen - lastPathLen) >= 3) { lastPathLen = curLen; changed = true; }
       if (cardText !== lastCardText) {
         lastCardText = cardText; changed = true;
-        if (cardText) { emit("link_card", { text: cardText, title: q(".rp-t")?.textContent ?? "", rect: rectOf(card) }, now); if (phase === "linked") snap("link_active", 0); }
+        if (cardText) { emit("link_card", { text: cardText, title: q(".rp-t")?.textContent ?? "", rect: rectOf(card) }, now); if (phase === "linked") snap("link_card", 550); }
       }
       if (changed) emit("link_layer", snapNow, now);
     }

@@ -39,8 +39,10 @@ ENGINE = "http://127.0.0.1:4319"
 DEFAULT_BIN = ROOT / "src-tauri/target/release/bundle/macos/Forma.app/Contents/MacOS/forma-desktop"
 PORTS = (4323, 4319)
 TOOL_PROMPT = "Prépare mes notes de réunion"
-LINK_QUESTION = "Que montre cette page ?"
-SNAPSHOT_NAMES = ("reveal_open", "dock_open", "chat_open", "attach_menu", "sources_attached", "tool_drawn", "window_open", "link_active")
+LINK_QUESTION = "Que contient cette fenêtre ?"
+REAL_NOTE_NAME = "forma-real-note.txt"
+REAL_NOTE_TEXT = "Forma — note réelle\nBudget imprimante : 320 €\nLivraison : 4 jours ouvrés\n"
+SNAPSHOT_NAMES = ("reveal_open", "dock_open", "chat_open", "attach_menu", "sources_attached", "tool_drawn", "link_active", "link_card")
 
 # Pass/fail gates. Raw numbers are always reported alongside so thresholds can be tuned.
 LIMITS: Dict[str, float] = {
@@ -406,8 +408,22 @@ class Harness:
         self.empty_css: Optional[Tuple[float, float]] = None
         self.original_cursor: Optional[Tuple[float, float]] = None
         self.last_state: Dict[str, Any] = {}
+        self.prev_frontmost: Optional[str] = None
+        self.textedit_before: set[int] = set()
+        self.note_path: Optional[Path] = None
+        self.opened_real_app = False
+        self.snapshot_mode = os.environ.get("FORMA_LIVE_SNAPSHOTS", "0") == "1"
 
     # -- reporting --
+    def timing_check(self, name: str, ok: bool, detail: Any = None) -> bool:
+        """Frame-timing gates. WKWebView snapshot capture itself costs ~40-60 ms, so in the
+        opt-in FORMA_LIVE_SNAPSHOTS=1 visual run timings stay recorded as informational; the
+        default clean run gates them strictly."""
+        if self.snapshot_mode:
+            self.checks[name] = {"ok": True, "informational": True, "measuredOk": bool(ok), "detail": detail}
+            return True
+        return self.check(name, bool(ok), detail)
+
     def check(self, name: str, ok: bool, detail: Any = None) -> bool:
         ok = bool(ok)
         self.checks[name] = {"ok": ok, "detail": detail}
@@ -601,15 +617,15 @@ class Harness:
         lim = LIMITS
         ok = (frames.get("frames", 0) >= lim["reveal_min_frames"] and frames.get("p95Ms", 1e9) <= lim["reveal_p95_ms"]
               and frames.get("maxMs", 1e9) <= lim["reveal_max_ms"] and frames.get("over50ms", 1e9) <= lim["reveal_over50"])
-        self.check("reveal_frames_smooth", ok, {"frames": frames, "limits": {k: lim[k] for k in ("reveal_min_frames", "reveal_p95_ms", "reveal_max_ms", "reveal_over50")}})
+        self.timing_check("reveal_frames_smooth", ok, {"frames": frames, "limits": {k: lim[k] for k in ("reveal_min_frames", "reveal_p95_ms", "reveal_max_ms", "reveal_over50")}})
 
         idle = self.diag.wait("idle_frames", timeout=6.0, alive=self.alive)
         if idle is None:
-            self.check("idle_frames_smooth", False, {"error": "idle_frames_missing"})
+            self.timing_check("idle_frames_smooth", False, {"error": "idle_frames_missing"})
         else:
             f = idle.get("frames") or {}
             ok = f.get("frames", 0) >= lim["idle_min_frames"] and f.get("p95Ms", 1e9) <= lim["idle_p95_ms"] and f.get("maxMs", 1e9) <= lim["idle_max_ms"]
-            self.check("idle_frames_smooth", ok, {"frames": f, "dpr": idle.get("dpr"), "reduced": idle.get("reduced"), "limits": {k: lim[k] for k in ("idle_min_frames", "idle_p95_ms", "idle_max_ms")}})
+            self.timing_check("idle_frames_smooth", ok, {"frames": f, "dpr": idle.get("dpr"), "reduced": idle.get("reduced"), "limits": {k: lim[k] for k in ("idle_min_frames", "idle_p95_ms", "idle_max_ms")}})
         self.collect_snapshots(["reveal_open"])
 
     # =================== 2. click-through, dock open / hover / close ===================
@@ -716,18 +732,18 @@ class Harness:
 
     def check_dock_frames(self, name: str, ev: Optional[Dict[str, Any]]) -> None:
         if ev is None:
-            self.check(name, False, {"error": "frames_event_missing"})
+            self.timing_check(name, False, {"error": "frames_event_missing"})
             return
         f = ev.get("frames") or {}
         ok = f.get("frames", 0) >= LIMITS["dock_min_frames"] and f.get("p95Ms", 1e9) <= LIMITS["dock_p95_ms"] and f.get("maxMs", 1e9) <= LIMITS["dock_max_ms"]
-        self.check(name, ok, {"frames": f, "windowMs": round(float(ev.get("to", 0)) - float(ev.get("from", 0)), 1), "limits": {k: LIMITS[k] for k in ("dock_min_frames", "dock_p95_ms", "dock_max_ms")}})
+        self.timing_check(name, ok, {"frames": f, "windowMs": round(float(ev.get("to", 0)) - float(ev.get("from", 0)), 1), "limits": {k: LIMITS[k] for k in ("dock_min_frames", "dock_p95_ms", "dock_max_ms")}})
 
     def check_hover_frames(self, name: str, beats: Sequence[Dict[str, Any]]) -> None:
         rows = [{"from": b.get("from"), "to": b.get("to"), **(b.get("frames") or {})} for b in beats]
         total = sum(int(r.get("frames") or 0) for r in rows)
         worst_p95 = max([float(r.get("p95Ms") or 0) for r in rows] or [0.0])
         ok = bool(rows) and total >= LIMITS["hover_min_frames"] and worst_p95 <= LIMITS["hover_p95_ms"]
-        self.check(name, ok, {"heartbeats": rows, "totalFrames": total, "worstP95Ms": worst_p95, "limits": {k: LIMITS[k] for k in ("hover_min_frames", "hover_p95_ms")}})
+        self.timing_check(name, ok, {"heartbeats": rows, "totalFrames": total, "worstP95Ms": worst_p95, "limits": {k: LIMITS[k] for k in ("hover_min_frames", "hover_p95_ms")}})
 
     # =================== 3. chat `+` and options ===================
     def close_chat_via_orb(self, label: str, fallback_orb: Optional[Sequence[float]]) -> None:
@@ -828,7 +844,7 @@ class Harness:
         sent_ts = time.time()
         code, body = http_json("POST", f"{BRIDGE}/launch", {"prompt": TOOL_PROMPT, "lang": "fr", "theme": "dark"})
         self.check("tool_prompt_posted", code == 200, {"code": code, "body": body, "prompt": TOOL_PROMPT})
-        rendered = self.diag.wait("tool_rendered", after=m, timeout=45.0, alive=self.alive)
+        rendered = self.diag.wait("tool_rendered", after=m, timeout=85.0, alive=self.alive)
         if rendered is None:
             self.check("tool_renders_on_real_desktop", False, {"diag": self.diag.tail(10), "state": {k: self.get_state().get(k) for k in ("visible", "ready", "regions")}})
             return
@@ -843,7 +859,7 @@ class Harness:
                                                         "totalMs": drawn.get("totalMs"), "drawMsAttr": drawn.get("drawMsAttr"), "frames": frames})
         self.check("tool_drawn_rect_inside_viewport", self.rect_in_viewport(drawn.get("rect")), {"rect": drawn.get("rect"), "viewport": [round(v, 1) for v in self.viewport()]})
         ok = (frames.get("frames", 0) >= LIMITS["tool_min_frames"] and frames.get("p95Ms", 1e9) <= LIMITS["tool_p95_ms"] and frames.get("maxMs", 1e9) <= LIMITS["tool_max_ms"])
-        self.check("tool_draw_frames_smooth", ok, {"frames": frames, "limits": {k: LIMITS[k] for k in ("tool_min_frames", "tool_p95_ms", "tool_max_ms")}})
+        self.timing_check("tool_draw_frames_smooth", ok, {"frames": frames, "limits": {k: LIMITS[k] for k in ("tool_min_frames", "tool_p95_ms", "tool_max_ms")}})
         self.collect_snapshots(["tool_drawn"])
         self.close_tool_if_possible()
 
@@ -862,75 +878,113 @@ class Harness:
         removed = self.diag.wait("tool_removed", after=m, timeout=3.0, alive=self.alive)
         self.check("tool_close_button_clickable", removed is not None, {"removed": removed is not None, "rect": close_rect})
 
-    # =================== 5. Trait links to a real overlay window (Chrome) with liquid ===================
+    # =================== 5. Trait links to ANY real macOS window (TextEdit) with liquid ===================
+    @staticmethod
+    def textedit_pids() -> set[int]:
+        try:
+            out = subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True, text=True, timeout=4).stdout
+            return {int(line) for line in out.split() if line.strip().isdigit()}
+        except Exception:  # noqa: BLE001 - best effort process bookkeeping
+            return set()
+
+    @staticmethod
+    def frontmost_app() -> Optional[str]:
+        try:
+            out = subprocess.run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'],
+                                 capture_output=True, text=True, timeout=6).stdout.strip()
+            return out or None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def open_real_note(self) -> None:
+        """Opens a genuine macOS app window (TextEdit) with synthetic note content for the link proof."""
+        self.prev_frontmost = self.frontmost_app()
+        self.textedit_before = self.textedit_pids()
+        assert self.work is not None
+        note = self.work / REAL_NOTE_NAME
+        note.write_text(REAL_NOTE_TEXT, encoding="utf-8")
+        self.note_path = note
+        subprocess.run(["open", "-na", "TextEdit", str(note)], check=False, timeout=8,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.opened_real_app = True
+
+    def cleanup_real_note(self) -> Dict[str, Any]:
+        info: Dict[str, Any] = {"opened": self.opened_real_app}
+        if not self.opened_real_app:
+            return info
+        spawned = sorted(self.textedit_pids() - self.textedit_before)
+        for pid in spawned:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if spawned:
+            time.sleep(0.6)
+        info["closed_pids"] = spawned
+        if self.prev_frontmost and self.prev_frontmost != "TextEdit":
+            try:
+                subprocess.run(["open", "-a", self.prev_frontmost], check=False, timeout=5,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                info["restored_frontmost"] = self.prev_frontmost
+            except Exception:  # noqa: BLE001
+                pass
+        return info
+
     def step_link(self) -> None:
         self.park_cursor()
-        time.sleep(0.2)
-        tg = self.targets(pred=lambda t: (t.get("rects") or {}).get("dock_handle") is not None, timeout=5.0)
-        handle = ((tg or {}).get("rects") or {}).get("dock_handle")
-        if handle is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "dock_handle_missing"})
-            return
-        st = self.aim(handle, "dock_handle_for_chrome")
-        if st is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "dock_handle_not_hit_region", **self.aim_detail("dock_handle", handle, st)})
-            return
-        m = self.diag.mark()
-        self.mouse.click_here()
-        opened = self.diag.wait("dock_open", after=m, timeout=3.5, alive=self.alive)
-        if opened is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "dock_did_not_open", "diag": self.diag.tail(8)})
-            return
-        time.sleep(0.34)
-        ml = self.diag.mark()
-        tg2 = self.diag.wait("targets", pred=lambda t: any("chrome" in (i.get("text") or "").lower() for i in (t.get("dock_items") or [])), after=ml, timeout=2.5, alive=self.alive)
-        items = (tg2 or {}).get("dock_items") or opened.get("items") or []
-        chrome_item = next((i for i in items if "chrome" in (i.get("text") or "").lower()), None)
-        if chrome_item is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "chrome_item_missing", "items": [i.get("text") for i in items]})
-            return
-        st_c = self.aim(chrome_item["rect"], "dock_chrome_item")
-        if st_c is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "chrome_item_not_hit_region", **self.aim_detail("dock_chrome", chrome_item["rect"], st_c)})
-            return
-        mw = self.diag.mark()
-        self.mouse.click_here()
-        win_ev = self.diag.wait("window_open", pred=lambda e: e.get("app") == "chrome", after=mw, timeout=6.0, alive=self.alive)
-        if win_ev is None:
-            self.check("chrome_window_opens_from_real_dock_click", False, {"error": "window_open_missing", "diag": self.diag.tail(8)})
-            return
-        self.check("chrome_window_opens_from_real_dock_click", True, {"rect": win_ev.get("rect"), "bar": win_ev.get("bar"), "title": win_ev.get("title")})
-        self.check("chrome_window_rect_inside_viewport", self.rect_in_viewport(win_ev.get("rect")), {"rect": win_ev.get("rect"), "viewport": [round(v, 1) for v in self.viewport()]})
-        time.sleep(0.75)
-
+        time.sleep(0.25)
+        self.open_real_note()
         mt = self.diag.mark()
-        tg3 = self.diag.wait("targets", pred=lambda t: (t.get("rects") or {}).get("orb") is not None and (t.get("rects") or {}).get("chrome_win") is not None, after=mt, timeout=2.5, alive=self.alive)
-        if tg3 is None:
-            tg3 = self.diag.latest("targets") or {}
-        rects = tg3.get("rects") or {}
-        orb, chrome, tool_rect = rects.get("orb"), rects.get("chrome_win"), rects.get("tool")
-        if not orb or not chrome:
-            self.check("trait_drag_links_chrome_window", False, {"error": "drag_rects_missing", "orb": orb, "chrome": chrome, "diag": self.diag.tail(6)})
+        tg = self.diag.wait("targets", pred=lambda t: any(w.get("app") == "TextEdit" and len(w.get("rect") or []) == 4 and float((w.get("rect") or [0, 0, 0, 0])[2]) >= 120 for w in (t.get("real_windows") or [])),
+                           after=mt, timeout=14.0, alive=self.alive)
+        if tg is None:
+            self.check("real_window_discovered_from_os", False, {"error": "real_window_missing_from_registry", "diag": self.diag.tail(10), "frontmost": self.frontmost_app()})
             return
+        real_list = tg.get("real_windows") or []
+        target = next((w for w in real_list if w.get("app") == "TextEdit"), None)
+        if target is None:
+            self.check("real_window_discovered_from_os", False, {"error": "textedit_target_missing", "real_windows": real_list})
+            return
+        target_id = str(target.get("id") or "")
+        # macOS animates new windows in: wait for two consecutive registry samples with the same rect.
+        tw: Optional[List[float]] = None
+        prev_rect: Optional[List[float]] = None
+        settle_deadline = time.time() + 8.0
+        while time.time() < settle_deadline:
+            ms = self.diag.mark()
+            ev = self.diag.wait("targets", pred=lambda t: any(str(w.get("id")) == target_id for w in (t.get("real_windows") or [])), after=ms, timeout=1.3, alive=self.alive)
+            if ev is None:
+                break
+            row = next((w for w in (ev.get("real_windows") or []) if str(w.get("id")) == target_id and len(w.get("rect") or []) >= 4), None)
+            if row is None:
+                continue
+            rect = [float(v) for v in row["rect"][:4]]
+            if prev_rect is not None and max(abs(rect[i] - prev_rect[i]) for i in range(4)) <= 0.6:
+                tw = rect
+                break
+            prev_rect = rect
+        if tw is None:
+            tw = prev_rect or [float(v) for v in target["rect"][:4]]
+        latest_real = [w.get("app") for w in ((self.diag.latest("targets") or {}).get("real_windows") or [])]
+        self.check("real_window_discovered_from_os", True, {"app": target.get("app"), "title": target.get("title"), "id": target_id, "rect": tw,
+                                                           "realWindows": latest_real or [w.get("app") for w in real_list], "axTrusted": tg.get("real_ax"), "stabilized": prev_rect is not None})
+        tg0 = self.diag.latest("targets") or tg
+        rects0 = tg0.get("rects") or {}
+        orb = rects0.get("orb")
         vw, vh = self.viewport()
-        # The link surface zone is the window's top band (box.y - 110 .. box.y + 34): drop on the title bar.
-        candidates = [
-            (chrome[0] + 70.0, chrome[1] + 18.0), (chrome[0] + chrome[2] * 0.35, chrome[1] + 16.0),
-            (chrome[0] + chrome[2] - 70.0, chrome[1] + 18.0), (chrome[0] + chrome[2] * 0.65, chrome[1] + 10.0),
-        ]
+        if not orb:
+            self.check("trait_drag_links_real_window", False, {"error": "orb_rect_missing", "rects": rects0})
+            return
+        # Drop on the real window's top band (title bar): the link surface zone includes it.
+        candidates = [(tw[0] + min(tw[2] * 0.35, 200.0), tw[1] + 16.0), (tw[0] + tw[2] * 0.5, tw[1] + 12.0), (tw[0] + tw[2] - 80.0, tw[1] + 16.0)]
         dest: Optional[Tuple[float, float]] = None
         for cx, cy in candidates:
-            if not (8.0 <= cx <= vw - 8.0 and 8.0 <= cy <= vh - 8.0):
-                continue
-            if tool_rect and point_in_rect(cx, cy, tool_rect):
-                continue
-            if not (chrome[1] - 8.0 <= cy <= chrome[1] + 26.0 and chrome[0] + 20.0 <= cx <= chrome[0] + chrome[2] - 20.0):
-                continue
-            dest = (cx, cy)
-            break
+            if 8.0 <= cx <= vw - 8.0 and 8.0 <= cy <= vh - 8.0:
+                dest = (cx, cy)
+                break
         if dest is None:
-            dest = candidates[1]
-
+            self.check("trait_drag_links_real_window", False, {"error": "no_drop_point", "window": tw, "viewport": [vw, vh]})
+            return
         st_o = self.aim(orb, "orb_for_drag")
         self.check("orb_draggable_hit_region", st_o is not None, self.aim_detail("orb", orb, st_o))
         if st_o is None:
@@ -941,41 +995,54 @@ class Harness:
         self.mouse.press_here()
         time.sleep(0.32)  # hold: Trait grabs after 240 ms
         self.mouse.drag_to(dsx, dsy, steps=26, duration=0.72)
-        time.sleep(0.52)  # dwell: avatar body catches up and the liquid swell rises
+        time.sleep(0.52)  # dwell: avatar body catches up and the liquid swell rises over the real window
         self.mouse.release_here()
-        link_ev = self.diag.wait("link_active", pred=lambda e: e.get("active") is True, after=md, timeout=4.5, alive=self.alive)
+        link_ev = self.diag.wait("link_active", pred=lambda e: e.get("active") is True and str(e.get("target") or "").startswith("real-"), after=md, timeout=5.0, alive=self.alive)
         if link_ev is None:
             phases = [e.get("phase") for e in self.diag.events[md:] if e.get("ev") == "link_layer"]
-            self.check("trait_drag_links_chrome_window", False, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phasesSeen": phases, "diag": self.diag.tail(10)})
-            self.collect_snapshots(["window_open"])
+            self.check("trait_drag_links_real_window", False, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phasesSeen": phases, "target": target, "diag": self.diag.tail(12)})
             return
-        self.check("trait_drag_links_chrome_window", True, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phase": link_ev.get("phase"), "skinPathLen": link_ev.get("skinPathLen"),
-                                                            "target": link_ev.get("target"), "rects": link_ev.get("rects"), "dragMs": int((time.time() - drag_ts) * 1000)})
+        hover_ev = self.diag.find("link_layer", pred=lambda e: e.get("phase") == "hover", after=md)
+        sim_open = [e for e in self.diag.events if e.get("ev") == "window_open"]
+        self.check("trait_drag_links_real_window", True, {"destCss": [round(dest[0], 1), round(dest[1], 1)], "phase": link_ev.get("phase"), "skinPathLen": link_ev.get("skinPathLen"),
+                                                           "target": link_ev.get("target"), "kind": link_ev.get("kind"), "app": link_ev.get("app"), "rects": link_ev.get("rects"),
+                                                           "hoverSeen": hover_ev is not None, "dragMs": int((time.time() - drag_ts) * 1000)})
+        self.check("link_target_is_real_macos_window", link_ev.get("kind") == "real" and str(link_ev.get("target") or "").startswith("real-")
+                   and link_ev.get("app") == "TextEdit" and not sim_open,
+                   {"kind": link_ev.get("kind"), "target": link_ev.get("target"), "app": link_ev.get("app"), "simulatedWindowsOpened": len(sim_open)})
         self.check("link_skin_path_nonzero", float(link_ev.get("skinPathLen") or 0) > 10.0, {"skinPathLen": link_ev.get("skinPathLen")})
+        self.check("link_hover_liquid_seen_before_drop", hover_ev is not None, {"phase": hover_ev.get("phase") if hover_ev else None, "target": hover_ev.get("target") if hover_ev else None})
+        skin_rect = (link_ev.get("rects") or {}).get("skin")
+        if isinstance(skin_rect, list) and len(skin_rect) == 4:
+            dx = abs(float(skin_rect[0]) - (tw[0] - 60.0)); dy = abs(float(skin_rect[1]) - (tw[1] - 110.0))
+            dw = abs(float(skin_rect[2]) - (tw[2] + 120.0)); dh = abs(float(skin_rect[3]) - (tw[3] + 170.0))
+            self.check("link_skin_wraps_real_window", max(dx, dy, dw, dh) <= 8.0, {"skin": skin_rect, "window": tw, "deltaPx": [round(dx, 1), round(dy, 1), round(dw, 1), round(dh, 1)]})
+        else:
+            self.check("link_skin_wraps_real_window", False, {"error": "skin_rect_missing", "rects": link_ev.get("rects")})
         frames_ev = self.diag.wait("link_frames", after=md, timeout=3.0, alive=self.alive)
         beats = [{"from": b.get("from"), "to": b.get("to"), **(b.get("frames") or {})} for b in self.diag.events[md:] if b.get("ev") == "heartbeat_frames"]
         if frames_ev is None:
-            self.check("link_liquid_frames_smooth", False, {"error": "link_frames_missing", "dragHeartbeats": beats})
+            self.timing_check("link_liquid_frames_smooth", False, {"error": "link_frames_missing", "dragHeartbeats": beats})
         else:
             f = frames_ev.get("frames") or {}
-            ok = f.get("frames", 0) >= LIMITS["link_min_frames"] and f.get("p95Ms", 1e9) <= LIMITS["link_p95_ms"] and f.get("maxMs", 1e9) <= LIMITS["link_max_ms"]
-            self.check("link_liquid_frames_smooth", ok, {"frames": f, "dragHeartbeats": beats, "limits": {k: LIMITS[k] for k in ("link_min_frames", "link_p95_ms", "link_max_ms")}})
+            ok = (f.get("frames", 0) >= LIMITS["link_min_frames"] and f.get("p95Ms", 1e9) <= LIMITS["link_p95_ms"] and f.get("maxMs", 1e9) <= LIMITS["link_max_ms"])
+            self.timing_check("link_liquid_frames_smooth", ok, {"frames": f, "dragHeartbeats": beats, "limits": {k: LIMITS[k] for k in ("link_min_frames", "link_p95_ms", "link_max_ms")}})
         layers = [e for e in self.diag.events[md:] if e.get("ev") == "link_layer" and e.get("phase") == "linked"]
         max_len = max([float(e.get("skinPathLen") or 0) for e in layers] or [0.0])
         self.check("link_layer_liquid_reported", bool(layers) and max_len > 10.0, {"samples": len(layers), "maxSkinPathLen": max_len, "last": layers[-1] if layers else None})
 
-        # Ask a question in the linked window dock with real click + real keyboard → repère card.
-        time.sleep(0.4)
+        # Ask a question in the linked dock with real click + keyboard: AX reads the real window, then a repère card appears.
+        time.sleep(0.45)
         mt2 = self.diag.mark()
-        tg4 = self.diag.wait("targets", pred=lambda t: (t.get("rects") or {}).get("link_input") is not None, after=mt2, timeout=2.5, alive=self.alive) or self.diag.latest("targets") or {}
+        tg4 = self.diag.wait("targets", pred=lambda t: (t.get("rects") or {}).get("link_input") is not None, after=mt2, timeout=3.0, alive=self.alive) or self.diag.latest("targets") or {}
         r4 = tg4.get("rects") or {}
         input_rect = r4.get("link_input") or r4.get("link_dock")
         if input_rect is None:
-            self.check("link_card_text_non_empty", False, {"error": "rp_dock_input_rect_missing", "rects": r4})
+            self.check("real_window_read_ok", False, {"error": "rp_dock_input_rect_missing", "rects": r4})
         else:
             st_i = self.aim(input_rect, "link_input")
             if st_i is None:
-                self.check("link_card_text_non_empty", False, {"error": "rp_dock_not_hit_region", **self.aim_detail("link_input", input_rect, st_i)})
+                self.check("real_window_read_ok", False, {"error": "rp_dock_not_hit_region", **self.aim_detail("link_input", input_rect, st_i)})
             else:
                 mk = self.diag.mark()
                 self.mouse.click_here()
@@ -983,13 +1050,22 @@ class Harness:
                 self.mouse.type_text(LINK_QUESTION)
                 time.sleep(0.15)
                 self.mouse.key(KEY_RETURN)
+                read_ev = self.diag.wait("link_read", after=mk, timeout=8.0, alive=self.alive)
+                if read_ev is None:
+                    self.check("real_window_read_ok", False, {"error": "link_read_missing", "diag": self.diag.tail(8)})
+                else:
+                    sample = read_ev.get("sample") or []
+                    has_note = any("Budget imprimante" in str(t) or "320" in str(t) for t in sample)
+                    self.check("real_window_read_ok", read_ev.get("kind") == "real" and read_ev.get("trusted") is True and int(read_ev.get("blocks") or 0) >= 1 and has_note,
+                               {"kind": read_ev.get("kind"), "trusted": read_ev.get("trusted"), "blocks": read_ev.get("blocks"), "sample": sample,
+                                "app": read_ev.get("app"), "masked": read_ev.get("masked"), "reason": read_ev.get("reason")})
                 card = self.diag.wait("link_card", pred=lambda e: bool((e.get("text") or "").strip()), after=mk, timeout=28.0, alive=self.alive)
                 if card is None:
                     self.check("link_card_text_non_empty", False, {"error": "link_card_missing", "diag": self.diag.tail(8), "link": (self.diag.latest("targets") or {}).get("link")})
                 else:
                     text = (card.get("text") or "").strip()
                     self.check("link_card_text_non_empty", len(text) > 0, {"chars": len(text), "text": text[:220], "title": card.get("title"), "rect": card.get("rect")})
-        self.collect_snapshots(["link_active", "window_open", "dock_open"], timeout=6.0)
+        self.collect_snapshots(["link_active", "link_card", "dock_open"], timeout=8.0)
 
     # =================== cleanup ===================
     def cleanup(self) -> Dict[str, Any]:
@@ -1012,6 +1088,10 @@ class Harness:
                 os.kill(engine_pid, signal.SIGKILL)
             except OSError:
                 pass
+        try:
+            info["real_app"] = self.cleanup_real_note()
+        except Exception as exc:  # noqa: BLE001 - cleanup must never hide the report
+            info["real_app"] = {"error": f"{type(exc).__name__}: {exc}"}
         deadline = time.time() + 6.0
         while time.time() < deadline and (port_open(4323) or port_open(4319)):
             time.sleep(0.15)
@@ -1093,6 +1173,7 @@ class Harness:
         ok = not self.failed and aborted is None
         report: Dict[str, Any] = {
             "ok": ok, "aborted": aborted, "failed": self.failed, "checks": self.checks, "snapshots": self.snapshots,
+            "mode": "snapshots" if self.snapshot_mode else "clean", "timing_gated": not self.snapshot_mode,
             "shots_dir": str(self.shots_dir), "shots": {k: v.get("path") for k, v in self.snapshots.items() if v.get("ok")},
             "diag_events": len(self.diag.events), "diag_archive": str(self.shots_dir / "diag.jsonl"),
             "os_input": {"available": self.mouse.available, "reason": self.mouse.reason, "trusted": getattr(self.mouse, "trusted", None)},

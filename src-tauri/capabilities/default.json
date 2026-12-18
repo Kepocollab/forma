@@ -14,6 +14,8 @@
     "allow-set-hit-regions",
     "allow-focus-overlay",
     "allow-report-phase",
+    "allow-real-windows",
+    "allow-real-window-read",
     "allow-diag-report",
     "allow-diag-snapshot"
   ]

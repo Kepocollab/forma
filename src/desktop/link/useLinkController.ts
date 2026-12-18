@@ -5,7 +5,7 @@ import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import { LiquidSkin } from "./liquidSkin";
 import { dropLinks, overSurface } from "./linkZone";
 import type { LinkedWindowInfo, LinkPhase, Point, WinBox } from "./linkTypes";
-import { linkWindowById, pickWindow, surfaceColor, type LinkWindow } from "./windowTargets";
+import { linkWindowById, pickWindow, subscribeWindowTargets, surfaceColor, type LinkWindow } from "./windowTargets";
 const DRAGGING = "[data-dragging-companion]";
 const SLOT = '[data-testid="desktop-companion-orb"]';
 const SNAP_LIFT = 70;   // pulled this far up from where it was grabbed, the neck breaks
@@ -19,29 +19,46 @@ const clearLinkStates = () => document.querySelectorAll<HTMLElement>("[data-link
 export interface LinkRefs {
   layer: HTMLDivElement | null; svg: SVGSVGElement | null; path: SVGPathElement | null;
   clip: SVGPathElement | null; bead: SVGCircleElement | null; hint: HTMLSpanElement | null;
+  ring: HTMLDivElement | null;
 }
 export function useLinkController(enabled: boolean) {
-  const refs = useRef<LinkRefs>({ layer: null, svg: null, path: null, clip: null, bead: null, hint: null });
+  const refs = useRef<LinkRefs>({ layer: null, svg: null, path: null, clip: null, bead: null, hint: null, ring: null });
   const [phase, setPhaseState] = useState<LinkPhase>("idle");
   const [info, setInfo] = useState<LinkedWindowInfo | null>(null);
   const [gone, setGone] = useState(false);
   const phaseRef = useRef<LinkPhase>("idle");
   const target = useRef<string | null>(null);
-  const skin = useRef<{ id: string; el: HTMLElement; s: LiquidSkin; base: WinBox } | null>(null);
+  const skin = useRef<{ id: string; el: HTMLElement | null; s: LiquidSkin; base: WinBox } | null>(null);
   // blocked: the window just pulled off, until the gesture leaves it. grabY: where a linked avatar was picked up.
   const drag = useRef<{ on: boolean; x: number; y: number; blocked: string | null; grabY: number | null }>({ on: false, x: 0, y: 0, blocked: null, grabY: null });
+  const markTarget = useCallback((w: LinkWindow | null, state: LinkPhase) => {
+    const root = document.documentElement;
+    if (!w) {
+      delete root.dataset.linkTarget; delete root.dataset.linkKind; delete root.dataset.linkApp;
+      return;
+    }
+    root.dataset.linkTarget = w.id;
+    root.dataset.linkKind = w.kind;
+    if (w.app) root.dataset.linkApp = w.app; else delete root.dataset.linkApp;
+    if (w.el) { if (state === "idle") delete w.el.dataset.linkState; else w.el.dataset.linkState = state; }
+  }, []);
   const setPhase = useCallback((next: LinkPhase) => {
     phaseRef.current = next; setPhaseState(next); setLinkActive(next === "linked");
+    const w = linkWindowById(target.current);
     if (next === "linked") setGone(false);
-    if (next === "idle") clearLinkStates();
-    else { const el = linkWindowById(target.current)?.el; if (el) el.dataset.linkState = next; }
-  }, []);
+    if (next === "idle") { clearLinkStates(); markTarget(null, next); }
+    else markTarget(w, next);
+    const ring = refs.current.ring;
+    if (ring) {
+      ring.dataset.phase = w && w.kind === "real" ? next : "";
+    }
+  }, [markTarget]);
   /** The skin of this window, placed around it; a new window gets a new skin. */
   const skinOn = useCallback((w: LinkWindow): { s: LiquidSkin; base: WinBox } | null => {
     const r = refs.current;
     if (!r.svg || !r.path || !r.layer) return null;
     let cur = skin.current;
-    if (!cur || cur.id !== w.id || cur.el !== w.el || !w.el.isConnected) {
+    if (!cur || cur.id !== w.id || cur.el !== w.el || (w.el !== null && !w.el.isConnected)) {
       cur?.s.destroy();
       cur = { id: w.id, el: w.el, s: new LiquidSkin(w.el, r.path, r.svg, r.bead, r.clip), base: w.rect };
       skin.current = cur;
@@ -50,17 +67,21 @@ export function useLinkController(enabled: boolean) {
     const base = cur.s.unscale(w.rect), L = r.layer.getBoundingClientRect();
     Object.assign(r.svg.style, { left: `${base.x - L.left - 60}px`, top: `${base.y - L.top - 110}px`,
       width: `${base.w + 120}px`, height: `${base.h + 170}px`, zIndex: String(w.z) });
+    if (r.ring && !w.el) {
+      Object.assign(r.ring.style, { left: `${base.x - L.left}px`, top: `${base.y - L.top}px`, width: `${base.w}px`, height: `${base.h}px`, borderRadius: `${w.radius}px`, zIndex: String(w.z) });
+    }
     cur.s.resize(base.w, base.h, w.radius);
     cur.base = base;
     return cur;
   }, []);
-  const infoOf = (w: LinkWindow, base: WinBox): LinkedWindowInfo => ({ id: w.id, title: w.title, box: base, z: w.z });
+  const infoOf = (w: LinkWindow, base: WinBox): LinkedWindowInfo => ({ id: w.id, title: w.title, box: base, z: w.z, kind: w.kind, ...(w.app ? { app: w.app } : {}) });
   const perchNow = useCallback((hop: boolean) => {
     const cur = skin.current, a = actor();
     if (!cur || !a) return;
     const p = cur.s.perch(), px = cur.base.x + p.x;
-    const maximized = cur.el.dataset.maximized === "true" || cur.base.y <= 56;
-    const py = maximized ? Math.max(84, cur.base.y + 84) : Math.max(76, cur.base.y + p.y);
+    const maximized = cur.el ? (cur.el.dataset.maximized === "true" || cur.base.y <= 56) : cur.base.y <= 4;
+    const floor = cur.el ? 76 : 40;
+    const py = maximized ? Math.max(84, cur.base.y + 84) : Math.max(floor, cur.base.y + p.y);
     if (hop) void a.perchAt(px, py); else a.follow(px, py);
   }, []);
   const unlink = useCallback((home: boolean, goneNow = false) => {
@@ -73,7 +94,7 @@ export function useLinkController(enabled: boolean) {
   // demand: observers and pointer moves wake one frame; nothing runs once it rests.
   useEffect(() => {
     if (!enabled || phase === "idle") return undefined;
-    let raf = 0, lastZ = -1, stopped = false;
+    let raf = 0, lastZ: number | null = null, stopped = false;
     const run = () => {
       raf = 0;
       if (stopped) return;
@@ -89,24 +110,26 @@ export function useLinkController(enabled: boolean) {
         lastZ = w.z;
         perchNow(false); setInfo(infoOf(w, cur.base));
       }
-      if (w.el.dataset.morphing === "true") schedule(); // follow the maximise FLIP animation to its end
+      if (w.el?.dataset.morphing === "true") schedule(); // follow the maximise FLIP animation to its end
     };
     const schedule = () => { if (!stopped && !raf) raf = requestAnimationFrame(run); };
     const w = linkWindowById(target.current);
-    const ro = w ? new ResizeObserver(schedule) : null;
+    const ro = w?.el ? new ResizeObserver(schedule) : null;
     const mo = new MutationObserver(schedule), closingObs = new MutationObserver(schedule), parentObs = new MutationObserver(schedule);
-    if (w) {
+    if (w?.el) {
       ro?.observe(w.el);
       mo.observe(w.el, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class"] });
       closingObs.observe(w.el, { attributes: true, attributeFilter: ["data-closing"] });
       parentObs.observe(w.el.parentElement || document.body, { childList: true, subtree: false });
     }
+    const offTargets = subscribeWindowTargets(schedule);
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0) schedule(); };
     window.addEventListener("resize", schedule);
     window.addEventListener("pointermove", onMove, { passive: true });
     schedule();
     return () => {
       stopped = true; cancelAnimationFrame(raf);
+      offTargets();
       ro?.disconnect(); mo.disconnect(); closingObs.disconnect(); parentObs.disconnect();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("pointermove", onMove);
@@ -150,10 +173,11 @@ export function useLinkController(enabled: boolean) {
       if (w && w.id !== d.blocked) {
         if (target.current !== w.id) {
           if (ph === "hover") skin.current?.s.hover(null);
-          const old = linkWindowById(target.current)?.el;
-          if (old) delete old.dataset.linkState;
+          const old = linkWindowById(target.current);
+          if (old?.el) delete old.el.dataset.linkState;
           target.current = w.id;
-          w.el.dataset.linkState = "hover";
+          if (w.el) w.el.dataset.linkState = "hover";
+          markTarget(w, "hover");
         }
         const cur = skinOn(w);
         if (!cur) return;
@@ -247,12 +271,15 @@ export function useLinkController(enabled: boolean) {
       window.removeEventListener("pointercancel", onUp, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [enabled, skinOn, setPhase, unlink, perchNow]);
+  }, [enabled, skinOn, setPhase, unlink, perchNow, markTarget]);
   // Leaving the desktop: the window gets its shape back, the avatar goes home.
   useEffect(() => () => {
     if (phaseRef.current === "linked") void actor()?.goHome();
     skin.current?.s.destroy(); skin.current = null;
     clearLinkStates(); setLinkActive(false);
+    const root = document.documentElement;
+    delete root.dataset.linkTarget; delete root.dataset.linkKind; delete root.dataset.linkApp;
+    if (refs.current.ring) refs.current.ring.dataset.phase = "";
   }, []);
   /** A patch landed in the linked window: it takes the drop like a splash. */
   const splash = useCallback(() => { const cur = skin.current; if (cur) cur.s.land(cur.s.perch().x, 0.7); }, []);

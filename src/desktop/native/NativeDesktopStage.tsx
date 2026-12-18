@@ -29,6 +29,7 @@ import { useDesktopWindows } from "../useDesktopWindows";
 import { openCreationsFolder } from "@/storage/savedCreations";
 import { NativeDock, type NativeDockWindow } from "./NativeDock";
 import { NativeSourceOverlays } from "./NativeSourceOverlays";
+import { useNativeRealWindows } from "./realWindows";
 import { useNativeSources } from "./useNativeSources";
 import "@/styles/windowsDesktop.css";
 import "@/styles/windowsFrame.css";
@@ -58,6 +59,7 @@ export function NativeDesktopStage({ lang, theme, onToggleTheme, onHide, stageRe
   const wm = useDesktopWindows(fr, onActivate);
   const { open: openApp, close: closeApp } = wm;
   const nativeSources = useNativeSources(lang);
+  useNativeRealWindows(true);
 
   useEffect(() => {
     const root = document.documentElement;

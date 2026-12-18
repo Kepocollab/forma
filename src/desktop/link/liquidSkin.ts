@@ -38,7 +38,7 @@ export class LiquidSkin {
   /** A droplet that tears off when the meniscus snaps, falls back and rings the surface. */
   private drop = { on: false, x: 0, y: 0, vy: 0 };
 
-  constructor(private readonly host: HTMLElement, private readonly path: SVGPathElement, private readonly svg: SVGSVGElement,
+  constructor(private readonly host: HTMLElement | null, private readonly path: SVGPathElement, private readonly svg: SVGSVGElement,
     private readonly bead: SVGCircleElement | null = null, private readonly clip: SVGPathElement | null = null) {}
 
   /** Rebuilds the perimeter for a new size (the svg overflows by 60 px around, 110 px above). */
@@ -134,7 +134,8 @@ export class LiquidSkin {
   /** Stops, and gives the window back exactly as it was. */
   destroy(): void {
     cancelAnimationFrame(this.raf); this.raf = 0;
-    this.host.style.scale = ""; this.host.style.transformOrigin = ""; this.tf = "";
+    if (this.host) { this.host.style.scale = ""; this.host.style.transformOrigin = ""; }
+    this.tf = "";
     this.svg.style.scale = ""; this.svg.style.transformOrigin = "";
     this.path.setAttribute("d", ""); this.d = ""; this.bead?.setAttribute("r", "0");
     this.applied = { sx: 1, sy: 1, ox: 0, oy: 0 };
@@ -200,6 +201,13 @@ export class LiquidSkin {
   }
 
   private renderJelly(): void {
+    // Real OS windows cannot be scaled: their rim stays glued to the real frame, only the
+    // surface wave moves (setPhase links them through a null host).
+    if (!this.host) {
+      if (this.tf) { this.svg.style.scale = ""; this.svg.style.transformOrigin = ""; this.tf = ""; }
+      this.applied = { sx: 1, sy: 1, ox: 0, oy: 0 };
+      return;
+    }
     const sy = 1 + this.jy.v, sx = 1 - this.jy.v * 0.45;
     const still = settled(this.jy, 2e-4) && Math.abs(this.jy.v) < 2e-4;
     const ox = this.B.v, oy = this.h;

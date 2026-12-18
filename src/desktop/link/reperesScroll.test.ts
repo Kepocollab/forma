@@ -157,11 +157,11 @@ describe("repères scroll, thinking card removal and dismiss locks", () => {
   });
 
   it("re-matches live Chrome blocks on scroll, tracks wheel bias and parks off-screen pins", () => {
-    expect(sync).toContain('win.el.querySelectorAll("[data-link-block]")');
+    expect(sync).toContain('rootEl.querySelectorAll("[data-link-block]")');
     expect(sync).toContain("matchLiveBlock(liveBlocks, m.anchorText, { used: usedLive, hintX: m.anchorRatioX, hintY: m.anchorRatioY, winRect: W })");
     expect(sync).toContain('let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";');
-    expect(sync).toContain('win.el.addEventListener("wheel", onWheel');
-    expect(sync).toContain('win.el.removeEventListener("wheel", onWheel)');
+    expect(sync).toContain('rootEl.addEventListener("wheel", onWheel');
+    expect(sync).toContain('rootEl.removeEventListener("wheel", onWheel)');
     expect(sync).toContain("W.y - 40 : W.y + W.h + 40");
     expect(sync).toContain('markLayout("line", parked, W, contentHead)');
   });
@@ -200,7 +200,7 @@ describe("repères scroll, thinking card removal and dismiss locks", () => {
   });
 
   it("glides live Chrome marks with predictive wheel offset damped at 120 Hz and resets on fresh scrollY", () => {
-    expect(sync).toContain('win.el.querySelector(".wd-ch-live-blocks")');
+    expect(sync).toContain('rootEl.querySelector(".wd-ch-live-blocks")');
     expect(sync).toContain("wheelDy = Math.max(-limit, Math.min(limit, wheelDy + e.deltaY));");
     expect(sync).toContain("if (scrollAttr !== null && scrollAttr !== lastScrollY) { lastScrollY = scrollAttr; wheelDy = 0; }");
     expect(sync).toContain('"data-scroll-y"');

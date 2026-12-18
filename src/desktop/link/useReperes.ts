@@ -6,9 +6,11 @@ import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
 import { checkPatch, parsePatches, type DiffLine, type PatchProposal } from "./aiPatch";
 import { AgentUnavailable, askLinkAgent, type ChatTurn } from "./linkAgent";
 import { providerOf, type LinkFiles, type LinkProvider } from "./linkProviders";
+import { readRealWindow } from "../native/realWindows";
+import type { WinBox } from "./linkTypes";
 import { MAX_MARKS, parseReperes, replyForHistory, type Repere, type ReperesReply, type Verdict } from "./repereProtocol";
 import { anchorRatioOf, anchorRatioXOf, placeKey } from "./reperesScroll";
-import { collectBlocks, reveal, type WindowBlocks } from "./windowBlocks";
+import { collectBlocks, redactSecrets, reveal } from "./windowBlocks";
 import { linkWindowById, type LinkWindow } from "./windowTargets";
 
 export { placeKey } from "./reperesScroll";
@@ -17,6 +19,8 @@ export type MarkStatus = "open" | "done";
 export interface LiveMark extends Repere {
   readonly el: Element | null; readonly status: MarkStatus;
   readonly anchorText?: string; readonly anchorRatioX?: number; readonly anchorRatioY?: number;
+  /** Real OS window block box, relative to the window's clipped top-left. */
+  readonly relBox?: WinBox;
   readonly patch?: { readonly proposal: PatchProposal; readonly diff: readonly DiffLine[]; readonly before?: string };
   readonly stale?: boolean;
   readonly note?: { readonly tone: "ok" | "warn"; readonly text: string };
@@ -41,20 +45,22 @@ export function hashSnapshot(s: string): string {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16).padStart(8, "0");
 }
+interface SnapBlock { readonly id: string; readonly text: string; readonly el?: Element; readonly rel?: WinBox }
 interface Snapshot {
-  readonly win: LinkWindow; readonly read: WindowBlocks; readonly byId: ReadonlyMap<string, Element>;
+  readonly win: LinkWindow; readonly blocks: readonly SnapBlock[]; readonly byId: ReadonlyMap<string, Element>;
   readonly known: (id: string) => boolean; readonly provider: LinkProvider | undefined;
   readonly extra: string | undefined; readonly files: LinkFiles | undefined; readonly hash: string;
 }
 function liveMarksOf(snap: Snapshot, r: ReperesReply): LiveMark[] {
-  const hasBlock = r.marks.some((m) => m.anchor !== "win" && snap.byId.has(m.anchor));
-  const picked = hasBlock ? r.marks.filter((m) => m.anchor !== "win" && snap.byId.has(m.anchor)) : r.marks;
+  const hasBlock = r.marks.some((m) => m.anchor !== "win" && snap.known(m.anchor));
+  const picked = hasBlock ? r.marks.filter((m) => m.anchor !== "win" && snap.known(m.anchor)) : r.marks;
   return picked.map((m) => {
-    const block = m.anchor === "win" ? undefined : snap.read.blocks.find((b) => b.id === m.anchor);
+    const block = m.anchor === "win" ? undefined : snap.blocks.find((b) => b.id === m.anchor);
     const el = m.anchor === "win" ? snap.win.el : snap.byId.get(m.anchor) ?? snap.win.el;
-    const ratioX = block ? anchorRatioXOf(block.el, snap.win.el) : undefined;
-    const ratio = block ? anchorRatioOf(block.el, snap.win.el) : undefined;
-    return { ...m, el, status: "open", ...(block ? { anchorText: block.text } : {}), ...(ratioX !== undefined ? { anchorRatioX: ratioX } : {}), ...(ratio !== undefined ? { anchorRatioY: ratio } : {}) };
+    const domWin = snap.win.el, domBlock = block?.el;
+    const ratioX = domBlock && domWin ? anchorRatioXOf(domBlock, domWin) : undefined;
+    const ratio = domBlock && domWin ? anchorRatioOf(domBlock, domWin) : undefined;
+    return { ...m, el, status: "open", ...(block ? { anchorText: block.text } : {}), ...(block?.rel ? { relBox: block.rel } : {}), ...(ratioX !== undefined ? { anchorRatioX: ratioX } : {}), ...(ratio !== undefined ? { anchorRatioY: ratio } : {}) };
   });
 }
 function patchMarks(snap: Snapshot, r: ReperesReply, full: string): LiveMark[] {
@@ -73,10 +79,10 @@ function patchMarks(snap: Snapshot, r: ReperesReply, full: string): LiveMark[] {
 function drawContext(windowId: string, title: string, mark: LiveMark): string {
   const provider = providerOf(windowId), win = linkWindowById(windowId), parts = [title];
   if (provider?.place) parts.push(provider.place);
-  if (win) {
+  if (win?.el) {
     const blocks = collectBlocks(win.el).blocks, hit = blocks.find((b) => b.id === mark.anchor);
     if (hit) parts.push(hit.text); else if (blocks.length) parts.push(blocks.slice(0, 4).map((b) => b.text).join(" "));
-  }
+  } else if (mark.anchorText) parts.push(mark.anchorText);
   const note = [mark.title, mark.body].filter(Boolean).join(" — ");
   if (note) parts.push(note);
   return sanitizeUntrustedData(parts.join("\n"), title, 1200).text;
@@ -100,13 +106,44 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
   }, [windowId, clearTimers]);
   const patchMark = useCallback((i: number, fn: (m: LiveMark) => LiveMark) =>
     setState((s) => ({ ...s, marks: s.marks.map((m, k) => (k === i ? fn(m) : m)) })), []);
-  const capture = useCallback((): Snapshot | null => {
+  const capture = useCallback(async (): Promise<Snapshot | null> => {
     const win = linkWindowById(windowId);
     if (!win) return null;
+    const provider = providerOf(windowId);
+    if (win.kind === "real" || !win.el) {
+      if (win.kind !== "real" || !win.pid || !win.windowId) return null;
+      const res = await readRealWindow(win.pid, win.windowId);
+      if (!linkWindowById(windowId)) return null;
+      let masked = 0, total = 0;
+      const blocks: SnapBlock[] = [];
+      for (const b of res.blocks.slice(0, 60)) {
+        const raw = b.text.replace(/\s+/g, " ").trim();
+        if (!raw) continue;
+        const redacted = redactSecrets(raw);
+        if (redacted !== raw) masked += 1;
+        let text = redacted;
+        if (text.length > 200) text = `${text.slice(0, 199)}…`;
+        if (total + text.length > 7000) continue;
+        total += text.length;
+        blocks.push({ id: `b${blocks.length + 1}`, text, rel: { x: b.x, y: b.y, w: Math.max(8, b.w), h: Math.max(12, b.h) } });
+      }
+      const meta = [`Fenêtre réelle : ${win.app ?? "application"} — ${win.title}`];
+      if (!res.trusted) meta.push("Contenu non lisible : autorisation Accessibilité non accordée à Forma.");
+      else if (!blocks.length) meta.push("Aucun texte accessible dans cette fenêtre.");
+      meta.push("Réponds uniquement à partir des blocs fournis ; s'ils sont absents, dis que le contenu n'est pas lisible.");
+      const extra = meta.join("\n");
+      const readText = blocks.map((b) => `[${b.id}] ${b.text}`).join("\n");
+      const hash = hashSnapshot(JSON.stringify([windowId, lang, title, readText, extra]));
+      const sample = blocks.slice(0, 4).map((b) => b.text.slice(0, 80));
+      window.dispatchEvent(new CustomEvent("forma:link-read", { detail: { windowId, kind: "real", blocks: blocks.length, trusted: res.trusted, masked, reason: res.reason, app: win.app ?? "", sample } }));
+      return { win, blocks, byId: new Map(), known: (id) => blocks.some((b) => b.id === id), provider: provider ?? { place: win.app }, extra, files: undefined, hash };
+    }
     const read = collectBlocks(win.el), byId = new Map(read.blocks.map((b) => [b.id, b.el]));
-    const provider = providerOf(windowId), extra = provider?.read?.() || undefined;
+    const blocks: SnapBlock[] = read.blocks.map((b) => ({ id: b.id, text: b.text, el: b.el }));
+    const extra = provider?.read?.() || undefined;
     const hash = hashSnapshot(JSON.stringify([windowId, lang, title, provider?.place ?? "", read.text, extra ?? ""]));
-    return { win, read, byId, known: (id) => byId.has(id), provider, extra, files: provider?.files, hash };
+    window.dispatchEvent(new CustomEvent("forma:link-read", { detail: { windowId, kind: "dom", blocks: blocks.length, trusted: true, masked: read.masked, reason: "dom" } }));
+    return { win, blocks, byId, known: (id) => byId.has(id), provider, extra, files: provider?.files, hash };
   }, [windowId, title, lang]);
   const runQuery = useCallback(async (question: string, snap: Snapshot) => {
     if (!linkWindowById(windowId)) { reset(); return; }
@@ -118,7 +155,7 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
     let started = false;
     try {
       const full = await askLinkAgent(question, history.current, {
-        title, blocks: snap.read.text, ...(snap.provider?.place ? { place: snap.provider.place } : {}),
+        title, blocks: snap.blocks.map((b) => `[${b.id}] ${b.text}`).join("\n"), ...(snap.provider?.place ? { place: snap.provider.place } : {}),
         ...(snap.extra ? { extra: snap.extra } : {}), ...(snap.files ? { files: snap.files } : {}),
       }, lang, (text) => {
         if (!linkWindowById(windowId)) { ac.abort(); reset(); return; }
@@ -145,7 +182,7 @@ export function useReperes(windowId: string, title: string, lang: "fr" | "en", o
   const ask = useCallback(async (raw: string) => {
     const question = raw.trim();
     if (!question || stateRef.current.status === "thinking") return;
-    const snap = capture();
+    const snap = await capture();
     if (!snap) {
       abort.current?.abort(); actor()?.setBase("idle");
       setState({ ...INITIAL, question, status: "error", seq: stateRef.current.seq + 1, marks: [{ anchor: "win", form: "reponse", tone: "warn", title: t.gone, body: "", el: null, status: "open" }] });

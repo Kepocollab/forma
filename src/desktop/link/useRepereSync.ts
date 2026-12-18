@@ -7,7 +7,6 @@ import { cardPlace, dockPlace, markKind, markLayout, PIN, type Box, type MarkLay
 import { matchLiveBlock } from "./reperesScroll";
 import type { LiveMark } from "./useReperes";
 import { linkWindowById } from "./windowTargets";
-
 export { matchLiveBlock } from "./reperesScroll";
 
 const TASKBAR = 48;
@@ -27,12 +26,13 @@ const isDraggingWindow = () => document.querySelector('.wd-win[data-dragging="tr
 
 type Memo = Record<string, string>;
 
-export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs): void {
+export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true): void {
   const live = useRef({ marks, sel });
   live.current = { marks, sel };
   const scheduleRef = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";
     let wheelDy = 0, winH = 0, moving = false, lastScrollY: string | null = null, lastList: readonly LiveMark[] | null = null;
     const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
@@ -70,12 +70,12 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     const frame = (now: number) => {
       raf = 0; moving = false;
       if (stopped) return;
-      const win = linkWindowById(windowId), layer = refs.layer.current;
-      if (!win || !layer || !win.el.isConnected || win.el.dataset.minimized === "true") { hideAll(); return; }
+      const win = linkWindowById(windowId), layer = refs.layer.current, rootEl = win?.el ?? null;
+      if (!win || !rootEl || !layer || !rootEl.isConnected || rootEl.dataset.minimized === "true") { hideAll(); return; }
 
       // Phase 1 — READ ONLY: every layout measurement before any style or dataset write.
       const L = layer.getBoundingClientRect();
-      const W = boxOf(win.el.getBoundingClientRect());
+      const W = boxOf(rootEl.getBoundingClientRect());
       if (W.w < 40 || W.h < 40) { hideAll(); return; }
       winH = W.h;
       const dt = last ? Math.min(64, now - last) : 16, k = 1 - Math.exp(-dt * 26);
@@ -83,10 +83,10 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       const cardH = card ? card.offsetHeight : 0;
       const { marks: list, sel: s } = live.current;
       const layouts: (MarkLayout | null)[] = [];
-      const liveBlocks = Array.from(win.el.querySelectorAll("[data-link-block]"));
+      const liveBlocks = Array.from(rootEl.querySelectorAll("[data-link-block]"));
       const hasLiveBlocks = liveBlocks.length > 0;
-      const liveLayerEl = win.el.querySelector(".wd-ch-live-blocks"), scrollAttr = liveLayerEl ? liveLayerEl.getAttribute("data-scroll-y") : null;
-      const contentEl = liveLayerEl ?? win.el.querySelector(".wd-ch-viewport, .wd-body");
+      const liveLayerEl = rootEl.querySelector(".wd-ch-live-blocks"), scrollAttr = liveLayerEl ? liveLayerEl.getAttribute("data-scroll-y") : null;
+      const contentEl = liveLayerEl ?? rootEl.querySelector(".wd-ch-viewport, .wd-body");
       const contentHead = contentEl ? Math.max(42, Math.round(contentEl.getBoundingClientRect().top - W.y)) : 42;
       if (scrollAttr !== null && scrollAttr !== lastScrollY) { lastScrollY = scrollAttr; wheelDy = 0; }
       if (list !== lastList) { lastList = list; smooth.clear(); }
@@ -96,17 +96,17 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
         const m = list[i];
         if (!m) { layouts.push(null); continue; }
         let el: Element | null = null, parked: Box | null = null, matched: Element | null = null;
-        if (m.anchor === "win") el = win.el;
+        if (m.anchor === "win") el = rootEl;
         else if (hasLiveBlocks && m.anchorText) {
           matched = matchLiveBlock(liveBlocks, m.anchorText, { used: usedLive, hintX: m.anchorRatioX, hintY: m.anchorRatioY, winRect: W });
           if (matched) { usedLive.add(matched); el = matched; }
           else parked = { x: W.x + 24, y: scrollBias === "up" ? W.y - 40 : W.y + W.h + 40, w: Math.min(260, W.w - 48), h: 24 };
-        } else el = m.el && m.el.isConnected ? m.el : win.el;
+        } else el = m.el && m.el.isConnected ? m.el : rootEl;
         let layout: MarkLayout;
         if (parked) layout = markLayout("line", parked, W, contentHead);
         else {
-          const target = el ?? win.el;
-          const isWin = m.anchor === "win" || target === win.el;
+          const target = el ?? rootEl;
+          const isWin = m.anchor === "win" || target === rootEl;
           const r = target.getBoundingClientRect();
           const kindAttr = target.getAttribute("data-link-kind"), field = target.matches(FIELD) || kindAttr === "field" || kindAttr === "media";
           const rawBox = boxOf(r), box = matched ? { ...rawBox, y: rawBox.y - wheelDy } : rawBox;
@@ -223,9 +223,9 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       if (!raf) raf = requestAnimationFrame(frame);
     };
 
-    const win = linkWindowById(windowId);
-    const ro = win ? new ResizeObserver(schedule) : null;
-    if (ro && win) ro.observe(win.el);
+    const win = linkWindowById(windowId), rootEl = win?.el ?? null;
+    const ro = rootEl ? new ResizeObserver(schedule) : null;
+    if (ro && rootEl) ro.observe(rootEl);
     const layerEl = refs.layer.current;
     if (ro && layerEl) ro.observe(layerEl);
     let watchedCard: Element | null = null;
@@ -234,15 +234,15 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       watchedCard = card; if (card) ro.observe(card);
     };
     const mo = new MutationObserver(schedule), tbEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body');
-    if (win) mo.observe(win.el, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class", "data-scroll-y"], childList: true, subtree: true });
+    if (rootEl) mo.observe(rootEl, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class", "data-scroll-y"], childList: true, subtree: true });
     if (tbEl) mo.observe(tbEl, { attributes: true, attributeFilter: ["style"] });
     const onScroll = () => schedule();
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY > 0) scrollBias = "up"; else if (e.deltaY < 0) scrollBias = "down";
-      if (win && win.el.querySelector(".wd-ch-live-blocks")) { const limit = winH || win.el.clientHeight || 640; wheelDy = Math.max(-limit, Math.min(limit, wheelDy + e.deltaY)); }
+      if (rootEl && rootEl.querySelector(".wd-ch-live-blocks")) { const limit = winH || rootEl.clientHeight || 640; wheelDy = Math.max(-limit, Math.min(limit, wheelDy + e.deltaY)); }
       schedule();
     };
-    if (win) { win.el.addEventListener("scroll", onScroll, { capture: true, passive: true }); win.el.addEventListener("wheel", onWheel, { passive: true }); }
+    if (rootEl) { rootEl.addEventListener("scroll", onScroll, { capture: true, passive: true }); rootEl.addEventListener("wheel", onWheel, { passive: true }); }
     const onResize = () => schedule(), onPointerDown = () => schedule(), onZoom = () => schedule();
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0) schedule(); };
     window.addEventListener("resize", onResize);
@@ -256,15 +256,15 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       stopped = true; cancelAnimationFrame(raf);
       scheduleRef.current = () => {};
       ro?.disconnect(); mo.disconnect();
-      if (win) win.el.removeEventListener("scroll", onScroll, { capture: true });
-      if (win) win.el.removeEventListener("wheel", onWheel);
+      if (rootEl) rootEl.removeEventListener("scroll", onScroll, { capture: true });
+      if (rootEl) rootEl.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
     };
-  }, [windowId, refs]);
+  }, [windowId, refs, enabled]);
 
   // Marks or selection changed: wake once, even while the loop is asleep.
-  useEffect(() => { scheduleRef.current(); }, [marks, sel]);
+  useEffect(() => { if (enabled) scheduleRef.current(); }, [marks, sel, enabled]);
 }

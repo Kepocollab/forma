@@ -30,6 +30,7 @@ export function LinkLayer({ lang, enabled = true }: { lang: "fr" | "en"; enabled
   return (
     <>
       <div ref={(el) => { refs.current.layer = el; }} className="lk-layer" aria-hidden="true">
+        <div ref={(el) => { refs.current.ring = el; }} className="lk-ring" />
         <svg ref={(el) => { refs.current.svg = el; }} className="lk-skin" data-phase={link.phase}>
           <defs>
             <clipPath id={clipId}><path ref={(el) => { refs.current.clip = el; }} clipRule="evenodd" /></clipPath>

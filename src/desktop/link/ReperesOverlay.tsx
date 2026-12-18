@@ -9,6 +9,7 @@ import { traitActorOf } from "@/components/companion/trait/traitSendActor";
 import type { LinkedWindowInfo } from "./linkTypes";
 import { MarkCard } from "./RepereCard";
 import { useRepereSync, type SyncRefs } from "./useRepereSync";
+import { useRealRepereSync } from "./useRealRepereSync";
 import { useReperes } from "./useReperes";
 import "@/styles/reperes.css";
 
@@ -25,7 +26,9 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   }).current;
   const fresh = state.marks.filter((m) => !m.stale);
   const sel = Math.min(state.sel, Math.max(0, state.marks.length - 1));
-  useRepereSync(win.id, state.marks, sel, refs);
+  const realTarget = win.kind === "real" || win.id.startsWith("real-");
+  useRepereSync(win.id, state.marks, sel, refs, !realTarget);
+  useRealRepereSync(win.id, state.marks, sel, refs, realTarget);
   const z = win.z + 1;
   const cancelDismiss = useCallback(() => {
     if (dismissTimer.current !== null) { window.clearTimeout(dismissTimer.current); dismissTimer.current = null; }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-real-window-read"
+description = "Enables the real_window_read command without any pre-configured scope."
+commands.allow = ["real_window_read"]
+
+[[permission]]
+identifier = "deny-real-window-read"
+description = "Denies the real_window_read command without any pre-configured scope."
+commands.deny = ["real_window_read"]
