@@ -17,7 +17,7 @@ describe("matrix layout contract", () => {
   it("stacks ranking before criteria on phones and top-aligns two columns above 40rem", () => {
     expect(matrixCss).toContain(".matrix-ranking-slot { order: -1; }");
     expect(matrixCss).toContain(".matrix-grid:has(> .matrix-explainer)");
-    expect(matrixCss).toContain("grid-template-columns: minmax(0, 1.18fr) minmax(15rem, 0.9fr);");
+    expect(matrixCss).toContain("grid-template-columns: minmax(0, 1.18fr) minmax(18rem, 0.96fr);");
     expect(matrixCss).toContain("align-items: start;");
     // One contour for criteria, one for the ranking that also owns rows, key and add row.
     expect(block(matrixCss, ".matrix-criteria")).toContain("border: 1px solid var(--line);");
@@ -25,7 +25,9 @@ describe("matrix layout contract", () => {
     const addRow = block(matrixCss, ".matrix-add-row > div > button");
     expect(addRow).toContain("border: 0;");
     expect(addRow).toContain("text-align: left;");
-    expect(addRow).toContain("min-height: 44px;");
+    expect(addRow).toContain("min-height: 36px;");
+    expect(matrixCss).toContain(".matrix-add-row > div > button");
+    expect(matrixCss).toContain("min-height: 44px;");
   });
 
   it("keeps the answer headline first, at reading size, before any card", () => {
@@ -42,13 +44,15 @@ describe("matrix layout contract", () => {
     expect(block(matrixCss, ".matrix-row-score")).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("keeps weight presets a single 32px row that scrolls under a fade", () => {
+  it("keeps weight presets 32px chips that wrap without truncation masks", () => {
     const chip = block(explainerCss, ".matrix-preset");
     expect(chip).toContain("height: 32px;");
     expect(chip).toContain("font-size: 13px;");
     expect(chip).toContain("white-space: nowrap;");
-    expect(block(explainerCss, ".matrix-presets")).toContain("overflow-x: auto;");
-    expect(explainerCss).toContain('.matrix-presets-wrap[data-fade="true"]::after');
+    const presets = block(explainerCss, ".matrix-presets");
+    expect(presets).toContain("flex-wrap: wrap;");
+    expect(presets).toContain("overflow-x: visible;");
+    expect(explainerCss).not.toContain('.matrix-presets-wrap[data-fade="true"]::after');
   });
 
   it("lands every transition instantly under reduced motion", () => {

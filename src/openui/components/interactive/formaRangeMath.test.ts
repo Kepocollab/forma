@@ -21,6 +21,18 @@ describe("formaRangeMath", () => {
     expect(withTipping[0]!.ratio).toBeCloseTo(0.7);
   });
 
+  it("suppresses the origin tick when showOriginMark is false even if defaultValue differs", () => {
+    const hidden = normalizeRangeMarks(0, 100, undefined, 50, 65, 5, false);
+    expect(hidden).toEqual([]);
+
+    const shown = normalizeRangeMarks(0, 100, undefined, 50, 65, 5, true);
+    expect(shown.map((m) => m.kind)).toEqual(["origin"]);
+    expect(shown[0]!.ratio).toBeCloseTo(0.5);
+
+    const hiddenWithTip = normalizeRangeMarks(0, 100, [{ value: 70, kind: "tipping" }], 50, 65, 5, false);
+    expect(hiddenWithTip.map((m) => m.kind)).toEqual(["tipping"]);
+  });
+
   it("applies subtle magnetic detent only inside the narrow window", () => {
     const marks = normalizeRangeMarks(0, 100, [{ value: 70, kind: "tipping" }]);
     const snapped = applyMagneticDetent(0.708, marks);

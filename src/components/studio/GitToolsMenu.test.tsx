@@ -57,9 +57,10 @@ describe("GitToolsMenu", () => {
     expect(css).toContain(".gt-trigger .gt-icon-monid");
     expect(css).toContain(".gt-trigger .gt-icon-git");
     expect(css).toContain(".gt-trigger .gt-icon-github");
-    expect(css).toContain("translate3d(-4px, -1.5px, 0) rotate(-11deg) scale(1.07)");
-    expect(css).toContain("translate3d(0, -2.5px, 0) rotate(0deg) scale(1.08)");
-    expect(css).toContain("translate3d(4px, -1.5px, 0) rotate(9deg) scale(1.07)");
+    expect(css).toContain("translate3d(-4px, -1.5px, 0) rotate(-11deg)");
+    expect(css).toContain("translate3d(0, -2.5px, 0) rotate(0deg)");
+    expect(css).toContain("translate3d(4px, -1.5px, 0) rotate(9deg)");
+    expect(css).not.toMatch(/transition:[^;{}]*box-shadow/);
     expect(css).toContain("#181613");
     expect(css).toContain("#F5F1E9");
     expect(css).toContain("height: 44px");

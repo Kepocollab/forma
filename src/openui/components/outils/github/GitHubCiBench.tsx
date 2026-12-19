@@ -131,8 +131,8 @@ export const GitHubCiBench = defineComponent({
             <div className="flex flex-col gap-0.5 min-w-0 flex-1">
               <h3 className="ttl truncate" data-ink="">{fr ? "Checks CI" : "CI Checks"} · {displayRepo}</h3>
               {!isLive ? (
-                <span className="text-[12px] text-[var(--fg-muted)]">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
+                <span className="gtm-sub">
+                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
                 </span>
               ) : null}
             </div>

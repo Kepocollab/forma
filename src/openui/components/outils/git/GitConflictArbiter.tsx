@@ -78,12 +78,8 @@ export const GitConflictArbiter = defineComponent({
             </div>
             <div ref={prevRef} className="gcf-prev" data-ink="">
               <span className="sec">{fr ? `Aucun conflit actif sur ${activeBranch}` : `No active merge conflicts on ${activeBranch}`}</span>
-              <div className="gtm-sub">
-                {fr ? "Inspection en lecture seule — aucun marqueur de conflit détecté." : "Read-only check — zero conflict markers detected."}
-              </div>
             </div>
-            <div className="gcf-foot">
-              <span className="gtm-sub">{fr ? "Live · lecture seule" : "Live · read-only"}</span>
+            <div className="gcf-foot justify-end">
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="chip" disabled={loading} onClick={refresh}>
                   {fr ? "Actualiser" : "Refresh"}
@@ -176,10 +172,8 @@ export const GitConflictArbiter = defineComponent({
             </div>
           </SmoothHeight>
 
-          <div className="gcf-foot">
-            <span className="gtm-sub">
-              {isLive ? (fr ? "Live · lecture seule" : "Live · read-only") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
-            </span>
+          <div className={`gcf-foot${isLive ? " justify-end" : ""}`}>
+            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="chip" disabled={loading} onClick={refresh}>
                 {fr ? "Actualiser" : "Refresh"}

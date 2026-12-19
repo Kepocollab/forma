@@ -4,7 +4,7 @@
 .fs-home > [data-testid="rgb-pixel-backdrop"][data-hidden="true"] { visibility: hidden; opacity: 0; }
 
 html[data-forma-aurora] :is(
-  .forma-app-shell, .forma-arrive-top, .fs-header, .fs-header button,
+  .forma-app-shell,
   .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
 ) {
   transition:
@@ -13,9 +13,15 @@ html[data-forma-aurora] :is(
     border-color 360ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
+/* TopBar and its controls switch atomically with body so contrast never dips during the Aurora curtain. */
+html[data-forma-aurora] :is(.forma-arrive-top, .fs-header),
+html[data-forma-aurora] .fs-header :is(
+  button, a, svg, .dm-trigger, .fs-icon, .fs-replay-btn, .gt-trigger, .gw-trigger
+) { transition: none; }
+
 @media (prefers-reduced-motion: reduce) {
   html[data-forma-aurora] :is(
-    .forma-app-shell, .forma-arrive-top, .fs-header, .fs-header button,
+    .forma-app-shell,
     .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
   ) { transition: none; }
 }

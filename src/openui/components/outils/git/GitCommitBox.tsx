@@ -115,10 +115,6 @@ export const GitCommitBox = defineComponent({
       ? `git add ${staged.map((f) => quoteGitPath(f.name)).join(" ")} && git commit -m ${quoteGitMsg(cleanMsg)}`
       : "git status";
 
-    const modeBadge = isLive
-      ? (fr ? "Live · lecture seule" : "Live · read-only")
-      : (fr ? "Démo · lecture seule" : "Demo · read-only");
-
     const renderFile = (f: CommitFileItem) => {
       const isOpen = openId === f.id;
       return (
@@ -162,9 +158,7 @@ export const GitCommitBox = defineComponent({
         <div ref={rootRef} {...(bindSource ? bindSource() : {})} className="obj paper gt-card" data-testid="outil-git-commit">
           <div className="gt-top">
             <h3 className="ttl" data-ink="">{activeRepo} · {activeBranch}</h3>
-            <span className={`gt-badge ${isLive ? "is-ink" : ""}`} data-role="savedCount">
-              {modeBadge}
-            </span>
+            {isLive ? null : <span className="gt-badge" data-role="savedCount">{fr ? "Démo" : "Demo"}</span>}
           </div>
 
           {isLiveClean ? (

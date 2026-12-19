@@ -137,8 +137,8 @@ export const GitHubRepoShelf = defineComponent({
                     </button>
                   ))}
                 </div>
-                <span className="text-[12px] text-[var(--fg-muted)]">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
+                <span className="gtm-sub">
+                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
                 </span>
               </div>
             )}

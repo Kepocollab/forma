@@ -110,11 +110,6 @@ export function SavedFolderDrawerView({
           <div className="sf-empty" data-testid="saved-folder-empty">
             <FolderOpen size={28} strokeWidth={1.4} aria-hidden="true" />
             <p className="sf-empty-title">{fr ? "Aucune création enregistrée" : "No saved micro-apps yet"}</p>
-            <p className="sf-empty-hint">
-              {fr
-                ? "Clique sur Sauvegarder en haut d’un widget pour le retrouver ici."
-                : "Click Save in a widget’s top bar to reopen it here anytime."}
-            </p>
           </div>
         ) : (
           <div ref={listRef} className="sf-grid" data-testid="saved-folder-grid">

@@ -111,7 +111,7 @@ export const TableRow = defineComponent({
           >
             <span>{cell}</span>
             {index === 0 && props.badge ? (
-              <span className="inline-flex shrink-0 items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[11px] font-medium leading-3 text-[var(--fg-muted)]">
+              <span className="inline-flex shrink-0 items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2 py-0.5 text-[12px] font-medium leading-3 text-[var(--fg-muted)]">
                 {props.badge}
               </span>
             ) : null}

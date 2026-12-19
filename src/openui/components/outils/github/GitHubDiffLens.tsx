@@ -4,6 +4,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { usePanelPresence } from "@/components/studio/Popup";
 import "@/styles/outils-git.css";
 import "@/styles/outils-github.css";
 import { OutilFrame, SmoothHeight, anim, clamp, EASE } from "../cadre";
@@ -26,6 +27,20 @@ interface DiffState {
 
 const isDiffState = (v: unknown): v is DiffState =>
   Boolean(v && typeof v === "object" && typeof (v as DiffState).fileIdx === "number");
+
+function DiffLineNote({ note }: { note: string | undefined }) {
+  const open = Boolean(note);
+  const [shown, setShown] = useState(note ?? "");
+  if (note && note !== shown) setShown(note);
+  const present = usePanelPresence(open, 280);
+  return (
+    <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
+      <div className="forma-liquid-inner">
+        {present ? <div className="gdf-note">{note ?? shown}</div> : null}
+      </div>
+    </div>
+  );
+}
 
 export const GitHubDiffLens = defineComponent({
   name: "GitHubDiffLens",
@@ -114,8 +129,8 @@ export const GitHubDiffLens = defineComponent({
             <div className="flex flex-col gap-0.5 min-w-0 flex-1">
               <h3 className="ttl truncate" data-ink="">{title}</h3>
               {!isLive ? (
-                <span className="text-[12px] text-[var(--fg-muted)]">
-                  {loading ? (fr ? "Chargement du diff…" : "Loading diff…") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
+                <span className="gtm-sub">
+                  {loading ? (fr ? "Chargement du diff…" : "Loading diff…") : (fr ? "Démo" : "Demo")}
                 </span>
               ) : null}
             </div>
@@ -206,9 +221,7 @@ export const GitHubDiffLens = defineComponent({
                             </button>
                           ) : <span />}
                         </div>
-                        <div className={`gdf-note-drawer${hasNote ? " is-open" : ""}`}>
-                          <div>{hasNote ? <div className="gdf-note">{model.notes[key]}</div> : null}</div>
-                        </div>
+                        <DiffLineNote note={model.notes[key]} />
                       </div>
                     );
                   })}

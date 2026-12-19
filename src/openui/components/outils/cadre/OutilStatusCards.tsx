@@ -1,8 +1,9 @@
 /* Cartes OpenUI sobres (Clarifier, Plug-in manquant, Repli gracieux) — Warm Vellum/Charcoal. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HelpCircle, KeyRound, Laptop, Plug, RotateCcw } from "lucide-react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
+import { usePanelPresence } from "@/components/studio/Popup";
 import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
 import { GitIcon, GitHubIcon, MonidIcon } from "@/components/studio/GitBrandIcons";
 import { configureMonidKey, fetchMonidStatus, MonidClientError, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
@@ -34,6 +35,14 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
   const [envReady, setEnvReady] = useState(false);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [shownError, setShownError] = useState("");
+  if (error && error !== shownError) setShownError(error);
+  const errorPresent = usePanelPresence(Boolean(error), 280);
+  const sentPresent = usePanelPresence(sent, 280);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     const ac = new AbortController();
     fetchMonidStatus(ac.signal, true).then((s) => { if (!ac.signal.aborted) setEnvReady(s.hasEnvKey === true && s.configured === false); }).catch(() => {});
@@ -62,32 +71,47 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
   return (
     <div className="flex w-full flex-col items-start gap-3">
       <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{reason}</p>
-      {open ? (
-        <form className="flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <label className="forma-field-flat flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
-            <KeyRound size={14} strokeWidth={1.8} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
-            <input type="password" autoComplete="off" spellCheck={false} autoFocus value={key} onChange={(e) => { setKey(e.target.value); setError(null); }}
-              placeholder={fr ? "Clé API Monid…" : "Monid API key…"} aria-label={fr ? "Clé API Monid" : "Monid API key"}
-              className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={busy || key.trim().length < 8} className={MONID_PRIMARY}>{fr ? "Valider" : "Save"}</button>
-            <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
+      <div className="flex w-full flex-col items-start">
+        <div className="forma-liquid-expand w-full" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
+          <div className="forma-liquid-inner">
+            <form className="flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+              <label className="forma-field-flat flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
+                <KeyRound size={14} strokeWidth={1.8} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
+                <input ref={inputRef} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => { setKey(e.target.value); setError(null); }}
+                  placeholder={fr ? "Clé API Monid…" : "Monid API key…"} aria-label={fr ? "Clé API Monid" : "Monid API key"}
+                  className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" disabled={busy || key.trim().length < 8} className={MONID_PRIMARY}>{fr ? "Valider" : "Save"}</button>
+                <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
+              </div>
+            </form>
           </div>
-        </form>
-      ) : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <button type="button" className={MONID_PRIMARY} disabled={busy} onClick={() => {
-            if (envReady) void activate(() => setMonidEnabled(true)); else setOpen(true);
-          }}>
-            <Plug size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>{fr ? "Activer Monid" : "Activate Monid"}</span>
-          </button>
-          {envReady && <button type="button" disabled={busy} onClick={() => setOpen(true)} className="forma-press forma-focus-glow cursor-pointer rounded-[6px] text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>}
         </div>
-      )}
-      {error && <p role="alert" className="text-[12px] leading-relaxed text-[var(--fg-muted)]">{error}</p>}
-      {sent && <p className="text-[12px] text-[var(--fg-muted)]">{fr ? "Monid activé." : "Monid activated."}</p>}
+        <div className="forma-liquid-expand w-full" data-open={!open ? "true" : "false"} aria-hidden={open} inert={open}>
+          <div className="forma-liquid-inner">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button type="button" className={MONID_PRIMARY} disabled={busy} onClick={() => {
+                if (envReady) void activate(() => setMonidEnabled(true)); else setOpen(true);
+              }}>
+                <Plug size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>{fr ? "Activer Monid" : "Activate Monid"}</span>
+              </button>
+              {envReady && <button type="button" disabled={busy} onClick={() => setOpen(true)} className="forma-press forma-focus-glow cursor-pointer rounded-[6px] text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>}
+            </div>
+          </div>
+        </div>
+        <div className="forma-liquid-expand w-full" data-open={error ? "true" : "false"} aria-hidden={!error} inert={!error}>
+          <div className="forma-liquid-inner">
+            {errorPresent ? <p role={error ? "alert" : undefined} className="pt-2 text-[12px] leading-relaxed text-[var(--fg-muted)]">{error ?? shownError}</p> : null}
+          </div>
+        </div>
+        <div className="forma-liquid-expand w-full" data-open={sent ? "true" : "false"} aria-hidden={!sent} inert={!sent}>
+          <div className="forma-liquid-inner">
+            {sentPresent ? <p className="pt-2 text-[12px] text-[var(--fg-muted)]">{fr ? "Monid activé." : "Monid activated."}</p> : null}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

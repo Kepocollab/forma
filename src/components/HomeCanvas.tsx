@@ -247,7 +247,7 @@ export function HomeCanvas({
       {darkMounted ? <RgbPixelBackdrop active={isStreaming} hidden={!isDark && !auroraLive} /> : null}
       <div className="fm-companion-center relative z-[2] flex flex-1 flex-col items-center justify-center pb-[124px] min-[880px]:pb-6">
         <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-persistent={persistentPrompt ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"}
-          style={desktopActive ? { opacity: 0, pointerEvents: "none" } : undefined} inert={desktopActive ? true : undefined}>
+          style={desktopActive ? { opacity: 0, visibility: "hidden", pointerEvents: "none" } : undefined} inert={desktopActive ? true : undefined}>
           {!intro && <HomeHeroHeader lang={lang} />}
           {desktopActive ? null : <FormaOrb mood={moodNow} open={promptOpen} lang={lang} onClick={togglePrompt} intro={intro} onIntroEnd={() => settleEntrance(intro ? POST_INTRO_BEAT_MS : 0)} />}
           <LiquidPromptMorph open={promptOpen && !intro} persistent={persistentPrompt} placeholder={placeholder} onClose={closePrompt} prompt={prompt} onPromptChange={updatePrompt}

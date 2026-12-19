@@ -2,7 +2,7 @@
    stacked contribution bars, explanation ledger, compact weight presets.
    Tokens only — one workspace ink family, hairlines, two contours per column. */
 
-.matrix-head { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 2px 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--warning) 22%, var(--line)); }
+.matrix-head { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 0 2px 6px; border-bottom: 1px solid color-mix(in srgb, var(--warning) 22%, var(--line)); }
 .matrix-title {
   margin: 0;
   min-width: 0;
@@ -57,19 +57,19 @@
 .matrix-headline-ink { font-weight: 600; color: var(--ink-data, var(--signal)); }
 
 /* Layout: ranking first on narrow stages, criteria + ranking beside the ledger on wide ones. */
-.matrix-grid { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
-.matrix-main { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.matrix-grid { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.matrix-main { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .matrix-ranking-slot { order: -1; }
 @container (min-width: 40rem) {
   .matrix-grid:has(> .matrix-explainer) {
     display: grid;
-    grid-template-columns: minmax(0, 1.18fr) minmax(15rem, 0.9fr);
+    grid-template-columns: minmax(0, 1.18fr) minmax(18rem, 0.96fr);
     column-gap: 16px;
     align-items: start;
   }
-  .matrix-grid:has(> .matrix-explainer[data-open="false"]) { display: flex; flex-direction: column; align-items: stretch; }
+  .matrix-grid:has(> .matrix-explainer[data-expanded="false"]) { display: flex; flex-direction: column; align-items: stretch; }
   .matrix-main { grid-column: 1; grid-row: 1; }
-  .matrix-explainer { grid-column: 2; grid-row: 1; }
+  .matrix-explainer { grid-column: 2; grid-row: 1; align-self: start; }
   .matrix-ranking-slot { order: 0; }
 }
 
@@ -86,17 +86,11 @@
 }
 .matrix-criteria > * + * { border-top: 1px solid var(--line); }
 
-.matrix-criterion {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: 6px 14px 4px;
-}
+.matrix-criterion { position: relative; display: flex; min-width: 0; flex-direction: column; padding: 2px 14px 2px; }
 .matrix-criterion::before {
   content: "";
   position: absolute;
-  inset-block: 9px;
+  inset-block: 5px;
   left: 0;
   width: 3px;
   border-radius: 999px;
@@ -136,13 +130,8 @@
 .matrix-criterion-share[data-preview="true"] { color: var(--signal-ink); }
 
 .matrix-track { position: relative; display: flex; min-width: 0; }
-.matrix-tip-rail {
-  position: absolute;
-  inset-inline: 9px;
-  top: 0;
-  height: 44px;
-  pointer-events: none;
-}
+.matrix-criterion .forma-range-wrap, .matrix-criterion .forma-range-input { height: 36px; }
+.matrix-tip-rail { position: absolute; inset-inline: 9px; top: 0; height: 36px; pointer-events: none; }
 .matrix-tip-tick {
   position: absolute;
   top: 50%;
@@ -157,7 +146,7 @@
 }
 .matrix-tip-tick[data-tone="ink"] { background: var(--ink-data, var(--signal)); opacity: 1; }
 
-.matrix-tip-row { position: relative; height: 14px; margin-inline: 9px; }
+.matrix-tip-row { position: relative; height: 13px; margin-inline: 9px; margin-top: -2px; }
 .matrix-tip-label {
   position: absolute;
   left: calc(var(--tip-ratio, 0.5) * 100%);
@@ -167,7 +156,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 14px;
   color: var(--fg-muted);
   transform: translate3d(var(--tip-tx, -50%), 0, 0);
   animation: matrix-tip-label-in 320ms var(--ease-morph) both;
@@ -230,8 +219,8 @@
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 14px;
+  gap: 3px 12px;
+  padding: 5px 14px;
   border-top: 1px solid var(--line);
 }
 .matrix-legend-item { display: inline-flex; min-width: 0; align-items: center; gap: 6px; }
@@ -248,9 +237,9 @@
 .matrix-add-row { border-top: 1px solid var(--line); }
 .matrix-add-row > div > button {
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
   justify-content: flex-start;
-  padding: 8px 14px;
+  padding: 6px 14px;
   border: 0;
   border-radius: 0;
   background: none;
@@ -261,7 +250,9 @@
   color: var(--fg-muted);
   transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
-.matrix-add-row > div > button:hover { background: var(--surface-hover); color: var(--fg); }
+@media (hover: hover) {
+  .matrix-add-row > div > button:hover { background: var(--surface-hover); color: var(--fg); }
+}
 .matrix-add-row form { padding: 14px; border-radius: 0; background: var(--surface-alt); }
 
 @keyframes matrix-tip-tick-in {
@@ -279,7 +270,11 @@
   .matrix-explainer .matrix-preset-action,
   .matrix-ranking button,
   .matrix-explainer .matrix-details-toggle,
+  .matrix-add-row > div > button,
+  .matrix-criterion .forma-range-wrap,
   .matrix-criterion .forma-range-input { min-width: 44px; min-height: 44px; }
+  .matrix-tip-rail { height: 44px; }
+  .matrix-tip-row { margin-top: 0; }
   .matrix-add-row form input, .matrix-add-row form textarea,
   .matrix-add-row form select,
   .matrix-ranking input, .matrix-ranking select, .matrix-ranking textarea { font-size: max(16px, 1em); }

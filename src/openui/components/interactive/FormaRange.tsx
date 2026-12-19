@@ -10,7 +10,7 @@ export type { FormaRangeMark, FormaRangeMarkKind } from "./formaRangeMath";
 export interface FormaRangeProps {
   min: number; max: number; step: number; value: number;
   ariaLabel: string; ariaValuetext?: string; disabled?: boolean;
-  defaultValue?: number; marks?: readonly FormaRangeMark[];
+  defaultValue?: number; showOriginMark?: boolean; marks?: readonly FormaRangeMark[];
   previewValue?: number | null; marksDimmed?: boolean;
   onChange: (value: number) => void;
   beginGesture?: (invalidated: (value: number | null) => void) => RangeTransaction | null;
@@ -32,7 +32,7 @@ interface HeldPointer {
  * baseline reset, and zero-reset commit semantics on release/lostpointercapture/blur.
  */
 export const FormaRange = memo(function FormaRange({
-  min, max, step, value, ariaLabel, ariaValuetext, disabled, defaultValue, marks, previewValue, marksDimmed = false, onChange, beginGesture,
+  min, max, step, value, ariaLabel, ariaValuetext, disabled, defaultValue, showOriginMark = true, marks, previewValue, marksDimmed = false, onChange, beginGesture,
 }: FormaRangeProps) {
   const transactional = Boolean(beginGesture);
   const [dragging, setDragging] = useState(false);
@@ -45,8 +45,8 @@ export const FormaRange = memo(function FormaRange({
       ? clamp((previewValue - min) / (max - min), 0, 1)
       : null;
   const normalizedMarks = useMemo(
-    () => normalizeRangeMarks(min, max, marks, defaultValue, value, step),
-    [min, max, marks, defaultValue, value, step],
+    () => normalizeRangeMarks(min, max, marks, defaultValue, value, step, showOriginMark),
+    [min, max, marks, defaultValue, value, step, showOriginMark],
   );
 
   const inputRef = useRef<HTMLInputElement | null>(null);

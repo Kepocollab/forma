@@ -11,10 +11,10 @@ import type { LinkedWindowInfo } from "./linkTypes";
 import { MarkCard } from "./RepereCard";
 import { useRepereSync, type SyncRefs } from "./useRepereSync";
 import { useRealRepereSync } from "./useRealRepereSync";
-import { useReperes } from "./useReperes";
+import { useReperes, type LiveMark } from "./useReperes";
 import "@/styles/reperes.css";
 
-const MENU_MODAL_SEL = ".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .fs-popup:not([data-closing='true']), .outil-dp:not([data-closing='true']), .wd-menu, .fc-attach-menu-list:not([data-closing='true'])";
+const MENU_MODAL_SEL = ".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .fs-popup:not([data-closing='true']), .outil-dp:not([data-closing='true']), .wd-menu, .fc-attach-menu-list:not([data-closing='true']), .av-size:not([data-closing='true'])";
 const ACTIVE_DRAW_SEL = "[data-drawing='true'], .sk-layer, .sk-recover, .outil-frame[data-draw-state='pending'], .outil-frame[data-draw-state='drawing']";
 const RICH_STATUS_SEL = ".oui-sheet:not([data-closing='true']), .outil-status-card:not([data-closing='true']), .wd-sp-surface:not([data-closing='true']), .rich-draw-card:not([data-closing='true'])";
 const hasOpenNotebook = () => {
@@ -49,6 +49,16 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const current = state.marks[sel];
   const hasAnswer = state.status !== "idle";
   const cardOpen = hasAnswer && fresh.length > 0 && Boolean(current && !current.stale);
+  const cardVisible = cardOpen && !dismissing;
+  const cardPresent = usePanelPresence(cardVisible, 200);
+  const cardClosing = !cardVisible;
+  const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean } | null>(null);
+  if (cardOpen && current) {
+    lastCardRef.current = { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" };
+  }
+  const activeCard = cardOpen && current
+    ? { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" }
+    : lastCardRef.current;
 
   // Truncate element ref arrays whenever mark count shrinks so detached nodes never linger.
   if (refs.marks.current && refs.marks.current.length > state.marks.length) refs.marks.current.length = state.marks.length;
@@ -85,7 +95,8 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     };
   }, [dockOpen, refs]);
 
-  useEffect(() => { notifyHits(); }, [dockPresent, dismissing, leaving, cardOpen, state.status, fresh.length]);
+  useEffect(() => { if (!cardPresent) lastCardRef.current = null; }, [cardPresent]);
+  useEffect(() => { notifyHits(); }, [dockPresent, cardPresent, dismissing, leaving, cardOpen, state.status, fresh.length]);
 
   // The avatar looks at the active positioned pin; releases gaze cleanly when closed or on whole-window marks.
   useEffect(() => {
@@ -155,9 +166,6 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     if (e.key === "ArrowLeft") { e.preventDefault(); select(sel - 1); }
   };
 
-  const card = hasAnswer && fresh.length > 0 && current && !current.stale
-    ? <MarkCard lang={lang} mark={current} index={sel} count={fresh.length} streaming={state.status === "thinking"} onStep={(d) => select(sel + d)} onAct={() => act(sel)} onUndo={() => undo(sel)} onClose={dismiss} />
-    : null;
   const scope = win.id === "terminal" ? (fr ? "ces logs" : "these logs") : win.id === "chrome" ? (fr ? "cette page" : "this page") : win.id === "explorer" ? (fr ? "ce dossier" : "this folder") : (fr ? "cette fenêtre" : "this window");
   const unlinkLabel = !cardOpen && !dockOpen ? (fr ? "Délier (Échap)" : "Unlink (Esc)") : (fr ? "Délier" : "Unlink");
   const liveMsg = state.status === "error" && current ? current.title : state.status === "ready" && fresh.length ? (fr ? `${fresh.length} repère${fresh.length > 1 ? "s" : ""}` : `${fresh.length} marker${fresh.length > 1 ? "s" : ""}`) : "";
@@ -184,9 +192,9 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
           </button>
         );
       })}
-      {card ? (
-        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-closing={dismissing ? "true" : undefined} inert={dismissing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `Forma, relié à ${win.title}` : `Forma, linked to ${win.title}`}>
-          {card}
+      {cardPresent && activeCard ? (
+        <div ref={refs.card} className="rp-card" style={{ zIndex: z + 1 }} data-closing={cardClosing ? "true" : undefined} inert={cardClosing || undefined} data-testid="linked-chat" role="dialog" aria-label={fr ? `Forma, relié à ${win.title}` : `Forma, linked to ${win.title}`}>
+          <MarkCard lang={lang} mark={activeCard.mark} index={activeCard.index} count={activeCard.count} streaming={activeCard.streaming} onStep={(d) => select(sel + d)} onAct={() => act(sel)} onUndo={() => undo(sel)} onClose={dismiss} />
         </div>
       ) : null}
       {dockPresent ? (

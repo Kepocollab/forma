@@ -38,7 +38,7 @@ function TimelineRowView({ phase, title, windowLabel, note, done, readOnly, onTo
       >
         <CheckGlyph checked={done} shape="circle" className="mt-0.5" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-2 text-[11px] font-medium leading-4 text-[var(--fg-muted)]">
+          <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
             <span>{phase}</span>
             {windowLabel ? <span className="tabular-nums opacity-80">{windowLabel}</span> : null}
           </span>

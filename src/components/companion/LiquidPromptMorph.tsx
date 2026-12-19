@@ -72,10 +72,24 @@ export function LiquidPromptMorph({
       if (document.querySelector('[data-testid="source-attach-menu"], [data-testid="native-paste-layer"]')) return;
       closeRef.current();
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (
+        document.querySelector(
+          '[data-testid="source-attach-menu"], [data-testid="native-paste-layer"], .fs-popup:not([data-closing="true"]), .av-size:not([data-closing="true"]), [role="dialog"]:not([data-closing="true"])',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      closeRef.current();
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
     window.addEventListener("blur", onBlur);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
     };
   }, [open, persistent, isStreaming, prompt]);

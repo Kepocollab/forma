@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { readDesktopObstacles, readDesktopSafeRect, type DesktopRect } from "./desktopOverlayPlacement";
 
-export type Rect = DesktopRect;
-export type SafeRect = DesktopRect;
-type Size = { w: number; h: number };
-type Point = { x: number; y: number };
+export type Rect = DesktopRect; export type SafeRect = DesktopRect;
+type Size = { w: number; h: number }; type Point = { x: number; y: number };
 
-const GAP = 24, MARGIN = 10, STEP = 56, DIAG_X = 44, DIAG_Y = 38;
-const MIN_ORIGIN_SEP = 28, MIN_READY_DIM = 40;
+const GAP = 24, MARGIN = 10, STEP = 56, DIAG_X = 44, DIAG_Y = 38, MIN_ORIGIN_SEP = 28, MIN_READY_DIM = 40;
 let canvasZ = 20;
 
 const clamp = (v: number, min: number, max: number): number => Math.min(Math.max(v, min), Math.max(min, max));
@@ -129,43 +126,63 @@ export function computeDesktopSlot(size: Size, placed: readonly Rect[], safe: Sa
     for (let gx = safe.left; ; gx += STEP) { otherCandidates.push({ x: Math.min(gx, maxX), y }); if (gx >= maxX) break; }
     if (gy >= maxY) break;
   }
-  return pickZeroOverlap(otherCandidates, MARGIN)
-    ?? pickZeroOverlap(sideCandidates, 0)
-    ?? pickZeroOverlap(otherCandidates, 0)
-    ?? cascadeSlot(size, placed, safe, cascadeIndex);
+  return pickZeroOverlap(otherCandidates, MARGIN) ?? pickZeroOverlap(sideCandidates, 0)
+    ?? pickZeroOverlap(otherCandidates, 0) ?? cascadeSlot(size, placed, safe, cascadeIndex);
 }
 
 const getSafeRect = (): SafeRect => readDesktopSafeRect(window.innerWidth, window.innerHeight);
 const toRect = (r: DOMRect): Rect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, weight: 8 });
-const isBlockReady = (b: HTMLElement): boolean => b.offsetWidth >= MIN_READY_DIM && b.offsetHeight >= MIN_READY_DIM;
+const visualRectOf = (b: HTMLElement): DOMRect => (b.querySelector<HTMLElement>(".outil-frame") ?? b).getBoundingClientRect();
+const visualSizeOf = (b: HTMLElement): Size => { const r = visualRectOf(b); return { w: r.width || b.offsetWidth, h: r.height || b.offsetHeight }; };
+const isMobileViewport = (): boolean => window.innerWidth < 640;
+const mobileCenterX = (visualW: number, safe: SafeRect): number => safe.left + Math.max(0, (Math.max(0, safe.right - safe.left) - visualW) / 2);
+const mobileCenterY = (visualH: number, safe: SafeRect): number => clamp(safe.top + Math.max(16, Math.round((Math.max(0, safe.bottom - safe.top) - visualH) * 0.42)), safe.top, Math.max(safe.top, safe.bottom - visualH));
+const isBlockReady = (b: HTMLElement): boolean => { const { w, h } = visualSizeOf(b); return w >= MIN_READY_DIM && h >= MIN_READY_DIM; };
 
 const isDraggedBlock = (b: HTMLElement): boolean => {
   const frame = b.querySelector<HTMLElement>(".outil-frame");
   return Boolean(frame && (frame.dataset.dragging === "true" || (frame.style.translate && frame.style.translate !== "none")));
 };
 
-const visualRectOf = (b: HTMLElement): DOMRect => (b.querySelector<HTMLElement>(".outil-frame") ?? b).getBoundingClientRect();
-
-const clampBatchInto = (blocks: readonly HTMLElement[], safe: SafeRect): Rect[] => {
-  const entries = blocks.map((b) => ({ b, r: visualRectOf(b), left: Number.parseFloat(b.style.left) || 0, top: Number.parseFloat(b.style.top) || 0 }));
+const clampBatchInto = (blocks: readonly HTMLElement[], safe: SafeRect, centerSingleMobile = false): Rect[] => {
+  const safeW = Math.max(0, safe.right - safe.left);
+  const centerSingle = centerSingleMobile && isMobileViewport() && blocks.length === 1;
   const out: Rect[] = [];
-  for (const { b, r, left, top } of entries) {
+  for (const b of blocks) {
+    const frame = b.querySelector<HTMLElement>(".outil-frame") ?? b;
+    const r = frame.getBoundingClientRect();
     if (r.width <= 10) continue;
-    const dx = r.left < safe.left ? safe.left - r.left : r.right > safe.right ? Math.max(safe.left - r.left, safe.right - r.right) : 0;
-    const dy = r.top < safe.top ? safe.top - r.top : r.bottom > safe.bottom ? Math.max(safe.top - r.top, safe.bottom - r.bottom) : 0;
+    const anim = centerSingle && r.width > safeW && Boolean(frame.getAnimations?.().some((a) => a.playState === "running"));
+    const w = anim && frame.offsetWidth > 10 ? frame.offsetWidth : r.width, h = anim && frame.offsetHeight > 10 ? frame.offsetHeight : r.height;
+    const vLeft = r.left + (r.width - w) / 2, vTop = r.top + (r.height - h) / 2;
+    const dx = centerSingle
+      ? mobileCenterX(w, safe) - vLeft
+      : r.left < safe.left ? safe.left - r.left : r.right > safe.right ? Math.max(safe.left - r.left, safe.right - r.right) : 0;
+    const dy = centerSingle
+      ? mobileCenterY(h, safe) - vTop
+      : r.top < safe.top ? safe.top - r.top : r.bottom > safe.bottom ? Math.max(safe.top - r.top, safe.bottom - r.bottom) : 0;
     const dragged = isDraggedBlock(b);
-    if ((dx || dy) && !dragged) { b.style.left = `${Math.round(left + dx)}px`; b.style.top = `${Math.round(top + dy)}px`; }
-    const adx = dragged ? 0 : dx, ady = dragged ? 0 : dy;
+    const applyDx = !dragged && (centerSingle ? Math.abs(dx) > 0.5 : dx !== 0);
+    const applyDy = !dragged && (centerSingle ? Math.abs(dy) > 0.5 : dy !== 0);
+    if (applyDx || applyDy) { const cur = readPose(b); writePose(b, cur.x + (applyDx ? dx : 0), cur.y + (applyDy ? dy : 0)); }
+    const adx = applyDx ? dx : 0, ady = applyDy ? dy : 0;
     out.push({ left: r.left + adx, top: r.top + ady, right: r.right + adx, bottom: r.bottom + ady, weight: 8 });
   }
   return out;
+};
+
+const readPose = (b: HTMLElement): Point => ({ x: Number(b.dataset.deskX) || 0, y: Number(b.dataset.deskY) || 0 });
+const writePose = (b: HTMLElement, x: number, y: number): void => {
+  const rx = Math.round(x), ry = Math.round(y);
+  b.dataset.deskX = String(rx); b.dataset.deskY = String(ry); b.style.translate = `${rx}px ${ry}px 0px`;
 };
 
 const structureKeyOf = (code: string): string =>
   code.split("\n").map((l) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Z][A-Za-z0-9_]*)\s*\(/.exec(l)).filter(Boolean).map((m) => `${m?.[1] ?? ""}:${m?.[2] ?? ""}`).join("|");
 
 const placeBlock = (block: HTMLElement, p: Point): void => {
-  block.style.left = `${p.x}px`; block.style.top = `${p.y}px`;
+  const r = visualRectOf(block), cur = readPose(block);
+  writePose(block, r.width > 0 ? cur.x + (p.x - r.left) : p.x, r.height > 0 ? cur.y + (p.y - r.top) : p.y);
   block.style.zIndex = String(++canvasZ); block.dataset.deskPlaced = "1";
 };
 
@@ -179,7 +196,7 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
     const observed = new WeakSet<HTMLElement>();
     const pendingResize = new Set<HTMLElement>();
     let timer = 0, roRaf = 0, moRaf = 0;
-    const measure = (b: HTMLElement, safeW: number, safeH: number): Size => ({ w: Math.min(b.offsetWidth || 340, safeW), h: Math.min(b.offsetHeight || 300, safeH) });
+    const measure = (b: HTMLElement, safeW: number, safeH: number): Size => ({ w: Math.min(visualSizeOf(b).w || 340, safeW), h: Math.min(visualSizeOf(b).h || 300, safeH) });
     const queryBlocks = () => Array.from(host.querySelectorAll<HTMLElement>(".forma-surface > .forma-tool-block"));
     const observeEl = (ro: ResizeObserver | null, el: HTMLElement) => { if (ro && !observed.has(el)) { observed.add(el); ro.observe(el); } };
     const reflowIfFits = (els: readonly HTMLElement[], safe: SafeRect, ext: readonly Rect[]): Rect[] | null => {
@@ -192,7 +209,7 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
       els.forEach((el, i) => {
         const pt = pts[i], sz = sizes[i];
         if (!pt || !sz) return;
-        placeBlock(el, pt); tracked.set(el, { w: el.offsetWidth, h: el.offsetHeight });
+        placeBlock(el, pt); tracked.set(el, visualSizeOf(el));
         rects.push({ left: pt.x, top: pt.y, right: pt.x + sz.w, bottom: pt.y + sz.h, weight: 8 });
       });
       return rects;
@@ -204,18 +221,22 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
       const unplaced = blocks.filter((b) => b.dataset.deskPlaced !== "1");
       for (const b of unplaced) observeEl(ro, b);
       const freshReady = unplaced.filter(isBlockReady);
-      if (freshReady.length === 0) return;
+      if (freshReady.length === 0) { if (isMobileViewport() && placed.length === 1) clampBatchInto(placed, safe, true); return; }
       const extObstacles = readDesktopObstacles(host);
       const placedRects = clampBatchInto(placed, safe);
       if (reflowIfFits([...placed, ...freshReady], safe, extObstacles)) {
         for (const b of freshReady) observeEl(ro, b);
         return;
       }
+      const singleMobileFresh = isMobileViewport() && placed.length === 0 && freshReady.length === 1;
       for (const b of freshReady) {
         const size = measure(b, safeW, safeH);
-        const p = computeDesktopSlot(size, [...extObstacles, ...placedRects], safe, cascadeRef.current++);
-        placeBlock(b, p); tracked.set(b, { w: b.offsetWidth, h: b.offsetHeight }); observeEl(ro, b);
-        placedRects.push({ left: p.x, top: p.y, right: p.x + size.w, bottom: p.y + size.h, weight: 8 });
+        const p = singleMobileFresh && !isDraggedBlock(b)
+          ? clampPoint(mobileCenterX(size.w, safe), mobileCenterY(size.h, safe), size, safe)
+          : computeDesktopSlot(size, [...extObstacles, ...placedRects], safe, cascadeRef.current++);
+        placeBlock(b, p); tracked.set(b, visualSizeOf(b)); observeEl(ro, b);
+        const rect = visualRectOf(b);
+        placedRects.push(rect.width > 0 ? toRect(rect) : { left: p.x, top: p.y, right: p.x + size.w, bottom: p.y + size.h, weight: 8 });
       }
     };
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver((entries) => {
@@ -225,12 +246,14 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
         const list = Array.from(pendingResize); pendingResize.clear();
         let needsReconcile = false;
         const safe = getSafeRect(), safeW = Math.max(0, safe.right - safe.left), safeH = Math.max(0, safe.bottom - safe.top);
+        const allPlaced = queryBlocks().filter((el) => el.dataset.deskPlaced === "1");
+        const isSingleMobile = isMobileViewport() && allPlaced.length === 1;
         for (const b of list) {
           if (!b.isConnected || isDraggedBlock(b)) continue;
           if (b.dataset.deskPlaced !== "1") { if (isBlockReady(b)) needsReconcile = true; continue; }
-          const prev = tracked.get(b) ?? { w: 0, h: 0 }, w = b.offsetWidth, h = b.offsetHeight;
-          if (w - prev.w > 32 || h - prev.h > 48) {
-            const allPlaced = queryBlocks().filter((el) => el.dataset.deskPlaced === "1");
+          const prev = tracked.get(b) ?? { w: 0, h: 0 }, { w, h } = visualSizeOf(b);
+          if (isSingleMobile) clampBatchInto([b], safe, true);
+          else if (w - prev.w > 32 || h - prev.h > 48) {
             const ext = readDesktopObstacles(host);
             if (!reflowIfFits(allPlaced, safe, ext)) {
               const others = allPlaced.filter((el) => el !== b).map((el) => toRect(visualRectOf(el)));
@@ -251,7 +274,7 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
     reconcile(ro);
     for (const b of queryBlocks()) {
       observeEl(ro, b);
-      if (b.dataset.deskPlaced === "1") tracked.set(b, { w: b.offsetWidth, h: b.offsetHeight });
+      if (b.dataset.deskPlaced === "1") tracked.set(b, visualSizeOf(b));
     }
     mo?.observe(host, { childList: true, subtree: true });
     const stopLater = () => {
@@ -260,7 +283,7 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
       ro?.disconnect(); mo?.disconnect();
     };
     timer = window.setTimeout(stopLater, 4500);
-    const clampPlaced = () => clampBatchInto(queryBlocks().filter((b) => b.dataset.deskPlaced === "1"), getSafeRect());
+    const clampPlaced = () => clampBatchInto(queryBlocks().filter((b) => b.dataset.deskPlaced === "1"), getSafeRect(), true);
     const onPointerDown = (event: PointerEvent) => {
       const block = event.target instanceof Element ? event.target.closest<HTMLElement>(".forma-tool-block") : null;
       if (block) block.style.zIndex = String(++canvasZ);

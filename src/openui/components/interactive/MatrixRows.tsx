@@ -10,7 +10,7 @@ import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
 import { CheckGlyph } from "./CheckGlyph";
 import { MatrixContributionBar } from "./ContributionBars";
-import { CriterionSliderRow, focusNextFrame, MATRIX_FIELD_CLS } from "./WeightedCriterionControls";
+import { CriterionSliderRow, focusNextFrame, MATRIX_FIELD_CLS, MatrixErrorAlert } from "./WeightedCriterionControls";
 
 export const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
 export const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
@@ -204,10 +204,12 @@ function CandidateScoreEditor({ open, candidateName, criteria, scores, lang, onS
               </label>
             ))}
           </div>
-          {error ? <p role="alert" className="text-[12px] font-medium text-[var(--prism-warm)]">{error}</p> : null}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-            <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+          <div className="flex flex-col">
+            <MatrixErrorAlert error={error} spacing="pb-2.5" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onClose} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+              <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+            </div>
           </div>
         </form>
       </div>

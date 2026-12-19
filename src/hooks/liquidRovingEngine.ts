@@ -13,26 +13,52 @@ export interface LiquidRovingController {
 
 const FLUIDITY_K = 16;
 const STRETCH_FACTOR = 0.55;
+const MIN_PILL_PX = 8;
+const SIZE_EPS = 0.5;
 
 export function createLiquidRovingEngine(): LiquidRovingController {
   let activePill: HTMLElement | null = null;
+  let sizedPill: HTMLElement | null = null;
   let inside = false;
   let raf = 0;
   let lastTs = 0;
+  const base = { w: 0, h: 0 };
   const cur = { x: 0, y: 0, w: 0, h: 0, op: 0 };
   const tgt = { x: 0, y: 0, w: 0, h: 0, op: 0 };
   const vel = { x: 0, y: 0 };
 
+  // Fix layout box outside rAF ticks so continuous frames touch compositor-only properties.
+  const ensureBaseSize = (pill: HTMLElement, width: number, height: number): boolean => {
+    const nextW = Math.max(MIN_PILL_PX, width);
+    const nextH = Math.max(MIN_PILL_PX, height);
+    const fresh = sizedPill !== pill;
+    const resized = Math.abs(nextW - base.w) > SIZE_EPS || Math.abs(nextH - base.h) > SIZE_EPS;
+    if (!fresh && !resized) return false;
+    if (fresh) {
+      pill.style.transition = "none";
+      pill.style.transformOrigin = "0 0";
+      sizedPill = pill;
+    }
+    base.w = nextW;
+    base.h = nextH;
+    pill.style.width = `${nextW.toFixed(2)}px`;
+    pill.style.height = `${nextH.toFixed(2)}px`;
+    return true;
+  };
+
   const paint = (pill: HTMLElement) => {
     const speedY = Math.min(1, Math.abs(vel.y) / 900);
     const speedX = Math.min(1, Math.abs(vel.x) / 900);
-    const sy = 1 + speedY * 0.24 * STRETCH_FACTOR - speedX * 0.06 * STRETCH_FACTOR;
-    const sx = 1 + speedX * 0.14 * STRETCH_FACTOR - speedY * 0.07 * STRETCH_FACTOR;
-    pill.style.transition = "none";
-    pill.style.width = `${Math.max(8, cur.w).toFixed(2)}px`;
-    pill.style.height = `${Math.max(8, cur.h).toFixed(2)}px`;
+    const stretchY = 1 + speedY * 0.24 * STRETCH_FACTOR - speedX * 0.06 * STRETCH_FACTOR;
+    const stretchX = 1 + speedX * 0.14 * STRETCH_FACTOR - speedY * 0.07 * STRETCH_FACTOR;
+    const renderW = Math.max(MIN_PILL_PX, cur.w) * stretchX;
+    const renderH = Math.max(MIN_PILL_PX, cur.h) * stretchY;
+    const sx = renderW / Math.max(MIN_PILL_PX, base.w);
+    const sy = renderH / Math.max(MIN_PILL_PX, base.h);
+    const tx = cur.x + (cur.w - renderW) / 2;
+    const ty = cur.y + (cur.h - renderH) / 2;
     pill.style.opacity = cur.op.toFixed(3);
-    pill.style.transform = `translate3d(${cur.x.toFixed(2)}px, ${cur.y.toFixed(2)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    pill.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scaleX(${sx.toFixed(4)}) scaleY(${sy.toFixed(4)})`;
   };
 
   const stop = () => {
@@ -92,6 +118,7 @@ export function createLiquidRovingEngine(): LiquidRovingController {
   const enter = (pill: HTMLElement, target: RovingRect, entryPoint?: LiquidPoint | null, reduced = false) => {
     inside = true;
     activePill = pill;
+    ensureBaseSize(pill, target.w, target.h);
     if (reduced) {
       stop();
       Object.assign(cur, target, { op: 1 });
@@ -117,6 +144,7 @@ export function createLiquidRovingEngine(): LiquidRovingController {
     inside = true;
     activePill = pill;
     Object.assign(tgt, target, { op: 1 });
+    const resized = ensureBaseSize(pill, target.w, target.h);
     if (reduced) {
       stop();
       Object.assign(cur, target, { op: 1 });
@@ -124,12 +152,14 @@ export function createLiquidRovingEngine(): LiquidRovingController {
       paint(pill);
       return;
     }
+    if (resized) paint(pill);
     start(pill);
   };
 
   const leave = (pill: HTMLElement, exitPoint?: LiquidPoint | null, reduced = false) => {
     inside = false;
     activePill = pill;
+    if (sizedPill !== pill) ensureBaseSize(pill, cur.w, cur.h);
     if (reduced) {
       stop();
       cur.op = 0; tgt.op = 0; vel.x = 0; vel.y = 0;

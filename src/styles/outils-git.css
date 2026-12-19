@@ -61,17 +61,19 @@
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px;
   height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
   color: var(--fg-muted); font-size: 12px; font-weight: 560; cursor: pointer; white-space: nowrap;
-  transition: color 180ms var(--ease-morph), background-color 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle);
+  transition: color 180ms var(--ease-morph), background-color 200ms var(--ease-settle);
 }
-.gt-tab[aria-pressed="true"], .gt-tab:hover { color: var(--fg); }
-.gt-tab[aria-pressed="true"] { font-weight: 630; background: var(--git-seg-active); box-shadow: var(--git-seg-shadow); }
+.gt-tab[aria-pressed="true"] { color: var(--fg); font-weight: 630; background: var(--git-seg-active); box-shadow: var(--git-seg-shadow); }
+@media (hover: hover) {
+  .gt-tab:hover { color: var(--fg); }
+}
 
 /* Révélation horizontale fluide sans saut de boutons voisins */
 .gt-slot-x {
-  display: inline-grid; grid-template-columns: 0fr; opacity: 0; pointer-events: none;
-  transition: grid-template-columns 260ms var(--ease-settle), opacity 200ms var(--ease-tactile);
+  display: inline-grid; grid-template-columns: 0fr; opacity: 0; transform: translate3d(-6px, 0, 0); pointer-events: none;
+  transition: transform 240ms var(--ease-settle), opacity 200ms var(--ease-tactile);
 }
-.gt-slot-x.is-open { grid-template-columns: 1fr; opacity: 1; pointer-events: auto; }
+.gt-slot-x.is-open { grid-template-columns: 1fr; opacity: 1; transform: translate3d(0, 0, 0); pointer-events: auto; }
 .gt-slot-x > span { overflow: hidden; display: inline-flex; }
 
 /* Barré gauche → droite */
@@ -126,7 +128,7 @@
 .gcm-drawer {
   display: grid; grid-template-rows: 0fr; opacity: 0;
   transition: grid-template-rows 200ms var(--ease-settle), opacity 160ms var(--ease-tactile);
-  will-change: grid-template-rows, opacity;
+  will-change: opacity;
 }
 .gcm-file[data-open="true"] .gcm-drawer { grid-template-rows: 1fr; opacity: 1; }
 .gcm-drawer > div { min-height: 0; overflow: hidden; }
@@ -207,7 +209,7 @@
 .gcf-side {
   display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border-radius: 10px;
   background: var(--chip); border: 0; text-align: left; cursor: pointer;
-  transition: background-color 180ms var(--ease-settle), box-shadow 180ms var(--ease-settle), transform 180ms var(--ease-settle);
+  transition: background-color 180ms var(--ease-settle), transform 180ms var(--ease-settle);
 }
 .gcf-side:active { transform: scale(0.98); }
 .gcf-side[aria-pressed="true"] { background: var(--ink-soft); box-shadow: inset 0 0 0 1.6px var(--ink); }

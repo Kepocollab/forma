@@ -184,7 +184,6 @@ export const FridgeMagnets = defineComponent({
                       }}
                       onContextMenu={() => { if (!selected) selection.toggleSelect(idStr); }}
                     >
-                      <span className="fr-dot" aria-hidden="true" />
                       <span className="fr-n">{it.name}</span>
                       <span className="fr-d num"><LiquidTime text={fridgeDayLabel(it.days, lang)} running={false} done={false} /></span>
                     </button>

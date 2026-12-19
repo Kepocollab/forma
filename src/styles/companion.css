@@ -70,7 +70,7 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
   box-shadow: var(--lq-shadow), inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec), inset 0 -1px 0 var(--lq-rim-bot);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   transform-origin: 50% 50%; isolation: isolate;
-  transition: box-shadow 200ms var(--ease-morph), border-color 200ms var(--ease-morph), border-radius 180ms var(--ease-morph);
+  transition: border-color 200ms var(--ease-morph);
 }
 .forma-lq:is([data-phase="opening"], [data-phase="closing"])  .forma-lq-bar {
   will-change: transform, opacity;
@@ -151,12 +151,12 @@ html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !importa
   border-radius: 999px; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-fg);
   font-family: var(--font-sans); font-size: 13.5px; font-weight: 560; letter-spacing: -0.012em; white-space: nowrap;
   box-shadow: 0 8px 20px -6px rgba(24, 22, 19, 0.26), inset 0 1px 0 rgba(255, 253, 248, 0.22);
-  transition: transform 180ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), background-color 260ms var(--ease-morph), color 260ms var(--ease-morph), box-shadow 180ms var(--ease-tactile);
+  transition: transform 180ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), background-color 260ms var(--ease-morph), color 260ms var(--ease-morph);
 }
 :root.dark .forma-api-cta, [data-theme="dark"] .forma-api-cta {
   box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
-@media (hover: hover) { .forma-api-cta[data-phase="open"]:hover { transform: translate3d(0, -1.5px, 0) scale(1.015); } }
+@media (hover: hover) { .forma-api-cta[data-phase="open"]:hover { transform: translate3d(0, -1.5px, 0); } }
 .forma-api-cta[data-phase="open"]:active { transform: scale(0.96); transition-duration: 90ms; }
 .forma-api-cta:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
 .forma-api-cta[data-phase="opening"] { animation: forma-api-cta-in 360ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)) 240ms both; }

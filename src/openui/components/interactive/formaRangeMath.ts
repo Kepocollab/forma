@@ -26,6 +26,7 @@ export function normalizeRangeMarks(
   defaultValue?: number,
   currentValue?: number,
   step = 1,
+  showOriginMark = true,
 ): NormalizedRangeMark[] {
   if (max <= min) return [];
   const span = max - min;
@@ -33,6 +34,7 @@ export function normalizeRangeMarks(
 
   const hasExplicitMarks = Boolean(marks && marks.length > 0);
   if (
+    showOriginMark &&
     !hasExplicitMarks &&
     typeof defaultValue === "number" &&
     Number.isFinite(defaultValue) &&

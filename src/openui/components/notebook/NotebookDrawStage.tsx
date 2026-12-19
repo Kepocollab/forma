@@ -143,6 +143,7 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
     // Place singleton actor at DesktopCompanion's exact center/pose BEFORE hiding the orb (0 blank/jump frames).
     rig.place(homeX, homeY, { instant: true, rot: restRot, face: restFace, radius: actorRadius });
     owned = true;
+    box.dataset.drawing = "true";
     setDrawingActorLock("notebook", true);
 
     let t = 0, lastNow = performance.now(), raf = 0;

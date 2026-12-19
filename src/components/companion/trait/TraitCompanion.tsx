@@ -7,7 +7,8 @@ import { TraitSendActor } from "./traitSendActor";
 import type { TraitBase, TraitCue } from "./traitCues";
 import { TraitAccessoryDrawer } from "./accessories/accessoryDrawer";
 import { getTraitOutfit, subscribeTraitOutfit } from "./accessories/traitOutfitStore";
-import { AvatarSizeMenu } from "./AvatarSizeMenu";
+import { usePanelPresence } from "@/components/studio/Popup";
+import { AVATAR_MENU_EXIT_MS, AvatarSizeMenu } from "./AvatarSizeMenu";
 import { applyAvatarZoomVar, readZoomStep, saveZoomStep, ZOOM_STEPS } from "./avatarZoom";
 
 export interface TraitCompanionProps {
@@ -42,6 +43,8 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
   const suppressClick = useRef(false);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [menu, setMenu] = useState<{ body: HTMLElement; reach: number } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuPresent = usePanelPresence(menuOpen, AVATAR_MENU_EXIT_MS);
   const [step, setStep] = useState(readZoomStep);
   const zoom = (next: number) => {
     const at = Math.max(0, Math.min(ZOOM_STEPS.length - 1, next));
@@ -134,12 +137,15 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
       onContextMenu={(e) => {
         e.preventDefault(); e.stopPropagation();
         const body = e.currentTarget.querySelector<HTMLElement>(".trait-body");
-        if (body) setMenu({ body, reach: e.currentTarget.offsetWidth * (ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1) });
+        if (body) {
+          setMenu({ body, reach: e.currentTarget.offsetWidth * (ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1) });
+          setMenuOpen(true);
+        }
       }}
       onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)} onLostPointerCapture={(e) => finish(e, true)}>
       <span className="trait-body" aria-hidden="true"><TraitFigure uid={uid} /></span>
-      {menu && <AvatarSizeMenu body={menu.body} reach={menu.reach} canGrow={step < ZOOM_STEPS.length - 1} canShrink={step > 0}
-        onGrow={() => zoom(step + 1)} onShrink={() => zoom(step - 1)} onClose={() => setMenu(null)} />}
+      {menuPresent && menu && <AvatarSizeMenu open={menuOpen} body={menu.body} reach={menu.reach} canGrow={step < ZOOM_STEPS.length - 1} canShrink={step > 0}
+        onGrow={() => zoom(step + 1)} onShrink={() => zoom(step - 1)} onClose={() => setMenuOpen(false)} />}
     </button>
   );
 }

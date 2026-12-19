@@ -32,7 +32,7 @@ export const BillSplit = defineComponent({
   component: ({ props }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang ?? host?.lang ?? "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const rawPeople = Array.isArray(props.people) ? props.people : [];

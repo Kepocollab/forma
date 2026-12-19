@@ -36,7 +36,7 @@
   opacity: 0; pointer-events: none; border-radius: 18px;
   will-change: transform, opacity; contain: layout paint;
   transform: translate3d(var(--wd-min-x), var(--wd-min-y), 0) scale(0.14);
-  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 70ms, border-radius 220ms ease;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 70ms;
 }
 .wd-win[data-closing="true"] { animation: wd-win-close 190ms var(--wd-ease-in) forwards; pointer-events: none; }
 
@@ -65,7 +65,7 @@
   background: transparent; color: var(--wd-fg);
   transition: background-color 140ms linear, color 140ms linear, transform 200ms var(--wd-ease-out);
 }
-.wd-cap svg { transition: transform 260ms cubic-bezier(0.34, 1.45, 0.64, 1); }
+.wd-cap svg { transition: transform 240ms var(--wd-ease-out); }
 .wd-win[data-active="false"] .wd-cap { color: var(--wd-fg-2); }
 .wd-cap:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus-ring-edge); }
 @media (hover: hover) {
@@ -84,10 +84,10 @@
 .wd-win-resize::after {
   content: ""; position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; opacity: 0.36;
   border-right: 1.5px solid var(--wd-fg-2); border-bottom: 1.5px solid var(--wd-fg-2); border-bottom-right-radius: 2px;
-  transition: opacity 160ms var(--wd-ease-std), transform 160ms var(--wd-ease-out);
+  transition: opacity 160ms var(--wd-ease-std);
 }
 @media (hover: hover) {
-  .wd-win-resize:hover::after { opacity: 0.72; transform: scale(1.08); }
+  .wd-win-resize:hover::after { opacity: 0.72; }
 }
 
 /* Chrome and Explorer draw their own title strips: lend them the window bar. */
@@ -102,9 +102,9 @@
 @keyframes wd-body-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .wd-win, .wd-win::after, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
+  .wd-win, .wd-win::after, .wd-win-bar, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
     animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
   }
   .wd-win[data-minimized="true"] { transform: none; }
-  .wd-cap:active, .wd-cap:active svg, .wd-win-resize:hover::after { transform: none; }
+  .wd-cap:active, .wd-cap:active svg { transform: none; }
 }

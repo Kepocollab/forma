@@ -54,7 +54,6 @@
   transition:
     transform 150ms var(--ease-tactile),
     border-color 220ms var(--ease-morph),
-    box-shadow 240ms var(--ease-morph),
     opacity 180ms var(--ease-morph);
 }
 .fs-home .forma-home-prompt-wrap .forma-send-orb[data-has-text=true]:enabled {
@@ -69,14 +68,13 @@
     background: var(--signal-ink);
     color: var(--forma-ink);
     border-color: var(--signal);
-    box-shadow: 0 0 22px var(--signal-soft), var(--capsule-orb-shadow);
-    transform: scale(1.05);
+    box-shadow: var(--capsule-orb-shadow);
   }
   :is(:root.dark, [data-theme="dark"]) .fs-home .forma-home-prompt-wrap .forma-send-orb[data-has-text=true]:enabled:hover {
     background: var(--signal);
     color: var(--forma-graphite);
     border-color: var(--cyan);
-    box-shadow: 0 0 24px color-mix(in srgb, var(--signal) 48%, transparent), var(--capsule-orb-shadow);
+    box-shadow: var(--capsule-orb-shadow);
   }
 }
 .fs-home .forma-home-prompt-wrap .forma-send-orb:focus-visible {

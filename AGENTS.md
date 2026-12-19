@@ -48,6 +48,7 @@
 
 ## 4. Installed Skills & Routing
 
+- **Mandatory Workflow:** `.agents/skills/forma-workflow/SKILL.md` (3-tier engineering workflow: Simple, Medium, and Gros Workflow Autonome, with Triage Gate and 2-attempt Circuit Breaker).
 - **Design & Motion:** Apply [DESIGN.md](DESIGN.md) with `.agents/skills/luminous-kinetic-craft/SKILL.md`, `.agents/skills/burn-the-chat-design/SKILL.md`, `.agents/skills/kinetic-morph-da/SKILL.md`, `.agents/skills/avatar-draw-mockups/SKILL.md`, and `.agents/skills/forma-desktop-drawable/SKILL.md`.
 - **OpenUI Runtime & Lang:** `.agents/skills/openui/SKILL.md`
 - **Engineering Discipline:** `.agents/skills/test-driven-development/SKILL.md`, `verification-before-completion/SKILL.md`, `systematic-debugging/SKILL.md`, `requesting-code-review/SKILL.md`, `code-hygiene/SKILL.md`

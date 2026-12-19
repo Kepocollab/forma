@@ -54,7 +54,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   const pendingLinksRef = useRef<Set<ConnectorId>>(new Set());
   for (const id of Array.from(pendingLinksRef.current)) if (linked.has(id)) pendingLinksRef.current.delete(id);
   const cardRef = useRef<HTMLDivElement | null>(null); const codeRef = useRef(""); codeRef.current = code;
-  const preserveBaseRef = useRef(""); const offlineTaskRef = useRef<number | null>(null); const closeTimerRef = useRef<number | null>(null);
+  const preserveBaseRef = useRef(""); const offlineTaskRef = useRef<number | null>(null); const closeTimerRef = useRef<number | null>(null); const activeTaskIdRef = useRef<number | null>(null); activeTaskIdRef.current = task?.id ?? null;
   const stateRef = useRef<Record<string, unknown>>({}); stateRef.current = state; const savedIdsRef = useRef<Map<string, string>>(new Map());
   const appliedSavedIdRef = useRef<number | null>(null); const initialStateRef = useRef<Record<string, unknown>>({});
   const lastPromptRef = useRef(""); const lastModeRef = useRef<DesktopOpenUiMode>("auto"); const lastTargetToolRef = useRef<DrawableToolId | undefined>(undefined);
@@ -230,10 +230,10 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     return () => { if (flushRaf) window.cancelAnimationFrame(flushRaf); if (streamRaf) window.cancelAnimationFrame(streamRaf); ac.abort(); };
   }, [task, activeReplay, activeRunId, activePrompt, activeLocalOnly, activeMode, activeTargetTool, lang, offline, applyProgram, cancelPatch]);
 
-  const handleClose = useCallback(() => { cancelPatch(); preserveBaseRef.current = ""; codeRef.current = ""; setCode(""); setStreamCode(""); setState({}); setStreamHasChunks(false); cbRef.current.onClose(); }, [cancelPatch]);
+  const handleClose = useCallback(() => { if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; } setClosingStatus(false); cancelPatch(); preserveBaseRef.current = ""; codeRef.current = ""; setCode(""); setStreamCode(""); setState({}); setStreamHasChunks(false); cbRef.current.onClose(); }, [cancelPatch]);
   const handleCancel = useCallback(() => { handleClose(); onCancelGeneration?.(); }, [handleClose, onCancelGeneration]);
   useDesktopOverlayEvents({ taskId: task?.id ?? null, taskPrompt: task?.prompt ?? "", lang, codeRef, preserveBaseRef, stateRef, savedIdsRef, pendingLinksRef, lastPromptRef, lastModeRef, lastTargetToolRef, surfaceKindRef, closeTimerRef, setReplay, setCode, setStreamCode, setState, setClosingStatus, onClose: handleClose });
-  useEffect(() => { setClosingStatus(false); }, [task?.id, code]); useEffect(() => () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); }, []);
+  useEffect(() => { if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; } setClosingStatus(false); }, [task?.id]); useEffect(() => { if (closeTimerRef.current === null) setClosingStatus(false); }, [code]); useEffect(() => () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); }, []);
   const currency = useMemo(() => detectCurrency(activePrompt, lang), [activePrompt, lang]);
   const host = useMemo<FormaHost>(() => ({ workspaceId: task?.savedCreation ? `creation-${task.savedCreation.id}` : task ? `desktop-${task.id}` : "desktop", lang, currency, prompt: activePrompt, readOnly: false, run: null, progress: null, stop: handleClose, regenerate: () => { if (lastPromptRef.current && task) setReplay({ id: Date.now(), taskId: task.id, prompt: lastPromptRef.current, mode: lastModeRef.current, targetToolId: lastTargetToolRef.current }); } }), [task, lang, currency, activePrompt, handleClose]);
   const reportBounds = useCallback((bounds: DesktopRect | null) => cbRef.current.onOverlayBounds?.(bounds), []);
@@ -244,8 +244,9 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
 
   const dismissStatus = useCallback(() => {
     if (prefersReduced() || (!isStatusCard && surfaceKind !== "rich")) { handleClose(); return; }
-    if (closeTimerRef.current === null) { setClosingStatus(true); closeTimerRef.current = window.setTimeout(() => { closeTimerRef.current = null; setClosingStatus(false); handleClose(); }, 200); }
-  }, [handleClose, isStatusCard, surfaceKind]);
+    if (closeTimerRef.current !== null) return;
+    const closingId = task?.id ?? null; setClosingStatus(true); closeTimerRef.current = window.setTimeout(() => { if (activeTaskIdRef.current !== closingId) return; closeTimerRef.current = null; setClosingStatus(false); handleClose(); }, 200);
+  }, [handleClose, isStatusCard, surfaceKind, task?.id]);
   const saveRich = useCallback(() => {
     saveOverlayRichCreation({ title: task?.savedCreation?.title || lastPromptRef.current || (lang === "fr" ? "Création" : "Creation"), el: cardRef.current, code: codeRef.current, state: stateRef.current, savedIds: savedIdsRef.current });
   }, [task, lang]);
@@ -270,7 +271,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   if (!present && !showSheetOnly && !skeletonPresent) return null;
   const wrapClass = isNotebook ? "pointer-events-auto relative max-h-full max-w-full" : isOutil ? "pointer-events-none fixed inset-0 overflow-visible"
     : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto p-3"
-    : "pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[calc(100vh-76px)] w-[min(92vw,920px)] sm:w-[min(90vw,920px)] overflow-y-auto rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-14 sm:p-6 sm:pb-7 sm:pt-14 shadow-[var(--shadow-z3)]";
+    : "pointer-events-auto relative max-h-[calc(100dvh-164px)] sm:max-h-[calc(100dvh-72px)] w-[min(92vw,880px)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-12 sm:p-4 sm:pb-4 sm:pt-10 shadow-[var(--shadow-z3)]";
 
   return (
     <div data-testid="desktop-openui-overlay" data-surface-kind={surfaceKind} className="pointer-events-none fixed inset-0 z-[72] flex items-center justify-center p-3 pb-[136px] max-sm:items-start max-sm:pt-4 sm:p-4 sm:pb-16">
@@ -282,7 +283,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
         ) : (
           <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"}>
             <div ref={cardRef} className={wrapClass} data-closing={closingStatus ? "true" : undefined}>
-              {!isNotebook && !isOutil && (<button type="button" onClick={isStatusCard ? dismissStatus : handleClose} aria-label={lang === "fr" ? "Fermer" : "Close"} className={`forma-close-x forma-press forma-focus-glow absolute ${isStatusCard ? "right-5 top-5" : "right-3.5 top-3.5"} z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]`}><X size={14} strokeWidth={2} aria-hidden="true" /></button>)}
+              {!isNotebook && !isOutil && (<button type="button" onClick={dismissStatus} aria-label={lang === "fr" ? "Fermer" : "Close"} className={`forma-close-x forma-press forma-focus-glow absolute ${isStatusCard ? "right-5 top-5" : "right-3.5 top-3.5"} z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]`}><X size={14} strokeWidth={2} aria-hidden="true" /></button>)}
               <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
             </div>
           </div>

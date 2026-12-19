@@ -198,9 +198,14 @@ describe("repères scroll, dismiss locks and hygiene caps", () => {
   it("keeps ThinkingCard removed, dock close visible, and smooth 200ms GPU exit intact", () => {
     expect(overlay).not.toContain("ThinkingCard");
     expect(overlay).toContain("const fresh = state.marks.filter((m) => !m.stale);");
-    expect(overlay).toMatch(/const card = hasAnswer && fresh\.length > 0/);
+    expect(overlay).toMatch(/const cardOpen = hasAnswer && fresh\.length > 0/);
+    expect(overlay).toContain("usePanelPresence(cardVisible, 200)");
+    expect(overlay).toMatch(/className="rp-card"[^>]*data-closing=\{cardClosing \? "true" : undefined\}/);
     expect(overlay).toMatch(/<button[^>]*data-testid="repere-dock-close"\s+onClick=\{hasAnswer \? dismiss : \(\) => setDockOpen\(false\)\}/);
-    expect((overlay.match(/data-closing=\{dismissing \? "true" : undefined\}/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect(overlay).toMatch(/className="rp-mark"[^>]*data-closing=\{dismissing \? "true" : undefined\}/);
+    expect(overlay).toMatch(/className="rp-pin"[^>]*data-closing=\{dismissing \? "true" : undefined\}/);
+    expect(overlay).toMatch(/className="rp-q"[^>]*data-closing=\{dismissing \? "true" : undefined\}/);
+    expect((overlay.match(/data-closing=\{dismissing \? "true" : undefined\}/g) ?? []).length).toBeGreaterThanOrEqual(3);
     expect(overlay).not.toContain("rp-verdict");
     expect(css).toContain('@keyframes rp-card-out');
     expect(css).not.toContain(".rp-think");

@@ -121,8 +121,8 @@ export const GitHubPrGate = defineComponent({
             </div>
             <div className="flex items-center justify-between gap-2 min-w-0">
               {!isLive ? (
-                <span className="text-[12px] text-[var(--fg-muted)] truncate">
-                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
+                <span className="gtm-sub truncate">
+                  {loading ? (fr ? "Chargement GitHub…" : "Loading GitHub…") : (fr ? "Démo" : "Demo")}
                 </span>
               ) : activePr ? (
                 <span className="text-[12px] text-[var(--fg-muted)] truncate">

@@ -84,7 +84,7 @@
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.94);
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -93,14 +93,12 @@
   letter-spacing: -0.01em;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(24, 22, 19, 0.06);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  transition: transform 170ms var(--ease-tactile), border-color 170ms var(--ease-morph), background-color 170ms var(--ease-morph), box-shadow 170ms var(--ease-tactile);
+  transition: transform 170ms var(--ease-tactile), border-color 170ms var(--ease-morph), background-color 170ms var(--ease-morph);
 }
 
 :root.dark .fm-starter-chip,
 [data-theme="dark"] .fm-starter-chip {
-  background: rgba(26, 24, 21, 0.88);
+  background: rgba(26, 24, 21, 0.94);
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
 }
@@ -208,7 +206,7 @@
 
   .fm-starter-chip {
     width: 100%;
-    min-height: 40px;
+    min-height: 44px;
     border-radius: 14px;
     justify-content: flex-start;
     text-align: left;
@@ -220,14 +218,15 @@
   }
 
   .fm-recent-pill {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 13px;
   }
 }
 
 @media (pointer: coarse) {
+  .fm-starter-chip,
   .fm-recent-pill {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 13px;
   }
 }

@@ -72,9 +72,14 @@
 .fc-mention-message { margin: 3px 7px 6px; padding-block: 5px; color: var(--fg-muted); font-size: 13px; line-height: 1.4; }
 .fc-mention-refresh { display: block; min-height: 44px; color: var(--fg); font-size: 13px; text-decoration: underline; text-underline-offset: .18em; }
 .fc-mention-foot { flex: none; display: flex; justify-content: flex-end; padding: 6px 8px; border-block-start: 1px solid var(--line); }
-.fc-mention-menu :is(button,input):focus-visible {
+.fc-mention-menu button:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--focus-ring-edge), var(--focus-ring-glow);
+}
+.fc-mention-menu input:focus-visible {
+  outline: none;
+  border-color: var(--control-edge);
+  box-shadow: none;
 }
 @media (hover:hover) {
   .fc-mention-icon:hover, .fc-mention-row:hover, .fc-mention-fact:hover { background: var(--surface-hover); }

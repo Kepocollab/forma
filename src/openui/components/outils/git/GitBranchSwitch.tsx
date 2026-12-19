@@ -180,10 +180,8 @@ export const GitBranchSwitch = defineComponent({
             </div>
           </SmoothHeight>
 
-          <div className="gbr-foot" data-ink="">
-            <span className="gtm-sub">
-              {isLive ? (fr ? "Live · lecture seule" : "Live · read-only") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
-            </span>
+          <div className={`gbr-foot${isLive ? " justify-end" : ""}`} data-ink="">
+            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="chip" disabled={loading} onClick={refresh}>
                 {fr ? "Actualiser" : "Refresh"}

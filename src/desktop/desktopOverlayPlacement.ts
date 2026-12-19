@@ -46,10 +46,10 @@ export function readDesktopSafeRect(vw: number, vh: number): DesktopRect {
 
 const OPEN_WIN_SELECTOR = ".wd-win:not([data-minimized='true']):not([data-closing='true']), .ft-win:not([data-minimized='true']):not([data-closing='true'])";
 const HANDLE_SELECTOR = '[data-testid="native-dock-handle"], .ns-root:not([data-prewarm="true"])';
-const OBSTACLE_SELECTOR = ".rp-dock:not([data-closing='true']), .rp-card:not([data-closing='true']), .rp-pin:not([data-closing='true']), .oui-sheet:not([data-closing='true']), .ns-pop:not([data-closing='true'])";
+const OBSTACLE_SELECTOR = ".rp-dock:not([data-closing='true']), .rp-card:not([data-closing='true']), .rp-pin:not([data-closing='true']), .oui-sheet:not([data-closing='true']), .ns-pop:not([data-closing='true']), .forma-toast:not([data-closing='true'])";
 
-/** Collects non-tool desktop obstacles: open & linked windows, desktop icons, repères chrome, code sheet, dock, and Trait. */
-export function readDesktopObstacles(excludeEl?: HTMLElement | null): DesktopRect[] {
+/** Collects non-tool desktop obstacles: open & linked windows, desktop icons, repères chrome, code sheet, dock, and optionally Trait. */
+export function readDesktopObstacles(excludeEl?: HTMLElement | null, ignoreTrait = false): DesktopRect[] {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
   const out: DesktopRect[] = [];
   const seen = new Set<HTMLElement>();
@@ -75,10 +75,12 @@ export function readDesktopObstacles(excludeEl?: HTMLElement | null): DesktopRec
   if (!isNativeShell() && vw >= 640) collect(".wd-icon", (r) => ({ ...toRect(r), weight: 24, pad: 10 }));
   collect(HANDLE_SELECTOR, (r) => ({ ...toRect(r), weight: 1000, pad: 12 }));
   collect(OBSTACLE_SELECTOR, (r) => ({ ...toRect(r), weight: 12 }));
-  const spot = readCompanionSpot();
-  if (spot) {
-    const m = computeActorSafeMargins((spot.size * spot.zoom) / 2);
-    out.push({ left: spot.x - m.side, top: spot.y - m.top, right: spot.x + m.side, bottom: spot.y + m.bottom, weight: 6 });
+  if (!ignoreTrait && vw >= 640) {
+    const spot = readCompanionSpot();
+    if (spot) {
+      const m = computeActorSafeMargins((spot.size * spot.zoom) / 2);
+      out.push({ left: spot.x - m.side, top: spot.y - m.top, right: spot.x + m.side, bottom: spot.y + m.bottom, weight: 6 });
+    }
   }
   return out;
 }
@@ -142,7 +144,18 @@ export function computeNonOverlappingOffset(
   return { x: best.x - cx, y: best.y - cy };
 }
 
-/** Reports live overlay bounds (including single notebook) via rAF-batched ResizeObserver/MutationObserver. */
+const unionRects = (rects: readonly DOMRect[]): DesktopRect | null => (
+  rects.length
+    ? {
+      left: Math.min(...rects.map((r) => r.left)),
+      top: Math.min(...rects.map((r) => r.top)),
+      right: Math.max(...rects.map((r) => r.right)),
+      bottom: Math.max(...rects.map((r) => r.bottom)),
+    }
+    : null
+);
+
+/** Reports live overlay bounds (including single notebook and floating action bars) via rAF-batched ResizeObserver/MutationObserver. */
 export function useOverlayBoundsReporter(
   cardRef: RefObject<HTMLDivElement | null>,
   visible: boolean,
@@ -161,18 +174,16 @@ export function useOverlayBoundsReporter(
       if (!hostEl) return;
       if (surfaceKind !== "outil") {
         const target = surfaceKind === "notebook" ? (hostEl.querySelector<HTMLElement>(".nb-board-box") ?? hostEl) : hostEl;
-        const r = target.getBoundingClientRect();
-        onOverlayBounds?.(r.width > 10 ? toRect(r) : null);
+        const base = target.getBoundingClientRect();
+        const bars = Array.from(hostEl.querySelectorAll<HTMLElement>('.outil-action-bar[data-variant="floating"]'))
+          .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10 && r.height > 4);
+        onOverlayBounds?.(base.width > 10 ? unionRects([base, ...bars]) : null);
         return;
       }
-      const frames = Array.from(hostEl.querySelectorAll<HTMLElement>(".outil-frame .obj, .nb-board-box"))
-        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10);
-      if (frames.length) {
-        onOverlayBounds?.({
-          left: Math.min(...frames.map((r) => r.left)), top: Math.min(...frames.map((r) => r.top)),
-          right: Math.max(...frames.map((r) => r.right)), bottom: Math.max(...frames.map((r) => r.bottom)),
-        });
-      }
+      const frames = Array.from(hostEl.querySelectorAll<HTMLElement>(".outil-frame .obj, .outil-action-bar, .nb-board-box"))
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10 && r.height > 4);
+      const bounds = unionRects(frames);
+      if (bounds) onOverlayBounds?.(bounds);
     };
     const schedule = () => { if (!raf) raf = window.requestAnimationFrame(measure); };
     measureRef.current = schedule;
@@ -195,7 +206,7 @@ export function useOverlayBoundsReporter(
   useLayoutEffect(() => { if (visible && offsetKey) measureRef.current?.(); }, [visible, offsetKey]);
 }
 
-/** Keeps single-surface overlays (notebook, rich, status) strictly in-bounds and clear of open/linked windows, repères, dock, code sheet & Trait. */
+/** Keeps single-surface overlays (notebook, rich, status) strictly in-bounds and clear of open/linked windows, repères, dock & code sheet (Trait dodges overlay bounds). */
 export function useCardPlacement(
   cardRef: RefObject<HTMLDivElement | null>,
   visible: boolean,
@@ -216,7 +227,9 @@ export function useCardPlacement(
     const recompute = () => {
       raf = 0;
       const vw = window.innerWidth, vh = window.innerHeight, el = cardRef.current;
-      const r = el?.getBoundingClientRect();
+      const wrap = el ? (surfaceKind === "rich" ? el.closest(".rich-draw-frame")?.parentElement : el.parentElement) : null;
+      const measureEl = wrap && wrap.parentElement?.dataset?.testid === "desktop-openui-overlay" ? wrap : el;
+      const r = measureEl?.getBoundingClientRect();
       const nbFallback = surfaceKind === "notebook"
         ? { w: Math.min(480, Math.max(340, vw * 0.38)) + 24, h: Math.min(520, Math.max(390, vh * 0.64)) + 30 }
         : { w: Math.min(vw * 0.9, surfaceKind === "status" ? 440 : 920), h: Math.min(vh - 88, surfaceKind === "status" ? 240 : 540) };
@@ -224,8 +237,13 @@ export function useCardPlacement(
       const cur = offsetRef.current;
       const origin = r && r.width > 40 && r.height > 40 ? { left: r.left - cur.x, top: r.top - cur.y } : undefined;
       const safe = readDesktopSafeRect(vw, vh);
-      const next = computeNonOverlappingOffset(size, vw, vh, readDesktopObstacles(el), safe, origin);
-      if (Math.abs(cur.x - next.x) <= 1 && Math.abs(cur.y - next.y) <= 1) return;
+      const raw = computeNonOverlappingOffset(size, vw, vh, readDesktopObstacles(el, true), safe, origin);
+      const originTop = origin ? origin.top : Math.round((vh - size.h) / 2);
+      const minY = Math.ceil(safe.top - originTop);
+      const maxY = Math.max(minY, Math.floor(safe.bottom - size.h - originTop));
+      const next = { x: raw.x, y: Math.min(Math.max(Math.round(raw.y), minY), maxY) };
+      if (cur.x === next.x && cur.y === next.y) return;
+      if (Math.abs(cur.x - next.x) <= 1 && Math.abs(cur.y - next.y) <= 1 && originTop + cur.y >= safe.top) return;
       offsetRef.current = next;
       setOffset(next);
     };

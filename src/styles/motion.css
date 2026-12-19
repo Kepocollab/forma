@@ -15,7 +15,7 @@
 }
 
 .forma-focus-glow {
-  transition: box-shadow var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover);
+  transition: border-color var(--dur-hover) var(--ease-hover);
 }
 .forma-focus-glow:focus-visible,
 .forma-focus-glow:has(:focus-visible) {
@@ -100,7 +100,7 @@
 @keyframes forma-tab-out { to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.992); } }
 
 /* Staged home mount choreography & smooth input unroll. */
-.forma-mask-clip { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.1em; margin-bottom: -0.1em; }
+.forma-mask-clip { display: inline-block; overflow: hidden; vertical-align: bottom; padding-top: 0.04em; margin-top: -0.04em; padding-bottom: 0.14em; margin-bottom: -0.14em; }
 @media (prefers-reduced-motion: no-preference) {
   .forma-home-mask-roll {
     display: inline-block;

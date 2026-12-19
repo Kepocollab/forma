@@ -123,7 +123,7 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
         {removeBtn ? <span className="matrix-criterion-head-end">{shareEl}{removeBtn}</span> : shareEl}
       </div>
       <div className="matrix-track">
-        <FormaRange min={0} max={100} step={5} value={weight} defaultValue={defaultWeight}
+        <FormaRange min={0} max={100} step={5} value={weight} defaultValue={defaultWeight} showOriginMark={tips.length === 0}
           previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null} marksDimmed={ctx?.selectedDominated ?? false}
           ariaLabel={labels.weight(label)} ariaValuetext={tipLabel ? `${labels.share(share)}, ${tipLabel}` : labels.share(share)} onChange={onChange} />
         {tips.length > 0 ? (
@@ -154,6 +154,29 @@ export function CustomCriterionRow({ criterion }: { criterion: WeightedCriterion
   return (
     <CriterionSliderRow id={criterion.id} label={criterion.label} weight={criterion.weight} defaultWeight={originRef.current}
       onChange={(next) => criterion.setWeight?.(next)} onRemove={() => ctx?.removeCustomCriterion?.(criterion.id)} />
+  );
+}
+
+/** Smooth `0fr <-> 1fr` error alert that retains its last message during the 200ms collapse. */
+export function MatrixErrorAlert({ error, spacing = "pb-2" }: { error: string | null; spacing?: "pb-2" | "pb-2.5" }) {
+  const [rendered, setRendered] = useState<string | null>(error);
+  const open = Boolean(error);
+  useEffect(() => {
+    if (error) { setRendered(error); return; }
+    const timer = setTimeout(() => setRendered(null), 200);
+    return () => clearTimeout(timer);
+  }, [error]);
+  const text = error ?? rendered;
+  return (
+    <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
+      <div className="forma-liquid-inner">
+        {text ? (
+          <p role={open ? "alert" : undefined} className={`${spacing} text-[12px] font-medium leading-4 text-[var(--prism-warm)]`}>
+            {text}
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -203,10 +226,12 @@ export function WeightedAddCriterionForm() {
                   onChange={(e) => { setWeight(e.currentTarget.value); if (error) setError(null); }} className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />
               </label>
             </div>
-            {error ? <p role="alert" className="text-[12px] font-medium text-[var(--prism-warm)]">{error}</p> : null}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={close} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-              <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Ajouter" : "Add"}</button>
+            <div className="flex flex-col">
+              <MatrixErrorAlert error={error} spacing="pb-2.5" />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={close} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Ajouter" : "Add"}</button>
+              </div>
             </div>
           </form>
         </div>

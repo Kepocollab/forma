@@ -41,13 +41,16 @@
 
 /* Left-to-right ink strikethrough sweep on completed items. */
 .forma-strike-text {
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 54%;
-  background-size: 0% 1.25px;
-  transition: background-size 260ms var(--ease-morph), color 200ms var(--ease-morph);
+  position: relative;
+  display: inline-block;
+  transition: color 200ms var(--ease-morph);
 }
-.forma-strike-text[data-done=true] { background-size: 100% 1.25px; }
+.forma-strike-text::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 54%; height: 1px;
+  background: currentColor; transform: scaleX(0); transform-origin: left center;
+  transition: transform 260ms var(--ease-settle); pointer-events: none;
+}
+.forma-strike-text[data-done=true]::after { transform: scaleX(1); }
 
 /* Asymmetric row hover: snappy 110ms in, calm 160ms out. */
 .forma-row-hover { transition: background-color 160ms var(--ease-morph), color 160ms var(--ease-morph); }
@@ -104,7 +107,7 @@
 /* Reduced motion: every AffectUI primitive snaps to its resting state. */
 @media (prefers-reduced-motion: reduce) {
   .forma-select-menu, .forma-select-menu[data-closing=true], .forma-menu-highlight, .forma-tick-pop,
-  .forma-tick-draw, .forma-strike-text, .forma-row-hover, .forma-blur-swap,
+  .forma-tick-draw, .forma-strike-text, .forma-strike-text::after, .forma-row-hover, .forma-blur-swap,
   .forma-fade-rail, .forma-scroll-shadows, .forma-modal-sheet, .forma-modal-sheet[data-closing=true], .forma-switch-thumb {
     animation: none;
     transition: none;

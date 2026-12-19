@@ -20,7 +20,7 @@
 [data-tone="private"] { --tone: var(--fg-muted); }
 
 /* The place itself: a tint for a line, a bar beside a passage, a ring around an element, a halo for the window. */
-.rp-mark { border-radius: 7px; animation: rp-mark-in 420ms var(--rp-ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); transition: background-color 260ms, box-shadow 260ms, opacity 260ms; }
+.rp-mark { border-radius: 7px; animation: rp-mark-in 420ms var(--rp-ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); transition: background-color 260ms, opacity 260ms; }
 @keyframes rp-mark-in { from { opacity: 0; } to { opacity: 1; } }
 .rp-mark[data-kind="line"] { background: color-mix(in srgb, var(--tone) 9%, transparent); }
 .rp-mark[data-kind="line"][data-sel] { background: color-mix(in srgb, var(--tone) 18%, transparent); }
@@ -30,8 +30,18 @@
 .rp-mark[data-kind="el"][data-sel] { box-shadow: 0 0 0 2px var(--tone), 0 0 0 6px color-mix(in srgb, var(--tone) 14%, transparent); }
 .rp-mark[data-kind="win"] { border-radius: 14px; box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--tone) 72%, transparent); }
 .rp-mark[data-stale] { animation: rp-fade 200ms ease-in forwards; }
-.rp-mark.rp-pulse { animation: rp-pulse 720ms var(--rp-ease); }
-@keyframes rp-pulse { 0% { box-shadow: 0 0 0 2px var(--tone), 0 0 0 0 color-mix(in srgb, var(--tone) 45%, transparent); } 100% { box-shadow: 0 0 0 2px var(--tone), 0 0 0 14px transparent; } }
+.rp-mark.rp-pulse::after {
+  content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
+  border: 2px solid var(--tone); opacity: 0; transform-origin: 50% 50%; will-change: transform, opacity;
+  animation: rp-pulse 720ms var(--rp-ease);
+}
+.rp-mark[data-kind="line"].rp-pulse::after { --rp-px: 1.03; --rp-py: 1.24; }
+.rp-mark[data-kind="zone"].rp-pulse::after { --rp-px: 2.2; --rp-py: 1.06; }
+.rp-mark.rp-pulse[data-stale]::after, .rp-mark.rp-pulse[data-closing="true"]::after { animation: none; opacity: 0; }
+@keyframes rp-pulse {
+  0% { transform: scale(1); opacity: .72; }
+  100% { transform: scale(var(--rp-px, 1.05), var(--rp-py, 1.08)); opacity: 0; }
+}
 @keyframes rp-fade { to { opacity: 0; } }
 .rp-mark[data-closing="true"] { animation: rp-fade 190ms ease-in forwards; pointer-events: none; }
 
@@ -102,7 +112,7 @@
 .rp-big { margin-top: 2px; font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--tone); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-hatch { display: flex; align-items: center; gap: 7px; margin-top: 10px; min-height: 32px; padding: 6px 11px; border-radius: 10px; font-size: 12px; color: var(--fg-muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 9%, transparent) 0 1px, transparent 1px 5px), var(--surface-alt); }
 .rp-hatch svg { flex: none; }
-.rp-diff { margin-top: 10px; border-radius: 9px; overflow: hidden; font: 12px/22px var(--font-mono); }
+.rp-diff { margin-top: 10px; border-radius: 9px; overflow: hidden; font: 12px/22px var(--font-sans); font-variant-numeric: tabular-nums; }
 .rp-diff div { padding: 0 9px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .rp-diff [data-kind="del"] { color: color-mix(in srgb, var(--prism-warm) 72%, var(--fg)); background: color-mix(in srgb, var(--prism-warm) 12%, transparent); }
 .rp-diff [data-kind="add"] { color: var(--positive); background: color-mix(in srgb, var(--positive) 11%, transparent); }
@@ -121,6 +131,12 @@
 .rp-act:active { scale: .96; }
 .rp-done { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--positive); background: color-mix(in srgb, var(--positive) 13%, transparent); animation: rp-pop 300ms var(--rp-spring) backwards; }
 @keyframes rp-pop { from { scale: .8; opacity: 0; } }
+.rp-note-wrap {
+  display: grid; grid-template-rows: 0fr; opacity: 0; transform: translate3d(0, -3px, 0);
+  transition: grid-template-rows 220ms var(--rp-ease), opacity 200ms var(--rp-ease), transform 220ms var(--rp-ease);
+}
+.rp-note-wrap[data-open="true"] { grid-template-rows: 1fr; opacity: 1; transform: translate3d(0, 0, 0); }
+.rp-note-inner { min-height: 0; overflow: hidden; }
 .rp-note { margin-top: 9px; padding-left: 9px; border-left: 2px solid var(--tone); font-size: 12.5px; color: var(--tone); }
 .rp-close { margin-left: auto; color: var(--fg); }
 

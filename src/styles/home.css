@@ -21,7 +21,6 @@
   outline: none;
   box-shadow: none;
   background: transparent;
-  transition: height 220ms var(--ease-morph), min-height 220ms var(--ease-morph);
 }
 .fs-home textarea[data-testid]:focus,
 .fs-home textarea[data-testid]:focus-visible {

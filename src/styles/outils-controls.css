@@ -44,10 +44,10 @@
 .sky-in-wrap {
   position: relative; display: inline-flex; align-items: center; min-width: 82px; height: 34px;
   padding: 0 10px; border-radius: 10px; background: var(--paper);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent);
-  transition: box-shadow 200ms var(--ease-settle);
+  border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
+  transition: border-color 200ms var(--ease-settle);
 }
-.sky-in-wrap:focus-within { box-shadow: inset 0 0 0 1.6px var(--ink, var(--fg)); }
+.sky-in-wrap:focus-within { border-color: var(--control-edge); outline: none; box-shadow: none; }
 .sky-in-native {
   position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 10px; border: 0;
   background: transparent; color: transparent; caret-color: var(--ink, var(--fg));
@@ -59,12 +59,15 @@
   display: inline-flex; align-items: baseline; gap: 0.5px; pointer-events: none;
   font-size: 16px; font-weight: 620; color: var(--fg); overflow: hidden; padding: 2px 0;
 }
-.sky-ph { color: var(--fg-muted); opacity: 0.55; }
+.sky-ph { color: var(--fg-muted); opacity: 0.88; }
 .sky-suf { margin-left: 3px; font-size: 13px; font-weight: 560; color: var(--fg-muted); }
-.sky-ch { display: inline-block; animation: sky-char-drop 260ms var(--ease-settle) backwards; will-change: transform, opacity, filter; }
+.sky-ch { display: inline-block; animation: sky-char-drop 260ms var(--ease-settle) backwards; will-change: transform, opacity; }
 @keyframes sky-char-drop {
-  0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.86); filter: blur(2px); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+  0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.86); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .sky-in-wrap { height: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .outil-dp, .outil-dp-month, .outil-dp-grid, .outil-dp-day, .sky-ch { animation: none !important; filter: none !important; }

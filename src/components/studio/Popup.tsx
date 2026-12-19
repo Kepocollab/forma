@@ -31,8 +31,6 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   align?: "start" | "end"; label: string; wide?: boolean; open?: boolean; kind?: "dialog" | "menu"; testId?: string; id?: string; variant?: "plan"; page?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const prevHeightRef = useRef<number>(0);
-  const heightAnimRef = useRef<Animation | null>(null);
   const pageAnimRef = useRef<Animation | null>(null);
   const prevPageRef = useRef(page);
   const dismiss = useRef(close);
@@ -44,8 +42,10 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
     if (!open || !root || !trigger) return;
     const viewport = window.visualViewport;
     let frame = 0;
+    let active = true;
     const place = () => {
       frame = 0;
+      if (!active) return;
       const bounds = trigger.getBoundingClientRect();
       const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
       const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
@@ -64,10 +64,13 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
     };
     place();
     const requestPlace = (event?: Event) => {
-      if (frame || (event?.target instanceof Node && root.contains(event.target))) return;
+      if (!active || frame || (event?.target instanceof Node && root.contains(event.target))) return;
       frame = requestAnimationFrame(place);
     };
-    const observer = new ResizeObserver(() => requestPlace());
+    const observer = new ResizeObserver(() => {
+      if (!active) return;
+      requestPlace();
+    });
     observer.observe(root); observer.observe(trigger);
     const outside = (e: PointerEvent) => {
       if (e.target instanceof Node && !root.contains(e.target) && !trigger.contains(e.target)) dismiss.current();
@@ -100,6 +103,7 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
     viewport?.addEventListener("resize", requestPlace);
     viewport?.addEventListener("scroll", requestPlace);
     return () => {
+      active = false;
       observer.disconnect();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", onKey, true);
@@ -113,24 +117,10 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
   }, [align, anchor, kind, open]);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!open || !root) { prevHeightRef.current = 0; return; }
-    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (page) {
-      root.scrollTop = 0;
-      if (!root.contains(document.activeElement)) {
-        (root.querySelector<HTMLElement>("button.fs-back") ?? root).focus({ preventScroll: true });
-      }
-    }
-    heightAnimRef.current?.cancel();
-    heightAnimRef.current = null;
-    const nextHeight = root.getBoundingClientRect().height;
-    const prevHeight = prevHeightRef.current;
-    prevHeightRef.current = nextHeight;
-    if (!reduced && prevHeight > 0 && Math.abs(nextHeight - prevHeight) >= 4 && typeof root.animate === "function") {
-      heightAnimRef.current = root.animate(
-        [{ height: `${prevHeight}px`, overflow: "clip" }, { height: `${nextHeight}px`, overflow: "clip" }],
-        { duration: 240, easing: "cubic-bezier(0.45, 0, 0.15, 1)" },
-      );
+    if (!open || !root || !page) return;
+    root.scrollTop = 0;
+    if (!root.contains(document.activeElement)) {
+      (root.querySelector<HTMLElement>("button.fs-back") ?? root).focus({ preventScroll: true });
     }
   }, [open, page]);
   useLayoutEffect(() => {

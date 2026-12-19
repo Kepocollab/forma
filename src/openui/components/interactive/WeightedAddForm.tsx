@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useWeightedMatrix } from "./weightedContext";
 import { matrixLabels } from "./matrixLabels";
+import { MatrixErrorAlert } from "./WeightedCriterionControls";
 
 const inputClass =
   "forma-field-flat w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none";
@@ -173,21 +174,23 @@ export function WeightedAddForm() {
                 </label>
               ))}
             </div>
-            {error ? <p role="alert" className="text-[12px] font-medium leading-4 text-[var(--prism-warm)]">{error}</p> : null}
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={close}
-                className="forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)]"
-              >
-                {fr ? "Annuler" : "Cancel"}
-              </button>
-              <button
-                type="submit"
-                className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-xl bg-[var(--accent)] px-4 py-2 text-base font-medium leading-snug text-[var(--accent-fg)]"
-              >
-                {fr ? "Ajouter" : "Add option"}
-              </button>
+            <div className="flex flex-col">
+              <MatrixErrorAlert error={error} />
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={close}
+                  className="forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium leading-snug text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                >
+                  {fr ? "Annuler" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-xl bg-[var(--accent)] px-4 py-2 text-base font-medium leading-snug text-[var(--accent-fg)]"
+                >
+                  {fr ? "Ajouter" : "Add option"}
+                </button>
+              </div>
             </div>
           </form>
         </div>

@@ -17,6 +17,17 @@ interface DividerDrag {
   startRightPct: number; barWidth: number; barTotal: number; lastLeft: number; lastRight: number;
 }
 
+function pillX(posPct: number, width: number): number {
+  const edgePad = Math.min(42, width / 2);
+  return width > 0 ? clamp((posPct / 100) * width, edgePad, width - edgePad) : 0;
+}
+
+function formatPillLabel(leftPct: number, rightPct: number, fr: boolean): string {
+  return fr
+    ? `${Math.round(leftPct)}\u202f% · ${Math.round(rightPct)}\u202f%`
+    : `${Math.round(leftPct)}% · ${Math.round(rightPct)}%`;
+}
+
 /** Slice-store subscriber: GPU transform bar + draggable carriers with zero per-tick layout thrash. */
 export const BudgetStatusBar = memo(function BudgetStatusBar({
   store, lang, readOnly: readOnlyProp,
@@ -36,6 +47,8 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
   const barWidthRef = useRef(0);
   const dragRef = useRef<DividerDrag | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dragBarWidth, setDragBarWidth] = useState(0);
+  const [lastPill, setLastPill] = useState<{ xPx: number; label: string } | null>(null);
 
   useEffect(() => {
     const el = barRef.current;
@@ -69,6 +82,13 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
     ? "transition-[transform,opacity] duration-[220ms] ease-[var(--ease-morph)] motion-reduce:transition-none"
     : "transition-none";
   const activeDragBoundary = draggingIdx !== null ? boundaries[draggingIdx] : undefined;
+  const activePill = activeDragBoundary
+    ? {
+        xPx: pillX(activeDragBoundary.posPct, dragBarWidth),
+        label: formatPillLabel(activeDragBoundary.leftPct, activeDragBoundary.rightPct, fr),
+      }
+    : null;
+  const displayedPill = activePill ?? lastPill ?? { xPx: 0, label: "" };
 
   return (
     <>
@@ -129,14 +149,25 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
           </div>
         </div>
 
-        {activeDragBoundary ? (
-          <div aria-hidden="true" data-testid="budget-bar-drag-pill"
-            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-[color:var(--glass-capsule-border)] bg-[var(--glass-capsule)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] shadow-[var(--shadow-z2)] backdrop-blur-md"
-            style={{ left: `clamp(42px, ${activeDragBoundary.posPct}%, calc(100% - 42px))` }}>
-            {fr ? `${Math.round(activeDragBoundary.leftPct)}\u202f% · ${Math.round(activeDragBoundary.rightPct)}\u202f%`
-              : `${Math.round(activeDragBoundary.leftPct)}% · ${Math.round(activeDragBoundary.rightPct)}%`}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-[2px] bottom-[calc(100%+8px)] z-20 h-0">
+          <div
+            className="pointer-events-none absolute bottom-0 left-0"
+            style={{ transform: `translate3d(${displayedPill.xPx}px, 0, 0)` }}
+          >
+            <div
+              data-testid="budget-bar-drag-pill"
+              data-state={activePill ? "open" : "closed"}
+              className={`pointer-events-none absolute bottom-0 left-0 w-max whitespace-nowrap rounded-full border border-[color:var(--line-strong)] bg-[var(--glass-modal)] px-2.5 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] shadow-[var(--shadow-z2)] transition-[opacity,transform] duration-[180ms] ease-[var(--ease-tactile)] motion-reduce:transition-none ${activePill ? "opacity-100 will-change-[transform,opacity]" : "opacity-0"}`}
+              style={{
+                transform: activePill
+                  ? "translate3d(-50%, 0, 0) scale(1)"
+                  : "translate3d(-50%, 6px, 0) scale(0.95)",
+              }}
+            >
+              {displayedPill.label}
+            </div>
           </div>
-        ) : null}
+        </div>
 
         {boundaries.length > 0 ? (
           <div className="pointer-events-none absolute inset-x-[2px] inset-y-0">
@@ -146,6 +177,16 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
               const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
                 const drag = dragRef.current;
                 if (!drag || drag.pointerId !== event.pointerId || drag.index !== index) return;
+                const finalSnap = store.getSnapshot();
+                let finalCum = 0;
+                for (let i = 0; i <= drag.index; i++) {
+                  const s = finalSnap[i];
+                  if (s) finalCum += clamp(s.pct, 0, 100);
+                }
+                const finalSum = finalSnap.reduce((sum, slice) => sum + clamp(slice.pct, 0, 100), 0);
+                const finalTotal = Math.max(finalSum, 100);
+                const finalPosPct = finalTotal > 0 ? (finalCum / finalTotal) * 100 : posPct;
+                setLastPill({ xPx: pillX(finalPosPct, drag.barWidth), label: formatPillLabel(drag.lastLeft, drag.lastRight, fr) });
                 dragRef.current = null;
                 setDraggingIdx(null);
                 if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -178,6 +219,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                       event.preventDefault();
                       event.currentTarget.setPointerCapture(event.pointerId);
                       dragRef.current = { index, pointerId: event.pointerId, startX: event.clientX, startLeftPct: leftPct, startRightPct: rightPct, barWidth: measured, barTotal, lastLeft: Math.round(leftPct), lastRight: Math.round(rightPct) };
+                      setDragBarWidth(measured);
                       setDraggingIdx(index);
                       event.currentTarget.focus({ preventScroll: true });
                     }}

@@ -44,10 +44,27 @@ export function extractSurfaceKind(code: string): SurfaceKind {
   return "rich";
 }
 
-/** Decision #3 Escape ladder: IME -> menu/modal/code sheet -> active draw (notebook close may cancel notebook draw) -> overlay -> repere -> dock/unlink. */
+const HIGHER_PRIORITY_ESCAPE_SEL = [
+  ".sf-modal-backdrop",
+  ".fc-modal",
+  ".outil-ctx-menu",
+  ".ns-pop:not([data-closing='true'])",
+  ".fs-popup:not([data-closing='true'])",
+  ".av-size:not([data-closing='true'])",
+  ".forma-lq[data-open='true']",
+  "[data-testid='source-attach-menu']",
+  "[data-testid='native-paste-layer']",
+  ".fc-attach-menu-list:not([data-closing='true'])",
+  ".oui-sheet:not([data-closing='true'])",
+  ".outil-dp:not([data-closing='true'])",
+  ".wd-menu",
+  ".ep-add-pop",
+].join(", ");
+
+/** Decision #3 Escape ladder: IME -> menu/modal/popover/Ask bar/code sheet -> active draw (notebook close may cancel notebook draw) -> overlay -> repere -> dock/unlink. */
 export function hasHigherPriorityEscapeTarget(allowNotebookDrawing = false): boolean {
   if (typeof document === "undefined") return false;
-  if (document.querySelector(".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .oui-sheet:not([data-closing='true']), .outil-dp, .ep-add-pop")) return true;
+  if (document.querySelector(HIGHER_PRIORITY_ESCAPE_SEL)) return true;
   if (document.documentElement.dataset.formaOutilDrawing === "true") return true;
   if (!allowNotebookDrawing && document.documentElement.dataset.formaNotebookDrawing === "true") return true;
   return Boolean(document.querySelector('[data-draw-state="drawing"]'));

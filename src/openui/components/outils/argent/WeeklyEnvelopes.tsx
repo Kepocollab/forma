@@ -3,6 +3,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
+import { hasHigherPriorityEscapeTarget } from "@/desktop/desktopOverlayProgramChecks";
 import "@/styles/outils-argent.css";
 import { daysLeft, detectEnvelopePeriod, monthDaysLeft, parseEnvelopePaste, parseEnvelopes, perDay } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
@@ -63,9 +64,18 @@ export const WeeklyEnvelopes = defineComponent({
         const target = e.target instanceof Element ? e.target : null;
         if (!target?.closest(".en-env, .en-spend, .outil-ctx-menu")) clearSelection();
       };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || !openId || e.defaultPrevented || e.isComposing || hasHigherPriorityEscapeTarget()) return;
+        if (document.querySelector('.fs-popup:not([data-closing="true"]), .forma-glass-modal:not([data-closing="true"]), .av-size:not([data-closing="true"]), .forma-lq[data-open="true"], [role="dialog"]:not([data-closing="true"])')) return;
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest(".outil-ctx-menu, input.en-name")) return;
+        e.preventDefault(); e.stopPropagation();
+        setOpenId(null); setDraft("");
+      };
       window.addEventListener("pointerdown", onDown, true);
-      return () => window.removeEventListener("pointerdown", onDown, true);
-    }, [clearSelection]);
+      window.addEventListener("keydown", onKey);
+      return () => { window.removeEventListener("pointerdown", onDown, true); window.removeEventListener("keydown", onKey); };
+    }, [clearSelection, openId]);
     const todayDisplay = fmt(Math.floor(model.envelopes.reduce((acc, e) => acc + perDay(e.left, D), 0)));
     const openIndex = openId ? model.envelopes.findIndex((e) => e.id === openId) : -1;
     const dayLabel = `${D} ${fr ? `jour${D > 1 ? "s" : ""} restant${D > 1 ? "s" : ""}` : `day${D > 1 ? "s" : ""} left`}`;
@@ -251,9 +261,7 @@ export const WeeklyEnvelopes = defineComponent({
           </div>
 
           <div className="en-spend" data-no-drag="">
-            {openIndex < 0 ? (
-              <span className="en-hint">{fr ? "Touche une enveloppe pour ajouter ou retirer." : "Tap an envelope to add or remove money."}</span>
-            ) : (
+            {openIndex >= 0 ? (
               <>
                 <div className="en-mode" role="group" aria-label={fr ? "Mouvement" : "Movement"}>
                   {(["out", "in"] as const).map((m) => (
@@ -282,7 +290,7 @@ export const WeeklyEnvelopes = defineComponent({
                   </button>
                 ) : null}
               </>
-            )}
+            ) : null}
           </div>
         </div>
       </OutilFrame>

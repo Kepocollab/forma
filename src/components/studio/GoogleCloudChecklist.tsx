@@ -193,7 +193,7 @@ function GoogleChecklistBody({ lang, redirectUri, focusPulse, onClose }: GoogleC
                   <div className="gcl-body-wrap" data-open={expanded ? "true" : "false"} aria-hidden={!expanded} inert={!expanded ? true : undefined}>
                     <div className="gcl-body-inner">
                       <div className="gcl-body" data-no-drag="">
-                        <p className="gcl-hint">{step.hint}</p>
+                        {step.id === "consent" || step.id === "client" ? <p className="gcl-hint">{step.hint}</p> : null}
 
                         {step.id === "apis" ? (
                           <div className="gcl-api-row">

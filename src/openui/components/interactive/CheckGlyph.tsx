@@ -19,7 +19,7 @@ export function CheckGlyph({ checked, shape = "square", className = "" }: CheckG
       } ${
         checked
           ? "forma-tick-pop border-transparent bg-[var(--fg)] text-[var(--surface)]"
-          : "border-[color:var(--line-strong)] text-transparent"
+          : "border-[1.5px] border-[color:var(--control-edge)] text-transparent"
       } ${className}`}
     >
       <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">

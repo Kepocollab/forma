@@ -4,6 +4,7 @@ import { Pencil, X } from "lucide-react";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate } from "./weightedContext";
 import { matrixLabels } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
+import { MatrixErrorAlert } from "./WeightedCriterionControls";
 import { validateOptionInput } from "./WeightedAddForm";
 import { CandidateRowBody, computeLeadDelta, isGenericMeta, isLeaderTag, rankLabel } from "./MatrixRows";
 
@@ -69,10 +70,12 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
             ))}
           </div>
         )}
-        {error ? <p role="alert" className="text-[12px] font-medium text-[var(--prism-warm)]">{error}</p> : null}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setEditing(false)} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-          <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+        <div className="flex flex-col">
+          <MatrixErrorAlert error={error} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditing(false)} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+            <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+          </div>
         </div>
       </form>
     );

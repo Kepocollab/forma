@@ -15,7 +15,7 @@
   -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%);
   border: 1px solid var(--glass-capsule-border); border-radius: 999px;
   box-shadow: var(--capsule-shadow);
-  transition: border-color var(--dur-hover) var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover);
+  transition: border-color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .forma-glass-bar { background: var(--surface); }
@@ -39,7 +39,7 @@
 .forma-send-orb {
   flex: 0 0 auto; width: 48px; height: 48px; border-radius: 999px;
   display: grid; place-items: center;
-  transition: transform 240ms var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover), opacity 160ms var(--ease-hover);
+  transition: transform 240ms var(--ease-hover), border-color var(--dur-hover) var(--ease-hover), background-color var(--dur-hover) var(--ease-hover), opacity 160ms var(--ease-hover);
 }
 .forma-send-orb:enabled:active { transform: scale(0.93); }
 .forma-send-orb:is([data-has-text=true],:enabled):not(:disabled) {
@@ -73,7 +73,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   flex: 0 1 auto; min-width: 0; min-height: 48px;
   padding: 8px 18px; font-size: 14px; font-weight: 560; cursor: pointer;
-  transition: transform 150ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover), box-shadow var(--dur-hover) var(--ease-hover);
+  transition: transform 150ms var(--ease-tactile), background-color var(--dur-hover) var(--ease-hover), border-color var(--dur-hover) var(--ease-hover);
 }
 .forma-capsule-pill:active { transform: scale(0.975); }
 .forma-capsule-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -102,17 +102,17 @@
 }
 .forma-capsule-stop:active { transform: scale(0.95); }
 .forma-dock-snap-guide {
-  position: fixed; z-index: 59; border: 1px dashed var(--signal); border-radius: 999px; pointer-events: none;
+  position: fixed; z-index: 59; border: 1px dashed var(--control-edge); border-radius: 999px; pointer-events: none;
   transition: border-color var(--dur-hover) var(--ease-hover), transform 180ms var(--ease-hover), opacity 160ms var(--ease-hover);
 }
-.forma-dock-snap-guide[data-active=true] { border-color: var(--signal); transform: scale(1.03); }
+.forma-dock-snap-guide[data-active=true] { border-color: var(--focus-ring-edge); transform: scale(1.03); }
 .forma-capsule-pill > span { position: relative; padding-block-end: 1px; }
 @media (hover: hover) {
   .forma-capsule-pill.forma-glass-bar:hover { background: var(--capsule-fill-hover); border-color: var(--line-strong); }
   .forma-capsule-stop:hover { background: var(--surface-hover); }
   .forma-send-orb:enabled:hover {
     transform: translate3d(0, -1px, 0);
-    box-shadow: 0 0 22px color-mix(in srgb, var(--signal) 45%, transparent), var(--capsule-orb-shadow);
+    box-shadow: var(--capsule-orb-shadow);
   }
   .forma-dock-grip:hover { background: var(--surface-hover); color: var(--fg); }
 }
@@ -148,9 +148,9 @@
   @keyframes fm-return-field { from { opacity: .78; transform: translate3d(0, 2px, 0) scale(1.06); } }
   @keyframes fm-send-place { from { opacity: 0; transform: translate3d(-16px, 0, 0) scale(.76); } }
   @keyframes fm-submit-pulse {
-    0% { box-shadow: var(--capsule-shadow), 0 0 0 0 color-mix(in srgb, var(--signal) 45%, transparent); }
-    60% { box-shadow: var(--capsule-shadow), 0 0 0 6px color-mix(in srgb, var(--signal) 18%, transparent); }
-    100% { box-shadow: var(--capsule-shadow); }
+    0% { transform: scale(1); opacity: 1; }
+    45% { transform: scale(0.985); opacity: 0.94; }
+    100% { transform: scale(1); opacity: 1; }
   }
 }
 @media (prefers-reduced-motion: reduce) {

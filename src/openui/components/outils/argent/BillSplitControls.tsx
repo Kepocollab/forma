@@ -240,6 +240,7 @@ export function BillPeopleBar({
                 <span className="rc-person-name-wrap" onClick={(e) => e.stopPropagation()}>
                   <input
                     type="text" className="rc-person-in" maxLength={20} disabled={readOnly}
+                    size={Math.max(3, Math.min((edit?.i === i ? edit.v : person).length, 14))}
                     aria-label={fr ? `Nom ${i + 1}` : `Participant ${i + 1}`}
                     value={edit?.i === i ? edit.v : person}
                     onFocus={() => setEdit({ i, v: person })}

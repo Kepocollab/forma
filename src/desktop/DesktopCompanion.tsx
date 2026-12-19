@@ -241,8 +241,11 @@ export function DesktopCompanion({
         <div onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "transform") clampLiveOrb(); }}
           style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, pointerEvents: "none", transform: `translate3d(${center.x}px, ${center.y}px, 0)`, transition: reduced.current ? undefined : `transform 560ms ${EASE}` }}>
           <div ref={orbWrapRef} data-drop-target={dragOver ? "true" : undefined} onPointerEnter={() => { void loadLiquidPrompt(); }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
-            style={{ position: "absolute", left: 0, top: 0, display: "flex", transform: "translate3d(-50%, -50%, 0)", pointerEvents: "none", borderRadius: "50%",
-              boxShadow: dragOver ? halo : "0 0 0 0 transparent, 0 0 0 0 transparent", transition: reduced.current ? undefined : `box-shadow 180ms ${EASE}` }}>
+            style={{ position: "absolute", left: 0, top: 0, display: "flex", transform: "translate3d(-50%, -50%, 0)", pointerEvents: "none", borderRadius: "50%" }}>
+            <span aria-hidden="true"
+              style={{ position: "absolute", inset: -3, borderRadius: "50%", pointerEvents: "none", boxShadow: halo,
+                opacity: dragOver ? 1 : 0, transform: dragOver ? "scale(1)" : "scale(0.92)",
+                transition: reduced.current ? undefined : `opacity 180ms ${EASE}, transform 180ms ${EASE}` }} />
             <TraitCompanion base={base} cue={cue} tether="stay" bounds=".wd-desktop-companion-bounds" prewarm={prewarm}
               label={fr ? "Forma — demander sur le bureau" : "Forma — ask on the desktop"} expanded={linkActive ? linkDockOpen : chatOpen}
               className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} />

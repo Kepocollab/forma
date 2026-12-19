@@ -12,8 +12,6 @@
   background: var(--glass-lens);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-lens);
-  -webkit-backdrop-filter: blur(8px) saturate(130%);
-  backdrop-filter: blur(8px) saturate(130%);
   scale: 1;
   transition:
     transform var(--lens-left-dur, 220ms) cubic-bezier(.25, .9, .3, 1),
@@ -106,8 +104,7 @@
     height 220ms var(--ease-morph),
     transform 160ms var(--ease-tactile),
     background-color 200ms var(--ease-morph),
-    border-color 200ms var(--ease-morph),
-    box-shadow 200ms var(--ease-morph);
+    border-color 200ms var(--ease-morph);
 }
 .forma-range-input:focus-visible + .forma-range-visual .forma-range-thumb {
   box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge), var(--shadow-thumb);
@@ -115,29 +112,25 @@
 @media (hover: hover) {
   .forma-range-wrap:hover .forma-range-thumb {
     transform: translate3d(-50%, -50%, 0) scale(1.1);
-    border-color: var(--ink-data, var(--signal));
+    border-color: var(--ink-data, var(--focus-ring-edge));
   }
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
 .forma-range-wrap:active .forma-range-thumb {
   width: 40px; height: 22px;
   transform: translate3d(-50%, -50%, 0) scale(var(--thumb-sx, 1), var(--thumb-sy, 1));
-  background: var(--glass-capsule);
+  background: var(--glass-modal);
   border-color: var(--glass-capsule-border);
-  box-shadow: var(--shadow-z2);
-  -webkit-backdrop-filter: blur(6px) saturate(150%);
-  backdrop-filter: blur(6px) saturate(150%);
+  box-shadow: var(--shadow-z2), inset 0 1px 0 var(--rim-top);
 }
 .forma-range-wrap[data-fine="true"] .forma-range-thumb {
   width: 30px; height: 22px;
-  background: var(--glass-capsule);
-  border-color: var(--signal);
-  box-shadow: var(--shadow-z2);
-  -webkit-backdrop-filter: blur(5px) saturate(140%);
-  backdrop-filter: blur(5px) saturate(140%);
+  background: var(--glass-modal);
+  border-color: var(--focus-ring-edge);
+  box-shadow: var(--shadow-z2), inset 0 1px 0 var(--rim-top);
 }
 .forma-range-wrap[data-detent="true"][data-dragging="true"] .forma-range-thumb {
-  border-color: var(--ink-data, var(--signal));
+  border-color: var(--ink-data, var(--focus-ring-edge));
 }
 
 /* Geste 3 — Liquid Expand (true CSS Grid 0fr <-> 1fr) & Lock/Merge confirms. */
@@ -166,17 +159,8 @@
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-/* Mask-Line Roll: text glides up smoothly inside a clipped line box. */
-.forma-mask-clip {
-  display: inline-block; overflow: hidden;
-  padding-top: 0.04em; margin-top: -0.04em;
-  padding-bottom: 0.14em; margin-bottom: -0.14em; vertical-align: bottom;
-}
+/* Mask-Line Roll: canonical .forma-mask-clip and @keyframes forma-mask-roll live in motion.css. */
 .forma-mask-roll { display: inline-block; animation: forma-mask-roll 320ms var(--ease-morph) both; }
-@keyframes forma-mask-roll {
-  from { opacity: 0; transform: translate3d(0, 100%, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
 
 /* Geste 4 — Confirmation Optical Wave: tactile anticipation + concentric ring. */
 .forma-wave-host { position: relative; overflow: hidden; }

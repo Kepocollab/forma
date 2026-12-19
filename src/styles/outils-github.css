@@ -5,7 +5,7 @@
   position: relative; flex: none; width: 42px; height: 24px; border: 0; border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 22%, var(--paper));
   box-shadow: inset 0 0 0 1.2px var(--control-edge); cursor: pointer;
-  transition: background-color 220ms var(--ease-settle), box-shadow 220ms var(--ease-settle);
+  transition: background-color 220ms var(--ease-settle);
 }
 .gh-switch::after {
   content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
@@ -149,7 +149,7 @@
 .grp-val { font-size: 18px; font-weight: 640; letter-spacing: -0.025em; color: var(--fg); line-height: 1.15; }
 .grp-val.is-ink { color: var(--ink); }
 .grp-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; gap: 2px; }
-.grp-seg { height: 100%; border-radius: 999px; transition: width 320ms var(--ease-morph); }
+.grp-seg { height: 100%; border-radius: 999px; transform-origin: left center; transition: transform 320ms var(--ease-morph), opacity 220ms var(--ease-tactile); }
 .grp-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--fg-muted); }
 .grp-lkey { display: inline-flex; align-items: center; gap: 5px; }
 .grp-ldash { width: 10px; height: 3px; border-radius: 99px; display: inline-block; }

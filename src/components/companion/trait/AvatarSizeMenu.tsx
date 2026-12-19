@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Minus, Plus } from "lucide-react";
 import "@/styles/avatarSize.css";
 
+export const AVATAR_MENU_EXIT_MS = 200;
+
 interface Props {
-  /** The avatar's moving centre (its `.trait-body`): the pill rides beside it, every frame. */
+  /** Whether the pill is open; stays mounted briefly when false for its GPU exit. */
+  open?: boolean;
+  /** The avatar's moving centre (its `.trait-body`): the pill sits beside it. */
   body: HTMLElement;
   /** The avatar's width at its biggest size: the pill keeps clear of it. */
   reach: number;
@@ -15,70 +19,126 @@ interface Props {
   onClose: () => void;
 }
 
-const OUT_MS = 160;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MENU_W = 196;
+const MENU_H = 48;
 
 /** Right-click on the avatar: a small pill to make it bigger or smaller. Stays open for several taps. */
-export function AvatarSizeMenu({ body, reach, canGrow, canShrink, onGrow, onShrink, onClose }: Props): JSX.Element {
+export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, onGrow, onShrink, onClose }: Props): JSX.Element {
   const fr = !document.documentElement.lang.startsWith("en");
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
-  const [leaving, setLeaving] = useState(false);
   const [tap, setTap] = useState<{ which: "grow" | "shrink"; n: number } | null>(null);
   const done = useRef(onClose);
   done.current = onClose;
-  const gone = useRef(false);
-  const leave = useRef(() => {
-    if (gone.current) return;
-    gone.current = true;
-    setLeaving(true);
-    setTimeout(() => done.current(), reduced() ? 0 : OUT_MS);
-  }).current;
+  const closing = !open;
+  // Beside the avatar, past the room its biggest size takes; the side is picked once per opening.
+  const gap = reach / 2 + 12;
 
   useEffect(() => {
+    if (!open) return;
     box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") leave(); };
+    const slot = body.closest<HTMLElement>(".trait-slot");
+    const dismiss = () => done.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        dismiss();
+      }
+    };
     // Grabbing the avatar itself keeps the pill: it follows the drag.
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!box.current?.contains(t) && !body.closest(".trait-slot")?.contains(t)) leave();
+      if (!box.current?.contains(t) && !slot?.contains(t)) dismiss();
     };
-    const onBlur = () => leave();
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("blur", dismiss);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("blur", dismiss);
     };
-  }, [leave, body]);
+  }, [open, body]);
 
-  // Beside the avatar, past the room its biggest size takes; the side is picked once, at opening.
-  const W = 196, H = 48, gap = reach / 2 + 12;
-  const [right] = useState(() => body.getBoundingClientRect().left + gap + W < window.innerWidth - 8);
-  useEffect(() => {
-    let raf = 0, lastX = -1e9, lastY = -1e9;
-    const follow = () => {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const slot = body.closest<HTMLElement>(".trait-slot");
+    const right = body.getBoundingClientRect().left + gap + MENU_W < window.innerWidth - 8;
+    if (box.current) box.current.style.transformOrigin = right ? `-${gap}px 50%` : `${MENU_W + gap}px 50%`;
+
+    let raf = 0;
+    let lastX = -1e9;
+    let lastY = -1e9;
+    const place = () => {
+      raf = 0;
       const c = body.getBoundingClientRect();
-      const x = Math.min(Math.max(8, right ? c.left + gap : c.left - gap - W), window.innerWidth - W - 8);
-      const y = Math.min(Math.max(8, c.top - H / 2), window.innerHeight - H - 8);
+      const x = Math.min(Math.max(8, right ? c.left + gap : c.left - gap - MENU_W), window.innerWidth - MENU_W - 8);
+      const y = Math.min(Math.max(8, c.top - MENU_H / 2), window.innerHeight - MENU_H - 8);
       if (anchor.current && (Math.abs(x - lastX) > 0.1 || Math.abs(y - lastY) > 0.1)) {
         anchor.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-        lastX = x; lastY = y;
+        lastX = x;
+        lastY = y;
       }
-      raf = requestAnimationFrame(follow);
     };
-    follow();
-    return () => cancelAnimationFrame(raf);
-  }, [body, right, gap]);
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(place); };
+
+    let dragging = false;
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      window.removeEventListener("pointermove", schedule);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+    const startDrag = (e: PointerEvent) => {
+      if (dragging || !e.isPrimary || e.button !== 0) return;
+      dragging = true;
+      window.addEventListener("pointermove", schedule, { passive: true });
+      window.addEventListener("pointerup", endDrag);
+      window.addEventListener("pointercancel", endDrag);
+    };
+
+    place();
+    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    window.visualViewport?.addEventListener("resize", schedule, { passive: true });
+    window.visualViewport?.addEventListener("scroll", schedule, { passive: true });
+    slot?.addEventListener("pointerdown", startDrag, { passive: true });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    if (ro) {
+      ro.observe(body);
+      if (slot) ro.observe(slot);
+      ro.observe(document.documentElement);
+    }
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      endDrag();
+      ro?.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
+      slot?.removeEventListener("pointerdown", startDrag);
+    };
+  }, [open, body, gap]);
+
   const press = (which: "grow" | "shrink", run: () => void) => { setTap((t) => ({ which, n: (t?.n ?? 0) + 1 })); run(); };
+  const exitStyle = closing
+    ? {
+        animationDuration: reduced() ? "0ms" : `${AVATAR_MENU_EXIT_MS}ms`,
+        animationTimingFunction: "var(--ease-tactile)",
+        pointerEvents: "none" as const,
+      }
+    : undefined;
 
   return createPortal(
     <div ref={anchor} className="av-size-anchor">
     <div ref={box} role="menu" aria-label={fr ? "Taille de Forma" : "Forma size"} data-testid="avatar-size-menu"
-      className="av-size" data-leaving={leaving ? "" : undefined}
-      style={{ transformOrigin: right ? `-${gap}px 50%` : `${W + gap}px 50%` }}
+      className="av-size" data-closing={closing ? "true" : undefined} data-leaving={closing ? "" : undefined}
+      style={exitStyle}
       // React events bubble out of a portal: keep these taps away from the avatar's own button.
       onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>

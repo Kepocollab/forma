@@ -153,10 +153,27 @@ export function SourceComposerBar({
   const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && isExplicitSample(sources));
   const hasTray = hasSources || hasPasteOffer || pasteModalOpen;
   const trayPresent = usePanelPresence(hasTray, 240);
+  const mentionPresent = usePanelPresence(mentionOpen, 220);
+  const pasteModalPresent = usePanelPresence(pasteModalOpen, 220);
+  // Bump the key on each fresh open so WorkspaceMentionMenu resets its internal leave refs.
+  const [mentionSession, setMentionSession] = useState({ open: mentionOpen, key: 0 });
+  if (mentionSession.open !== mentionOpen) {
+    setMentionSession({
+      open: mentionOpen,
+      key: mentionOpen ? mentionSession.key + 1 : mentionSession.key,
+    });
+  }
 
-  const mention = mentionOpen ? (
-    <WorkspaceMentionMenu open lang={lang} workspaces={mentionWorkspaces} getFacts={getMentionFacts}
-      onSelect={onSelectMention} onClose={onCloseMention} />
+  const mention = mentionPresent ? (
+    <WorkspaceMentionMenu
+      key={mentionSession.key}
+      open={mentionOpen}
+      lang={lang}
+      workspaces={mentionWorkspaces}
+      getFacts={getMentionFacts}
+      onSelect={onSelectMention}
+      onClose={onCloseMention}
+    />
   ) : null;
   // A floating chooser is not a source tray: it must consume zero layout.
   if (!trayPresent) return mention;
@@ -244,7 +261,7 @@ export function SourceComposerBar({
         </div>
       ) : null}
 
-      {onClosePasteModal && pasteModalOpen ? createPortal(
+      {onClosePasteModal && pasteModalPresent ? createPortal(
         <PasteExcerptModal
           open={pasteModalOpen}
           lang={lang}

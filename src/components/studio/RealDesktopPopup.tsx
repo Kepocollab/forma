@@ -37,6 +37,11 @@ export function RealDesktopPopup({
   const fr = lang === "fr";
   const [copied, setCopied] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) setDevOpen(false);
+  }
   const [launching, setLaunching] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const lastNoteRef = useRef<string>("");
@@ -48,7 +53,6 @@ export function RealDesktopPopup({
   useEffect(() => {
     if (!open) {
       setCopied(false);
-      setDevOpen(false);
       setLaunching(false);
       setStatusNote(null);
     }

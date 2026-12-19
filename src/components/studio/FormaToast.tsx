@@ -29,6 +29,9 @@ export interface FormaToastProps {
  */
 export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   const [displayed, setDisplayed] = useState<FormaToastData | null>(toast);
+  const [desktopAnchor, setDesktopAnchor] = useState<boolean>(
+    () => typeof document !== "undefined" && document.documentElement.dataset.formaDesktop === "on"
+  );
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const remainingRef = useRef(0);
@@ -36,7 +39,10 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
-  if (toast && toast !== displayed) setDisplayed(toast);
+  if (toast && toast !== displayed) {
+    setDisplayed(toast);
+    setDesktopAnchor(typeof document !== "undefined" && document.documentElement.dataset.formaDesktop === "on");
+  }
   const present = usePanelPresence(Boolean(toast), 320);
 
   useEffect(() => {
@@ -80,7 +86,11 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   const fr = lang === "fr";
 
   return (
-    <div className="forma-toast-anchor forma-toast-layer" data-tone={displayed.tone === "warn" ? "warn" : undefined}>
+    <div
+      className="forma-toast-anchor forma-toast-layer"
+      data-tone={displayed.tone === "warn" ? "warn" : undefined}
+      data-desktop-anchor={desktopAnchor ? "true" : undefined}
+    >
       <div
         role="status"
         aria-live="polite"

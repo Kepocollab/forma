@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import "./matrixExplainer.css";
 import { useWeightedMatrix, weightedScore } from "./weightedContext";
 import { WhyLeader } from "./WhyLeader";
@@ -14,6 +15,7 @@ import { MatrixPresets } from "./MatrixPresets";
 export function WeightedSpotlight() {
   const ctx = useWeightedMatrix();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsExpanded = usePanelPresence(detailsOpen, 280);
   const panelId = useId();
 
   const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
@@ -42,7 +44,11 @@ export function WeightedSpotlight() {
   const detailsLabel = lang === "fr" ? "Pourquoi #1 gagne & préréglages" : "Why #1 leads & presets";
 
   return (
-    <aside className="matrix-explainer" data-open={detailsOpen ? "true" : "false"}>
+    <aside
+      className="matrix-explainer"
+      data-open={detailsOpen ? "true" : "false"}
+      data-expanded={detailsExpanded ? "true" : "false"}
+    >
       <button
         type="button"
         className="matrix-details-toggle forma-focus-glow"

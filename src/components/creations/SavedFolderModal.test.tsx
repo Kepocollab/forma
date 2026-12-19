@@ -70,7 +70,8 @@ describe("SavedFolderDrawerView", () => {
     expect(emptyEn).toContain('data-layout="drawer"');
     expect(emptyEn).toContain(">Saved<");
     expect(emptyEn).toContain("No saved micro-apps yet");
-    expect(emptyEn).toContain("Click Save in a widget’s top bar to reopen it here anytime.");
+    expect(emptyEn).not.toContain("sf-empty-hint");
+    expect(emptyEn).not.toContain("Click Save in a widget’s top bar to reopen it here anytime.");
 
     const emptyFr = renderToStaticMarkup(
       <SavedFolderDrawerView
@@ -85,7 +86,8 @@ describe("SavedFolderDrawerView", () => {
     );
     expect(emptyFr).toContain(">Créations<");
     expect(emptyFr).toContain("Aucune création enregistrée");
-    expect(emptyFr).toContain("Clique sur Sauvegarder en haut d’un widget pour le retrouver ici.");
+    expect(emptyFr).not.toContain("sf-empty-hint");
+    expect(emptyFr).not.toContain("Clique sur Sauvegarder en haut d’un widget pour le retrouver ici.");
     expect(emptyFr).toContain("data-closing");
   });
 

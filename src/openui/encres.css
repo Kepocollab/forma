@@ -11,7 +11,7 @@
 [data-ink] .ev-cell[data-leading="true"] .ev-track > span { background: var(--ink-data); }
 [data-ink] .dy-row:focus-within .dy-interval:not([data-late="true"]) { outline: 1px solid var(--fg); }
 [data-ink] .fl-current { stroke: var(--ink-data); }
-[data-ink] .fl-curve:has(input:focus-visible) { outline: none; border-radius: 10px; box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
+[data-ink] .fl-curve:has(input:focus-visible) { outline: 1px solid var(--focus-ring-edge); border-radius: 10px; box-shadow: none; }
 [data-ink] .fl-curve:is(:focus-within, :active) .fl-marker { scale: 1.3; transform-origin: 0 0; }
 
 /* `.fp` pins its own --ink-data default (plan.css); carry the host ink on a private

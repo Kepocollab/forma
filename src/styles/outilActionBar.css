@@ -8,8 +8,6 @@
   background: var(--glass-modal);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-z2);
-  -webkit-backdrop-filter: blur(12px) saturate(125%);
-  backdrop-filter: blur(12px) saturate(125%);
   opacity: 1;
   pointer-events: auto;
   z-index: 24;
@@ -18,7 +16,7 @@
 
 .outil-action-bar[data-variant="floating"] {
   position: absolute;
-  top: -22px;
+  top: -38px;
   right: 10px;
   background: var(--surface);
   -webkit-backdrop-filter: none;
@@ -27,13 +25,17 @@
 
 .outil-action-bar[data-variant="inset"] {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
+  background: var(--surface-alt);
+  border-color: var(--line);
+  box-shadow: none;
 }
 
 .outil-action-bar[data-variant="inline"] {
   position: relative;
   flex-shrink: 0;
+  margin-inline-start: 10px;
   background: var(--glass-surface);
   border-color: var(--line);
   box-shadow: none;
@@ -45,14 +47,26 @@
   pointer-events: none;
 }
 
-:is(.outil-frame, .rich-draw-card, .nb-board-box, .nb-board-shell):is(:hover, :focus-within) .outil-action-bar .outil-action-btn,
-.outil-action-bar:is(:hover, :focus-within, [data-saved="true"]) .outil-action-btn {
+:is(.outil-frame, .rich-draw-card, .nb-board-box, .nb-board-shell):focus-within .outil-action-bar .outil-action-btn,
+.outil-action-bar:is(:focus-within, [data-saved="true"]) .outil-action-btn {
   opacity: 1;
 }
 
-.outil-action-bar[data-variant="inline"]:is(:hover, :focus-within, [data-saved="true"]),
-:is(.nb-board-box, .nb-board-shell):is(:hover, :focus-within) .outil-action-bar[data-variant="inline"] {
+.outil-action-bar[data-variant="inline"]:is(:focus-within, [data-saved="true"]),
+:is(.nb-board-box, .nb-board-shell):focus-within .outil-action-bar[data-variant="inline"] {
   border-color: var(--line-strong);
+}
+
+@media (hover: hover) {
+  :is(.outil-frame, .rich-draw-card, .nb-board-box, .nb-board-shell):hover .outil-action-bar .outil-action-btn,
+  .outil-action-bar:hover .outil-action-btn {
+    opacity: 1;
+  }
+
+  .outil-action-bar[data-variant="inline"]:hover,
+  :is(.nb-board-box, .nb-board-shell):hover .outil-action-bar[data-variant="inline"] {
+    border-color: var(--line-strong);
+  }
 }
 
 .outil-action-bar .outil-action-btn {
@@ -73,9 +87,11 @@
   transition: opacity 180ms var(--ease-tactile), transform 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile);
 }
 
-.outil-action-bar .outil-action-btn:hover {
-  background: var(--surface-hover);
-  color: var(--fg);
+@media (hover: hover) {
+  .outil-action-bar .outil-action-btn:hover {
+    background: var(--surface-hover);
+    color: var(--fg);
+  }
 }
 
 .outil-action-bar .outil-action-btn:active {
@@ -92,9 +108,9 @@
   color: var(--positive);
 }
 
-@media (hover: none), (pointer: coarse) {
+@media (hover: none), (pointer: coarse), (max-width: 639px) {
   .outil-action-bar .outil-action-btn { opacity: 1; width: 44px; height: 44px; }
-  .outil-action-bar[data-variant="floating"] { top: -30px; }
+  .outil-action-bar[data-variant="floating"] { top: -52px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

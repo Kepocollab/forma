@@ -249,10 +249,8 @@ export const GitTimeMachine = defineComponent({
             </div>
           </SmoothHeight>
 
-          <div className="gtm-foot">
-            <span className="gtm-sub">
-              {isLive ? (fr ? "Live · lecture seule" : "Live · read-only") : (fr ? "Démo · lecture seule" : "Demo · read-only")}
-            </span>
+          <div className={`gtm-foot${isLive ? " justify-end" : ""}`}>
+            {isLive ? null : <span className="gtm-sub">{fr ? "Démo" : "Demo"}</span>}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="chip" disabled={loading} onClick={refresh}>
                 {fr ? "Actualiser" : "Refresh"}

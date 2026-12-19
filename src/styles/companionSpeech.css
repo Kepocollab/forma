@@ -1,10 +1,10 @@
-/* Forma desktop companion — liquid-glass speech bubble.
-   GPU-only enter / exit / thinking motion, warm Atelier glass in Light & Dark,
+/* Forma desktop companion — crisp warm speech bubble.
+   GPU-only enter / exit / thinking motion without backdrop-filter (zero rAF stutter),
    amber hairline for honest refusals, compact pill for thinking, ≤ 310px wide. */
 
 .wd-sp {
-  --wd-sp-bg: rgba(255, 253, 249, 0.88);
-  --wd-sp-edge: rgba(24, 22, 19, 0.14);
+  --wd-sp-bg: var(--glass-modal);
+  --wd-sp-edge: var(--line-strong);
   --wd-sp-rim: rgba(255, 255, 255, 0.74);
   --wd-sp-fg: #181613;
   --wd-sp-muted: #5c554c;
@@ -24,8 +24,6 @@
 .wd-sp[data-side="above"] { --wd-sp-shift: 6px; transform-origin: 50% 100%; }
 .wd-sp[data-tone="cannot"] { --wd-sp-edge: rgba(180, 83, 9, 0.3); }
 :root.dark .wd-sp, [data-theme="dark"] .wd-sp {
-  --wd-sp-bg: rgba(26, 24, 21, 0.86);
-  --wd-sp-edge: rgba(245, 241, 233, 0.16);
   --wd-sp-rim: rgba(255, 253, 248, 0.12);
   --wd-sp-fg: #f5f1e9;
   --wd-sp-muted: #a9a094;
@@ -41,14 +39,9 @@
   background: var(--wd-sp-bg);
   border: 1px solid var(--wd-sp-edge);
   box-shadow: var(--wd-sp-shadow), inset 0 1px 0 var(--wd-sp-rim);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
   pointer-events: auto;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .wd-sp-surface, .wd-sp-tail { background: var(--glass-modal); }
 }
 .wd-sp[data-state="thinking"] .wd-sp-surface {
   display: grid;
@@ -73,7 +66,7 @@
   pointer-events: none;
 }
 
-/* Directional glass pointer toward the avatar. */
+/* Directional pointer toward the avatar. */
 .wd-sp-tail {
   position: absolute;
   left: 50%;
@@ -83,8 +76,6 @@
   border-right: 1px solid var(--wd-sp-edge);
   border-bottom: 1px solid var(--wd-sp-edge);
   border-bottom-right-radius: 2px;
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
   opacity: 0;
   pointer-events: none;
 }

@@ -1,6 +1,7 @@
 /** What the card beside a linked window says: one repère. */
-import type { JSX } from "react";
+import { useEffect, useRef, type JSX } from "react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, LayoutGrid, Lock, MessageCircle, PenLine, Undo2, X } from "lucide-react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import type { LiveMark } from "./useReperes";
 
 const LABEL = {
@@ -19,6 +20,22 @@ export interface MarkCardProps {
   onAct: () => void;
   onUndo: () => void;
   onClose: () => void;
+}
+
+function NoteSlot({ note }: { note: LiveMark["note"] }): JSX.Element {
+  const lastRef = useRef<NonNullable<LiveMark["note"]> | null>(note ?? null);
+  if (note) lastRef.current = note;
+  const open = Boolean(note);
+  const present = usePanelPresence(open, 220);
+  const shown = note ?? lastRef.current;
+  useEffect(() => { if (!present) lastRef.current = null; }, [present]);
+  return (
+    <div className="rp-note-wrap" data-open={open ? "true" : "false"} aria-hidden={!open || undefined}>
+      <div className="rp-note-inner">
+        {present && shown ? <div className="rp-note" data-tone={shown.tone}>{shown.text}</div> : null}
+      </div>
+    </div>
+  );
 }
 
 export function MarkCard({ lang, mark: m, index, count, streaming = false, onStep, onAct, onUndo, onClose }: MarkCardProps): JSX.Element {
@@ -60,7 +77,7 @@ export function MarkCard({ lang, mark: m, index, count, streaming = false, onSte
             </> : <button type="button" className="rp-act" onClick={onAct}><ActIcon size={14} strokeWidth={2} aria-hidden="true" />{m.action.label}</button>}
           </div>
         ) : null}
-        {m.note ? <div className="rp-note" data-tone={m.note.tone}>{m.note.text}</div> : null}
+        <NoteSlot note={m.note} />
       </div>
     </div>
   );

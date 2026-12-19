@@ -10,7 +10,7 @@
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 160ms var(--ease-tactile), box-shadow var(--dur-hover) var(--ease-hover);
+    transform 160ms var(--ease-tactile);
 }
 .gw-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
 
@@ -26,17 +26,16 @@
     background: var(--surface-hover); border-color: var(--line-strong); color: var(--fg);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover {
-    transform: translate3d(0, -1.5px, 0) scale(1.03);
-    box-shadow: var(--shadow-card);
+    transform: translate3d(0, -1.5px, 0);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-drive {
-    transform: translate3d(-4px, -1.5px, 0) rotate(-13deg) scale(1.07);
+    transform: translate3d(-4px, -1.5px, 0) rotate(-13deg);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-gmail {
-    transform: translate3d(0, -2.5px, 0) scale(1.08);
+    transform: translate3d(0, -2.5px, 0);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-calendar {
-    transform: translate3d(4px, -1.5px, 0) rotate(13deg) scale(1.07);
+    transform: translate3d(4px, -1.5px, 0) rotate(13deg);
   }
 }
 .gw-trigger[aria-expanded="true"],
@@ -56,7 +55,7 @@
 .gw-icon-drive,
 .gw-icon-gmail,
 .gw-icon-calendar {
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 .gw-icon-drive { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(-7deg); }
