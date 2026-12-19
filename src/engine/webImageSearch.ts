@@ -1,4 +1,5 @@
 /** Public web photo search for MediaBoard — Wikimedia Commons only, no API key, no user data. */
+import { isNativeWebview } from "@/utils/nativeFetch";
 export const WEB_IMAGE_HOST = "https://upload.wikimedia.org/";
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
 const COMMONS_FILE_PAGE = "https://commons.wikimedia.org/wiki/";
@@ -124,6 +125,12 @@ async function fromCommons(query: string, limit: number, signal?: AbortSignal): 
   }
 }
 
+function shouldSkipImagesApi(): boolean {
+  if (isNativeWebview()) return true;
+  return typeof location !== "undefined" && location.port === "4319"
+    && (location.hostname === "127.0.0.1" || location.hostname === "localhost" || location.hostname === "[::1]");
+}
+
 /** Verified photos for one short query. LRU-cached; `/api/images` first, CORS Commons fallback. */
 export function searchWebImages(query: string, limit = 4, signal?: AbortSignal): Promise<WebImageResult[]> {
   const q = cleanQuery(query);
@@ -133,7 +140,8 @@ export function searchWebImages(query: string, limit = 4, signal?: AbortSignal):
   const key = `${q.toLowerCase()}|${size}`;
   const cached = cache.get(key);
   if (cached) { cache.delete(key); cache.set(key, cached); return cached; }
-  const request = (async () => (await fromApi(q, size, signal)) ?? fromCommons(q, size, signal))().catch((error: unknown) => { cache.delete(key); throw error; });
+  const request = (async () => (shouldSkipImagesApi() ? null : await fromApi(q, size, signal)) ?? fromCommons(q, size, signal))()
+    .catch((error: unknown) => { cache.delete(key); throw error; });
   if (!signal) remember(key, request);
   else request.then((items) => { if (!signal.aborted) remember(key, Promise.resolve(items)); }, () => undefined);
   return request;

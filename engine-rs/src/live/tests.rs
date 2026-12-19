@@ -122,12 +122,12 @@ fn status_json_never_leaks_the_key() {
     }
 }
 
-struct Captured {
-    head: String,
-    body: String,
+pub(super) struct Captured {
+    pub(super) head: String,
+    pub(super) body: String,
 }
 
-fn serve_once(listener: TcpListener, reply: Vec<u8>) -> JoinHandle<Captured> {
+pub(super) fn serve_once(listener: TcpListener, reply: Vec<u8>) -> JoinHandle<Captured> {
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept upstream");
         stream.set_read_timeout(Some(Duration::from_secs(15))).ok();
@@ -161,7 +161,7 @@ fn serve_once(listener: TcpListener, reply: Vec<u8>) -> JoinHandle<Captured> {
     })
 }
 
-fn listen() -> (TcpListener, u16) {
+pub(super) fn listen() -> (TcpListener, u16) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind upstream");
     let port = listener.local_addr().expect("upstream address").port();
     (listener, port)
@@ -174,7 +174,7 @@ fn client_pair() -> (TcpStream, TcpStream) {
     (server, client)
 }
 
-fn call(body: &str, config: &LiveConfig) -> (u16, String) {
+pub(super) fn call(body: &str, config: &LiveConfig) -> (u16, String) {
     let (mut server, mut client) = client_pair();
     stream_with_config(&mut server, body, config, None).expect("stream");
     drop(server);
@@ -186,7 +186,7 @@ fn call(body: &str, config: &LiveConfig) -> (u16, String) {
     (status, body.to_string())
 }
 
-fn error_field(body: &str, field: &str) -> String {
+pub(super) fn error_field(body: &str, field: &str) -> String {
     Json::parse(body).expect("error json").get("error")
         .and_then(|error| error.get(field)).and_then(Json::as_str).unwrap_or("").to_string()
 }

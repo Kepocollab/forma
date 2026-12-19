@@ -158,7 +158,7 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
     window.dispatchEvent(new CustomEvent("forma:link-read", {
       detail: { windowId, kind: "real", blocks: blocks.length, trusted: res.trusted, masked, reason: res.reason, app: safeApp, sample },
     }));
-    const readReason = res.trusted ? "ok" : (res.reason || "read_failed");
+    const readReason = res.reason || (res.trusted ? "ok" : "read_failed");
     return {
       win, blocks, byId: new Map(), known: (id) => blocks.some((b) => b.id === id),
       provider: provider ?? { place: safeApp }, extra, files: undefined, hash,

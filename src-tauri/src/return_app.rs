@@ -112,7 +112,7 @@ fn start_return(
     if token == 0 {
         return None;
     }
-    state.hit.set_regions(Vec::new());
+    state.hit.pause_regions();
     state.hit.ignoring.store(true, Ordering::Relaxed);
     state.hit.over_hit.store(false, Ordering::Relaxed);
     if let Some(overlay) = overlay_window(app) {
@@ -192,6 +192,7 @@ pub fn cancel_return(app: &AppHandle, state: &OverlayState) -> bool {
     if !state.ret.cancel() {
         return false;
     }
+    state.hit.restore_regions();
     if let Some(main) = main_window(app) {
         let _ = main.hide();
     }
@@ -199,19 +200,14 @@ pub fn cancel_return(app: &AppHandle, state: &OverlayState) -> bool {
 }
 
 fn reset_overlay_state(state: &OverlayState) {
-    let next = state.enter_seq.load(Ordering::SeqCst).saturating_add(1);
-    state.enter_seq.store(next, Ordering::SeqCst);
+    state.enter_seq.fetch_add(1, Ordering::SeqCst);
     state.launched.store(0, Ordering::SeqCst);
     state.capture_done.store(0, Ordering::SeqCst);
     state.handoff_done.store(0, Ordering::SeqCst);
     if let Ok(mut slot) = state.handoff_trait.lock() { *slot = None; }
-    if let Ok(mut slot) = state.pending.lock() {
-        *slot = None;
-    }
-    if let Ok(mut slot) = state.cover.lock() {
-        *slot = None;
-    }
-    state.hit.set_regions(Vec::new());
+    if let Ok(mut slot) = state.pending.lock() { *slot = None; }
+    if let Ok(mut slot) = state.cover.lock() { *slot = None; }
+    state.hit.clear_all_regions();
     state.visible.store(false, Ordering::SeqCst);
     state.hit.ignoring.store(true, Ordering::Relaxed);
     state.hit.over_hit.store(false, Ordering::Relaxed);
@@ -242,19 +238,11 @@ fn show_main(app: &AppHandle, focus: bool) {
 }
 
 fn clean_theme(value: Option<&str>) -> Option<&'static str> {
-    match value {
-        Some("light") => Some("light"),
-        Some("dark") => Some("dark"),
-        _ => None,
-    }
+    match value { Some("light") => Some("light"), Some("dark") => Some("dark"), _ => None }
 }
 
 fn clean_lang(value: Option<&str>) -> Option<&'static str> {
-    match value {
-        Some("fr") => Some("fr"),
-        Some("en") => Some("en"),
-        _ => None,
-    }
+    match value { Some("fr") => Some("fr"), Some("en") => Some("en"), _ => None }
 }
 
 fn event_script(name: &str, detail: &Value) -> String {

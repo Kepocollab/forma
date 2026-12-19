@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativeDock } from "./NativeDock";
 import { NativeDockPopover } from "./nativeDockParts";
+import { LANG_KEY, readOverlayLang } from "./nativeOverlayEnv";
 import { FOCUS_THROTTLE_MS, shouldFocusOverlay } from "./nativeOverlayFocus";
 import { HIT_REGIONS_DIRTY_EVENT, NATIVE_HIT_SELECTOR, PRIORITY_SELECTOR } from "./useNativeHitRegions";
 import {
@@ -45,9 +46,7 @@ describe("tauriBridge", () => {
     await expect(focusOverlay()).resolves.toBeUndefined();
     await expect(notifyOverlayReady()).resolves.toBeNull();
     expect(() => hideOverlay()).not.toThrow();
-    stubInternals(async () => {
-      throw new Error("offline");
-    });
+    stubInternals(async () => { throw new Error("offline"); });
     await expect(setClickThrough(false)).resolves.toBeUndefined();
     await expect(desktopInfo()).resolves.toBeNull();
     await expect(setHitRegions([[0, 0, 10, 10]])).resolves.toBeUndefined();
@@ -56,10 +55,10 @@ describe("tauriBridge", () => {
   });
 
   it("validates desktopInfo payloads", async () => {
-    stubInternals(async () => ({ platform: "mac", version: "0.1.0" }));
-    await expect(desktopInfo()).resolves.toEqual({ platform: "mac", version: "0.1.0" });
+    stubInternals(async () => ({ platform: "mac", version: "1.0.0" }));
+    await expect(desktopInfo()).resolves.toEqual({ platform: "mac", version: "1.0.0" });
     vi.unstubAllGlobals();
-    stubInternals(async () => ({ platform: "amiga", version: "0.1.0" }));
+    stubInternals(async () => ({ platform: "amiga", version: "1.0.0" }));
     await expect(desktopInfo()).resolves.toBeNull();
   });
 
@@ -83,9 +82,7 @@ describe("tauriBridge", () => {
     expect(invoke).toHaveBeenCalledWith("enter_real_desktop", { lang: "fr", theme: "dark" });
     await expect(enterRealDesktop()).resolves.toBe(true);
     expect(invoke).toHaveBeenLastCalledWith("enter_real_desktop", { lang: undefined, theme: undefined });
-    stubInternals(async () => {
-      throw new Error("offline");
-    });
+    stubInternals(async () => { throw new Error("offline"); });
     await expect(enterRealDesktop({ lang: "en", theme: "light" })).resolves.toBe(false);
   });
 
@@ -139,9 +136,10 @@ describe("NativeDock", () => {
       onOpenCreations: () => undefined, onToggleTheme: () => undefined, onHide: () => undefined,
     };
     const html = renderToStaticMarkup(<NativeDockPopover {...props} />);
-    for (const label of ["Créations", "Explorateur", "Chrome", "Terminal", "Corbeille", "Clair", "Masquer"]) {
+    for (const label of ["Créations", "Explorateur", "Chrome", "Terminal", "Corbeille", "Réglages IA", "Clair", "Masquer"]) {
       expect(html).toContain(label);
     }
+    expect(html).toContain('data-testid="native-dock-live-settings"');
     expect(html).toContain('id="ns-popover"');
     expect(html).toContain('role="dialog"');
     expect(html).toContain("data-native-hit");
@@ -150,6 +148,7 @@ describe("NativeDock", () => {
     expect(html).not.toContain("data-closing");
     const english = renderToStaticMarkup(<NativeDockPopover {...props} fr={false} theme="light" closing />);
     expect(english).toContain("Saved");
+    expect(english).toContain("AI Settings");
     expect(english).toContain("Hide");
     expect(english).toContain("Dark");
     expect(english).toContain('data-closing="true"');
@@ -197,6 +196,8 @@ describe("NativeDock", () => {
 describe("multi-page desktop entry", () => {
   it("ships overlay.html wired to /src/overlay.tsx and a multi-page Vite build", () => {
     const html = readFileSync(new URL("../../../overlay.html", import.meta.url), "utf8");
+    expect(html).toContain('data-shell="native"');
+    expect(html).toContain("background: transparent");
     expect(html).toContain("<title>Forma Desktop</title>");
     expect(html).toContain('<div id="root"></div>');
     expect(html).toContain('src="/src/overlay.tsx"');
@@ -208,6 +209,16 @@ describe("multi-page desktop entry", () => {
     const config = readFileSync(new URL("../../../vite.config.ts", import.meta.url), "utf8");
     expect(config).toContain('"overlay.html"');
     expect(config).toContain('"index.html"');
+  });
+
+  it("reads forma-language first and falls back to legacy forma-native-lang", () => {
+    expect(LANG_KEY).toBe("forma-language");
+    const store = new Map<string, string>([["forma-native-lang", "fr"]]);
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } } });
+    expect(readOverlayLang()).toBe("fr");
+    expect(store.get("forma-language")).toBe("fr");
+    store.set("forma-language", "en");
+    expect(readOverlayLang()).toBe("en");
   });
 
   it("keeps the main entry web-like and never mounts the overlay shell there", () => {
@@ -269,9 +280,7 @@ describe("native.css", () => {
     for (const surface of [
       ".forma-lq-bar", ".forma-lq-bubble", ".wd-sp-surface", ".av-size", ".rp-dock", ".fs-popup",
       ".outil-ctx-menu", ".wd-menu", ".trash-target", ".archive-drawer",
-    ]) {
-      expect(css).toContain(surface);
-    }
+    ]) expect(css).toContain(surface);
     expect(css).toContain("background: var(--glass-modal)");
     expect(css).toContain("background: var(--surface)");
     expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*ns-pop\[data-closing="true"\][\s\S]*animation: none/);

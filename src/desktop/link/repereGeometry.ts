@@ -30,7 +30,7 @@ export interface CardPlacement {
 export const PIN = 22, HEAD = 42, CARD_W = 300, GAP = 14, DOCK_H = 44, EDGE = 12;
 const DOCK_MIN_SCALE = 0.76, DOCK_MAX_SCALE = 1.18;
 const EDGE_UP_PAD = 8, EDGE_DOWN_PAD = 9;
-const F_BUTTON_CLEAR = 72, FOOTER_PAD = 30;
+const HANDLE_CLEAR = 74, FOOTER_PAD = 30;
 const ARROW_MIN = 18, ARROW_MIN_TIGHT = 14, ARROW_BOTTOM_PAD = 26;
 /** `.trait-hit` (r=62) extends 22.1% of diameter past `.trait-fill` (r=43) on each side. */
 const HIT_PAD_RATIO = (62 / 43 - 1) / 2;
@@ -141,27 +141,28 @@ export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1
   const halfDX = (visW - w) / 2, halfDY = (visH - DOCK_H) / 2;
   const minX = EDGE + halfDX, maxX = Math.max(minX, s.vw - w - EDGE - halfDX);
   const minY = EDGE + halfDY, maxY = Math.max(minY, s.bottom - DOCK_H - 8 - halfDY);
+  const handleMaxY = Math.max(minY, s.vh - HANDLE_CLEAR - DOCK_H - halfDY);
+  const capY = (x: number): number => (x + w + halfDX > s.vw - HANDLE_CLEAR && s.vh > HANDLE_CLEAR + DOCK_H ? Math.min(maxY, handleMaxY) : maxY);
   if (trait && trait.w > 8 && trait.h > 8) {
     const cx = trait.x + trait.w / 2;
     const xCentered = clamp(cx - w / 2, minX, maxX);
     const aboveGap = traitHitGap(trait, 10);
     const aboveY = trait.y - aboveGap - (DOCK_H + visH) / 2;
-    if (aboveY - halfDY >= EDGE) return { x: xCentered, y: Math.min(aboveY, maxY), w, h: DOCK_H };
+    if (aboveY - halfDY >= EDGE) return { x: xCentered, y: Math.min(aboveY, capY(xCentered)), w, h: DOCK_H };
     const gapX = traitHitGap(trait, 12) + halfDX;
     const leftX = trait.x - gapX - w;
     const rightX = trait.x + trait.w + gapX;
-    const midY = clamp(trait.y + (trait.h - DOCK_H) / 2, minY, maxY);
     if (!narrow) {
       const fitsLeft = leftX - halfDX >= EDGE;
       const fitsRight = rightX + w + halfDX <= s.vw - EDGE;
-      if (fitsLeft && (!fitsRight || trait.x >= s.vw - (trait.x + trait.w))) return { x: leftX, y: midY, w, h: DOCK_H };
-      if (fitsRight) return { x: rightX, y: midY, w, h: DOCK_H };
+      if (fitsLeft && (!fitsRight || trait.x >= s.vw - (trait.x + trait.w))) return { x: leftX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(leftX)), w, h: DOCK_H };
+      if (fitsRight) return { x: rightX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(rightX)), w, h: DOCK_H };
     }
-    const belowY = clamp(trait.y + trait.h + aboveGap + halfDY, minY, maxY);
+    const belowY = clamp(trait.y + trait.h + aboveGap + halfDY, minY, capY(xCentered));
     return { x: xCentered, y: belowY, w, h: DOCK_H };
   }
   const x = narrow ? clamp((s.vw - w) / 2, minX, maxX) : clamp(W.x + (W.w - w) / 2, minX, maxX);
-  const y = clamp(W.y - visH - 10 + halfDY, minY, maxY);
+  const y = clamp(W.y - visH - 10 + halfDY, minY, capY(x));
   return { x, y, w, h: DOCK_H };
 }
 
@@ -189,7 +190,7 @@ export function cardPlace(
   const countPinHits = (b: Box) => pinBoxes.reduce((n, p) => n + (rectsHit(b, p) ? 1 : 0), 0);
   if (s.vw < 640) {
     const w = Math.max(120, s.vw - 2 * EDGE);
-    const baseBot = Math.min(s.bottom - 8, s.vh > 140 ? s.vh - F_BUTTON_CLEAR : s.bottom - 8);
+    const baseBot = Math.min(s.bottom - 8, s.vh > 140 ? s.vh - HANDLE_CLEAR : s.bottom - 8);
     const dockLow = visDock.y > s.bottom / 2;
     const maxY = dockLow ? Math.min(baseBot, visDock.y - 8) : baseBot;
     const minY = !dockLow ? Math.max(EDGE, visDock.y + visDock.h + 8) : EDGE;
@@ -209,14 +210,15 @@ export function cardPlace(
   }
   const w = CARD_W, mid = anchor.y + Math.min(Math.max(0, anchor.h), 44) / 2;
   const maxScreenY = Math.max(EDGE, s.bottom - h - 8);
+  const maxYFor = (x: number): number => (x + w > s.vw - HANDLE_CLEAR && s.vh > HANDLE_CLEAR + EDGE ? Math.min(maxScreenY, Math.max(EDGE, s.vh - HANDLE_CLEAR - h)) : maxScreenY);
   const head = Math.max(HEAD, opts?.headOffset ?? HEAD);
   const pickSideY = (x: number): { y: number; blocked: number } => {
-    const ideal = clamp(mid - 26, EDGE, maxScreenY);
+    const capY = maxYFor(x), ideal = clamp(mid - 26, EDGE, capY);
     const ys = [ideal, dockPad.y - h - 8, dockPad.y + dockPad.h + 8];
     if (traitPad) ys.push(traitPad.y - h - 8, traitPad.y + traitPad.h + 8);
     let bestY = ideal, bestBlocked = Infinity, bestDist = Infinity;
     for (const rawY of ys) {
-      const cy = clamp(rawY, EDGE, maxScreenY);
+      const cy = clamp(rawY, EDGE, capY);
       const b = obsHit({ x, y: cy, w, h });
       const d = Math.abs(cy - ideal);
       if (b < bestBlocked || (b === bestBlocked && d < bestDist)) { bestY = cy; bestBlocked = b; bestDist = d; }
@@ -232,33 +234,36 @@ export function cardPlace(
 
   const rightX = clamp(W.x + W.w - w - EDGE, EDGE, s.vw - w - EDGE);
   const leftX = clamp(W.x + EDGE, EDGE, s.vw - w - EDGE);
-  const topY = Math.min(Math.max(EDGE, W.y + head + 8), maxScreenY);
+  const topYFor = (x: number): number => Math.min(Math.max(EDGE, W.y + head + 8), maxYFor(x));
   const footerPad = W.h >= head + h + 46 ? FOOTER_PAD : 12;
   const botY = (x: number): number => {
+    const capY = maxYFor(x), ty = topYFor(x);
     const overlapsDockX = x < visDock.x + visDock.w + 6 && x + w > visDock.x - 6;
-    const dockFloor = overlapsDockX && visDock.y > s.bottom / 2 ? visDock.y - h - 12 : maxScreenY;
-    return clamp(Math.min(W.y + W.h - h - footerPad, dockFloor, maxScreenY), topY, maxScreenY);
+    const dockFloor = overlapsDockX && visDock.y > s.bottom / 2 ? visDock.y - h - 12 : capY;
+    return clamp(Math.min(W.y + W.h - h - footerPad, dockFloor, capY), ty, capY);
   };
   const raw: Array<readonly [number, number, 0 | 1 | 2]> = [
     [rightX, botY(rightX), 0], [leftX, botY(leftX), 0],
-    [rightX, clamp(anchor.y - h - 10, topY, maxScreenY), 1], [leftX, clamp(anchor.y - h - 10, topY, maxScreenY), 1],
-    [rightX, clamp(anchor.y + anchor.h + 10, topY, maxScreenY), 1], [leftX, clamp(anchor.y + anchor.h + 10, topY, maxScreenY), 1],
+    [rightX, clamp(anchor.y - h - 10, topYFor(rightX), maxYFor(rightX)), 1], [leftX, clamp(anchor.y - h - 10, topYFor(leftX), maxYFor(leftX)), 1],
+    [rightX, clamp(anchor.y + anchor.h + 10, topYFor(rightX), maxYFor(rightX)), 1], [leftX, clamp(anchor.y + anchor.h + 10, topYFor(leftX), maxYFor(leftX)), 1],
   ];
   for (const x of [rightX, leftX]) {
+    const ty = topYFor(x), capY = maxYFor(x);
     for (const p of pinBoxes) {
-      if (x < p.x + p.w && x + w > p.x) raw.push([x, clamp(p.y - h - 6, topY, maxScreenY), 1], [x, clamp(p.y + p.h + 6, topY, maxScreenY), 1]);
+      if (x < p.x + p.w && x + w > p.x) raw.push([x, clamp(p.y - h - 6, ty, capY), 1], [x, clamp(p.y + p.h + 6, ty, capY), 1]);
     }
   }
-  if (anchor.x - w - 12 >= EDGE) raw.push([anchor.x - w - 12, clamp(mid - 26, topY, maxScreenY), 1]);
-  if (anchor.x + anchor.w + 12 + w <= s.vw - EDGE) raw.push([anchor.x + anchor.w + 12, clamp(mid - 26, topY, maxScreenY), 1]);
-  raw.push([rightX, topY, 2], [leftX, topY, 2]);
+  const axL = anchor.x - w - 12, axR = anchor.x + anchor.w + 12;
+  if (axL >= EDGE) raw.push([axL, clamp(mid - 26, topYFor(axL), maxYFor(axL)), 1]);
+  if (axR + w <= s.vw - EDGE) raw.push([axR, clamp(mid - 26, topYFor(axR), maxYFor(axR)), 1]);
+  raw.push([rightX, topYFor(rightX), 2], [leftX, topYFor(leftX), 2]);
   const seen = new Set<string>();
   const cands = raw.filter(([cx, cy]) => { const k = `${Math.round(cx)},${Math.round(cy)}`; if (seen.has(k)) return false; seen.add(k); return true; });
   const score = (x: number, y: number, tier: 0 | 1 | 2) => {
     const box: Box = { x, y, w, h };
     const pinsHit = countPinHits(box);
     const anc = overlapArea(box, anchor) + marksHit(box);
-    const effTier = tier === 0 ? 0 : y <= topY + 1 ? 2 : 1;
+    const effTier = tier === 0 ? 0 : y <= topYFor(x) + 1 ? 2 : 1;
     const dist = Math.hypot(x + w / 2 - (anchor.x + anchor.w / 2), y + h / 2 - (anchor.y + anchor.h / 2));
     return { obs: obsHit(box), anc, pinsHit, tier: effTier, dist };
   };

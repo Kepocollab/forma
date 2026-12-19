@@ -22,6 +22,8 @@ import { LINK_DRAW_EVENT, type LinkDrawDetail } from "../link/useReperes";
 import { lookAt } from "../fx/palettes";
 import { desktopHost } from "../fx/burnDirector";
 import { NativeDock, type NativeDockWindow } from "./NativeDock";
+import { NativeLiveSettingsHost } from "./NativeLiveSettingsHost";
+import { overlayHomeOrigin } from "./nativeOverlayEnv";
 import { useNativeRealWindows } from "./realWindows";
 import { useNativeSources } from "./useNativeSources";
 import type { SimAppCommand } from "./NativeSimApps";
@@ -33,10 +35,7 @@ const LazySourceOverlays = lazy(() => import("./NativeSourceOverlays").then((m) 
 const LazySavedCreationsHost = lazy(() => import("@/components/creations/SavedFolderModal").then((m) => ({
   default: function MountedCreationsHost({ lang, anchorRect, openSeq, onReady }: { lang: "fr" | "en"; anchorRect: DOMRect | null; openSeq: number; onReady: () => void }) {
     useEffect(() => { onReady(); }, [onReady]);
-    useEffect(() => {
-      if (openSeq <= 0) return;
-      window.dispatchEvent(new CustomEvent(OPEN_CREATIONS_EVENT, { detail: { anchorRect, replayed: true } }));
-    }, [anchorRect, openSeq]);
+    useEffect(() => { if (openSeq > 0) window.dispatchEvent(new CustomEvent(OPEN_CREATIONS_EVENT, { detail: { anchorRect, replayed: true } })); }, [anchorRect, openSeq]);
     return <m.SavedCreationsHost lang={lang} />;
   },
 })));
@@ -80,6 +79,7 @@ export function NativeDesktopStage({
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [desktopNodes, setDesktopNodes] = useState<readonly DesktopFileNode[] | undefined>(undefined);
   const [routingPrompt, setRoutingPrompt] = useState<string | null>(null);
+  const [liveSettingsOpen, setLiveSettingsOpen] = useState(false);
   const pulseRef = useRef<(() => void) | null>(null);
   const activeSurfaceGetterRef = useRef<(() => string) | null>(null);
   const companionCancelRef = useRef<(() => void) | null>(null);
@@ -93,17 +93,11 @@ export function NativeDesktopStage({
   const nativeSources = useNativeSources(lang);
   useNativeRealWindows(!prewarm);
 
-  const enqueueSim = useCallback((cmd: SimAppCommand) => {
-    setSimMounted(true);
-    setSimPending((prev) => [...prev, cmd]);
-  }, []);
-  const handleDrainPending = useCallback((count: number) => {
-    setSimPending((prev) => (count >= prev.length ? [] : prev.slice(count)));
-  }, []);
-  const handleDockState = useCallback((windows: readonly NativeDockWindow[], termOpen: boolean) => {
-    setDockWindows(windows);
-    setTerminalOpen(termOpen);
-  }, []);
+  const enqueueSim = useCallback((cmd: SimAppCommand) => { setSimMounted(true); setSimPending((prev) => [...prev, cmd]); }, []);
+  const handleDrainPending = useCallback((count: number) => { setSimPending((prev) => (count >= prev.length ? [] : prev.slice(count))); }, []);
+  const handleDockState = useCallback((windows: readonly NativeDockWindow[], termOpen: boolean) => { setDockWindows(windows); setTerminalOpen(termOpen); }, []);
+  const handleOpenLiveSettings = useCallback(() => { setToast(null); setLiveSettingsOpen(true); }, []);
+  const handleCloseLiveSettings = useCallback(() => setLiveSettingsOpen(false), []);
 
   useEffect(() => {
     syncSavedCreationsFromStorage();
@@ -206,15 +200,11 @@ export function NativeDesktopStage({
 
   const current = lookAt(0);
   const stageStyle = useMemo(() => ({ "--wd-tint": current.tint[theme], "--wd-accent": current.accent[theme] }) as CSSProperties, [current, theme]);
-  const [homeOrigin, setHomeOrigin] = useState(() => ({
-    x: Math.max(160, (typeof window === "undefined" ? 1280 : window.innerWidth) - 170),
-    y: Math.max(160, (typeof window === "undefined" ? 800 : window.innerHeight) - 178),
-  }));
+  const [homeOrigin, setHomeOrigin] = useState(overlayHomeOrigin);
   useEffect(() => {
     const onResize = () => {
-      const x = Math.max(160, window.innerWidth - 170);
-      const y = Math.max(160, window.innerHeight - 178);
-      setHomeOrigin((prev) => (prev.x === x && prev.y === y ? prev : { x, y }));
+      const next = overlayHomeOrigin();
+      setHomeOrigin((prev) => (prev.x === next.x && prev.y === next.y ? prev : next));
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -236,14 +226,7 @@ export function NativeDesktopStage({
               <LinkLayer lang={lang} enabled={!prewarm} />
               {simMounted && (
                 <Suspense fallback={null}>
-                  <LazyNativeSimApps
-                    lang={lang}
-                    pending={simPending}
-                    onDrainPending={handleDrainPending}
-                    onDockState={handleDockState}
-                    onNodesChange={setDesktopNodes}
-                    onToast={setToast}
-                  />
+                  <LazyNativeSimApps lang={lang} pending={simPending} onDrainPending={handleDrainPending} onDockState={handleDockState} onNodesChange={setDesktopNodes} onToast={setToast} />
                 </Suspense>
               )}
             </>
@@ -255,14 +238,16 @@ export function NativeDesktopStage({
           <NativeDock
             lang={lang} theme={theme} windows={dockWindows} terminalOpen={terminalOpen} prewarm={prewarm}
             onOpenApp={handleOpenApp} onOpenTerminal={handleOpenTerminal}
-            onOpenCreations={handleOpenCreations} onToggleTheme={onToggleTheme} onHide={onHide}
+            onOpenCreations={handleOpenCreations} onOpenLiveSettings={handleOpenLiveSettings}
+            onToggleTheme={onToggleTheme} onHide={onHide}
           />
+          <NativeLiveSettingsHost open={liveSettingsOpen} lang={lang} onOpen={handleOpenLiveSettings} onClose={handleCloseLiveSettings} onToast={setToast} />
           {creationsReq && (
             <Suspense fallback={null}>
               <LazySavedCreationsHost lang={lang} anchorRect={creationsReq.anchorRect} openSeq={creationsReq.seq} onReady={handleCreationsReady} />
             </Suspense>
           )}
-          <FormaToast toast={toast} lang={lang} onDismiss={() => setToast(null)} />
+          <FormaToast toast={liveSettingsOpen ? null : toast} lang={lang} onDismiss={() => setToast(null)} />
           {openUiMounted && (
             <Suspense fallback={null}>
               <LazyOpenUiOverlay task={openUiTask} lang={lang} routingPrompt={routingPrompt} onCancelGeneration={handleCancelGeneration} onClose={handleCloseOpenUi}
@@ -279,15 +264,9 @@ export function NativeDesktopStage({
         homeOrigin={handoffOrigin ?? homeOrigin} nativeSafeBounds sourceSlot={nativeSources.slot} />
       {hydrated && sourcesMounted && (
         <Suspense fallback={null}>
-          <LazySourceOverlays
-            lang={lang}
-            pasteOpen={nativeSources.pasteOpen}
-            onClosePaste={nativeSources.closePaste}
-            onPasteText={nativeSources.slot.composer.onPasteTextAsSource}
-            preview={nativeSources.preview}
-            excerpts={nativeSources.slot.composer.excerpts}
-            onClosePreview={nativeSources.closePreview}
-          />
+          <LazySourceOverlays lang={lang} pasteOpen={nativeSources.pasteOpen} onClosePaste={nativeSources.closePaste}
+            onPasteText={nativeSources.slot.composer.onPasteTextAsSource} preview={nativeSources.preview}
+            excerpts={nativeSources.slot.composer.excerpts} onClosePreview={nativeSources.closePreview} />
         </Suspense>
       )}
     </>,

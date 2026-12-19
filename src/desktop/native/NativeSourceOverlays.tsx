@@ -41,7 +41,7 @@ export function NativeSourceOverlays({
         onClose={onClosePreview}
       />
       {pastePresent ? (
-        <div data-testid="native-paste-layer" style={{ position: "fixed", inset: 0, zIndex: 95, pointerEvents: pasteOpen ? "auto" : "none" }}>
+        <div data-testid="native-paste-layer" style={{ position: "fixed", inset: 0, zIndex: 210, pointerEvents: pasteOpen ? "auto" : "none" }}>
           <PasteExcerptModal open={pasteOpen} lang={lang} onClose={onClosePaste} onSubmit={onPasteText} />
         </div>
       ) : null}

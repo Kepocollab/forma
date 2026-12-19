@@ -271,4 +271,28 @@ describe("repère geometry", () => {
       expect(hits(sb, visDock)).toBe(false);
     }
   });
+
+  it("clears the bottom-right .ns-handle zone (<= vh - 74) for both dockPlace and cardPlace", () => {
+    const brWin: Box = { x: 960, y: 860, w: 460, h: 200 };
+    const brDock = dockPlace(brWin, screen, null, 1);
+    expect(brDock.x + brDock.w).toBeGreaterThan(screen.vw - 74);
+    expect(brDock.y + brDock.h).toBeLessThanOrEqual(screen.vh - 74);
+
+    const lowTrait: Box = { x: 1320, y: 840, w: 60, h: 60 };
+    const trDock = dockPlace({ x: 0, y: 0, w: screen.vw, h: screen.bottom }, screen, lowTrait, 1.18);
+    const trVis = dockVisualBox(trDock, 1.18);
+    expect(trVis.y + trVis.h).toBeLessThanOrEqual(screen.vh - 74 + 0.5);
+
+    const sideWin: Box = { x: 750, y: 500, w: 340, h: 360 };
+    const sideCard = cardPlace(sideWin, { x: 780, y: 760, w: 200, h: 30 }, 180, { x: 760, y: 440, w: 340, h: 44 }, screen);
+    expect(sideCard.side).toBe("right");
+    expect(sideCard.x + sideCard.w).toBeGreaterThan(screen.vw - 74);
+    expect(sideCard.y + 180).toBeLessThanOrEqual(screen.vh - 74);
+
+    const overWin: Box = { x: 100, y: 520, w: 1340, h: 340 };
+    const overCard = cardPlace(overWin, { x: 120, y: 600, w: 500, h: 240 }, 180, { x: 140, y: 460, w: 360, h: 44 }, screen);
+    expect(overCard.side).toBe("over");
+    expect(overCard.x + overCard.w).toBeGreaterThan(screen.vw - 74);
+    expect(overCard.y + 180).toBeLessThanOrEqual(screen.vh - 74);
+  });
 });

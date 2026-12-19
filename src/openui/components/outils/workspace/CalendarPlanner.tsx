@@ -5,6 +5,7 @@ import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleCalendarIcon } from "@/components/studio/GoogleBrandIcons";
 import { useFormaHost } from "@/openui/hostContext";
+import { openExternalUrl } from "@/engine/externalUrl";
 import { fetchGoogleCalendar, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame, clamp, emitOutilToast, loadLastToolState, prefersReduced, saveLastToolState } from "../cadre";
 import { CAL_DAYS, CAL_END_MIN, CAL_START_MIN, buildInitialCalendarEvents, buildLiveCalDays, calFreeBandCopy, computeCalGaps, fmtCalFree, fmtHm, formatCalendarCopy, hasEventConflict, mapLiveCalEvents, normalizeCalendarState, parseWorkspaceJson, type CalDayMeta, type CalEvent, type CalendarPersistedState } from "./workspaceLogic";
@@ -193,7 +194,7 @@ export const CalendarPlanner = defineComponent({
     };
     const popEvent = pop?.mode === "event" ? dayEvents.find((e) => e.id === pop.id) ?? null : null;
     const addPop = pop?.mode === "add" ? pop : null;
-    const openMeet = (ev: CalEvent, msg: string) => { if (ev.htmlLink) window.open(ev.htmlLink, "_blank", "noopener,noreferrer"); emitOutilToast(msg); };
+    const openMeet = (ev: CalEvent, msg: string) => { if (ev.htmlLink) void openExternalUrl(ev.htmlLink); emitOutilToast(msg); };
 
     return (
       <OutilFrame toolId="calendar" title="Google Calendar" ink="amber" collapsedLabel={collapsedLabel} selectedText={formatCalendarCopy(dayLabel, dayEvents, fr ? "fr" : "en")}>

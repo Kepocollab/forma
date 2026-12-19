@@ -36,7 +36,7 @@ export function MarkCard({ lang, mark: m, index, count, streaming = false, onSte
           <button type="button" className="rp-nav" aria-label={t.prev} onClick={() => onStep(-1)}><ChevronLeft size={15} strokeWidth={2} /></button>
           <button type="button" className="rp-nav" aria-label={t.next} onClick={() => onStep(1)}><ChevronRight size={15} strokeWidth={2} /></button>
         </> : null}
-        <button type="button" className="rp-nav rp-close" data-testid="repere-close" aria-label={t.close} onClick={onClose}><X size={14} strokeWidth={2} /></button>
+        <button type="button" className="rp-nav rp-close forma-close-x" data-testid="repere-close" aria-label={t.close} onClick={onClose}><X size={14} strokeWidth={2} /></button>
       </div>
       <div className="rp-step" key={`${index}-${m.title}`}>
         {m.big ? <div className="rp-big" data-tone={tone}>{m.big}</div> : null}

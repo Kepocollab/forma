@@ -992,7 +992,7 @@ dependencies = [
 
 [[package]]
 name = "forma-desktop"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "block2",
  "objc2",

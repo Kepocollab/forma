@@ -131,7 +131,7 @@
   - **Acte 2 — Use Case (`45 %`, `0:12–0:39`)**
     - `0:12–0:20` **Monid live (YouTube + X) :** demande libre → **Trait** dessine en direct les vraies tendances **YouTube + X** via **Monid** directement à l'écran, filtrables et manipulables sans pavé de prose. Beat : `Live YouTube + X trends.`
     - `0:20–0:29` **Carnet OpenUI (`NotebookBoard`) + inspecteur `</>` live :** le tiroir `</>` reste ouvert pendant qu'on coche une tâche → **`1/3 checked`** met à jour `$state` et le code OpenUI Lang en temps réel (`0` erreur parser). Beat : `Check a box. Watch $state.`
-    - `0:29–0:39` **Page déchirée → vraie lampe `0 €` :** on déchire une page du carnet / on dépose **Trait** sur une vraie fenêtre du bureau → **Trait** fait surgir directement par-dessus la page la vraie trouvaille **lampe `0 €`** sans quitter son contexte. Beat : `Tear page. Real 0€ lamp.`
+    - `0:29–0:39` **Page déchirée → vraie lampe de bureau `0 €` :** on déchire une page du carnet — le plan physique révèle la vraie lampe de bureau déplacée derrière l'écran à **`0 €`** (effet pratique, sans trucage). Beat : `Tear page. Real 0€ lamp.`
   - **Acte 3 — Benefits (`17 %`, `0:39–0:49`)**
     - `0:39–0:44` **`Saved` multi-outils (Slow Burn) :** ouverture de **`Saved`** puis réouverture d'une création multi-outils — objets, coches et `$state` reviennent intacts le lendemain. Beat : `Saved multi-tools. Still live.`
     - `0:44–0:49` **Largeur & essai sans friction :** `59` micro-apps OpenUI en streaming progressif, essai web immédiat zéro-clé + compagnon bureau transparent Mac/Windows. Beat : `59 OpenUI apps. Zero keys.`
@@ -143,7 +143,7 @@
   >
   > Meet **Forma** — 59 live streaming OpenUI micro-apps built with @openuidev for #BurnTheChat (Slow Burn).
   >
-  > In 60 seconds: **Trait** floats over your real Mac/Windows desktop, draws live **YouTube + X** signals via Monid, syncs a `NotebookBoard` task (`1/3 checked`) with `$state` in the live `</>` inspector, tears a page straight into a real **0 € lamp** find over the open window, and reopens your **Saved** multi-tool setup tomorrow.
+  > In 60 seconds: **Trait** floats over your real Mac/Windows desktop, draws live **YouTube + X** signals via Monid, syncs a `NotebookBoard` task (`1/3 checked`) with `$state` in the live `</>` inspector, tears a page straight into a real desk lamp moved behind the screen (`0 €` practical shot), and reopens your **Saved** multi-tool setup tomorrow.
   >
   > Watch (60s): [VIDEO_LINK]
   > Try it in 10s (zero keys): https://forma-tau-ten.vercel.app/
@@ -151,5 +151,5 @@
   > **Where would you drop Trait?**
 - **Checklist de lancement humain (avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris) :**
   1. Vérifier et pousser la branche **`main`** propre sur GitHub (`0` secret, `0` donnée personnelle, `0` chemin local) et confirmer que le déploiement Vercel **`https://forma-tau-ten.vercel.app/`** répond en essai zéro-clé en 10 s (variables serveur Live configurées côté Vercel uniquement).
-  2. Publier la release bureau **`v1.0.0`** (installateurs Mac/Windows embarquant **Trait** en overlay transparent) et vérifier le téléchargement public depuis le dépôt GitHub.
+  2. Publier la release bureau **`v1.0.1`** (installateurs Mac/Windows embarquant **Trait** en overlay transparent) et vérifier le téléchargement public depuis le dépôt GitHub.
   3. Tourner et monter la vidéo **60 s** selon le découpage 4 actes ci-dessus (cold open `0:00–0:03`, Monid YouTube + X, `NotebookBoard` + `</>` `1/3 checked`, page déchirée → vraie lampe `0 €`, `Saved` multi-outils, écran final `"Where would you drop Trait?"`), publier le post X / LinkedIn taguant `@openuidev` et `#BurnTheChat`, puis soumettre avant le **20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris**.

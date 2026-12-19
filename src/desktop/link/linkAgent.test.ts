@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearLiveKey, configureLiveKey } from "@/engine/liveClient";
 import { AgentUnavailable, askLinkAgent, type LinkContext } from "./linkAgent";
 
 const enc = new TextEncoder();
@@ -58,8 +59,10 @@ describe("askLinkAgent", () => {
     vi.stubGlobal("localStorage", storage);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("cleanup")));
+    await clearLiveKey();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -197,5 +200,81 @@ describe("askLinkAgent", () => {
     const assertion = expect(p).rejects.toMatchObject({ message: "timeout" });
     await vi.advanceTimersByTimeAsync(35_100);
     await assertion;
+  });
+
+  it("drains cleanly to EOF without cancel on happy path and cancels after 150ms if stream stays open", async () => {
+    const happyCancel = vi.fn();
+    const happyBody = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(enc.encode(`event: delta\ndata: {"delta":"VERDICT|ok|OK"}\n\nevent: done\ndata: {"ok":true}\n\n`));
+        queueMicrotask(() => c.close());
+      },
+      cancel: happyCancel,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(happyBody, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    })));
+    expect(await askLinkAgent("Q", [], BASE_CTX, "en", () => {}, new AbortController().signal)).toBe("VERDICT|ok|OK");
+    expect(happyCancel).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    const stuckCancel = vi.fn();
+    const stuckBody = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(enc.encode(`event: delta\ndata: {"delta":"VERDICT|ok|Done"}\n\nevent: done\ndata: {"ok":true}\n\n`)); },
+      cancel: stuckCancel,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stuckBody, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    })));
+    const pending = askLinkAgent("Q", [], BASE_CTX, "en", () => {}, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(160);
+    expect(await pending).toBe("VERDICT|ok|Done");
+    expect(stuckCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards session BYOK key to /api/live and falls back to streamBrowserCompletion on static/network errors", async () => {
+    vi.stubGlobal("location", { hostname: "forma.vercel.app" });
+    const fixtureKey = ["fixture", "link", "byok", "key123456"].join("-");
+    await configureLiveKey({ apiKey: fixtureKey, provider: "openai-compatible", baseUrl: "https://api.openai.com/v1", model: "gpt-6-luna" });
+
+    const seen: string[] = [];
+    const calls: Array<{ url: string; body: string }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const u = String(url);
+      calls.push({ url: u, body: String(init?.body ?? "") });
+      if (u === "/api/live") return new Response("Not Found", { status: 404, headers: { "Content-Type": "text/html" } });
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "VERDICT|ok|Direct" } }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ]);
+    }));
+    const out = await askLinkAgent("Check", [], BASE_CTX, "en", (t) => seen.push(t), new AbortController().signal);
+    expect(out).toBe("VERDICT|ok|Direct");
+    expect(seen).toContain("VERDICT|ok|Direct");
+    expect(calls[0]?.url).toBe("/api/live");
+    expect(calls[0]?.body).toContain(fixtureKey);
+    expect(calls[1]?.url).toBe("https://api.openai.com/v1/chat/completions");
+
+    // Network failure on /api/live falls back directly and maps provider 429 quota cleanly to AgentUnavailable("quota").
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === "/api/live") throw new TypeError("network down");
+      return new Response(JSON.stringify({ error: { type: "rate_limit", message: "Quota exceeded" } }), { status: 429, headers: { "Content-Type": "application/json" } });
+    }));
+    await expect(askLinkAgent("Check", [], BASE_CTX, "en", () => {}, new AbortController().signal))
+      .rejects.toMatchObject({ reason: "quota" });
+
+    // Direct BYOK stream still blocks secret leaks before emitting to onText.
+    const fakeSecret = "sk-" + "ant-" + "api03-abcdefghijklmnopqrst";
+    const leaked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === "/api/live") return new Response("<html>static</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      return sseResponse([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: `VERDICT|ok|${fakeSecret}` } }] })}\n\n`,
+        "data: [DONE]\n\n",
+      ]);
+    }));
+    await expect(askLinkAgent("Check", [], BASE_CTX, "en", (t) => leaked.push(t), new AbortController().signal))
+      .rejects.toMatchObject({ message: "leak" });
+    expect(leaked.join("")).not.toContain(fakeSecret);
   });
 });

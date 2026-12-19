@@ -4,9 +4,10 @@
 import {
   useCallback, useEffect, useRef, type FocusEvent, type JSX, type PointerEvent, type ReactNode, type RefObject,
 } from "react";
-import { FolderOpen, Globe, Layers, Moon, SquareTerminal, Sun, Trash2, X } from "lucide-react";
+import { FolderOpen, Globe, Layers, Moon, SlidersHorizontal, SquareTerminal, Sun, Trash2, X } from "lucide-react";
 import { useSavedCreations } from "@/storage/savedCreations";
 import type { DesktopAppId } from "../desktopTypes";
+import { openLiveSettings } from "../liveErrorNotice";
 import type { NativeDockWindow } from "./NativeDock";
 
 const ITEM_SELECTOR = ".ns-item";
@@ -187,13 +188,14 @@ export interface NativeDockPopoverProps {
   onOpenApp: (id: DesktopAppId) => void;
   onOpenTerminal: () => void;
   onOpenCreations: () => void;
+  onOpenLiveSettings?: () => void;
   onToggleTheme: () => void;
   onHide: () => void;
 }
 
 export function NativeDockPopover({
   fr, theme, windows, terminalOpen, closing = false,
-  onChoose, onOpenApp, onOpenTerminal, onOpenCreations, onToggleTheme, onHide,
+  onChoose, onOpenApp, onOpenTerminal, onOpenCreations, onOpenLiveSettings, onToggleTheme, onHide,
 }: NativeDockPopoverProps): JSX.Element {
   const visibleWindows = windows.filter((w) => w.open);
   const savedItems = useSavedCreations();
@@ -224,6 +226,16 @@ export function NativeDockPopover({
         </button>
         <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(() => onOpenApp("trash"))}>
           {APP_ICON.trash}<span>{fr ? "Corbeille" : "Trash"}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="ns-item forma-press forma-focus-glow"
+          data-testid="native-dock-live-settings"
+          onClick={choose(onOpenLiveSettings ?? openLiveSettings)}
+        >
+          <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>{fr ? "Réglages IA" : "AI Settings"}</span>
         </button>
       </NativeRovingGroup>
       {visibleWindows.length > 0 && (

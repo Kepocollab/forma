@@ -62,9 +62,15 @@ describe("OS detection & RealDesktopButton", () => {
     expect(css).not.toContain("11.5px");
     expect(css).not.toContain("#1E5A78");
     expect(css).not.toContain("#6CB4D9");
+    expect(css).not.toContain(".rd-os-switch");
+    expect(css).not.toContain(".rd-active-thumb");
+    expect(css).not.toContain(".rd-roving");
+    expect(css).not.toContain("scale(1.03)");
+    expect(css).toContain('.rd-status-note[data-closing="true"]');
+    expect(css).toContain("@keyframes rd-note-out");
   });
 
-  it("presents Forma Desktop (Mac & Windows) cleanly with GitHub link, collapsed dev toggle, and no auto localhost probe", () => {
+  it("presents Forma Desktop (Mac & Windows) cleanly with GitHub link, OS trust note, smooth status exit, collapsed dev toggle, and no auto localhost probe", () => {
     const popup = readFileSync(new URL("./RealDesktopPopup.tsx", import.meta.url), "utf8");
     const btn = readFileSync(new URL("./DesktopModeButton.tsx", import.meta.url), "utf8");
     expect(popup).toContain("Forma Desktop (Mac &amp; Windows)");
@@ -72,6 +78,12 @@ describe("OS detection & RealDesktopButton", () => {
     expect(popup).toContain("https://github.com/Kepocollab/forma/releases");
     expect(popup).toContain('data-testid="real-desktop-dev-toggle"');
     expect(popup).toContain("useState(false)");
+    expect(popup).toContain("Open Anyway.");
+    expect(popup).toContain("SmartScreen → More info → Run anyway.");
+    expect(popup).toContain("usePanelPresence(Boolean(statusNote), 200)");
+    expect(popup).toContain('data-closing={!statusNote ? "true" : undefined}');
+    expect(popup).not.toContain("Accessibilité");
+    expect(popup).not.toContain("Accessibility");
     expect(popup).not.toContain("Launch on ");
     expect(btn).not.toContain("void checkBridge(false, false)");
   });

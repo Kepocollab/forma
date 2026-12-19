@@ -1,4 +1,4 @@
-//! 60 Hz native geometry push for the single linked real window (macOS CoreGraphics).
+//! 60 Hz native geometry push for the single linked real window (macOS CoreGraphics & Windows Win32).
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use crate::input::Viewport;
@@ -9,7 +9,7 @@ pub(crate) const FAST_MS: u64 = 12;
 pub(crate) const IDLE_MS: u64 = 120;
 
 /// Clips a raw window rect to overlay CSS bounds, matching `windows.rs:201-233`.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn clip_to_overlay(raw: [f64; 4], v: Viewport) -> Option<[f64; 4]> {
     if !raw.iter().all(|n| n.is_finite()) || ![v.x, v.y, v.w, v.h, v.scale].iter().all(|n| n.is_finite()) || v.scale <= 0.0 {
         return None;
@@ -24,10 +24,10 @@ pub(crate) fn clip_to_overlay(raw: [f64; 4], v: Viewport) -> Option<[f64; 4]> {
     Some([r1(rx), r1(ry), r1(rw), r1(rh)])
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn rect_changed(a: [f64; 4], b: [f64; 4]) -> bool { (0..4).any(|i| (a[i] - b[i]).abs() > EPS_PX) }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn push_script(id: i64, r: [f64; 4]) -> Option<String> {
     if id <= 0 || !r.iter().all(|n| n.is_finite()) || r[2] < 40.0 || r[3] < 40.0 { return None; }
     Some(format!("window.__formaRealRect && window.__formaRealRect({id},{:.1},{:.1},{:.1},{:.1})", r[0], r[1], r[2], r[3]))
@@ -39,7 +39,7 @@ pub struct RealTracker { last_id: i64, last_rect: Option<[f64; 4]>, last_poll: O
 impl RealTracker {
     pub fn reset(&mut self) { *self = Self::default(); }
 
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
     pub(crate) fn step_cadence(&mut self, lid: i64, now: Instant, down: bool, captured: bool, query: impl FnOnce(i64) -> Option<[f64; 4]>) -> (Option<[f64; 4]>, bool) {
         if lid <= 0 {
             if self.last_id != 0 || self.last_rect.is_some() || self.last_poll.is_some() || self.trail_until.is_some() { self.reset(); }
@@ -60,14 +60,20 @@ impl RealTracker {
         (None, fast)
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub fn tick(&mut self, app: &AppHandle, state: &crate::OverlayState, v: Viewport, down: bool, captured: bool) -> bool {
         use std::sync::atomic::Ordering;
         use tauri::Manager;
         let lid = state.linked_window_id.load(Ordering::Relaxed);
         let (pushed, fast) = self.step_cadence(lid, Instant::now(), down, captured, |id| {
-            let w = crate::macos_cf::window_alive(id)?;
-            clip_to_overlay([w.x, w.y, w.w, w.h], v)
+            #[cfg(target_os = "macos")]
+            let raw = {
+                let w = crate::macos_cf::window_alive(id)?;
+                [w.x, w.y, w.w, w.h]
+            };
+            #[cfg(target_os = "windows")]
+            let raw = crate::windows_win32::window_alive_win32(id, v.scale)?;
+            clip_to_overlay(raw, v)
         });
         if let Some(js) = pushed.and_then(|r| push_script(lid, r)) {
             if let Some(win) = app.get_webview_window(crate::overlay::OVERLAY_LABEL) { let _ = win.eval(&js); }
@@ -75,7 +81,7 @@ impl RealTracker {
         fast
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub fn tick(&mut self, _app: &AppHandle, _state: &crate::OverlayState, _v: Viewport, _down: bool, _captured: bool) -> bool { false }
 }
 

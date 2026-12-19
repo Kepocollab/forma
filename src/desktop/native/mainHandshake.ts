@@ -96,6 +96,35 @@ export function applyMainTheme(theme: unknown): "light" | "dark" | null {
   return next;
 }
 
+export const LANG_SYNC_EVENT = "forma:lang-sync";
+
+/** Applies the overlay language (or shared saved language) to main and notifies React state. */
+export function applyMainLang(lang: unknown): "fr" | "en" | null {
+  if (typeof document === "undefined") return null;
+  let next: "fr" | "en" | null = lang === "fr" || lang === "en" ? lang : null;
+  if (!next && typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem("forma-language");
+      if (saved === "fr" || saved === "en") next = saved;
+    } catch {
+      /* Storage unavailable: keep the current language. */
+    }
+  }
+  if (!next) return null;
+  document.documentElement.lang = next;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem("forma-language", next);
+    } catch {
+      /* Storage unavailable: DOM lang still updated. */
+    }
+    if (typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent(LANG_SYNC_EVENT, { detail: { lang: next } }));
+    }
+  }
+  return next;
+}
+
 function parseSeq(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
 }
@@ -110,6 +139,7 @@ export function installMainResumeHandshake(): () => void {
     clearMainCoverHandoff();
     syncSavedCreationsFromStorage();
     applyMainTheme(detail?.theme);
+    applyMainLang(detail?.lang);
     // Resolve styles/layout now so the two frames below paint the synchronized theme.
     if (typeof document !== "undefined") void document.documentElement.offsetWidth;
     const seq = parseSeq(detail?.seq);

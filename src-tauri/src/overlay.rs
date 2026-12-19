@@ -52,12 +52,8 @@ pub fn cover_painted(app: &AppHandle, seq: Option<u64>) {
 /// JS ack: the snapshot was fetched/decoded ahead of the reveal, dispatch the launch event now.
 pub fn cover_preloaded(app: &AppHandle, seq: u64) {
     let Some(state) = app.try_state::<OverlayState>() else { return; };
-    if state.enter_seq.load(Ordering::SeqCst) != seq || state.visible.load(Ordering::SeqCst) {
-        return;
-    }
-    if state.launched.load(Ordering::SeqCst) == seq {
-        return;
-    }
+    if state.enter_seq.load(Ordering::SeqCst) != seq || state.visible.load(Ordering::SeqCst) { return; }
+    if state.launched.load(Ordering::SeqCst) == seq { return; }
     deliver_launch(app, seq);
 }
 
@@ -175,12 +171,8 @@ pub fn enter_overlay(app: &AppHandle, payload: Value) {
     let seq = {
         let Ok(mut pending) = state.pending.lock() else { return; };
         if state.visible.load(Ordering::SeqCst) {
-            if canceled_return {
-                state.hit.set_regions(Vec::new());
-                state.hit.ignoring.store(true, Ordering::Relaxed);
-                state.hit.over_hit.store(false, Ordering::Relaxed);
-            }
             drop(pending);
+            if canceled_return { state.hit.wake(); }
             show_overlay_surface(app, &window);
             dispatch_launch(app, &payload);
             return;

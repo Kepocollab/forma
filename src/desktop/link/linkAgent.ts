@@ -4,9 +4,18 @@
  * the files the app exposes, if any; private fields and files are never sent. It answers
  * with "repères" (see `repereProtocol`), each pointing at a block, and patch blocks for fixes.
  */
-import { containsSecretLeak, sanitizeUntrustedData } from "@/engine/openuiSanitize";
+import { getSessionLiveKey } from "@/engine/liveClient";
+import { LiveStreamError } from "@/engine/liveShared";
+import { postLiveRequest } from "@/engine/liveWire";
+import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
 import type { LinkFiles } from "./linkProviders";
+import {
+  AgentUnavailable, abortErr, classifyError, errorTypeOf, isByokFallbackError,
+  isStaticFallbackResponse, readBoundedText, readLinkSse, selectedLiveModel, streamDirectByok,
+} from "./linkAgentWire";
 import { isPrivateLinkPath, normalizePlace, redactSecrets, stripInvisibleChars } from "./windowPrivacy";
+
+export { AgentUnavailable };
 
 export interface ChatTurn { readonly role: "user" | "assistant"; readonly content: string }
 
@@ -27,9 +36,6 @@ const MAX_BLOCKS_CHARS = 7_600;
 const MAX_EXTRA_CHARS = 4_000;
 const MAX_FILE_CHARS = 3_500;
 const MAX_FILES_BUDGET = 6_000;
-const MAX_ERROR_BODY_CHARS = 2_048;
-const MAX_REPLY_CHARS = 24_000;
-const STREAM_IDLE_MS = 35_000;
 
 const PATCH_RULES = `Files of the project are shown below. To fix one, give its MARK the action kind fix:path/of/file, then, after all the lines, add one patch block per fix:
 <<<PATCH path/of/file
@@ -115,63 +121,6 @@ function contextBlock(ctx: LinkContext, questionLen: number): string {
   return parts.join("\n\n");
 }
 
-export class AgentUnavailable extends Error {
-  readonly reason: "quota" | "offline";
-  constructor(message: string, reason: "quota" | "offline" = "offline") {
-    super(message);
-    this.reason = reason;
-  }
-}
-
-function abortErr(): DOMException {
-  return new DOMException("Aborted", "AbortError");
-}
-
-function classifyError(raw: string, status = 0): "quota" | "offline" {
-  if (status === 429) return "quota";
-  return /\b429\b|promotion_blocked|\bquota\b|insufficient_quota|rate[_ -]?limit|daily[._ -]*limit|resource[_ -]?exhausted|too[_ -]?many[_ -]?requests|insufficient[_ -]?credits/i.test(raw) ? "quota" : "offline";
-}
-
-function selectedLiveModel(): string | null {
-  try {
-    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("forma-live-model")?.trim() : "";
-    return saved || null;
-  } catch { return null; }
-}
-
-function errorTypeOf(raw: string): string {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null) {
-      const err = (parsed as Record<string, unknown>).error;
-      if (typeof err === "object" && err !== null && typeof (err as Record<string, unknown>).type === "string") {
-        return ((err as Record<string, unknown>).type as string).trim();
-      }
-    }
-  } catch { /* non-JSON error body */ }
-  return "";
-}
-
-async function readBoundedText(response: Response, maxChars = MAX_ERROR_BODY_CHARS): Promise<string> {
-  if (!response.body) return "";
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let out = "";
-  try {
-    while (out.length < maxChars) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      out += decoder.decode(value, { stream: true });
-    }
-    out += decoder.decode();
-  } catch { /* ignore truncated error body */ }
-  finally {
-    void reader.cancel().catch(() => undefined);
-    try { reader.releaseLock(); } catch { /* ignore */ }
-  }
-  return out.slice(0, maxChars);
-}
-
 /** Streams one reply; `onText` receives the whole text so far. */
 export async function askLinkAgent(question: string, history: readonly ChatTurn[], ctx: LinkContext, lang: "fr" | "en",
   onText: (text: string) => void, signal: AbortSignal, mode: "ask" | "glance" = "ask"): Promise<string> {
@@ -180,21 +129,43 @@ export async function askLinkAgent(question: string, history: readonly ChatTurn[
   const safeHistory = history.slice(-6).map((t) => ({ role: t.role, content: redactSecrets(t.content).slice(0, 2000) }));
   const prompt = `${contextBlock(ctx, safeQuestion.length)}\n\nQuestion: ${safeQuestion}`;
   const systemAddendum = SYSTEM(ctx, lang, mode);
-  const send = (model: string | null, reqSignal: AbortSignal) => fetch("/api/live", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    redirect: "error", referrerPolicy: "no-referrer", signal: reqSignal,
-    body: JSON.stringify({ prompt, history: safeHistory, currentCode: null, model, systemAddendum }),
-  });
+  const byok = getSessionLiveKey();
+  const send = (model: string | null, reqSignal: AbortSignal) =>
+    postLiveRequest(prompt, undefined, model ?? undefined, reqSignal, byok, { history: safeHistory, systemAddendum });
+  const trySend = async (model: string | null): Promise<Response | null> => {
+    try {
+      return await send(model, signal);
+    } catch (error) {
+      if (signal.aborted) throw abortErr();
+      if (byok && isByokFallbackError(error)) return null;
+      if (error instanceof LiveStreamError) {
+        const detail = error.info.message || error.info.type || "offline";
+        throw new AgentUnavailable(detail, classifyError(`${error.info.type} ${detail}`, error.info.status ?? 0));
+      }
+      throw error;
+    }
+  };
 
   const saved = selectedLiveModel();
-  let response = await send(saved, signal);
+  let response = await trySend(saved);
+  if (response === null && byok) return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
+  if (response === null) throw new AgentUnavailable("offline");
+  if (byok && isStaticFallbackResponse(response)) {
+    void response.body?.cancel().catch(() => undefined);
+    return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
+  }
   if (response.status === 400 && saved) {
     const errBody = await readBoundedText(response);
     if (signal.aborted) throw abortErr();
     if (errorTypeOf(errBody) === "invalid_model") {
       try { localStorage.removeItem("forma-live-model"); } catch { /* ignore */ }
-      response = await send(null, signal);
+      response = await trySend(null);
+      if (response === null && byok) return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
+      if (response === null) throw new AgentUnavailable("offline");
+      if (byok && isStaticFallbackResponse(response)) {
+        void response.body?.cancel().catch(() => undefined);
+        return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
+      }
     } else {
       throw new AgentUnavailable(errBody || "400", classifyError(errBody, 400));
     }
@@ -207,86 +178,5 @@ export async function askLinkAgent(question: string, history: readonly ChatTurn[
     const detail = errBody || String(response.status);
     throw new AgentUnavailable(detail, classifyError(detail, response.status));
   }
-
-  const reader = response.body.getReader(), decoder = new TextDecoder();
-  let buffer = "", rawCarry = "", text = "", sawDone = false, idleTimedOut = false;
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  const clearIdle = (): void => { if (idleTimer !== undefined) { clearTimeout(idleTimer); idleTimer = undefined; } };
-  const resetIdle = (): void => {
-    clearIdle();
-    idleTimer = setTimeout(() => { idleTimedOut = true; void reader.cancel().catch(() => undefined); }, STREAM_IDLE_MS);
-  };
-  const onAbort = (): void => { clearIdle(); void reader.cancel().catch(() => undefined); };
-  signal.addEventListener("abort", onAbort, { once: true });
-  const append = (chunkText: string, eof: boolean): void => {
-    let combined = rawCarry + chunkText;
-    rawCarry = "";
-    if (!eof && combined.endsWith("\r")) { rawCarry = "\r"; combined = combined.slice(0, -1); }
-    buffer += combined.replace(/\r\n|\r/g, "\n");
-  };
-  const frame = (raw: string): boolean => {
-    let event = "message";
-    const data: string[] = [];
-    for (const line of raw.split("\n")) {
-      if (line.startsWith("event:")) event = line.slice(6).trim();
-      else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
-    }
-    const payload = data.join("\n");
-    if (event === "done" || payload.trim() === "[DONE]") { sawDone = true; return true; }
-    if (event === "error") {
-      if (signal.aborted) throw abortErr();
-      throw new AgentUnavailable(payload, classifyError(payload));
-    }
-    if (event !== "delta" && event !== "message") return false;
-    let delta: string | undefined;
-    try {
-      const parsed: unknown = JSON.parse(payload);
-      const rawDelta = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).delta : undefined;
-      if (typeof rawDelta === "string") delta = rawDelta;
-    } catch { /* keep-alive or meta */ }
-    if (delta !== undefined && delta.length > 0) {
-      if (text.length + delta.length > MAX_REPLY_CHARS) throw new AgentUnavailable("too_large");
-      text += delta;
-      if (containsSecretLeak(text)) throw new AgentUnavailable("leak");
-      onText(text);
-      if (signal.aborted) throw abortErr();
-    }
-    return false;
-  };
-  try {
-    resetIdle();
-    for (;;) {
-      if (signal.aborted) throw abortErr();
-      const chunk = await reader.read();
-      if (idleTimedOut) throw new AgentUnavailable("timeout");
-      if (signal.aborted) throw abortErr();
-      if (chunk.done) break;
-      resetIdle();
-      append(decoder.decode(chunk.value, { stream: true }), false);
-      let cut = buffer.indexOf("\n\n");
-      while (cut >= 0) {
-        if (signal.aborted) throw abortErr();
-        if (frame(buffer.slice(0, cut))) return finish(text, signal);
-        buffer = buffer.slice(cut + 2);
-        cut = buffer.indexOf("\n\n");
-      }
-    }
-    append(decoder.decode(), true);
-    if (buffer.trim()) frame(buffer.trim());
-    if (signal.aborted) throw abortErr();
-    if (!sawDone) throw new AgentUnavailable("truncated");
-    return finish(text, signal);
-  } finally {
-    clearIdle();
-    signal.removeEventListener("abort", onAbort);
-    void reader.cancel().catch(() => undefined);
-    try { reader.releaseLock(); } catch { /* ignore */ }
-  }
-}
-
-function finish(text: string, signal: AbortSignal): string {
-  if (signal.aborted) throw abortErr();
-  if (!text.trim()) throw new AgentUnavailable("empty");
-  if (containsSecretLeak(text)) throw new AgentUnavailable("leak");
-  return text;
+  return readLinkSse(response.body, onText, signal);
 }

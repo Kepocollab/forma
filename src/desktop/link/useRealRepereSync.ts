@@ -174,7 +174,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       const anchor: Box = !selLayout || selLayout.kind === "win" || (!selLayout.mark && !selPin)
         ? { x: W.x, y: W.y + 22, w: W.w, h: 44 }
         : selLayout.mark ?? { x: selPin!.x, y: selPin!.y, w: PIN, h: PIN };
-      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
+      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
       const liveTrait = readRealTraitBox(zoom), dockScale = bubbleScaleForZoom(zoom);
       const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true";
       if (liveTrait) lastTraitRef.current = liveTrait;

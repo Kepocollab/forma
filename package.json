@@ -1,7 +1,7 @@
 {
   "name": "forma-openui",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Forma — Directly manipulable OpenUI workspaces and desktop micro-apps drawn by Trait, powered by streaming OpenUI.",
   "scripts": {

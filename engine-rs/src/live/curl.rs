@@ -37,10 +37,7 @@ impl CurlStop {
         self.client_gone.store(true, Ordering::Release);
         let guard = self.active_pid.lock().unwrap_or_else(|poison| poison.into_inner());
         let Some(pid) = *guard else { return; };
-        #[cfg(unix)]
         terminate_pid(pid);
-        #[cfg(not(unix))]
-        let _ = pid;
     }
 }
 
@@ -49,6 +46,31 @@ fn terminate_pid(pid: u32) {
     if pid == 0 || pid > i32::MAX as u32 { return; }
     extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
     unsafe { let _ = kill(pid as i32, 15); }
+}
+
+#[cfg(windows)]
+fn terminate_pid(pid: u32) {
+    use std::ffi::c_void;
+    if pid == 0 { return; }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn TerminateProcess(handle: *mut c_void, exit_code: u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const PROCESS_TERMINATE: u32 = 0x0001;
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            let _ = TerminateProcess(handle, 1);
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn terminate_pid(pid: u32) {
+    let _ = pid;
 }
 
 /// One `header = "..."` curl config line: CR/LF stripped, `\` and `"` escaped.
@@ -147,6 +169,7 @@ impl Curl {
     pub(super) fn spawn(endpoint: &str, auth: &str, reviewed: bool) -> io::Result<Curl> {
         let config = CurlConfigFile::create(auth)?;
         let mut command = Command::new("curl");
+        crate::process_util::hide_console(&mut command);
         // `-q` must stay first so user curlrc cannot inject redirects, proxies, or headers.
         command.args(["-q", "--max-redirs", "0"]);
         if reviewed || !is_loopback_http(endpoint) {

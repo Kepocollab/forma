@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyMainTheme, installMainResumeHandshake } from "./mainHandshake";
+import { applyMainLang, applyMainTheme, installMainResumeHandshake, LANG_SYNC_EVENT } from "./mainHandshake";
 import { fadeOutReturnCover } from "./returnCover";
 import { hideOverlay, notifyMainPainted, notifyReturnRevealed, onReturnReveal } from "./tauriBridge";
 
@@ -103,7 +103,11 @@ describe("main-window resume handshake", () => {
         setItem: (key: string, value: string) => { storage.set(key, value); },
       },
     });
-    const root = { dataset: {} as Record<string, string>, classList: { toggle }, offsetWidth: 0 };
+    const root = { lang: "en", dataset: {} as Record<string, string>, classList: { toggle }, offsetWidth: 0 };
+    const syncedLangs: unknown[] = [];
+    target.addEventListener(LANG_SYNC_EVENT, (ev) => {
+      syncedLangs.push((ev as CustomEvent<{ lang?: unknown }>).detail?.lang);
+    });
     vi.stubGlobal("window", target);
     vi.stubGlobal("document", { documentElement: root });
     const uninstall = installMainResumeHandshake();
@@ -111,6 +115,9 @@ describe("main-window resume handshake", () => {
     expect(root.dataset.theme).toBe("dark");
     expect(toggle).toHaveBeenCalledWith("dark", true);
     expect(storage.get("forma-theme")).toBe("dark");
+    expect(root.lang).toBe("fr");
+    expect(storage.get("forma-language")).toBe("fr");
+    expect(syncedLangs).toEqual(["fr"]);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("main_painted", { seq: 4 }));
     target.dispatchEvent(new CustomEvent("forma-resume", { detail: { seq: 4, theme: "dark" } }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -130,6 +137,30 @@ describe("main-window resume handshake", () => {
     vi.stubGlobal("document", { documentElement: { dataset: {} as Record<string, string>, classList: { toggle } } });
     expect(applyMainTheme("sepia")).toBe("dark");
     expect(applyMainTheme("nope")).toBe("dark");
+  });
+
+  it("syncs main language via applyMainLang with storage fallback and forma:lang-sync event", () => {
+    const target = new EventTarget();
+    const storage = new Map<string, string>();
+    const synced: unknown[] = [];
+    Object.assign(target, {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => { storage.set(key, value); },
+      },
+    });
+    target.addEventListener("forma:lang-sync", (ev) => {
+      synced.push((ev as CustomEvent<{ lang?: unknown }>).detail?.lang);
+    });
+    const root = { lang: "en" };
+    vi.stubGlobal("window", target);
+    vi.stubGlobal("document", { documentElement: root });
+    expect(applyMainLang("invalid")).toBeNull();
+    expect(applyMainLang("fr")).toBe("fr");
+    expect(root.lang).toBe("fr");
+    expect(storage.get("forma-language")).toBe("fr");
+    expect(applyMainLang("de")).toBe("fr");
+    expect(synced).toEqual(["fr", "fr"]);
   });
 
   it("exposes a stable unsubscribe and ignores non-Tauri contexts", () => {

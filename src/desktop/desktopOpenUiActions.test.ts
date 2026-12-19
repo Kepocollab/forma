@@ -179,7 +179,7 @@ describe("Desktop OpenUI action dispatcher integration", () => {
       controller.handleAction({ type: "open_url", params: { url: "https://forma.studio" } });
       controller.handleAction({ type: "open_url", params: { url: "javascript:void(0)" } });
       expect(openSpy).toHaveBeenCalledTimes(1);
-      expect(openSpy).toHaveBeenCalledWith("https://forma.studio", "_blank", "noopener,noreferrer");
+      expect(openSpy).toHaveBeenCalledWith("https://forma.studio/", "_blank", "noopener,noreferrer");
     } finally {
       restoreClip();
       restoreWin();

@@ -63,7 +63,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: src-tauri/target/release/bundle/**/*
+          path: |
+            src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
           if-no-files-found: error
 
   release:
@@ -87,4 +90,8 @@ jobs:
             release/**/*.dmg
             release/**/*.msi
             release/**/*.exe
+          body: |
+            ### First-launch notes (unsigned builds)
+            - **macOS (Gatekeeper):** Open the `.dmg`, drag **Forma** to Applications, then if macOS blocks the first launch open **System Settings → Privacy & Security → Open Anyway**.
+            - **Windows (SmartScreen):** Run the `.msi` or `.exe` installer; if SmartScreen prompts, choose **More info → Run anyway**.
           generate_release_notes: true

@@ -143,7 +143,10 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
   const exitDemo = () => { unlinkMany(DEMO_SERVICES); setError(null); };
 
   const rawOrigin = typeof window !== "undefined" ? `${window.location.origin}/` : "/";
-  const redirectUri = rawOrigin.startsWith("tauri://") ? "http://127.0.0.1:4319/api/google/auth/callback" : rawOrigin;
+  const redirectUri =
+    isNativeWebview() || rawOrigin.startsWith("tauri://") || /^https?:\/\/tauri\.localhost(?:\/|$)/i.test(rawOrigin)
+      ? "http://127.0.0.1:4319/api/google/auth/callback"
+      : rawOrigin;
 
   const copyRedirectUri = useCallback(() => {
     void navigator.clipboard?.writeText(redirectUri).then(() => {

@@ -4,7 +4,7 @@ import type { ContextLang } from "@/context/types";
 import { openExternalUrl } from "@/engine/externalUrl";
 import type { DesktopTargetOs } from "@/utils/osPlatform";
 import { PlatformOsIcon } from "./OsBrandIcons";
-import { Popup } from "./Popup";
+import { Popup, usePanelPresence } from "./Popup";
 
 export type RealDesktopBridgeState = "idle" | "probing" | "ready" | "offline" | "launched";
 
@@ -39,6 +39,9 @@ export function RealDesktopPopup({
   const [devOpen, setDevOpen] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const lastNoteRef = useRef<string>("");
+  if (statusNote) lastNoteRef.current = statusNote;
+  const notePresent = usePanelPresence(Boolean(statusNote), 200);
   const copyTimerRef = useRef<number>(0);
   const noteTimerRef = useRef<number>(0);
 
@@ -101,6 +104,9 @@ export function RealDesktopPopup({
 
   const ready = bridgeState === "ready" || bridgeState === "launched";
   const probing = bridgeState === "probing";
+  const trustNote = os === "mac"
+    ? (fr ? "1er lancement : Réglages Système → Confidentialité et sécurité → Ouvrir quand même." : "First launch: System Settings → Privacy & Security → Open Anyway.")
+    : (fr ? "1er lancement : SmartScreen → Informations complémentaires → Exécuter quand même." : "First launch: SmartScreen → More info → Run anyway.");
   const perks = fr
     ? [
         "Calque transparent au-dessus de vos vraies apps",
@@ -180,6 +186,8 @@ export function RealDesktopPopup({
           </button>
         </div>
 
+        <p className="rd-trust-note" data-testid="real-desktop-trust-note">{trustNote}</p>
+
         <div
           className="rd-accordion"
           data-open={devOpen ? "true" : "false"}
@@ -228,9 +236,14 @@ export function RealDesktopPopup({
                 )}
               </div>
 
-              {statusNote ? (
-                <div className="rd-status-note" role="status" data-testid="real-desktop-status">
-                  {statusNote}
+              {notePresent && lastNoteRef.current ? (
+                <div
+                  className="rd-status-note"
+                  role="status"
+                  data-testid="real-desktop-status"
+                  data-closing={!statusNote ? "true" : undefined}
+                >
+                  {statusNote ?? lastNoteRef.current}
                 </div>
               ) : null}
             </div>

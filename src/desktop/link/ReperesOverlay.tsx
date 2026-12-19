@@ -197,7 +197,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
               placeholder={state.question ? (fr ? "Autre question…" : "Another question…") : fr ? `Demander sur ${scope}…` : `Ask about ${scope}…`} />
             <button type="submit" className="rp-send" disabled={!draft.trim() || state.status === "thinking"} aria-label={fr ? "Envoyer" : "Send"}><ArrowUp size={16} strokeWidth={2.2} /></button>
           </form>
-          <button type="button" className="rp-ib rp-ib-close" data-testid="repere-dock-close" onClick={hasAnswer ? dismiss : () => setDockOpen(false)}
+          <button type="button" className="rp-ib rp-ib-close forma-close-x" data-testid="repere-dock-close" onClick={hasAnswer ? dismiss : () => setDockOpen(false)}
             aria-label={hasAnswer ? (fr ? "Fermer la réponse" : "Close reply") : (fr ? "Masquer la barre" : "Hide bar")}
             title={hasAnswer ? (fr ? "Fermer la réponse" : "Close reply") : (fr ? "Masquer la barre" : "Hide bar")}><X size={15} strokeWidth={2} /></button>
           <button type="button" className="rp-ib lc-ib" onClick={onUnlink} aria-label={fr ? "Délier" : "Unlink"} title={unlinkLabel}><Unlink size={15} strokeWidth={1.8} /></button>

@@ -21,6 +21,7 @@ pub struct Viewport { pub x: f64, pub y: f64, pub w: f64, pub h: f64, pub scale:
 
 pub struct HitState {
     regions: Mutex<Vec<[f64; 4]>>,
+    stashed: Mutex<Vec<[f64; 4]>>,
     /// Cached overlay outer bounds (physical px) + scale; refreshed on show/create/resize so
     /// the 60 Hz cursor thread and `real_windows` polls never hop synchronously to the UI thread.
     geometry: Mutex<Option<Viewport>>,
@@ -35,6 +36,7 @@ impl Default for HitState {
     fn default() -> Self {
         Self {
             regions: Mutex::new(Vec::new()),
+            stashed: Mutex::new(Vec::new()),
             geometry: Mutex::new(None),
             wake: WakeSignal::default(),
             ignoring: AtomicBool::new(true),
@@ -46,36 +48,58 @@ impl Default for HitState {
 }
 
 impl HitState {
-    pub fn wake(&self) {
-        self.wake.wake();
-    }
+    pub fn wake(&self) { self.wake.wake(); }
 
     pub fn set_regions(&self, next: Vec<[f64; 4]>) {
         let clean: Vec<[f64; 4]> = next
             .into_iter()
-            .filter(|r| r.iter().all(|v| v.is_finite()))
-            .filter(|r| r[2] > r[0] && r[3] > r[1])
+            .filter(|r| r.iter().all(|v| v.is_finite()) && r[2] > r[0] && r[3] > r[1])
             .take(MAX_REGIONS)
             .collect();
-        if let Ok(mut slot) = self.regions.lock() {
-            *slot = clean;
+        if let Ok(mut regions) = self.regions.lock() {
+            if !clean.is_empty() { if let Ok(mut s) = self.stashed.lock() { s.clear(); } }
+            *regions = clean;
+        }
+        self.wake.wake();
+    }
+
+    /// Temporarily clears hit regions during a return handoff while keeping a restorable copy.
+    pub fn pause_regions(&self) {
+        if let Ok(mut regions) = self.regions.lock() {
+            if !regions.is_empty() {
+                if let Ok(mut s) = self.stashed.lock() { *s = std::mem::take(&mut *regions); }
+                else { regions.clear(); }
+            }
+        }
+        self.wake.wake();
+    }
+
+    /// Restores stashed hit regions when a return is canceled and no fresh regions arrived yet.
+    pub fn restore_regions(&self) {
+        if let Ok(mut regions) = self.regions.lock() {
+            if let Ok(mut s) = self.stashed.lock() {
+                if regions.is_empty() && !s.is_empty() { *regions = std::mem::take(&mut *s); }
+                else { s.clear(); }
+            }
+        }
+        self.wake.wake();
+    }
+
+    pub fn clear_all_regions(&self) {
+        if let Ok(mut regions) = self.regions.lock() {
+            regions.clear();
+            if let Ok(mut s) = self.stashed.lock() { s.clear(); }
         }
         self.wake.wake();
     }
 
     fn hit_at_with_count(&self, x: f64, y: f64) -> (bool, bool) {
-        match self.regions.lock() {
-            Ok(regions) => (
-                !regions.is_empty() && regions.iter().any(|r| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]),
-                !regions.is_empty(),
-            ),
-            Err(_) => (false, false),
-        }
+        self.regions.lock().map_or((false, false), |r| {
+            (!r.is_empty() && r.iter().any(|b| x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]), !r.is_empty())
+        })
     }
 
-    pub fn region_count(&self) -> usize {
-        self.regions.lock().map(|r| r.len()).unwrap_or(0)
-    }
+    pub fn region_count(&self) -> usize { self.regions.lock().map(|r| r.len()).unwrap_or(0) }
 
     pub fn set_geometry(&self, x: f64, y: f64, w: f64, h: f64, scale: f64) {
         if [x, y, w, h, scale].iter().all(|v| v.is_finite()) && scale > 0.0 && w > 0.0 && h > 0.0 {
@@ -119,30 +143,18 @@ mod platform {
 #[cfg(target_os = "windows")]
 mod platform {
     #[repr(C)]
-    struct Point {
-        x: i32,
-        y: i32,
-    }
+    struct Point { x: i32, y: i32 }
     #[link(name = "user32")]
     extern "system" {
         fn GetCursorPos(point: *mut Point) -> i32;
         fn GetAsyncKeyState(vkey: i32) -> i16;
     }
-
     /// Global cursor in physical pixels (works in per-monitor DPI aware processes).
     pub fn cursor() -> Option<(f64, f64)> {
-        let mut point = Point { x: 0, y: 0 };
-        if unsafe { GetCursorPos(&mut point) } == 0 {
-            None
-        } else {
-            Some((point.x as f64, point.y as f64))
-        }
+        let mut p = Point { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut p) } == 0 { None } else { Some((p.x as f64, p.y as f64)) }
     }
-
-    pub fn button_down() -> bool {
-        unsafe { (GetAsyncKeyState(0x01) as u16 & 0x8000) != 0 }
-    }
-
+    pub fn button_down() -> bool { unsafe { (GetAsyncKeyState(0x01) as u16 & 0x8000) != 0 } }
     pub const CURSOR_IS_POINTS: bool = false;
 }
 
@@ -155,15 +167,12 @@ mod platform {
 
 pub fn start(app: AppHandle) {
     static STARTED: AtomicBool = AtomicBool::new(false);
-    if STARTED.swap(true, Ordering::SeqCst) {
-        return;
-    }
+    if STARTED.swap(true, Ordering::SeqCst) { return; }
     std::thread::spawn(move || {
         let mut pacer = PollPacer::default();
         let mut tracker = crate::real_track::RealTracker::default();
         loop {
-            let delay = tick(&app, &mut pacer, &mut tracker);
-            let dur = Duration::from_millis(delay);
+            let dur = Duration::from_millis(tick(&app, &mut pacer, &mut tracker));
             if let Some(state) = app.try_state::<crate::OverlayState>() {
                 state.hit.wake.wait_timeout(dur);
             } else {
@@ -173,60 +182,7 @@ pub fn start(app: AppHandle) {
     });
 }
 
-fn enforce_ignoring(app: &AppHandle, hit: &HitState) {
-    if !hit.ignoring.load(Ordering::Relaxed) {
-        if let Some(window) = app.get_webview_window("overlay") {
-            if window.set_ignore_cursor_events(true).is_ok() {
-                hit.ignoring.store(true, Ordering::Relaxed);
-                hit.changes.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    }
-}
-
-fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track::RealTracker) -> u64 {
-    let Some(state) = app.try_state::<crate::OverlayState>() else {
-        return IDLE_MS;
-    };
-    let hit = &state.hit;
-    if !state.visible.load(Ordering::Relaxed) || state.ret.busy() {
-        state.linked_window_id.store(0, Ordering::Relaxed);
-        tracker.reset();
-        if pacer.on_hidden() {
-            if let Ok(mut slot) = hit.cursor.lock() {
-                *slot = None;
-            }
-            hit.over_hit.store(false, Ordering::Relaxed);
-        }
-        enforce_ignoring(app, hit);
-        return IDLE_MS;
-    }
-    let Some(v) = hit.viewport() else {
-        enforce_ignoring(app, hit);
-        return pacer.next_delay(false, false);
-    };
-    let Some((raw_x, raw_y)) = platform::cursor() else {
-        return pacer.next_delay(false, false);
-    };
-    let cursor = Some(if platform::CURSOR_IS_POINTS {
-        (raw_x - v.x / v.scale, raw_y - v.y / v.scale)
-    } else {
-        ((raw_x - v.x) / v.scale, (raw_y - v.y) / v.scale)
-    });
-    let moved = pacer.note_cursor(cursor);
-    if moved {
-        if let Ok(mut slot) = hit.cursor.lock() {
-            *slot = cursor.map(|(x, y)| [x, y]);
-        }
-    }
-    let (over, has_regions) = match cursor {
-        Some((x, y)) => hit.hit_at_with_count(x, y),
-        None => (false, hit.region_count() > 0),
-    };
-    hit.over_hit.store(over, Ordering::Relaxed);
-    let down = platform::button_down();
-    let captured = pacer.update_drag(down, over);
-    let ignore = !(over || captured);
+fn set_ignoring(app: &AppHandle, hit: &HitState, ignore: bool) {
     if hit.ignoring.load(Ordering::Relaxed) != ignore {
         if let Some(window) = app.get_webview_window("overlay") {
             if window.set_ignore_cursor_events(ignore).is_ok() {
@@ -235,6 +191,35 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
             }
         }
     }
+}
+
+fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track::RealTracker) -> u64 {
+    let Some(state) = app.try_state::<crate::OverlayState>() else { return IDLE_MS; };
+    let hit = &state.hit;
+    if !state.visible.load(Ordering::Relaxed) || state.ret.busy() {
+        state.linked_window_id.store(0, Ordering::Relaxed);
+        tracker.reset();
+        if pacer.on_hidden() {
+            if let Ok(mut slot) = hit.cursor.lock() { *slot = None; }
+            hit.over_hit.store(false, Ordering::Relaxed);
+        }
+        set_ignoring(app, hit, true);
+        return IDLE_MS;
+    }
+    let Some(v) = hit.viewport() else { set_ignoring(app, hit, true); return pacer.next_delay(false, false); };
+    let Some((raw_x, raw_y)) = platform::cursor() else { return pacer.next_delay(false, false); };
+    let (x, y) = if platform::CURSOR_IS_POINTS {
+        (raw_x - v.x / v.scale, raw_y - v.y / v.scale)
+    } else {
+        ((raw_x - v.x) / v.scale, (raw_y - v.y) / v.scale)
+    };
+    let moved = pacer.note_cursor(Some((x, y)));
+    if moved { if let Ok(mut slot) = hit.cursor.lock() { *slot = Some([x, y]); } }
+    let (over, has_regions) = hit.hit_at_with_count(x, y);
+    hit.over_hit.store(over, Ordering::Relaxed);
+    let down = platform::button_down();
+    let captured = pacer.update_drag(down, over);
+    set_ignoring(app, hit, !(over || captured));
     let tracking_active = tracker.tick(app, &state, v, down, captured);
     pacer.next_delay(moved || over || captured || tracking_active, has_regions)
 }
@@ -276,5 +261,26 @@ mod tests {
         hit.set_geometry(10.0, 20.0, 1440.0, 900.0, 2.0);
         let v = hit.viewport().expect("viewport cached");
         assert_eq!((v.x, v.y, v.w, v.h, v.scale), (10.0, 20.0, 1440.0, 900.0, 2.0));
+    }
+
+    #[test]
+    fn pauses_restores_and_clears_stashed_regions() {
+        let hit = HitState::default();
+        hit.set_regions(vec![[10.0, 10.0, 90.0, 50.0]]);
+        hit.pause_regions();
+        assert_eq!(hit.region_count(), 0);
+        hit.pause_regions(); // idempotent while paused
+        hit.restore_regions();
+        assert_eq!(hit.region_count(), 1);
+        assert_eq!(hit.hit_at_with_count(50.0, 30.0), (true, true));
+        hit.pause_regions();
+        hit.set_regions(vec![[200.0, 200.0, 260.0, 240.0]]);
+        hit.restore_regions(); // fresh regions win and stash is cleared
+        assert_eq!(hit.hit_at_with_count(50.0, 30.0), (false, true));
+        assert_eq!(hit.hit_at_with_count(220.0, 220.0), (true, true));
+        hit.pause_regions();
+        hit.clear_all_regions();
+        hit.restore_regions();
+        assert_eq!(hit.region_count(), 0);
     }
 }

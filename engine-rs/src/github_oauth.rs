@@ -43,14 +43,18 @@ fn find_gh_binary() -> Option<PathBuf> {
         }
     }
     candidates.into_iter().find(|bin| {
-        Command::new(bin).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        let mut cmd = Command::new(bin);
+        crate::process_util::hide_console(&mut cmd)
+            .arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
             .status().map(|s| s.success()).unwrap_or(false)
     })
 }
 
 fn read_local_gh_token() -> Option<String> {
     let bin = find_gh_binary()?;
-    let out = Command::new(bin).args(["auth", "token"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut cmd = Command::new(bin);
+    let out = crate::process_util::hide_console(&mut cmd)
+        .args(["auth", "token"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     if !out.status.success() { return None; }
     let tok = String::from_utf8_lossy(&out.stdout).trim().to_string();
     github_cfg::valid_token(&tok).then_some(tok)
@@ -66,6 +70,7 @@ fn fetch_viewer_login(token: &str) -> Option<String> {
 
 fn post_github_form(url: &str, pairs: &[(&str, &str)]) -> Result<Json, (u16, &'static str)> {
     let mut cmd = Command::new("curl");
+    crate::process_util::hide_console(&mut cmd);
     cmd.args(["-q", "--proto", "=https", "--max-redirs", "0", "-sS", "--max-time", "12", "-X", "POST", url,
         "-H", "Accept: application/json", "-H", "User-Agent: forma-studio"]);
     for (k, v) in pairs { cmd.arg("--data-urlencode").arg(format!("{k}={v}")); }

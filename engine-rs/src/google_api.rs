@@ -52,7 +52,8 @@ impl Drop for CurlCfg { fn drop(&mut self) { let _ = std::fs::remove_file(&self.
 
 fn run_curl(method: &str, url: &str, cfg_text: &str, redact: Option<&str>) -> Result<(u16, String), ()> {
     let cfg = CurlCfg::create(cfg_text).map_err(|_| ())?;
-    let out = Command::new("curl")
+    let mut cmd = Command::new("curl");
+    let out = crate::process_util::hide_console(&mut cmd)
         .args(["-q", "--proto", "=https", "--max-redirs", "0", "-sS", "-w", "\n%{http_code}", "--max-time", "12", "-X", method, url, "-K"])
         .arg(&cfg.path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).output().map_err(|_| ())?;
     drop(cfg);

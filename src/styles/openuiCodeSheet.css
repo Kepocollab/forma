@@ -10,7 +10,7 @@
   transform-origin: 100% 100%; will-change: transform, opacity;
   animation: oui-sheet-in 240ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1)) both;
 }
-html[data-shell="native"] .oui-sheet { bottom: 78px; }
+html[data-shell="native"] .oui-sheet { bottom: 78px; right: 20px; }
 .oui-sheet[data-closing="true"] {
   pointer-events: none;
   animation: oui-sheet-out 195ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards;
@@ -42,7 +42,9 @@ html[data-shell="native"] .oui-sheet { bottom: 78px; }
   border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); cursor: pointer;
   transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.oui-sheet-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); }
+@media (hover: hover) {
+  .oui-sheet-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); }
+}
 .oui-sheet-btn:active:not(:disabled) { transform: scale(0.92); }
 .oui-sheet-btn:disabled { opacity: 0.35; cursor: default; }
 .oui-sheet-btn:focus { outline: none; }

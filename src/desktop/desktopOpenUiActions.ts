@@ -1,5 +1,6 @@
 /* OpenUI action dispatcher wiring (@CopySummary, @OpenUrl, @PatchSurface, @ToAssistant) for DesktopOpenUiOverlay. */
 import { useCallback, useEffect, useRef } from "react";
+import { openExternalUrl } from "@/engine/externalUrl";
 import { streamLivePatch } from "@/engine/liveClient";
 import { hasRenderableSurface } from "@/engine/transport";
 import type { DrawableToolId } from "@/engine/toolCatalog";
@@ -109,7 +110,7 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
       lang,
       notify: (msg) => emitOutilToast(msg),
       openUrl: (url) => {
-        if (typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
+        void openExternalUrl(url);
       },
       patchSurface: ({ patchId, label, instruction }) => {
         if (!hasRenderableSurface(deps.codeRef.current)) return;

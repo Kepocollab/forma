@@ -131,6 +131,7 @@ fn upstream(method: &str, url: &str, auth: &str, body: Option<&str>, max_time: u
     let config = CurlConfigFile::create(auth)?;
     let timeout = max_time.to_string();
     let mut command = Command::new("curl");
+    crate::process_util::hide_console(&mut command);
     command.args(["-q", "--proto", "=https", "--max-redirs", "0", "-sS", "-w", "\n%{http_code}", "--max-time", timeout.as_str(), "-X", method, url, "-K"]).arg(&config.path);
     if body.is_some() { command.args(["-H", "Content-Type: application/json", "--data-binary", "@-"]); }
     let mut child = command.stdin(if body.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;

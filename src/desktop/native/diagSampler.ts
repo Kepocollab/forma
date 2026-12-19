@@ -7,7 +7,12 @@ export type Rect = [number, number, number, number];
 export interface FrameStats { frames: number; avgMs: number; p50Ms: number; p95Ms: number; maxMs: number; maxAtMs: number; over25ms: number; over50ms: number; fps: number }
 export interface Item { text: string; testid: string; rect: Rect }
 interface Invoke { <T>(cmd: string, args?: Record<string, unknown>): Promise<T> }
-export interface DiagWindow extends Window { __TAURI_INTERNALS__?: { invoke: Invoke }; __FORMA_NATIVE_DIAG__?: boolean; __FORMA_NATIVE_SNAPSHOTS__?: boolean }
+export interface DiagWindow extends Window {
+  __TAURI_INTERNALS__?: { invoke: Invoke };
+  __FORMA_NATIVE_DIAG__?: boolean;
+  __FORMA_NATIVE_SNAPSHOTS__?: boolean;
+  __FORMA_SNAPSHOT_DIR__?: string;
+}
 
 const MAX_FRAMES = 1200;
 const SNAP_DIR = "/private/tmp";
@@ -96,7 +101,11 @@ export function createSnapshotter(): (name: string, delayMs: number) => void {
       const api = apiOrNull();
       if (!api) return;
       lastAt = performance.now();
-      const path = `${SNAP_DIR}/forma-live-${runId}-${name}.png`;
+      const win = window as DiagWindow;
+      const rawDir = typeof win.__FORMA_SNAPSHOT_DIR__ === "string" ? win.__FORMA_SNAPSHOT_DIR__.trim() : "";
+      const dir = rawDir ? rawDir.replace(/[\\/]+$/, "") : SNAP_DIR;
+      const sep = (rawDir || dir).includes("\\") ? "\\" : "/";
+      const path = `${dir}${sep}forma-live-${runId}-${name}.png`;
       api.invoke("diag_snapshot", { path }).then(() => emit("snapshot", { name, path, ok: true }))
         .catch((err: unknown) => emit("snapshot", { name, path, ok: false, error: String(err).slice(0, 160) }));
     };

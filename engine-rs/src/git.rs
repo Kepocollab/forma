@@ -68,7 +68,8 @@ fn query_param(query: Option<&str>, key: &str) -> Option<String> {
 }
 
 fn run_git(repo_dir: &Path, args: &[&str]) -> Result<String, ()> {
-    let out = Command::new("git").arg("-C").arg(repo_dir).args(args).stdin(Stdio::null()).output().map_err(|_| ())?;
+    let mut cmd = Command::new("git");
+    let out = crate::process_util::hide_console(&mut cmd).arg("-C").arg(repo_dir).args(args).stdin(Stdio::null()).output().map_err(|_| ())?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned()).ok_or(())
 }
 

@@ -22,6 +22,7 @@ export interface NativeDockProps {
   onOpenApp: (id: DesktopAppId) => void;
   onOpenTerminal: () => void;
   onOpenCreations: () => void;
+  onOpenLiveSettings?: () => void;
   onToggleTheme: () => void;
   onHide: () => void;
   /** Mounted under the snapshot curtain before open: hidden until the cover lifts. */
@@ -34,7 +35,7 @@ const ROVING_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 
 export function NativeDock({
   lang, theme, windows, terminalOpen,
-  onOpenApp, onOpenTerminal, onOpenCreations, onToggleTheme, onHide, prewarm = false,
+  onOpenApp, onOpenTerminal, onOpenCreations, onOpenLiveSettings, onToggleTheme, onHide, prewarm = false,
 }: NativeDockProps): JSX.Element {
   const fr = lang === "fr";
   const [phase, setPhase] = useState<DockPhase>("closed");
@@ -125,7 +126,8 @@ export function NativeDock({
         <NativeDockPopover
           fr={fr} theme={theme} windows={windows} terminalOpen={terminalOpen} closing={closing}
           onChoose={choose} onOpenApp={onOpenApp} onOpenTerminal={onOpenTerminal}
-          onOpenCreations={onOpenCreations} onToggleTheme={onToggleTheme} onHide={onHide}
+          onOpenCreations={onOpenCreations} onOpenLiveSettings={onOpenLiveSettings}
+          onToggleTheme={onToggleTheme} onHide={onHide}
         />
       )}
       <button

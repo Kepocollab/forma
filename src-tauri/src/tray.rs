@@ -6,9 +6,9 @@ use tauri::App;
 use crate::overlay;
 
 pub fn build(app: &App) -> tauri::Result<()> {
-    let open_app = MenuItemBuilder::with_id("forma-app", "Ouvrir Forma").build(app)?;
-    let real_desktop = MenuItemBuilder::with_id("forma-real", "Bureau réel").build(app)?;
-    let quit = MenuItemBuilder::with_id("forma-quit", "Quitter").build(app)?;
+    let open_app = MenuItemBuilder::with_id("forma-app", "Open Forma").build(app)?;
+    let real_desktop = MenuItemBuilder::with_id("forma-real", "Real Desktop").build(app)?;
+    let quit = MenuItemBuilder::with_id("forma-quit", "Quit").build(app)?;
     let menu = MenuBuilder::new(app)
         .items(&[&open_app, &real_desktop, &quit])
         .build()?;

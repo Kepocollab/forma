@@ -9,6 +9,9 @@ mod return_app;
 mod snapshot;
 mod tray;
 mod windows;
+mod windows_win32_math;
+#[cfg(target_os = "windows")]
+mod windows_win32;
 #[cfg(target_os = "macos")]
 mod ax_ffi;
 #[cfg(target_os = "macos")]
@@ -19,8 +22,7 @@ mod macos_cf;
 mod overlay_macos;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
-use std::sync::OnceLock;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -51,13 +53,7 @@ pub fn env_flag(key: &str) -> bool {
 }
 
 pub fn platform() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "mac"
-    } else if cfg!(target_os = "windows") {
-        "windows"
-    } else {
-        "linux"
-    }
+    if cfg!(target_os = "macos") { "mac" } else if cfg!(target_os = "windows") { "windows" } else { "linux" }
 }
 
 #[derive(Serialize)]
@@ -169,6 +165,9 @@ fn cover_painted(app: AppHandle, seq: Option<u64>) {
 /// Diagnostics only: save a PNG snapshot of the real overlay WKWebView to `path`.
 #[tauri::command]
 async fn diag_snapshot(app: AppHandle, path: String) -> Result<(), String> {
+    if std::env::var("FORMA_LIVE_SNAPSHOTS").as_deref() != Ok("1") {
+        return Err("diag_snapshot_disabled".into());
+    }
     snapshot::snapshot(&app, path).await
 }
 

@@ -9,6 +9,10 @@ html[data-shell="native"] #root {
 }
 html[data-shell="native"] body { overflow: hidden; }
 html[data-shell="native"] #forma-desktop-host { background: transparent; }
+html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] {
+  opacity: 0; pointer-events: none;
+  transition: opacity 160ms var(--ease-tactile, cubic-bezier(0.22, 0.61, 0.36, 1));
+}
 
 /* No backdrop blur on a transparent always-on-top WKWebView: it cannot sample the OS desktop
    and costs a heavy per-frame pass on every surface. Target only the overlay surfaces that
@@ -42,6 +46,25 @@ html[data-shell="native"] :is(
 html[data-shell="native"] .wd-ex-nav { background: var(--ex-chrome); }
 html[data-shell="native"] .wd-stage[data-snap="top"]::after {
   background: color-mix(in oklab, var(--surface) 92%, transparent);
+}
+/* Stronger outer hairlines over bright white/warm real OS windows. */
+html[data-shell="native"] :is(.ns-handle, .ns-pop, .rp-card, .rp-dock, .oui-sheet) {
+  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+html[data-shell="native"] .rp:not(.obj) .rp-card {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--shadow-z3);
+}
+html[data-shell="native"] .rp:not(.obj) .rp-card[data-side="right"]::before {
+  box-shadow: -1px 1px 0 color-mix(in srgb, var(--fg) 22%, transparent);
+}
+html[data-shell="native"] .rp:not(.obj) .rp-card[data-side="left"]::before {
+  box-shadow: 1px -1px 0 color-mix(in srgb, var(--fg) 22%, transparent);
+}
+html[data-shell="native"] .rp-dock {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--shadow-z2);
+}
+html[data-shell="native"] .rp-dock:focus-within {
+  box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-z2);
 }
 
 /* Launch curtain: transparent while idle; shows either the real app snapshot cover or the flat
@@ -124,12 +147,12 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
 }
 .ns-handle:active { transform: scale(0.96); }
 
-/* Invisible idle warm-up matching the popup chrome (shadow/border raster cache only). */
+/* Invisible idle warm-up matching the popup chrome (border raster cache only). */
 .ns-prewarm {
   position: fixed; right: 18px; bottom: 70px; width: 212px; height: 269px;
   border: 1px solid var(--line-strong); border-radius: 16px;
-  background: var(--surface); box-shadow: var(--shadow-z3);
-  opacity: 0.004; pointer-events: none; z-index: -1;
+  background: var(--surface); box-shadow: none;
+  opacity: 0; pointer-events: none; z-index: -1;
 }
 
 .ns-pop {
@@ -205,6 +228,7 @@ html[data-shell="native"] .trait-slot[data-prewarm="true"] .trait-body { opacity
   html[data-shell="native"] [data-testid="desktop-companion-layer"] { transition: none; }
   .ns-curtain[data-revealing="true"] .ns-curtain-brand { transition: none; }
   .ns-curtain.ns-return { transition: none; }
+  html[data-shell="native"] #forma-desktop-host[data-stage-leaving="true"] { transition: none; }
   .ns-handle, .ns-handle::after, .ns-item, .ns-roving { transition: none; }
   .ns-handle:hover, .ns-handle:active, .ns-item:active { transform: none; }
 }

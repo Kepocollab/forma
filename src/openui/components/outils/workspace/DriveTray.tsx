@@ -5,6 +5,7 @@ import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
 import { useFormaHost } from "@/openui/hostContext";
+import { openExternalUrl } from "@/engine/externalUrl";
 import { fetchGoogleDrive, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
@@ -243,7 +244,7 @@ export const DriveTray = defineComponent({
                       style={{ background: "var(--ws-drive-btn)" }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (doc.url) window.open(doc.url, "_blank", "noopener,noreferrer");
+                        if (doc.url) void openExternalUrl(doc.url);
                         emitOutilToast(fr ? `Ouverture · ${doc.shortTitle}` : `Opening · ${doc.shortTitle}`);
                       }}
                     >

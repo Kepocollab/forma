@@ -53,7 +53,7 @@ pub fn handle_clear_config(stream: &mut TcpStream, cors_origin: Option<&str>) ->
 #[cfg(test)]
 mod tests;
 
-fn is_allowed_base_url(url: &str) -> bool {
+pub(crate) fn is_allowed_base_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("https://") {
         return true;

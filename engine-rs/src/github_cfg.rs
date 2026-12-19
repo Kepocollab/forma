@@ -122,7 +122,8 @@ impl Drop for CurlConfigFile { fn drop(&mut self) { let _ = std::fs::remove_file
 pub fn gh_get(subpath: &str, token: Option<&str>) -> Result<(u16, String), ()> {
     let cfg = CurlConfigFile::create(token).map_err(|_| ())?;
     let url = format!("{GH_BASE}{subpath}");
-    let out = Command::new("curl")
+    let mut cmd = Command::new("curl");
+    let out = crate::process_util::hide_console(&mut cmd)
         .args(["-q", "--proto", "=https", "--max-redirs", "0", "-sS", "-w", "\n%{http_code}", "--max-time", "12", "-X", "GET", &url, "-K"])
         .arg(&cfg.path)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())

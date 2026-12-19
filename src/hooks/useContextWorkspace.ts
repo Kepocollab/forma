@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getSampleLaunchBrief,
   createPastedImageSource,
@@ -13,6 +13,10 @@ const DRAFT_OWNER = "home";
 
 function initialLang(): ContextLang {
   try {
+    if (typeof window !== "undefined" && window.location?.search) {
+      const param = new URLSearchParams(window.location.search).get("lang")?.trim().toLowerCase();
+      if (param === "fr" || param === "en") return param;
+    }
     const saved = typeof localStorage !== "undefined" ? localStorage.getItem("forma-language") : null;
     if (saved === "fr" || saved === "en") return saved;
   } catch { /* session only */ }
@@ -23,6 +27,16 @@ export function useContextWorkspace(notify: (message: string) => void) {
   const [lang, setLang] = useState<ContextLang>(initialLang);
   const langRef = useRef(lang);
   langRef.current = lang;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onLangSync = (event: Event) => {
+      const next = (event as CustomEvent<{ lang?: unknown } | undefined>).detail?.lang;
+      if (next === "fr" || next === "en") setLang(next);
+    };
+    window.addEventListener("forma:lang-sync", onLangSync);
+    return () => window.removeEventListener("forma:lang-sync", onLangSync);
+  }, []);
   const [draftSources, setDraftSources] = useState<LocalSource[]>([]);
   const [draftExcerpts, setDraftExcerpts] = useState<SourceExcerpt[]>([]);
   const [sourceIssue, setSourceIssue] = useState("");

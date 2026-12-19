@@ -16,6 +16,7 @@ mod http;
 mod json;
 mod live;
 mod monid;
+mod process_util;
 mod provider_models;
 #[cfg(test)]
 mod sse;
@@ -157,7 +158,7 @@ mod tests {
     fn health_payload_matches_the_public_contract() {
         assert_eq!(
             health_json(),
-            r#"{"ok":true,"engine":"forma-rust","version":"0.1.0"}"#
+            r#"{"ok":true,"engine":"forma-rust","version":"1.0.1"}"#
         );
     }
 }

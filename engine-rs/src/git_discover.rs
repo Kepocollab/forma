@@ -36,7 +36,8 @@ pub fn active_repo() -> Option<PathBuf> {
 }
 
 fn run_git_read(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).stdin(Stdio::null()).output().ok()?;
+    let mut cmd = Command::new("git");
+    let out = crate::process_util::hide_console(&mut cmd).arg("-C").arg(dir).args(args).stdin(Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 

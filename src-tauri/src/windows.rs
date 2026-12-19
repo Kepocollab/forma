@@ -1,10 +1,15 @@
-//! Tauri commands exposing real macOS app windows (CoreGraphics) and their readable content
-//! (Accessibility). JavaScript merges them with the overlay's own windows so Trait can link
-//! to any real window behind the transparent overlay, not just Forma's simulated ones.
+//! Tauri commands exposing real OS app windows (macOS CoreGraphics/AX & Windows Win32) and
+//! overlay window lifecycle. JavaScript merges them with the overlay's own windows so Trait can
+//! link to any real window behind the transparent overlay, not just Forma's simulated ones.
+#[path = "windows_monitor.rs"]
+mod monitor;
+
 use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
+
+pub(crate) use monitor::fit_to_work_area;
 
 #[cfg(target_os = "macos")]
 const BLOCKLIST: &[&str] = &[
@@ -12,75 +17,8 @@ const BLOCKLIST: &[&str] = &[
     "Wallpaper", "TextInputMenuAgent", "loginwindow", "CoreServicesUIAgent", "UniversalControl", "TextInputSwitcher", "AutoFill", "OSDUIHelper", "PAH_Extension", "screencaptureui",
 ];
 
+#[cfg(target_os = "macos")]
 fn round1(v: f64) -> f64 { (v * 10.0).round() / 10.0 }
-
-fn cache_geometry(app: &AppHandle, window: &tauri::WebviewWindow) {
-    if let (Ok(pos), Ok(size), Ok(scale)) = (window.outer_position(), window.outer_size(), window.scale_factor()) {
-        if let Some(state) = app.try_state::<crate::OverlayState>() {
-            state.hit.set_geometry(pos.x as f64, pos.y as f64, size.width as f64, size.height as f64, scale);
-        }
-    }
-}
-
-pub(crate) fn cache_geometry_on_main(app: &AppHandle, window: &tauri::WebviewWindow) {
-    #[cfg(target_os = "macos")]
-    if let Some((x, y, w, h, scale)) = crate::overlay_macos::read_frame_cached(window) {
-        if let Some(state) = app.try_state::<crate::OverlayState>() {
-            state.hit.set_geometry(x, y, w, h, scale);
-        }
-        return;
-    }
-    cache_geometry(app, window);
-}
-
-fn active_monitor(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<tauri::Monitor> {
-    let overlay_visible = app.try_state::<crate::OverlayState>().is_some_and(|s| s.visible.load(Ordering::SeqCst));
-    let main = crate::overlay::main_window(app);
-    let main_visible = main.as_ref().and_then(|m| m.is_visible().ok()).unwrap_or(false);
-    // Align the snapshot burn to main's display when entering; follow cursor once overlay is active.
-    if !overlay_visible && main_visible {
-        if let Some(m) = main.as_ref().and_then(|w| w.current_monitor().ok().flatten()) {
-            return Some(m);
-        }
-    }
-    #[cfg(target_os = "macos")]
-    if let (Some((cx, cy)), Ok(monitors)) = (crate::overlay_macos::cursor_top_left(), window.available_monitors()) {
-        if let Some(found) = monitors.into_iter().find(|m| {
-            let s = m.scale_factor();
-            if !s.is_finite() || s <= 0.0 { return false; }
-            let (px, py) = (m.position().x as f64 / s, m.position().y as f64 / s);
-            let (pw, ph) = (m.size().width as f64 / s, m.size().height as f64 / s);
-            cx >= px && cx < px + pw && cy >= py && cy < py + ph
-        }) {
-            return Some(found);
-        }
-    }
-    window.current_monitor().ok().flatten()
-        .or_else(|| main.and_then(|m| m.current_monitor().ok().flatten()))
-        .or_else(|| window.primary_monitor().ok().flatten())
-}
-
-fn fit_to_work_area_on_main(app: &AppHandle, window: &tauri::WebviewWindow) {
-    let Some(monitor) = active_monitor(app, window) else { return; };
-    let area = monitor.work_area();
-    #[cfg(target_os = "macos")]
-    {
-        let s = monitor.scale_factor();
-        let (lx, ly, lw, lh) = (area.position.x as f64 / s, area.position.y as f64 / s, area.size.width as f64 / s, area.size.height as f64 / s);
-        if s.is_finite() && s > 0.0 && crate::overlay_macos::fit_frame_to_work_area(window, lx, ly, lw, lh) {
-            cache_geometry_on_main(app, window);
-            return;
-        }
-    }
-    let _ = window.set_size(tauri::PhysicalSize::new(area.size.width, area.size.height));
-    let _ = window.set_position(tauri::PhysicalPosition::new(area.position.x, area.position.y));
-    cache_geometry_on_main(app, window);
-}
-
-pub(crate) fn fit_to_work_area(app: &AppHandle, window: &tauri::WebviewWindow) {
-    let (app_m, win) = (app.clone(), window.clone());
-    let _ = app.run_on_main_thread(move || fit_to_work_area_on_main(&app_m, &win));
-}
 
 fn overlay_url() -> tauri::WebviewUrl {
     #[cfg(debug_assertions)]
@@ -100,15 +38,19 @@ pub fn ensure_overlay_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         builder = builder.initialization_script("window.__FORMA_NATIVE_DIAG__ = true;");
         if std::env::var("FORMA_LIVE_SNAPSHOTS").is_ok_and(|v| v == "1") {
             builder = builder.initialization_script("window.__FORMA_NATIVE_SNAPSHOTS__ = true;");
+            let tmp = std::env::temp_dir();
+            if let Ok(dir) = serde_json::to_string(&tmp.to_string_lossy()) {
+                builder = builder.initialization_script(format!("window.__FORMA_SNAPSHOT_DIR__ = {dir};"));
+            }
         }
     }
     let Ok(window) = builder.build().inspect_err(|err| eprintln!("[overlay] window creation failed: {err}")) else { return None; };
     let (app_m, win) = (app.clone(), window.clone());
     let _ = app.run_on_main_thread(move || {
-        fit_to_work_area_on_main(&app_m, &win);
+        monitor::fit_to_work_area_on_main(&app_m, &win);
         #[cfg(target_os = "macos")]
         crate::overlay_macos::apply_overlay_style(&win);
-        cache_geometry_on_main(&app_m, &win);
+        monitor::cache_geometry_on_main(&app_m, &win);
     });
     let _ = window.set_ignore_cursor_events(true);
     if let Some(state) = app.try_state::<crate::OverlayState>() { state.ready.store(false, Ordering::SeqCst); }
@@ -120,7 +62,7 @@ pub fn show_overlay_surface(app: &AppHandle, window: &tauri::WebviewWindow) {
     let focus = !crate::env_flag("FORMA_NO_FOCUS");
     let (app_m, win) = (app.clone(), window.clone());
     let _ = app.run_on_main_thread(move || {
-        fit_to_work_area_on_main(&app_m, &win);
+        monitor::fit_to_work_area_on_main(&app_m, &win);
         #[cfg(target_os = "macos")]
         crate::overlay_macos::show_overlay_front(&win, focus);
         #[cfg(not(target_os = "macos"))]
@@ -130,7 +72,7 @@ pub fn show_overlay_surface(app: &AppHandle, window: &tauri::WebviewWindow) {
             if let Err(err) = win.show() { eprintln!("[overlay] show failed: {err}"); }
             if focus { if let Err(err) = win.set_focus() { eprintln!("[overlay] focus failed: {err}"); } }
         }
-        cache_geometry_on_main(&app_m, &win);
+        monitor::cache_geometry_on_main(&app_m, &win);
     });
 }
 
@@ -149,7 +91,7 @@ pub fn reassert_overlay_front(app: &AppHandle) {
             let _ = win.set_always_on_top(true);
             if focus { let _ = win.set_focus(); }
         }
-        cache_geometry_on_main(&app_m, &win);
+        monitor::cache_geometry_on_main(&app_m, &win);
     });
 }
 
@@ -173,6 +115,17 @@ pub fn focus_overlay(app: &AppHandle) {
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match (window.label(), event) {
         (crate::overlay::MAIN_LABEL, tauri::WindowEvent::CloseRequested { api, .. }) => {
+            #[cfg(target_os = "windows")]
+            {
+                let overlay_visible = window
+                    .app_handle()
+                    .try_state::<crate::OverlayState>()
+                    .is_some_and(|s| s.visible.load(Ordering::SeqCst));
+                if !overlay_visible {
+                    window.app_handle().exit(0);
+                    return;
+                }
+            }
             api.prevent_close();
             let _ = window.hide();
         }
@@ -181,7 +134,7 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. },
         ) => {
             let app = window.app_handle();
-            if let Some(ow) = crate::overlay::overlay_window(app) { cache_geometry_on_main(app, &ow); }
+            if let Some(ow) = crate::overlay::overlay_window(app) { monitor::cache_geometry_on_main(app, &ow); }
         }
         _ => {}
     }
@@ -195,26 +148,13 @@ pub fn on_reopen(app: &AppHandle) {
     if keep_overlay { reassert_overlay_front(app); } else { crate::overlay::show_app(app); }
 }
 
-#[cfg(target_os = "macos")]
-fn overlay_view(app: &AppHandle) -> Option<(f64, f64, f64, f64)> {
-    let overlay = crate::overlay::overlay_window(app)?;
-    if let Some(v) = app.try_state::<crate::OverlayState>().and_then(|s| s.hit.viewport()) {
-        return Some((v.x / v.scale, v.y / v.scale, v.w / v.scale, v.h / v.scale));
-    }
-    let (pos, size, scale) = (overlay.outer_position().ok()?, overlay.outer_size().ok()?, overlay.scale_factor().ok()?);
-    if scale <= 0.0 || size.width == 0 || size.height == 0 { return None; }
-    if let Some(state) = app.try_state::<crate::OverlayState>() {
-        state.hit.set_geometry(pos.x as f64, pos.y as f64, size.width as f64, size.height as f64, scale);
-    }
-    Some((pos.x as f64 / scale, pos.y as f64 / scale, size.width as f64 / scale, size.height as f64 / scale))
-}
-
 /// Lists real on-screen app windows in overlay CSS coordinates, keeping an alive linked window.
 pub fn list(app: &AppHandle, linked_id: Option<i64>) -> Value {
     #[cfg(target_os = "macos")]
     {
         let trusted = crate::ax_read::trusted();
-        let Some((ox, oy, vw, vh)) = overlay_view(app) else { return json!({ "windows": [], "trusted": trusted }); };
+        let Some(v) = monitor::overlay_viewport(app) else { return json!({ "windows": [], "trusted": trusted }); };
+        let (ox, oy, vw, vh) = (v.x / v.scale, v.y / v.scale, v.w / v.scale, v.h / v.scale);
         let own_pid = std::process::id() as i64;
         let mut windows = Vec::new();
         let mut has_linked = false;
@@ -240,21 +180,24 @@ pub fn list(app: &AppHandle, linked_id: Option<i64>) -> Value {
         for w in crate::macos_cf::list_app_windows() {
             if push_win(&w, linked_id == Some(w.number)) { has_linked = true; }
         }
-        if let Some(lid) = linked_id {
-            if !has_linked {
-                if let Some(alive) = crate::macos_cf::window_alive(lid) { push_win(&alive, true); }
-            }
+        if let Some(lid) = linked_id.filter(|_| !has_linked) {
+            if let Some(alive) = crate::macos_cf::window_alive(lid) { push_win(&alive, true); }
         }
         json!({ "windows": windows, "trusted": trusted })
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let Some(v) = monitor::overlay_viewport(app) else { return json!({ "windows": [], "trusted": true }); };
+        crate::windows_win32::list(v, linked_id)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (app, linked_id);
         json!({ "windows": [], "trusted": false })
     }
 }
 
-/// Reads visible text blocks of one real window via Accessibility, relative to its clipped box.
+/// Reads visible text blocks of one real window, relative to its clipped overlay box.
 pub fn read(app: &AppHandle, pid: i64, window_id: i64) -> Value {
     #[cfg(target_os = "macos")]
     {
@@ -268,9 +211,10 @@ pub fn read(app: &AppHandle, pid: i64, window_id: i64) -> Value {
             return json!({ "trusted": crate::ax_read::trusted(), "reason": "window_offscreen", "blocks": [] });
         }
         let res = crate::ax_read::read_window_titled(cg.pid as i32, (cg.x, cg.y, cg.w, cg.h), &cg.name);
-        let Some((ox, oy, vw, vh)) = overlay_view(app) else {
+        let Some(v) = monitor::overlay_viewport(app) else {
             return json!({ "trusted": res.trusted, "reason": "overlay_missing", "blocks": [] });
         };
+        let (ox, oy, vw, vh) = (v.x / v.scale, v.y / v.scale, v.w / v.scale, v.h / v.scale);
         let (vis_left, vis_top) = ((cg.x - ox).max(0.0) + ox, (cg.y - oy).max(0.0) + oy);
         let vis_w = ((cg.x + cg.w - ox).min(vw) - (cg.x - ox).max(0.0)).max(0.0);
         let vis_h = ((cg.y + cg.h - oy).min(vh) - (cg.y - oy).max(0.0)).max(0.0);
@@ -288,7 +232,14 @@ pub fn read(app: &AppHandle, pid: i64, window_id: i64) -> Value {
         }
         json!({ "trusted": res.trusted, "reason": res.reason, "title": res.title, "app": cg.owner, "windowId": window_id, "blocks": blocks })
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let Some(v) = monitor::overlay_viewport(app) else {
+            return json!({ "trusted": true, "reason": "overlay_missing", "blocks": [] });
+        };
+        crate::windows_win32::read_window_win32(window_id, pid, v)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (app, pid, window_id);
         json!({ "trusted": false, "reason": "unsupported", "blocks": [] })

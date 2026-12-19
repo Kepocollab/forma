@@ -46,6 +46,8 @@ mod approved_variant_tests;
 mod approved_edit_tests;
 #[cfg(test)]
 mod creation_receipt_tests;
+#[cfg(test)]
+mod byok_tests;
 
 pub fn handle_status(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
     http::write_json(stream, 200, &LiveConfig::resolve().status_json(), cors_origin)
@@ -60,11 +62,11 @@ type Rejection = (u16, &'static str, String);
 type Prepared = (String, String, String, String, Option<reviewed::Kind>, Option<String>);
 
 pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig, cors_origin: Option<&str>) -> io::Result<()> {
-    let (auth, payload, title, scenario, approved, creation_revision) = match prepare(body, config) {
+    let (endpoint, (auth, payload, title, scenario, approved, creation_revision)) = match prepare_with_endpoint(body, config) {
         Ok(prepared) => prepared,
         Err((status, kind, message)) => return reject(stream, status, kind, &message, cors_origin),
     };
-    let mut curl = match Curl::spawn(&config.endpoint(), &auth, approved.is_some()) {
+    let mut curl = match Curl::spawn(&endpoint, &auth, approved.is_some()) {
         Ok(curl) => curl,
         Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider.", cors_origin),
     };
@@ -106,7 +108,47 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     response::relay_with_curl(&mut reader, stream, is_reviewed, strict_field, max_bytes, stop, &mut check_eof)
 }
 
+fn resolve_request_byok(payload: &Json) -> Result<Option<LiveConfig>, Rejection> {
+    let Some(byok) = payload.get("byok") else { return Ok(None); };
+    if matches!(byok, Json::Null) { return Ok(None); }
+    if !matches!(byok, Json::Obj(_)) {
+        return Err((400, "invalid_api_key", "byok must be a JSON object with an apiKey.".to_string()));
+    }
+    let api_key = byok.get("apiKey").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    if api_key.is_empty() || api_key.len() > 512 {
+        return Err((400, "invalid_api_key", "apiKey must be a non-empty string under 512 characters.".to_string()));
+    }
+    let provider = match byok.get("provider") {
+        None | Some(Json::Null) => "openui-gateway",
+        Some(value) => match value.as_str().map(str::trim) {
+            Some("") | Some("openui-gateway") => "openui-gateway",
+            Some("openai-compatible") => "openai-compatible",
+            _ => return Err((400, "invalid_provider", "provider must be openui-gateway or openai-compatible.".to_string())),
+        },
+    };
+    let base_url = match byok.get("baseUrl") {
+        None | Some(Json::Null) => None,
+        Some(value) => match value.as_str().map(str::trim) {
+            Some("") => None,
+            Some(url) if config::is_allowed_base_url(url) => Some(url),
+            _ => return Err((400, "invalid_base_url", "baseUrl must start with https://, http://127.0.0.1 or http://localhost.".to_string())),
+        },
+    };
+    let model = byok.get("model").and_then(Json::as_str).map(str::trim).filter(|name| !name.is_empty());
+    Ok(Some(LiveConfig::from_runtime(&runtime::RuntimeLiveKey {
+        api_key: api_key.to_string(),
+        provider: provider.to_string(),
+        base_url: base_url.map(str::to_string),
+        model: model.map(str::to_string),
+    })))
+}
+
+#[cfg(test)]
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
+    prepare_with_endpoint(body, config).map(|(_, prepared)| prepared)
+}
+
+fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Prepared), Rejection> {
     let payload = Json::parse(body).map_err(|_| (400, "invalid_json", "Request body must be valid JSON.".to_string()))?;
     let creation = reviewed::creation(&payload, config)?;
     let edit = if creation.is_some() { None } else { reviewed::edit(&payload, config)? };
@@ -128,21 +170,23 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     if !reviewed && prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err((400, "invalid_request", format!("Prompt exceeds {MAX_PROMPT_CHARS} characters. Narrow the linked window or files and retry.")));
     }
-    let Some(api_key) = config.api_key.clone() else {
+    let byok_config = if reviewed { None } else { resolve_request_byok(&payload)? };
+    let effective = byok_config.as_ref().unwrap_or(config);
+    let Some(api_key) = effective.api_key.clone() else {
         return Err((503, "missing_api_key", "Add THESYS_API_KEY in .env (or run npx @openuidev/cli@latest generate-api-key) to stream live models.".to_string()));
     };
     let approved_model = creation.as_ref().map(|r| r.model.as_str()).or_else(|| edit.as_ref().map(|e| e.model.as_str())).or_else(|| approved.as_ref().map(|(_, _, m)| m.as_str()));
     let requested = payload.get("model").and_then(Json::as_str).map(str::trim).filter(|model| !model.is_empty());
     let model = match (approved_model, requested) {
         (Some(m), _) => m.to_string(),
-        (None, Some(model)) if config.models.iter().any(|allowed| allowed == model) => model.to_string(),
+        (None, Some(model)) if effective.models.iter().any(|allowed| allowed == model) => model.to_string(),
         (None, Some(_)) => return Err((400, "invalid_model", "Requested model is not in the server allowlist.".to_string())),
-        (None, None) => config.default_model.clone(),
+        (None, None) => effective.default_model.clone(),
     };
-    let provider = provider_guard::locked_route(&payload, config, &model, patch_mode || edit.is_some(), std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
+    let provider = provider_guard::locked_route(&payload, effective, &model, patch_mode || edit.is_some(), std::env::var("FORMA_LIVE_FIXED_PROVIDER").as_deref() == Ok("1"))?;
     let base_system = match kind {
         Some(reviewed::Kind::Field) => reviewed::SYSTEM,
-        Some(_) | None if config.provider == "openui-gateway" => CLOUD_PROMPT,
+        Some(_) | None if effective.provider == "openui-gateway" => CLOUD_PROMPT,
         Some(_) | None => DIRECT_PROMPT,
     };
     let patched_system: String;
@@ -180,7 +224,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         ("model".to_string(), Json::Str(model.clone())),
         ("stream".to_string(), Json::Bool(true)),
     ];
-    if let Some(effort) = crate::env_config::reasoning_effort_for(&model, &config.base_url) {
+    if let Some(effort) = crate::env_config::reasoning_effort_for(&model, &effective.base_url) {
         upstream_fields.push(("reasoning_effort".to_string(), Json::Str(effort.to_string())));
     }
     if let Some(route) = provider { upstream_fields.push(("provider".to_string(), route)); }
@@ -192,7 +236,10 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         Some(reviewed::Kind::Edit) => ("Approved edit", "approved-edit"),
         Some(reviewed::Kind::Creation) | None => (prompt.lines().next().unwrap_or("Live surface"), payload.get("scenarioId").and_then(Json::as_str).unwrap_or("live")),
     };
-    Ok((format!("Authorization: Bearer {api_key}"), upstream, clip(title, MAX_TITLE_CHARS), clip(scenario, MAX_SCENARIO_CHARS), kind, creation.map(|request| request.revision.to_owned())))
+    Ok((
+        effective.endpoint(),
+        (format!("Authorization: Bearer {api_key}"), upstream, clip(title, MAX_TITLE_CHARS), clip(scenario, MAX_SCENARIO_CHARS), kind, creation.map(|request| request.revision.to_owned())),
+    ))
 }
 
 pub(super) fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &str, cors_origin: Option<&str>) -> io::Result<()> {

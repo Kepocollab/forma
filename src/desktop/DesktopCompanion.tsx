@@ -230,7 +230,7 @@ export function DesktopCompanion({
   const visual = speech.open || bubblePresent || chatOpen || chatPresent ? livePoint(center) : center;
   const replyPos = computeCompanionSlotPos(visual, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid);
   const chatPos = computeCompanionSlotPos(visual, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid);
-  const halo = "0 0 0 8px color-mix(in oklab, var(--signal) 16%, transparent), 0 0 30px 8px color-mix(in oklab, var(--signal) 24%, transparent)";
+  const halo = "var(--focus-ring-glow), 0 0 0 2px var(--focus-ring-edge)";
   const managedWidth = docked || Boolean(stableAvoid);
 
   return createPortal(

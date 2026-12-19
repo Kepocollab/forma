@@ -75,7 +75,10 @@ fn parse_head(head: &str) -> Result<(String, String, Option<String>, usize), Par
         }
         let Some((name, value)) = line.split_once(':') else { continue; };
         match name.trim().to_ascii_lowercase().as_str() {
-            "origin" => origin = Some(value.trim().to_string()),
+            "origin" if origin.is_none() => {
+                let v = value.trim();
+                if !v.is_empty() { origin = Some(v.to_string()); }
+            }
             "content-length" => {
                 let raw = value.trim();
                 if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
@@ -97,7 +100,7 @@ fn parse_head(head: &str) -> Result<(String, String, Option<String>, usize), Par
     Ok((method.to_string(), path, origin, content_length.unwrap_or(0)))
 }
 
-fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
+fn read_request<R: Read>(stream: &mut R) -> io::Result<ReadResult> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 4096];
     let header_end = loop {
@@ -120,25 +123,24 @@ fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
     };
     while buf.len() < body_end {
         let read = stream.read(&mut chunk)?;
-        if read == 0 { break; }
+        if read == 0 {
+            return Ok(ReadResult::Reject((400, "Bad Request", "truncated_body")));
+        }
         buf.extend_from_slice(&chunk[..read]);
     }
-    let body = buf[body_start..body_end.min(buf.len())].to_vec();
+    let body = buf[body_start..body_end].to_vec();
     Ok(ReadResult::Request(Request { method, path, origin, body }))
 }
 
 const PUBLIC_ORIGINS: [&str; 1] = ["https://forma-tau-ten.vercel.app"];
 
 fn origin_allowed(origin: &str) -> bool {
-    if matches!(origin, "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost") {
-        return true;
-    }
-    if PUBLIC_ORIGINS.contains(&origin) {
+    if matches!(origin, "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost") || PUBLIC_ORIGINS.contains(&origin) {
         return true;
     }
     let local_port = |prefix: &str| {
         origin.strip_prefix(prefix).is_some_and(|port| {
-            !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit())
+            !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p != 0)
         })
     };
     local_port("http://127.0.0.1:") || local_port("http://localhost:")
@@ -250,22 +252,27 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{origin_allowed, parse_head, MAX_BODY, MAX_HEADER_LINES};
+    use std::io::Cursor;
+    use super::{origin_allowed, parse_head, read_request, ReadResult, MAX_BODY, MAX_HEADER_LINES};
 
     #[test]
     fn allows_loopback_tauri_and_vercel_origins_only() {
         for origin in ["tauri://localhost", "http://tauri.localhost", "http://127.0.0.1:5179", "http://localhost:4178", "https://forma-tau-ten.vercel.app"] {
             assert!(origin_allowed(origin), "should allow {origin}");
         }
-        for origin in ["https://evil.test", "tauri://localhost.evil.test", "http://127.0.0.1.evil.test", "https://vercel.app", "https://evil.vercel.app", "https://forma-tau-ten.vercel.app.evil.test", "http://localhost:"] {
+        for origin in ["https://evil.test", "tauri://localhost.evil.test", "http://127.0.0.1.evil.test", "https://vercel.app", "https://evil.vercel.app", "https://forma-tau-ten.vercel.app.evil.test", "http://localhost:", "http://127.0.0.1:0", "http://localhost:0", "http://127.0.0.1:65536", "http://localhost:65536"] {
             assert!(!origin_allowed(origin), "should reject {origin}");
         }
     }
 
     #[test]
-    fn hardens_header_count_and_content_length() {
+    fn hardens_header_count_content_length_origin_and_truncated_body() {
         let ok = parse_head("POST /launch HTTP/1.1\r\nContent-Length: 42").unwrap();
         assert_eq!(ok.3, 42);
+        let dup = parse_head("POST /launch HTTP/1.1\r\nOrigin: https://evil.test\r\nOrigin: http://127.0.0.1:5179").unwrap();
+        assert_eq!(dup.2.as_deref(), Some("https://evil.test"));
+        let blank_first = parse_head("POST /launch HTTP/1.1\r\nOrigin:  \r\nOrigin: http://127.0.0.1:5179\r\nOrigin: https://evil.test").unwrap();
+        assert_eq!(blank_first.2.as_deref(), Some("http://127.0.0.1:5179"));
         let too_big = format!("POST /launch HTTP/1.1\r\nContent-Length: {}", MAX_BODY + 1);
         assert_eq!(parse_head(&too_big).unwrap_err().0, 413);
         assert_eq!(parse_head("POST /launch HTTP/1.1\r\nContent-Length: nope").unwrap_err().0, 400);
@@ -273,5 +280,9 @@ mod tests {
         let mut many = String::from("GET /health HTTP/1.1");
         for i in 0..=MAX_HEADER_LINES { many.push_str(&format!("\r\nX-{i}: v")); }
         assert_eq!(parse_head(&many).unwrap_err().0, 431);
+        let trunc = read_request(&mut Cursor::new(b"POST /launch HTTP/1.1\r\nContent-Length: 10\r\n\r\nhi")).unwrap();
+        assert!(matches!(trunc, ReadResult::Reject((400, "Bad Request", "truncated_body"))));
+        let full = read_request(&mut Cursor::new(b"POST /launch HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")).unwrap();
+        assert!(matches!(full, ReadResult::Request(ref r) if r.body == b"{}"));
     }
 }
