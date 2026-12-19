@@ -16,7 +16,7 @@
 | **Local Engine** | Zero-crate Rust (`engine-rs/`) | Pure `std` HTTP/SSE loopback server (`:4319`), live proxy, Git/GitHub/Google/Monid bridges |
 | **Native Shell** | Tauri v2 (`src-tauri/`, `forma-desktop`) | Dual-window macOS/Windows shell, click-through polling, CoreGraphics/AX real-window linking, WKWebView snapshots, bundled sidecar |
 | **Hosted Proxy** | Vercel Web Standard functions (`api/`) | Stateless `live`, `monid`, `github`, `google`, `images`, `rateLimit` routes |
-| **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, `cargo test`, `npm run guard`, `verify-native*.py` | Unit/parser tests, hygiene/perimeter guards, real-desktop proof |
+| **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, `cargo test`, `npm run guard`, `verify-native*.py`, `verify-live.py --visual` | Unit/parser tests, hygiene/perimeter guards, geometric veto gate (3 viewports, light/dark, reduced motion, occlusion/overflow/CLS), real-desktop proof |
 
 ---
 
