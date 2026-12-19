@@ -9,7 +9,7 @@ import {
 import { normalizeOpenUiSyntax } from "./liveRepair";
 import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, now } from "./transport";
-import type { LiveKeyConfig } from "./types";
+import type { LiveAttachmentPart, LiveKeyConfig } from "./types";
 
 const CONNECT_TIMEOUT_MS = 35_000;
 
@@ -63,6 +63,7 @@ export interface BrowserStreamOptions {
   approved?:boolean;
   prompt: string;
   currentCode?: string;
+  attachments?: readonly LiveAttachmentPart[];
   systemAddendum?: string;
   signal: AbortSignal;
   onCode: (code: string, ttfcMs: number | null) => void;
@@ -86,10 +87,14 @@ export async function streamBrowserCompletion(
     : options.systemAddendum
       ? `${basePrompt}\n\n${options.systemAddendum}`
       : basePrompt;
+  const imageUrls = (options.attachments ?? []).flatMap((part) => (part.kind === "image" && part.dataUrl ? [part.dataUrl] : []));
+  const userContent = imageUrls.length > 0
+    ? [{ type: "text", text: options.prompt }, ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } }))]
+    : options.prompt;
   const messages = [
     { role: "system", content: sysContent },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
-    { role: "user", content: options.prompt },
+    { role: "user", content: userContent },
   ];
 
   let response: Response;
@@ -103,7 +108,7 @@ export async function streamBrowserCompletion(
           Accept: "text/event-stream",
           Authorization: `Bearer ${options.config.apiKey}`,
         },
-        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
+        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.includes("deepseek-v4.1-flash") ? { reasoning_effort: "low" } : {}), messages }),
       },
       options.signal,
       CONNECT_TIMEOUT_MS,

@@ -53,12 +53,12 @@
 .outil-frame :focus, .outil-vignette:focus, .outil-ctx-menu :focus { outline: none; }
 .outil-frame :focus-visible, .outil-vignette:focus-visible, .outil-ctx-menu :focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--ink, var(--fg));
+  box-shadow: 0 0 0 2px var(--focus-ring-edge);
   border-radius: 6px;
 }
 .outil-frame :is(input, textarea):focus-visible {
-  background: var(--ink-soft);
-  box-shadow: inset 0 -1.5px 0 var(--ink, var(--fg));
+  background: transparent;
+  box-shadow: none;
 }
 .outil-frame [data-selected="true"] {
   background: var(--ink-soft);
@@ -78,18 +78,17 @@ html[data-forma-notebook-drawing="true"] :is(
 }
 
 .trait-draw-actor {
-  position: fixed; left: 0; top: 0; z-index: 82; width: 72px; height: 72px;
-  opacity: 0; pointer-events: none !important; will-change: transform, opacity;
-  transition: opacity 180ms var(--ease-tactile);
+  position: fixed; left: 0; top: 0; z-index: 330; width: 72px; height: 72px; overflow: visible;
+  opacity: 0; pointer-events: none !important; will-change: transform, opacity; transition: opacity 180ms var(--ease-tactile);
 }
 .trait-draw-actor.is-on { opacity: 1; }
+.trait-draw-actor.is-snap-on { transition: none !important; opacity: 1; }
+.trait-draw-actor.is-snap-hide { transition: none !important; opacity: 0; }
 .trait-draw-actor :is(.trait-slot, .trait-stage, .trait-box, .trait-layer, .trait-body, .trait-svg, .trait-hit, svg, *),
 .outil-frame :is(.trait-stage, .trait-box, .trait-hit, .trait-svg) {
   pointer-events: none !important; cursor: default;
 }
-.trait-draw-actor .trait-slot {
-  --s: calc(60px * var(--draw-zoom, 1)); position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-}
+.trait-draw-actor .trait-slot { --s: var(--draw-size, calc(60px * var(--draw-zoom, 1))); position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 :root.dark .trait-draw-actor .fm-companion-trait,
 [data-theme="dark"] .trait-draw-actor .fm-companion-trait { --fg: #181613; --surface: #FFFFFF; }
 .trait-draw-actor .f-stopped .trait-root-layer { transform: translateY(3px); transition: transform 280ms var(--ease-settle); }
@@ -206,7 +205,7 @@ html[data-forma-notebook-drawing="true"] :is(
 }
 
 /* Primitives partagées des 20 objets (.obj, .paper, .ruled, contrôles >= 12px & >= 24px). */
-.obj { position: relative; color: var(--fg); font-size: 13px; line-height: 1.35; text-align: left; }
+.obj { position: relative; color: var(--fg); font-size: 13.5px; line-height: 1.4; text-align: left; }
 .obj .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .paper { background: var(--paper); border-radius: 10px; box-shadow: var(--obj-shadow), 0 0 0 1px var(--paper-edge); }
 .ruled {

@@ -32,7 +32,7 @@ export class GlQuad {
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
-      powerPreference: "low-power",
+      powerPreference: "default",
     });
     if (!gl) return null;
     extensions.forEach((name) => gl.getExtension(name));
@@ -48,8 +48,8 @@ export class GlQuad {
       ready: () => !parallel || gl.getProgramParameter(program, COMPLETION_STATUS_KHR) === true,
       finish: (): GlQuad | null => {
         const ok = gl.getProgramParameter(program, gl.LINK_STATUS) === true;
-        if (!ok && import.meta.env.DEV) {
-          console.warn("[desktop] shader:", gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(program));
+        if (!ok) {
+          console.error("[desktop] shader link failed:", gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(program));
         }
         gl.deleteShader(vs);
         gl.deleteShader(fs);
@@ -77,6 +77,16 @@ export class GlQuad {
     if (typeof value === "number") this.gl.uniform1f(loc, value);
     else if (value.length === 2) this.gl.uniform2f(loc, value[0] ?? 0, value[1] ?? 0);
     else this.gl.uniform3f(loc, value[0] ?? 0, value[1] ?? 0, value[2] ?? 0);
+  }
+
+  setInt(name: string, value: number): void {
+    let loc = this.locations.get(name);
+    if (loc === undefined) {
+      loc = this.gl.getUniformLocation(this.program, name);
+      this.locations.set(name, loc);
+    }
+    if (!loc) return;
+    this.gl.uniform1i(loc, value);
   }
 
   draw(width: number, height: number): void {

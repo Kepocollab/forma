@@ -1,7 +1,8 @@
 import type { JSX } from "react";
-import { ArrowRight, Check, Globe, X } from "lucide-react";
+import { ArrowRight, Check, Globe, Lock, X } from "lucide-react";
 import type { DesktopFileNode } from "./desktopTypes";
 import { parseCsv, parseMarkdown, parsePdf, PngArtwork, urlPreviewParts } from "./ExplorerCardThumb";
+import { isPrivateFileName } from "./explorerLink";
 
 export interface ExplorerPreviewPaneProps {
   node: DesktopFileNode;
@@ -84,15 +85,21 @@ function UrlView({ node, fr, onOpenUrl }: { node: DesktopFileNode; fr: boolean; 
 export function ExplorerPreviewPane({ node, lang, onClose, onOpenUrl, onUpdateContent }: ExplorerPreviewPaneProps): JSX.Element {
   const fr = lang === "fr";
   const ext = node.ext ?? "txt";
+  const isPrivate = isPrivateFileName(node.name);
   return (
-    <aside className="wd-ex-preview" data-testid="explorer-preview-pane" data-ext={ext} aria-label={fr ? "Prévisualisation" : "Preview"}>
+    <aside className="wd-ex-preview" data-testid="explorer-preview-pane" data-ext={ext} data-private={isPrivate ? "" : undefined} aria-label={fr ? "Prévisualisation" : "Preview"}>
       <header className="wd-ex-pv-head">
-        <span className="wd-ex-pv-name" title={node.name}>{node.name}</span>
+        <span className="wd-ex-pv-name" title={isPrivate ? undefined : node.name}>{isPrivate ? (fr ? "Fichier privé" : "Private file") : node.name}</span>
         <button type="button" className="wd-ex-pv-close" onClick={onClose} aria-label={fr ? "Fermer la prévisualisation" : "Close preview"}><X size={14} aria-hidden="true" /></button>
       </header>
       <div className="wd-ex-pv-canvas">
         <div className="wd-ex-pv-content" data-ext={ext} key={node.id}>
-          {ext === "html" ? <iframe className="wd-ex-pv-frame" title={node.name} sandbox="allow-scripts" srcDoc={node.content ?? ""} />
+          {isPrivate ? (
+            <div className="wd-ex-pv-empty" data-private="" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              <Lock size={20} strokeWidth={1.7} aria-hidden="true" />
+              <span>{fr ? "Aperçu masqué" : "Preview hidden"}</span>
+            </div>
+          ) : ext === "html" ? <iframe className="wd-ex-pv-frame" title={node.name} sandbox="allow-scripts" srcDoc={node.content ?? ""} />
             : ext === "png" ? <div className="wd-ex-pv-art"><PngArtwork node={node} /></div>
             : ext === "md" ? <MarkdownView node={node} fr={fr} />
             : ext === "csv" ? <CsvView node={node} fr={fr} />

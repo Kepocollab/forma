@@ -229,14 +229,14 @@ describe("OpenUI createParser & SSR rendering (0 errors + SVG/CSS guards)", () =
     const envState = resolveArgentState(store.get("$s1"), "sig1", "enveloppes", validateEnvelopesState, () => ({ envelopes: [], last: null }));
     expect(envState.envelopes[0]?.left).toBe(32);
     expect(envState.last).toEqual({ idx: 0, amount: 14 });
-    const billState = resolveArgentState(store.get("$s2"), "sig2", "addition", (r) => validateBillState(r, 3), () => ({ items: [], tip: 0, payer: 0 }));
+    const billState = resolveArgentState(store.get("$s2"), "sig2", "addition", (r) => validateBillState(r, 3), () => ({ items: [] as readonly { id: string; name: string; price: number; who: readonly boolean[] }[], tip: 0, payer: 0 }));
     expect(billState.tip).toBe(10); expect(billState.payer).toBe(1);
     const subState = resolveArgentState(store.get("$s3"), "sig3", "abonnements", validateSubState, () => ({ subs: [] }));
     expect(subState.subs[0]?.on).toBe(false);
     const jarState = resolveArgentState(store.get("$s4"), "sig4", "tirelire", validateSavingsState, () => ({ goal: "Vélo", saved: 0, weekly: 5 }));
     expect(jarState).toEqual({ goal: "Cargo", saved: 450, weekly: 50 });
     const scaleState = resolveArgentState(store.get("$s5"), "sig5", "kilo", validateScaleState, () => ({
-      a: { name: "A", price: 1, qty: 1, unit: "kg" }, b: { name: "B", price: 2, qty: 1, unit: "kg" },
+      a: { name: "A", price: 1, qty: 1, unit: "kg" as const }, b: { name: "B", price: 2, qty: 1, unit: "kg" as const },
     }));
     expect(scaleState.a.name).toBe("Café");
     // Local memory fallback matches propsSig and ignores mismatched propsSig

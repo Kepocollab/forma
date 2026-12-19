@@ -22,6 +22,8 @@
     "allow-diag-snapshot",
     "allow-main-cover",
     "allow-cover-preloaded",
-    "allow-cover-painted"
+    "allow-cover-painted",
+    "allow-main-handoff",
+    "allow-open-external-url"
   ]
 }

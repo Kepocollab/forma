@@ -1,7 +1,8 @@
 /* Secret « Phénix »: the Trait burns and is redrawn by its own hand. Everything is pointer-transparent. */
 .fm-companion-anchor[data-phenix] .trait-body { visibility: hidden; }
 
-.phx { position: fixed; inset: 0; z-index: 80; pointer-events: none; contain: layout style; }
+.phx { position: fixed; inset: 0; z-index: 80; pointer-events: none; contain: layout style; --phx-sketch: var(--phx-fg); }
+:root.dark .phx, [data-theme="dark"] .phx { --phx-sketch: var(--fg); }
 .phx-dim {
   position: fixed; inset: 0; opacity: 0;
   background: radial-gradient(circle at var(--phx-cx, 50%) var(--phx-cy, 40%), transparent 10%, rgba(28, 16, 6, .2) 72%);
@@ -23,6 +24,7 @@
 .phx-fx, .phx-hands { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
 
 .phx-ink { fill: none; stroke: var(--phx-fg); stroke-linecap: round; stroke-linejoin: round; }
+.phx-sketch { fill: none; stroke: var(--phx-sketch); stroke-linecap: round; stroke-linejoin: round; }
 .phx-fill { fill: var(--phx-surface); }
 .phx-inkf { fill: var(--phx-fg); }
 .phx-amberf { fill: var(--phx-amber); }
@@ -37,13 +39,3 @@
 .phx-eraser { fill: #E8A3A0; }
 .phx-line { fill: none; stroke: rgba(0, 0, 0, .22); stroke-width: 1; }
 .phx-palm { fill: var(--phx-surface); stroke: var(--phx-fg); stroke-width: 2.2; stroke-linejoin: round; }
-
-.phx-toast {
-  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); translate: -50% 12px; opacity: 0;
-  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 16px 8px 8px; border-radius: 999px;
-  background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-z2, 0 14px 34px rgba(0, 0, 0, .12)); font-size: 13.5px; line-height: 1.35;
-}
-.phx-toast[hidden] { display: none; }
-.phx-toast svg { width: 34px; height: 28px; flex: none; overflow: visible; --phx-fg: var(--fg); --phx-surface: var(--surface); }
-.phx-toast small { color: var(--fg-muted); font-size: inherit; }

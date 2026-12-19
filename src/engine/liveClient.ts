@@ -1,16 +1,13 @@
 import { postLiveRequest, postApproved, postCreation, changedDestination } from "./liveWire";
-import { readReviewedLiteral } from "./reviewedLiteral";
 import { mergeStatements } from "@openuidev/react-lang";
 import { streamBrowserCompletion } from "./browserLive";
 import { buildRepairPrompt, guardDestructivePatch, normalizeOpenUiSyntax, sanitizeOpenUiOutput, validateOpenUiProgram, PATCH_MODE_ADDENDUM, type OpenUiValidation } from "./liveRepair";
 import { buildMetrics } from "./metrics";
-import { creationCheck, afterUnsuccessfulRepair } from "./creationCheck";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, browserLiveStatus, parseErrorPayload, readHttpError, readReviewedRoute, extractTitleFromOpenUi, browserRoute, toLiveStatus, type LiveStatusInfo } from "./liveShared";
 import { isDoneFrame, parseSseFrame, readFrameError, readSseStream, SseIdleTimeout } from "./sse";
-import { appendPayload, type StreamedProgram } from "./streamClient";
-import { abortError, countLines, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, localInstallation, markBackendProbe, now, statusProbeTimeoutMs } from "./transport";
-import { disableServerWorkspacesForSession, isServerWorkspacesDisabledForSession } from "./workspaceStore";
-import type { LiveAttachmentPart, LiveErrorInfo, LiveKeyConfig, ReviewedRoute } from "./types";
+import { appendPayload, type StreamedProgram } from "./localStream";
+import { abortError, countLines, createStreamCoalescer, disableServerWorkspacesForSession, fetchWithTimeout, hasUsableProgram, isServerWorkspacesDisabledForSession, localInstallation, markBackendProbe, now, statusProbeTimeoutMs } from "./transport";
+import type { LiveAttachmentPart, LiveErrorInfo, LiveKeyConfig } from "./types";
 import { withConnectors } from "@/connectors/demo/registry";
 export { DEFAULT_LIVE_STATUS, LiveStreamError, extractTitleFromOpenUi };
 export type { LiveKeyConfig, LiveStatusInfo };
@@ -24,9 +21,9 @@ let nextLiveAttachments: LiveAttachmentPart[] | null = null;
 /** One-shot handoff: attaches files/images to the very next live stream request. */
 export function setNextLiveAttachments(parts: readonly LiveAttachmentPart[] | null): void { nextLiveAttachments = parts && parts.length > 0 ? parts.map((part) => ({ ...part })) : null; }
 function consumeNextLiveAttachments(): LiveAttachmentPart[] | undefined { const parts = nextLiveAttachments ?? undefined; nextLiveAttachments = null; return parts; }
-type LiveRequestOptions = LiveStreamOptions & { attachments?: LiveAttachmentPart[] };
-function attachmentExtra(attachments?: LiveAttachmentPart[]): Record<string, unknown> | undefined { return attachments && attachments.length > 0 ? { attachments } : undefined; }
-function promptWithTextAttachments(prompt: string, attachments?: LiveAttachmentPart[]): string {
+type LiveRequestOptions = Omit<LiveStreamOptions, "attachments"> & { attachments?: readonly LiveAttachmentPart[] };
+function attachmentExtra(attachments?: readonly LiveAttachmentPart[]): Record<string, unknown> | undefined { return attachments && attachments.length > 0 ? { attachments } : undefined; }
+function promptWithTextAttachments(prompt: string, attachments?: readonly LiveAttachmentPart[]): string {
   const blocks = (attachments ?? []).filter((part) => part.kind === "text" && part.text?.trim()).map((part) => `--- [${part.label}] ---\n${part.text}`);
   return blocks.length > 0 ? `${prompt}\n\n${blocks.join("\n\n")}` : prompt;
 }
@@ -86,13 +83,8 @@ export async function fetchLiveStatus(signal?: AbortSignal): Promise<LiveStatusI
   if (status.statelessProxy) browser.statelessProxy=true;
   return browser;
 }
-export async function streamReviewedLiteral(input:{value:string;instruction:string}, signal:AbortSignal, route:ReviewedRoute):Promise<string> {
-  if (signal.aborted) throw abortError();
-  if (browserSessionKey) throw changedDestination();
-  return readReviewedLiteral(await postApproved(input,route,signal), signal);
-}
 /** Browser-only direct provider stream, reusing the live title contract. */
-async function streamBrowserProgram(config: LiveKeyConfig, options: LiveStreamOptions, attachments?: LiveAttachmentPart[]): Promise<StreamedProgram> {
+async function streamBrowserProgram(config: LiveKeyConfig, options: LiveStreamOptions, attachments?: readonly LiveAttachmentPart[]): Promise<StreamedProgram> {
   const startedAt = now();
   let announced: string | null = null;
   const announce = (code: string): string => {
@@ -102,6 +94,7 @@ async function streamBrowserProgram(config: LiveKeyConfig, options: LiveStreamOp
   };
   const result = await streamBrowserCompletion({
     config, prompt: promptWithTextAttachments(options.prompt, attachments), currentCode: options.currentCode, signal: options.signal, approved:options.reviewedSelection,
+    ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(options.systemAddendum ? { systemAddendum: options.systemAddendum } : {}),
     onCode: (code, ttfcMs) => { announce(code); options.onChunk(code, countLines(code), "live-gateway", ttfcMs); },
   });
@@ -215,12 +208,13 @@ async function streamLiveOnce(input: LiveRequestOptions): Promise<StreamedProgra
 /** Explicit excerpts are one-shot. Ordinary requests get one buffered repair for blocking errors. */
 export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<StreamedProgram> {
   const consumed = consumeNextLiveAttachments();
+  const explicit = options.attachments && options.attachments.length > 0 ? options.attachments.map((part) => ({ ...part })) : undefined;
+  const mergedAttachments = explicit ?? consumed;
   // Linked (demo) accounts travel read-only with the questions that are about them.
   const mailed = { ...options, prompt: withConnectors(options.prompt) };
-  const request: LiveRequestOptions = consumed ? { ...mailed, attachments: consumed } : mailed;
+  const request: LiveRequestOptions = mergedAttachments ? { ...mailed, attachments: mergedAttachments } : mailed;
   const first = await streamLiveOnce(request.reviewedSelection ? { ...request, currentCode: undefined } : request);
-  const check = creationCheck(options.prompt, options.reviewedSelection);
-  const validation = check(first.code);
+  const validation = validateOpenUiProgram(first.code);
   if (options.signal.aborted || !hasBlockingErrors(validation)) return first;
   if (options.reviewedSelection) throw new LiveStreamError({ type: "parse_error", message: "The response is incomplete. Review the selection before retrying." });
   options.onRepair?.();
@@ -229,10 +223,10 @@ export async function streamLiveOpenUi(options: LiveStreamOptions): Promise<Stre
     repaired = await streamLiveOnce({ ...request, approvedCreation: undefined, prompt: buildRepairPrompt(options.prompt, first.code, validation.errors), currentCode: first.code, onChunk: () => undefined, onMeta: () => undefined });
   } catch {
     if (options.signal.aborted) throw abortError();
-    throw afterUnsuccessfulRepair(validation.errors);
+    throw parseErrorAfterRepair();
   }
-  const repairedValidation = check(repaired.code);
-  if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw afterUnsuccessfulRepair(repairedValidation.errors);
+  const repairedValidation = validateOpenUiProgram(repaired.code);
+  if (!repairedValidation.ok && hasBlockingErrors(repairedValidation)) throw parseErrorAfterRepair();
   options.onMeta?.({ scenarioId: LIVE_SCENARIO_ID, title: repaired.title, engine: "live-gateway" });
   options.onChunk(repaired.code, countLines(repaired.code), "live-gateway", repaired.metrics.ttfcMs);
   return repaired;

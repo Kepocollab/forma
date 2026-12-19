@@ -1,7 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GATEWAY_MODELS,
   GATEWAY_BASE_URL,
+  MAX_PROVIDER_FLASH_MODELS,
   PROVIDER_PRESETS,
   isTrustedProviderOrigin,
   presetById,
@@ -10,6 +13,8 @@ import {
 } from "./providerCatalog";
 import { browserLiveStatus, browserRoute } from "./liveShared";
 import { buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
+import { ModelBrandIcon, ProviderBrandIcon } from "@/components/studio/AiBrandIcons";
+import { formatModelName } from "@/components/studio/FormaModelPicker";
 
 const IDS = ["openui-gateway", "openai", "anthropic", "gemini", "deepseek", "openrouter", "groq", "mistral", "custom"];
 
@@ -24,17 +29,41 @@ describe("provider catalog", () => {
       if (preset.id === "custom") {
         expect(preset.baseUrl).toBe("");
         expect(preset.models).toEqual([]);
-        expect(preset.defaultModel).toBe("gpt-6.2-sol");
+        expect(preset.defaultModel).toBe("gpt-6-luna");
         expect(preset.labelFr).toBe("Autre (HTTPS)");
         continue;
       }
       expect(preset.baseUrl.startsWith("https://"), preset.id).toBe(true);
+      expect(preset.models.length, preset.id).toBeGreaterThanOrEqual(1);
+      expect(preset.models.length, preset.id).toBeLessThanOrEqual(MAX_PROVIDER_FLASH_MODELS);
       expect(preset.models[0], preset.id).toBe(preset.defaultModel);
       expect(preset.models).toContain(preset.defaultModel);
+      expect(new Set(preset.models).size, `${preset.id} duplicate ids`).toBe(preset.models.length);
+      const labels = preset.models.map((m) => formatModelName(m).toLowerCase());
+      expect(new Set(labels).size, `${preset.id} duplicate labels`).toBe(labels.length);
+      expect(renderToStaticMarkup(createElement(ProviderBrandIcon, { id: preset.id })), preset.id).not.toContain('cx="12" cy="12" r="8.5"');
+      for (const m of preset.models) {
+        expect(renderToStaticMarkup(createElement(ModelBrandIcon, { modelId: m })), `${preset.id}:${m}`).not.toContain('cx="12" cy="12" r="8.5"');
+      }
     }
     expect(new Set(PROVIDER_PRESETS.map((preset) => preset.baseUrl).filter(Boolean)).size).toBe(8);
     expect(DEFAULT_GATEWAY_MODELS[0]).toBe("google/gemini-4-hydrogen-free");
-    expect(DEFAULT_GATEWAY_MODELS).toEqual(["google/gemini-4-hydrogen-free", "google/gemini-3.1-flash-lite-free"]);
+    expect(DEFAULT_GATEWAY_MODELS).toEqual([
+      "google/gemini-4-hydrogen-free",
+      "google/gemini-4-neon-free",
+      "nvidia/nemotron-3.5-lightning:free",
+      "z-ai/glm-5.3:free",
+      "liquid/lfm-3-1.7b:free",
+    ]);
+    const allModels = PROVIDER_PRESETS.flatMap((p) => p.models);
+    for (const obsolete of [
+      "google/gemini-3.1-flash-lite-free", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon",
+      "gpt-5", "gpt-5-mini", "gpt-6.3-astra", "claude-opus-5-5", "claude-fable-5-2",
+      "deepseek-chat", "deepseek-reasoner", "llama-3.3-70b-versatile", "qwen-qwq-32b",
+      "mistral-small-latest", "mistral-large-latest",
+    ]) {
+      expect(allModels).not.toContain(obsolete);
+    }
     expect(presetById("openui-gateway").models).toBe(DEFAULT_GATEWAY_MODELS);
     expect(presetById("missing-provider").id).toBe("openui-gateway");
   });
@@ -74,10 +103,11 @@ describe("provider catalog", () => {
   });
 
   it("recovers the provider from the curated fast-model list on reconnect", () => {
-    expect(presetForModels(["google/gemini-4-neon", "anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "deepseek/deepseek-chat"])?.id).toBe("openrouter");
-    expect(presetForModels(["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash", "my-model"])?.id).toBe("gemini");
-    expect(presetForModels(["llama-3.3-70b-versatile", "qwen-qwq-32b"])?.id).toBe("groq");
-    expect(presetForModels(["gpt-6.2-sol"])).toBeUndefined();
+    expect(presetForModels(["openai/gpt-6-luna", "mistralai/mistral-5-flash", "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-haiku-5.5", "google/gemini-4-hydrogen"])?.id).toBe("openrouter");
+    expect(presetForModels(["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite", "my-model"])?.id).toBe("gemini");
+    expect(presetForModels(["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"])?.id).toBe("groq");
+    expect(presetForModels(["deepseek-flash"])?.id).toBe("deepseek");
+    expect(presetForModels(["gpt-6-luna"])).toBeUndefined();
     expect(presetForModels([])).toBeUndefined();
   });
 
@@ -98,12 +128,12 @@ describe("provider catalog", () => {
 
 describe("server env fallbacks", () => {
   const fallbacks = [
-    ["OPENROUTER_API_KEY", "google/gemini-4-neon"],
-    ["DEEPSEEK_API_KEY", "deepseek-chat"],
-    ["GEMINI_API_KEY", "gemini-4-neon"],
-    ["ANTHROPIC_API_KEY", "claude-sonnet-5-5"],
-    ["GROQ_API_KEY", "llama-3.3-70b-versatile"],
-    ["MISTRAL_API_KEY", "mistral-small-latest"],
+    ["OPENROUTER_API_KEY", "openai/gpt-6-luna"],
+    ["DEEPSEEK_API_KEY", "deepseek-flash"],
+    ["GEMINI_API_KEY", "gemini-4-hydrogen"],
+    ["ANTHROPIC_API_KEY", "claude-haiku-5-5"],
+    ["GROQ_API_KEY", "openai/gpt-oss-20b"],
+    ["MISTRAL_API_KEY", "mistral-5-nano"],
   ] as const;
 
   it("uses each extra provider key after the primary keys without leaking it", () => {
@@ -111,6 +141,8 @@ describe("server env fallbacks", () => {
       const secret = `demo-${name.toLowerCase()}-token`;
       const status = buildLiveStatus({ [name]: secret });
       expect(status, name).toMatchObject({ available: true, provider: "openai-compatible", model, source: "env", statelessProxy: true });
+      expect(status.models[0], name).toBe(model);
+      expect(status.models.length, name).toBeLessThanOrEqual(MAX_PROVIDER_FLASH_MODELS);
       expect(JSON.stringify(status), name).not.toContain(secret);
     }
   });
@@ -119,8 +151,8 @@ describe("server env fallbacks", () => {
     expect(buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token", ANTHROPIC_API_KEY: "demo-anthropic-token" }))
       .toMatchObject({ provider: "openui-gateway", model: "google/gemini-4-hydrogen-free" });
     expect(buildLiveStatus({ OPENAI_API_KEY: "demo-openai-token", GEMINI_API_KEY: "demo-gemini-token" }))
-      .toMatchObject({ provider: "openai-compatible", model: "gpt-6.2-sol" });
-    expect(buildLiveStatus({ ANTHROPIC_API_KEY: "demo-anthropic-token", OPENUI_MODEL: "claude-sonnet-4" }))
-      .toMatchObject({ available: true, model: "claude-sonnet-4" });
+      .toMatchObject({ provider: "openai-compatible", model: "gpt-6-luna" });
+    expect(buildLiveStatus({ ANTHROPIC_API_KEY: "demo-anthropic-token", OPENUI_MODEL: "claude-sonnet-5-5" }))
+      .toMatchObject({ available: true, model: "claude-sonnet-5-5" });
   });
 });

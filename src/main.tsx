@@ -7,19 +7,23 @@ import "./styles/aurora.css";
 import "./styles/studio.css";
 import "./styles/home.css";
 import { App } from "./App";
+import { handleGoogleRedirectPopup } from "./engine/googleBrowserAuth";
 import { installMainResumeHandshake } from "./desktop/native/mainHandshake";
 import { installNativeFetch, isNativeWebview } from "./utils/nativeFetch";
 
+const popupHandled = handleGoogleRedirectPopup();
 const rootEl = document.getElementById("root");
-if (!rootEl) throw new Error("Missing #root mount element");
+if (!popupHandled && rootEl) {
+  if (isNativeWebview()) {
+    installNativeFetch();
+    installMainResumeHandshake();
+  }
 
-if (isNativeWebview()) {
-  installNativeFetch();
-  installMainResumeHandshake();
+  createRoot(rootEl).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+} else if (!popupHandled && !rootEl) {
+  throw new Error("Missing #root mount element");
 }
-
-createRoot(rootEl).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);

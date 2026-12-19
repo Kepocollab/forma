@@ -50,7 +50,7 @@ const GUIDES: Readonly<Record<DrawableToolId, ToolGuide>> = {
     notWhen: "Short 1-60 minute kitchen timers or alarm clocks.",
   },
   enveloppes: {
-    whenToUse: "Split weekly cash into spending envelopes (groceries, fun) and daily left.",
+    whenToUse: "Split weekly or monthly cash into spending envelopes (groceries, fun) and daily left.",
     notWhen: "Splitting one restaurant bill or tracking monthly subscriptions.",
   },
   addition: {

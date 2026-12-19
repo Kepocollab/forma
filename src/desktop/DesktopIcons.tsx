@@ -8,6 +8,35 @@ export interface DesktopIconItem {
   icon: ReactNode;
   run: (from: DOMRect) => void;
   fileId?: string;
+  singleClick?: boolean;
+}
+
+export interface IconClickState {
+  lastTap: { id: string; time: number } | null;
+  lastRunAt: number;
+}
+
+export function resolveDesktopIconClick(
+  item: Pick<DesktopIconItem, "id" | "singleClick">,
+  dragged: boolean,
+  now: number,
+  state: IconClickState,
+): { readonly run: boolean; readonly select: boolean } {
+  if (dragged) { state.lastTap = null; return { run: false, select: false }; }
+  if (item.singleClick) {
+    if (now - state.lastRunAt < 450) return { run: false, select: false };
+    state.lastTap = null;
+    state.lastRunAt = now;
+    return { run: true, select: true };
+  }
+  const prev = state.lastTap;
+  if (prev && prev.id === item.id && now - prev.time <= 380) {
+    state.lastTap = null;
+    state.lastRunAt = now;
+    return { run: true, select: false };
+  }
+  state.lastTap = { id: item.id, time: now };
+  return { run: false, select: true };
 }
 
 export interface DesktopIconsProps {
@@ -38,8 +67,7 @@ function step(e: ReactKeyboardEvent<HTMLButtonElement>, delta: number) {
 export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTrash, onDropFileToAvatar }: DesktopIconsProps) {
   const pointer = useRef(false);
   const draggedRef = useRef(false);
-  const lastTapRef = useRef<{ id: string; time: number } | null>(null);
-  const lastRunAtRef = useRef(0);
+  const clickStateRef = useRef<IconClickState>({ lastTap: null, lastRunAt: 0 });
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
 
   const startDrag = (item: DesktopIconItem, e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -111,6 +139,7 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
             data-id={item.id}
             data-testid={`desktop-icon-${item.id}`}
             data-selected={on ? "true" : "false"}
+            data-single-click={item.singleClick ? "true" : undefined}
             style={style}
             onPointerDown={(e) => startDrag(item, e)}
             onDragOver={item.id === "trash" ? onTrashDragOver : undefined}
@@ -118,22 +147,16 @@ export function DesktopIcons({ items, selected, label, onSelect, onDropFileToTra
             onPointerCancel={() => { pointer.current = false; }}
             onClick={(e) => {
               pointer.current = false;
-              if (draggedRef.current) { draggedRef.current = false; lastTapRef.current = null; return; }
-              const now = Date.now();
-              const prev = lastTapRef.current;
-              if (prev && prev.id === item.id && now - prev.time <= 380) {
-                lastTapRef.current = null;
-                lastRunAtRef.current = now;
-                item.run(e.currentTarget.getBoundingClientRect());
-                return;
-              }
-              lastTapRef.current = { id: item.id, time: now };
-              onSelect(item.id, e.ctrlKey || e.metaKey);
+              const decision = resolveDesktopIconClick(item, draggedRef.current, Date.now(), clickStateRef.current);
+              draggedRef.current = false;
+              if (decision.select) onSelect(item.id, e.ctrlKey || e.metaKey);
+              if (decision.run) item.run(e.currentTarget.getBoundingClientRect());
             }}
             onDoubleClick={(e) => {
+              if (item.singleClick) return;
               const now = Date.now();
-              if (now - lastRunAtRef.current < 450) return;
-              lastRunAtRef.current = now;
+              if (now - clickStateRef.current.lastRunAt < 450) return;
+              clickStateRef.current.lastRunAt = now;
               item.run(e.currentTarget.getBoundingClientRect());
             }}
             onFocus={() => { if (!pointer.current && !on) onSelect(item.id, false); }}

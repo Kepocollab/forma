@@ -4,11 +4,6 @@ import type { TraitColors } from "./phenixRaster";
 
 export interface PhenixBox { left: number; top: number; size: number; }
 
-const COPY = {
-  fr: { title: "Le Trait renaît de ses cendres", note: "redessiné à la main, Shiro d’OpenUI approuve" },
-  en: { title: "Trait rises from its ashes", note: "redrawn by hand, OpenUI’s Shiro approves" },
-} as const;
-
 const EAR_L = "M-23 -15 C-34 -9 -37 7 -29 18 C-26 22 -21 21 -22 15";
 const EAR_R = "M23 -15 C34 -9 37 7 29 18 C26 22 21 21 22 15";
 const NOSE = "M-5 5 Q0 2.5 5 5 Q4.2 9.6 0 10.6 Q-4.2 9.6 -5 5 Z";
@@ -22,18 +17,6 @@ function Pencil({ id, seed, freq }: { id: string; seed: number; freq: number }):
   );
 }
 
-/** Mini Shiro for the toast: OpenUI's dog mascot, sketched in Forma's pencil. */
-function ShiroMark(): JSX.Element {
-  return (
-    <svg viewBox="-42 -34 84 66" aria-hidden="true" focusable="false">
-      <path className="phx-ink phx-fill" strokeWidth={3.4} d={SHIRO_HEAD} />
-      <path className="phx-ink" strokeWidth={3.4} d={EAR_L} /><path className="phx-ink" strokeWidth={3.4} d={EAR_R} />
-      <ellipse className="phx-inkf" cx={-10} cy={-3} rx={3} ry={3.6} /><ellipse className="phx-inkf" cx={10} cy={-3} rx={3} ry={3.6} />
-      <path className="phx-inkf" d={NOSE} />
-    </svg>
-  );
-}
-
 /**
  * The Phénix stage: a copy of the Trait over the real one (redrawn stroke by stroke),
  * the WebGL burn canvas, a full-screen particle canvas, Shiro and the drawing hand.
@@ -42,7 +25,6 @@ export const PhenixLayer = forwardRef<HTMLDivElement, { box: PhenixBox; colors: 
   function PhenixLayer({ box, colors, uid, lang }, ref): JSX.Element {
     const pencil = `phx-pencil-${uid}`, hand = `phx-hand-${uid}`, wouf = `phx-wouf-${uid}`, ground = `phx-ground-${uid}`;
     const vars = { "--phx-fg": colors.fg, "--phx-surface": colors.surface, "--phx-amber": colors.amber } as CSSProperties;
-    const copy = COPY[lang];
     return (
       <div ref={ref} className="phx" style={vars} data-testid="phenix-egg">
         <div className="phx-dim" data-phx="dim" />
@@ -52,11 +34,11 @@ export const PhenixLayer = forwardRef<HTMLDivElement, { box: PhenixBox; colors: 
           <svg data-phx="av" className="phx-av" viewBox="-70 -70 240 240" aria-hidden="true" focusable="false">
             <defs>
               <Pencil id={pencil} seed={1} freq={0.045} />
-              <clipPath id={wouf}><rect data-phx="wouf-rect" x={26} y={-58} width={0} height={30} /></clipPath>
+              <clipPath id={wouf}><rect data-phx="wouf-rect" x={24} y={-60} width={0} height={36} /></clipPath>
             </defs>
             <g data-phx="avatar" filter={`url(#${pencil})`}>
               <circle data-phx="fill" className="phx-fill" cx={50} cy={50} r={43} />
-              <path data-phx="cons" className="phx-ink" strokeWidth={1.5} style={{ opacity: 0 }} d="M51 6.2 A44.6 44.6 0 1 1 48.6 95.3 A44.2 44.2 0 1 1 55.5 7.1" />
+              <path data-phx="cons" className="phx-sketch" strokeWidth={1.5} style={{ opacity: 0 }} d="M51 6.2 A44.6 44.6 0 1 1 48.6 95.3 A44.2 44.2 0 1 1 55.5 7.1" />
               <path data-phx="ring" className="phx-ink" strokeWidth={3.2} d="M50 7 A43 43 0 1 1 50 93 A43 43 0 1 1 50 7" />
               <g data-phx="eyes">
                 <path data-phx="eye-l" className="phx-ink" strokeWidth={5.4} d="M41 39 v13" />
@@ -75,8 +57,8 @@ export const PhenixLayer = forwardRef<HTMLDivElement, { box: PhenixBox; colors: 
             <g data-phx="shiro" transform="translate(174 74) scale(.82)" style={{ opacity: 0 }}>
               <g filter={`url(#${pencil})`}>
                 <path data-phx="s-head" className="phx-ink phx-fill" strokeWidth={2.8} d={SHIRO_HEAD} />
-                <path data-phx="s-ear-l" className="phx-ink" strokeWidth={3} d={EAR_L} />
-                <path data-phx="s-ear-r" className="phx-ink" strokeWidth={3} d={EAR_R} />
+                <path data-phx="s-ear-l" className="phx-ink phx-fill" strokeWidth={3} d={EAR_L} />
+                <path data-phx="s-ear-r" className="phx-ink phx-fill" strokeWidth={3} d={EAR_R} />
                 <g data-phx="s-eyes">
                   <ellipse data-phx="s-eye-l" className="phx-inkf" cx={-10} cy={-3} rx={2.4} ry={3} />
                   <ellipse data-phx="s-eye-r" className="phx-inkf" cx={10} cy={-3} rx={2.4} ry={3} />
@@ -85,7 +67,7 @@ export const PhenixLayer = forwardRef<HTMLDivElement, { box: PhenixBox; colors: 
                 <path data-phx="s-mouth" className="phx-ink" strokeWidth={2.6} d="M0 10.6 V14.5 M-8 13.5 Q-4 19.5 0 14.5 Q4 19.5 8 13.5" />
                 <path data-phx="s-tongue" className="phx-tongue" d="M-3.2 16.6 Q0 25 3.2 16.6" />
               </g>
-              <text className="phx-wouf" x={28} y={-36} clipPath={`url(#${wouf})`}>{lang === "fr" ? "wouf !" : "woof!"}</text>
+              <text data-phx="wouf" className="phx-wouf" style={{ opacity: 0 }} x={28} y={-36} clipPath={`url(#${wouf})`}>{lang === "fr" ? "wouf !" : "woof!"}</text>
             </g>
           </svg>
         </div>
@@ -112,10 +94,6 @@ export const PhenixLayer = forwardRef<HTMLDivElement, { box: PhenixBox; colors: 
             </g>
           </g>
         </svg>
-        <div className="phx-toast" data-phx="toast" role="status" hidden>
-          <ShiroMark />
-          <span>{copy.title} <small>· {copy.note}</small></span>
-        </div>
       </div>
     );
   },

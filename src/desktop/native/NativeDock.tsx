@@ -133,6 +133,7 @@ export function NativeDock({
         type="button"
         className="ns-handle forma-press forma-focus-glow"
         data-native-hit
+        data-creations-target="active"
         data-testid="native-dock-handle"
         aria-label="Forma"
         aria-haspopup="dialog"

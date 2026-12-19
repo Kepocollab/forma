@@ -6,7 +6,7 @@ import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { DAYS, EASE, anim, dayIdx, prefersReduced } from "../cadre/outilKit";
+import { daysFor, EASE, anim, dayIdx, prefersReduced } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { formatHabitSelection, parseHabitPaste } from "./vivantClipboard";
@@ -16,7 +16,7 @@ import { habitStampTilt, habitStreak, type HabitState } from "./vivantLogic";
 const schema = z.object({
   habits: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 export const HabitGrid = defineComponent({
@@ -29,7 +29,7 @@ export const HabitGrid = defineComponent({
     const host = useFormaHost();
     const streaming = useIsStreaming();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const rawHabits = Array.isArray(props.habits) ? props.habits.filter((h): h is string => typeof h === "string") : [];
     const propsSig = JSON.stringify(rawHabits);
@@ -62,7 +62,8 @@ export const HabitGrid = defineComponent({
       }
     }, [streaming, field.value, propsSig]);
 
-    const habitState = hydrateHabitState(field.value, rawHabits, t, fallback);
+    const habitState = hydrateHabitState(field.value, rawHabits, t, fallback, lang);
+    const days = daysFor(lang);
     const selection = useOutilSelection(habitState.habits.map((h) => h.id));
     const cellRoving = useRovingHighlight(".hb-c:not(:disabled)");
     const clearSelection = selection.clearSelection;
@@ -188,7 +189,7 @@ export const HabitGrid = defineComponent({
           >
             <RovingPill style={cellRoving.pillStyle} />
             <span />
-            {DAYS.map((day, idx) => (
+            {days.map((day, idx) => (
               <span key={idx} className={`hb-dh${idx === t ? " is-today" : ""}`} data-d={idx}>{day}</span>
             ))}
             <span className="hb-sh">{fr ? "Série" : "Streak"}</span>
@@ -206,7 +207,7 @@ export const HabitGrid = defineComponent({
                   >
                     <span className="hb-hl">{h.label}</span>
                   </button>
-                  {DAYS.map((dLabel, k) => {
+                  {days.map((dLabel, k) => {
                     const on = Boolean(h.marks[k]);
                     const future = k > t;
                     const cls = ["hb-c", on ? "is-on" : "", future ? "is-future" : "", k === t ? "is-today" : ""].filter(Boolean).join(" ");

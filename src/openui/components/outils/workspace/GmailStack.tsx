@@ -231,7 +231,7 @@ export const GmailStack = defineComponent({
     const active = stack.length > 0;
 
     return (
-      <OutilFrame toolId="gmail" title="Gmail" ink="verm" selectedText={formatGmailCopy(topMail)}
+      <OutilFrame toolId="gmail" title="Gmail" ink="verm" selectedText={formatGmailCopy(topMail, lang)}
         collapsedLabel={topMail ? `${topMail.from} · ${topMail.subject}` : fr ? "Pile vide" : "Inbox clear"}>
         <div ref={stageRef} {...(bindSource ? bindSource() : {})} className="obj ws-env-stage" style={{ width: 402 }} data-open={open ? "true" : "false"} data-empty={active ? "false" : "true"} data-testid="outil-gmail-stack" data-sk-nocontour="true">
           <div ref={b2Ref} className={`ws-env-back b2${stack.length < 3 ? " is-hidden" : ""}`} style={FIT_BOX} aria-hidden="true" />

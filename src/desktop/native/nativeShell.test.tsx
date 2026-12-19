@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativeDock } from "./NativeDock";
 import { NativeDockPopover } from "./nativeDockParts";
-import { NATIVE_HIT_SELECTOR } from "./useNativeHitRegions";
+import { FOCUS_THROTTLE_MS, shouldFocusOverlay } from "./nativeOverlayFocus";
+import { HIT_REGIONS_DIRTY_EVENT, NATIVE_HIT_SELECTOR, PRIORITY_SELECTOR } from "./useNativeHitRegions";
 import {
   desktopInfo, enterRealDesktop, focusOverlay, hideOverlay, isNativeShell, notifyOverlayReady,
   onNativeLaunch, setClickThrough, setHitRegions,
@@ -110,7 +111,8 @@ describe("NativeDock", () => {
 
   it("renders a single native hit target with the Forma handle and no native select", () => {
     const html = renderToStaticMarkup(<NativeDock {...base} />);
-    expect(html).toContain("data-native-hit");
+    expect(html).toContain('data-native-hit');
+    expect(html).toContain('data-creations-target="active"');
     expect(html).toContain('aria-label="Forma"');
     expect(html).toContain('data-testid="native-dock-handle"');
     expect(html).toContain('data-open="false"');
@@ -147,31 +149,48 @@ describe("NativeDock", () => {
     expect(html).toContain('class="ns-roving"');
     expect(html).not.toContain("data-closing");
     const english = renderToStaticMarkup(<NativeDockPopover {...props} fr={false} theme="light" closing />);
-    expect(english).toContain("Creations");
+    expect(english).toContain("Saved");
     expect(english).toContain("Hide");
     expect(english).toContain("Dark");
     expect(english).toContain('data-closing="true"');
     expect(english).toContain("inert");
   });
 
-  it("publishes hit regions for the dock popup, popups and attach menus too", () => {
+  it("publishes hit regions for the dock popup, popups, repères and attach menus too", () => {
     for (const selector of [
-      "[data-native-hit]", ".ns-root", ".ns-pop", ".av-size", ".sf-modal-panel",
-      ".trait-hit", ".wd-win", ".fs-popup", ".fc-attach-menu-list",
+      "[data-native-hit]", ".ns-root", ".ns-pop", ".av-size", ".sf-modal-backdrop", ".sf-modal-panel",
+      ".nb-torn-sheet", ".trait-hit", ".wd-win", ".fs-popup", ".fc-attach-menu-list", ".outil-vignette",
+      ".rp-dock", ".rp-card", ".rp-pin",
     ]) {
       expect(NATIVE_HIT_SELECTOR).toContain(selector);
     }
+    expect(NATIVE_HIT_SELECTOR).not.toContain(".lk-card");
+    for (const prio of [".rp-dock", ".rp-card", ".rp-pin", ".wd-sp-surface"]) {
+      expect(PRIORITY_SELECTOR).toContain(prio);
+    }
     const source = readFileSync(new URL("./useNativeHitRegions.ts", import.meta.url), "utf8");
-    expect(source).toContain("closest(BLOCKED_ANCESTOR)");
-    expect(source).toContain('"[inert], [data-closing=\'true\']"');
-    expect(source).toContain("checkVisibility");
-    expect(source).toContain("requestAnimationFrame");
-    expect(source).toContain("MAX_REGIONS = 256");
-    expect(source).toContain("THROTTLE_MS = 120");
+    for (const token of [
+      "closest(BLOCKED_ANCESTOR)", '"[inert], [data-closing=\'true\']"', "checkVisibility",
+      "requestAnimationFrame", "MAX_REGIONS = 256", "THROTTLE_MS = 120", "inlineStyleSig", "STUCK_DRAG_MS",
+      HIT_REGIONS_DIRTY_EVENT,
+    ]) expect(source).toContain(token);
     const dock = readFileSync(new URL("./NativeDock.tsx", import.meta.url), "utf8")
       + readFileSync(new URL("./nativeDockParts.tsx", import.meta.url), "utf8");
     expect(dock).not.toContain("useRovingHighlight");
     expect(dock).not.toContain("layoutRectInHost");
+  });
+
+  it("gates focusOverlay to open, unfocused, idle, interactive targets with throttle", () => {
+    const baseArgs = { phase: "open" as const, hasFocus: false, dragging: false, interactive: true, now: 500, lastFocusAt: 0 };
+    expect(shouldFocusOverlay(baseArgs)).toBe(true);
+    expect(shouldFocusOverlay({ ...baseArgs, phase: "cover" })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, phase: "revealing" })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, phase: "returning" })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, hasFocus: true })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, dragging: true })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, interactive: false })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, lastFocusAt: 500 - FOCUS_THROTTLE_MS + 1 })).toBe(false);
+    expect(shouldFocusOverlay({ ...baseArgs, lastFocusAt: 500 - FOCUS_THROTTLE_MS })).toBe(true);
   });
 });
 

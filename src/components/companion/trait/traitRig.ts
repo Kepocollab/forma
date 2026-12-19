@@ -20,10 +20,12 @@ const POINTER_QUIET_MS = 1400;
 const pointer = { x: -1e4, y: -1e4, t: -1e9 };
 const rigs = new Set<TraitRig>();
 const onPointerMove = (e: PointerEvent): void => {
+  if (document.hidden) return;
   pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now();
   for (const rig of rigs) rig.wake();
 };
 const onPointerLeave = (): void => { pointer.t = -1e9; };
+const onVisibility = (): void => { if (!document.hidden) for (const rig of rigs) rig.wake(); };
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => { window.setTimeout(resolve, ms); });
 const must = <T extends Element>(root: Element, selector: string): T => {
   const el = root.querySelector<T>(selector);
@@ -73,12 +75,13 @@ export class TraitRig {
     if (rigs.size === 0) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
       document.documentElement.addEventListener("pointerleave", onPointerLeave);
+      document.addEventListener("visibilitychange", onVisibility);
     }
     rigs.add(this);
   }
 
   start(): void { this.scheduleBlink(); this.wake(); }
-  wake(): void { if (!this.dead && !this.raf) { this.last = performance.now(); this.raf = window.requestAnimationFrame(this.tick); } }
+  wake(): void { if (!this.dead && !this.raf && !document.hidden) { this.last = performance.now(); this.raf = window.requestAnimationFrame(this.tick); } }
 
   destroy(): void {
     this.dead = true; this.token += 1;
@@ -90,10 +93,20 @@ export class TraitRig {
     if (rigs.size === 0) {
       window.removeEventListener("pointermove", onPointerMove);
       document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
     }
   }
 
-  protected refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
+  refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
+
+  /** Live viewport center of the companion body without triggering DOM layout reflow. */
+  liveCenter(): { x: number; y: number } | null {
+    const r = this.slotRect.get();
+    if (r.width < 1) return null;
+    const dragging = this.mode === "hold" || this.mode === "drag";
+    const [bx, by] = this.bodyOffset(dragging, r.width * 0.52 * this.s.sz.v);
+    return { x: r.left + r.width / 2 + bx, y: r.top + r.height / 2 + by };
+  }
 
   protected face(eyes: Eyes, mouth: Mouth = "none", brows: Brows = "none"): void {
     const d = this.stage.dataset;
@@ -103,14 +116,10 @@ export class TraitRig {
   }
 
   protected state(name: "think" | "work" | "sweat" | "ground", on: boolean): void { this.stage.classList.toggle(`s-${name}`, on); }
-
   protected flash(name: string, ms: number): void {
-    const cls = `f-${name}`;
-    addFresh(this.stage, cls);
-    window.clearTimeout(this.flashTimers.get(name));
+    const cls = `f-${name}`; addFresh(this.stage, cls); window.clearTimeout(this.flashTimers.get(name));
     this.flashTimers.set(name, window.setTimeout(() => this.stage.classList.remove(cls), ms));
   }
-
   protected blinkNow(): void {
     if (this.reduced || document.hidden) return;
     this.stage.classList.add("blink");
@@ -118,7 +127,6 @@ export class TraitRig {
     window.clearTimeout(this.blinkClearTimer);
     this.blinkClearTimer = window.setTimeout(() => this.stage.classList.remove("blink"), 145);
   }
-
   private scheduleBlink(): void {
     if (this.dead || this.reduced) return;
     window.clearTimeout(this.blinkTimer);
@@ -126,8 +134,7 @@ export class TraitRig {
       if (this.dead) return;
       const eyes = this.stage.dataset.eyes;
       if (eyes === "neutral" || eyes === "wide") {
-        this.blinkNow();
-        if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240);
+        this.blinkNow(); if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240);
       }
       this.scheduleBlink();
     }, 2300 + Math.random() * 4200);
@@ -237,11 +244,8 @@ export class TraitRig {
     const [bx, by] = this.bodyOffset(dragging, hang);
     const away = dragging || (this.opts.tether !== "stay" && Math.hypot(bx, by) > 1);
     if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
-    if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) {
-      this.trail.add(this.slotX + bx, this.slotY + by, now);
-    }
+    if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) this.trail.add(this.slotX + bx, this.slotY + by, now);
     if (this.trail.active()) this.trail.draw(now, S * 0.5, this.ink, r.left, r.top);
-
     const canSleep = quiet && !away && !this.trail.active() && !this.look && areSpringsSettled(this.springs);
     if (canSleep) snapSpringsToTargets(this.springs);
     if (!this.animating && !canSleep) { this.animating = true; this.slot.setAttribute("data-animating", "true"); }
@@ -256,18 +260,12 @@ export class TraitRig {
     return [s.px.v + hang * Math.sin(th) + this.drag.resX, s.py.v + hang * Math.cos(th) + this.drag.resY];
   }
 
-  private write(el: Element, value: string, apply: () => void): void {
-    if (this.written.get(el) === value) return;
-    this.written.set(el, value); apply();
-  }
+  private write(el: Element, value: string, apply: () => void): void { if (this.written.get(el) === value) return; this.written.set(el, value); apply(); }
 
   private render(dt: number, t: number, dragging: boolean, hang: number): void {
-    const s = this.s, m = this.mode, k = s.sz.v, f = (n: number, p = 2) => n.toFixed(p);
-    const pxUnit = (this.size * 2.79) / 240;
+    const s = this.s, m = this.mode, k = s.sz.v, f = (n: number, p = 2) => n.toFixed(p), pxUnit = (this.size * 2.79) / 240;
     this.bobPhase += dt * (m === "think" ? 0.9 : 1.25);
-    const oy = s.oy.v + s.bob.v * Math.sin(this.bobPhase + this.seed) * (m === "think" ? 2.4 : 1.8);
-    const shift = 43 * k * (1 - s.sy.v) * s.an.v;
-
+    const oy = s.oy.v + s.bob.v * Math.sin(this.bobPhase + this.seed) * (m === "think" ? 2.4 : 1.8), shift = 43 * k * (1 - s.sy.v) * s.an.v;
     const rootCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f((oy + shift) * pxUnit)}px, 0) scale3d(${f(s.sx.v * k, 4)}, ${f(s.sy.v * k, 4)}, 1) rotate(${f(s.rot.v)}deg)`;
     this.write(this.rootLayer, rootCss, () => { this.rootLayer.style.transform = rootCss; });
     const propsCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f(oy * pxUnit)}px, 0) scale(${f(k, 4)})`;
@@ -276,8 +274,7 @@ export class TraitRig {
     this.write(this.faceLayer, faceCss, () => { this.faceLayer.style.transform = faceCss; });
     const eyesCss = `translate3d(${f(s.gx.v * 4.2 * pxUnit, 2)}px, ${f(s.gy.v * 3.4 * pxUnit, 2)}px, 0)`;
     this.write(this.eyesLayer, eyesCss, () => { this.eyesLayer.style.transform = eyesCss; });
-    const [bx, by] = this.bodyOffset(dragging, hang);
-    const bodyT = `translate3d(${f(bx, 1)}px, ${f(by, 1)}px, 0)`;
+    const [bx, by] = this.bodyOffset(dragging, hang), bodyT = `translate3d(${f(bx, 1)}px, ${f(by, 1)}px, 0)`;
     this.write(this.body, bodyT, () => { this.body.style.transform = bodyT; });
 
     const spun = m === "spin" || m === "fall" || m === "settle";

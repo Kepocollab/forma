@@ -13,10 +13,24 @@ export interface CoverRect {
   h: number;
 }
 
-export interface PreparedCover {
+export interface RetainedCover {
   dataUrl: string;
   rect: CoverRect;
+  traitX?: number;
+  traitY?: number;
+}
+
+export interface PreparedCover extends RetainedCover {
   image: HTMLImageElement;
+}
+
+/** Strips the decoded HTMLImageElement so the retained snapshot holds only its data URL and rect. */
+export function retainCover(cover: RetainedCover): RetainedCover {
+  return {
+    dataUrl: cover.dataUrl,
+    rect: cover.rect,
+    ...(cover.traitX !== undefined && cover.traitY !== undefined ? { traitX: cover.traitX, traitY: cover.traitY } : {}),
+  };
 }
 
 interface PrefetchEntry {
@@ -33,7 +47,8 @@ function seqKey(seq?: number): string {
 
 export async function prepareCover(raw: NativeMainCover): Promise<PreparedCover | null> {
   if (typeof Image === "undefined" || typeof window === "undefined") return null;
-  const dataUrl = `data:image/png;base64,${raw.png}`;
+  const mime = raw.mime === "image/jpeg" ? "image/jpeg" : "image/png";
+  const dataUrl = `data:${mime};base64,${raw.png}`;
   const image = new Image();
   image.decoding = "async";
   image.src = dataUrl;
@@ -50,7 +65,12 @@ export async function prepareCover(raw: NativeMainCover): Promise<PreparedCover 
   }
   if (!image.naturalWidth || !image.naturalHeight) return null;
   warmCoverTexture(image);
-  return { dataUrl, rect: { x: raw.x, y: raw.y, w: raw.w, h: raw.h }, image };
+  return {
+    dataUrl,
+    rect: { x: raw.x, y: raw.y, w: raw.w, h: raw.h },
+    image,
+    ...(raw.traitX !== undefined && raw.traitY !== undefined ? { traitX: raw.traitX, traitY: raw.traitY } : {}),
+  };
 }
 
 /** Fetches + decodes the cover ahead of the launch; always acks so the shell never waits on it. */

@@ -22,23 +22,28 @@ export interface FormaModelPickerProps {
 export function formatModelName(id: string): string {
   const low = id.toLowerCase();
   if (low === "scaledown/toolcall:free") return "ScaleDown Toolcall";
-  const short = (id.includes("/") ? id.split("/")[1] ?? id : id)
+  const short = (id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id)
     .replace(/(?:-free|:free)$/i, "")
     .replace(/-it$/i, "")
     .replace(/-a\d+b(?:-reasoning)?$/i, "")
-    .replace(/^mistral-(.+)-latest$/i, "mistral-$1");
+    .replace(/-latest$/i, "")
+    .replace(/-\d{4}$/, "");
   if (/^o[134](?:-|$)/i.test(short)) return short.toLowerCase();
   return short
     .replace(/(\d)-(\d)(?=-|$)/g, "$1.$2")
-    .replace(/-v(\d)/gi, " $1")
+    .replace(/-v(\d)/gi, " V$1")
     .replace(/-/g, " ")
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
     .replace(/^Gemini\s+/i, "Gemini ")
     .replace(/^Gpt\s+/i, "GPT-")
     .replace(/^Claude\s+/i, "Claude ")
     .replace(/^Deepseek\s+/i, "DeepSeek ")
+    .replace(/^Qwen(\d)/i, "Qwen $1")
     .replace(/^Glm\b/i, "GLM")
     .replace(/^Lfm\b/i, "LFM")
+    .replace(/\bOss\b/g, "OSS")
+    .replace(/\bQwq\b/g, "QwQ")
+    .replace(/\bMinimax\b/g, "MiniMax")
     .replace(/\bVl\b/g, "VL")
     .replace(/\b(\d+(?:\.\d+)?)b\b/gi, "$1B");
 }
@@ -51,13 +56,14 @@ export function modelFamilyKey(id: string): string {
   if (low.includes("claude") || low.startsWith("anthropic/")) return "anthropic";
   if (low.includes("nemotron") || low.startsWith("nvidia/")) return "nvidia";
   if (low.includes("glm") || low.startsWith("z-ai/")) return "zai";
-  if (low.includes("llama") || low.startsWith("meta/")) return "meta";
+  if (low.includes("llama") || low.includes("muse-") || low.startsWith("meta/") || low.startsWith("meta-llama/")) return "meta";
   if (low.startsWith("liquid/") || low.includes("lfm-")) return "liquid";
   if (low.startsWith("recursive/")) return "recursive";
   if (low.startsWith("scaledown/")) return "scaledown";
   if (low.includes("deepseek")) return "deepseek";
-  if (low.includes("mistral") || low.includes("mixtral")) return "mistral";
-  if (low.includes("qwen")) return "qwen";
+  if (low.includes("mistral") || low.includes("ministral") || low.includes("magistral") || low.includes("devstral") || low.includes("codestral") || low.includes("pixtral") || low.includes("voxtral") || low.includes("mixtral") || low.startsWith("mistralai/")) return "mistral";
+  if (low.includes("qwen") || low.includes("qwq")) return "qwen";
+  if (low.includes("grok") || low.startsWith("x-ai/") || low.startsWith("xai/")) return "xai";
   return "other";
 }
 

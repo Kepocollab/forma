@@ -3,6 +3,27 @@ export interface GitBrandIconProps {
   className?: string;
 }
 
+/** Official Monid 6-spoked asterisk — crisp vector mark, zero raster aliasing. */
+export function MonidIcon({ size = 20, className }: GitBrandIconProps) {
+  const bar = "M10.05 1.35 Q12 0.8 13.95 1.35 L13.55 12 L13.95 22.65 Q12 23.2 10.05 22.65 L10.45 12 Z";
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="var(--monid-mark, #0016D7)"
+      shapeRendering="geometricPrecision"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={bar} />
+      <path d={bar} transform="rotate(60 12 12)" />
+      <path d={bar} transform="rotate(120 12 12)" />
+    </svg>
+  );
+}
+
 /** Official Git diamond in orange-vermilion with the white branch-and-nodes mark. */
 export function GitIcon({ size = 20, className }: GitBrandIconProps) {
   return (
@@ -11,6 +32,7 @@ export function GitIcon({ size = 20, className }: GitBrandIconProps) {
       height={size}
       viewBox="0 0 24 24"
       fill="none"
+      shapeRendering="geometricPrecision"
       className={className}
       aria-hidden="true"
       focusable="false"
@@ -39,6 +61,7 @@ export function GitHubIcon({ size = 20, className }: GitBrandIconProps) {
       height={size}
       viewBox="0 0 16 16"
       fill="currentColor"
+      shapeRendering="geometricPrecision"
       className={className}
       aria-hidden="true"
       focusable="false"

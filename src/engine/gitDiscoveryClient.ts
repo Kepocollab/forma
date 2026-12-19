@@ -2,6 +2,7 @@
  * Client for local PC Git repo auto-discovery (`/api/git/discover`, `/api/git/select`)
  * and 1-click GitHub account connection (`/api/github/oauth/start`, `/api/github/oauth/poll`).
  */
+import { isNativeWebview } from "@/utils/nativeFetch";
 import { clearGitBridgeCache, GITHUB_STATUS_EVENT, type GitHubConnectionStatus } from "./gitBridgeClient";
 
 export interface LocalGitRepo {
@@ -35,6 +36,15 @@ export const GIT_REPO_EVENT = "forma:git-repo-changed";
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (o: Record<string, unknown>, k: string): string => (typeof o[k] === "string" ? (o[k] as string) : "");
 
+let discoverUnavailable = false;
+
+export function isLocalGitHost(): boolean {
+  if (isNativeWebview()) return true;
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname.toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+}
+
 function toStatus(v: unknown): GitHubConnectionStatus | null {
   if (!isObj(v) || v.ok !== true || v.readOnly !== true) return null;
   return {
@@ -50,10 +60,14 @@ function announceGitHub(status: GitHubConnectionStatus): GitHubConnectionStatus 
   return status;
 }
 
-export async function discoverLocalGitRepos(signal?: AbortSignal): Promise<GitDiscoverPayload | null> {
+export async function discoverLocalGitRepos(signal?: AbortSignal, force = false): Promise<GitDiscoverPayload | null> {
+  if (!isLocalGitHost()) return null;
+  if (!force && discoverUnavailable) return null;
   try {
     const res = await fetch("/api/git/discover", { method: "GET", redirect: "error", cache: "no-store", headers: { Accept: "application/json" }, ...(signal ? { signal } : {}) });
+    if (res.status === 404 || res.status === 405 || res.status === 501) { discoverUnavailable = true; return null; }
     if (!res.ok) return null;
+    discoverUnavailable = false;
     const raw: unknown = JSON.parse(await res.text());
     if (!isObj(raw) || raw.ok !== true || !Array.isArray(raw.repos)) return null;
     const repos: LocalGitRepo[] = raw.repos.filter(isObj).map((r) => ({

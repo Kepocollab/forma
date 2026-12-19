@@ -7,6 +7,17 @@ type BackendProbe = "unknown" | "available" | "unavailable";
 
 let backendProbe: BackendProbe = "unknown";
 let backendProbedAt = 0;
+let serverWorkspacesDisabledForSession = false;
+
+/** Session-permanent gate: set once the deploy proves stateless or has no workspace endpoint. */
+export function disableServerWorkspacesForSession(): void {
+  serverWorkspacesDisabledForSession = true;
+  markBackendProbe(false);
+}
+
+export function isServerWorkspacesDisabledForSession(): boolean {
+  return serverWorkspacesDisabledForSession;
+}
 
 /** Monotonic clock used by all latency metrics. */
 export function now(): number {

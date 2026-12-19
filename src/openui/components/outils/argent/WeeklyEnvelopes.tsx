@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-argent.css";
-import { daysLeft, parseEnvelopePaste, parseEnvelopes, perDay } from "./argentLogic";
+import { daysLeft, detectEnvelopePeriod, monthDaysLeft, parseEnvelopePaste, parseEnvelopes, perDay } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateEnvelopesState } from "./argentState";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { SkyNumberInput } from "../cadre/SkyNumberInput";
-import { EASE, anim, dayIdx, eur, num, parseNum, pop, prefersReduced, shake } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, EASE, anim, dayIdx, detectCurrency, formatMoney, num, parseNum, pop, prefersReduced, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
@@ -20,11 +20,12 @@ const BILL_SLOTS = [0, 1, 2, 3, 4] as const;
 export const WeeklyEnvelopes = defineComponent({
   name: "WeeklyEnvelopes",
   description:
-    'Weekly kraft cash envelopes ("Courses:80:46"). Tap an envelope, edit its name, add or remove any amount with falling-sky digits, watch the bill stack and daily allowance roll live.',
+    'Weekly or monthly kraft cash envelopes ("Courses:80:46"). Tap an envelope, edit its name, add or remove any amount with falling-sky digits, watch the bill stack and daily allowance roll live. Pass period "month" for monthly budgets or "week" for weekly.',
   props: z.object({
     envelopes: z.array(z.string()).default([]),
     state: reactive(z.string()),
     lang: z.enum(["fr", "en"]).default("fr"),
+    period: z.enum(["week", "month"]).optional(),
   }),
   component: ({ props }) => {
     const host = useFormaHost();
@@ -33,7 +34,11 @@ export const WeeklyEnvelopes = defineComponent({
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const rawList = Array.isArray(props.envelopes) ? props.envelopes : [];
-    const propsSig = JSON.stringify({ envelopes: rawList, lang });
+    const period = detectEnvelopePeriod(props.period, host?.prompt, rawList);
+    const currency = host?.currency ?? detectCurrency(rawList.join(" "), lang);
+    const sym = CURRENCY_SYMBOL[currency];
+    const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
+    const propsSig = JSON.stringify({ envelopes: rawList, lang, period });
 
     const fallback = useCallback(() => ({ envelopes: parseEnvelopes(rawList, lang), last: null }), [propsSig, lang]);
     const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validateEnvelopesState, fallback);
@@ -43,7 +48,11 @@ export const WeeklyEnvelopes = defineComponent({
     const [mode, setMode] = useState<"out" | "in">("out");
     const rowRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
-    const D = daysLeft(dayIdx());
+    const D = period === "month" ? monthDaysLeft() : daysLeft(dayIdx());
+    const periodLabel = period === "month" ? (fr ? "Mois" : "Month") : (fr ? "Semaine" : "Week");
+    const frameTitle = period === "month"
+      ? (fr ? "Enveloppes du mois" : "Monthly envelopes")
+      : (fr ? "Enveloppes de la semaine" : "Weekly envelopes");
 
     const orderedIds = useMemo(() => model.envelopes.map((e) => e.id), [model.envelopes]);
     const selection = useOutilSelection(orderedIds);
@@ -57,7 +66,7 @@ export const WeeklyEnvelopes = defineComponent({
       window.addEventListener("pointerdown", onDown, true);
       return () => window.removeEventListener("pointerdown", onDown, true);
     }, [clearSelection]);
-    const todayDisplay = eur(Math.floor(model.envelopes.reduce((acc, e) => acc + perDay(e.left, D), 0)));
+    const todayDisplay = fmt(Math.floor(model.envelopes.reduce((acc, e) => acc + perDay(e.left, D), 0)));
     const openIndex = openId ? model.envelopes.findIndex((e) => e.id === openId) : -1;
     const dayLabel = `${D} ${fr ? `jour${D > 1 ? "s" : ""} restant${D > 1 ? "s" : ""}` : `day${D > 1 ? "s" : ""} left`}`;
 
@@ -131,11 +140,11 @@ export const WeeklyEnvelopes = defineComponent({
         .filter((e) => selection.isSelected(e.id))
         .map((e) =>
           e.left < 0
-            ? (fr ? `${e.name} : dépassement ${num(Math.abs(e.left))} €` : `${e.name}: over by ${num(Math.abs(e.left))} €`)
-            : (fr ? `${e.name} : reste ${num(e.left)} € (${num(perDay(e.left, D))} €/j)` : `${e.name}: ${num(e.left)} € left (${num(perDay(e.left, D))} €/d)`),
+            ? (fr ? `${e.name} : dépassement ${fmt(Math.abs(e.left))}` : `${e.name}: over by ${fmt(Math.abs(e.left))}`)
+            : (fr ? `${e.name} : reste ${fmt(e.left)} (${fmt(perDay(e.left, D))}/${fr ? "j" : "d"})` : `${e.name}: ${fmt(e.left)} left (${fmt(perDay(e.left, D))}/d)`),
         )
         .join("\n");
-    }, [selection, model.envelopes, fr, D]);
+    }, [selection, model.envelopes, fr, D, fmt]);
 
     const canPaste = useCallback((text: string) => !readOnly && parseEnvelopePaste(text) !== null, [readOnly]);
     const onPasteText = useCallback((text: string) => {
@@ -159,7 +168,7 @@ export const WeeklyEnvelopes = defineComponent({
     return (
       <OutilFrame
         toolId={TOOL_ID}
-        title={fr ? "Enveloppes de la semaine" : "Weekly envelopes"}
+        title={frameTitle}
         ink="prussian"
         collapsedLabel={`${todayDisplay}${fr ? " / j" : " / d"}`}
         selectedText={selectedText}
@@ -169,7 +178,7 @@ export const WeeklyEnvelopes = defineComponent({
       >
         <div className="obj paper en">
           <div className="en-head">
-            <div className="sec">{fr ? "Semaine" : "Week"} · <span className="en-days">{dayLabel}</span></div>
+            <div className="sec">{periodLabel} · <span className="en-days">{dayLabel}</span></div>
             <div className="en-today">
               <span className="en-today-v num" data-ink=""><LiquidTime text={todayDisplay} running={false} done={false} /></span>
               <span className="en-today-l">{fr ? "à dépenser aujourd’hui" : "to spend today"}</span>
@@ -198,7 +207,7 @@ export const WeeklyEnvelopes = defineComponent({
                   }}
                 >
                   <button type="button" className="en-pocket" aria-expanded={isOpen}
-                    aria-label={`${env.name}, ${fr ? "reste" : "left"} ${eur(env.left)}`}>
+                    aria-label={`${env.name}, ${fr ? "reste" : "left"} ${fmt(env.left)}`}>
                     <span className="en-bills" aria-hidden="true">
                       {BILL_SLOTS.map((k) => <i key={k} className={k >= billCount ? "is-gone" : undefined} />)}
                     </span>
@@ -225,7 +234,7 @@ export const WeeklyEnvelopes = defineComponent({
                       }}
                     />
                   </span>
-                  <span className="en-left num" data-ink=""><LiquidTime text={eur(env.left)} running={false} done={false} /></span>
+                  <span className="en-left num" data-ink=""><LiquidTime text={fmt(env.left)} running={false} done={false} /></span>
                 </div>
               );
             })}
@@ -249,7 +258,7 @@ export const WeeklyEnvelopes = defineComponent({
                     value={draft}
                     onChange={setDraft}
                     onSubmit={submitAmount}
-                    suffix="€"
+                    suffix={sym}
                     ariaLabel={mode === "out" ? (fr ? "Montant à retirer" : "Amount to take out") : (fr ? "Montant à ajouter" : "Amount to add")}
                     inputRef={inputRef}
                   />
@@ -258,8 +267,8 @@ export const WeeklyEnvelopes = defineComponent({
                 {model.last && model.last.idx === openIndex ? (
                   <button type="button" className="link en-undo" disabled={readOnly} onClick={undoLast}>
                     {model.last.amount >= 0
-                      ? `${fr ? "Annuler" : "Undo"} −${num(model.last.amount)}`
-                      : `${fr ? "Annuler" : "Undo"} +${num(Math.abs(model.last.amount))}`}
+                      ? `${fr ? "Annuler" : "Undo"} −${num(model.last.amount, 2, lang)}`
+                      : `${fr ? "Annuler" : "Undo"} +${num(Math.abs(model.last.amount), 2, lang)}`}
                   </button>
                 ) : null}
               </>

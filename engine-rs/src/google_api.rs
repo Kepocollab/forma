@@ -84,11 +84,12 @@ pub fn handle_route(
     let res = match (method, path) {
         ("GET", "/api/google/status") => Ok(google_oauth::status_json()),
         ("POST", "/api/google/auth/start") => google_oauth::handle_auth_start(body),
+        ("POST", "/api/google/auth/complete") => google_oauth::handle_auth_complete(body),
         ("POST", "/api/google/disconnect") | ("DELETE", "/api/google/session") => Ok(google_oauth::handle_disconnect()),
         ("GET", "/api/google/gmail") => handle_gmail(query),
         ("GET", "/api/google/drive") => handle_drive(query),
         ("GET", "/api/google/calendar") => handle_calendar(query),
-        (_, "/api/google/status" | "/api/google/auth/start" | "/api/google/auth/callback"
+        (_, "/api/google/status" | "/api/google/auth/start" | "/api/google/auth/callback" | "/api/google/auth/complete"
             | "/api/google/disconnect" | "/api/google/session" | "/api/google/gmail"
             | "/api/google/drive" | "/api/google/calendar") => {
             return Some(http::write_json(stream, 405, r#"{"ok":false,"error":"method_not_allowed"}"#, cors_origin));
@@ -102,7 +103,10 @@ pub fn handle_route(
 }
 
 fn write_html(stream: &mut TcpStream, status: u16, body: &str) -> io::Result<()> {
-    let head = format!("HTTP/1.1 {status} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", body.len());
+    let head = format!(
+        "HTTP/1.1 {status} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
     stream.write_all(head.as_bytes())?; stream.write_all(body.as_bytes())?; stream.flush()
 }
 fn jstr(v: &Json, k: &str) -> String { v.get(k).and_then(Json::as_str).unwrap_or("").to_string() }

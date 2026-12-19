@@ -2,14 +2,13 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 
 /**
- * Tactile AffectUI switch: a sleek pill track with a precision thumb that
- * stretches +5px toward its travel direction while pressed (pure CSS in
- * `affect.css`, zero reflow, disabled under reduced motion).
+ * Tactile on/off switch using the existing `.forma-switch` / `.forma-switch-thumb`
+ * styles in `affect.css` (GPU compositor transform, neutral focus ring).
  */
 export const ToggleSwitch = defineComponent({
   name: "ToggleSwitch",
   description:
-    "A tactile on/off switch bound to a boolean $variable. Clicking writes the flipped value back to $state immediately. The optional note renders quietly beneath the label. Use as a standalone settings row or inside a ControlPanel.",
+    "Boolean on/off switch bound to a $variable. Optional short note shown only for critical impact/consent.",
   props: z.object({
     id: z.string(),
     label: z.string(),
@@ -33,7 +32,7 @@ export const ToggleSwitch = defineComponent({
           data-testid="forma-toggle-switch"
           data-checked={checked ? "true" : "false"}
           onClick={() => field.setValue(!checked)}
-          className="forma-switch forma-focus-glow flex w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] text-left"
+          className="forma-switch forma-focus-glow flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] text-left"
         >
           <span className="flex min-w-0 flex-col gap-px">
             <span className="truncate text-[13px] font-medium leading-4 text-[var(--fg)]">
@@ -51,7 +50,11 @@ export const ToggleSwitch = defineComponent({
                 : "bg-[var(--surface-hover)]"
             }`}
           >
-            <span className={`forma-switch-thumb absolute left-0.5 top-0.5 block h-5 w-5 rounded-full border border-[var(--thumb-border)] shadow-[var(--shadow-thumb)] ${checked ? "bg-[var(--accent-fg)]" : "bg-[var(--thumb-bg)]"}`} />
+            <span
+              className={`forma-switch-thumb absolute left-0.5 top-0.5 block h-5 w-5 rounded-full border border-[var(--thumb-border)] shadow-[var(--shadow-thumb)] ${
+                checked ? "bg-[var(--accent-fg)]" : "bg-[var(--thumb-bg)]"
+              }`}
+            />
           </span>
         </button>
       </div>

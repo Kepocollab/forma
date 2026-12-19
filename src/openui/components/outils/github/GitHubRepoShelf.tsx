@@ -157,7 +157,7 @@ export const GitHubRepoShelf = defineComponent({
               <span className="grp-val num truncate" data-role="starVal">
                 <LiquidTime text={starsTxt} running={false} done={false} />
               </span>
-              {forksTxt ? <span className="text-[11.5px] text-[var(--fg-muted)] num">{data?.forks ?? 0} forks</span> : null}
+              {forksTxt ? <span className="text-[12px] text-[var(--fg-muted)] num">{data?.forks ?? 0} forks</span> : null}
             </div>
             <div className="grp-tile" data-sk="struct">
               <span className="sec">{fr ? "En cours" : "Open"}</span>

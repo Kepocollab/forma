@@ -18,6 +18,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D uTex;
+uniform sampler2D uWhen;
 uniform vec2 uRes;
 uniform float uScale;
 uniform vec2 uTexSize;
@@ -30,13 +31,14 @@ uniform float uAppear;
 uniform vec3 uBg;
 uniform vec3 uInk;
 
-// Ink at q, for the words whose random moment (red channel) has come.
+// Ink at q, gated by each word's uniform appearance time from the separate NEAREST map.
 float ink(vec2 q){
   vec2 t = vec2(q.x, q.y + uScroll) / uTexSize;
   if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return 0.0;
-  vec4 c = texture2D(uTex, t);
-  float at = c.r * 0.9;
-  return c.a * smoothstep(at, at + 0.1, uAppear);
+  float a = texture2D(uTex, t).a;
+  if (a <= 0.001) return 0.0;
+  float at = texture2D(uWhen, t).r * 0.9;
+  return a * smoothstep(at, at + 0.1, uAppear);
 }
 float grain(vec2 p){ return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
 

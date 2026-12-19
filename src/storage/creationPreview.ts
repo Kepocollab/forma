@@ -5,6 +5,8 @@ import type { CreationKind, CreationPreview } from "./savedCreations";
 const MAX_LINES = 5, MAX_LINE = 64, MAX_HEADLINE = 36;
 const LIST_KEYS = ["steps", "events", "habits", "plants", "subs", "subscriptions", "commits", "prs", "issues", "files", "messages"] as const;
 const CODE_IGNORE = new Set(["", "fr", "en", "lined", "grid", "dotted", "blank"]);
+const COLON_PROP_RE = /^[^:\n]+:\d+(?:[.,]\d+)?:\d(?:,\d)+$/;
+type MoneyLocale = { readonly lang: "fr" | "en"; readonly currency: "$" | "£" | "€" };
 type Dict = Record<string, unknown>;
 type NotebookPage = NotebookState["pages"][number];
 type NotebookRow = NotebookPage["rows"][number];
@@ -12,7 +14,16 @@ interface Draft { headline?: string; lines: string[]; bars: number[]; paperStyle
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null && !Array.isArray(v);
 const clip = (raw: string, max = MAX_LINE): string => { const c = raw.replace(/\s+/g, " ").trim(); return c.length <= max ? c : `${c.slice(0, Math.max(0, max - 1)).trimEnd()}…`; };
 const numOf = (v: unknown): number | undefined => typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined;
-const fmtNum = (v: number, digits = 1): string => { const f = 10 ** digits, r = Math.round(v * f) / f, t = Number.isInteger(r) ? String(r) : r.toFixed(digits).replace(/0+$/, "").replace(/\.$/, ""); return t.replace(".", ","); };
+const fmtNum = (v: number, digits = 1, lang: "fr" | "en" = "fr"): string => { const f = 10 ** digits, r = Math.round(v * f) / f, t = Number.isInteger(r) ? String(r) : r.toFixed(digits).replace(/0+$/, "").replace(/\.$/, ""); return lang === "en" ? t : t.replace(".", ","); };
+const fmtMoney = (v: number, digits: number, loc: MoneyLocale): string => { const r = Math.round(v * 10 ** digits) / 10 ** digits; return loc.lang === "en" ? `${loc.currency}${digits === 2 && !Number.isInteger(r) ? r.toFixed(2) : fmtNum(r, digits, "en")}` : `${fmtNum(r, digits, "fr")} ${loc.currency}`; };
+function detectMoneyLocale(code: string | undefined, snapshot: unknown, payloads: readonly Dict[]): MoneyLocale {
+  const src = code ?? "", sigText = isDict(snapshot) && typeof snapshot.sig === "string" ? snapshot.sig : "";
+  const isEn = /,\s*"en"\s*\)/.test(src) || /"lang"\s*:\s*"en"/.test(sigText) || payloads.some((p) => p.lang === "en");
+  const lang: "fr" | "en" = isEn ? "en" : "fr";
+  const lit = `${src.replace(/\$[A-Za-z_]\w*/g, "")} ${sigText} ${payloads.map((p) => (typeof p.place === "string" ? p.place : "")).join(" ")}`;
+  const currency: "$" | "£" | "€" = lit.includes("£") ? "£" : lit.includes("€") ? "€" : lit.includes("$") || lang === "en" ? "$" : "€";
+  return { lang, currency };
+}
 const firstText = (rec: Dict, keys: readonly string[]): string => { for (const k of keys) { const v = rec[k]; if (typeof v === "string" && v.trim()) return v.trim(); } return ""; };
 const pct = (v: number): number => Math.max(0, Math.min(100, v));
 const toClock = (sec: number): string => { const t = Math.max(0, Math.round(sec)); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
@@ -100,7 +111,7 @@ function collectPayloads(state: Readonly<Record<string, unknown>> | undefined, s
     if (value.data !== null && typeof value.data === "object") visit(value.data, depth + 1);
     out.push(value);
     for (const [key, entry] of Object.entries(value)) {
-      if (key === "data" || key === "pages" || key === "rows") continue;
+      if (key === "data" || key === "pages" || key === "rows" || key === "sig") continue;
       if (typeof entry === "string" && entry.trim().startsWith("{")) visit(entry, depth + 1);
       else if (entry !== null && typeof entry === "object") visit(entry, depth + 1);
     }
@@ -109,7 +120,7 @@ function collectPayloads(state: Readonly<Record<string, unknown>> | undefined, s
   visit(snapshot, 0);
   return out;
 }
-function extractPayload(rec: Dict, draft: Draft): void {
+function extractPayload(rec: Dict, draft: Draft, loc: MoneyLocale): void {
   if (Array.isArray(rec.timers)) for (const raw of rec.timers) {
     if (!isDict(raw)) continue;
     const minutes = numOf(raw.minutes), label = firstText(raw, ["label", "title", "name"]);
@@ -118,43 +129,50 @@ function extractPayload(rec: Dict, draft: Draft): void {
     if (label) draft.lines.push(label);
   }
   if (Array.isArray(rec.items)) {
-    let doneCount = 0, total = 0, hasDone = false;
-    for (const raw of rec.items) {
+    const ordered = [...rec.items.filter(isDict), ...rec.items.filter((e) => !isDict(e))];
+    let doneCount = 0, total = 0, hasDone = false, priceSum = 0, hasPrice = false;
+    for (const raw of ordered) {
       const item = isDict(raw) ? raw : null, label = item ? firstText(item, ["label", "name", "title", "text", "item"]) : typeof raw === "string" ? raw.trim() : "";
-      if (!label) continue;
+      if (!label || (!item && COLON_PROP_RE.test(label))) continue;
       total += 1;
-      const qty = item ? numOf(item.q) ?? numOf(item.qty) ?? numOf(item.quantity) : undefined, suffix = qty !== undefined && qty > 1 ? ` ×${fmtNum(qty, 0)}` : "";
+      const qty = item ? numOf(item.q) ?? numOf(item.qty) ?? numOf(item.quantity) : undefined, suffix = qty !== undefined && qty > 1 ? ` ×${fmtNum(qty, 0, loc.lang)}` : "";
+      const price = item ? numOf(item.price) : undefined;
       if (item && typeof item.done === "boolean") { hasDone = true; if (item.done) doneCount += 1; draft.lines.push(`${item.done ? "[x]" : "[ ]"} ${label}${suffix}`); }
+      else if (price !== undefined && price > 0) { priceSum += price; hasPrice = true; draft.lines.push(`• ${label}${suffix} · ${fmtMoney(price, 2, loc)}`); }
       else draft.lines.push(`• ${label}${suffix}`);
     }
     if (hasDone && total > 0 && !draft.headline) draft.headline = `${total - doneCount}/${total}`;
+    else if (hasPrice && !draft.headline) {
+      const tipPct = Math.max(0, numOf(rec.tip) ?? 0);
+      draft.headline = fmtMoney(priceSum * (1 + tipPct / 100), 2, loc);
+    }
   }
   if (Array.isArray(rec.envelopes)) for (const raw of rec.envelopes) {
-    if (!isDict(raw)) { if (typeof raw === "string" && raw.trim()) draft.lines.push(raw.trim()); continue; }
+    if (!isDict(raw)) { if (typeof raw === "string" && raw.trim() && !COLON_PROP_RE.test(raw.trim())) draft.lines.push(raw.trim()); continue; }
     const name = firstText(raw, ["name", "label", "title"]), budget = numOf(raw.budget) ?? numOf(raw.limit) ?? numOf(raw.total), spent = numOf(raw.spent) ?? 0;
     const left = numOf(raw.left) ?? numOf(raw.remaining) ?? (budget !== undefined ? budget - spent : undefined);
     if (left === undefined) continue;
-    draft.lines.push(name ? `${name} · ${fmtNum(left)} €` : `${fmtNum(left)} €`); if (budget !== undefined && budget > 0) draft.bars.push((left / budget) * 100);
+    draft.lines.push(name ? `${name} · ${fmtMoney(left, 1, loc)}` : fmtMoney(left, 1, loc)); if (budget !== undefined && budget > 0) draft.bars.push((left / budget) * 100);
   }
   const goalMl = numOf(rec.goalMl);
   if (goalMl !== undefined && goalMl > 0 && Array.isArray(rec.drinks)) {
     let totalMl = 0; for (const raw of rec.drinks) { const amount = numOf(raw) ?? (isDict(raw) ? numOf(raw.ml) ?? numOf(raw.amount) : undefined); if (amount !== undefined) totalMl += amount; }
-    if (!draft.headline) draft.headline = `${fmtNum(totalMl / 1000)} L`;
+    if (!draft.headline) draft.headline = `${fmtNum(totalMl / 1000, 1, loc.lang)} L`;
     draft.bars.push((totalMl / goalMl) * 100);
   }
   for (const key of LIST_KEYS) {
     const list = rec[key]; if (!Array.isArray(list) || list.length === 0) continue;
     let sum = 0, hasAmount = false;
     for (const raw of list) {
-      if (typeof raw === "string") { if (raw.trim()) draft.lines.push(raw.trim()); continue; } if (!isDict(raw)) continue;
+      if (typeof raw === "string") { if (raw.trim() && !COLON_PROP_RE.test(raw.trim())) draft.lines.push(raw.trim()); continue; } if (!isDict(raw)) continue;
       const label = firstText(raw, ["label", "name", "title", "subject", "message", "text", "path"]), amount = numOf(raw.price) ?? numOf(raw.amount);
       if (label) draft.lines.push(label); if (amount !== undefined) { sum += amount; hasAmount = true; }
     }
-    if (!draft.headline) draft.headline = hasAmount ? `${fmtNum(sum, 2)} €` : String(list.length);
+    if (!draft.headline) draft.headline = hasAmount ? fmtMoney(sum, 2, loc) : String(list.length);
   }
   const target = numOf(rec.target), saved = numOf(rec.saved);
   if (target !== undefined && saved !== undefined && target > 0) {
-    if (!draft.headline) draft.headline = `${fmtNum(saved)} / ${fmtNum(target)} €`;
+    if (!draft.headline) draft.headline = loc.lang === "en" ? `${fmtMoney(saved, 1, loc)} / ${fmtMoney(target, 1, loc)}` : `${fmtNum(saved, 1, "fr")} / ${fmtMoney(target, 1, loc)}`;
     draft.bars.push((saved / target) * 100);
   }
 }
@@ -175,7 +193,7 @@ function visibleNodeText(el: HTMLElement): string {
 function extractFromDom(domEl: HTMLElement, title: string | undefined, draft: Draft): void {
   if (typeof domEl.querySelectorAll !== "function") return;
   const nodes = Array.from(domEl.querySelectorAll(".tm-liquid, .num, h1, h2, h3, h4, li, [data-flip-id], label, strong, p, span"));
-  const seen = new Set<string>(), cleanTitle = (title ?? "").trim().toLowerCase(), metricRe = /^[\d\s.,:/+−-]{1,18}(?:€|L|ml|%|h|min|s|j)?$/i;
+  const seen = new Set<string>(), cleanTitle = (title ?? "").trim().toLowerCase(), metricRe = /^[$£€]?[\d\s.,:/+−-]{1,18}(?:€|\$|£|L|ml|%|h|min|s|j)?$/i;
   for (const node of nodes) {
     const el = node as HTMLElement;
     if (el.closest?.('[aria-hidden="true"], .sr-only, .tm-dslot, .tm-dghost, .tm-dout, .outil-ctx-menu, .sk-note')) continue;
@@ -194,7 +212,7 @@ function extractCodeLiterals(code: string, title: string | undefined, draft: Dra
     const raw = match[1] ?? match[2] ?? "";
     const text = raw.replace(/\\(.)/g, (_, ch: string) => (ch === "n" || ch === "t" ? " " : ch)).replace(/\s+/g, " ").trim();
     if (!text || CODE_IGNORE.has(text.toLowerCase()) || (cleanTitle && text.toLowerCase() === cleanTitle)) continue;
-    if (/^[{\[]/.test(text) || seen.has(text)) continue;
+    if (/^[{\[]/.test(text) || COLON_PROP_RE.test(text) || seen.has(text)) continue;
     seen.add(text); draft.lines.push(text); if (draft.lines.length >= MAX_LINES) break;
   }
 }
@@ -215,7 +233,9 @@ export function buildCreationPreview(opts: {
   const draft: Draft = { lines: [], bars: [] };
   try {
     if (opts.kind === "notebook") { const notebook = findNotebookState(opts.state); if (notebook) return buildNotebookPreview(notebook); }
-    for (const payload of collectPayloads(opts.state, opts.toolStateSnapshot)) extractPayload(payload, draft);
+    const payloads = collectPayloads(opts.state, opts.toolStateSnapshot);
+    const loc = detectMoneyLocale(opts.code, opts.toolStateSnapshot, payloads);
+    for (const payload of payloads) extractPayload(payload, draft, loc);
     if (draft.lines.length === 0 && opts.code) extractCodeLiterals(opts.code, opts.title, draft);
     if (draft.lines.length === 0 && opts.domEl) extractFromDom(opts.domEl, opts.title, draft);
     return finalizeDraft(draft, opts.kind);

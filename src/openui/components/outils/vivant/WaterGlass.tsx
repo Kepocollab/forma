@@ -90,8 +90,8 @@ export const WaterGlass = defineComponent({
 
     const total = waterState.drinks.reduce((acc, d) => acc + d.ml, 0);
     const currentMin = nowMin();
-    const volText = formatLiters(total);
-    const goalText = formatLiters(goalMl);
+    const volText = formatLiters(total, lang);
+    const goalText = formatLiters(goalMl, lang);
     const paceText = waterPaceLine(total, currentMin, goalMl, lang);
 
     useEffect(() => {
@@ -196,9 +196,9 @@ export const WaterGlass = defineComponent({
               </g>
               <path className="wt-glass-l" d={GLASS_PATH} data-sk="" />
               <path className="wt-grad" d="M104 49h-9M101 90h-9M98 131h-9" data-sk="" />
-              <text className="wt-gl" x="120" y="53">{formatLiters(goalMl * 0.75).replace(/\s*L$/, "")}</text>
-              <text className="wt-gl" x="117" y="94">{formatLiters(goalMl * 0.5)}</text>
-              <text className="wt-gl" x="114" y="135">{formatLiters(goalMl * 0.25).replace(/\s*L$/, "")}</text>
+              <text className="wt-gl" x="120" y="53">{formatLiters(goalMl * 0.75, lang).replace(/\s*L$/, "")}</text>
+              <text className="wt-gl" x="117" y="94">{formatLiters(goalMl * 0.5, lang)}</text>
+              <text className="wt-gl" x="114" y="135">{formatLiters(goalMl * 0.25, lang).replace(/\s*L$/, "")}</text>
             </svg>
             <span ref={streamRef} className="wt-stream" aria-hidden="true" />
           </div>
@@ -227,8 +227,8 @@ export const WaterGlass = defineComponent({
               onFocusCapture={btnsRoving.onFocusCapture} onBlurCapture={btnsRoving.onBlurCapture}
             >
               <RovingPill style={btnsRoving.pillStyle} />
-              <button type="button" className="btn-primary" disabled={readOnly} onClick={(e: ReactMouseEvent<HTMLButtonElement>) => addDrink(250, e.currentTarget)}>+ 25 cl</button>
-              <button type="button" className="chip" disabled={readOnly} onClick={(e: ReactMouseEvent<HTMLButtonElement>) => addDrink(500, e.currentTarget)}>+ 50 cl</button>
+              <button type="button" className="btn-primary" disabled={readOnly} onClick={(e: ReactMouseEvent<HTMLButtonElement>) => addDrink(250, e.currentTarget)}>{fr ? "+ 25 cl" : "+ 250 ml"}</button>
+              <button type="button" className="chip" disabled={readOnly} onClick={(e: ReactMouseEvent<HTMLButtonElement>) => addDrink(500, e.currentTarget)}>{fr ? "+ 50 cl" : "+ 500 ml"}</button>
               <button
                 type="button"
                 className="link wt-undo"
@@ -245,9 +245,9 @@ export const WaterGlass = defineComponent({
               <span ref={dotsRef} className="wt-dots">
                 {waterState.drinks.map((d, idx) => <i key={idx} style={{ left: waterTimelineX(d.t) }} className={d.ml > 250 ? "is-big" : undefined} />)}
               </span>
-              <span className="wt-l0">8 h</span>
-              <span className="wt-l1">15 h</span>
-              <span className="wt-l2">22 h</span>
+              <span className="wt-l0">{fr ? "8 h" : "8 AM"}</span>
+              <span className="wt-l1">{fr ? "15 h" : "3 PM"}</span>
+              <span className="wt-l2">{fr ? "22 h" : "10 PM"}</span>
             </div>
           </div>
         </div>

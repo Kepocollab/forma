@@ -43,6 +43,7 @@ export class IntroWall {
   private h = 1;
   private scale = 1;
   private tex: readonly [number, number] = [1, 1];
+  private textures: WebGLTexture[] = [];
   private floodAt = -1;
   private lastV = 0;
   private appear = 0;
@@ -66,8 +67,8 @@ export class IntroWall {
     // Inserted now, while the stage is still empty: adding or removing a node there later
     // restyles the whole home (~30 ms). From here on it is only shown and hidden.
     canvas.style.display = "none";
-    const field = stage.querySelector(".fm-bg-field");
-    if (field) field.after(canvas);
+    const center = stage.querySelector(".fm-companion-center");
+    if (center) center.before(canvas);
     else stage.prepend(canvas);
     this.pending = GlQuad.begin(canvas, WALL_VERTEX, WALL_FRAGMENT);
     if (!this.pending) return false;
@@ -80,14 +81,32 @@ export class IntroWall {
     this.tex = [text.width, text.height];
     const gl = canvas.getContext("webgl");
     if (!gl) return false;
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const inkTex = gl.createTexture();
+    const whenTex = gl.createTexture();
+    if (!inkTex || !whenTex) {
+      if (inkTex) gl.deleteTexture(inkTex);
+      if (whenTex) gl.deleteTexture(whenTex);
+      return false;
+    }
+    this.textures = [inkTex, whenTex];
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, inkTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, text.canvas);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, whenTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, text.width, text.height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, text.when);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.activeTexture(gl.TEXTURE0);
     this.raf = requestAnimationFrame(this.frame);
     return true;
   }
@@ -114,6 +133,11 @@ export class IntroWall {
     this.raf = 0;
     this.canvas.style.display = "none";
     if (!unmount) return;
+    const gl = this.canvas.getContext("webgl");
+    if (gl && !gl.isContextLost()) {
+      for (const tex of this.textures) gl.deleteTexture(tex);
+    }
+    this.textures = [];
     if (this.quad) this.quad.release();
     else if (this.pending?.ready()) this.pending.finish()?.release();
     this.quad = null;
@@ -129,6 +153,8 @@ export class IntroWall {
       this.quad = this.pending.finish();
       this.pending = null;
       if (!this.quad) { this.dispose(); return; }
+      this.quad.setInt("uTex", 0);
+      this.quad.setInt("uWhen", 1);
       this.canvas.style.display = "block";
       this.floodAt = v;
       this.lastV = v;

@@ -2,19 +2,12 @@ import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
 import { formaLibrary } from "./library";
 import { formaPromptOptions } from "./promptConfig";
 
-const HOST_FUNCTIONS = [
-  "FormatCents", "SumCents", "QuoteWinner", "QuoteBestTotal", "QuoteGap",
-  "SumMinutes", "RemainingMinutes", "FormatMinutes",
-] as const;
-
 const KEPT_COMPONENTS = new Set<string>([
-  "Surface", "SurfaceHeader", "MetricStrip", "MetricTile", "ProjectionChart", "SparkBar",
-  "SliderControl", "ChoiceBar", "SelectControl", "ComparisonBoard", "OptionRow",
-  "WeightedMatrix", "MatrixCriterion", "MatrixCandidate", "BudgetSplit", "BudgetSlice",
-  "TimelineBoard", "TimelineItem", "ChecklistBoard", "CheckItem", "ActionStrip", "ActionButton",
-  "ControlPanel", "SectionGrid", "ToggleSwitch", "DataTable", "TableRow",
-  "ProjectPlan", "PlanTask", "PlanIdea", "SpatialBoard", "PlaceBoard", "EvidenceGrid",
-  "AssignmentBoard", "MediaBoard", "MediaItem", "NotebookBoard",
+  "Surface", "SurfaceHeader", "MetricStrip", "MetricTile", "BudgetSplit", "BudgetSlice",
+  "WeightedMatrix", "MatrixCriterion", "MatrixCandidate",
+  "ToggleSwitch", "SliderControl", "ChoiceBar",
+  "ChecklistBoard", "CheckItem", "DataTable", "TableRow", "TimelineBoard", "TimelineItem",
+  "NotebookBoard", "LogStream",
   "KitchenTimer", "MorningRoutine", "LeaveWhen", "SleepCycles", "CountdownBlock",
   "WeeklyEnvelopes", "BillSplit", "SubDial", "SavingsJar", "UnitPriceScale",
   "ShoppingList", "WeeklyMenu", "RecipeCard", "ChoreWheel", "LoanTags",
@@ -23,16 +16,13 @@ const KEPT_COMPONENTS = new Set<string>([
   "GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf",
   "GmailStack", "DriveTray", "CalendarPlanner",
   "MonidTrendPulse", "MonidReviewGauge", "MonidSignalSheet",
-  "OutilClarify", "OutilPluginPrompt", "OutilFallback", "LogStream",
+  "OutilClarify", "OutilPluginPrompt", "OutilFallback",
 ]);
 
 const COMPACT_SIGNATURES: Readonly<Record<string, string>> = {
   Surface: "Surface(children: Block[])",
-  SectionGrid: 'SectionGrid(columns: "2" | "3", children: Block[])',
-  ControlPanel: "ControlPanel(title?: string, items: Block[])",
 };
 
-const HOST_CALLS = new Set<string>(HOST_FUNCTIONS);
 const refName = (node: unknown): string | null => {
   const ref = (node as { $ref?: unknown } | null)?.$ref;
   return typeof ref === "string" && ref.startsWith("#/$defs/") ? ref.slice(8) : null;
@@ -40,51 +30,45 @@ const refName = (node: unknown): string | null => {
 
 function compactDescription(desc: string | undefined): string | undefined {
   if (!desc) return desc;
-  const clean = desc.replace(/\s+/g, " ").trim();
-  if (clean.length <= 78) return clean;
-  const firstStop = clean.indexOf(". ");
-  if (firstStop > 12 && firstStop <= 78) return clean.slice(0, firstStop + 1);
-  return `${clean.slice(0, 75).trimEnd()}…`;
+  return desc.replace(/\s+/g, " ").trim();
 }
 
-/** Copy a spec keeping core studio blocks, NotebookBoard, all 36 tools (20 daily + 5 Git + 5 GitHub + 3 Workspace + 3 Monid), and 3 status cards. */
+/** Copy a spec keeping Surface, SurfaceHeader, WeightedMatrix, NotebookBoard, LogStream, all 36 tools, 3 status cards, group notes, full descriptions, and custom actions. */
 export function buildSlimLibrarySpec(spec: LibrarySpec): LibrarySpec {
   const isDropped = (name: string): boolean => Object.hasOwn(spec.components, name) && !KEPT_COMPONENTS.has(name);
-  const prune = (node: unknown, stripDesc = false): unknown => {
-    if (Array.isArray(node)) return node.map((item) => prune(item, stripDesc)).filter((item) => item !== null);
+  const prune = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map((item) => prune(item)).filter((item) => item !== null);
     if (!node || typeof node !== "object") return node;
     const name = refName(node);
     if (name && isDropped(name)) return null;
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
-      if (stripDesc && key === "description") continue;
-      if (key === "properties" && value && typeof value === "object") {
+      if (key === "description" && typeof value === "string") {
+        out[key] = compactDescription(value);
+      } else if (key === "properties" && value && typeof value === "object") {
         const props: Record<string, unknown> = {};
         for (const [prop, child] of Object.entries(value as Record<string, unknown>)) {
-          const kept = prune(child, stripDesc);
+          const kept = prune(child);
           if (kept !== null) props[prop] = kept;
         }
         out[key] = props;
       } else if (key === "required" && Array.isArray(value)) {
         out[key] = value.filter((entry) => typeof entry !== "string" || !isDropped(entry));
       } else {
-        const kept = prune(value, stripDesc);
+        const kept = prune(value);
         if (kept !== null) out[key] = kept;
       }
     }
     return out;
   };
-  const slimSchema = spec.schema
+  const schema = spec.schema
     ? (prune({
         ...spec.schema,
         $defs: Object.fromEntries(Object.entries(spec.schema.$defs ?? {})
           .filter(([name]) => !isDropped(name))
-          .map(([name, def]) => [name, prune(def, true)])),
+          .map(([name, def]) => [name, prune(def)])),
       }) as LibrarySpec["schema"])
     : undefined;
-  const schema = slimSchema?.functions
-    ? { ...slimSchema, functions: Object.fromEntries(Object.entries(slimSchema.functions).filter(([name]) => !HOST_CALLS.has(name))) }
-    : slimSchema;
   return {
     ...spec,
     components: Object.fromEntries(Object.entries(spec.components)
@@ -94,13 +78,8 @@ export function buildSlimLibrarySpec(spec: LibrarySpec): LibrarySpec {
         description: compactDescription(component.description),
       }])),
     componentGroups: spec.componentGroups
-      ?.map((group) => ({ ...group, components: group.components.filter((name) => !isDropped(name)), notes: [] }))
+      ?.map((group) => ({ ...group, components: group.components.filter((name) => !isDropped(name)) }))
       .filter((group) => group.components.length > 0),
-    functions: spec.functions
-      ? Object.fromEntries(Object.entries(spec.functions)
-          .filter(([name]) => !HOST_CALLS.has(name))
-          .map(([name, fn]) => [name, { ...fn, description: compactDescription(fn.description) }]))
-      : undefined,
     schema,
   };
 }

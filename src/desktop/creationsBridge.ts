@@ -1,6 +1,4 @@
-/* Desktop bridge: tool program merging, chunk preloading, save/reopen wiring and toast listeners. */
-import { useEffect, useRef } from "react";
-import type { FormaToastData } from "@/components/studio/FormaToast";
+/* Desktop bridge: tool program merging, chunk preloading, and save/reopen wiring. */
 import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { ALL_OUTIL_IDS, OUTIL_META, type OutilId } from "@/engine/outilsIntent";
 import { GIT_OUTIL_META, openGitToolsInCode, type GitOutilId } from "@/engine/gitOutilsIntent";
@@ -12,9 +10,8 @@ import { preloadMonidChunks } from "@/openui/lazyMonidOutils";
 import { loadLastToolState } from "@/openui/components/outils/cadre/outilBudgetStore";
 import { animateFlyToCreationsFolder } from "@/openui/components/notebook/notebookSave";
 import { buildCreationPreview, extractSingleToolProgram, inferCreationKind } from "@/storage/creationPreview";
-import {
-  CREATION_SAVED_EVENT, OPEN_CREATION_EVENT, saveCreation, type SavedCreation,
-} from "@/storage/savedCreations";
+import { CREATION_SAVED_EVENT, saveCreation, type SavedCreation } from "@/storage/savedCreations";
+export { useDesktopCreationsListeners, type DesktopCreationsListenerOptions } from "./creationsListeners";
 
 export const openToolsInCode = (code: string): OutilId[] =>
   ALL_OUTIL_IDS.filter((id) => code.includes(`${OUTIL_META[id].component}(`));
@@ -27,33 +24,74 @@ export const isDeskWidgetProgram = (code: string): boolean =>
 
 let notebookSeq = 1;
 
-/** Gives a freshly generated NotebookBoard program unique ref & stateVar names so re-asking always draws fresh. */
+/** Gives every newly generated NotebookBoard unique ref & $state names so re-asking or multi-notebooks never collide. */
 export function assignFreshNotebookIds(code: string): string {
   if (!/\bNotebookBoard\s*\(/.test(code)) return code;
-  const nbLine = code.split("\n").find((l) => /\bNotebookBoard\s*\(/.test(l));
-  const refMatch = nbLine ? /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*NotebookBoard\s*\(/.exec(nbLine) : null;
-  if (!refMatch?.[1]) return code;
-  const tag = ++notebookSeq;
-  const oldRef = refMatch[1];
-  const newRef = `nb${tag}`;
-  let out = code
-    .replace(new RegExp(`(^\\s*)${oldRef}(\\s*=\\s*NotebookBoard\\s*\\()`, "m"), `$1${newRef}$2`)
-    .replace(/(root\s*=\s*Surface\s*\(\s*\[[^\]]*)\b([A-Za-z_][A-Za-z0-9_]*)\b([^\]\n]*\]\s*\))/g, (full) =>
-      full.replace(new RegExp(`\\b${oldRef}\\b`, "g"), newRef),
-    );
-  const oldSv = /\$([A-Za-z_][A-Za-z0-9_]*)/.exec(nbLine ?? "")?.[1];
-  if (oldSv) out = out.replace(new RegExp(`\\$${oldSv}\\b`, "g"), () => `$notebook${tag}`);
-  return out;
+  const lines = code.split("\n");
+  const used = new Set<string>();
+  for (const raw of lines) { const m = /^(\$?[A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(raw.trim()); if (m?.[1]) used.add(m[1]); }
+  const refMap = new Map<string, string>();
+  const svDeclLines: string[] = [];
+  const consumedSv = new Set<string>();
+  const nextFree = (base: string): string => { let n = ++notebookSeq; while (used.has(`${base}${n}`)) n += 1; const id = `${base}${n}`; used.add(id); return id; };
+  const declByVar = new Map<string, string>();
+  for (const raw of lines) { const m = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(raw); if (m?.[1] && m[2]) declByVar.set(m[1], m[2]); }
+  const out = lines.map((line) => {
+    const m = /^(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*NotebookBoard\s*\(.*)$/.exec(line);
+    if (!m?.[2] || !m[3]) return line;
+    const oldRef = m[2], newRef = nextFree("nb");
+    refMap.set(oldRef, newRef);
+    let rhs = m[3];
+    const svMatch = /\$([A-Za-z_][A-Za-z0-9_]*)/.exec(rhs);
+    if (svMatch?.[1]) {
+      const oldSv = `$${svMatch[1]}`, newSv = `$${nextFree("notebook")}`;
+      rhs = rhs.replace(new RegExp(`\\$${svMatch[1]}\\b`, "g"), () => newSv);
+      if (!consumedSv.has(oldSv)) { consumedSv.add(oldSv); }
+      svDeclLines.push(`${newSv} = ${declByVar.get(oldSv) ?? '""'}`);
+    }
+    return `${m[1] ?? ""}${newRef}${rhs}`;
+  });
+  if (refMap.size === 0) return code;
+  const filtered = out.filter((line) => {
+    const m = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
+    return !(m?.[1] && consumedSv.has(m[1]));
+  }).map((line) => {
+    if (!/^\s*root\s*=\s*Surface\s*\(/.test(line)) return line;
+    return line.replace(/(root\s*=\s*Surface\s*\(\s*\[[^\]]*\]\s*\))/, (full) => {
+      let updated = full;
+      for (const [oldRef, newRef] of refMap) updated = updated.replace(new RegExp(`\\b${oldRef}\\b`, "g"), newRef);
+      return updated;
+    });
+  });
+  const rootIdx = filtered.findIndex((l) => /^\s*root\s*=/.test(l));
+  if (rootIdx >= 0) {
+    const rootLine = filtered.splice(rootIdx, 1)[0];
+    if (rootLine !== undefined) filtered.unshift(rootLine, ...svDeclLines);
+  } else {
+    filtered.unshift(...svDeclLines);
+  }
+  return filtered.join("\n");
 }
 
-const stmtComponent = (line: string): string => /^[^=]+=\s*([A-Z][A-Za-z0-9_]*)\s*\(/.exec(line)?.[1] ?? "";
 const parseDefs = (src: string): Map<string, string> => {
   const map = new Map<string, string>();
   for (const rawLine of src.split("\n")) { const line = rawLine.trim(); const m = /^(\$?[A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line); if (line && !/^root\s*=/.test(line) && m) map.set(m[1]!, line); }
   return map;
 };
+const nextUnusedId = (base: string, used: Set<string>): string => {
+  let n = 2;
+  while (used.has(`${base}${n}`)) n += 1;
+  const next = `${base}${n}`;
+  used.add(next);
+  return next;
+};
+const replaceStateVars = (line: string, map: ReadonlyMap<string, string>): string => {
+  let out = line;
+  for (const [oldVar, newVar] of map) out = out.replace(new RegExp(`\\${oldVar}(?![\\w])`, "g"), () => newVar);
+  return out;
+};
 
-/** Appends newly spawned Outils/Notebooks onto the existing desktop Surface without wiping already-open widgets. */
+/** Appends newly spawned Outils/Notebooks onto the existing desktop Surface without clobbering open widgets or $state. */
 export function mergeDesktopOutilPrograms(existingCode: string, incomingCode: string): string {
   if (!existingCode.trim() || !isDeskWidgetProgram(existingCode)) return incomingCode;
   const parseRoot = (src: string) => /root\s*=\s*Surface\(\[([^\]]*)\]\)/.exec(src)?.[1]?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
@@ -62,17 +100,30 @@ export function mergeDesktopOutilPrograms(existingCode: string, incomingCode: st
   const existingDefs = parseDefs(existingCode), incomingDefs = parseDefs(incomingCode), defs = new Map(existingDefs);
   const mergedRefs = [...existingRefs];
   const used = new Set<string>([...existingRefs, ...existingDefs.keys(), ...incomingDefs.keys()]);
+  const varRename = new Map<string, string>();
+  for (const [key] of incomingDefs) {
+    if (key.startsWith("$") && defs.has(key)) varRename.set(key, nextUnusedId(key, used));
+  }
+  const existingNorm = new Set<string>(Array.from(existingDefs.values()).map((l) => l.replace(/^[A-Za-z_][A-Za-z0-9_]*\s*=/, "").trim()));
   for (const originalRef of incomingRefs) {
-    let ref = originalRef;
-    const prevLine = existingDefs.get(ref), nextLine = incomingDefs.get(ref);
-    if (prevLine && nextLine && stmtComponent(prevLine) !== stmtComponent(nextLine)) {
-      let n = 2; while (used.has(`${originalRef}${n}`)) n += 1;
-      ref = `${originalRef}${n}`; used.add(ref);
-    }
-    if (nextLine) defs.set(ref, ref === originalRef ? nextLine : nextLine.replace(/^[A-Za-z_][A-Za-z0-9_]*/, ref));
+    const rawNext = incomingDefs.get(originalRef);
+    if (!rawNext) continue;
+    const rewritten = replaceStateVars(rawNext, varRename);
+    const rhsNorm = rewritten.replace(/^[A-Za-z_][A-Za-z0-9_]*\s*=/, "").trim();
+    if (existingDefs.get(originalRef) === rewritten || existingNorm.has(rhsNorm)) continue;
+    const ref = existingDefs.has(originalRef) ? nextUnusedId(originalRef, used) : originalRef;
+    defs.set(ref, ref === originalRef ? rewritten : rewritten.replace(/^[A-Za-z_][A-Za-z0-9_]*/, () => ref));
     if (!mergedRefs.includes(ref)) mergedRefs.push(ref);
   }
-  for (const [key, line] of incomingDefs) { if (!incomingRefs.includes(key) && (!defs.has(key) || key.startsWith("$"))) defs.set(key, line); }
+  for (const [key, line] of incomingDefs) {
+    if (incomingRefs.includes(key)) continue;
+    if (key.startsWith("$")) {
+      const targetKey = varRename.get(key) ?? key;
+      if (!defs.has(targetKey)) defs.set(targetKey, targetKey === key ? line : line.replace(/^\$[A-Za-z_][A-Za-z0-9_]*/, () => targetKey));
+    } else if (!defs.has(key)) {
+      defs.set(key, replaceStateVars(line, varRename));
+    }
+  }
   const stateLines = Array.from(defs.entries()).filter(([k]) => k.startsWith("$")).map(([, v]) => v);
   const compLines = Array.from(defs.entries()).filter(([k]) => !k.startsWith("$")).map(([, v]) => v);
   return [`root = Surface([${mergedRefs.join(", ")}])`, ...stateLines, ...compLines].join("\n");
@@ -89,12 +140,39 @@ export function componentNameForToolId(id: string | undefined): string | undefin
 
 const isStateRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 function unwrapStateVal(v: unknown): unknown { return isStateRecord(v) && "value" in v ? v.value : v; }
+function hasNonEmptyState(val: unknown): boolean {
+  if (val === undefined || val === null) return false;
+  if (typeof val === "string") { const t = val.trim(); return t.length > 0 && t !== "{}"; }
+  if (Array.isArray(val)) return val.length > 0;
+  return isStateRecord(val) ? Object.keys(val).length > 0 : true;
+}
+function parseStateRecord(val: unknown): Record<string, unknown> | null {
+  if (isStateRecord(val)) return val;
+  if (typeof val !== "string" || !val.trim().startsWith("{")) return null;
+  try { const parsed: unknown = JSON.parse(val); return isStateRecord(parsed) ? parsed : null; } catch { return null; }
+}
+function unwrapSnapshotRecord(toolId: string, snapshot: unknown): Record<string, unknown> | null {
+  const rec = parseStateRecord(snapshot);
+  if (!rec) return null;
+  const meta = OUTIL_META[toolId as OutilId];
+  return (meta?.family === "argent" || meta?.family === "vivant") && isStateRecord(rec.data) ? rec.data : rec;
+}
 function snapshotToFieldJson(toolId: string, snapshot: unknown): string | null {
   if (snapshot === undefined || snapshot === null) return null;
   if (typeof snapshot === "string") return snapshot.trim().startsWith("{") ? snapshot : null;
-  const meta = OUTIL_META[toolId as OutilId];
-  const raw = (meta?.family === "argent" || meta?.family === "vivant") && isStateRecord(snapshot) && snapshot.data !== undefined ? snapshot.data : snapshot;
+  const raw = unwrapSnapshotRecord(toolId, snapshot) ?? snapshot;
   try { return JSON.stringify(raw) ?? null; } catch { return null; }
+}
+function bakeWithSnapshotFields(toolId: string, current: unknown, snapshot: unknown): string | null {
+  const curRec = parseStateRecord(current);
+  const snapRec = unwrapSnapshotRecord(toolId, snapshot);
+  if (!curRec) return hasNonEmptyState(current) ? null : snapshotToFieldJson(toolId, snapshot);
+  if (!snapRec) return typeof current === "string" ? current : JSON.stringify(curRec);
+  let next: Record<string, unknown> = curRec;
+  for (const key of ["people", "place", "items"] as const) {
+    if (next[key] === undefined && snapRec[key] !== undefined) next = { ...next, [key]: snapRec[key] };
+  }
+  return JSON.stringify(next);
 }
 function firstStateVar(code: string, toolId?: string): string | null {
   const m = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=/m.exec(code);
@@ -134,9 +212,6 @@ export interface SaveOverlayRichOptions {
   readonly savedIds: Map<string, string>;
 }
 
-let toastSeq = 0;
-const nextToastId = (): number => Date.now() * 100 + (++toastSeq % 100);
-
 function announceSaved(res: { readonly item: SavedCreation; readonly updated: boolean }): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CREATION_SAVED_EVENT, { detail: res }));
 }
@@ -154,13 +229,15 @@ export function saveOverlayToolCreation(opts: SaveOverlayToolOptions): SavedCrea
     if (!seen.has(name)) {
       seen.add(name);
       const bare = unwrapStateVal(opts.state[name]), dollar = unwrapStateVal(opts.state[`$${name}`]);
-      if (bare !== undefined) scopedState[`$${name}`] = bare;
-      if (dollar !== undefined) scopedState[`$${name}`] = dollar;
+      if (hasNonEmptyState(dollar)) scopedState[`$${name}`] = dollar;
+      else if (hasNonEmptyState(bare)) scopedState[`$${name}`] = bare;
+      else if (dollar !== undefined) scopedState[`$${name}`] = dollar;
+      else if (bare !== undefined) scopedState[`$${name}`] = bare;
     }
     match = re.exec(isolatedCode);
   }
   const sv = firstStateVar(isolatedCode, opts.toolId);
-  if (sv && (!scopedState[sv] || scopedState[sv] === "") && toolStateSnapshot !== undefined) {
+  if (sv && !hasNonEmptyState(scopedState[sv]) && toolStateSnapshot !== undefined) {
     const json = snapshotToFieldJson(opts.toolId, toolStateSnapshot);
     if (json) scopedState[sv] = json;
   }
@@ -206,73 +283,12 @@ export function prepareRestoredCreation(creation: SavedCreation): { readonly cod
     if (key.startsWith("$")) nextState[key] = value;
     else nextState[declared.has(`$${key}`) ? `$${key}` : key] = value;
   }
-  if (creation.toolId && creation.toolStateSnapshot !== undefined) {
+  if (creation.toolId) {
     const sv = firstStateVar(creation.code, creation.toolId);
-    if (sv && (!nextState[sv] || nextState[sv] === "")) {
-      const json = snapshotToFieldJson(creation.toolId, creation.toolStateSnapshot);
+    if (sv) {
+      const json = bakeWithSnapshotFields(creation.toolId, nextState[sv], creation.toolStateSnapshot);
       if (json) nextState[sv] = json;
     }
   }
   return { code: applyStateOverridesToCode(creation.code, nextState), state: nextState };
-}
-
-export interface DesktopCreationsListenerOptions {
-  readonly fr: boolean;
-  readonly onOpenCreation: (creation: SavedCreation) => void;
-  readonly onToast: (toast: FormaToastData | null) => void;
-}
-
-interface NotifyDetail {
-  message?: string;
-  undoable?: boolean;
-  durationMs?: number;
-  onUndo?: () => void;
-  modelId?: string;
-}
-
-export function useDesktopCreationsListeners(opts: DesktopCreationsListenerOptions): void {
-  const cbRef = useRef(opts);
-  cbRef.current = opts;
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onOpen = (e: Event) => {
-      const creation = (e as CustomEvent<{ creation?: SavedCreation }>).detail?.creation;
-      if (!creation) return;
-      e.preventDefault();
-      cbRef.current.onOpenCreation(creation);
-    };
-    const onSaved = (e: Event) => {
-      const detail = (e as CustomEvent<{ item?: SavedCreation; updated?: boolean }>).detail;
-      if (!detail?.item) return;
-      const fr = cbRef.current.fr;
-      const updated = Boolean(detail.updated);
-      cbRef.current.onToast({
-        id: nextToastId(),
-        message: fr ? (updated ? "Création mise à jour" : "Enregistré dans Créations") : (updated ? "Creation updated" : "Saved to creations"),
-        durationMs: 3600,
-      });
-    };
-    const onNotify = (e: Event) => {
-      const detail = (e as CustomEvent<NotifyDetail>).detail;
-      if (!detail?.message) return;
-      const toast: FormaToastData = { id: nextToastId(), message: detail.message };
-      if (detail.undoable !== undefined) toast.undoable = detail.undoable;
-      if (detail.durationMs !== undefined) toast.durationMs = detail.durationMs;
-      if (detail.onUndo) {
-        const undo = detail.onUndo;
-        toast.onUndo = () => { cbRef.current.onToast(null); undo(); };
-      }
-      if (detail.modelId) toast.modelId = detail.modelId;
-      cbRef.current.onToast(toast);
-    };
-    window.addEventListener(OPEN_CREATION_EVENT, onOpen);
-    window.addEventListener(CREATION_SAVED_EVENT, onSaved);
-    window.addEventListener("forma:notify", onNotify);
-    return () => {
-      window.removeEventListener(OPEN_CREATION_EVENT, onOpen);
-      window.removeEventListener(CREATION_SAVED_EVENT, onSaved);
-      window.removeEventListener("forma:notify", onNotify);
-    };
-  }, []);
 }

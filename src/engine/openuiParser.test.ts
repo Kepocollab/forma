@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import { parseFormaProgram } from "./openuiParser";
 
 const SAMPLE = [
-  "$rate = 24",
-  "root = Surface([head, panel])",
-  'head = SurfaceHeader("Savings", "Live")',
-  'panel = ControlPanel("Controls", [s1])',
-  's1 = SliderControl("rate", "Savings rate", $rate, 0, 50, 1, "", "%")',
+  "$nb = \"\"",
+  "root = Surface([head, board])",
+  'head = SurfaceHeader("Notes", "Live")',
+  'board = NotebookBoard("Meeting notes", "lined", ["• Item 24"], $nb, "en")',
 ].join("\n");
 
 describe("openuiParser LRU cache", () => {

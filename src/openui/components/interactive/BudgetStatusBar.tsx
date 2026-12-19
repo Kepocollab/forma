@@ -6,7 +6,7 @@ import { clampPairSplit, sliceColorForIndex, type SliceStore } from "./budgetCon
 function allocationStatus(sumPct: number, lang: "fr" | "en"): { label: string; settled: boolean } {
   const fr = lang === "fr";
   const gap = Math.abs(sumPct - 100);
-  if (gap < 0.01) return { label: fr ? "100\u202f% alloué" : "100% allocated", settled: true };
+  if (gap < 0.15) return { label: fr ? "100\u202f% alloué" : "100% allocated", settled: true };
   const amount = formatNumber(gap, Number.isInteger(gap) ? 0 : 1);
   if (fr) return { label: sumPct < 100 ? `Reste ${amount}\u202f%` : `Dépassement de ${amount}\u202f%`, settled: false };
   return { label: `${sumPct < 100 ? "Under" : "Over"} by ${amount}%`, settled: false };
@@ -80,7 +80,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
         {!readOnly && !status.settled && sumPct > 0 ? (
           <button type="button" data-testid="budget-balance" disabled={readOnly} onClick={() => store.balance()}
             className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-            <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 group-hover:border-[color:var(--signal)] group-hover:bg-[var(--surface-hover)]">
+            <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 group-hover:border-[color:var(--control-edge)] group-hover:bg-[var(--surface-hover)]">
               {fr ? "Équilibrer à 100\u202f%" : "Auto-balance 100%"}
             </span>
           </button>
@@ -101,7 +101,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
               return (
                 <span
                   key={slice.id}
-                  title={`${slice.label}: ${Math.round(pct)}${fr ? "\u202f%" : "%"}`}
+                  title={`${slice.label}: ${formatNumber(pct, Math.abs(pct - Math.round(pct)) < 0.05 ? 0 : 1)}${fr ? "\u202f%" : "%"}`}
                   onPointerEnter={() => store.setHovered(slice.id)}
                   onPointerLeave={() => { if (store.getHovered() === slice.id) store.setHovered(null); }}
                   className={`absolute inset-y-0 left-0 w-full origin-left ${transitionCls} ${active ? "brightness-110" : ""}`}
@@ -196,7 +196,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                       if (nextLeft !== Math.round(leftPct) || nextRight !== Math.round(rightPct)) store.rebalancePair(left.id, right.id, nextLeft, nextRight, true);
                     }}
                   >
-                    <span aria-hidden="true" className={`pointer-events-none h-3.5 w-[3px] rounded-full transition-[transform,background-color,box-shadow] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none ${isDragging ? "scale-x-[2] scale-y-[1.4] bg-[var(--surface)] ring-1 ring-[var(--signal)] shadow-[var(--shadow-thumb)]" : "bg-[var(--fg)]/45 ring-1 ring-[var(--surface)]/70 group-hover:scale-x-[1.6] group-hover:scale-y-[1.25] group-hover:bg-[var(--surface)] group-hover:ring-[var(--line-strong)] group-hover:shadow-[var(--shadow-thumb)] group-focus-visible:scale-x-[1.6] group-focus-visible:scale-y-[1.25] group-focus-visible:bg-[var(--surface)] group-focus-visible:ring-[var(--focus-ring-edge)]"}`} />
+                    <span aria-hidden="true" className={`pointer-events-none h-3.5 w-[3px] rounded-full transition-[transform,background-color,box-shadow] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none ${isDragging ? "scale-x-[2] scale-y-[1.4] bg-[var(--surface)] ring-1 ring-[var(--focus-ring-edge)] shadow-[var(--shadow-thumb)]" : "bg-[var(--fg)]/45 ring-1 ring-[var(--surface)]/70 group-hover:scale-x-[1.6] group-hover:scale-y-[1.25] group-hover:bg-[var(--surface)] group-hover:ring-[var(--line-strong)] group-hover:shadow-[var(--shadow-thumb)] group-focus-visible:scale-x-[1.6] group-focus-visible:scale-y-[1.25] group-focus-visible:bg-[var(--surface)] group-focus-visible:ring-[var(--focus-ring-edge)]"}`} />
                   </div>
                 </div>
               );

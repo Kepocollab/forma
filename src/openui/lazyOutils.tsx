@@ -24,13 +24,14 @@ function defineLazyOutil<T extends z.ZodObject<z.ZodRawShape>>(
 }
 
 const langSchema = z.enum(["fr", "en"]).default("fr");
+const optionalLangSchema = z.enum(["fr", "en"]).optional();
 const stateSchema = reactive(z.string());
 
 /* ── Temps (5) ── */
 export const KitchenTimer = defineLazyOutil(
   "KitchenTimer",
   "Mechanical kitchen dial (up to 4 timers). Pass title, minutes (1-60), $state, lang.",
-  z.object({ title: z.string().default("Pâtes"), minutes: z.number().default(11), state: stateSchema, lang: langSchema }),
+  z.object({ title: z.string().default("Pâtes"), minutes: z.number().default(11), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/temps").then((m) => m.KitchenTimer.component),
 );
 
@@ -72,8 +73,13 @@ export const CountdownBlock = defineLazyOutil(
 /* ── Argent (5) ── */
 export const WeeklyEnvelopes = defineLazyOutil(
   "WeeklyEnvelopes",
-  'Weekly kraft cash envelopes. Pass envelopes (["Name:budget:left"]), $state, lang.',
-  z.object({ envelopes: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  'Weekly or monthly kraft cash envelopes. Pass envelopes (["Name:budget:left"]), $state, lang, period ("week"|"month").',
+  z.object({
+    envelopes: z.array(z.string()).default([]),
+    state: stateSchema,
+    lang: langSchema,
+    period: z.enum(["week", "month"]).optional(),
+  }),
   () => import("./components/outils/argent").then((m) => m.WeeklyEnvelopes.component),
 );
 
@@ -81,12 +87,12 @@ export const BillSplit = defineLazyOutil(
   "BillSplit",
   'Receipt bill splitter. Pass place, people[], items (["Dish:price:1,0,1"]), tip (0|5|10), $state, lang.',
   z.object({
-    place: z.string().default("Chez Paulette"),
+    place: z.string().default(""),
     people: z.array(z.string()).default([]),
     items: z.array(z.string()).default([]),
     tip: z.number().default(0),
     state: stateSchema,
-    lang: langSchema,
+    lang: optionalLangSchema,
   }),
   () => import("./components/outils/argent").then((m) => m.BillSplit.component),
 );
@@ -119,7 +125,7 @@ export const UnitPriceScale = defineLazyOutil(
     itemA: z.string().default("Pâtes, petit paquet:2.49:500:g"),
     itemB: z.string().default("Pâtes, grand paquet:4.29:1:kg"),
     state: stateSchema,
-    lang: langSchema,
+    lang: optionalLangSchema,
   }),
   () => import("./components/outils/argent").then((m) => m.UnitPriceScale.component),
 );
@@ -128,14 +134,14 @@ export const UnitPriceScale = defineLazyOutil(
 export const ShoppingList = defineLazyOutil(
   "ShoppingList",
   'Aisle-sorted shopping list. Pass title, items (["2 avocados"]), $state, lang.',
-  z.object({ title: z.string().default("Courses"), items: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ title: z.string().default("Courses"), items: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/maison").then((m) => m.ShoppingList.component),
 );
 
 export const WeeklyMenu = defineLazyOutil(
   "WeeklyMenu",
   'Weekly meal planner sending ingredients to ShoppingList. Pass meals[], $state, lang.',
-  z.object({ meals: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ meals: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/maison").then((m) => m.WeeklyMenu.component),
 );
 
@@ -148,7 +154,7 @@ export const RecipeCard = defineLazyOutil(
     ingredients: z.array(z.string()).default([]),
     steps: z.array(z.string()).default([]),
     state: stateSchema,
-    lang: langSchema,
+    lang: optionalLangSchema,
   }),
   () => import("./components/outils/maison").then((m) => m.RecipeCard.component),
 );
@@ -156,14 +162,14 @@ export const RecipeCard = defineLazyOutil(
 export const ChoreWheel = defineLazyOutil(
   "ChoreWheel",
   "Rotating household chore wheel. Pass people[], chores[], $state, lang.",
-  z.object({ people: z.array(z.string()).default([]), chores: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ people: z.array(z.string()).default([]), chores: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/maison").then((m) => m.ChoreWheel.component),
 );
 
 export const LoanTags = defineLazyOutil(
   "LoanTags",
   'Kraft loan tags on a cord ("Item:Person:days:out|in"). Pass loans[], $state, lang.',
-  z.object({ loans: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ loans: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/maison").then((m) => m.LoanTags.component),
 );
 
@@ -171,7 +177,7 @@ export const LoanTags = defineLazyOutil(
 export const PillBox = defineLazyOutil(
   "PillBox",
   "21-compartment weekly pill organizer. Pass slots[], $state, lang.",
-  z.object({ slots: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ slots: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/vivant").then((m) => m.PillBox.component),
 );
 
@@ -185,21 +191,21 @@ export const WaterGlass = defineLazyOutil(
 export const HabitGrid = defineLazyOutil(
   "HabitGrid",
   '7-day habit stamp grid. Pass habits (["Walk 20 min:9"]), $state, lang.',
-  z.object({ habits: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ habits: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/vivant").then((m) => m.HabitGrid.component),
 );
 
 export const PlantWatering = defineLazyOutil(
   "PlantWatering",
   'Potted plants watering shelf. Pass plants (["Monstera:7:5:monstera"]), $state, lang.',
-  z.object({ plants: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ plants: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/vivant").then((m) => m.PlantWatering.component),
 );
 
 export const FridgeMagnets = defineLazyOutil(
   "FridgeMagnets",
   'Fridge expiry magnets sorted by urgency. Pass items (["Chicken:2"]), $state, lang.',
-  z.object({ items: z.array(z.string()).default([]), state: stateSchema, lang: langSchema }),
+  z.object({ items: z.array(z.string()).default([]), state: stateSchema, lang: optionalLangSchema }),
   () => import("./components/outils/vivant").then((m) => m.FridgeMagnets.component),
 );
 

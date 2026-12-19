@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 
-use crate::env_config::parse_dotenv;
+use crate::env_config::dotenv_get;
 use crate::github;
 use crate::github_cfg::{self, gh_get};
 use crate::json::Json;
@@ -25,9 +25,7 @@ fn oauth_client_id() -> Option<String> {
         let t = raw.trim();
         if !t.is_empty() { return Some(t.to_string()); }
     }
-    let contents = std::fs::read_to_string(".env").ok()?;
-    parse_dotenv(&contents).into_iter().rev().find(|(k, _)| k == "FORMA_GITHUB_CLIENT_ID")
-        .map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty())
+    dotenv_get("FORMA_GITHUB_CLIENT_ID")
 }
 
 fn find_gh_binary() -> Option<PathBuf> {

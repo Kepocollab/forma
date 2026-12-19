@@ -50,10 +50,11 @@ mod mac {
         f(obj, sel(name))
     }
 
-    /// Converts a `takeSnapshotWithConfiguration` result into PNG bytes (alpha preserved).
-    pub unsafe fn encode_png(
+    /// Converts a `takeSnapshotWithConfiguration` result into PNG (`4`) or JPEG (`3`) bytes.
+    pub unsafe fn encode_image(
         image: *mut objc2::runtime::AnyObject,
         error: *mut objc2::runtime::AnyObject,
+        file_type: usize,
     ) -> Result<Vec<u8>, String> {
         if !error.is_null() {
             let desc = send_id(error.cast(), b"localizedDescription\0");
@@ -78,25 +79,26 @@ mod mac {
         }
         let dict_cls = objc_getClass(c"NSDictionary".as_ptr());
         let empty = send_id(dict_cls, b"dictionary\0");
-        let png = send_id_2(rep, b"representationUsingType:properties:\0", 4, empty);
-        if png.is_null() {
-            return Err("no png data".to_string());
+        let encoded = send_id_2(rep, b"representationUsingType:properties:\0", file_type, empty);
+        if encoded.is_null() {
+            return Err("no image data".to_string());
         }
-        let len = send_usize(png, b"length\0");
-        let ptr = send_ptr(png, b"bytes\0");
+        let len = send_usize(encoded, b"length\0");
+        let ptr = send_ptr(encoded, b"bytes\0");
         if ptr.is_null() || len == 0 {
-            return Err("empty png data".to_string());
+            return Err("empty image data".to_string());
         }
         Ok(std::slice::from_raw_parts(ptr, len).to_vec())
     }
 }
 
-/// Captures any of our own webviews (`main`, `overlay`) into PNG bytes.
+/// Captures any of our own webviews (`main`, `overlay`) into PNG (`4`) or JPEG (`3`) bytes.
 #[cfg(target_os = "macos")]
-pub async fn capture_png(
+pub async fn capture_image(
     app: &tauri::AppHandle,
     label: &str,
     timeout_ms: u64,
+    file_type: usize,
 ) -> Result<Vec<u8>, String> {
     use crate::snapshot::mac::*;
     use block2::RcBlock;
@@ -117,7 +119,7 @@ pub async fn capture_png(
                 let bt = tx.clone();
                 let block = RcBlock::new(move |image: *mut AnyObject, error: *mut AnyObject| {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        encode_png(image, error)
+                        encode_image(image, error, file_type)
                     }))
                     .unwrap_or_else(|_| Err("snapshot callback panic".to_string()));
                     let _ = bt.send(result);
@@ -150,17 +152,18 @@ pub async fn capture_png(
 }
 
 #[cfg(not(target_os = "macos"))]
-pub async fn capture_png(
+pub async fn capture_image(
     _app: &tauri::AppHandle,
     _label: &str,
     _timeout_ms: u64,
+    _file_type: usize,
 ) -> Result<Vec<u8>, String> {
     Err("snapshot is macOS-only".to_string())
 }
 
 /// Diagnostics only: captures the overlay webview into a PNG file (transparent background kept).
 pub async fn snapshot(app: &tauri::AppHandle, path: String) -> Result<(), String> {
-    let bytes = capture_png(app, crate::overlay::OVERLAY_LABEL, 4000).await?;
+    let bytes = capture_image(app, crate::overlay::OVERLAY_LABEL, 4000, 4).await?;
     std::fs::write(&path, bytes).map_err(|e| e.to_string())
 }
 
@@ -168,31 +171,38 @@ pub async fn snapshot(app: &tauri::AppHandle, path: String) -> Result<(), String
 #[derive(Clone)]
 pub struct Cover {
     pub png: Vec<u8>,
+    pub mime: &'static str,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    pub trait_x: Option<f64>,
+    pub trait_y: Option<f64>,
 }
 
 impl Cover {
     pub fn to_json(&self) -> Value {
-        json!({ "png": base64_encode(&self.png), "x": self.x, "y": self.y, "w": self.w, "h": self.h })
+        let mut out = json!({ "png": base64_encode(&self.png), "mime": self.mime, "x": self.x, "y": self.y, "w": self.w, "h": self.h });
+        if let (Some(tx), Some(ty), Some(map)) = (self.trait_x, self.trait_y, out.as_object_mut()) {
+            map.insert("traitX".into(), json!(tx));
+            map.insert("traitY".into(), json!(ty));
+        }
+        out
     }
 }
 
-/// Captures `main` while it is still visible and maps its content rect into overlay CSS px.
+/// Captures `main` while it is still visible as fast JPEG (`3`) and maps its rect into overlay CSS px.
 pub async fn capture_main_cover(app: &tauri::AppHandle) -> Option<Cover> {
     use tauri::Manager;
     let main = app.get_webview_window(crate::overlay::MAIN_LABEL)?;
-    if main.is_visible().ok() == Some(false) {
-        return None;
-    }
-    let png = capture_png(app, crate::overlay::MAIN_LABEL, 1200).await.ok()?;
-    if png.is_empty() {
-        return None;
-    }
+    if main.is_visible().ok() == Some(false) { eprintln!("[snapshot] main hidden"); return None; }
+    let bytes = match capture_image(app, crate::overlay::MAIN_LABEL, 2000, 3).await {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        Ok(_) => { eprintln!("[snapshot] empty main image"); return None; }
+        Err(err) => { eprintln!("[snapshot] main image error: {err}"); return None; }
+    };
     let (x, y, w, h) = cover_rect(app)?;
-    Some(Cover { png, x, y, w, h })
+    Some(Cover { png: bytes, mime: "image/jpeg", x, y, w, h, trait_x: None, trait_y: None })
 }
 
 fn cover_rect(app: &tauri::AppHandle) -> Option<(f64, f64, f64, f64)> {
@@ -202,16 +212,12 @@ fn cover_rect(app: &tauri::AppHandle) -> Option<(f64, f64, f64, f64)> {
     let pos = main.inner_position().ok()?;
     let size = main.inner_size().ok()?;
     let origin = overlay.outer_position().ok()?;
-    let scale = overlay.scale_factor().ok()?;
-    let main_scale = main.scale_factor().ok()?;
-    if !(scale > 0.0) || (main_scale - scale).abs() > 0.01 || size.width < 8 || size.height < 8 {
-        return None;
-    }
-    let (x, y) = ((pos.x - origin.x) as f64 / scale, (pos.y - origin.y) as f64 / scale);
-    let (w, h) = (size.width as f64 / scale, size.height as f64 / scale);
-    if w < 8.0 || h < 8.0 || ![x, y, w, h].iter().all(|v| v.is_finite()) {
-        return None;
-    }
+    let scale = overlay.scale_factor().ok().filter(|s| *s > 0.0)?;
+    let main_scale = main.scale_factor().ok().filter(|s| *s > 0.0)?;
+    if size.width < 8 || size.height < 8 { eprintln!("[snapshot] main size {}x{}", size.width, size.height); return None; }
+    let (x, y) = (pos.x as f64 / main_scale - origin.x as f64 / scale, pos.y as f64 / main_scale - origin.y as f64 / scale);
+    let (w, h) = (size.width as f64 / main_scale, size.height as f64 / main_scale);
+    if w < 8.0 || h < 8.0 || ![x, y, w, h].iter().all(|v| v.is_finite()) { eprintln!("[snapshot] bad rect ({x},{y},{w},{h})"); return None; }
     Some((x, y, w, h))
 }
 
@@ -234,8 +240,8 @@ pub fn read_cover(app: &tauri::AppHandle, seq: Option<u64>) -> Option<Value> {
         }
         std::thread::sleep(Duration::from_millis(6));
     }
-    let cover = state.cover.lock().ok()?.clone()?;
-    Some(cover.to_json())
+    let json = state.cover.lock().ok()?.as_ref().map(Cover::to_json);
+    json
 }
 
 /// Sends the queued launch payload to the overlay page as a `forma-launch` CustomEvent.

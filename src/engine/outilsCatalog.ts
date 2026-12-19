@@ -62,6 +62,7 @@ export interface OutilCustomArgs {
   readonly wake?: string;
   readonly events?: readonly string[];
   readonly envelopes?: readonly string[];
+  readonly period?: "week" | "month";
   readonly place?: string;
   readonly people?: readonly string[];
   readonly items?: readonly string[];
@@ -109,7 +110,9 @@ export function buildOutilCall(toolId: OutilId, lang: OutilLang, stateVar: strin
     case "rebours":
       return `CountdownBlock(${J(args.events ?? [])}, ${stateVar}, ${J(lang)})`;
     case "enveloppes":
-      return `WeeklyEnvelopes(${J(args.envelopes ?? [])}, ${stateVar}, ${J(lang)})`;
+      return args.period
+        ? `WeeklyEnvelopes(${J(args.envelopes ?? [])}, ${stateVar}, ${J(lang)}, ${J(args.period)})`
+        : `WeeklyEnvelopes(${J(args.envelopes ?? [])}, ${stateVar}, ${J(lang)})`;
     case "addition":
       return `BillSplit(${J(cleanStr(args.place, fr ? "Addition" : "Bill"))}, ${J(args.people ?? [])}, ${J(args.items ?? [])}, ${clampInt(args.tip ?? 0, 0, 25)}, ${stateVar}, ${J(lang)})`;
     case "abonnements":
@@ -183,111 +186,4 @@ export function buildFallbackProgram(title: string, note: string, lang: OutilLan
   return `root = Surface([fallbackCard])\nfallbackCard = OutilFallback(${J(title)}, ${J(note)}, ${J(lang)})`;
 }
 
-const parseClock = (raw: string): string | undefined => {
-  const m = /\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b/.exec(raw);
-  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : undefined;
-};
-
-const parseLines = (raw?: string): string[] =>
-  (raw ?? "").split(/\r?\n/).map((l) => l.replace(/^[\-*•\s]+|^\[[ xX]?\]\s*/, "").trim()).filter(Boolean);
-
-/** Extracts safe structured arguments from prompt + optional fileContext without fabricating missing data. */
-export function extractOutilArgs(toolId: OutilId, prompt: string, fileContext?: string): OutilCustomArgs {
-  const combined = fileContext ? `${prompt}\n${fileContext}` : prompt;
-  if (toolId === "minuteur") {
-    const isPomodoro = /\bpomodoro\b/i.test(prompt);
-    const m = /\b(\d{1,2})\s*(?:min(?:utes?)?|mn|m)\b/i.exec(combined);
-    const label = isPomodoro
-      ? "Pomodoro"
-      : /\b(oeufs?|œufs?|p[aâ]tes?|riz|th[eé]|caf[eé]|four|infusion|g[aâ]teau|pasta|eggs?|rice|tea|oven)\b/i.exec(prompt)?.[1];
-    const minutes = m ? Number(m[1]) : isPomodoro ? 25 : undefined;
-    return { ...(minutes !== undefined ? { minutes } : {}), ...(label ? { title: label[0]!.toUpperCase() + label.slice(1) } : {}) };
-  }
-  if (toolId === "routine") {
-    return { ...(parseClock(prompt) ? { departure: parseClock(prompt) } : {}) };
-  }
-  if (toolId === "partir") {
-    const mode = /\b(?:pied|walk)\b/i.test(prompt) ? "walk" : /\b(?:v[eé]lo|bike)\b/i.test(prompt) ? "bike" : /\b(?:voiture|car)\b/i.test(prompt) ? "car" : undefined;
-    const summary = /^SUMMARY\s*:\s*(.+)$/im.exec(fileContext ?? "")?.[1]?.trim();
-    const dt = /^DTSTART[^:]*:\s*\d{8}T(\d{2})(\d{2})/im.exec(fileContext ?? "");
-    const at = parseClock(prompt) ?? (dt ? `${dt[1]}:${dt[2]}` : undefined);
-    const ev = summary ?? /\b(dentiste|gare|a[eé]roport|r[eé]union|m[eé]decin|train|avion|dentist|station)\b/i.exec(prompt)?.[1];
-    return { ...(ev ? { event: ev[0]!.toUpperCase() + ev.slice(1) } : {}), ...(at ? { at } : {}), ...(mode ? { mode } : {}) };
-  }
-  if (toolId === "sommeil") {
-    const mode = /\b(?:maintenant|now|ce soir)\b/i.test(prompt) ? "now" : "wake";
-    return { ...(parseClock(prompt) ? { wake: parseClock(prompt) } : {}), mode };
-  }
-  if (toolId === "rebours") {
-    const iso = /\b(20\d{2}-\d{2}-\d{2})\b/.exec(combined)?.[1];
-    const sum = /^SUMMARY\s*:\s*(.+)$/im.exec(fileContext ?? "")?.[1]?.trim();
-    const dt = /^DTSTART[^:]*:\s*(\d{4})(\d{2})(\d{2})/im.exec(fileContext ?? "");
-    const dtIso = dt ? `${dt[1]}-${dt[2]}-${dt[3]}` : undefined;
-    const dateVal = iso ?? dtIso;
-    const label = sum ?? /\b(vacances|vacs|anniversaire|anniv|no[eë]l|d[eé]part|projet|vacation|holiday|birthday)\b/i.exec(prompt)?.[1];
-    return dateVal ? { events: [`${label ?? "Événement"}:${dateVal}`] } : {};
-  }
-  if (toolId === "abonnements" && fileContext) {
-    const subs = parseLines(fileContext).map((l) => {
-      const parts = l.split(";").map((p) => p.trim());
-      if (parts.length >= 3 && /\d/.test(parts[2] ?? "")) return `${parts[0]}:${parts[1]}:${parts[2]!.replace(",", ".")}`;
-      return "";
-    }).filter(Boolean);
-    return subs.length ? { subs } : {};
-  }
-  if (toolId === "courses") {
-    const fileItems = fileContext ? parseLines(fileContext).slice(0, 18) : [];
-    const inline = /(?:avec|ajoute|add|buy|acheter|:)\s+(.+)$/i.exec(prompt)?.[1]?.split(/[,;]|\bet\b|\band\b/i).map((s) => s.trim()).filter((s) => s.length >= 2) ?? [];
-    const items = inline.length ? inline : fileItems;
-    return items.length ? { items } : {};
-  }
-  if (toolId === "recette") {
-    const lines = fileContext ? parseLines(fileContext) : [];
-    const title = lines[0]?.replace(/^#+\s*/, "").slice(0, 36);
-    const serv = /(\d{1,2})\s*(?:pers|personnes?|servings?)/i.exec(combined)?.[1];
-    const ingredients = lines.slice(1).filter((l) => /\d/.test(l) && l.length < 48 && !/\b(?:pour\s+\d+|pers(?:onnes?)?|servings?)\b/i.test(l)).slice(0, 10);
-    const dishFromPrompt = /\brecette\s+(?:de|du|des|d')?\s*([a-zà-ÿ' -]{3,28})/i.exec(prompt)?.[1]?.trim();
-    const resolvedTitle = title || (dishFromPrompt ? dishFromPrompt[0]!.toUpperCase() + dishFromPrompt.slice(1) : undefined);
-    return { ...(resolvedTitle ? { title: resolvedTitle } : {}), ...(serv ? { servings: Number(serv) } : {}), ...(ingredients.length ? { ingredients } : {}) };
-  }
-  if (toolId === "addition") {
-    const tip = /\b(5|10)\s*%/i.exec(prompt)?.[1];
-    const items = fileContext
-      ? parseLines(fileContext).map((l) => {
-          const m = /^(.+?)\s*[:\-]\s*(\d+(?:[.,]\d{1,2})?)\s*€?$/.exec(l);
-          return m ? `${m[1]!.trim()}:${m[2]!.replace(",", ".")}` : "";
-        }).filter(Boolean).slice(0, 10)
-      : [];
-    return { ...(tip ? { tip: Number(tip) } : {}), ...(items.length ? { items } : {}) };
-  }
-  if (toolId === "prets" && fileContext) {
-    try {
-      const parsed: unknown = JSON.parse(fileContext);
-      if (Array.isArray(parsed)) {
-        const loans = parsed.flatMap((entry) => {
-          if (!entry || typeof entry !== "object") return [];
-          const r = entry as Record<string, unknown>;
-          if (typeof r.item === "string" && typeof r.person === "string") {
-            return [`${r.item}:${r.person}:${typeof r.days === "number" ? r.days : 0}:${r.dir === "in" ? "in" : "out"}`];
-          }
-          return [];
-        }).slice(0, 10);
-        if (loans.length) return { loans };
-      }
-    } catch { /* non-JSON loan context falls back gracefully */ }
-  }
-  if (toolId === "eau") {
-    const liters = /(\d+(?:[.,]\d+)?)\s*(?:l|litres?|liters?)\b/i.exec(prompt)?.[1];
-    const ml = /(\d{2,4})\s*ml\b/i.exec(prompt)?.[1];
-    const cl = /(\d{1,3})\s*cl\b/i.exec(prompt)?.[1];
-    const goalMl = liters ? Math.round(parseFloat(liters.replace(",", ".")) * 1000) : undefined;
-    const drink = ml ? Number(ml) : cl ? Number(cl) * 10 : undefined;
-    return { ...(goalMl ? { goalMl } : {}), ...(drink ? { drinks: [drink] } : {}) };
-  }
-  if (toolId === "tirelire") {
-    const target = /(\d{2,5})\s*(?:€|eur|euros?|\$)/i.exec(prompt)?.[1];
-    const goal = /\bpour\s+(?:un|une|mon|ma|le|la)?\s*([a-zà-ÿ]{3,20})/i.exec(prompt)?.[1];
-    return { ...(target ? { target: Number(target) } : {}), ...(goal ? { goal: goal[0]!.toUpperCase() + goal.slice(1) } : {}) };
-  }
-  return {};
-}
+export { extractOutilArgs } from "./outilsArgsExtract";

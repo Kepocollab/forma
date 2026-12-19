@@ -1,10 +1,6 @@
 import { mergeStatements } from "@openuidev/react-lang";
 import { extractOpenUiProgram, stripOpenUiEnvelope } from "./liveShared";
 import { parseFormaProgram } from "./openuiParser";
-import { readRefineProgram, restoreChildLists, structuralErrors } from "./refineLists";
-import { isAddition } from "./instrumentContract";
-import { removalScope, retentionPatch, scopedRemovalErrors } from "./refineRemoval";
-import { numericRefine } from "./numericRefine";
 import { normalizeOpenUiStatement } from "./liveLiteralSyntax";
 
 export interface OpenUiValidation {
@@ -15,11 +11,10 @@ export interface OpenUiValidation {
 /** Surgical addendum appended to the system prompt for patch-mode turns. */
 export const PATCH_MODE_ADDENDUM = [
   "PATCH MODE — surgical refinement of the current surface (the previous assistant message).",
-  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
-  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
-  "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
-  "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
-  "For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.",
+  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. `root = Surface([...])` or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
+  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing `$state` variable names across all 36 Outils unless you intentionally add new ones.",
+  "NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, and any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`.",
+  "Do not reattach a patched child row to `root`.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 
@@ -91,95 +86,151 @@ export function buildRepairPrompt(originalPrompt: string, brokenCode: string, er
 
 /** Explicit repair message carried into the patch-mode repair prompt when a patch destroys existing sections. */
 export const DESTRUCTIVE_PATCH_MESSAGE = "CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.";
-
-const SCOPED_REMOVAL_MESSAGE = "CRITICAL: Remove only the uniquely named section or item. Keep all other sections, rows and values intact.";
-const STATEMENT_LOSS_LIMIT = 0.4;
+export const STATEMENT_LOSS_LIMIT = 0.4;
 
 export interface GuardDestructivePatchInput {
-  currentCode: string; patchCode: string; instruction?: string; liveState?: Record<string, unknown>;
-  /** Candidate merged program (from `mergeStatements`); computed internally when omitted. */
+  currentCode: string;
+  patchCode: string;
   mergedCode?: string;
+  instruction?: string;
+  liveState?: Record<string, unknown>;
 }
 
 export interface GuardDestructivePatchResult {
-  /** Corrected patch when `repaired`, otherwise the original patch unchanged. */
-  patchCode: string;
-  /** Merged program for `patchCode` (fused program when `repaired`). */
-  mergedCode: string;
-  /** Candidate dropped or duplicated children, changed a binding or lost >40% of statements. */
   destructive: boolean;
-  /** Deterministic fusion rebuilt the patch and the fused merge validates (orphans allowed). */
   repaired: boolean;
-  /** Still destructive/lossy: one network repair turn must run with `message` in the prompt. */
   shouldRepair: boolean;
-  message: string | null; errors: string[]; droppedChildren: string[]; explicitRemoval: boolean;
+  message: string | null;
+  errors: string[];
+  patchCode: string;
+  mergedCode: string;
+  droppedChildren: string[];
   currentStatementCount: number;
-  /** Statement count of the returned `mergedCode`. */
   mergedStatementCount: number;
-  /** Statement loss of the candidate merged program vs `currentCode`, before any repair. */
   lossRatio: number;
+  explicitRemoval: boolean;
 }
 
-/** Non-empty statement count (OpenUI programs here are statement-per-line). */
+/** Counts non-empty OpenUI Lang statement lines. */
 export function countStatements(code: string): number {
-  return sanitizeOpenUiOutput(code).split("\n").filter((line) => line.trim().length > 0).length;
+  return sanitizeOpenUiOutput(code)
+    .split("\n")
+    .filter((line) => /^\s*[$A-Za-z_][A-Za-z0-9_]*\s*=/.test(line)).length;
+}
+
+const EXPLICIT_REMOVAL_RE = /\b(?:remove|delete|drop|hide|supprim\w*|retir\w*|enl[èe]v\w*)\b/iu;
+const ROOT_SURFACE_RE = /^(\s*root\s*=\s*Surface\s*\(\s*\[)([^\]]*)(\]\s*\)\s*)$/m;
+
+/** Split a top-level comma-separated OpenUI identifier list without breaking on quoted strings. */
+function splitRootRefs(raw: string): string[] {
+  const out: string[] = [];
+  let buf = ""; let inStr = false; let quote = ""; let escaped = false; let depth = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]!;
+    if (inStr) {
+      buf += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) inStr = false;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { inStr = true; quote = ch; buf += ch; continue; }
+    if (ch === "(" || ch === "[" || ch === "{") { depth += 1; buf += ch; continue; }
+    if ((ch === ")" || ch === "]" || ch === "}") && depth > 0) { depth -= 1; buf += ch; continue; }
+    if (ch === "," && depth === 0) { const item = buf.trim(); if (item) out.push(item); buf = ""; continue; }
+    buf += ch;
+  }
+  const tail = buf.trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
+function findRootStatement(code: string): { line: string; refs: string[]; start: number; end: number } | null {
+  const clean = sanitizeOpenUiOutput(code);
+  const re = /^\s*root\s*=\s*Surface\s*\(\s*\[/gm;
+  const match = re.exec(clean);
+  if (!match) return null;
+  const listStart = match.index + match[0].length;
+  let inStr = false; let quote = ""; let escaped = false; let bracket = 1; let pos = listStart;
+  while (pos < clean.length && bracket > 0) {
+    const ch = clean[pos]!;
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) inStr = false;
+    } else if (ch === '"' || ch === "'") { inStr = true; quote = ch; }
+    else if (ch === "[") bracket += 1;
+    else if (ch === "]") bracket -= 1;
+    pos += 1;
+  }
+  if (bracket !== 0) return null;
+  const listBody = clean.slice(listStart, pos - 1);
+  const closeParen = clean.indexOf(")", pos);
+  if (closeParen < 0) return null;
+  const end = closeParen + 1;
+  return { line: clean.slice(match.index, end), refs: splitRootRefs(listBody), start: match.index, end };
 }
 
 /** Reference names in the root surface. */
 export function extractRootChildren(code: string): string[] {
-  const root = readRefineProgram(sanitizeOpenUiOutput(code)).get("root");
-  return root?.node.k === "Comp" && root.node.name === "Surface" ? root.lists.get(0) ?? [] : [];
+  return findRootStatement(code)?.refs ?? [];
 }
 
 function tryMerge(currentCode: string, patchCode: string): string | null { try { return mergeStatements(currentCode, patchCode, "root"); } catch { return null; } }
 function statementLoss(currentCount: number, mergedCount: number): number { return currentCount > 0 ? Math.max(0, (currentCount - mergedCount) / currentCount) : 0; }
 
-/** Restore partial containers before allowing mergeStatements to collect unreachable children. */
+function restoreRootChildren(currentRefs: string[], patchCode: string): { patch: string; droppedChildren: string[] } | null {
+  const rootStmt = findRootStatement(patchCode);
+  if (!rootStmt) return null;
+  const droppedChildren = currentRefs.filter((ref) => !rootStmt.refs.includes(ref));
+  if (droppedChildren.length === 0) return null;
+  const extras = rootStmt.refs.filter((ref) => !currentRefs.includes(ref));
+  const mergedRefs = [...currentRefs, ...extras];
+  const rebuiltLine = `root = Surface([${mergedRefs.join(", ")}])`;
+  const patch = ROOT_SURFACE_RE.test(patchCode)
+    ? patchCode.replace(ROOT_SURFACE_RE, rebuiltLine)
+    : `${patchCode.slice(0, rootStmt.start)}${rebuiltLine}${patchCode.slice(rootStmt.end)}`;
+  return { patch, droppedChildren };
+}
+
+/** Minimal anti-effacement guard: restore dropped root children before mergeStatements drops them. */
 export function guardDestructivePatch(input: GuardDestructivePatchInput): GuardDestructivePatchResult {
   const currentCode = sanitizeOpenUiOutput(input.currentCode);
   const patchCode = sanitizeOpenUiOutput(input.patchCode);
   const instruction = input.instruction ?? "";
-  const current = readRefineProgram(currentCode);
-  const removal = removalScope(current, instruction, input.liveState);
-  const explicitRemoval = removal.removed.size > 0 || !!removal.item;
-  const keepData = removal.requested || isAddition(instruction);
-  const exact = numericRefine(currentCode, instruction);
-  const valueScope = exact && typeof exact !== "string" ? exact : undefined;
-  const appearanceOnly = /^(?:(?:please|stp)\s+)?(?:rename|renomme[rz]?|(?:change|update|edit)\s+(?:the\s+)?(?:heading|title|caption)|(?:change|modifie)\s+(?:le\s+)?titre)\b/iu.test(instruction.trim());
-  const renameTarget = /^(?:(?:please|stp)\s+)?(?:rename|renomme[rz]?)\s+(?:(?:the view|la vue)\s+)?(.+?)\s+(?:to|en)\s+/iu.exec(instruction.trim())?.[1];
+  const explicitRemoval = EXPLICIT_REMOVAL_RE.test(instruction);
   const candidateMerged = input.mergedCode !== undefined ? sanitizeOpenUiOutput(input.mergedCode) : tryMerge(currentCode, patchCode) ?? patchCode;
   const currentStatementCount = countStatements(currentCode);
   const candidateCount = countStatements(candidateMerged);
   const lossRatio = statementLoss(currentStatementCount, candidateCount);
   const counts = { currentStatementCount, mergedStatementCount: candidateCount, lossRatio, explicitRemoval };
-  const { patch, droppedChildren } = removal.requested
-    ? { patch: retentionPatch(current, removal), droppedChildren: [] }
-    : restoreChildLists(current, patchCode);
-  const base = { patchCode, mergedCode: candidateMerged, droppedChildren, ...counts };
-  const clean = { shouldRepair: false, message: null, errors: [] };
+  const base = { patchCode, mergedCode: candidateMerged, droppedChildren: [] as string[], ...counts };
+  const clean = { shouldRepair: false, message: null, errors: [] as string[] };
   if (currentStatementCount === 0) return { ...base, ...clean, destructive: false, repaired: false };
 
-  const fused = patch === null ? candidateMerged : tryMerge(currentCode, patch);
-  const errors = fused === null ? ["Invalid patch"] : structuralErrors(current, fused, {
-    removed: removal.removed, item: removal.item, keepData, patch: patch ?? patchCode, liveState: input.liveState,
-    valueScope, appearanceOnly, renameTarget, instruction,
-  });
-  if (typeof exact === "string") errors.unshift(exact);
-  if (fused !== null && removal.requested) errors.push(...scopedRemovalErrors(current, readRefineProgram(fused), removal));
-  const size = fused === null ? 0 : countStatements(fused);
-  const message = removal.requested ? SCOPED_REMOVAL_MESSAGE : DESTRUCTIVE_PATCH_MESSAGE;
-  if (!explicitRemoval && statementLoss(currentStatementCount, size) > STATEMENT_LOSS_LIMIT) errors.push(message);
-  if (patch !== null && fused !== null) {
-    const validation = validateOpenUiProgram(fused);
-    errors.push(...validation.errors.filter(error => !error.startsWith("orphaned:")));
-    if (errors.length === 0 && fused !== currentCode) {
-      return { ...base, ...clean, destructive: true, repaired: true, patchCode: patch, mergedCode: fused, mergedStatementCount: size };
+  const currentRefs = extractRootChildren(currentCode);
+  const restored = explicitRemoval ? null : restoreRootChildren(currentRefs, patchCode);
+  if (restored) {
+    const fused = tryMerge(currentCode, restored.patch);
+    const blocking = fused === null ? ["Invalid patch"] : validateOpenUiProgram(fused).errors.filter((e) => !e.startsWith("orphaned:"));
+    if (fused !== null && blocking.length === 0) {
+      return {
+        ...base, ...clean, destructive: true, repaired: true,
+        patchCode: restored.patch, mergedCode: fused, droppedChildren: restored.droppedChildren,
+        mergedStatementCount: countStatements(fused),
+      };
     }
-  } else if (errors.length === 0) {
-    return { ...base, ...clean, destructive: false, repaired: false };
+    return {
+      ...base, destructive: true, repaired: false, shouldRepair: true,
+      message: DESTRUCTIVE_PATCH_MESSAGE, droppedChildren: restored.droppedChildren,
+      errors: [...new Set([DESTRUCTIVE_PATCH_MESSAGE, ...blocking])],
+    };
   }
-  return {
-    ...base, destructive: true, repaired: false, shouldRepair: true, message,
-    errors: [...new Set([message, ...errors])],
-  };
+  if (!explicitRemoval && lossRatio > STATEMENT_LOSS_LIMIT) {
+    return {
+      ...base, destructive: true, repaired: false, shouldRepair: true,
+      message: DESTRUCTIVE_PATCH_MESSAGE, errors: [DESTRUCTIVE_PATCH_MESSAGE],
+    };
+  }
+  return { ...base, ...clean, destructive: false, repaired: false };
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createParser } from "@openuidev/lang-core";
 import { formaLibrary } from "@/openui/library";
 import { buildLogProgram, readLogRequest } from "./logsIntent";
-import { routeHomePrompt } from "./homeRouter";
 
 const ALL = ["git", "github", "forma"];
 
@@ -66,16 +65,5 @@ describe("buildLogProgram", () => {
     const result = createParser(formaLibrary.toJSONSchema(), formaLibrary.root).parse(code);
     expect(result.meta).toMatchObject({ errors: [], unresolved: [], orphaned: [], incomplete: false });
     expect(code).toContain('LogStream("Logs", ["git", "github", "forma"], "err", "fr")');
-  });
-});
-
-describe("Home routing", () => {
-  it("opens a log surface before any other route", () => {
-    const route = routeHomePrompt({ prompt: "trace moi les logs de git", workspaces: [], lang: "fr" });
-    expect(route?.kind).toBe("logs");
-    expect(route?.code).toContain('LogStream("Logs Git", ["git"], "all", "fr")');
-  });
-  it("leaves life requests to their tools", () => {
-    expect(routeHomePrompt({ prompt: "minuteur 10 min", workspaces: [], lang: "fr" })?.kind).toBe("outil");
   });
 });

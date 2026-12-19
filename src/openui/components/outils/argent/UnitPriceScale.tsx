@@ -15,7 +15,7 @@ import {
 import { useArgentToolState } from "./argentShared";
 import { validateScaleState } from "./argentState";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { clamp, num, parseNum, pop, prefersReduced } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, clamp, detectCurrency, num, parseNum, pop, prefersReduced } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
@@ -41,14 +41,16 @@ export const UnitPriceScale = defineComponent({
     itemA: z.string().default("Pâtes, petit paquet:2.49:500:g"),
     itemB: z.string().default("Pâtes, grand paquet:4.29:1:kg"),
     state: reactive(z.string()),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   component: ({ props }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
+    const currency = host?.currency ?? detectCurrency(`${props.itemA} ${props.itemB}`, lang);
+    const sym = CURRENCY_SYMBOL[currency];
     const propsSig = JSON.stringify({ itemA: props.itemA, itemB: props.itemB, lang });
 
     const fallback = useCallback(() => {
@@ -71,8 +73,8 @@ export const UnitPriceScale = defineComponent({
     const rafRef = useRef(0);
     useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
-    const perAText = formatPerUnit(pa);
-    const perBText = formatPerUnit(pb);
+    const perAText = formatPerUnit(pa, currency, lang);
+    const perBText = formatPerUnit(pb, currency, lang);
 
     const selection = useOutilSelection(["a", "b"]);
     const clearSelection = selection.clearSelection;
@@ -112,9 +114,9 @@ export const UnitPriceScale = defineComponent({
       if (!selection.hasSelection) return "";
       const parts = (["a", "b"] as const)
         .filter((k) => selection.isSelected(k))
-        .map((k) => `${k.toUpperCase()} · ${model[k].name} : ${formatPerUnit(k === "a" ? pa : pb)}`);
+        .map((k) => `${k.toUpperCase()} · ${model[k].name} : ${formatPerUnit(k === "a" ? pa : pb, currency, lang)}`);
       return `${parts.join(" | ")} · ${verdict.text}`;
-    }, [selection, model, pa, pb, verdict.text]);
+    }, [selection, model, pa, pb, verdict.text, currency, lang]);
 
     const canPaste = useCallback((text: string) => !readOnly && parseScalePaste(text) !== null, [readOnly]);
     const onPasteText = useCallback((text: string) => {
@@ -160,8 +162,8 @@ export const UnitPriceScale = defineComponent({
               const item = model[k];
               const pKey = `${k}:p` as const;
               const qKey = `${k}:q` as const;
-              const pStr = drafts[pKey] ?? (item.price > 0 ? num(item.price) : "");
-              const qStr = drafts[qKey] ?? (item.qty > 0 ? num(item.qty) : "");
+              const pStr = drafts[pKey] ?? (item.price > 0 ? num(item.price, 2, lang) : "");
+              const qStr = drafts[qKey] ?? (item.qty > 0 ? num(item.qty, 2, lang) : "");
               return (
                 <div
                   key={k}
@@ -215,7 +217,7 @@ export const UnitPriceScale = defineComponent({
                         onBlur={() => setDrafts((d) => ({ ...d, [pKey]: undefined }))}
                         onKeyDown={blurOnEnterEsc}
                       />
-                      <span>€</span>
+                      <span>{sym}</span>
                     </label>
                     <span className="bl-sep">{fr ? "pour" : "for"}</span>
                     <label>
@@ -246,7 +248,7 @@ export const UnitPriceScale = defineComponent({
                         commit({ ...model, [k]: { ...item, unit: nextUnit } });
                       }}
                     >
-                      {item.unit}
+                      {item.unit === "pièce" && !fr ? "unit" : item.unit}
                     </button>
                   </div>
                   <div className="bl-per">

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { classifyDesktopPrompt, offlineFallbackDesktopIntent } from "./companionSpeech";
+import { classifyDesktopPrompt, cleanBubbleReply, offlineFallbackDesktopIntent } from "./companionSpeech";
 import { buildOpenUiPromptForAction, parseCompanionAction } from "./companionAction";
+import { buildOverlaySystemAddendum, isActiveOverlaySurface } from "./desktopOpenUiActions";
+import { buildLocalFallback } from "./desktopOpenUiHelpers";
 
 describe("Broad writing requests & real-AI [OPEN:...] action dispatch", () => {
   it("delegates broad FR/EN writing requests to AI-first router and falls back to notebook offline", () => {
@@ -45,5 +47,78 @@ describe("Broad writing requests & real-AI [OPEN:...] action dispatch", () => {
 
     const cannotRes = parseCompanionAction("[CANNOT] Je ne peux pas envoyer de virement.", "fais un virement");
     expect(cannotRes).toEqual({ action: null, cannot: true, text: "Je ne peux pas envoyer de virement." });
+  });
+
+  it("parses long (>120 char) and truncated [DRAW:...] tags including .csv/.ics attachments and strips raw tags", () => {
+    const longBrief =
+      "Tableau comparatif pondéré détaillé CDI à 55k€ brut à Paris vs Freelance à 550€/jour en full remote avec critères net mensuel, sécurité, liberté, télétravail et progression";
+    expect(longBrief.length).toBeGreaterThan(120);
+    const parsedLong = parseCompanionAction(
+      `[DRAW:${longBrief}]`,
+      "CDI à 55k€ brut à Paris vs Freelance à 550€/jour en full remote",
+    );
+    expect(parsedLong).toEqual({
+      action: { kind: "draw", prompt: longBrief },
+      cannot: false,
+      text: "",
+    });
+
+    const truncated = parseCompanionAction(
+      `[DRAW:${longBrief}`,
+      "CDI à 55k€ brut à Paris vs Freelance à 550€/jour en full remote",
+    );
+    expect(truncated.action).toEqual({ kind: "draw", prompt: longBrief });
+
+    const csvLong =
+      "[DRAW:Importe les lignes du fichier depenses.csv dans une ventilation budgétaire interactive avec chaque catégorie, montant exact et part du total mensuel]";
+    expect(csvLong.length).toBeGreaterThan(120);
+    expect(parseCompanionAction(csvLong, "Importe ce fichier csv", true).action?.kind).toBe("draw");
+
+    const icsProseRescue = parseCompanionAction(
+      "Voici les événements de ton fichier calendrier.ics prêts à organiser.",
+      "Importe ce fichier ics",
+      true,
+    );
+    expect(icsProseRescue.action).toEqual({ kind: "draw", prompt: "Importe ce fichier ics" });
+
+    const explicitCannotWithFile = parseCompanionAction(
+      "[CANNOT] Ce fichier binaire est illisible.",
+      "Ouvre ce fichier",
+      true,
+    );
+    expect(explicitCannotWithFile).toEqual({ action: null, cannot: true, text: "Ce fichier binaire est illisible." });
+
+    expect(cleanBubbleReply(`[DRAW:${longBrief}]`)).toBe("");
+    expect(cleanBubbleReply(`[DRAW:${longBrief}`)).toBe("");
+    expect(cleanBubbleReply("[OPEN:clarify] Choisis un outil.")).toBe("Choisis un outil.");
+    expect(cleanBubbleReply("[STYLE:preset:chef] Prêt !")).toBe("Prêt !");
+    expect(cleanBubbleReply("[CANNOT] Impossible.")).toBe("Impossible.");
+  });
+
+  it("routes ambiguous multi-domain prompts like 'Organise ma semaine' to OutilClarify and A vs B to WeightedMatrix", () => {
+    const clarify = parseCompanionAction("[OPEN:clarify]", "Organise ma semaine");
+    expect(clarify).toEqual({ action: { kind: "clarify" }, cannot: false, text: "" });
+    expect(buildOpenUiPromptForAction({ kind: "clarify" }, "Organise ma semaine")).toEqual({
+      prompt: "Organise ma semaine",
+      mode: "clarify",
+    });
+
+    expect(offlineFallbackDesktopIntent("Organise ma semaine", "fr")).toEqual({ kind: "clarify" });
+    expect(offlineFallbackDesktopIntent("Organize my week", "en")).toEqual({ kind: "clarify" });
+
+    const clarifyProgram = buildLocalFallback("Organise ma semaine", undefined, "clarify", "fr", [], "");
+    expect(clarifyProgram).toContain("OutilClarify(");
+    expect(clarifyProgram).not.toContain("WeeklyMenu(");
+    expect(isActiveOverlaySurface(clarifyProgram)).toBe(false);
+
+    const clarifyAddendum = buildOverlaySystemAddendum(undefined, "clarify", false, "fr");
+    expect(clarifyAddendum).toContain("OutilClarify");
+    const pickedAddendum = buildOverlaySystemAddendum(undefined, false, false, "fr", true);
+    expect(pickedAddendum).toContain("NEVER emit OutilClarify again");
+
+    const vsPrompt = "CDI à 55k€ brut à Paris vs Freelance à 550€/jour en full remote";
+    expect(offlineFallbackDesktopIntent(vsPrompt, "fr")).toEqual({ kind: "draw" });
+    const vsProgram = buildLocalFallback(vsPrompt, undefined, "rich", "fr", [], "");
+    expect(vsProgram).toContain("WeightedMatrix(");
   });
 });

@@ -15,6 +15,7 @@ coverage/
 .tmp/
 tmp/
 .btc-artifacts/
+.impeccable/
 .playwright-tmp/
 .forma-data/
 *.tsbuildinfo

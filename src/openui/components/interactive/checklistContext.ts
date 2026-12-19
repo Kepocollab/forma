@@ -18,14 +18,14 @@ export interface ChecklistState extends ChecklistStored {
   rename: (id: string, label: string) => void;
 }
 
-/** Live checklist registry shared by ChecklistBoard with its rows. */
+/** Live checklist registry shared by ChecklistBoard with its CheckItem rows. */
 export const ChecklistContext = createContext<ChecklistState | null>(null);
 
 export function useChecklist(): ChecklistState | null {
   return useContext(ChecklistContext);
 }
 
-/** Tolerant read of the persisted `checklist:<title>` form field. */
+/** Tolerant parser for persisted `checklist:<title>` form state. */
 export function parseChecklistStored(value: unknown): ChecklistStored {
   const empty: ChecklistStored = { customItems: [], renamed: {} };
   if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
@@ -35,14 +35,12 @@ export function parseChecklistStored(value: unknown): ChecklistStored {
         if (!entry || typeof entry !== "object") return [];
         const item = entry as Partial<CustomCheckItem>;
         if (typeof item.id !== "string" || typeof item.label !== "string") return [];
-        return [
-          {
-            id: item.id,
-            label: item.label,
-            meta: typeof item.meta === "string" ? item.meta : "",
-            checked: item.checked === true,
-          },
-        ];
+        return [{
+          id: item.id,
+          label: item.label,
+          meta: typeof item.meta === "string" ? item.meta : "",
+          checked: item.checked === true,
+        }];
       })
     : [];
   const renamed: Record<string, string> = {};

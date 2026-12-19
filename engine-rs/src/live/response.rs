@@ -4,6 +4,7 @@ use std::io::{self, BufRead, Read, Write};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
+use super::curl::CurlStop;
 use crate::json::{quote, Json};
 
 /// Return the final HTTP status and whether it explicitly carries SSE.
@@ -33,63 +34,115 @@ pub(super) fn headers(reader: &mut impl BufRead) -> io::Result<(u16, bool)> {
     }
 }
 
+#[cfg(test)]
 pub(super) fn relay(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
-    relay_inner(reader, stream, false, false)
+    relay_inner(reader, stream, false, false, None, None)
 }
 
+#[cfg(test)]
 pub(super) fn relay_reviewed(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
-    relay_inner(&mut reader.take(192 * 1024), stream, true, true)
+    relay_inner(&mut reader.take(192 * 1024), stream, true, true, None, None)
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 pub(super) fn relay_approved_program(reader: &mut impl BufRead, stream: &mut (impl Write + Send)) -> io::Result<()> {
-    relay_inner(&mut reader.take(1024 * 1024), stream, true, false)
+    relay_inner(&mut reader.take(1024 * 1024), stream, true, false, None, None)
 }
 
-fn write_ping(sink: &Mutex<&mut (impl Write + Send)>) {
-    if let Ok(mut guard) = sink.lock() {
-        let _ = guard.write_all(b"event: ping\ndata: {}\n\n");
-        let _ = guard.flush();
+pub(super) fn relay_with_curl(
+    reader: &mut impl BufRead,
+    stream: &mut (impl Write + Send),
+    reviewed: bool,
+    strict_field: bool,
+    max_bytes: Option<u64>,
+    stop: CurlStop,
+    on_eof: &mut dyn FnMut() -> Option<(&'static str, String)>,
+) -> io::Result<()> {
+    match max_bytes {
+        Some(limit) => relay_inner(&mut reader.take(limit), stream, reviewed, strict_field, Some(stop), Some(on_eof)),
+        None => relay_inner(reader, stream, reviewed, strict_field, Some(stop), Some(on_eof)),
     }
 }
 
-fn relay_inner(reader: &mut impl BufRead, stream: &mut (impl Write + Send), reviewed: bool, strict_field: bool) -> io::Result<()> {
+fn write_ping(sink: &Mutex<&mut (impl Write + Send)>) -> bool {
+    let Ok(mut guard) = sink.lock() else { return false; };
+    guard.write_all(b"event: ping\ndata: {}\n\n").is_ok() && guard.flush().is_ok()
+}
+
+struct RelayEnd {
+    finished: bool,
+    has_content: bool,
+    client_gone: bool,
+}
+
+fn relay_inner(
+    reader: &mut impl BufRead,
+    stream: &mut (impl Write + Send),
+    reviewed: bool,
+    strict_field: bool,
+    stop: Option<CurlStop>,
+    on_eof: Option<&mut dyn FnMut() -> Option<(&'static str, String)>>,
+) -> io::Result<()> {
     let sink = Mutex::new(stream);
     let state = Mutex::new(false);
     let signal = Condvar::new();
-    std::thread::scope(|scope| {
+    let ping_stop = stop.clone();
+    let end = std::thread::scope(|scope| {
         scope.spawn(|| {
             let mut finished = state.lock().unwrap_or_else(|poison| poison.into_inner());
             while !*finished {
                 let (next, timed_out) = signal.wait_timeout(finished, Duration::from_secs(4)).unwrap_or_else(|poison| poison.into_inner());
                 finished = next;
                 if *finished { break; }
-                if timed_out.timed_out() { write_ping(&sink); }
+                if timed_out.timed_out() && !write_ping(&sink) {
+                    if let Some(ref handle) = ping_stop { handle.stop_on_disconnect(); }
+                    break;
+                }
             }
         });
-        let result = relay_loop(reader, &sink, reviewed, strict_field);
+        let result = relay_loop(reader, &sink, reviewed, strict_field, stop.as_ref());
         if let Ok(mut finished) = state.lock() { *finished = true; }
         signal.notify_all();
         result
-    })
+    })?;
+    if end.finished || end.client_gone { return Ok(()); }
+    let mut out = sink.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some(check) = on_eof {
+        if let Some((kind, message)) = check() {
+            return emit_error(&mut *out, kind, &message);
+        }
+    }
+    if strict_field && !end.has_content { return reviewed_error(&mut *out); }
+    if end.has_content {
+        out.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
+        return out.flush();
+    }
+    empty_error(&mut *out)
 }
 
-fn relay_loop(reader: &mut impl BufRead, sink: &Mutex<&mut (impl Write + Send)>, reviewed: bool, strict_field: bool) -> io::Result<()> {
+fn relay_loop(
+    reader: &mut impl BufRead,
+    sink: &Mutex<&mut (impl Write + Send)>,
+    reviewed: bool,
+    strict_field: bool,
+    stop: Option<&CurlStop>,
+) -> io::Result<RelayEnd> {
     let (mut data, mut line, mut has_content) = (String::new(), String::new(), false);
     loop {
         line.clear();
         if reader.read_line(&mut line)? == 0 {
-            if !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? { return Ok(()); }
-            let mut stream = sink.lock().unwrap_or_else(|poison| poison.into_inner());
-            if strict_field && !has_content { return reviewed_error(&mut *stream); }
-            if has_content {
-                stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
-                return stream.flush();
+            let client_gone = stop.is_some_and(CurlStop::client_gone);
+            if !client_gone && !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? {
+                return Ok(RelayEnd { finished: true, has_content, client_gone });
             }
-            return empty_error(&mut *stream);
+            return Ok(RelayEnd { finished: false, has_content, client_gone });
         }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
-            if !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? { return Ok(()); }
+            if !data.is_empty() && emit(sink, &data, &mut has_content, reviewed, strict_field)? {
+                return Ok(RelayEnd { finished: true, has_content, client_gone: false });
+            }
             data.clear();
         } else if let Some(rest) = trimmed.strip_prefix("data:") {
             if !data.is_empty() { data.push('\n'); }
@@ -98,24 +151,29 @@ fn relay_loop(reader: &mut impl BufRead, sink: &Mutex<&mut (impl Write + Send)>,
     }
 }
 
-fn empty_error(stream: &mut impl Write) -> io::Result<()> {
-    stream.write_all(b"event: error\ndata: {\"error\":{\"type\":\"empty_stream\",\"message\":\"The configured provider sent no interface content.\"}}\n\n")?;
+fn emit_error(stream: &mut impl Write, kind: &str, message: &str) -> io::Result<()> {
+    let frame = format!("event: error\ndata: {{\"error\":{{\"type\":{},\"message\":{}}}}}\n\n", quote(kind), quote(message));
+    stream.write_all(frame.as_bytes())?;
     stream.flush()
+}
+
+fn empty_error(stream: &mut impl Write) -> io::Result<()> {
+    emit_error(stream, "empty_stream", "The configured provider sent no interface content.")
 }
 
 fn reviewed_error(stream: &mut impl Write) -> io::Result<()> {
-    stream.write_all(b"event: error\ndata: {\"error\":{\"type\":\"stream_interrupted\",\"message\":\"The AI did not finish the text suggestion.\"}}\n\n")?;
-    stream.flush()
+    emit_error(stream, "stream_interrupted", "The AI did not finish the text suggestion.")
 }
 
-fn stop_with_error(stream: &mut impl Write) -> io::Result<bool> {
-    reviewed_error(stream)?;
+fn stop_with_error(stream: &mut impl Write, reviewed: bool) -> io::Result<bool> {
+    if reviewed { reviewed_error(stream)?; }
+    else { emit_error(stream, "stream_interrupted", "The AI did not finish the response.")?; }
     Ok(true)
 }
 
 fn emit(sink: &Mutex<&mut (impl Write + Send)>, data: &str, has_content: &mut bool, reviewed: bool, strict_field: bool) -> io::Result<bool> {
     let mut stream = sink.lock().unwrap_or_else(|poison| poison.into_inner());
-    if data == "[DONE]" {
+    if data.trim() == "[DONE]" {
         if *has_content {
             stream.write_all(b"event: done\ndata: {\"ok\":true}\n\n")?;
             stream.flush()?;
@@ -128,7 +186,7 @@ fn emit(sink: &Mutex<&mut (impl Write + Send)>, data: &str, has_content: &mut bo
         // Ignore non-JSON keep-alive data lines without failing the stream.
         return Ok(false);
     };
-    if let Some(error) = parsed.get("error").filter(|value| !reviewed || **value != Json::Null) {
+    if let Some(error) = parsed.get("error").filter(|value| **value != Json::Null) {
         let frame = format!("event: error\ndata: {{\"error\":{}}}\n\n", error.to_json_string());
         stream.write_all(frame.as_bytes())?;
         stream.flush()?;
@@ -143,9 +201,13 @@ fn emit(sink: &Mutex<&mut (impl Write + Send)>, data: &str, has_content: &mut bo
         stream.write_all(b"event: ping\ndata: {}\n\n")?;
         stream.flush()?;
     }
-    if reviewed && first_choice(&parsed).and_then(|choice| choice.get("finish_reason")).and_then(Json::as_str)
-        .is_some_and(|reason| !reason.is_empty() && reason != "stop" && (strict_field || reason != "length" || !*has_content)) {
-        return stop_with_error(&mut *stream);
+    if let Some(reason) = first_choice(&parsed).and_then(|choice| choice.get("finish_reason")).and_then(Json::as_str) {
+        let bad = if reviewed {
+            !reason.is_empty() && reason != "stop" && (strict_field || reason != "length" || !*has_content)
+        } else {
+            reason == "content_filter" || (reason == "length" && !*has_content)
+        };
+        if bad { return stop_with_error(&mut *stream, reviewed); }
     }
     Ok(false)
 }
@@ -160,6 +222,7 @@ fn chunk_content(parsed: &Json) -> Option<&str> {
     choice
         .get("delta").and_then(|delta| delta.get("content"))
         .or_else(|| choice.get("message").and_then(|message| message.get("content")))
+        .or_else(|| choice.get("text"))
         .and_then(Json::as_str)
         .filter(|content| !content.is_empty())
 }

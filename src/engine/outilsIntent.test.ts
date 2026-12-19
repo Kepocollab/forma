@@ -86,6 +86,7 @@ describe("20 Outils OpenUI schema & prompt coverage", () => {
       ["combien d'eau je dois boire", "eau", "fr"],
       ["quoi cuisiner frigo", "frigo", "fr"],
       ["set a 12 min pasta timer", "minuteur", "en"],
+      ["Kitchen timer for pasta 10 minutes", "minuteur", "en"],
       ["weekly meal plan", "menu", "en"],
       ["plant watering schedule", "arrosage", "en"],
     ];
@@ -95,6 +96,10 @@ describe("20 Outils OpenUI schema & prompt coverage", () => {
       if (r.kind !== "tool") continue;
       expect(r.toolIds).toEqual([expected]);
       expect(r.code).toContain(JSON.stringify(lang));
+      if (prompt === "Kitchen timer for pasta 10 minutes") {
+        expect(r.code).toContain('KitchenTimer("Pasta", 10, $stMinuteur, "en")');
+        expectValidOpenUi(r.code, "KitchenTimer");
+      }
     }
   });
 });
@@ -237,5 +242,38 @@ describe("18 contract edge cases: multi-tool, mergeStatements patch, clarify, pl
     clearAllSavedToolStates();
     expect(loadLastToolState("tirelire")).toBeNull();
     expect(loadLastToolState("minuteur")).toBeNull();
+  });
+});
+
+describe("offline-only regex routing (mode: 'live' bypass)", () => {
+  it("returns { kind: 'none' } in live mode for tools, ambiguous, out-of-scope, plugin, and follow-up prompts", () => {
+    const openBill = buildOutilProgram("addition", "fr");
+    const openTimer = buildOutilProgram("minuteur", "fr", { title: "Pâtes", minutes: 10 });
+    const liveCases: ReadonlyArray<readonly [string, Parameters<typeof routeOutilPrompt>[1]]> = [
+      ["Mets un minuteur de 12 min pour les pâtes", { mode: "live", lang: "fr" }],
+      ["Kitchen timer for pasta 10 minutes", { mode: "live", lang: "en" }],
+      ["Aide-moi pour ce soir", { mode: "live", lang: "fr" }],
+      ["Organise ma journée", { mode: "live", lang: "fr" }],
+      ["Quelle est la capitale du Pérou ?", { mode: "live", lang: "fr" }],
+      ["Write a poem about autumn", { mode: "live", lang: "en" }],
+      ["Regarde mes mails Gmail", { mode: "live", lang: "fr", connectedPlugins: [] }],
+      ["Ouvre mon Google Calendar", { mode: "live", lang: "fr", connectedPlugins: [] }],
+      ["Ajoute aussi mon boss et décale à 22h30", { mode: "live", lang: "fr", openToolIds: ["addition"], currentCode: openBill }],
+      ["Mets 15 minutes", { mode: "live", lang: "fr", openToolIds: ["minuteur"], currentCode: openTimer }],
+    ];
+    for (const [prompt, opts] of liveCases) {
+      expect(routeOutilPrompt(prompt, opts), prompt).toEqual({ kind: "none" });
+    }
+  });
+
+  it("still returns OutilFallback for local fileError in live mode and routes normally in explicit offline mode", () => {
+    for (const fileError of ["empty", "too_large", "corrupted", "unreadable"] as const) {
+      const r = routeOutilPrompt("Analyse ce fichier", { mode: "live", lang: "fr", fileError });
+      expect(r.kind, fileError).toBe("tool");
+      if (r.kind === "tool") expectValidOpenUi(r.code, "OutilFallback");
+    }
+    const off = routeOutilPrompt("Mets un minuteur de 12 min", { mode: "offline", lang: "fr" });
+    expect(off.kind).toBe("tool");
+    if (off.kind === "tool") expect(off.toolIds).toEqual(["minuteur"]);
   });
 });

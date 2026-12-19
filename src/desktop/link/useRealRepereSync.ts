@@ -3,88 +3,186 @@
  *  geometry rules of DOM windows so cards, dock and pins stay on-screen and inside the frame. */
 import { useEffect, useRef } from "react";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
-import { cardPlace, dockPlace, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
+import { readCompanionBox } from "@/openui/components/outils/cadre/traitHandoff";
+import { arrowOffset, cardPlace, dockPlace, HEAD, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
+import { deoverlapPins, readVisibleTraitBox, smoothAlpha } from "./repereSyncMath";
 import type { LiveMark } from "./useReperes";
 import type { SyncRefs } from "./useRepereSync";
 import { linkWindowById, subscribeWindowTargets } from "./windowTargets";
 
-const TASKBAR = 48;
-type Memo = Record<string, string>;
+export const HIT_DIRTY_EVENT = "forma:hit-regions-dirty";
+export const REAL_BOUNDS_RESIZE_EVENT = "forma:real-bounds-resize";
+const TASKBAR = 48, ORB_SEL = '[data-testid="desktop-companion-orb"]';
+const RESIZE_REFRESH_DEBOUNCE_MS = 200, HIT_DIRTY_MOVE_MS = 180;
+const REAL_FIELD_ROLES = new Set([
+  "AXTextField", "AXSearchField", "AXComboBox", "AXPopUpButton", "AXMenuButton", "AXButton",
+  "AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXColorWell", "AXImage",
+  "AXDisclosureTriangle", "AXTabButton", "AXToggleButton", "AXSwitch", "AXDateField", "AXTimeField",
+]);
+const BROWSER_RE = /\b(?:chrome|chromium|safari|arc|firefox|brave|edge|opera|vivaldi)\b/i;
+const TOOLBAR_RE = /\b(?:textedit|pages|word|slack|discord|notion|linear|figma|vs\s*code|code|notes|mail)\b/i;
 
-export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true): void {
-  const live = useRef({ marks, sel });
-  live.current = { marks, sel };
+type Memo = Record<string, string>;
+export interface RealZLayers { readonly mark: number; readonly pin: number; readonly card: number; readonly dock: number }
+
+/** AX controls/media use element frames; split `AXTextArea` lines stay `"line"` / `"zone"`. */
+export function isRealFieldRole(role?: string): boolean { return typeof role === "string" && REAL_FIELD_ROLES.has(role); }
+export function markRoleOf(mark: LiveMark): string | undefined {
+  const rec: { readonly role?: unknown } = mark;
+  return typeof rec.role === "string" ? rec.role : undefined;
+}
+/** Chrome-height floor per macOS app class (never a dead value below `HEAD = 42`). */
+export function realHeadOffset(app?: string): number {
+  if (!app) return HEAD;
+  if (BROWSER_RE.test(app)) return 88;
+  if (TOOLBAR_RE.test(app)) return 56;
+  if (/\bfinder\b/i.test(app)) return 52;
+  return HEAD;
+}
+/** Translates a window-relative AX block, clipping X cleanly and rejecting off-window X spans. */
+export function clipRealBlock(rel: Box, W: Box): Box | null {
+  if (!Number.isFinite(rel.x) || !Number.isFinite(rel.y) || !Number.isFinite(rel.w) || !Number.isFinite(rel.h)) return null;
+  if (rel.w <= 0 || rel.h <= 0 || W.w <= 4 || W.h <= 4) return null;
+  const rawX = W.x + rel.x, rawY = W.y + rel.y;
+  if (rawX + rel.w <= W.x + 2 || rawX >= W.x + W.w - 2) return null;
+  const x0 = Math.max(W.x + 2, rawX), x1 = Math.min(W.x + W.w - 2, rawX + rel.w);
+  const w = x1 - x0;
+  return w > 0 ? { x: x0, y: rawY, w, h: rel.h } : null;
+}
+/** Layer stack: portaled overlay uses unified `140..143` band above `wd-stage` (`z:60`). */
+export function realZLayers(inPortal: boolean, winZ: number): RealZLayers {
+  return inPortal ? { mark: 140, pin: 141, card: 142, dock: 143 } : { mark: winZ + 1, pin: winZ + 2, card: winZ + 3, dock: winZ + 4 };
+}
+/** Reads the live desktop Trait box without ever falling back to the hidden Home orb. */
+function readRealTraitBox(zoom: number): Box | null {
+  if (typeof document === "undefined") return null;
+  const slot = document.querySelector<HTMLElement>(ORB_SEL), sr = slot?.getBoundingClientRect();
+  if (!slot || !sr || sr.width < 1 || sr.height < 1) return null;
+  if (typeof getComputedStyle === "function") {
+    const scs = getComputedStyle(slot);
+    if (scs.visibility === "hidden" || scs.display === "none" || Number(scs.opacity) <= 0.05) return null;
+    const body = slot.querySelector<HTMLElement>(".trait-body"), bcs = body ? getComputedStyle(body) : null;
+    if (bcs && (bcs.visibility === "hidden" || bcs.display === "none" || Number(bcs.opacity) <= 0.05)) return null;
+  }
+  const cb = readCompanionBox();
+  if (cb && cb.w > 8 && cb.h > 8) return { x: cb.x, y: cb.y, w: cb.w, h: cb.h };
+  return readVisibleTraitBox(zoom);
+}
+function emitHitDirty(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(HIT_DIRTY_EVENT));
+}
+
+export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, onRelBoundsResize?: (rect: Box) => void): void {
+  const live = useRef({ marks, sel, onRelBoundsResize });
+  live.current = { marks, sel, onRelBoundsResize };
   const wakeRef = useRef<() => void>(() => {});
-  const settleRef = useRef(0);
+  const lastTraitRef = useRef<Box | null>(null);
 
   useEffect(() => {
     if (!enabled) return undefined;
-    let raf = 0, last = 0, stopped = false;
-    let settleUntil = performance.now() + 1600;
+    let raf = 0, last = 0, stopped = false, wasSettling = false, dirtyMoveAt = 0;
+    let settleUntil = performance.now() + 1600, resizeTimer: number | null = null;
+    let zoom = readZoom(), boundLayer: Element | null = null, boundSlot: Element | null = null, boundTb: Element | null = null, boundWrap: Element | null = null, watchedCard: Element | null = null;
+    let lastVisSig = "", lastGeoSig = "";
+    const lastSize = { w: 0, h: 0, ready: false };
     const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let reduced = Boolean(mq?.matches);
     const memo = new WeakMap<HTMLElement, Memo>();
     const memoOf = (el: HTMLElement): Memo => { let m = memo.get(el); if (!m) { m = {}; memo.set(el, m); } return m; };
     const put = (el: HTMLElement | null | undefined, x: number, y: number) => { if (!el) return; const m = memoOf(el), v = `${x}px ${y}px`; if (m.tr !== v) { m.tr = v; el.style.translate = v; } };
-    const setWidth = (el: HTMLElement | null | undefined, w: number) => { if (!el) return; const m = memoOf(el), v = `${w}px`; if (m.w !== v) { m.w = v; el.style.width = v; } };
-    const setHeight = (el: HTMLElement | null | undefined, h: number) => { if (!el) return; const m = memoOf(el), v = `${h}px`; if (m.h !== v) { m.h = v; el.style.height = v; } };
+    const setDim = (el: HTMLElement | null | undefined, k: "w" | "h", n: number) => { if (!el) return; const m = memoOf(el), v = `${n}px`; if (m[k] !== v) { m[k] = v; el.style[k === "w" ? "width" : "height"] = v; } };
     const setVisible = (el: HTMLElement | null | undefined, on: boolean) => { if (!el) return; const m = memoOf(el), v = on ? "" : "hidden"; if (m.vis !== v) { m.vis = v; el.style.visibility = v; } };
-    const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side", value: string) => {
-      if (!el) return; const m = memoOf(el), k = `data:${key}`; if (m[k] === value) return; m[k] = value;
-      if (value) el.dataset[key] = value; else delete el.dataset[key];
-    };
-    const setVar = (el: HTMLElement | null | undefined, name: string, value: string) => {
-      if (!el) return; const m = memoOf(el), k = `var:${name}`; if (m[k] === value) return; m[k] = value;
-      if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
-    };
-    const setZIndex = (el: HTMLElement | null | undefined, z: number) => {
-      if (!el) return; const m = memoOf(el), v = String(z);
-      if (m.z === v) return; m.z = v; el.style.zIndex = v;
-    };
+    const setData = (el: HTMLElement | null | undefined, key: "kind" | "edge" | "side" | "arrow", value: string) => { if (!el) return; const m = memoOf(el), k = `data:${key}`; if (m[k] !== value) { m[k] = value; if (value) el.dataset[key] = value; else delete el.dataset[key]; } };
+    const setVar = (el: HTMLElement | null | undefined, name: string, value: string) => { if (!el) return; const m = memoOf(el), k = `var:${name}`; if (m[k] !== value) { m[k] = value; if (value) el.style.setProperty(name, value); else el.style.removeProperty(name); } };
+    const setZIndex = (el: HTMLElement | null | undefined, z: number) => { if (!el) return; const m = memoOf(el), v = String(z); if (m.z !== v) { m.z = v; el.style.zIndex = v; } };
+    const clearResizeTimer = () => { if (resizeTimer !== null) { window.clearTimeout(resizeTimer); resizeTimer = null; } };
     const hideAll = () => {
       for (const el of refs.marks.current ?? []) setVisible(el, false);
       for (const el of refs.pins.current ?? []) setVisible(el, false);
-      setVisible(refs.card.current, false);
-      setVisible(refs.dock.current, false);
-      setVisible(refs.scan.current, false);
-      at.ready = false; dkAt.ready = false; last = 0;
+      setVisible(refs.card.current, false); setVisible(refs.dock.current, false); setVisible(refs.scan.current, false);
+      at.ready = false; dkAt.ready = false; last = 0; lastSize.ready = false; clearResizeTimer();
+      if (lastVisSig !== "hidden") { lastVisSig = "hidden"; lastGeoSig = ""; emitHitDirty(); }
+    };
+
+    const schedule = () => { if (!stopped && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
+    const onTransition = () => { settleUntil = Math.max(settleUntil, performance.now() + 620); schedule(); };
+    const mo = new MutationObserver(schedule);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    const syncObservers = (layerEl: Element | null, cardEl: Element | null) => {
+      const slot = document.querySelector<HTMLElement>(ORB_SEL);
+      const tbEl = slot?.querySelector<HTMLElement>(".trait-body") ?? null;
+      const wrapEl = slot?.closest<HTMLElement>('[style*="translate3d"]') ?? slot?.parentElement?.parentElement ?? null;
+      if (layerEl !== boundLayer) { if (boundLayer) ro?.unobserve(boundLayer); boundLayer = layerEl; if (boundLayer) ro?.observe(boundLayer); }
+      if (cardEl !== watchedCard) { if (watchedCard) ro?.unobserve(watchedCard); watchedCard = cardEl; if (cardEl) ro?.observe(cardEl); }
+      if (wrapEl !== boundWrap) {
+        if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
+        boundWrap = wrapEl;
+        if (boundWrap) { boundWrap.addEventListener("transitionstart", onTransition, { passive: true }); boundWrap.addEventListener("transitionend", onTransition, { passive: true }); }
+      }
+      if (slot !== boundSlot || tbEl !== boundTb || wrapEl !== boundWrap) {
+        boundSlot = slot; boundTb = tbEl; mo.disconnect();
+        if (boundSlot) mo.observe(boundSlot, { attributes: true, attributeFilter: ["style", "class"] });
+        if (boundTb) mo.observe(boundTb, { attributes: true, attributeFilter: ["style"] });
+        if (boundWrap) mo.observe(boundWrap, { attributes: true, attributeFilter: ["style"] });
+      }
+    };
+    const noteWinSize = (W: Box, hasRelMarks: boolean) => {
+      if (!lastSize.ready) { lastSize.w = W.w; lastSize.h = W.h; lastSize.ready = true; return; }
+      if (Math.abs(W.w - lastSize.w) <= 1 && Math.abs(W.h - lastSize.h) <= 1) return;
+      lastSize.w = W.w; lastSize.h = W.h;
+      if (!hasRelMarks) return;
+      clearResizeTimer();
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null; if (stopped || document.hidden) return;
+        const rect = { x: W.x, y: W.y, w: W.w, h: W.h };
+        live.current.onRelBoundsResize?.(rect);
+        window.dispatchEvent(new CustomEvent(REAL_BOUNDS_RESIZE_EVENT, { detail: { windowId, ...rect } }));
+      }, RESIZE_REFRESH_DEBOUNCE_MS);
     };
 
     const frame = (now: number) => {
-      raf = 0; settleRef.current = 0;
-      if (stopped) return;
+      raf = 0;
+      if (stopped || document.hidden) return;
       const win = linkWindowById(windowId), layer = refs.layer.current;
       if (!win || win.kind !== "real" || !layer) { hideAll(); return; }
+      const card = refs.card.current;
+      syncObservers(layer, card);
+
+      // Phase 1 — READ ONLY.
       const L = layer.getBoundingClientRect();
       const W: Box = { x: win.rect.x, y: win.rect.y, w: win.rect.w, h: win.rect.h };
       if (W.w < 40 || W.h < 40) { hideAll(); return; }
-      const dt = last ? Math.min(64, now - last) : 16;
-      const card = refs.card.current;
+      const dt = last ? Math.min(64, Math.max(0, now - last)) : 16;
       const cardH = card ? card.offsetHeight : 0;
       const { marks: list, sel: s } = live.current;
+      noteWinSize(W, list.some((m) => Boolean(m && m.anchor !== "win" && m.relBox)));
+      const headOffset = realHeadOffset(win.app);
       const layouts: (MarkLayout | null)[] = [];
-      let anchor: Box = { x: W.x, y: W.y + 22, w: W.w, h: 44 };
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m) { layouts.push(null); continue; }
-        let layout: MarkLayout;
-        if (m.anchor === "win" || !m.relBox) layout = markLayout("win", W, W);
-        else {
-          const rel = m.relBox;
-          const x0 = Math.max(W.x + 2, W.x + rel.x), y0 = Math.max(W.y, W.y + rel.y);
-          const x1 = Math.min(W.x + W.w - 2, W.x + rel.x + rel.w), y1 = Math.min(W.y + W.h, W.y + rel.y + rel.h);
-          const box = { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
-          layout = markLayout(markKind(false, box, W, false), box, W, 38);
-        }
-        layouts.push(layout);
-        if (i === s) anchor = layout.kind === "win" || !layout.pin ? { x: W.x, y: W.y + 22, w: W.w, h: 44 } : layout.mark ?? { x: layout.pin.x, y: layout.pin.y, w: 22, h: 22 };
+        if (m.anchor === "win" || !m.relBox) { layouts.push(markLayout("win", W, W, headOffset)); continue; }
+        const clipped = clipRealBlock(m.relBox, W);
+        if (!clipped) { layouts.push(null); continue; }
+        layouts.push(markLayout(markKind(false, clipped, W, isRealFieldRole(markRoleOf(m))), clipped, W, headOffset));
       }
+      const placedPins = deoverlapPins(layouts, W, headOffset);
+      const activePins = placedPins.filter((p): p is { x: number; y: number } => p !== null);
+      const activeMarks = layouts.flatMap((l, i) => (l?.mark && !list[i]?.stale ? [l.mark] : []));
+      const selLayout = layouts[s], selPin = placedPins[s];
+      const anchor: Box = !selLayout || selLayout.kind === "win" || (!selLayout.mark && !selPin)
+        ? { x: W.x, y: W.y + 22, w: W.w, h: 44 }
+        : selLayout.mark ?? { x: selPin!.x, y: selPin!.y, w: PIN, h: PIN };
       const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
-      const zoom = readZoom(), half = Math.round(28 * zoom);
-      const tb = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body')?.getBoundingClientRect();
-      const dock = dockPlace(W, screen, tb && (tb.left !== 0 || tb.top !== 0) ? { x: tb.left - half, y: tb.top - half, w: half * 2, h: half * 2 } : null, bubbleScaleForZoom(zoom));
-      const place = card ? cardPlace(W, anchor, cardH, dock, screen, layouts.flatMap((l) => (l?.pin ? [l.pin] : []))) : null;
-      const kc = 1 - Math.pow(1 - 0.2, dt / 16.7);
+      const liveTrait = readRealTraitBox(zoom), dockScale = bubbleScaleForZoom(zoom);
+      const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true";
+      if (liveTrait) lastTraitRef.current = liveTrait;
+      else if (!nbDrawing) lastTraitRef.current = null;
+      const traitBox = liveTrait ?? (nbDrawing ? lastTraitRef.current : null);
+      const dock = dockPlace(W, screen, traitBox, dockScale);
+      const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset, marks: activeMarks }) : null;
+      const kc = smoothAlpha(dt, 13.36);
       const dkFar = Math.abs(dock.x - dkAt.x) > 520 || Math.abs(dock.y - dkAt.y) > 520;
       if (!dkAt.ready || dkFar || reduced) { dkAt.x = dock.x; dkAt.y = dock.y; dkAt.ready = true; }
       else { dkAt.x += (dock.x - dkAt.x) * kc; dkAt.y += (dock.y - dkAt.y) * kc; }
@@ -99,110 +197,80 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
         if (!cardSettling) { at.x = place.x; at.y = place.y; }
         settling = settling || cardSettling;
       }
+      const inPortal = Boolean(layer.closest("#forma-desktop-host")) && !layer.closest(".wd-stage");
+      const z = realZLayers(inPortal, win.z);
 
       // Phase 2 — WRITE ONLY.
-      const markEls = refs.marks.current, pinEls = refs.pins.current, baseZ = win.z;
-      const edges = { up: 0, down: 0 };
-      const placedPins: Array<{ x: number; y: number }> = [];
+      const markEls = refs.marks.current, pinEls = refs.pins.current;
+      let visPins = 0;
       for (let i = 0; i < layouts.length; i++) {
-        const layout = layouts[i], mk = markEls?.[i], pin = pinEls?.[i];
-        setZIndex(mk, baseZ + 1); setZIndex(pin, baseZ + 2);
+        const layout = layouts[i], mk = markEls?.[i], pin = pinEls?.[i], pp = placedPins[i];
+        setZIndex(mk, z.mark); setZIndex(pin, z.pin);
         if (!layout) { setVisible(mk, false); setVisible(pin, false); continue; }
         if (mk) {
           setData(mk, "kind", layout.kind);
-          if (layout.mark) {
-            put(mk, layout.mark.x - L.left, layout.mark.y - L.top);
-            setWidth(mk, layout.mark.w); setHeight(mk, layout.mark.h);
-            setVisible(mk, true);
-          } else setVisible(mk, false);
+          if (layout.mark) { put(mk, layout.mark.x - L.left, layout.mark.y - L.top); setDim(mk, "w", layout.mark.w); setDim(mk, "h", layout.mark.h); setVisible(mk, true); }
+          else setVisible(mk, false);
         }
         if (pin) {
-          if (!layout.pin) { setVisible(pin, false); }
-          else {
-            const shift = layout.edge ? edges[layout.edge]++ * (PIN + 6) : 0;
-            let px = Math.max(W.x + 6, Math.min(W.x + W.w - PIN - 6, layout.pin.x - shift));
-            const py = layout.pin.y;
-            for (let tries = 0; tries < 4 && placedPins.some((p) => Math.abs(p.x - px) < PIN + 4 && Math.abs(p.y - py) < PIN + 4); tries++) {
-              px = Math.max(W.x + 6, px - (PIN + 6));
-            }
-            placedPins.push({ x: px, y: py });
-            put(pin, px - L.left, py - L.top);
-            setData(pin, "edge", layout.edge ?? "");
-            setVisible(pin, true);
-          }
+          if (!pp) setVisible(pin, false);
+          else { visPins += 1; put(pin, pp.x - L.left, pp.y - L.top); setData(pin, "edge", layout.edge ?? ""); setVisible(pin, true); }
         }
       }
       const dk = refs.dock.current;
-      if (dk) {
-        setZIndex(dk, baseZ + 2);
-        put(dk, dkAt.x - L.left, dkAt.y - L.top);
-        setWidth(dk, dock.w);
-        setVisible(dk, true);
-      }
+      if (dk) { setZIndex(dk, z.dock); put(dk, dkAt.x - L.left, dkAt.y - L.top); setDim(dk, "w", dock.w); setVisible(dk, true); }
       const sc = refs.scan.current;
-      if (sc) {
-        setZIndex(sc, baseZ + 1);
-        put(sc, W.x - L.left, W.y + 36 - L.top);
-        setWidth(sc, W.w);
-        setVar(sc, "--rp-h", `${Math.max(0, W.h - 46)}px`);
-        setVisible(sc, true);
-      }
+      if (sc) { setZIndex(sc, z.mark); put(sc, W.x - L.left, W.y + 36 - L.top); setDim(sc, "w", W.w); setVar(sc, "--rp-h", `${Math.max(0, W.h - 46)}px`); setVisible(sc, true); }
       if (card && place) {
-        setZIndex(card, baseZ + 2);
-        put(card, at.x - L.left, at.y - L.top);
-        setWidth(card, place.w);
-        setData(card, "side", place.side);
-        if (place.arrow === null) setVar(card, "--rp-arrow", "");
-        else setVar(card, "--rp-arrow", `${Math.min(Math.max(anchor.y + Math.min(anchor.h, 44) / 2 - at.y - 6, 14), cardH - 26)}px`);
+        setZIndex(card, z.card); put(card, at.x - L.left, at.y - L.top); setDim(card, "w", place.w); setData(card, "side", place.side);
+        if (place.arrow === null) { setVar(card, "--rp-arrow", ""); setData(card, "arrow", ""); }
+        else { const ao = arrowOffset(anchor, at.y, cardH); setVar(card, "--rp-arrow", ao === null ? "" : `${ao}px`); setData(card, "arrow", ao === null ? "off" : ""); }
         setVisible(card, true);
       }
-      last = now;
-      if (settling || now < settleUntil) schedule();
+      const visSig = `${visPins}:${dk ? 1 : 0}:${card && place ? 1 : 0}`;
+      const geoSig = `${visSig}:${dk ? `${Math.round(dkAt.x / 2)},${Math.round(dkAt.y / 2)}` : "x"}:${card && place ? `${Math.round(at.x / 2)},${Math.round(at.y / 2)}` : "x"}`;
+      const visChanged = visSig !== lastVisSig;
+      const settledMoved = !settling && geoSig !== lastGeoSig;
+      lastVisSig = visSig;
+      if (!settling) lastGeoSig = geoSig;
+      if (visChanged || settledMoved || (wasSettling && !settling) || (settling && now - dirtyMoveAt >= HIT_DIRTY_MOVE_MS)) {
+        dirtyMoveAt = now;
+        emitHitDirty();
+      }
+      wasSettling = settling;
+      if (settling || now < settleUntil) { last = now; schedule(); }
+      else last = 0;
     };
 
-    const schedule = () => {
-      if (stopped) return;
-      if (!raf) raf = requestAnimationFrame(frame);
-      settleRef.current = 1;
-    };
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0 || performance.now() < settleUntil) schedule(); };
-    const onResize = () => schedule();
-    const onZoom = () => schedule();
-    const onTargets = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
-    const offTargets = subscribeWindowTargets(onTargets);
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    const layerEl = refs.layer.current;
-    if (ro && layerEl) ro.observe(layerEl);
-    let watchedCard: Element | null = null;
-    const watchCard = (card: HTMLDivElement | null) => { if (!ro || card === watchedCard) return; if (watchedCard) ro.unobserve(watchedCard); watchedCard = card; if (card) ro.observe(card); };
-    const tbEl = document.querySelector<HTMLElement>('[data-testid="desktop-companion-orb"] .trait-body');
-    const mo = new MutationObserver(schedule);
-    if (tbEl) mo.observe(tbEl, { attributes: true, attributeFilter: ["style"] });
-    window.addEventListener("resize", onResize);
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onMove, { capture: true, passive: true });
-    window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
-    const wake = () => {
-      settleUntil = Math.max(settleUntil, performance.now() + 400);
-      watchCard(refs.card.current);
-      schedule();
+    const onResize = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
+    const onZoom = (e: Event) => { const d = (e as CustomEvent<number>).detail; zoom = typeof d === "number" && Number.isFinite(d) && d > 0 ? d : readZoom(); settleUntil = Math.max(settleUntil, performance.now() + 300); schedule(); };
+    const onReduced = (e: MediaQueryListEvent) => { reduced = e.matches; schedule(); };
+    const onVisibility = () => {
+      last = 0; dirtyMoveAt = 0;
+      if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearResizeTimer(); return; }
+      settleUntil = Math.max(settleUntil, performance.now() + 400); wake();
     };
-    wakeRef.current = wake;
-    wake();
+    const onTargets = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
+    const onHandoffDone = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); schedule(); };
+    const offTargets = subscribeWindowTargets(onTargets);
+    window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onMove, { capture: true, passive: true }); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
+    window.addEventListener("forma:draw-handoff-done", onHandoffDone);
+    document.addEventListener("visibilitychange", onVisibility); mq?.addEventListener?.("change", onReduced);
+    const wake = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); syncObservers(refs.layer.current, refs.card.current); schedule(); };
+    wakeRef.current = wake; wake();
     return () => {
-      stopped = true; cancelAnimationFrame(raf);
-      wakeRef.current = () => {};
+      stopped = true; cancelAnimationFrame(raf); clearResizeTimer(); wakeRef.current = () => {}; lastTraitRef.current = null;
       offTargets(); ro?.disconnect(); mo.disconnect();
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onMove, { capture: true });
-      window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
+      if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
+      window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onMove, { capture: true }); window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
+      window.removeEventListener("forma:draw-handoff-done", onHandoffDone);
+      document.removeEventListener("visibilitychange", onVisibility); mq?.removeEventListener?.("change", onReduced);
+      emitHitDirty();
     };
   }, [windowId, refs, enabled]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    settleRef.current = 1;
-    wakeRef.current();
-  }, [marks, sel, enabled]);
+  useEffect(() => { if (enabled) wakeRef.current(); }, [marks, sel, enabled]);
 }

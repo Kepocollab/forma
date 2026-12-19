@@ -75,7 +75,7 @@ function SheetMini({ item, lang }: { item: SavedCreation; lang: "fr" | "en" }): 
     : KIND_ICON[item.kind === "dev" || item.kind === "workspace" || item.kind === "monid" ? item.kind : "rich"];
   const kindLabel = isOutil
     ? (lang === "fr" ? OUTIL_META[item.toolId as OutilId].titleFr : OUTIL_META[item.toolId as OutilId].titleEn)
-    : item.kind === "dev" ? "Git" : item.kind === "workspace" ? "Workspace" : item.kind === "monid" ? "Monid" : "Vue";
+    : item.kind === "dev" ? "Git" : item.kind === "workspace" ? "Workspace" : item.kind === "monid" ? "Monid" : (lang === "fr" ? "Vue" : "View");
   const showTag = kindLabel.toLowerCase() !== item.title.toLowerCase();
   return (
     <div className="sf-sheet-mini" style={{ "--sf-ink": inkCssVar(item.ink) } as CSSProperties}>
@@ -107,13 +107,23 @@ type CardProps = {
   deleting?: boolean;
 };
 
-/** Visual miniature card for a saved note, tool, or view — never a raw filename list. */
+function buildCardSummary(item: SavedCreation): string {
+  const headline = item.preview.headline?.trim() ?? "";
+  const firstRaw = item.preview.lines[0]?.replace(/^\[[ x]\]\s*|^•\s*/i, "").trim() ?? "";
+  const titleLow = item.title.trim().toLowerCase();
+  const firstLine = firstRaw && firstRaw.toLowerCase() !== titleLow ? firstRaw : "";
+  if (headline && firstLine) return `${headline} · ${firstLine}`;
+  return headline || firstLine;
+}
+
+/** Visual miniature drawer row for a saved note, tool, or view — never a raw filename list. */
 export const CreationPreviewCard = memo(function CreationPreviewCard({
   item, lang, index, onOpen, onRename, onDelete, deleting = false,
 }: CardProps): JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.title);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const summary = buildCardSummary(item);
 
   useEffect(() => {
     if (!editing || !inputRef.current) return;
@@ -128,19 +138,20 @@ export const CreationPreviewCard = memo(function CreationPreviewCard({
     setEditing(false);
   };
 
+  const stage = (
+    <div className="sf-stage" aria-hidden="true">
+      {item.kind === "notebook" ? <NotebookMini item={item} lang={lang} /> : <SheetMini item={item} lang={lang} />}
+    </div>
+  );
+
   return (
-    <article className="sf-card" data-testid={`creation-card-${item.id}`} data-deleting={deleting ? "true" : undefined}
-      aria-hidden={deleting || undefined} style={{ "--sf-delay": `${Math.min(index * 28, 224)}ms` } as CSSProperties}>
-      <button type="button" className="sf-open-btn" data-testid={`creation-card-open-${item.id}`} disabled={deleting}
-        aria-label={lang === "fr" ? `Ouvrir ${item.title}` : `Open ${item.title}`}
-        onClick={(e) => onOpen(item, e.currentTarget.getBoundingClientRect())}>
-        <div className="sf-stage">
-          {item.kind === "notebook" ? <NotebookMini item={item} lang={lang} /> : <SheetMini item={item} lang={lang} />}
-        </div>
-      </button>
-      <div className="sf-card-foot">
-        <div className="sf-card-meta">
-          {editing ? (
+    <article className="sf-card" data-layout="row" data-testid={`creation-card-${item.id}`}
+      data-deleting={deleting ? "true" : undefined} aria-hidden={deleting || undefined}
+      style={{ "--sf-delay": `${Math.min(index * 26, 208)}ms` } as CSSProperties}>
+      {editing ? (
+        <div className="sf-open-btn is-editing">
+          {stage}
+          <div className="sf-card-meta">
             <input ref={inputRef} className="sf-rename-input" value={draft} maxLength={60}
               aria-label={lang === "fr" ? "Renommer la création" : "Rename creation"}
               onChange={(e) => setDraft(e.target.value)}
@@ -149,21 +160,31 @@ export const CreationPreviewCard = memo(function CreationPreviewCard({
                 else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setDraft(item.title); setEditing(false); }
               }}
               onBlur={commit} />
-          ) : (
-            <span className="sf-card-title" onDoubleClick={startEdit} title={item.title}>{item.title}</span>
-          )}
-          <span className="sf-card-time">{formatRelativeTime(item.updatedAt, lang)}</span>
+            {summary ? <span className="sf-card-summary" title={summary}>{summary}</span> : null}
+            <span className="sf-card-time">{formatRelativeTime(item.updatedAt, lang)}</span>
+          </div>
         </div>
-        <div className="sf-card-actions">
-          <button type="button" className="sf-icon-btn" data-testid={`creation-rename-${item.id}`} disabled={deleting}
-            aria-label={lang === "fr" ? `Renommer ${item.title}` : `Rename ${item.title}`} onClick={startEdit}>
-            <Pencil size={13} strokeWidth={1.85} aria-hidden="true" />
-          </button>
-          <button type="button" className="sf-icon-btn sf-icon-danger" data-testid={`creation-delete-${item.id}`} disabled={deleting}
-            aria-label={lang === "fr" ? `Supprimer ${item.title}` : `Delete ${item.title}`} onClick={() => onDelete(item.id)}>
-            <Trash2 size={13} strokeWidth={1.85} aria-hidden="true" />
-          </button>
-        </div>
+      ) : (
+        <button type="button" className="sf-open-btn" data-testid={`creation-card-open-${item.id}`} disabled={deleting}
+          aria-label={lang === "fr" ? `Ouvrir ${item.title}` : `Open ${item.title}`}
+          onClick={(e) => onOpen(item, e.currentTarget.getBoundingClientRect())}>
+          {stage}
+          <div className="sf-card-meta">
+            <span className="sf-card-title" title={item.title}>{item.title}</span>
+            {summary ? <span className="sf-card-summary" title={summary}>{summary}</span> : null}
+            <span className="sf-card-time">{formatRelativeTime(item.updatedAt, lang)}</span>
+          </div>
+        </button>
+      )}
+      <div className="sf-card-actions">
+        <button type="button" className="sf-icon-btn" data-testid={`creation-rename-${item.id}`} disabled={deleting}
+          aria-label={lang === "fr" ? `Renommer ${item.title}` : `Rename ${item.title}`} onClick={startEdit}>
+          <Pencil size={14} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+        <button type="button" className="sf-icon-btn sf-icon-danger" data-testid={`creation-delete-${item.id}`} disabled={deleting}
+          aria-label={lang === "fr" ? `Supprimer ${item.title}` : `Delete ${item.title}`} onClick={() => onDelete(item.id)}>
+          <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
+        </button>
       </div>
     </article>
   );

@@ -1,16 +1,42 @@
 import { ExternalLink, FolderPlus, Loader2, Lock, RotateCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { GitHubIcon } from "./GitBrandIcons";
 import type { GitHubConnectionStatus, GitHubUserRepo } from "@/engine/gitBridgeClient";
 import type { LocalGitRepo } from "@/engine/gitDiscoveryClient";
 
-const SOFT = "forma-press forma-focus-glow shrink-0 cursor-pointer rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
-const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)] transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-40";
-const PANEL = "gt-anim-panel mx-2 mb-1.5 flex flex-col gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-2.5";
-const ROW = "forma-focus-glow flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5";
+const SOFT = "forma-press forma-focus-glow inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
+const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-40";
+const PANEL = "gt-anim-panel mx-1.5 mt-2 mb-2.5 flex flex-col gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
+const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
 const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
-const NOTE = "min-w-0 text-[11.5px] leading-snug text-[var(--fg-muted)]";
-const REPO_ROW = "gt-repo-row forma-focus-glow flex min-h-[30px] items-center justify-between gap-2 rounded-[8px] px-2 text-left text-[12px] text-[var(--fg)] hover:bg-[var(--surface-hover)]";
+const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
+const REPO_ROW = "gt-repo-row forma-focus-glow flex min-h-[34px] items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[12.5px] text-[var(--fg)]";
+
+function RovingGroup({
+  active, selector, className, role, ariaLabel, children,
+}: {
+  active: boolean; selector: string; className: string; role?: "listbox"; ariaLabel?: string; children: ReactNode;
+}) {
+  const roving = useRovingHighlight(selector);
+  const { clear } = roving;
+  useLayoutEffect(() => { if (!active) clear(); }, [active, clear]);
+  return (
+    <div
+      ref={roving.containerRef}
+      role={role}
+      aria-label={ariaLabel}
+      className={`forma-roving-host ${className}`}
+      onPointerMove={roving.onPointerMove}
+      onPointerLeave={roving.onPointerLeave}
+      onFocusCapture={roving.onFocusCapture}
+      onBlurCapture={roving.onBlurCapture}
+    >
+      <RovingPill style={roving.pillStyle} className="gt-roving-pill" />
+      {children}
+    </div>
+  );
+}
 
 const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -39,6 +65,7 @@ export interface GitHubDrawerProps {
   readonly active: boolean;
   readonly fr: boolean;
   readonly gh: GitHubConnectionStatus | null;
+  readonly demoActive: boolean;
   readonly repos: readonly GitHubUserRepo[];
   readonly busy: boolean;
   readonly error: string | null;
@@ -52,15 +79,25 @@ export interface GitHubDrawerProps {
   readonly onManualSubmit: () => void;
   readonly onDisconnect: () => void;
   readonly onPickRepo: (repo: GitHubUserRepo) => void;
+  readonly onTryDemo: (el: HTMLElement | null) => void;
+  readonly onOpenDemoRepo: (repoName: string, el: HTMLElement | null) => void;
+  readonly onExitDemo: () => void;
 }
 
+const DEMO_GH_REPOS = [
+  { name: "portfolio-site", meta: "2 PR · ★ 42" },
+  { name: "budget-cli", meta: "1 issue · ★ 7" },
+  { name: "design-tokens", meta: "1 review · ★ 118" },
+] as const;
+
 export function GitHubDrawer({
-  active, fr, gh, repos, busy, error, device, showManual, manualName,
+  active, fr, gh, demoActive, repos, busy, error, device, showManual, manualName,
   onManualChange, onToggleManual, onOneClickConnect, onSwitchAccount, onManualSubmit, onDisconnect, onPickRepo,
+  onTryDemo, onOpenDemoRepo, onExitDemo,
 }: GitHubDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const viewKey = gh?.connected ? "connected" : device ? "device" : "signin";
+  const viewKey = gh?.connected ? "connected" : demoActive ? "demo" : device ? "device" : "signin";
   useSmoothHeight(panelRef, `${active}:${viewKey}:${repos.length}:${showManual}:${Boolean(error)}`);
   useEffect(() => {
     if (active && showManual && !gh?.connected) {
@@ -71,30 +108,29 @@ export function GitHubDrawer({
 
   return (
     <div ref={panelRef} className={PANEL} data-testid={active ? "git-tools-github-panel" : undefined}>
-      <div key={viewKey} className="gt-view-swap flex flex-col gap-2">
+      <div key={viewKey} className="gt-view-swap flex flex-col gap-2.5">
         {gh?.connected ? (
           <>
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="min-w-0 truncate text-[12.5px] font-medium text-[var(--fg)]">{gh.username ? `@${gh.username}` : gh.defaultRepo}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                <button type="button" data-testid="github-switch-account" disabled={!active || busy} onClick={onSwitchAccount} className={SOFT}>{fr ? "Changer" : "Switch"}</button>
-                <button type="button" disabled={!active || busy} onClick={onDisconnect} className={SOFT}>{fr ? "Déconnecter" : "Disconnect"}</button>
-              </div>
-            </div>
-            {repos.length > 0 && (
-              <div className="flex max-h-[188px] flex-col gap-0.5 overflow-y-auto" role="listbox" aria-label={fr ? "Vos dépôts GitHub" : "Your GitHub repos"}>
+            {repos.length > 0 ? (
+              <RovingGroup active={active} selector=".gt-repo-row:not(:disabled)" role="listbox" ariaLabel={fr ? "Vos dépôts GitHub" : "Your GitHub repos"} className="flex max-h-[196px] flex-col gap-1 overflow-y-auto">
                 {repos.map((repo) => (
                   <button key={repo.fullName} type="button" role="option" aria-selected={gh.defaultRepo === repo.fullName} disabled={!active || busy}
-                    onClick={() => onPickRepo(repo)} className={`${REPO_ROW}${gh.defaultRepo === repo.fullName ? " bg-[var(--surface-hover)] font-medium" : ""}`}>
-                    <span className="flex min-w-0 items-center gap-1.5 truncate">
-                      {repo.isPrivate && <Lock size={11} strokeWidth={2} className="shrink-0 text-[var(--fg)] opacity-65" aria-hidden="true" />}
+                    onClick={() => onPickRepo(repo)} className={`${REPO_ROW}${gh.defaultRepo === repo.fullName ? " gt-repo-selected font-medium" : ""}`}>
+                    <span className="flex min-w-0 items-center gap-2 truncate">
+                      {repo.isPrivate && <Lock size={12} strokeWidth={1.9} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />}
                       <span className="truncate">{repo.fullName}</span>
                     </span>
-                    <span className="num shrink-0 text-[11px] text-[var(--fg)] opacity-75">★ {repo.stars}</span>
+                    <span className="num shrink-0 text-[12px] text-[var(--fg-muted)]">★ {repo.stars}</span>
                   </button>
                 ))}
-              </div>
+              </RovingGroup>
+            ) : (
+              <span className="px-2.5 text-[12.5px] font-medium text-[var(--fg)]">{gh.username ? `@${gh.username}` : gh.defaultRepo}</span>
             )}
+            <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
+              <button type="button" data-testid="github-switch-account" disabled={!active || busy} onClick={onSwitchAccount} className="gt-action-btn forma-focus-glow">{fr ? "Changer" : "Switch"}</button>
+              <button type="button" disabled={!active || busy} onClick={onDisconnect} className="gt-action-btn forma-focus-glow">{fr ? "Déconnecter" : "Disconnect"}</button>
+            </RovingGroup>
           </>
         ) : device ? (
           <div className="flex items-center justify-between gap-2 rounded-[9px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1.5">
@@ -106,9 +142,28 @@ export function GitHubDrawer({
               <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
             </a>
           </div>
+        ) : demoActive ? (
+          <>
+            <RovingGroup active={active} selector=".gt-repo-row:not(:disabled)" role="listbox" ariaLabel={fr ? "Dépôts de démo" : "Sample repositories"} className="flex flex-col gap-1">
+              {DEMO_GH_REPOS.map((repo) => (
+                <button key={repo.name} type="button" role="option" aria-selected={false} disabled={!active}
+                  onClick={(e) => onOpenDemoRepo(repo.name, e.currentTarget)} className={REPO_ROW}>
+                  <span className="truncate">{repo.name}</span>
+                  <span className="num shrink-0 text-[12px] text-[var(--fg-muted)]">{repo.meta}</span>
+                </button>
+              ))}
+            </RovingGroup>
+            <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
+              <button type="button" data-testid="github-demo-open" disabled={!active} onClick={(e) => onOpenDemoRepo("portfolio-site", e.currentTarget)} className="gt-action-btn forma-focus-glow">{fr ? "Ouvrir PR & issues" : "Open PRs & issues"}</button>
+              <button type="button" data-testid="github-demo-exit" disabled={!active} onClick={onExitDemo} className="gt-action-btn forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
+            </RovingGroup>
+          </>
         ) : (
           <>
-            <button type="button" data-testid="github-oneclick-connect" disabled={!active || busy} onClick={onOneClickConnect} className={`${PRIMARY} w-full`}>
+            <button type="button" data-testid="github-demo-btn" disabled={!active || busy} onClick={(e) => onTryDemo(e.currentTarget)} className={`${PRIMARY} w-full`}>
+              <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
+            </button>
+            <button type="button" data-testid="github-oneclick-connect" disabled={!active || busy} onClick={onOneClickConnect} className={`${SOFT} h-8 w-full gap-1.5`}>
               {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <GitHubIcon size={15} />}
               <span>{busy ? (fr ? "Connexion…" : "Connecting…") : (fr ? "Se connecter avec GitHub" : "Sign in with GitHub")}</span>
             </button>
@@ -125,7 +180,7 @@ export function GitHubDrawer({
             </div>
             {!showManual && (
               <button type="button" disabled={!active || busy} onClick={onToggleManual}
-                className="forma-press forma-focus-glow self-start rounded text-[11.5px] text-[var(--fg)] opacity-75 transition-opacity hover:opacity-100">
+                className="forma-press forma-focus-glow self-start rounded px-0.5 text-[12px] text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]">
                 {fr ? "Autre compte / dépôt public" : "Other account / public repo"}
               </button>
             )}
@@ -149,10 +204,12 @@ export interface GitLocalDrawerProps {
   readonly onSelectRepo: (repo: LocalGitRepo) => void;
   readonly onSelectCustomPath: (path: string) => void;
   readonly onDisconnect: () => void;
+  readonly onTryDemo: (el: HTMLElement | null) => void;
+  readonly onOpenDemoGit: (el: HTMLElement | null) => void;
 }
 
 export function GitLocalDrawer({
-  active, fr, connected, unavailable, repos, loading, error, onRefresh, onSelectRepo, onSelectCustomPath, onDisconnect,
+  active, fr, connected, unavailable, repos, loading, error, onRefresh, onSelectRepo, onSelectCustomPath, onDisconnect, onTryDemo, onOpenDemoGit,
 }: GitLocalDrawerProps) {
   const [adding, setAdding] = useState(false);
   const [customPath, setCustomPath] = useState("");
@@ -169,7 +226,22 @@ export function GitLocalDrawer({
   return (
     <div ref={panelRef} className={PANEL} data-testid={active ? "git-tools-git-panel" : undefined}>
       {unavailable ? (
-        <span className={NOTE}>{fr ? "Git local disponible uniquement en mode local." : "Local Git is available only when running locally."}</span>
+        connected ? (
+          <>
+            <button type="button" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className={`${REPO_ROW} gt-repo-selected w-full font-medium`}>
+              <span className="truncate">portfolio-site</span>
+              <span className="gt-git-branch shrink-0">main · 2</span>
+            </button>
+            <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
+              <button type="button" data-testid="git-demo-open" disabled={!active} onClick={(e) => onOpenDemoGit(e.currentTarget)} className="gt-action-btn forma-focus-glow">{fr ? "Ouvrir Commit Box" : "Open Commit Box"}</button>
+              <button type="button" disabled={!active} onClick={onDisconnect} className="gt-action-btn forma-focus-glow">{fr ? "Quitter" : "Exit"}</button>
+            </RovingGroup>
+          </>
+        ) : (
+          <button type="button" data-testid="git-demo-btn" disabled={!active} onClick={(e) => onTryDemo(e.currentTarget)} className={`${PRIMARY} w-full`}>
+            <span>{fr ? "Essayer avec des données démo" : "Try with demo data"}</span>
+          </button>
+        )
       ) : (
         <>
           <div className="gt-git-head">
@@ -183,18 +255,18 @@ export function GitLocalDrawer({
             )}
           </div>
           {repos.length > 0 ? (
-            <div className="flex max-h-[188px] flex-col gap-0.5 overflow-y-auto" role="listbox" aria-label={fr ? "Dépôts Git du PC" : "Local Git repos"}>
+            <RovingGroup active={active} selector=".gt-repo-row:not(:disabled)" role="listbox" ariaLabel={fr ? "Dépôts Git du PC" : "Local Git repos"} className="flex max-h-[196px] flex-col gap-1 overflow-y-auto">
               {repos.map((repo) => (
                 <button key={repo.path} type="button" role="option" aria-selected={repo.active && connected} disabled={!active}
                   title={repo.displayPath} onClick={() => onSelectRepo(repo)}
-                  className={`${REPO_ROW}${repo.active && connected ? " bg-[var(--surface-hover)] font-medium" : ""}`}>
+                  className={`${REPO_ROW}${repo.active && connected ? " gt-repo-selected font-medium" : ""}`}>
                   <span className="min-w-0 truncate">{repo.name}</span>
                   <span className="gt-git-branch shrink-0">
                     {repo.branch}{repo.dirtyCount > 0 ? ` · ${repo.dirtyCount}` : ""}
                   </span>
                 </button>
               ))}
-            </div>
+            </RovingGroup>
           ) : !loading ? (
             <span className={NOTE}>{fr ? "Aucun dépôt Git détecté sur le PC." : "No local Git repository found."}</span>
           ) : null}
@@ -210,7 +282,7 @@ export function GitLocalDrawer({
             </div>
           </div>
           {error && <span role="alert" className={NOTE}>{error}</span>}
-          <div className="gt-git-actions">
+          <RovingGroup active={active} selector=".gt-action-btn:not(:disabled)" className="gt-git-actions">
             <button type="button" data-testid="git-add-folder" disabled={!active} onClick={() => setAdding((v) => !v)} className="gt-action-btn forma-focus-glow">
               <FolderPlus size={12.5} strokeWidth={2} aria-hidden="true" />
               <span>{adding ? (fr ? "Annuler" : "Cancel") : (fr ? "Autre dossier" : "Other folder")}</span>
@@ -219,7 +291,7 @@ export function GitLocalDrawer({
               <RotateCw size={12} strokeWidth={2} className={loading ? "animate-spin" : undefined} aria-hidden="true" />
               <span>{fr ? "Actualiser" : "Refresh"}</span>
             </button>
-          </div>
+          </RovingGroup>
         </>
       )}
     </div>

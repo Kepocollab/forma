@@ -115,7 +115,7 @@ export function LiveConnectModal({
     setAdvancedEndpoint(next.id === "custom");
     customDraft.current = next.id === "custom" ? { base: defaultBaseUrl ?? "", model: defaultModel ?? next.defaultModel } : { base: "", model: "" };
     setApiKey(""); setError(null); setSubmitting(false); setModePulse(false); submittingRef.current = false;
-  }, [open, startWithKeyForm, defaultProvider, defaultModel, defaultBaseUrl]);
+  }, [open, startWithKeyForm, defaultProvider, defaultModel, defaultBaseUrl, models]);
 
   useEffect(() => {
     if (!open) return;
@@ -155,8 +155,8 @@ export function LiveConnectModal({
   const isGatewayFree = (id: string) => /(?:-free|:free)$/i.test(id);
   const rawOverview = models?.length ? models : preset.models.length > 0 ? preset.models : DEFAULT_GATEWAY_MODELS;
   const freeOverview = preset.id === "openui-gateway" ? rawOverview.filter(isGatewayFree) : rawOverview;
-  const overviewModels = freeOverview.length > 0 ? freeOverview : DEFAULT_GATEWAY_MODELS;
-  const modelChoices = preset.id === "openui-gateway" ? overviewModels : preset.models.length > 0 ? preset.models : [model];
+  const overviewModels = (freeOverview.length > 0 ? freeOverview : (preset.models.length > 0 ? preset.models : DEFAULT_GATEWAY_MODELS)).slice(0, 5);
+  const modelChoices = (preset.id === "openui-gateway" ? DEFAULT_GATEWAY_MODELS : preset.models.length > 0 ? preset.models : [model]).slice(0, 5);
   const requestBase = editableEndpoint ? baseUrl.trim() : preset.baseUrl;
   function choosePreset(next: ProviderPreset): void {
     setPresetId(next.id); setError(null);

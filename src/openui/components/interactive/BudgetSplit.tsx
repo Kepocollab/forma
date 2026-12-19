@@ -1,11 +1,18 @@
 import { useCallback, useId, useMemo, useRef } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
-import { formatCentsValue } from "../../contextFunctions";
-import { formatNumber } from "../../format";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
-import { BudgetContext, BudgetControlContext, createSliceStore, sliceColorForIndex, type BudgetSliceEntry, type BudgetState, type SliceStore } from "./budgetContext";
+import {
+  BudgetContext,
+  BudgetControlContext,
+  createSliceStore,
+  formatExactAmount,
+  sliceColorForIndex,
+  type BudgetSliceEntry,
+  type BudgetState,
+  type SliceStore,
+} from "./budgetContext";
 import { BudgetSlice } from "./BudgetSlice";
 import { BudgetStatusBar } from "./BudgetStatusBar";
 
@@ -13,8 +20,15 @@ export { BudgetSlice };
 
 export const BudgetSplit = defineComponent({
   name: "BudgetSplit",
-  description: 'A live allocation surface: a proportional stacked bar plus BudgetSlice rows whose 0–100 sliders recompute every amount from total instantly. The header reports 100% allocated, Under by X% or Over by X%.',
-  props: z.object({ title: z.string(), total: z.number(), unit: z.string(), slices: z.array(BudgetSlice.ref), symbol: z.string().optional() }),
+  description:
+    "A live allocation & cost-breakdown surface: a proportional stacked bar plus BudgetSlice rows whose sliders recompute shares from total. Pass exact line amounts as the 6th argument of BudgetSlice for invoices, receipts, and CSV breakdowns.",
+  props: z.object({
+    title: z.string(),
+    total: z.number(),
+    unit: z.string(),
+    slices: z.array(BudgetSlice.ref),
+    symbol: z.string().optional(),
+  }),
   component: ({ props, renderNode, bindSource }) => {
     const host = useFormaHost();
     const lang = host?.lang ?? "en";
@@ -32,12 +46,19 @@ export const BudgetSplit = defineComponent({
     const domIdFor = useCallback((id: string) => storeRef.current?.domIdFor(id) ?? `budget-${uid}-${id}`, [uid]);
 
     const total = Number.isFinite(props.total) ? props.total : 0;
-    const unit = typeof props.unit === "string" ? props.unit : "", symbol = typeof props.symbol === "string" ? props.symbol : "";
+    const unit = typeof props.unit === "string" ? props.unit : "";
+    const symbol = typeof props.symbol === "string" ? props.symbol : "";
     const unitLabel = unit.trim();
-    const display = symbol && !Number.isInteger(total) ? formatCentsValue(Math.round(total * 100), symbol) : symbol + formatNumber(total);
+    const hasCents = Math.round(total * 100) % 100 !== 0;
+    const unitIsFrEuro = !symbol.trim() && lang === "fr" && /^eur$/i.test(unitLabel);
+    const display = unitIsFrEuro
+      ? formatExactAmount(total, "", unitLabel, lang, hasCents)
+      : formatExactAmount(total, symbol, "", lang, hasCents);
+    const trailingUnit = unitIsFrEuro ? "" : unitLabel;
+
     const value: BudgetState = useMemo(
-      () => ({ total, unit, symbol, readOnly, domIdFor, registerSlice, removeSlice, hoveredId: null, setHoveredId, colorForId }),
-      [total, unit, symbol, readOnly, domIdFor, registerSlice, removeSlice, setHoveredId, colorForId],
+      () => ({ total, unit, symbol, lang, readOnly, domIdFor, registerSlice, removeSlice, hoveredId: null, setHoveredId, colorForId }),
+      [total, unit, symbol, lang, readOnly, domIdFor, registerSlice, removeSlice, setHoveredId, colorForId],
     );
 
     return (
@@ -45,8 +66,8 @@ export const BudgetSplit = defineComponent({
         <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-0.5">
           <h3 className="font-[family-name:var(--font-display)] text-[13px] font-medium leading-5 tracking-[-0.01em] text-[var(--fg-muted)]">{props.title}</h3>
           <p className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-            <span className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-none tracking-[-0.035em] text-[var(--fg)] max-sm:text-[24px]">{display}</span>
-            {unitLabel ? <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{unitLabel}</span> : null}
+            <span data-testid="budget-split-total" className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-none tracking-[-0.035em] text-[var(--fg)] max-sm:text-[24px]">{display}</span>
+            {trailingUnit ? <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{trailingUnit}</span> : null}
           </p>
         </header>
         <div style={{ contain: "layout style" }} className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">

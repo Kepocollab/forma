@@ -1,8 +1,9 @@
-import type { ApprovedDestination, EngineSource, ReviewedRoute } from "./types";
+import type { ApprovedDestination, EngineSource, LiveAttachmentPart, ReviewedRoute } from "./types";
 
 export interface LiveStreamOptions {
   prompt: string;
   currentCode?: string;
+  attachments?: readonly LiveAttachmentPart[];
   model?: string;
   signal: AbortSignal;
   systemAddendum?: string;

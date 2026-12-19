@@ -175,7 +175,7 @@
 }
 .wd-ch-newtab-search:focus-within {
   border-color: color-mix(in srgb, var(--wd-ch-text) 28%, transparent); background: var(--wd-ch-surface);
-  box-shadow: var(--wd-ch-shadow);
+  box-shadow: none;
 }
 .wd-ch-newtab-search input {
   flex: 1 1 auto; min-inline-size: 0; border: 0; outline: none; box-shadow: none; background: transparent;
@@ -251,7 +251,7 @@
   content: ""; position: absolute; inset: 3px; box-sizing: border-box;
   border: 1.2px solid #ffffff; border-radius: 50%; background: #4285f4;
 }
-.wd-ch button:focus-visible, .wd-ch a:focus-visible, .wd-ch-tabstrip button:focus-visible { outline: 2px solid color-mix(in srgb, var(--wd-ch-text) 38%, transparent); outline-offset: 2px; }
+.wd-ch button:focus-visible, .wd-ch a:focus-visible, .wd-ch-tabstrip button:focus-visible { outline: 2px solid color-mix(in srgb, var(--wd-ch-text) 38%, transparent); outline-offset: 2px; box-shadow: none; }
 .wd-ch-tabstrip .wd-ch-tab-select:focus-visible { outline-offset: -3px; }
 .wd-ch-spin { animation: wd-ch-spin 0.85s linear infinite; transform-origin: center; }
 @keyframes wd-ch-tab-in {

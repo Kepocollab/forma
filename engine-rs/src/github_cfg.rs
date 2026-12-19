@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use crate::env_config::parse_dotenv;
+use crate::env_config::dotenv_get;
 use crate::json::Json;
 
 const GH_BASE: &str = "https://api.github.com";
@@ -40,9 +40,7 @@ pub fn env_token() -> Option<String> {
         let trimmed = raw.trim();
         if !trimmed.is_empty() { return Some(trimmed.to_string()); }
     }
-    let contents = std::fs::read_to_string(".env").ok()?;
-    parse_dotenv(&contents).into_iter().rev().find(|(k, _)| k == "GITHUB_TOKEN")
-        .map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty())
+    dotenv_get("GITHUB_TOKEN")
 }
 
 pub fn effective_token() -> Option<String> { with_config(|c| c.token.clone()).or_else(env_token) }

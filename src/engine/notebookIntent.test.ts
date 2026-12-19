@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFormaProgram } from "./openuiParser";
 import { buildNotebookProgram, isNotebookIntent } from "./notebookIntent";
-import { resolveLocalScenario } from "./scenarios";
 
 describe("NotebookBoard intent routing (direct & ambiguous)", () => {
   it("matches direct notebook/notes requests in FR and EN", () => {
@@ -45,17 +44,22 @@ describe("NotebookBoard intent routing (direct & ambiguous)", () => {
     }
   });
 
-  it("produces 0-error OpenUI Lang 1.0 programs validated by createParser", () => {
+  it("produces 0-error root-first OpenUI Lang 1.0 programs validated by createParser", () => {
     for (const prompt of [
       "Préparer ma réunion produit",
       "Brain dump in dotted paper",
       "Vider ma tête sur une page vierge",
     ]) {
       const built = buildNotebookProgram(prompt);
+      const lines = built.code.split("\n");
+      expect(lines[0], `${prompt}: root must be line 1`).toBe("root = Surface([nb])");
+      expect(lines[1]).toBe('$notebook = ""');
+      expect(lines[2]).toMatch(/^nb = NotebookBoard\(/);
       const parsed = parseFormaProgram(built.code);
       expect(parsed.meta.errors, `${prompt}: ${JSON.stringify(parsed.meta.errors)}`).toHaveLength(0);
+      expect(parsed.meta.unresolved).toEqual([]);
+      expect(parsed.meta.orphaned).toEqual([]);
       expect(built.code).toContain("NotebookBoard(");
-      expect(resolveLocalScenario({ prompt }).id).toBe("notebook");
     }
   });
 });

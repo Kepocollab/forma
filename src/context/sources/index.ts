@@ -48,7 +48,7 @@ function finish(result: ImportedSourceResult, t0: number): ImportedSourceResult 
 /** Populates a compact Vision AI crop/keyframe off the critical drop path while the user types. */
 function attachVision(source: LocalSource, url: string | undefined, kind: "image" | "video"): void {
   if (!url || typeof document === "undefined") return;
-  void prepareAiVisionDataUrl(url, kind).then((vision) => {
+  void prepareAiVisionDataUrl(url, kind, source.mimeType).then((vision) => {
     if (vision.dataUrl) source.aiImageDataUrl = vision.dataUrl;
     if (vision.width) source.width = vision.width;
     if (vision.height) source.height = vision.height;
@@ -242,7 +242,7 @@ export function createPastedImageSource(params: {
   mimeType?: string;
   retention?: RetentionMode;
 }): ImportedSourceResult {
-  return readImageSource({
+  const result = readImageSource({
     ownerWorkspaceId: params.ownerWorkspaceId,
     title: params.title?.trim() || "Capture collée",
     bytes: params.bytes,
@@ -250,6 +250,8 @@ export function createPastedImageSource(params: {
     mimeType: params.mimeType,
     retention: params.retention,
   });
+  if (result.source.availability === "ready") attachVision(result.source, result.source.objectUrl ?? result.source.previewDataUrl, "image");
+  return result;
 }
 
 /**

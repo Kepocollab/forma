@@ -1,4 +1,3 @@
-import { formatDay } from "@/plan/planDates";
 import type { ContextLang, FactOrigin, SourceKind } from "@/context/types";
 
 export interface HighlightSegment {
@@ -47,7 +46,15 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatShortDate(iso: string, lang: ContextLang): string {
-  return formatDay(iso, lang, true);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
 }
 
 export function formatOriginBadge(origin: FactOrigin, lang: ContextLang): string {

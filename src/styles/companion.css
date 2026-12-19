@@ -22,16 +22,18 @@
   display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center;
 }
 .fm-companion-stack {
+  --companion-s: 52px;
   position: relative; display: flex; flex-direction: column; align-items: center;
   width: min(92vw, 430px);
 }
+@media (min-width: 640px) { .fm-companion-stack { --companion-s: 56px; } }
+@media (min-width: 1100px) { .fm-companion-stack { --companion-s: 60px; } }
 .fm-companion-stack[data-desktop-handoff="true"] { opacity: 0; pointer-events: none; }
+html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !important; pointer-events: none !important; }
 .fm-companion-issue { position: absolute; top: calc(100% + 74px); left: 50%; translate: -50% 0; width: min(92vw, 430px); text-align: center; }
 
 /* ── Trait d’atelier companion: 52px mobile / 56px tablet / 60px desktop ── */
-.fm-companion-trait { --s: 52px; }
-@media (min-width: 640px) { .fm-companion-trait { --s: 56px; } }
-@media (min-width: 1100px) { .fm-companion-trait { --s: 60px; } }
+.fm-companion-trait { --s: var(--companion-s, 52px); }
 
 /* The Trait stays a light paper figure in dark mode: cream fill, graphite ink. */
 :root.dark .fm-companion-trait, [data-theme="dark"] .fm-companion-trait { --fg: #181613; --surface: #FFFFFF; }
@@ -72,7 +74,7 @@
   will-change: transform, opacity;
 }
 .forma-lq-bar[data-multiline="true"] { border-radius: 24px; }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .forma-lq-bar, .forma-lq-bubble { background: var(--glass-surface); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .forma-lq-bar { background: var(--glass-surface); } }
 .forma-lq-bar:focus-within { border-color: var(--control-edge); }
 .forma-lq:is([data-phase="opening"], [data-phase="closing"]) .forma-lq-bar {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-modal);
@@ -118,45 +120,47 @@
 }
 @media (hover: hover) { .forma-lq-send:enabled:hover { transform: translate3d(0, -1px, 0); } }
 
-/* ── Compact frosted Liquid Glass API-key onboarding droplet ───────────── */
-.forma-lq-bubble {
-  position: absolute; top: 0; left: 50%; transform: translate3d(-50%, 0, 0); z-index: 3;
-  width: min(92vw, 310px); padding: 12px 13px; border-radius: 20px;
-  border: 1px solid var(--lq-glass-border); background: var(--lq-glass-bg);
-  box-shadow: var(--lq-shadow), inset 0 1px 0 var(--lq-rim-top), inset 0 0 0 1px var(--lq-rim-spec), inset 0 -1px 0 var(--lq-rim-bot);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  transform-origin: 50% 0; animation: forma-lq-droplet 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+/* ── Bare non-interactive brand arch above Trait + single text-only CTA ─── */
+.forma-lq > .forma-api-arch, .forma-api-arch {
+  position: absolute; left: 50%; top: calc(-14px - var(--companion-s, 60px) / 2);
+  width: 0; height: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none;
+  scale: var(--bubble-zoom, 1); transition: scale 260ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1));
 }
-.forma-lq-bubble-line { margin: 0; color: var(--fg); font-size: 13px; font-weight: 560; line-height: 1.38; letter-spacing: -0.01em; }
-.forma-lq-bubble-row { display: flex; gap: 6px; margin-top: 9px; }
-.forma-lq-key {
-  flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 11px; border-radius: 12px; border: 1px solid var(--line-strong);
-  background: var(--lq-input-well); color: var(--fg); font-family: var(--font-sans); font-size: 13px; font-weight: 500;
-  user-select: text; -webkit-user-select: text;
+.forma-api-slot {
+  position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin-left: -14px; margin-top: -14px;
+  transform: translate3d(var(--dx), var(--dy), 0) scale(1) rotate(0deg); opacity: 1; pointer-events: none;
 }
-.forma-lq-key::placeholder { color: var(--fg-muted); opacity: 1; }
-.forma-lq-key:focus-visible { outline: none; border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow); }
-.forma-lq-provider {
-  flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 0; cursor: pointer;
-  background: var(--accent); color: var(--accent-fg); font-family: var(--font-sans); font-size: 13px; font-weight: 600;
-  letter-spacing: -0.01em; box-shadow: 0 2px 6px rgba(43, 33, 22, 0.16), inset 0 1px 0 rgba(255, 253, 248, 0.24);
-  transition: transform 150ms var(--ease-tactile), background-color 200ms var(--ease-morph);
+.forma-api-arch[data-phase="opening"] .forma-api-slot {
+  animation: forma-api-slot-in 460ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)) var(--delay, 0ms) both;
 }
-.forma-lq-provider:enabled:active { transform: scale(0.96); }
-.forma-lq-provider:focus-visible { outline: none; box-shadow: var(--focus-ring-glow); }
-.forma-lq-provider:disabled { background: var(--surface-alt); color: var(--fg-muted); box-shadow: none; cursor: not-allowed; }
-.forma-lq-provider[data-busy="true"] { cursor: progress; }
-.forma-lq-bubble-links { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 7px; }
-.forma-lq-ghost {
-  display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
-  color: var(--fg-muted); font-family: var(--font-sans); font-size: 12.5px; font-weight: 500;
-  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); transition: color 180ms var(--ease-morph);
+.forma-api-arch[data-phase="closing"] .forma-api-slot {
+  animation: forma-api-slot-out 210ms cubic-bezier(0.4, 0, 1, 1) both;
 }
-.forma-lq-ghost:focus-visible { outline: none; box-shadow: var(--focus-ring-glow); border-radius: 6px; }
-@media (hover: hover) { .forma-lq-ghost:hover { color: var(--fg); } }
-.forma-lq-error { margin: 7px 0 0; color: var(--ink-coral); font-size: 12.5px; line-height: 1.35; }
+.forma-api-mark {
+  width: 28px; height: 28px; display: grid; place-items: center; color: var(--fg);
+  background: none; border: 0; border-radius: 0; box-shadow: none; pointer-events: none;
+}
+.forma-api-mark svg { display: block; pointer-events: none; }
+.forma-api-arch[data-phase="open"] .forma-api-mark {
+  animation: forma-api-float var(--float-dur, 4.8s) ease-in-out var(--float-delay, 0s) infinite alternate;
+}
+.forma-api-cta {
+  margin-top: 8px; height: 42px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-fg);
+  font-family: var(--font-sans); font-size: 13.5px; font-weight: 560; letter-spacing: -0.012em; white-space: nowrap;
+  box-shadow: 0 8px 20px -6px rgba(24, 22, 19, 0.26), inset 0 1px 0 rgba(255, 253, 248, 0.22);
+  transition: transform 180ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), background-color 260ms var(--ease-morph), color 260ms var(--ease-morph), box-shadow 180ms var(--ease-tactile);
+}
+:root.dark .forma-api-cta, [data-theme="dark"] .forma-api-cta {
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+@media (hover: hover) { .forma-api-cta[data-phase="open"]:hover { transform: translate3d(0, -1.5px, 0) scale(1.015); } }
+.forma-api-cta[data-phase="open"]:active { transform: scale(0.96); transition-duration: 90ms; }
+.forma-api-cta:focus-visible { outline: none; box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge); }
+.forma-api-cta[data-phase="opening"] { animation: forma-api-cta-in 360ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)) 240ms both; }
+.forma-api-cta[data-phase="closing"] { animation: forma-api-cta-out 190ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
 
-/* ── Prompt reveal keyframes (Open 340ms / Close 220ms) ───────────────── */
+/* ── Prompt & onboarding keyframes ─────────────────────────────────────── */
 @keyframes forma-lq-morph-in {
   from { transform: translate3d(0, -10px, 0) scale(0.97); opacity: 0; }
   to { transform: none; opacity: 1; }
@@ -166,9 +170,22 @@
   to { transform: translate3d(0, -6px, 0) scale(0.98); opacity: 0; }
 }
 @keyframes forma-lq-content-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
-@keyframes forma-lq-droplet {
-  from { transform: translate3d(-50%, -24px, 0) scale3d(0.42, 0.6, 1); opacity: 0; }
-  to { transform: translate3d(-50%, 0, 0); opacity: 1; }
+@keyframes forma-api-slot-in {
+  from { opacity: 0; transform: translate3d(0px, -22px, 0) scale(0.42) rotate(var(--rot-in, 0deg)); }
+  to { opacity: 1; transform: translate3d(var(--dx), var(--dy), 0) scale(1) rotate(0deg); }
+}
+@keyframes forma-api-slot-out {
+  from { opacity: 1; transform: translate3d(var(--dx), var(--dy), 0) scale(1) rotate(0deg); }
+  to { opacity: 0; transform: translate3d(0px, -22px, 0) scale(0.42) rotate(var(--rot-in, 0deg)); }
+}
+@keyframes forma-api-float { from { translate: 0 0; } to { translate: 0 -2.5px; } }
+@keyframes forma-api-cta-in {
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes forma-api-cta-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -8px, 0) scale(0.95); }
 }
 
 /* ── Responsive & reduced-motion parity ────────────────────────────────── */
@@ -178,13 +195,13 @@
   .forma-lq-bar .fc-attach-btn, .forma-lq-send { width: 44px; height: 44px; min-height: 44px; }
   .forma-lq-bar textarea.forma-lq-input[data-testid] { min-height: 44px; padding: 10px 2px; font-size: 16px; line-height: 24px; }
   .forma-lq-bar textarea.forma-lq-input[data-testid]:placeholder-shown { height: 44px; min-height: 44px; }
-  .forma-lq-key, .forma-lq-provider { height: 44px; font-size: 16px; }
-  .forma-lq-ghost { min-height: 44px; }
+  .forma-api-cta { height: 44px; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fm-companion-stack { transition: none !important; }
-  .forma-lq-bar, .forma-lq-bar > *, .forma-lq-bubble { animation: none !important; transition: none !important; }
+  .forma-lq-bar, .forma-lq-bar > *, .forma-api-slot, .forma-api-mark, .forma-api-cta { animation: none !important; transition: none !important; }
   .forma-lq-bar { transform: none !important; opacity: 1 !important; }
-  .forma-lq-bubble { transform: translate3d(-50%, 0, 0) !important; opacity: 1 !important; }
+  .forma-api-slot { opacity: 1 !important; }
+  .forma-api-cta { opacity: 1 !important; transform: none !important; }
   .forma-lq-bar > * { opacity: 1 !important; }
 }

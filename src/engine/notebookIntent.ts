@@ -13,11 +13,11 @@ const STRUCTURED_EXCLUDE =
 
 /** Direct notebook / notes requests (FR & EN). */
 const DIRECT_NOTEBOOK =
-  /\b(?:note\s*bo+k|carnet|cahier|bloc[- ]?notes?|scratchpad|notepad|journal(?: de bord| intime)?|prise de notes?|prendre des notes?|take notes?|mes notes|un carnet|mon carnet)\b/i;
+  /\b(?:note\s*bo+k|carnet|cahier|bloc[- ]?notes?|scratchpad|notepad|journal(?: de bord| intime)?|prise de notes?|prendre des notes?|take notes?|quick notes?|mes notes|un carnet|mon carnet|check(?:li|il)st)\b/i;
 
 /** Ambiguous writing / brainstorming / drafting prompts that never say "notebook". */
 const AMBIGUOUS_NOTEBOOK =
-  /\b(?:vider ma tete|poser mes idees|idees? en vrac|brain ?dump|brainstorm(?:ing|er)?|jot down|brouillon|rough draft|page blanche|blank page|(?:endroit|espace|truc|feuille|support|quelque chose) pour (?:ecrire|noter)|de quoi (?:ecrire|noter)|(?:besoin|envie) d'(?:ecrire|noter)|ecrire quelque part|noter quelque part|(?:somewhere|place|something) to (?:write|jot|note)|need to write|ecrire librement|free ?write|pense[- ]?bete|memo|compte[- ]?rendu|meeting (?:notes?|prep)|notes? de (?:cours|reunion|lecture)|(?:lecture|study) notes?|fiches? de revision|preparer (?:ma|une|mon|le) (?:reunion|entretien|discours|presentation|pitch|interview|cours|expose)|prep(?:are)? (?:for )?(?:my |a )?(?:meeting|interview|talk|speech|pitch|presentation)|structurer mes (?:idees|pensees)|outline my (?:ideas|thoughts)|rediger (?:un |une |mon |ma )?(?:texte|brouillon|discours|pitch|mail|article|notes?)|draft (?:my |a )?(?:thoughts|ideas|talk|speech|pitch|outline|post)|liste d'idees)\b/i;
+  /\b(?:priorities|priority list|time blocks?|plan my \d+ priorities|taches?\s*(?:&|et|\/)\s*planning|tasks?\s*(?:&|and|\/)\s*(?:weekly\s+)?plan(?:ning)?|vider ma tete|poser mes idees|idees? en vrac|brain ?dump|brainstorm(?:ing|er)?|jot(?:\s+\S+){0,3}\s+down|brouillon|rough draft|page blanche|blank page|(?:endroit|espace|truc|feuille|support|quelque chose) pour (?:ecrire|noter)|de quoi (?:ecrire|noter)|(?:besoin|envie) d'(?:ecrire|noter)|ecrire quelque part|noter quelque part|(?:somewhere|place|something) to (?:write|jot|note)|need to write|ecrire librement|free ?write|pense[- ]?bete|memo|compte[- ]?rendu|meeting (?:notes?|prep)|notes? de (?:cours|reunion|lecture)|(?:lecture|study) notes?|fiches? de revision|preparer (?:ma|une|mon|le) (?:reunion|entretien|discours|presentation|pitch|interview|cours|expose)|prep(?:are)? (?:for )?(?:my |a )?(?:meeting|interview|talk|speech|pitch|presentation)|structurer mes (?:idees|pensees)|outline my (?:ideas|thoughts)|rediger (?:un |une |mon |ma )?(?:texte|brouillon|discours|pitch|mail|article|notes?)|draft (?:my |a )?(?:thoughts|ideas|talk|speech|pitch|outline|post)|liste d'idees)\b/i;
 
 const FR_HINT =
   /\b(?:je|j'|mon|ma|mes|un|une|des|pour|avec|reunion|idees?|carnet|cahier|brouillon|ecrire|noter|cours|discours|tete|quadrille|pointille|vierge|ligne)\b/i;
@@ -43,6 +43,11 @@ function detectLang(clean: string): "fr" | "en" {
 
 function starterContent(clean: string, lang: "fr" | "en"): { title: string; lines: string[] } {
   const fr = lang === "fr";
+  if (/\b(?:priorit(?:y|ies|es?)|time blocks?|creneaux)\b/.test(clean)) {
+    return fr
+      ? { title: "Plan de demain", lines: ["3 PRIORITÉS", "[ ] Travail de fond · 09:00", "[ ] Point clé · 11:30", "[ ] Finalisation · 15:00", "• Marge et notes rapides"] }
+      : { title: "Tomorrow's plan", lines: ["TOP 3 PRIORITIES", "[ ] Deep work — Priority 1 · 09:00", "[ ] Core review — Priority 2 · 11:30", "[ ] Wrap & ship — Priority 3 · 15:00", "• Buffer & quick notes"] };
+  }
   if (/\b(?:reunion|meeting|compte[- ]?rendu)\b/.test(clean)) {
     return fr
       ? { title: "Préparation de réunion", lines: ["ORDRE DU JOUR", "[ ] Clarifier l’objectif principal", "[ ] Valider les prochaines étapes", "• Points à soulever", "• Décisions à acter"] }
@@ -69,15 +74,15 @@ function starterContent(clean: string, lang: "fr" | "en"): { title: string; line
 }
 
 /** Builds a valid OpenUI Lang 1.0 program rendering a live NotebookBoard. */
-export function buildNotebookProgram(prompt: string): { id: string; title: string; code: string } {
+export function buildNotebookProgram(prompt: string, explicitLang?: "fr" | "en"): { id: string; title: string; code: string } {
   const clean = plain(prompt.trim());
-  const lang = detectLang(clean);
+  const lang = explicitLang ?? detectLang(clean);
   const paper = detectPaper(clean);
   const { title, lines } = starterContent(clean, lang);
   const code = [
+    `root = Surface([nb])`,
     `$notebook = ""`,
     `nb = NotebookBoard(${JSON.stringify(title)}, ${JSON.stringify(paper)}, ${JSON.stringify(lines)}, $notebook, ${JSON.stringify(lang)})`,
-    `root = Surface([nb])`,
   ].join("\n");
   return { id: "notebook", title, code };
 }

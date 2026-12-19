@@ -1,0 +1,197 @@
+/** Lifecycle observers, layer-origin cache, and liquid-skin geometry sync for useLinkController. */
+import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { readZoom } from "@/components/companion/trait/avatarZoom";
+import { traitActorOf, type TraitSendActor } from "@/components/companion/trait/traitSendActor";
+import { LiquidSkin } from "./liquidSkin";
+import { syncSkinGeometry, type LinkDomRefs, type SkinEntry } from "./linkDom";
+import { computePerchY, clampPerchToViewport } from "./linkPerch";
+import type { LinkedWindowInfo, LinkPhase, Point, WinBox } from "./linkTypes";
+import { linkWindowById, subscribeWindowTargets, surfaceColor, type LinkWindow } from "./windowTargets";
+
+const NOTICE_MS = 450;
+const DRAGGING = "[data-dragging-companion]";
+const SLOT = '[data-testid="desktop-companion-orb"]';
+
+export interface LinkDragState { on: boolean; x: number; y: number; blocked: string | null; grabY: number | null; latched: string | null }
+export const EMPTY_LINK_DRAG: LinkDragState = { on: false, x: 0, y: 0, blocked: null, grabY: null, latched: null };
+export const linkActor = (): TraitSendActor | null => traitActorOf(document.querySelector(SLOT));
+export const isTraitDragging = (): boolean => document.querySelector(DRAGGING) !== null;
+export const traitBodyAt = (): Point | null => {
+  const c = linkActor()?.liveCenter();
+  if (c) return c;
+  const r = document.querySelector(`${SLOT} .trait-hit`)?.getBoundingClientRect();
+  return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+};
+export const linkedInfoOf = (w: LinkWindow, base: WinBox): LinkedWindowInfo => ({
+  id: w.id, title: w.title, box: base, z: w.z, kind: w.kind, ...(w.app ? { app: w.app } : {}),
+});
+
+export interface LinkTrackingArgs {
+  enabled: boolean;
+  phase: LinkPhase;
+  linkedId: string | null;
+  refs: MutableRefObject<LinkDomRefs>;
+  phaseRef: MutableRefObject<LinkPhase>;
+  target: MutableRefObject<string | null>;
+  skin: MutableRefObject<SkinEntry | null>;
+  getActor: () => TraitSendActor | null;
+  setPhase: (next: LinkPhase) => void;
+  setInfo: (info: LinkedWindowInfo | null) => void;
+  unlink: (home: boolean, goneNow?: boolean) => void;
+  infoOf: (w: LinkWindow, base: WinBox) => LinkedWindowInfo;
+}
+
+export function useLinkTracking({
+  enabled, phase, linkedId, refs, phaseRef, target, skin, getActor, setPhase, setInfo, unlink, infoOf,
+}: LinkTrackingArgs) {
+  const layerOrigin = useRef<Point | null>(null);
+  const layerNode = useRef<HTMLDivElement | null>(null);
+
+  const invalidateLayer = useCallback(() => { layerOrigin.current = null; }, []);
+  const readLayer = useCallback((): Point | null => {
+    const el = refs.current.layer;
+    if (el !== layerNode.current) { layerNode.current = el; layerOrigin.current = null; }
+    if (layerOrigin.current) return layerOrigin.current;
+    const r = el?.getBoundingClientRect();
+    if (!r) return null;
+    layerOrigin.current = { x: r.left, y: r.top };
+    return layerOrigin.current;
+  }, [refs]);
+
+  // Keep layerOrigin fresh while enabled (not only while linked/hovering).
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onShift = () => { layerOrigin.current = null; };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(onShift) : null;
+    const el = refs.current.layer;
+    if (ro && el) ro.observe(el);
+    window.addEventListener("resize", onShift);
+    window.addEventListener("scroll", onShift, { capture: true, passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", onShift);
+      window.removeEventListener("scroll", onShift, { capture: true });
+    };
+  }, [enabled, refs]);
+
+  const skinOn = useCallback((w: LinkWindow): SkinEntry | null => {
+    const r = refs.current;
+    if (!r.svg || !r.path || !r.layer) return null;
+    let cur = skin.current;
+    if (!cur || cur.id !== w.id || cur.el !== w.el || (w.el !== null && !w.el.isConnected)) {
+      cur?.s.destroy();
+      cur = { id: w.id, el: w.el, s: new LiquidSkin(w.el, r.path, r.svg, r.bead, r.clip), base: w.rect, key: "" };
+      skin.current = cur;
+      r.svg.style.setProperty("--lk-fill", surfaceColor(w.el));
+    }
+    const base = cur.s.unscale(w.rect), L = readLayer();
+    if (!L) return null;
+    cur.base = base;
+    syncSkinGeometry(cur, r, L, w);
+    return cur;
+  }, [refs, skin, readLayer]);
+
+  const perchNow = useCallback((hop: boolean, snapToViewport = false) => {
+    const cur = skin.current, a = getActor();
+    if (!cur || !a) return;
+    const p = cur.s.perch(), zoom = readZoom(), hasHost = cur.el !== null;
+    const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : false;
+    const rawPy = computePerchY(cur.base.y, p.y, hasHost, explicitMax, zoom);
+    const { x: px, y: py } = clampPerchToViewport(
+      cur.base.x + p.x, rawPy, window.innerWidth, window.innerHeight, zoom, hasHost,
+    );
+    if (snapToViewport) {
+      const lift = (a.refreshSlotRect().width || 56) * 0.46 * zoom;
+      a.snapTo(px, py - lift);
+      return;
+    }
+    if (hop) void a.perchAt(px, py); else a.follow(px, py);
+  }, [skin, getActor]);
+
+  // Follow targeted window moves/resizes/close without polling at rest.
+  useEffect(() => {
+    if (!enabled || phase === "idle") return undefined;
+    let raf = 0, lastZ: number | null = null, stopped = false, observedEl: HTMLElement | null = null;
+    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0;
+    const schedule = () => { if (!stopped && !raf) raf = requestAnimationFrame(run); };
+    const mo = new MutationObserver(schedule), closingObs = new MutationObserver(schedule), parentObs = new MutationObserver(schedule);
+    const bindEl = (el: HTMLElement | null) => {
+      if (el === observedEl) return;
+      observedEl = el; ro?.disconnect(); mo.disconnect(); closingObs.disconnect(); parentObs.disconnect();
+      if (!el) return;
+      ro = new ResizeObserver(schedule); ro.observe(el);
+      mo.observe(el, { attributes: true, attributeFilter: ["style", "data-maximized", "data-minimized", "class", "inert", "aria-hidden"] });
+      closingObs.observe(el, { attributes: true, attributeFilter: ["data-closing"] });
+      if (el.parentElement) parentObs.observe(el.parentElement, { childList: true, subtree: false });
+      const stage = el.closest(".wd-stage");
+      if (stage && stage !== el.parentElement) parentObs.observe(stage, { childList: true, subtree: false });
+    };
+    const run = () => {
+      raf = 0;
+      if (stopped) return;
+      const w = linkWindowById(target.current);
+      if (!w) {
+        bindEl(null);
+        if (phaseRef.current === "linked") unlink(true, true);
+        else { skin.current?.s.destroy(); skin.current = null; target.current = null; setPhase("idle"); }
+        return;
+      }
+      bindEl(w.el);
+      const before = skin.current?.base, cur = skinOn(w);
+      const moved = Boolean(before && cur && (
+        Math.abs(before.x - cur.base.x) > 0.5 || Math.abs(before.y - cur.base.y) > 0.5
+        || Math.abs(before.w - cur.base.w) > 0.5 || Math.abs(before.h - cur.base.h) > 0.5
+      ));
+      const doSnap = resized; resized = false;
+      const zChanged = lastZ !== null && w.z !== lastZ;
+      if (lastZ === null && phaseRef.current === "linked") lastZ = w.z;
+      if (cur && phaseRef.current === "linked" && (moved || zChanged || doSnap)) {
+        lastZ = w.z; perchNow(false, doSnap); setInfo(infoOf(w, cur.base));
+      }
+      if (w.el?.dataset.morphing === "true") schedule();
+    };
+    bindEl(linkWindowById(target.current)?.el ?? null);
+    const offTargets = subscribeWindowTargets(schedule);
+    const onMove = (e: PointerEvent) => { if (e.buttons !== 0 && observedEl !== null) schedule(); };
+    const onResize = () => {
+      layerOrigin.current = null; resized = true; schedule();
+      if (settleTimer) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => { settleTimer = 0; resized = true; schedule(); }, 620);
+    };
+    const boundsEl = document.querySelector<HTMLElement>(".wd-desktop-companion-bounds");
+    const onSlotSettled = (e: TransitionEvent) => {
+      if (e.propertyName === "transform" && e.target instanceof HTMLElement && e.target.parentElement === boundsEl) {
+        resized = true; schedule();
+      }
+    };
+    window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
+    boundsEl?.addEventListener("transitionend", onSlotSettled, true);
+    schedule();
+    return () => {
+      stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer);
+      offTargets(); bindEl(null);
+      window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
+      boundsEl?.removeEventListener("transitionend", onSlotSettled, true);
+    };
+  }, [enabled, phase, target, phaseRef, skin, skinOn, perchNow, unlink, setPhase, setInfo, infoOf]);
+
+  // DOM window content ripple & gaze (reset gaze on cleanup).
+  useEffect(() => {
+    if (phase !== "linked" || !linkedId) return undefined;
+    const el = linkWindowById(linkedId)?.el;
+    if (!el) return undefined;
+    let last = 0, n = 0;
+    const seen = new MutationObserver(() => {
+      const now = performance.now();
+      if (now - last < NOTICE_MS) return;
+      last = now; n += 1;
+      const cur = skin.current;
+      if (cur) cur.s.ripple(cur.s.perch().x, 1.2);
+      getActor()?.gaze(((n * 37) % 100) / 100 - 0.5, 0.62);
+    });
+    seen.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { seen.disconnect(); if (phaseRef.current === "linked") getActor()?.gaze(null); };
+  }, [phase, linkedId, skin, phaseRef, getActor]);
+
+  return { invalidateLayer, readLayer, skinOn, perchNow };
+}

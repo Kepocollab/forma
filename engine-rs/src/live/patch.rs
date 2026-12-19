@@ -4,10 +4,10 @@ use crate::json::Json;
 
 pub(crate) const PATCH_ADDENDUM: &str = "\
 PATCH MODE — surgical refinement of the current surface (the previous assistant message).\n\
-Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.\n\
-NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.\n\
-When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.\n\
-For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.\n\
+Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. `root = Surface([...])` or its board line, if you add a child reference) so the host can merge them into the living surface in place.\n\
+NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing `$state` variable names across all 36 Outils unless you intentionally add new ones.\n\
+NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, and any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`.\n\
+Do not reattach a patched child row to `root`.\n\
 Match the user domain and units verbatim, and keep every statement on a single line.";
 
 const MAX_STATE_CHARS: usize = 6_000;
@@ -72,6 +72,12 @@ mod tests {
         assert!(message.contains("Patch id: add-train-option"), "{message}");
         assert!(message.contains("\"$weeklyKm\":32"), "{message}");
         assert!(PATCH_ADDENDUM.contains("NEVER repeat untouched statements"));
+        assert!(!PATCH_ADDENDUM.contains("SectionGrid"));
+        assert!(!PATCH_ADDENDUM.contains("SpatialBoard"));
+        assert!(!PATCH_ADDENDUM.contains("$layout"));
+        assert!(PATCH_ADDENDUM.contains("WeightedMatrix"));
+        assert!(PATCH_ADDENDUM.contains("BudgetSplit"));
+        assert!(PATCH_ADDENDUM.contains("NotebookBoard"));
     }
     #[test] fn label_falls_back_when_instruction_missing_and_state_clips() {
         let payload = Json::parse(r#"{"label":"Switch to euros","liveState":{"$x":1}}"#).unwrap();

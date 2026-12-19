@@ -3,34 +3,38 @@
 //! `curl` gets the JSON payload on stdin and its bearer header from a private
 //! `0600` config file, so the key never reaches argv.
 
-use std::fs::OpenOptions;
 use std::io::{self, BufReader, Read, Write};
 #[cfg(test)]
 use std::io::BufRead;
 use std::net::TcpStream;
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::env_config::LiveConfig;
 use crate::http;
 use crate::json::{quote, Json};
 
 pub(crate) mod config;
+mod attachments;
+mod curl;
 pub(crate) mod patch;
 mod provider_guard;
 mod response;
 pub(crate) mod reviewed;
 pub(crate) mod runtime;
 pub use config::{handle_clear_config, handle_set_config};
+use curl::Curl;
+#[cfg(test)]
+use curl::{curl_config_header_line, CurlConfigFile};
 
 pub const CLOUD_PROMPT: &str = include_str!("../prompts/cloud-prompt.txt");
 pub const DIRECT_PROMPT: &str = include_str!("../prompts/direct-prompt.txt");
 const MAX_HISTORY: usize = 6;
 const MAX_TITLE_CHARS: usize = 160;
 const MAX_SCENARIO_CHARS: usize = 64;
+const MAX_PROMPT_CHARS: usize = 16_000;
+const MAX_ADDENDUM_CHARS: usize = 24_000;
 const MAX_CODE_CHARS: usize = 8_000;
 const MAX_ERROR_CHARS: usize = 400;
+const MAX_ERROR_BODY_BYTES: u64 = 64 * 1024;
 
 #[cfg(test)]
 mod tests;
@@ -64,14 +68,19 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
         Ok(curl) => curl,
         Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider.", cors_origin),
     };
-    let mut stdin = curl.child.stdin.take().expect("curl stdin is piped");
+    let mut stdin = curl.take_stdin().expect("curl stdin is piped");
     let _ = stdin.write_all(payload.as_bytes());
     drop(stdin);
-    let mut reader = BufReader::new(curl.child.stdout.take().expect("curl stdout is piped"));
+    let mut reader = BufReader::new(curl.take_stdout().expect("curl stdout is piped"));
     let (status, event_stream) = response::headers(&mut reader)?;
     if status != 200 {
+        if status == 0 {
+            let (code, stderr) = curl.finish();
+            let (http_status, kind, message) = curl::exit_diagnostic(code, &stderr);
+            return reject(stream, http_status, kind, &message, cors_origin);
+        }
         let mut rest = String::new();
-        let _ = reader.read_to_string(&mut rest);
+        let _ = reader.take(MAX_ERROR_BODY_BYTES).read_to_string(&mut rest);
         return reject_upstream(stream, status, &rest, cors_origin);
     }
     if !event_stream {
@@ -84,11 +93,17 @@ pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfi
     );
     stream.write_all(meta.as_bytes())?;
     stream.flush()?;
-    match approved {
-        Some(reviewed::Kind::Field) => response::relay_reviewed(&mut reader, stream),
-        Some(reviewed::Kind::Variant | reviewed::Kind::Edit | reviewed::Kind::Creation) => response::relay_approved_program(&mut reader, stream),
-        None => response::relay(&mut reader, stream),
-    }
+    let stop = curl.stop_handle();
+    let (is_reviewed, strict_field, max_bytes) = match approved {
+        Some(reviewed::Kind::Field) => (true, true, Some(192 * 1024)),
+        Some(reviewed::Kind::Variant | reviewed::Kind::Edit | reviewed::Kind::Creation) => (true, false, Some(1024 * 1024)),
+        None => (false, false, None),
+    };
+    let mut check_eof = || -> Option<(&'static str, String)> {
+        let (code, stderr) = curl.finish();
+        if code == Some(0) { None } else { let (_, kind, message) = curl::exit_diagnostic(code, &stderr); Some((kind, message)) }
+    };
+    response::relay_with_curl(&mut reader, stream, is_reviewed, strict_field, max_bytes, stop, &mut check_eof)
 }
 
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
@@ -110,6 +125,9 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     if prompt.is_empty() {
         return Err((400, "invalid_request", "Prompt cannot be empty.".to_string()));
     }
+    if !reviewed && prompt.chars().count() > MAX_PROMPT_CHARS {
+        return Err((400, "invalid_request", format!("Prompt exceeds {MAX_PROMPT_CHARS} characters. Narrow the linked window or files and retry.")));
+    }
     let Some(api_key) = config.api_key.clone() else {
         return Err((503, "missing_api_key", "Add THESYS_API_KEY in .env (or run npx @openuidev/cli@latest generate-api-key) to stream live models.".to_string()));
     };
@@ -129,6 +147,9 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
     };
     let patched_system: String;
     let custom_addendum = payload.get("systemAddendum").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    if !reviewed && !patch_mode && custom_addendum.chars().count() > MAX_ADDENDUM_CHARS {
+        return Err((400, "invalid_request", "System instructions are too long.".to_string()));
+    }
     let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
         else if patch_mode { patch::PATCH_ADDENDUM } else { custom_addendum };
     let system = if !reviewed && !patch_mode && custom_addendum.starts_with("STRICT:") {
@@ -144,7 +165,7 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
                 let role = item.get("role").and_then(Json::as_str).unwrap_or("");
                 let content = item.get("content").and_then(Json::as_str).unwrap_or("").trim();
                 if matches!(role, "user" | "assistant") && !content.is_empty() {
-                    messages.push(message(role, content));
+                    messages.push(message(role, &clip(content, MAX_CODE_CHARS)));
                 }
             }
         }
@@ -153,7 +174,8 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         }
     }
     let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
-    messages.push(message("user", &user));
+    let attached = if reviewed { Vec::new() } else { attachments::read_attachments(&payload) };
+    messages.push(attachments::user_message(&user, &attached));
     let mut upstream_fields = vec![
         ("model".to_string(), Json::Str(model.clone())),
         ("stream".to_string(), Json::Bool(true)),
@@ -179,7 +201,7 @@ pub(super) fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &
 }
 
 fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: Option<&str>) -> io::Result<()> {
-    let code = if (100..600).contains(&status) { status } else { 502 };
+    let code = if (200..600).contains(&status) { status } else { 502 };
     let body = raw.trim();
     if let Ok(parsed) = Json::parse(body) {
         if let Some(error) = parsed.get("error") {
@@ -204,78 +226,4 @@ fn clip(text: &str, limit: usize) -> String {
     let mut out: String = text.chars().take(limit).collect();
     out.push('…');
     out
-}
-
-/// One `header = "..."` curl config line: CR/LF stripped, `\` and `"` escaped.
-fn curl_config_header_line(auth: &str) -> String {
-    let mut escaped = String::with_capacity(auth.len() + 2);
-    for ch in auth.chars() {
-        match ch {
-            '\r' | '\n' => {}
-            '\\' => escaped.push_str("\\\\"),
-            '"' => escaped.push_str("\\\""),
-            other => escaped.push(other),
-        }
-    }
-    format!("header = \"{escaped}\"\n")
-}
-
-/// Owner-only (`0600`) curl config file, deleted when it falls out of scope.
-struct CurlConfigFile {
-    path: PathBuf,
-}
-
-impl CurlConfigFile {
-    fn create(auth: &str) -> io::Result<CurlConfigFile> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!("forma-curl-{}-{}.conf", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&path)?;
-        let config = CurlConfigFile { path };
-        file.write_all(curl_config_header_line(auth).as_bytes())?;
-        file.flush()?;
-        Ok(config)
-    }
-}
-
-impl Drop for CurlConfigFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-struct Curl {
-    child: Child,
-    config: CurlConfigFile,
-}
-
-impl Curl {
-    fn spawn(endpoint: &str, auth: &str, reviewed: bool) -> io::Result<Curl> {
-        let config = CurlConfigFile::create(auth)?;
-        let mut command = Command::new("curl");
-        // -q must be the first argument: a reviewed request must not inherit
-        // user curlrc redirects, headers, or other destinations.
-        if reviewed { command.args(["-q", "--proto", "=https", "--max-redirs", "0"]); }
-        let child = command.args([
-                "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers", "--max-time", "60", "-X", "POST", endpoint, "-K",
-            ])
-            .arg(&config.path)
-            .args(["-H", "Content-Type: application/json", "--data-binary", "@-"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        Ok(Curl { child, config })
-    }
-}
-
-impl Drop for Curl {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_file(&self.config.path);
-    }
 }

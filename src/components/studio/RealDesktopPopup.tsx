@@ -1,7 +1,7 @@
-import { Check, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState, type JSX, type RefObject } from "react";
 import type { ContextLang } from "@/context/types";
-import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { openExternalUrl } from "@/engine/externalUrl";
 import type { DesktopTargetOs } from "@/utils/osPlatform";
 import { PlatformOsIcon } from "./OsBrandIcons";
 import { Popup } from "./Popup";
@@ -21,42 +21,42 @@ export interface RealDesktopPopupProps {
 }
 
 const DEV_LAUNCH_CMD = "npm run desktop:dev";
+const REPO_URL = "https://github.com/Kepocollab/forma";
+const RELEASES_URL = "https://github.com/Kepocollab/forma/releases";
 
 export function RealDesktopPopup({
   anchor,
   open,
   os,
-  onSelectOs,
   bridgeState,
   onRecheck,
   onLaunch,
   close,
-  lang = "fr",
+  lang = "en",
 }: RealDesktopPopupProps): JSX.Element {
-  const fr = lang !== "en";
+  const fr = lang === "fr";
   const [copied, setCopied] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const copyTimerRef = useRef<number>(0);
   const noteTimerRef = useRef<number>(0);
-  const roving = useRovingHighlight(".rd-os-btn");
-  const { clear: clearRoving } = roving;
 
   useEffect(() => {
     if (!open) {
-      clearRoving();
       setCopied(false);
+      setDevOpen(false);
       setLaunching(false);
       setStatusNote(null);
     }
-  }, [open, clearRoving]);
+  }, [open]);
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);
     window.clearTimeout(noteTimerRef.current);
   }, []);
 
-  const flashNote = (msg: string, ms = 2600) => {
+  const flashNote = (msg: string, ms = 3200) => {
     setStatusNote(msg);
     window.clearTimeout(noteTimerRef.current);
     noteTimerRef.current = window.setTimeout(() => setStatusNote(null), ms);
@@ -69,7 +69,18 @@ export function RealDesktopPopup({
     copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
   };
 
-  const handleLaunchClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleRecheckClick = () => {
+    if (bridgeState === "probing") return;
+    void onRecheck().then((ok) => {
+      flashNote(
+        ok
+          ? (fr ? "Application locale détectée." : "Local desktop app detected.")
+          : (fr ? "Aucune application locale détectée." : "No local desktop app detected."),
+      );
+    });
+  };
+
+  const handleOpenLocal = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (launching) return;
     setLaunching(true);
     const btn = event.currentTarget;
@@ -78,47 +89,44 @@ export function RealDesktopPopup({
       flashNote(
         ok
           ? (fr ? `Ouvert sur ${os === "mac" ? "Mac" : "Windows"}` : `Opened on ${os === "mac" ? "Mac" : "Windows"}`)
-          : (fr ? "Lance l’application desktop locale ci-dessous" : "Start the local desktop app below"),
+          : (fr ? "Connexion perdue — relancez la commande locale." : "Connection lost — run the local command."),
       );
     });
   };
 
-  const handleRecheckClick = () => {
-    if (bridgeState === "probing") return;
-    void onRecheck().then((ok) => {
-      flashNote(
-        ok
-          ? (fr ? "Application desktop connectée" : "Desktop app connected")
-          : (fr ? "Application desktop non détectée localement" : "Desktop app not running locally"),
-      );
-    });
+  const openLink = (url: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    void openExternalUrl(url);
   };
 
-  const osName = os === "mac" ? "Mac" : "Windows";
   const ready = bridgeState === "ready" || bridgeState === "launched";
   const probing = bridgeState === "probing";
-  const primaryLabel = launching
-    ? (fr ? `Lancement sur ${osName}…` : `Launching on ${osName}…`)
-    : ready
-      ? (fr ? `Ouvrir sur votre ${osName}` : `Open on your ${osName}`)
-      : (fr ? `Lancer sur ${osName}` : `Launch on ${osName}`);
+  const perks = fr
+    ? [
+        "Calque transparent au-dessus de vos vraies apps",
+        "Lit et relie n’importe quelle fenêtre ouverte",
+        "Moteur Rust local et clic-à-travers natif",
+      ]
+    : [
+        "Transparent overlay over your real apps",
+        "Reads and links any open window",
+        "Local Rust engine and native click-through",
+      ];
 
   return (
     <Popup
       anchor={anchor}
       close={close}
       open={open}
-      label={fr ? "Forma Desktop réel" : "Forma Real Desktop"}
+      label="Forma Desktop (Mac & Windows)"
       testId="real-desktop-popup"
       wide
     >
       <div className="rd-panel">
         <div className="rd-head">
           <div className="rd-title-wrap">
-            <span key={os} className="rd-icon-morph">
-              <PlatformOsIcon os={os} size={16} className="rd-os-mark" />
-            </span>
-            <span className="rd-title">Forma Desktop</span>
+            <PlatformOsIcon os={os} size={16} className="rd-os-mark" />
+            <span className="rd-title">Forma Desktop (Mac &amp; Windows)</span>
           </div>
           <button
             type="button"
@@ -131,100 +139,102 @@ export function RealDesktopPopup({
           </button>
         </div>
 
-        <div
-          ref={roving.containerRef}
-          className="rd-os-switch"
-          data-os={os}
-          role="radiogroup"
-          aria-label={fr ? "Système cible" : "Target system"}
-          onPointerMove={roving.onPointerMove}
-          onPointerLeave={roving.onPointerLeave}
-          onFocusCapture={roving.onFocusCapture}
-          onBlurCapture={roving.onBlurCapture}
-        >
-          <RovingPill style={roving.pillStyle} className="rd-roving" />
-          <span className="rd-active-thumb" aria-hidden="true" />
-          {(["mac", "windows"] as const).map((target) => {
-            const active = os === target;
-            return (
-              <button
-                key={target}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                data-active={active ? "true" : "false"}
-                data-testid={`real-desktop-os-${target}`}
-                className="rd-os-btn forma-press forma-focus-glow"
-                onClick={() => onSelectOs(target)}
-              >
-                <PlatformOsIcon os={target} size={14} />
-                <span>{target === "mac" ? "Mac" : "Windows"}</span>
-              </button>
-            );
-          })}
-        </div>
+        <ul className="rd-perks">
+          {perks.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
 
-        <button
-          type="button"
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
           className="rd-primary forma-press forma-focus-glow"
-          data-testid="real-desktop-launch"
-          data-launching={launching ? "true" : "false"}
-          onClick={handleLaunchClick}
+          data-testid="real-desktop-repo-link"
+          onClick={openLink(REPO_URL)}
         >
-          <span key={`i-${os}-${launching}-${ready}`} className="rd-morph">
-            {ready ? <PlatformOsIcon os={os} size={15} /> : <ExternalLink size={15} aria-hidden="true" />}
-          </span>
-          <span key={`l-${os}-${launching}-${ready}`} className="rd-morph">
-            {primaryLabel}
-          </span>
-        </button>
+          <span>{fr ? "Voir sur GitHub" : "View on GitHub"}</span>
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>
 
-        <div className="rd-accordion" data-open={!ready ? "true" : "false"}>
-          <div className="rd-accordion-inner">
-            <div className="rd-cmd" data-testid="real-desktop-cmd">
-              <code>{DEV_LAUNCH_CMD}</code>
-              <button
-                type="button"
-                className="rd-copy forma-press forma-focus-glow"
-                aria-label={fr ? "Copier la commande" : "Copy command"}
-                onClick={copyCommand}
-              >
-                <span key={copied ? "ok" : "cp"} className="rd-morph">
-                  {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="rd-accordion" data-open={statusNote ? "true" : "false"}>
-          <div className="rd-accordion-inner">
-            {statusNote ? (
-              <div className="rd-status-note" role="status" data-testid="real-desktop-status">
-                {statusNote}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="rd-footer">
+        <div className="rd-meta-row">
+          <a
+            href={RELEASES_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rd-text-link forma-focus-glow"
+            data-testid="real-desktop-releases-link"
+            onClick={openLink(RELEASES_URL)}
+          >
+            {fr ? "Versions & installeurs" : "Releases & installers"}
+          </a>
           <button
             type="button"
-            className="rd-secondary forma-press forma-focus-glow"
-            data-testid="real-desktop-recheck"
-            data-probing={probing ? "true" : "false"}
-            aria-busy={probing}
-            onClick={handleRecheckClick}
+            className="rd-dev-toggle forma-press forma-focus-glow"
+            data-testid="real-desktop-dev-toggle"
+            aria-expanded={devOpen}
+            onClick={() => setDevOpen((prev) => !prev)}
           >
-            <RefreshCw size={13} className="rd-spin-icon" aria-hidden="true" />
-            <span key={`r-${probing}-${ready}`} className="rd-morph">
-              {probing
-                ? (fr ? "Vérification…" : "Checking…")
-                : bridgeState === "launched"
-                  ? (fr ? "Ouvert" : "Opened")
-                  : (fr ? "Vérifier la connexion" : "Check connection")}
-            </span>
+            <span>{fr ? "Lancer en local (devs)" : "Run locally (developers)"}</span>
+            <ChevronDown size={13} className="rd-dev-chev" data-open={devOpen ? "true" : "false"} aria-hidden="true" />
           </button>
+        </div>
+
+        <div
+          className="rd-accordion"
+          data-open={devOpen ? "true" : "false"}
+          aria-hidden={!devOpen}
+          inert={!devOpen ? true : undefined}
+        >
+          <div className="rd-accordion-inner">
+            <div className="rd-dev-body">
+              <div className="rd-cmd" data-testid="real-desktop-cmd">
+                <code>{DEV_LAUNCH_CMD}</code>
+                <button
+                  type="button"
+                  className="rd-copy forma-press forma-focus-glow"
+                  aria-label={fr ? "Copier la commande" : "Copy command"}
+                  onClick={copyCommand}
+                >
+                  <span key={copied ? "ok" : "cp"} className="rd-morph">
+                    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  </span>
+                </button>
+              </div>
+
+              <div className="rd-footer">
+                <button
+                  type="button"
+                  className="rd-secondary forma-press forma-focus-glow"
+                  data-testid="real-desktop-recheck"
+                  data-probing={probing ? "true" : "false"}
+                  aria-busy={probing}
+                  onClick={handleRecheckClick}
+                >
+                  <RefreshCw size={13} className="rd-spin-icon" aria-hidden="true" />
+                  <span>{probing ? (fr ? "Vérification…" : "Checking…") : (fr ? "Vérifier la connexion" : "Check connection")}</span>
+                </button>
+                {ready && (
+                  <button
+                    type="button"
+                    className="rd-secondary rd-open-local forma-press forma-focus-glow"
+                    data-testid="real-desktop-open-local"
+                    disabled={launching}
+                    onClick={handleOpenLocal}
+                  >
+                    <PlatformOsIcon os={os} size={13} />
+                    <span>{fr ? "Ouvrir" : "Open app"}</span>
+                  </button>
+                )}
+              </div>
+
+              {statusNote ? (
+                <div className="rd-status-note" role="status" data-testid="real-desktop-status">
+                  {statusNote}
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
       </div>
     </Popup>

@@ -2,6 +2,7 @@
 import { DEMO_MAILBOX, type DemoMail, type MailFolder } from "@/connectors/demo/mailbox";
 import { DRIVE_FILES } from "@/connectors/demo/drive";
 import { CALENDAR_EVENTS } from "@/connectors/demo/calendar";
+import { EN_CALENDAR_EVENTS, EN_DEMO_MAILBOX, EN_DRIVE_FILES } from "@/connectors/demo/enWorkspaceSamples";
 import { safeGoogleUrl, type GoogleCalendarEvent, type GoogleDriveFile, type GoogleGmailMessage } from "@/engine/googleBridgeClient";
 
 export type WorkspaceLang = "fr" | "en";
@@ -82,15 +83,16 @@ function toGmailItem(mail: DemoMail, lang: WorkspaceLang): GmailItem {
 const newestFirst = (a: DemoMail, b: DemoMail): number => b.date.localeCompare(a.date);
 
 export function buildGmailItems(filter: GmailFilter, query: string, lang: WorkspaceLang = "fr"): GmailItem[] {
+  const source = lang === "en" ? EN_DEMO_MAILBOX : DEMO_MAILBOX;
   const tokens = queryTokens(query);
-  const pool = DEMO_MAILBOX.filter((mail) => matchesGmailFilter(mail, filter)).slice().sort(newestFirst);
+  const pool = source.filter((mail) => matchesGmailFilter(mail, filter)).slice().sort(newestFirst);
   if (tokens.length === 0) return pool.map((mail) => toGmailItem(mail, lang));
   const rank = (list: readonly DemoMail[]): DemoMail[] =>
     list.map((mail) => ({ mail, score: scoreFields([[mail.from, 42], [mail.subject, 36], [mail.attachment ?? "", 26], [mail.body, 14]], tokens) }))
       .filter((e) => e.score > 0).sort((a, b) => b.score - a.score || newestFirst(a.mail, b.mail)).map((e) => e.mail);
   let matched = rank(pool);
-  if (matched.length === 0) matched = rank(DEMO_MAILBOX.filter((m) => m.folder !== "spam").slice().sort(newestFirst));
-  if (matched.length === 0) matched = DEMO_MAILBOX.filter((m) => m.folder === "inbox").slice().sort((a, b) => Number(Boolean(b.unread)) - Number(Boolean(a.unread)) || newestFirst(a, b));
+  if (matched.length === 0) matched = rank(source.filter((m) => m.folder !== "spam").slice().sort(newestFirst));
+  if (matched.length === 0) matched = source.filter((m) => m.folder === "inbox").slice().sort((a, b) => Number(Boolean(b.unread)) - Number(Boolean(a.unread)) || newestFirst(a, b));
   return matched.map((mail) => toGmailItem(mail, lang));
 }
 
@@ -119,9 +121,10 @@ export function reorderGmailStack(items: readonly GmailItem[], archivedIds: read
   for (const item of items) if (visible.has(item.id) && !used.has(item.id)) { result.push(item); used.add(item.id); }
   return result;
 }
-export function formatGmailCopy(item: GmailItem | undefined): string {
+export function formatGmailCopy(item: GmailItem | undefined, lang: WorkspaceLang = "fr"): string {
   if (!item) return "";
-  return `${item.subject}\n${item.from} <${item.fromEmail}> · ${item.time}\n\n${item.body}${item.attachment ? `\nPièce jointe : ${item.attachment}` : ""}`;
+  const attachLbl = lang === "en" ? "Attachment:" : "Pièce jointe :";
+  return `${item.subject}\n${item.from} <${item.fromEmail}> · ${item.time}\n\n${item.body}${item.attachment ? `\n${attachLbl} ${item.attachment}` : ""}`;
 }
 
 export type DriveKind = "sheet" | "doc" | "pdf" | "folder";
@@ -132,24 +135,28 @@ export interface DriveDocItem {
 }
 export interface DrivePersistedState { readonly focusId: string | null; }
 const DRIVE_KICKER: Readonly<Record<DriveKind, string>> = { sheet: "TABLEUR", doc: "DOC", pdf: "PDF", folder: "DOSSIER" };
+const DRIVE_KICKER_EN: Readonly<Record<DriveKind, string>> = { sheet: "SHEET", doc: "DOC", pdf: "PDF", folder: "FOLDER" };
+const driveKicker = (kind: DriveKind, lang: WorkspaceLang): string => (lang === "en" ? DRIVE_KICKER_EN[kind] : DRIVE_KICKER[kind]);
 const DRIVE_ACCENT: Readonly<Record<DriveKind, string>> = { sheet: "#1D6B52", doc: "#1E5A78", pdf: "#C2620A", folder: "#C84031" };
 function driveKind(name: string): DriveKind {
   const l = name.toLowerCase();
   return l.endsWith(".gsheet") || l.includes("sheet") || l.includes("excel") ? "sheet" : l.endsWith(".pdf") || l.includes("pdf") ? "pdf" : l.endsWith(".gdoc") || l.includes("doc") || l.includes("slide") ? "doc" : "folder";
 }
 const driveShortTitle = (name: string): string => name.replace(/\.(gsheet|gdoc|pdf)$/i, "").replace(/\s+/g, " ").trim();
-const DRIVE_ITEMS: readonly DriveDocItem[] = DRIVE_FILES.map((file, index) => {
+const toDriveItems = (list: readonly { readonly name: string; readonly folder: string; readonly edited: string; readonly text: string }[], lang: WorkspaceLang): DriveDocItem[] => list.map((file, index) => {
   const kind = driveKind(file.name), { day, month } = monthDay(file.edited);
   return {
     id: `d${index}`, name: file.name, shortTitle: driveShortTitle(file.name), folder: file.folder, edited: file.edited,
-    text: file.text, kind, kicker: DRIVE_KICKER[kind], accent: DRIVE_ACCENT[kind], sub: `${file.folder} · ${day} ${FR_MONTHS[month] ?? ""}`.trim(),
+    text: file.text, kind, kicker: driveKicker(kind, lang), accent: DRIVE_ACCENT[kind],
+    sub: lang === "en" ? `${file.folder} · ${EN_MONTHS[month] ?? ""} ${day}`.trim() : `${file.folder} · ${day} ${FR_MONTHS[month] ?? ""}`.trim(),
   };
 });
-export function buildDriveDocs(query: string): DriveDocItem[] {
-  const tokens = queryTokens(query);
-  if (tokens.length === 0) return DRIVE_ITEMS.slice(0, 4);
-  const score = (d: DriveDocItem): number => scoreFields([[d.name, 42], [d.folder, 26], [d.text, 18]], tokens);
-  return DRIVE_ITEMS.slice().sort((a, b) => score(b) - score(a)).slice(0, 4);
+const DRIVE_ITEMS: readonly DriveDocItem[] = toDriveItems(DRIVE_FILES, "fr");
+const DRIVE_ITEMS_EN: readonly DriveDocItem[] = toDriveItems(EN_DRIVE_FILES, "en");
+export function buildDriveDocs(query: string, lang: WorkspaceLang = "fr"): DriveDocItem[] {
+  const items = lang === "en" ? DRIVE_ITEMS_EN : DRIVE_ITEMS, tokens = queryTokens(query);
+  if (tokens.length === 0) return items.slice(0, 4);
+  return items.slice().sort((a, b) => scoreFields([[b.name, 42], [b.folder, 26], [b.text, 18]], tokens) - scoreFields([[a.name, 42], [a.folder, 26], [a.text, 18]], tokens)).slice(0, 4);
 }
 export function mapLiveDriveFiles(files: readonly GoogleDriveFile[], lang: WorkspaceLang = "fr"): DriveDocItem[] {
   return files.slice(0, 4).map((f) => {
@@ -159,7 +166,7 @@ export function mapLiveDriveFiles(files: readonly GoogleDriveFile[], lang: Works
     const url = safeGoogleUrl(f.url) ?? undefined, sub = dateCopy ? `${owner} · ${dateCopy}` : owner;
     return {
       id: f.id, name: f.name, shortTitle: driveShortTitle(f.name) || f.name, folder: owner, edited: f.modified,
-      text: sub, kind, kicker: DRIVE_KICKER[kind], accent: DRIVE_ACCENT[kind], sub, ...(url ? { url } : {}),
+      text: sub, kind, kicker: driveKicker(kind, lang), accent: DRIVE_ACCENT[kind], sub, ...(url ? { url } : {}),
     };
   });
 }
@@ -226,7 +233,8 @@ const EVENT_KEY_META: Readonly<Record<string, { readonly meta: string; readonly 
 };
 const EVENT_RE = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})(?:\s*[–-]\s*(\d{2}):(\d{2}))?/;
 const CAL_DAY_ISOS = new Set(CAL_DAYS.map((day) => day.iso));
-export function buildInitialCalendarEvents(): CalEvent[] {
+export function buildInitialCalendarEvents(lang: WorkspaceLang = "fr"): CalEvent[] {
+  if (lang === "en") return EN_CALENDAR_EVENTS.map((ev) => ({ ...ev }));
   const events: CalEvent[] = [];
   CALENDAR_EVENTS.forEach((raw) => {
     const match = EVENT_RE.exec(raw.when);
@@ -256,9 +264,9 @@ export const fmtHm = (min: number): string => {
   const r = Math.max(0, Math.round(min));
   return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
 };
-export function formatCalendarCopy(dayLabel: string, events: readonly CalEvent[]): string {
+export function formatCalendarCopy(dayLabel: string, events: readonly CalEvent[], lang: WorkspaceLang = "fr"): string {
   const sorted = events.slice().sort((a, b) => a.start - b.start);
-  return sorted.length === 0 ? `${dayLabel}\nAucun événement.` : [dayLabel, ...sorted.map((ev) => `${fmtHm(ev.start)}–${fmtHm(ev.start + ev.dur)} · ${ev.title}${ev.meta ? ` · ${ev.meta}` : ""}`)].join("\n");
+  return sorted.length === 0 ? `${dayLabel}\n${lang === "en" ? "No events." : "Aucun événement."}` : [dayLabel, ...sorted.map((ev) => `${fmtHm(ev.start)}–${fmtHm(ev.start + ev.dur)} · ${ev.title}${ev.meta ? ` · ${ev.meta}` : ""}`)].join("\n");
 }
 export function parseWorkspaceJson<T>(raw: string | undefined): T | null {
   if (typeof raw !== "string" || !raw.trim().startsWith("{")) return null;

@@ -1,6 +1,0 @@
-root = Surface([board])
-board = StoryBoard("Launch film", "Pocket Chef in 30 s", 30, [shot1, shot2, shot3, shot4], "en")
-shot1 = StoryShot("The hook", 0, 6, "prompt", "Introduce Pocket Chef")
-shot2 = StoryShot("The demo", 6, 14, "diagram", "")
-shot3 = StoryShot("The result", 14, 22, "schedule", "")
-shot4 = StoryShot("The details", 22, 30, "board", "")

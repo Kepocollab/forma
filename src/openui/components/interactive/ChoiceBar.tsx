@@ -1,11 +1,13 @@
+import type { KeyboardEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { z } from "zod";
 
+/** Segmented choice pill bar with sliding glass travel lens (2-5 options). */
 export const ChoiceBar = defineComponent({
   name: "ChoiceBar",
   description:
-    'A segmented control. Bind value to a $variable and keep options to a short list of 2–5 labels: clicking writes the chosen label back to $state immediately.',
+    "Segmented choice control (2-5 short labels) bound to a string $variable.",
   props: z.object({
     name: z.string(),
     label: z.string(),
@@ -15,13 +17,28 @@ export const ChoiceBar = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.name, props.value);
     const current = typeof field.value === "string" ? field.value : "";
-    const options = (props.options ?? []).filter((option) => typeof option === "string");
+    const options = (props.options ?? []).filter((option): option is string => typeof option === "string" && option.length > 0);
     const lens = useTravelLens(current, options.join("|"));
+
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (options.length === 0) return;
+      const idx = Math.max(0, options.indexOf(current));
+      let nextIdx = -1;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIdx = (idx + 1) % options.length;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIdx = (idx - 1 + options.length) % options.length;
+      else if (event.key === "Home") nextIdx = 0;
+      else if (event.key === "End") nextIdx = options.length - 1;
+      if (nextIdx >= 0 && options[nextIdx]) {
+        event.preventDefault();
+        field.setValue(options[nextIdx]!);
+      }
+    };
 
     return (
       <div
         {...(bindSource ? bindSource() : {})}
-        className="forma-reveal flex flex-col gap-1"
+        data-testid="forma-choice-bar"
+        className="forma-reveal flex flex-col gap-1.5"
       >
         <span className="px-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
@@ -30,9 +47,17 @@ export const ChoiceBar = defineComponent({
           ref={lens.containerRef}
           role="radiogroup"
           aria-label={props.label}
+          onKeyDown={handleKeyDown}
           className="forma-lens-group relative flex flex-wrap gap-1 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] p-1"
         >
-          {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-[12px] border border-[color:var(--glass-capsule-border)]" style={lens.lensStyle} /> : null}
+          {lens.lensStyle ? (
+            <span
+              aria-hidden="true"
+              data-testid="forma-travel-lens"
+              className="forma-travel-lens rounded-[12px] border border-[color:var(--glass-capsule-border)]"
+              style={lens.lensStyle}
+            />
+          ) : null}
           {options.map((option) => {
             const active = option === current;
             return (
@@ -41,9 +66,10 @@ export const ChoiceBar = defineComponent({
                 ref={lens.setItemRef(option)}
                 type="button"
                 role="radio"
+                tabIndex={active || (!options.includes(current) && option === options[0]) ? 0 : -1}
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press forma-focus-glow relative z-10 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 ${
+                className={`forma-press forma-focus-glow relative z-10 min-h-9 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 ${
                   active
                     ? lens.lensStyle
                       ? "text-[var(--fg)]"

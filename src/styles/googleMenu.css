@@ -70,26 +70,27 @@
 }
 .gw-icon-calendar { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(7deg); }
 
-.gw-menu-list { min-width: 268px; max-width: min(312px, calc(100vw - 24px)); }
+.gw-menu-list { min-width: 268px; max-width: 100%; }
 .gw-item { gap: 12px; min-height: 44px; font-weight: 520; }
 .gw-item-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
 .gw-item-sub { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--fg-muted); white-space: nowrap; }
 .gw-item-sub[data-on] { color: var(--fg); opacity: 0.88; font-weight: 560; }
 .gw-item .gw-item-sub[data-on]::before { display: none; }
 
-/* Flat single-surface account header (zero double-boxed card border). */
+/* Flat single-surface account header, stacked above the roving hover pill. */
 .gw-account-section {
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   padding: 6px 8px 10px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--line);
-  will-change: height;
 }
 .gw-view-swap {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: gw-view-in 240ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: gw-view-in 240ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 @keyframes gw-view-in {
   from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
@@ -106,6 +107,16 @@
 .gw-primary-btn:hover:not(:disabled) { opacity: 0.92; }
 .gw-primary-btn:active:not(:disabled) { transform: scale(0.98); }
 .gw-primary-btn:disabled { opacity: 0.5; cursor: progress; }
+.gw-secondary-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 34px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  font-size: 12.5px; font-weight: 540; cursor: pointer;
+  transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+}
+.gw-secondary-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.gw-secondary-btn:active:not(:disabled) { transform: scale(0.98); }
+.gw-secondary-btn:disabled { opacity: 0.5; cursor: progress; }
 
 .gw-account-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
@@ -116,7 +127,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .gw-account-email {
-  font-size: 11.5px; line-height: 1.25; color: var(--fg-muted);
+  font-size: 12px; line-height: 1.3; color: var(--fg-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .gw-account-actions { display: inline-flex; align-items: center; gap: 5px; flex: none; }
@@ -124,14 +135,14 @@
   display: inline-flex; align-items: center; justify-content: center;
   height: 28px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
-  font-size: 11.5px; font-weight: 540; cursor: pointer;
+  font-size: 12px; font-weight: 540; cursor: pointer;
   transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
 .gw-soft-btn:hover:not(:disabled) { background: var(--surface-hover); }
 .gw-soft-btn:active:not(:disabled) { transform: scale(0.96); }
 .gw-soft-btn:disabled { opacity: 0.45; cursor: default; }
 
-/* Smooth 0fr -> 1fr sub-drawer when FORMA_GOOGLE_CLIENT_ID is missing. */
+/* Smooth 0fr -> 1fr sub-drawer for optional custom Google Client ID setup. */
 .gw-sub-drawer {
   display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
   transition:
@@ -147,30 +158,60 @@
     visibility 0ms;
 }
 .gw-sub-inner { overflow: hidden; min-height: 0; }
+.gw-public-note {
+  margin: 0; font-size: 12px; line-height: 1.4; color: var(--fg-muted); text-align: center;
+}
 .gw-setup-note {
-  display: flex; flex-direction: column; gap: 6px; padding-top: 4px;
-  font-size: 11.5px; line-height: 1.4; color: var(--fg-muted);
+  display: flex; flex-direction: column; gap: 7px; padding-top: 4px;
+  font-size: 12px; line-height: 1.45; color: var(--fg-muted);
 }
 .gw-setup-note code {
-  font-family: var(--font-mono); font-size: 11px; color: var(--fg);
+  font-family: var(--font-mono); font-size: 12px; color: var(--fg);
   background: var(--surface-alt); padding: 1px 5px; border-radius: 5px;
+  overflow-wrap: anywhere;
 }
+.gw-uri-row {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.gw-cid-input {
+  flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 9px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  font-family: var(--font-sans); font-size: 12px; outline: none;
+}
+.gw-cid-input::placeholder { color: var(--fg-muted); }
+.gw-uri-code {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gw-copy-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg);
+  font-size: 12px; font-weight: 540; cursor: pointer;
+  transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+}
+.gw-copy-btn:disabled { opacity: 0.45; cursor: default; }
+.gw-copy-btn:hover { background: var(--surface-hover); }
+.gw-copy-btn:active { transform: scale(0.96); }
 .gw-setup-link {
   display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
-  font-size: 11.5px; font-weight: 560; color: var(--fg); text-decoration: underline;
+  font-size: 12px; font-weight: 560; color: var(--fg); text-decoration: underline;
   text-underline-offset: 2px; border-radius: 4px;
 }
-.gw-alert-note { font-size: 11.5px; line-height: 1.35; color: var(--fg-muted); }
+.gw-alert-note { font-size: 12px; line-height: 1.35; color: var(--fg-muted); }
 
 @media (max-width: 639px), (pointer: coarse) {
   .gw-trigger { height: 44px; padding: 0 13px; }
   .gw-trigger::after, .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
   .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
+  .gw-primary-btn, .gw-secondary-btn { min-height: 44px; }
+  .gw-soft-btn { height: 44px; padding: 0 14px; }
+  .gw-cid-input { height: 40px; font-size: 16px; }
+  .gw-copy-btn { height: 40px; padding: 0 12px; }
 }
-@media (max-width: 420px) {
-  .gw-trigger { height: 34px; padding: 0 5px; }
+@media (max-width: 460px) {
+  .gw-trigger { height: 44px; min-width: 44px; padding: 0 7px; }
   .gw-trigger::after { inset: 0; }
-  .fs-header .fs-icon.gw-settings-btn { width: 34px; height: 34px; }
+  .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
   .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
 }
 

@@ -5,7 +5,8 @@
  * frames (with a short timeout for throttled windows) and acks `main_painted` so the overlay can
  * fade its cover away onto the live, already-painted app. No-op outside Tauri.
  */
-import { isNativeShell, notifyMainPainted } from "./tauriBridge";
+import { syncSavedCreationsFromStorage } from "@/storage/savedCreations";
+import { isNativeShell, notifyMainHandoff, notifyMainPainted } from "./tauriBridge";
 
 interface ResumeDetail {
   seq?: unknown;
@@ -16,6 +17,43 @@ interface ResumeDetail {
 let installed = false;
 let uninstall: (() => void) | null = null;
 let ackedSeq = 0;
+let handoffTimer = 0;
+
+/** Measures Home's live Trait center and hides it on main so the burn snapshot never freezes a duplicate. */
+export function prepareMainCoverHandoff(): { traitX?: number; traitY?: number } {
+  if (typeof document === "undefined") return {};
+  const slot = document.querySelector<HTMLElement>('[data-testid="forma-companion-orb"]');
+  let out: { traitX?: number; traitY?: number } = {};
+  if (slot && !slot.closest("[data-intro], [data-waiting]")) {
+    const sr = slot.getBoundingClientRect();
+    const body = slot.querySelector<HTMLElement>(".trait-body");
+    const br = body?.getBoundingClientRect();
+    const target = body ?? slot;
+    const op = typeof window.getComputedStyle === "function" ? Number.parseFloat(window.getComputedStyle(target).opacity) : 1;
+    const valid = sr.width > 4 && sr.height > 4 && (!Number.isFinite(op) || op >= 0.2);
+    if (valid) {
+      const useBody = Boolean(br && (br.left !== 0 || br.top !== 0));
+      const cx = useBody && br ? br.left + br.width / 2 : sr.left + sr.width / 2;
+      const cy = useBody && br ? br.top + br.height / 2 : sr.top + sr.height / 2;
+      if (cx > 0 && cy > 0 && cx < window.innerWidth && cy < window.innerHeight) {
+        out = { traitX: Math.round(cx), traitY: Math.round(cy) };
+      }
+    }
+  }
+  if (out.traitX !== undefined && out.traitY !== undefined) {
+    document.documentElement.dataset.formaCoverHandoff = "true";
+    window.clearTimeout(handoffTimer);
+    handoffTimer = window.setTimeout(clearMainCoverHandoff, 2600);
+  }
+  return out;
+}
+
+export function clearMainCoverHandoff(): void {
+  if (typeof document === "undefined") return;
+  window.clearTimeout(handoffTimer);
+  handoffTimer = 0;
+  delete document.documentElement.dataset.formaCoverHandoff;
+}
 
 function nextMainPaint(timeoutMs = 140): Promise<void> {
   if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
@@ -69,6 +107,8 @@ export function installMainResumeHandshake(): () => void {
   installed = true;
   const listener = (event: Event) => {
     const detail = (event as CustomEvent<ResumeDetail | undefined>).detail;
+    clearMainCoverHandoff();
+    syncSavedCreationsFromStorage();
     applyMainTheme(detail?.theme);
     // Resolve styles/layout now so the two frames below paint the synchronized theme.
     if (typeof document !== "undefined") void document.documentElement.offsetWidth;
@@ -80,9 +120,33 @@ export function installMainResumeHandshake(): () => void {
       void notifyMainPainted(seq);
     });
   };
+  const onPrepCover = (event: Event) => {
+    const seq = parseSeq((event as CustomEvent<{ seq?: unknown } | undefined>).detail?.seq);
+    const coords = prepareMainCoverHandoff();
+    if (!seq || !isNativeShell()) return;
+    let sent = false;
+    const ack = () => {
+      if (sent) return;
+      sent = true;
+      window.clearTimeout(guard);
+      void notifyMainHandoff(seq, coords.traitX ?? null, coords.traitY ?? null);
+    };
+    const guard = window.setTimeout(ack, 70);
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(() => window.requestAnimationFrame(ack));
+    else ack();
+  };
+  const onVisibility = () => { if (typeof document !== "undefined" && !document.hidden) { clearMainCoverHandoff(); syncSavedCreationsFromStorage(); } };
   window.addEventListener("forma-resume", listener);
+  window.addEventListener("forma-prep-cover", onPrepCover);
+  const docEvents = typeof document !== "undefined" && typeof document.addEventListener === "function";
+  if (docEvents) document.addEventListener("visibilitychange", onVisibility);
   uninstall = () => {
     window.removeEventListener("forma-resume", listener);
+    window.removeEventListener("forma-prep-cover", onPrepCover);
+    if (docEvents && typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", onVisibility);
+    }
+    clearMainCoverHandoff();
     installed = false;
     uninstall = null;
   };

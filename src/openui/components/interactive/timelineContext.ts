@@ -2,8 +2,8 @@ import { createContext, useContext } from "react";
 
 export interface TimelineEntry {
   id: string;
-  window: string;
   phase: string;
+  window: string;
   done: boolean;
 }
 
@@ -23,21 +23,19 @@ export interface TimelineStored {
 
 export interface TimelineState extends TimelineStored {
   activeFilter: string;
-  matching: ReadonlySet<string> | null;
-  entries: TimelineEntry[];
   registerItem: (entry: TimelineEntry) => void;
   removeItem: (id: string) => void;
   rename: (id: string, title: string) => void;
 }
 
-/** Live milestone registry shared by TimelineBoard with its rows. */
+/** Live milestone registry shared by TimelineBoard with its TimelineItem rows. */
 export const TimelineContext = createContext<TimelineState | null>(null);
 
 export function useTimeline(): TimelineState | null {
   return useContext(TimelineContext);
 }
 
-/** Tolerant read of the persisted `timeline:<title>` form field. */
+/** Tolerant parser for persisted `timeline:<title>` form state. */
 export function parseTimelineStored(value: unknown): TimelineStored {
   const empty: TimelineStored = { customItems: [], renamed: {} };
   if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
@@ -47,16 +45,14 @@ export function parseTimelineStored(value: unknown): TimelineStored {
         if (!entry || typeof entry !== "object") return [];
         const item = entry as Partial<CustomTimelineItem>;
         if (typeof item.id !== "string" || typeof item.title !== "string") return [];
-        return [
-          {
-            id: item.id,
-            phase: typeof item.phase === "string" && item.phase ? item.phase : "Custom",
-            title: item.title,
-            window: typeof item.window === "string" ? item.window : "",
-            note: typeof item.note === "string" ? item.note : "",
-            done: item.done === true,
-          },
-        ];
+        return [{
+          id: item.id,
+          phase: typeof item.phase === "string" && item.phase ? item.phase : "Custom",
+          title: item.title,
+          window: typeof item.window === "string" ? item.window : "",
+          note: typeof item.note === "string" ? item.note : "",
+          done: item.done === true,
+        }];
       })
     : [];
   const renamed: Record<string, string> = {};

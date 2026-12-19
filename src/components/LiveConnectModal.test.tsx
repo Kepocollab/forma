@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LIVE_FIELD_CLASS } from "./LiveConnectFields";
 import { LiveConnectModal, type LiveConnectModalProps } from "./LiveConnectModal";
 import { formatModelOption } from "./studio/FormaModelPicker";
 import { PROVIDER_PRESETS } from "@/engine/providerCatalog";
@@ -54,13 +55,15 @@ function stripCollapsedRows(html: string): string {
 
 describe("formatModelOption", () => {
   it("formats clean noise-free model names without tier suffixes or status dots", () => {
-    expect(formatModelOption("google/gemini-4-neon-free", "en")).toBe("Gemini 4 Neon");
+    expect(formatModelOption("google/gemini-4-hydrogen-free", "en")).toBe("Gemini 4 Hydrogen");
     expect(formatModelOption("google/gemini-4-neon-free", "fr")).toBe("Gemini 4 Neon");
-    expect(formatModelOption("google/gemini-3.8-flash", "en")).toBe("Gemini 3.8 Flash");
-    expect(formatModelOption("openai/gpt-6.2-sol", "fr")).toBe("GPT-6.2 Sol");
-    expect(formatModelOption("openai/gpt-5", "en")).toBe("GPT-5");
-    expect(formatModelOption("anthropic/claude-sonnet-5-5", "fr")).toBe("Claude Sonnet 5.5");
-    expect(formatModelOption("anthropic/claude-fable-5-2", "en")).toBe("Claude Fable 5.2");
+    expect(formatModelOption("nvidia/nemotron-3.5-lightning:free", "en")).toBe("Nemotron 3.5 Lightning");
+    expect(formatModelOption("openai/gpt-6-luna", "fr")).toBe("GPT-6 Luna");
+    expect(formatModelOption("openai/gpt-oss-20b", "en")).toBe("GPT-OSS 20B");
+    expect(formatModelOption("qwen/qwen3.8-27b", "en")).toBe("Qwen 3.8 27B");
+    expect(formatModelOption("deepseek/deepseek-v4.1-flash-1214", "en")).toBe("DeepSeek V4.1 Flash");
+    expect(formatModelOption("anthropic/claude-haiku-5.5", "fr")).toBe("Claude Haiku 5.5");
+    expect(formatModelOption("ministral-8b-latest", "en")).toBe("Ministral 8B");
   });
 });
 
@@ -101,7 +104,7 @@ describe("LiveConnectModal provider hub", () => {
     const openrouter = PROVIDER_PRESETS.find((preset) => preset.id === "openrouter");
     const html = renderModal({
       defaultProvider: "openai-compatible",
-      defaultModel: "google/gemini-4-neon",
+      defaultModel: "openai/gpt-6-luna",
       models: openrouter?.models ?? [],
     });
     expect(selectedPill(html)).toBe("OpenRouter");
@@ -162,5 +165,17 @@ describe("LiveConnectModal provider hub", () => {
       expect(html).toContain("overflow-clip");
       expect(html).toContain("-mx-1.5 px-1.5");
     }
+  });
+
+  it("uses flat border-only focus styling on text inputs without focus glow", () => {
+    expect(LIVE_FIELD_CLASS).toContain("forma-field-flat");
+    expect(LIVE_FIELD_CLASS).not.toContain("forma-focus-glow");
+    const html = renderModal({ liveAvailable: false });
+    const apiKeyInput = html.match(/<input[^>]*id="live-api-key"[^>]*>/)?.[0] ?? "";
+    const baseUrlInput = html.match(/<input[^>]*id="live-base-url"[^>]*>/)?.[0] ?? "";
+    expect(apiKeyInput).toContain("forma-field-flat");
+    expect(apiKeyInput).not.toContain("forma-focus-glow");
+    expect(baseUrlInput).toContain("forma-field-flat");
+    expect(baseUrlInput).not.toContain("forma-focus-glow");
   });
 });

@@ -3,11 +3,11 @@ import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import { FormaMark } from "@/components/FormaMark";
 import { desktopHost } from "../fx/burnDirector";
-import type { PreparedCover } from "../fx/coverShot";
+import type { CoverRect } from "../fx/coverShot";
 
 export interface NativeCurtainProps {
   curtainRef: RefObject<HTMLDivElement | null>;
-  cover: PreparedCover | null;
+  cover: { dataUrl: string; rect: CoverRect } | null;
   coverMode: "prep" | "shot" | "paper" | "idle";
   revealing: boolean;
   returning: boolean;

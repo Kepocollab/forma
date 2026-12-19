@@ -7,7 +7,8 @@ import { FormaHostContext } from "@/openui/hostContext";
 import { NotebookDrawStage } from "./NotebookDrawStage";
 import { hydrateNotebookState, nextRowId, PAPER_LABELS, PAPER_ORDER, runHingedPageTurn, serializeNotebookState, type NotebookRow, type NotebookState } from "./notebookModel";
 import { beginSpiralTear, spawnLooseNotebookSheet } from "./notebookTear";
-import { useNotebookSaveMenu } from "./notebookSave";
+import { startNotebookDrag, useNotebookSaveMenu } from "./notebookSave";
+import { WidgetActionBar } from "../outils/cadre/WidgetActionBar";
 import { animateFlyToExplorer, emitSaveNoteToDownloads, formatNotebookMarkdown } from "@/desktop/savedNotes";
 import "@/styles/adaptiveNotebook.css";
 import "@/styles/notebookBoard.css";
@@ -17,7 +18,7 @@ const schema = z.object({
   paperStyle: z.enum(["lined", "grid", "dotted", "blank"]).default("lined"),
   lines: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const prefersReduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -31,7 +32,8 @@ export const NotebookBoard = defineComponent({
     const field = useStateField("state", props.state);
     const host = useContext(FormaHostContext);
     const wireUid = useId().replace(/:/g, "");
-    const fr = props.lang === "fr";
+    const lang: "fr" | "en" = props.lang ?? host?.lang ?? "fr";
+    const fr = lang === "fr";
     const reduced = prefersReduced();
     const lastSerializedRef = useRef<string>("");
     const isRestored = Boolean(host?.workspaceId?.startsWith("creation-"));
@@ -60,28 +62,6 @@ export const NotebookBoard = defineComponent({
       if (reduced) { finishClose(); return; }
       setClosing(true);
       window.setTimeout(finishClose, 280);
-    };
-    const onDragNotebook = (e: React.PointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || closing) return;
-      if ((e.target as HTMLElement | null)?.closest("input, textarea, button")) return;
-      const box = boxRef.current;
-      if (!box) return;
-      e.preventDefault();
-      const startX = e.clientX, startY = e.clientY; const baseX = dragPosRef.current.x, baseY = dragPosRef.current.y;
-      const initRect = box.getBoundingClientRect();
-      box.dataset.dragging = "true";
-      const z = parseFloat(box.style.zoom || "1") || 1;
-      const onMove = (ev: PointerEvent) => {
-        const rawDx = (ev.clientX - startX) / z, rawDy = (ev.clientY - startY) / z;
-        const vw = window.innerWidth, vh = window.innerHeight, minVis = Math.min(120, initRect.width * 0.6);
-        const dx = Math.max(minVis - initRect.width - initRect.left, Math.min(vw - minVis - initRect.left, rawDx));
-        const dy = Math.max(8 - initRect.top, Math.min(Math.max(8, vh - 76) - initRect.top, rawDy));
-        const nx = baseX + dx, ny = baseY + dy;
-        dragPosRef.current = { x: nx, y: ny };
-        box.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0)`;
-      };
-      const onUp = () => { delete box.dataset.dragging; window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
-      window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onUp);
     };
     const boxRef = useRef<HTMLDivElement | null>(null);
     const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -113,7 +93,7 @@ export const NotebookBoard = defineComponent({
       commit({ ...nb, pages });
     };
     const onAppendText = (txt: string) => updatePage({ freeText: page.freeText ? `${page.freeText}\n${txt}` : txt });
-    const saveMenu = useNotebookSaveMenu({ nb, boxRef, wrapRef, lang: props.lang, workspaceId: host?.workspaceId, onAppendText, onCloseNotebook: closeNotebook });
+    const saveMenu = useNotebookSaveMenu({ nb, boxRef, wrapRef, lang, workspaceId: host?.workspaceId, onAppendText, onCloseNotebook: closeNotebook });
     const snapshotHtml = () => {
       const body = bodyRef.current?.innerHTML ?? "";
       return `<div class="notebook-head"><span class="notebook-title">${page.title}</span></div><div class="notebook-sheet-body" style="overflow:hidden;">${body}</div>`;
@@ -173,7 +153,7 @@ export const NotebookBoard = defineComponent({
         (cx, cy, dx) => {
           const preview = page.rows.map((r) => `• ${r.text}`).filter((s) => s.length > 2);
           if (page.freeText.trim()) preview.push(page.freeText.trim());
-          spawnLooseNotebookSheet(page.title, preview, cx, cy, dx);
+          spawnLooseNotebookSheet(page.title, preview, cx, cy, dx, lang);
           if (nb.pages.length > 1) {
             const remaining = nb.pages.filter((_, i) => i !== nb.activeIdx);
             commit({ ...nb, pages: remaining, activeIdx: Math.min(nb.activeIdx, remaining.length - 1) });
@@ -221,7 +201,7 @@ export const NotebookBoard = defineComponent({
                   aria-label={fr ? "Arracher cette page" : "Tear out page"} onPointerDown={onStartTear}>
                   <span className="nb-tear-curl" />
                 </button>
-                <div className="notebook-head" onPointerDown={onDragNotebook}>
+                <div className="notebook-head" onPointerDown={(e) => startNotebookDrag(e, boxRef.current, dragPosRef, closing)}>
                   <input className="notebook-title" type="text" value={page.title} aria-label={fr ? "Titre de la page" : "Page title"}
                     onChange={(e) => updatePage({ title: e.target.value })}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); freeRef.current?.focus(); } }} />
@@ -231,8 +211,10 @@ export const NotebookBoard = defineComponent({
                       const next = PAPER_ORDER[(PAPER_ORDER.indexOf(currentPaper) + 1) % PAPER_ORDER.length]!;
                       updatePage({ paperStyle: next });
                       runHingedPageTurn(paperRef.current, snap, 1, reduced);
-                    }}>{PAPER_LABELS[props.lang][currentPaper]}</button>
-                    <button type="button" className="notebook-close-btn" aria-label={fr ? "Fermer le carnet" : "Close notebook"} onClick={closeNotebook}>×</button>
+                    }}>{PAPER_LABELS[lang][currentPaper]}</button>
+                    <WidgetActionBar variant="inline" lang={lang} expanded={saveMenu.expanded}
+                      closeLabel={fr ? "Fermer le carnet" : "Close notebook"} closeButtonClassName="notebook-close-btn"
+                      onSave={saveMenu.save} onToggleExpand={saveMenu.toggleExpand} onClose={closeNotebook} />
                   </div>
                 </div>
                 <div ref={bodyRef} className="notebook-sheet-body">

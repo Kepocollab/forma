@@ -4,6 +4,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { CalendarDays } from "lucide-react";
 import { createPortal, flushSync } from "react-dom";
 import { z } from "zod";
+import { usePanelPresence } from "@/components/studio/Popup";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
@@ -69,13 +70,13 @@ export const CountdownBlock = defineComponent({
     const fr = lang === "fr";
     const [model, setModel] = useState<CountdownPersistedState>(() => buildInitialState(typeof field.value === "string" ? field.value : undefined, props.events, lang));
     const [adding, setAdding] = useState(false); const [dateOpen, setDateOpen] = useState(false);
+    const addPresent = usePanelPresence(adding, 170);
     const [draftName, setDraftName] = useState(""); const [draftDate, setDraftDate] = useState("");
     const seedKey = `${props.events.join("|")}|${lang}`;
     const lastSeedRef = useRef(seedKey); const lastSavedRef = useRef("");
     const sheetRef = useRef<HTMLDivElement | null>(null); const formRef = useRef<HTMLFormElement | null>(null);
     const addNameRef = useRef<HTMLInputElement | null>(null); const addBtnRef = useRef<HTMLButtonElement | null>(null);
-    const dateBtnRef = useRef<HTMLButtonElement | null>(null); const tabsRef = useRef<HTMLDivElement | null>(null);
-    const tearRef = useRef<TearGesture | null>(null);
+    const dateBtnRef = useRef<HTMLButtonElement | null>(null); const tabsRef = useRef<HTMLDivElement | null>(null); const tearRef = useRef<TearGesture | null>(null);
 
     const commit = useCallback((next: CountdownPersistedState) => {
       setModel(next); const serialized = JSON.stringify(next);
@@ -270,14 +271,14 @@ export const CountdownBlock = defineComponent({
               {fr ? "+ Ajouter" : "+ Add"}
             </button>
           </div>
-          {adding && typeof document !== "undefined" ? createPortal(<>
+          {addPresent && typeof document !== "undefined" ? createPortal(<>
             <form
-              ref={formRef} className="ep-add-pop" data-no-drag="" role="dialog" aria-label={fr ? "Ajouter un événement" : "Add an event"}
+              ref={formRef} className="ep-add-pop" data-closing={!adding || undefined} inert={!adding || undefined} data-no-drag="" role="dialog" aria-label={fr ? "Ajouter un événement" : "Add an event"}
               onKeyDown={(e) => { if (e.key !== "Escape") return; e.stopPropagation(); if (dateOpen) setDateOpen(false); else setAdding(false); }}
               onSubmit={(e) => { e.preventDefault(); submitEvent(); }}
             >
               <input
-                ref={addNameRef} className="ep-in" placeholder={fr ? "Événement" : "Event"} maxLength={20}
+                ref={addNameRef} className="ep-in forma-field-flat" placeholder={fr ? "Événement" : "Event"} maxLength={20}
                 aria-label={fr ? "Nom" : "Name"} value={draftName} onChange={(e) => setDraftName(e.target.value)}
               />
               <button ref={dateBtnRef} type="button" className="ep-date-btn" aria-haspopup="dialog" aria-expanded={dateOpen} onClick={() => setDateOpen((o) => !o)}>

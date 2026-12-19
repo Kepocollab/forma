@@ -1,5 +1,5 @@
 /* Formatage Copier et validation Coller pour les 5 outils Vivant. */
-import { DAYS_SHORT, clamp, formatLiters } from "../cadre/outilKit";
+import { clamp, daysShortFor, formatLiters } from "../cadre/outilKit";
 import {
   PILL_SLOTS,
   capFirst,
@@ -31,7 +31,7 @@ export function formatPillSelection(
       const d = Number(dRaw);
       const r = Number(rRaw);
       if (!Number.isInteger(d) || !Number.isInteger(r) || d < 0 || d > 6 || r < 0 || r > 2) return "";
-      const day = DAYS_SHORT[d] ?? "";
+      const day = daysShortFor(lang)[d] ?? "";
       const label = slotLabel(r, lang);
       const at = state.taken[key];
       const slotMin = PILL_SLOTS[r]?.[1] ?? 480;
@@ -62,7 +62,7 @@ export function parsePillSlotsPaste(text: string): [boolean, boolean, boolean] |
 }
 
 export function formatWaterSelection(totalMl: number, goalMl: number, nowMins: number, lang: VivantLang = "fr"): string {
-  return `${formatLiters(totalMl)} / ${formatLiters(goalMl)} · ${waterPace(totalMl, nowMins, goalMl, lang)}`;
+  return `${formatLiters(totalMl, lang)} / ${formatLiters(goalMl, lang)} · ${waterPace(totalMl, nowMins, goalMl, lang)}`;
 }
 
 export function parseWaterPaste(text: string): number | null {

@@ -3,25 +3,28 @@ import { formaPromptExamples } from "./promptExamples";
 
 /**
  * Razor-sharp Forma prompt contract shared by the local engine and the Gateway.
- * Covers the 20 drawn Outils, NotebookBoard, status cards, and studio surfaces
- * while staying within the strict TTFC byte budget.
+ * Covers the 36 drawn tools, bespoke Primitives, NotebookBoard, LogStream,
+ * status cards, A vs B WeightedMatrix comparisons, and custom `@Actions`.
  */
 export const formaPromptOptions: PromptOptions = {
   preamble:
-    "Forma turns an intent into calm, directly manipulable interfaces (20 daily Outils, NotebookBoard, or decision boards) with zero text walls.",
+    "Forma turns an intent into calm, directly manipulable interfaces (36 drawn tools, bespoke Primitives, NotebookBoard, LogStream, or WeightedMatrix comparisons) with zero text walls.",
   bindings: true,
   builtinFunctions: false,
   additionalRules: [
     "Start a new program with root = Surface([...]) as its first line. Declare $state variables after root and preserve ids on follow-up edits.",
-    "Zero prose: 1-line reply max, <= 4 texts per zone, no filler subtitles or badges. MonthlyLedger, QuoteDecision, StoryBoard, DayPlanner, EnvelopeBoard, ReviewDeck, MarkupBoard, Disclosure are host-composed; never emit them.",
-    "Prefer the exact native Outil first: Temps (KitchenTimer, MorningRoutine, LeaveWhen, SleepCycles, CountdownBlock), Argent (WeeklyEnvelopes, BillSplit, SubDial, SavingsJar, UnitPriceScale), Maison (ShoppingList, WeeklyMenu, RecipeCard, ChoreWheel, LoanTags), Vivant (PillBox, WaterGlass, HabitGrid, PlantWatering, FridgeMagnets), Git (GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter), GitHub (GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, GitHubCiBench, GitHubRepoShelf), Workspace (GmailStack, DriveTray, CalendarPlanner), or NotebookBoard for free notes.",
-    "For ANY Gmail, Google Drive, or Google Calendar ask (even vague phrases like 'j'ai des mails ?', 'qu'est-ce qui se passe aujourd'hui au niveau des mails', 'qui m'a écrit ?', 'où est mon CV ?', 'qu'est-ce que j'ai demain ?', 'fais le point sur ma journée'), ALWAYS emit GmailStack(filter, query, $stGmail, lang), DriveTray(query, focusFirst, $stDrive, lang), or CalendarPlanner(day, $stCalendar, lang) (or combine them in Surface([...])). Never dump emails or calendars as prose.",
-    "For Git & GitHub asks (even vague beginner phrases like 'qu'est-ce qui se passe sur GitHub', 'j'ai cassé mon code', 'pourquoi c'est rouge', 'mes modifs ne sont pas en ligne'), ALWAYS emit the matching Git/GitHub Outil(s) rather than generic tables: GitHubRepoShelf (+ GitHubPrGate or GitHubCiBench) for GitHub overviews/releases, GitCommitBox to stage/commit, GitTimeMachine for history/safe undo, GitBranchSwitch for branches/merge, GitSyncBridge for local vs GitHub push/pull, GitConflictArbiter for conflicts, GitHubPrGate for PR reviews, GitHubDiffLens for diffs, GitHubIssuesBoard for bugs/issues, GitHubCiBench for failing tests/CI.",
-    "Use OutilClarify with 2-4 clickable choices when the request is ambiguous. Use OutilPluginPrompt when a requested plugin (Gmail, Drive, Calendar, GitHub, Git) is disconnected. Use OutilFallback on errors or unreadable files.",
-    "For comparing well-known public products, tools, or cities (e.g. MacBook vs ThinkPad, iPhone vs Pixel, Paris vs Lyon), ALWAYS emit a populated WeightedMatrix or ComparisonBoard with real criteria, scores (0-100), and concrete trade-offs. Reserve empty EvidenceGrid strictly for private user quotes/offers where real numbers were not supplied.",
+    "Zero prose: 1-line reply max, <= 4 texts per zone, no filler subtitles or badges.",
+    'Never use generic numbered placeholder labels ("Friend 1", "Friend 2", "Friend 3", "Friend 4", "Person 1", "Item 1", "Option 1", "Task 1"). Always emit natural short names (e.g. ["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"]) and concrete domain items so every micro-app feels ready to use and supports inline editing, add/remove line items, reset, and copy summary.',
+    "Prefer the exact native Outil first: Temps (KitchenTimer, MorningRoutine, LeaveWhen, SleepCycles, CountdownBlock), Argent (WeeklyEnvelopes, BillSplit, SubDial, SavingsJar, UnitPriceScale), Maison (ShoppingList, WeeklyMenu, RecipeCard, ChoreWheel, LoanTags), Vivant (PillBox, WaterGlass, HabitGrid, PlantWatering, FridgeMagnets), Git (GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter), GitHub (GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, GitHubCiBench, GitHubRepoShelf), Workspace (GmailStack, DriveTray, CalendarPlanner), Monid (MonidTrendPulse, MonidReviewGauge, MonidSignalSheet), LogStream for logs/history/CI failures, or NotebookBoard for free notes.",
+    "ONLY when the user explicitly asks about Gmail, Google Drive, or Google Calendar, emit GmailStack(filter, query, $stGmail, lang), DriveTray(query, focusFirst, $stDrive, lang), or CalendarPlanner(day, $stCalendar, lang) (or combine them in Surface([...])). Never hijack a follow-up edit to another open tool, and never dump emails or calendars as prose.",
+    "For Git & GitHub asks, ALWAYS emit the matching Git/GitHub Outil(s): GitHubRepoShelf, GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter, GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, or GitHubCiBench.",
+    "Use OutilClarify with 2-4 clickable choices ONLY for genuinely ambiguous asks. Use OutilPluginPrompt ONLY when a requested connector (Gmail, Drive, Calendar, GitHub, Git, Monid) is disconnected. Reserve OutilFallback STRICTLY for unrecoverable errors (runtime/API/quota/unreadable file) — never as a refusal or substitute for a real tool.",
+    "For comparing well-known public products, tools, or cities (A vs B), emit a populated SurfaceHeader + WeightedMatrix with real domain criteria, scores (0-100), and concrete trade-offs.",
+    "For PDF invoices, receipts, or itemized CSV cost breakdowns, emit SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice) and ALWAYS pass each line's exact amount as the 6th argument of BudgetSlice (never rely on rounded integer percentages to recompute line totals).",
+    "For bespoke screens outside the 36 tools, use Primitives: DataTable(TableRow) for sortable CSV/tabular grids, TimelineBoard(TimelineItem) for roadmaps/ICS schedules, ChecklistBoard(CheckItem) for procedures/action plans (never ShoppingList), and ToggleSwitch/SliderControl/ChoiceBar for settings, rules, or simulations.",
+    "For SurfaceHeader action buttons, use @CopySummary(title, body), @PatchSurface(patchId, label), @OpenUrl(url), or @ToAssistant(message).",
     "When refining an open tool, update in place via mergeStatements: preserve existing $state names and root children without duplicating widgets.",
-    "A discrete choice is not a slider. Use SelectControl (4-12), ChoiceBar (2-4), ToggleSwitch (bool). For editable tables use named TableRow(id, [literal strings]) and bind selection once on DataTable.",
-    "Use AssignmentBoard with a JSON string spec bound to $state for capacities, SpatialBoard for layouts, ProjectPlan for schedules, MediaBoard for media, PlaceBoard for places. Format numbers/series with @FormatCurrency, @Percent, @CompoundTotal, @CompoundSeries, @LinearSeries, @MonthlyAmount, @HoursPerDay, @OffsetSeries.",
+    "Always match the user's language (default English: use M T W T F S S day labels and matching currency symbol such as $ for $ prompts).",
   ],
-  examples: formaPromptExamples,
+  examples: [...formaPromptExamples],
 };

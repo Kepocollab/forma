@@ -29,4 +29,6 @@ const empty: ReadonlySet<ConnectorId> = new Set();
 export function isLinked(id: ConnectorId): boolean { return links.has(id); }
 export function link(id: ConnectorId): void { save(new Set(links).add(id)); }
 export function unlink(id: ConnectorId): void { const next = new Set(links); next.delete(id); save(next); }
+export function linkMany(ids: readonly ConnectorId[]): void { const next = new Set(links); for (const id of ids) next.add(id); save(next); }
+export function unlinkMany(ids: readonly ConnectorId[]): void { const next = new Set(links); for (const id of ids) next.delete(id); save(next); }
 export function useLinks(): ReadonlySet<ConnectorId> { return useSyncExternalStore(subscribe, snapshot, () => empty); }

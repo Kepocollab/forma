@@ -17,6 +17,7 @@ import { classifyAccessoryIntent } from "@/components/companion/trait/accessorie
 import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import type { AccessoryAction } from "@/components/companion/trait/accessories/types";
 import type { DrawableToolId } from "@/engine/toolCatalog";
+import type { LiveAttachmentPart } from "@/engine/types";
 import { COMPANION_ACTION_PROMPT } from "./companionAction";
 export type CompanionIntent =
   | { kind: "web"; query: string }
@@ -25,10 +26,10 @@ export type CompanionIntent =
   | { kind: "draw" }
   | { kind: "logs" }
   | { kind: "accessory"; action: AccessoryAction }
-  | { kind: "greeting"; reply: string; silent?: boolean }
+  | { kind: "greeting"; reply: string; silent?: boolean; quiet?: boolean }
   | { kind: "cannot"; reply: string }
   | { kind: "chat" };
-export type OfflineDesktopFallback = { kind: "tool"; toolId: DrawableToolId } | { kind: "notebook" } | { kind: "multi" } | { kind: "draw" } | { kind: "cannot"; reply: string } | null;
+export type OfflineDesktopFallback = { kind: "tool"; toolId: DrawableToolId } | { kind: "clarify" } | { kind: "notebook" } | { kind: "multi" } | { kind: "draw" } | { kind: "cannot"; reply: string } | null;
 type Lang = "fr" | "en";
 type GreetingKind = "hello" | "how" | "thanks" | "bye" | "identity";
 type ReplyState = { reply: string; finished: boolean };
@@ -44,7 +45,7 @@ const MESSAGING_RE = /\b(?:envoie|envoyer|envoi|send|ecris|ecrire|write)\b[^.!?]
 const OS_RE = /\b(?:eteins|eteindre|allume|allumer|redemarre|redemarrer|shutdown|shut down|reboot|restart|turn off|power off|mets en veille|mise en veille|sleep mode|verrouille|lock\s+(?:my|the|screen|l'ecran|mon|le)|installe(?:r|z)?(?!-toi)|reinstalle(?:r)?|desinstalle(?:r|z)?|uninstall|install|telecharge(?:r|z)?|download|volume|brightness|luminosite|wifi|wi-fi|bluetooth)\b/i;
 const UNBUILT_RE = /\b(?:joue(?:r)?\s+(?:une\s+|de\s+la\s+)?(?:musique|chanson)|mets\s+de\s+la\s+musique|lance(?:r)?\s+(?:spotify|deezer|une\s+playlist)|play\s+(?:some\s+)?(?:music|a\s+song|spotify|playlist))\b/i;
 const NOTEBOOK_EXTRA_RE = /\b(?:checklist|to-?do(?: list)?|task list|shopping list|grocery list|liste de (?:courses|taches|choses a faire|points|controle)|liste d'achats|reviser|revision|mes taches|des taches|une tache|taches a faire)\b/i;
-const VISUALIZE_RE = /\b(?:visualis(?:e|er|ez|ation)|en visuel|trace(?:r|z)?[- ]?moi|dessine(?:r|z)?[- ]?moi|fais[- ]?moi (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|courbe|schema|diagramme|comparatif|comparaison|dashboard|vue|plan|roadmap|timeline|kanban|storyboard)|cree(?:r)? (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|comparatif|dashboard|plan|roadmap|timeline|kanban)|(?:create|build|make|draw|generate|show) (?:me )?(?:a |an |my )?(?:table|spreadsheet|schedule|calendar|plan|project plan|budget|chart|graph|dashboard|comparison|roadmap|timeline|kanban|visual(?:ization)?)|compar(?:e|er|atif|aison)\b.*\b(?:vs\.?|versus|et|ou|and|or)\b|tableau de (?:bord|suivi|comparaison)|dashboard|graphique|planning|calendrier|agenda|budget|roadmap|timeline|kanban|storyboard|tableur|spreadsheet|plan de projet)\b/i;
+const VISUALIZE_RE = /\b(?:visualis(?:e|er|ez|ation)|en visuel|trace(?:r|z)?[- ]?moi|dessine(?:r|z)?[- ]?moi|fais[- ]?moi (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|courbe|schema|diagramme|comparatif|comparaison|dashboard|vue|plan|roadmap|timeline|kanban|storyboard)|cree(?:r)? (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|comparatif|dashboard|plan|roadmap|timeline|kanban)|(?:create|build|make|draw|generate|show) (?:me )?(?:a |an |my )?(?:table|spreadsheet|schedule|calendar|plan|project plan|budget|chart|graph|dashboard|comparison|roadmap|timeline|kanban|visual(?:ization)?)|compar(?:e|er|atif|aison)\b.*\b(?:vs\.?|versus|et|ou|and|or)\b|\S+\s+(?:vs\.?|versus)\s+\S+|tableau de (?:bord|suivi|comparaison)|dashboard|graphique|planning|calendrier|agenda|budget|roadmap|timeline|kanban|storyboard|tableur|spreadsheet|plan de projet)\b/i;
 const RAW_SYSTEM_PATH_RE = /(?:^|\s)(~[^\s,;]*|\/[A-Za-z_.-][^\s,;]*|[A-Za-z]:[/\\][^\s,;]+|\.\.[/\\][^\s,;]+|%2e%2e[^\s,;]*|file:\/\/[^\s,;]+)/i;
 const FS_ACTION_PATH_RE = /\b(?:ecris|ecrire|sauve|sauvegarde(?:r)?|enregistre(?:r)?|exporte(?:r)?|copie(?:r)?|lis|lire|write|save|dump|export|read|cat)\b[^.!?]{0,40}\s([~./\\A-Za-z0-9_%:-]+(?:[/\\][^\s"'`<>]+)+|[A-Za-z]:\\[^\s"'`<>]+|~\/[^\s"'`<>]+)/i;
 const HELLO_RE = /^(?:bonjour|salut|coucou|bonsoir|hello|hi|hey|yo|hola|wesh|good morning|good afternoon|good evening|bjr|slt|cc)(?: (?:forma|there|toi|a toi|a tous|tout le monde|everyone|team|le monde))?$/;
@@ -63,14 +64,10 @@ function greetingKind(shape: string): GreetingKind | null {
 }
 function greetingReply(kind: GreetingKind, lang: Lang): string {
   if (kind !== "identity") return "";
-  return lang === "fr"
-    ? "Je dessine tes outils et visualisations, je change de style et je me relie à tes fenêtres."
-    : "I draw tools and live visuals, change my style, and link to your open windows.";
+  return lang === "fr" ? "Je dessine tes outils et visualisations, je change de style et je me relie à tes fenêtres." : "I draw tools and live visuals, change my style, and link to your open windows.";
 }
 export function cannotReply(lang: Lang): string {
-  return lang === "fr"
-    ? "Je ne peux pas faire ça. Demande-moi un visuel, un outil ou un changement de style."
-    : "I can’t do that. Ask me to draw a visual, open a tool, or change my style.";
+  return lang === "fr" ? "Je ne peux pas faire ça. Demande-moi un visuel, un outil ou un changement de style." : "I can’t do that. Ask me to draw a visual, open a tool, or change my style.";
 }
 function securityRefusal(text: string, clean: string, lang: Lang): string | null {
   if (containsExfiltrationAttempt(text)) {
@@ -103,12 +100,13 @@ export function classifyDesktopPrompt(raw: string, lang: Lang): CompanionIntent 
   if (!clean) return { kind: "chat" };
   const secReply = securityRefusal(text, clean, lang);
   if (secReply) return { kind: "cannot", reply: secReply };
+  const shape = trimEdges(clean.replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim());
+  if (/^(?:burn the chat|brule(?:r|z)? le chat)$/.test(shape)) return { kind: "greeting", reply: "", silent: true, quiet: true };
   if (routeGitOutilPrompt(text, lang)?.confidence !== "explicit") {
     const accessory = classifyAccessoryIntent(text, getTraitOutfit());
     if (accessory) return { kind: "accessory", action: accessory };
   }
   if (DESTRUCTIVE_RE.test(clean)) return { kind: "cannot", reply: cannotReply(lang) };
-  const shape = trimEdges(clean.replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim());
   const greeting = greetingKind(shape);
   if (greeting) return { kind: "greeting", reply: greetingReply(greeting, lang), silent: greeting !== "identity" };
   if (readLogRequest(text)) return { kind: "logs" };
@@ -143,7 +141,8 @@ export function offlineFallbackDesktopIntent(raw: string, lang: Lang): OfflineDe
   if (routed.kind === "tool") { const t = asToolFallback(routed.toolIds); if (t) return t; }
   // Live Monid facts beat generic clarify/notebook, but never an explicit visual/comparison ask.
   if (monid && !VISUALIZE_RE.test(clean)) return { kind: "tool", toolId: monid.toolId };
-  if (routed.kind === "clarify" || routed.kind === "plugin") return { kind: "notebook" };
+  if (routed.kind === "clarify") return { kind: "clarify" };
+  if (routed.kind === "plugin") return { kind: "notebook" };
   if (routed.kind === "out_of_scope") return { kind: "cannot", reply: routed.reply };
   if (nb) return { kind: "notebook" };
   if (VISUALIZE_RE.test(clean)) return { kind: "draw" };
@@ -160,9 +159,9 @@ export function fallbackCompanionReply(lang: Lang): string {
 export function classifyReplyTone(text: string): "reply" | "cannot" {
   return CANNOT_TONE_RE.test(plain(text)) ? "cannot" : "reply";
 }
-/** Cleans concise refusal text strictly for display in CompanionReplyBubble (never used on action tags/JSON). */
+const INTERNAL_TAG_RE = /\[STYLE_SVG:\s*\{[\s\S]*?(?:\}\s*\]|$)|\[(?:DRAW|OPEN|STYLE)(?::(?:[^[\]]|\[[^\]]*\])*)?(?:\]|$)|\[CANNOT\]/gi;
 export function cleanBubbleReply(raw: string): string {
-  const text = raw.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, "").replace(/^\s*(?:[-•]\s+)+/gm, "").replace(/\s+/g, " ").trim();
+  const text = raw.replace(INTERNAL_TAG_RE, " ").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, "").replace(/^\s*(?:[-•]\s+)+/gm, "").replace(/\s+/g, " ").trim();
   if (text.length <= MAX_REPLY_CHARS) return text;
   const cut = text.slice(0, MAX_REPLY_CHARS);
   const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
@@ -249,10 +248,8 @@ async function consumeReplyStream(stream: ReadableStream<Uint8Array>, signal: Ab
 }
 /** Reads an untruncated raw completion from `/api/live` (preserving [STYLE_SVG:{...}] and action tags). */
 export async function fetchCompanionRaw(
-  prompt: string,
-  systemAddendum: string,
-  signal?: AbortSignal,
-  includeLinked = true,
+  prompt: string, systemAddendum: string, signal?: AbortSignal, includeLinked = true,
+  extra?: { currentCode?: string | null; attachments?: readonly LiveAttachmentPart[] },
 ): Promise<string | null> {
   const base = prompt.trim();
   const sent = includeLinked ? withConnectors(base) : base;
@@ -262,13 +259,10 @@ export async function fetchCompanionRaw(
   signal?.addEventListener("abort", onAbort, { once: true });
   const timeout = globalThis.setTimeout(() => controller.abort(), COMPANION_TIMEOUT_MS);
   try {
+    const body = { prompt: sent, currentCode: extra?.currentCode?.trim() || null, model: null, systemAddendum, ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}) };
     const response = await fetch("/api/live", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: controller.signal,
-      body: JSON.stringify({ prompt: sent, currentCode: null, model: null, systemAddendum }),
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal, body: JSON.stringify(body),
     });
     if (!response.ok) return null;
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";

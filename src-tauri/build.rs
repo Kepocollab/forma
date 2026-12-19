@@ -20,6 +20,8 @@ fn main() {
                 "main_cover",
                 "cover_preloaded",
                 "cover_painted",
+                "main_handoff",
+                "open_external_url",
             ]),
         ),
     )

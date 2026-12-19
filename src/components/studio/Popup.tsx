@@ -57,10 +57,10 @@ export function Popup({ anchor, close, children, align = "end", label, wide = fa
         { width: root.offsetWidth, height: root.scrollHeight },
         { width, height }, align);
       root.dataset.side = pos.up ? "above" : "below";
-      root.style.left = (pos.left + x) + "px";
-      root.style.top = pos.up ? "auto" : (pos.edge + y) + "px";
-      root.style.bottom = pos.up ? (window.innerHeight - bounds.top + 6) + "px" : "auto";
-      root.style.maxHeight = pos.max + "px";
+      root.style.left = Math.round(pos.left + x) + "px";
+      root.style.top = pos.up ? "auto" : Math.round(pos.edge + y) + "px";
+      root.style.bottom = pos.up ? Math.round(window.innerHeight - bounds.top + 6) + "px" : "auto";
+      root.style.maxHeight = Math.round(pos.max) + "px";
     };
     place();
     const requestPlace = (event?: Event) => {

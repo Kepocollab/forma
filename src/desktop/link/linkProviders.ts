@@ -5,6 +5,13 @@
  * files the AI may propose patches for. Keyed by the window's `data-link-window` id.
  */
 import { useEffect, useRef } from "react";
+import {
+  neutralizeInlineDelimiters, normalizePlace, redactSecrets, stripInvisibleChars,
+} from "./windowPrivacy";
+
+export { isPrivateLinkPath } from "./windowPrivacy";
+
+export const MAX_PROVIDER_READ_CHARS = 12_000;
 
 export interface LinkFiles {
   list(): ReadonlyArray<{ readonly path: string; readonly content: string }>;
@@ -24,10 +31,38 @@ export interface LinkProvider {
   readonly files?: LinkFiles;
 }
 
-const providers = new Map<string, LinkProvider>();
+const providerStacks = new Map<string, LinkProvider[]>();
+
+function sanitizeProviderRead(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const cleaned = redactSecrets(stripInvisibleChars(raw));
+  const safe = cleaned.replace(/\r\n?/g, "\n").split("\n").map((line) => neutralizeInlineDelimiters(line)).join("\n").trim();
+  return safe.length > MAX_PROVIDER_READ_CHARS ? `${safe.slice(0, MAX_PROVIDER_READ_CHARS - 1)}…` : safe;
+}
+
+/** Wraps a provider getter so `place` is single-line/safe and `read()` cannot throw or leak secrets. */
+export function wrapLinkProvider(getCurrent: () => LinkProvider): LinkProvider {
+  return {
+    get place() {
+      const normalized = normalizePlace(getCurrent().place);
+      return normalized || undefined;
+    },
+    get suggestions() { return getCurrent().suggestions; },
+    get files() { return getCurrent().files; },
+    read: () => {
+      try {
+        return sanitizeProviderRead(getCurrent().read?.());
+      } catch {
+        return "";
+      }
+    },
+  };
+}
 
 export function providerOf(id: string | null): LinkProvider | undefined {
-  return id ? providers.get(id) : undefined;
+  if (!id) return undefined;
+  const stack = providerStacks.get(id);
+  return stack && stack.length ? stack[stack.length - 1] : undefined;
 }
 
 /** Registers a provider for the window's lifetime; the latest props are always used. */
@@ -35,13 +70,16 @@ export function useLinkProvider(id: string, provider: LinkProvider): void {
   const latest = useRef(provider);
   latest.current = provider;
   useEffect(() => {
-    const live: LinkProvider = {
-      get place() { return latest.current.place; },
-      get suggestions() { return latest.current.suggestions; },
-      get files() { return latest.current.files; },
-      read: () => latest.current.read?.() ?? "",
+    const live = wrapLinkProvider(() => latest.current);
+    const stack = providerStacks.get(id) ?? [];
+    stack.push(live);
+    providerStacks.set(id, stack);
+    return () => {
+      const cur = providerStacks.get(id);
+      if (!cur) return;
+      const idx = cur.lastIndexOf(live);
+      if (idx >= 0) cur.splice(idx, 1);
+      if (!cur.length) providerStacks.delete(id);
     };
-    providers.set(id, live);
-    return () => { if (providers.get(id) === live) providers.delete(id); };
   }, [id]);
 }

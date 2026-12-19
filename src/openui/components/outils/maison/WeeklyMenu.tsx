@@ -1,12 +1,13 @@
 /* 12 · Menu de la semaine — grille réglée, popover custom à reflet glissant (zéro <select>), envoi vers Courses. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import {
-  DAYS_SHORT, EASE, OutilFrame, addDays, anim, appendSharedShoppingItems, clamp,
-  dayIdx, emitOutilToast, fly, inkWrite, isoWeek, today, useOutilSelection,
+  EASE, OutilFrame, addDays, anim, appendSharedShoppingItems, clamp,
+  dayIdx, daysShortFor, emitOutilToast, fly, inkWrite, isoWeek, today, useOutilSelection,
 } from "../cadre";
 import {
   catOf, defaultMenu, dishLabelOf, ingredientsOf, matchDishKey, parseMenuMeals,
@@ -24,7 +25,7 @@ interface MenuState {
 const propsSchema = z.object({
   meals: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const cellId = (d: number, m: 0 | 1) => `${d}:${m}`;
@@ -36,7 +37,10 @@ export const WeeklyMenu = defineComponent({
   props: propsSchema,
   component: ({ props }) => {
     const field = useStateField("state", props.state);
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const lang = props.lang ?? host?.lang ?? "fr";
+    const fr = lang === "fr";
+    const daysShort = daysShortFor(lang);
     const tDay = dayIdx();
     const mon = addDays(today(), -tDay);
     const week = isoWeek(today());
@@ -123,7 +127,7 @@ export const WeeklyMenu = defineComponent({
       commit({ cells: nextCells, sent: false });
     };
 
-    const upcomingIngredients = useMemo(() => ingredientsOf(state.cells, tDay), [state.cells, tDay]);
+    const upcomingIngredients = useMemo(() => ingredientsOf(state.cells, tDay, lang), [state.cells, tDay, lang]);
     const plannedCount = state.cells.flat().filter(Boolean).length;
 
     const sendToShopping = () => {
@@ -143,11 +147,11 @@ export const WeeklyMenu = defineComponent({
         row.forEach((val, m) => {
           if (!selection.isSelected(cellId(d, m as 0 | 1))) return;
           const slotLabel = m === 0 ? (fr ? "midi" : "lunch") : fr ? "soir" : "dinner";
-          lines.push(`${DAYS_SHORT[d] ?? ""} ${slotLabel} : ${dishLabelOf(val) || (fr ? "vide" : "empty")}`);
+          lines.push(`${daysShort[d] ?? ""} ${slotLabel} : ${dishLabelOf(val, lang) || (fr ? "vide" : "empty")}`);
         });
       });
       return lines.join("\n");
-    }, [state.cells, selection, fr]);
+    }, [state.cells, selection, fr, lang, daysShort]);
 
     const onPasteText = (txt: string) => {
       if (txt.includes("\n") || txt.includes("\r")) return;
@@ -195,10 +199,10 @@ export const WeeklyMenu = defineComponent({
               const isToday = d === tDay;
               return (
                 <div key={d} className={`mn-row ${past ? "is-past" : ""} ${isToday ? "is-today" : ""}`}>
-                  <span className="mn-day">{DAYS_SHORT[d]} <span className="num">{addDays(mon, d).getDate()}</span></span>
+                  <span className="mn-day">{daysShort[d]} <span className="num">{addDays(mon, d).getDate()}</span></span>
                   {([0, 1] as const).map((m) => {
                     const val = row[m];
-                    const label = dishLabelOf(val);
+                    const label = dishLabelOf(val, lang);
                     const id = cellId(d, m);
                     const slotLabel = m === 0 ? (fr ? "midi" : "lunch") : fr ? "soir" : "dinner";
                     return (
@@ -207,7 +211,7 @@ export const WeeklyMenu = defineComponent({
                         className={`mn-cell ${val ? "is-full" : ""}`}
                         aria-disabled={past || undefined} tabIndex={past ? -1 : undefined}
                         data-selected={selection.isSelected(id) ? "true" : undefined}
-                        aria-label={`${DAYS_SHORT[d]} ${slotLabel} : ${label || (fr ? "vide" : "empty")}`}
+                        aria-label={`${daysShort[d]} ${slotLabel} : ${label || (fr ? "vide" : "empty")}`}
                         onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(id)) selection.toggleSelect(id); }}
                         onClick={(e) => {
                           if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); selection.toggleSelect(id, e); return; }

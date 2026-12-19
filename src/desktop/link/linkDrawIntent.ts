@@ -1,0 +1,187 @@
+/**
+ * Detects unambiguous requests on a linked window that clearly call for drawing a live
+ * OpenUI tool/surface without unlinking Trait from the window. Plain questions, summaries,
+ * explanations, or ambiguous prompts return null so they stay in linked repères Q&A.
+ */
+import { routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
+import { routeMonidPrompt } from "@/engine/monidIntent";
+import { isNotebookIntent } from "@/engine/notebookIntent";
+import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
+import { routeOutilPrompt } from "@/engine/outilsIntent";
+import type { DrawableToolId } from "@/engine/toolCatalog";
+import { routeWorkspacePrompt } from "@/engine/workspaceIntent";
+import type { DesktopOpenUiMode } from "../companionAction";
+import { redactSecrets } from "./windowBlocks";
+
+export interface LinkDrawDetail {
+  readonly brief: string;
+  readonly context: string;
+  readonly mode?: DesktopOpenUiMode;
+  readonly targetToolId?: DrawableToolId;
+}
+
+export interface LinkDrawSnapshot {
+  readonly title: string;
+  readonly app?: string;
+  readonly place?: string;
+  readonly extra?: string;
+  readonly blocks: readonly { readonly text: string }[];
+}
+
+const plain = (s: string): string =>
+  s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+const QUESTION_END_RE = /\?\s*[!.)"'»]*$/;
+const PURE_QA_RE =
+  /^(?:c'est quoi|qu'est[- ]ce qu[e']|que |quoi |ou est|ou sont|combien|pourquoi|pk |pq |pourkoi |qui |quel est|quelle est|quels sont|quelles sont|comment |quand |est[- ]ce qu[e']|ya |y a[- ]?(?:t[- ]?il)?|il y a|c'est |c |peux[- ]?tu|tu peux|en gros|att |attends |dis[- ]?moi|resume[rz]?|explique[rz]?|tradui(?:s|re)|corrige[rz]?|verifie[rz]?|verif |decri(?:s|re)|lis |analyse[rz]?|what'?s |whats |what is|what are|where'?s |where is|where are|how |how many|how much|why |who |when |which |can you|could you|is it |is this |is there |are there |does |do i |did |summarize|sum this up|tldr|tl;dr|explain|translate|check |describe|read |analyze|fix that)\b/;
+
+const DIAGNOSTIC_VETO_RE =
+  /\b(?:marche pas|ne marche pas|sonne pas|ne sonne pas|plante|casse[er]?|bloque[er]?|vide|erreur|bugs?|rouge|echoue\w*|comprends pas|ne comprends pas|deja (?:achete|fait|lu|vu)|j'ai (?:ecrit|ajoute|note|mis|fait|ouvert|achete|deja)|c'est faux|dans mon (?:carnet|cahier|bloc[- ]?notes?)|faux|trop cher|est cher|broken|not working|doesn't work|won't work|stuck|empty|failing|error)\b/;
+
+const PAST_OR_NEG_VERB_RE =
+  /\b(?:j'ai|tu as|il a|elle a|on a|nous avons|vous avez|ils ont|elles ont|n'ai pas|pas|deja)\s+(?:deja\s+|pas\s+)?(?:fait|mis|lance|sorti|pose|ouvert|cree|ajoute|partage|prepare|adapte|calcule|trace|dessine|genere|montre|affiche|transforme|converti)\b/g;
+
+const DRAW_VERB_RE =
+  /\b(?:fais(?:[- ]?(?:moi|en))?(?!\s+(?:quoi\b|(?:un\s+)?(?:point|resume|recap|bilan)\b))|fait(?:[- ]?moi)?(?!\s+(?:quoi\b|(?:un\s+)?(?:point|resume|recap|bilan)\b))|faire(?=\s+(?:un|une|le|la|les|des|du|mon|ma|mes)\b)(?!\s+(?:un\s+)?(?:point|resume|recap|bilan)\b)|trace(?:[- ]?moi|r)?|dessine(?:[- ]?moi|r)?|cree(?:[- ]?moi|r)?|genere(?:[- ]?moi|r)?|ouvre(?:[- ]?moi|r)?|mets(?:[- ]?moi)?|mettre|prepare(?:[- ]?moi|r)?|lance(?:[- ]?moi|r)?|sors(?:[- ]?moi)?|pose(?:[- ]?moi)?|montre(?:[- ]?moi)?|affiche(?:[- ]?moi)?|adapte(?:r)?|calcule(?:r)?|ajoute(?:r)?|partage(?:r)?|transforme(?:\s+\S+){0,4}\s+en|convertis(?:\s+\S+){0,4}\s+en|turn(?:\s+\S+){0,4}\s+(?:into|en)|convert(?:\s+\S+){0,4}\s+(?:into|en)|make(?: me)?|draw(?: me)?|create(?: me)?|build(?: me)?|generate(?: me)?|open(?: me)?|pull up|put(?:\s+\S+){0,4}\s+(?:in|into|en)|start(?: a)?|set(?: a)?|split|add)\b/;
+
+const EXPLICIT_MONID_RE =
+  /\b(?:monid|meilleur prix|best price|moins cher|cheapest|bon plan|promo|avis (?:clients?|en ligne|verifies?|utilisateurs?|acheteurs?|sur|de|du|des|d'|[a-z0-9]{2,})|reviews? (?:of|for|on|youtube|tiktok|x)|(?:check|les)\s+(?:avis|reviews?)|tendances? (?:tiktok|youtube|twitter|sur x|x)|(?:tiktok|youtube|twitter|x) trends?|top (?:tiktok|youtube|x)|ca buzz sur (?:tiktok|youtube|x)|veille (?:concurrentielle|marche|web|monid|techno|produit|ia|marque|sur)|dernieres? (?:news|infos)|actualites?|actu\b|latest news|market news|scrap\w*)\b/;
+const MONID_LIVE_ALLOW_QA_RE =
+  /\b(?:meilleur prix|best price|moins cher|cheapest|tendances?|trends?|ca buzz|bon plan|promo|avis (?:clients?|en ligne|verifies?|utilisateurs?|acheteurs?)|avis\s+(?:sur|de|du|pour)\s+(?:ce|cet)\s+(?:produit|casque|modele|appareil|article)|reviews? (?:of|for|on) (?:this|that|it)|reviews? (?:youtube|tiktok)|check (?:les )?(?:avis|reviews?)|veille (?:concurrentielle|marche|web|techno|produit|ia|marque))\b/;
+const MONID_NON_PRODUCT_QA_RE =
+  /\b(?:c'est quoi|qu'est[- ]ce qu[e']|explique[rz]?|resume[rz]?|tradui(?:s|re)|corrige[rz]?|decri(?:s|re)|lis |summarize|explain|translate|read )\b/;
+
+const DIRECT_NOTEBOOK_RE =
+  /\b(?:carnet|cahier|bloc[- ]?notes?|note\s*bo+k|scratchpad|notepad|prise de notes?|prendre des notes?|take notes?|quick notes?|fiche de notes?|fiche de revision|compte[- ]?rendu|check(?:li|il)st)\b/;
+
+const DIRECT_TOOL_COMMAND_RE =
+  /\b(?:minut(?:eur|uer)|pomodoro|t(?:i)?mer|chrono(?:metre)?|liste de courses|shopping list|grocer(?:y|ies)(?: list)?|enveloppes? (?:budget|semaine)|mes enveloppes?|budget semaine|split l'addition|partager l'addition|split (?:the|this) bill|bill split|tirelire|savings jar|pri(?:x)? (?:au|o) (?:kilo|litre)|au kilo|unit price|pill?ulier|pill ?box|compte a rebours|countdown|routine du matin|morning routine|roue des corvees|chore wheel|grille d'habitudes|habit grid|habit tracker|cycles? de sommeil|sleep cycles?|quand partir|heure de depart|menu de la semaine|menu semaine|weekly menu|meal plan|adapte(?:r)? la recet(?:te|e)|recet(?:te|e) pour \d+|partage(?:r)? \d+\s*(?:€|eur|euros?|e\b)\s+a\s+\d+)\b/;
+
+const LINKED_SOURCE_REF_RE =
+  /\b(?:avec|ac|depuis|sur|pour|de|du|a partir de|d'apres|from|based on|using)\s+(?:ce|cet|cette|ces|le|la|l'|les|this|that|these)\s+[a-z0-9'-]+\b|\b(?:turn|convert)\s+(?:this|that|these)\s+[a-z0-9'-]+\s+(?:into|en)\b|\b(?:transforme|convertis)\s+(?:ce|cet|cette|ces|la|le)\s+[a-z0-9'-]+\s+en\b/g;
+
+const RICH_SURFACE_RE =
+  /\b(?:table(?:au(?:x)?)?|matrice|matrix|compar(?:atifs?|aisons?|er)|gra(?:ph|f)(?:ique|e)?|chart|timeline|frise|planning|gantt|plan de projet|dashboard|tableau de bord|budget|widget|outil|interface|trace|fiche|scorecard)\b/;
+const RICH_PRIORITY_OVER_TOOL_RE =
+  /\b(?:table(?:au(?:x)?)?|matrice|matrix|compar(?:atifs?|aisons?|er)|gra(?:ph|f)(?:ique|e)?|chart|timeline|frise|gantt|dashboard|tableau de bord|scorecard)\b/;
+const BARE_GIT_CMD_RE = /^(?:git (?:diff|status|log|branch|merge|push|pull|commit)|pr #\d+)$/;
+const REAL_BOILERPLATE_RE =
+  /^(?:fen[êe]tre r[ée]elle\s*:|contenu non lisible|aucun texte accessible|r[ée]ponds uniquement)/i;
+
+const EXPLICIT_WORKSPACE_RE =
+  /\b(?:gmail|google drive|mon drive|google calendar|google agenda|agenda google)\b/;
+
+function hasActiveDrawVerb(clean: string): boolean {
+  return DRAW_VERB_RE.test(clean.replace(PAST_OR_NEG_VERB_RE, " "));
+}
+
+/** Packs the linked window's title, location, visible blocks, and extra text for a desktop draw. */
+export function buildLinkedDrawContext(snap: LinkDrawSnapshot): string {
+  const parts: string[] = [];
+  const title = redactSecrets(snap.title.trim());
+  const place = redactSecrets((snap.place || snap.app || "").trim());
+  if (title) parts.push(title);
+  if (place && place.toLowerCase() !== title.toLowerCase()) parts.push(place);
+  const seen = new Set<string>(parts.map((p) => p.toLowerCase()));
+  const addLine = (raw: string) => {
+    if (parts.length >= 20) return;
+    const line = redactSecrets(raw.replace(/\s+/g, " ").trim());
+    if (!line || line.length < 2 || REAL_BOILERPLATE_RE.test(line)) return;
+    const key = line.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    parts.push(line);
+  };
+  for (const b of snap.blocks) addLine(b.text);
+  if (snap.extra) {
+    for (const raw of snap.extra.split(/\r?\n/)) addLine(raw);
+  }
+  return sanitizeUntrustedData(parts.join("\n"), title || "linked-window", 2200).text;
+}
+
+/**
+ * Returns a `LinkDrawDetail` ONLY when `question` unambiguously asks to draw a specific
+ * Forma tool, Monid card, notebook, or structured OpenUI surface from the linked window.
+ */
+export function detectUnambiguousLinkDraw(
+  question: string,
+  snap: LinkDrawSnapshot,
+  lang: "fr" | "en",
+): LinkDrawDetail | null {
+  const raw = question.trim();
+  const clean = plain(raw);
+  if (clean.length < 3) return null;
+
+  const hasDrawVerb = hasActiveDrawVerb(clean);
+  const isQuestion = QUESTION_END_RE.test(raw) || PURE_QA_RE.test(clean);
+  const hasDiagnosticVeto = DIAGNOSTIC_VETO_RE.test(clean);
+  const hasMonidWord = /\bmonid\b/.test(clean);
+  const context = buildLinkedDrawContext(snap);
+
+  // 1. Explicit Monid requests (gated so non-product Q&A like "avis sur ma PR ?" or "actu de cette page ?" stays in Q&A).
+  const monidHit = routeMonidPrompt(raw);
+  const onlyGenericComparatif =
+    /\bcompar(?:atifs?|aisons?)\b/.test(clean) &&
+    !/\b(?:monid|avis|reviews?|meilleur prix|best price|moins cher|acheter|promo|deal|bon plan)\b/.test(clean);
+  const monidAllowed =
+    hasMonidWord ||
+    (EXPLICIT_MONID_RE.test(clean) &&
+      monidHit?.confidence === "explicit" &&
+      (hasDrawVerb || !MONID_NON_PRODUCT_QA_RE.test(clean) || MONID_LIVE_ALLOW_QA_RE.test(clean)) &&
+      (!isQuestion || hasDrawVerb || MONID_LIVE_ALLOW_QA_RE.test(clean)));
+  if (monidHit && !onlyGenericComparatif && monidAllowed) {
+    return { brief: raw, context, mode: "auto", targetToolId: monidHit.toolId };
+  }
+
+  // 2. Plain questions, summaries, diagnostics, or past statements without an active draw verb stay in repères Q&A.
+  if (!hasDrawVerb && (isQuestion || hasDiagnosticVeto)) return null;
+
+  // 3. Concrete daily Outil + optional Notebook combination.
+  // Strip source references ("avec cette recette", "turn this recipe into", "ac cette recette") so referencing
+  // the linked window doesn't leak an unrelated second tool id.
+  const toolProbe = clean.replace(LINKED_SOURCE_REF_RE, " ").replace(/\s+/g, " ").trim() || clean;
+  const outil = routeOutilPrompt(toolProbe, { lang });
+  const wantsNotebook = DIRECT_NOTEBOOK_RE.test(clean) && (hasDrawVerb || isNotebookIntent(raw));
+  const wantsOutil = outil.kind === "tool" && (hasDrawVerb || DIRECT_TOOL_COMMAND_RE.test(clean));
+  if (wantsOutil && wantsNotebook) return { brief: raw, context, mode: "auto" };
+  if (wantsNotebook) return { brief: raw, context, mode: "notebook" };
+  // Explicit structured surface ("tableau des abonnements", "dashboard csv") beats broad single-word tool hits.
+  if (hasDrawVerb && RICH_PRIORITY_OVER_TOOL_RE.test(clean) && !/\b(?:arrosage|plantes?|menu de la semaine|meal plan)\b/.test(clean)) {
+    return { brief: raw, context, mode: "rich" };
+  }
+  if (wantsOutil) {
+    return {
+      brief: raw,
+      context,
+      mode: "auto",
+      ...(outil.toolIds.length === 1 ? { targetToolId: outil.toolIds[0] } : {}),
+    };
+  }
+
+  // 4. Explicit Git / GitHub Outil (requires active draw verb or bare command — never hijacks prose).
+  const git = routeGitOutilPrompt(raw, lang);
+  if (git && git.confidence === "explicit" && (hasDrawVerb || BARE_GIT_CMD_RE.test(clean))) {
+    return {
+      brief: raw,
+      context,
+      mode: "auto",
+      ...(git.toolIds.length === 1 ? { targetToolId: git.toolIds[0] } : {}),
+    };
+  }
+
+  // 5. Explicit Google Workspace tool (requires active draw verb + provider name).
+  if (hasDrawVerb && EXPLICIT_WORKSPACE_RE.test(clean)) {
+    const ws = routeWorkspacePrompt(raw, { lang });
+    if (ws.kind === "workspace" || ws.kind === "plugin") {
+      const targetToolId = ws.kind === "plugin" ? ws.toolId : (ws.toolIds.length === 1 ? ws.toolIds[0] : undefined);
+      return { brief: raw, context, mode: "auto", ...(targetToolId ? { targetToolId } : {}) };
+    }
+  }
+
+  // 6. Explicit structured OpenUI visualization ("turn this into a table", "fais un chart", "trace moi un budget").
+  if (hasDrawVerb && RICH_SURFACE_RE.test(clean)) {
+    return { brief: raw, context, mode: "rich" };
+  }
+
+  return null;
+}

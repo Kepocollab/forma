@@ -25,7 +25,7 @@ export interface WindowsTaskbarProps {
   autoHide?: boolean;
 }
 
-function useClock() {
+function useClock(fr: boolean) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15000);
@@ -34,7 +34,7 @@ function useClock() {
   const pad = (n: number) => String(n).padStart(2, "0");
   return {
     time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-    date: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`,
+    date: fr ? `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}` : `${pad(now.getMonth() + 1)}/${pad(now.getDate())}/${now.getFullYear()}`,
   };
 }
 
@@ -149,7 +149,7 @@ export function WindowsTaskbar({
   onTaskbarAppClick, onOpenApp, onExitDesktop, onToggleTheme, theme, autoHide = false,
 }: WindowsTaskbarProps) {
   const fr = lang === "fr";
-  const { time, date } = useClock();
+  const { time, date } = useClock(fr);
   const [menuMounted, setMenuMounted] = useState(startOpen);
   const [menuClosing, setMenuClosing] = useState(false);
   const [focusSeq] = useState(0);
@@ -166,9 +166,9 @@ export function WindowsTaskbar({
 
   useEffect(() => {
     if (!menuMounted) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeStartRef.current(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => { if (!e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeStartRef.current(); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [menuMounted]);
   const isRunning = (id: DesktopAppId) => windows[id].open && !windows[id].closing;
   const barRef = useRef<HTMLElement>(null);

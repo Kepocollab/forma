@@ -2,7 +2,6 @@ import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "../../hostContext";
 import { patchAttrs, patchClass, usePatchHighlight } from "../../patchHighlight";
-import { AnimatedValue } from "./AnimatedValue";
 
 type Tone = "neutral" | "positive" | "signal" | "warning";
 
@@ -16,7 +15,7 @@ const toneClass: Record<Tone, string> = {
 export const MetricTile = defineComponent({
   name: "MetricTile",
   description:
-    'One KPI well: a label, an already-formatted value (use @FormatCurrency), and an optional delta string such as "+$240 / mo". tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.',
+    'One KPI well: a label, an already-formatted value (e.g. "517,50 €" or "517.50 EUR"), and an optional delta string. tone colors the delta: neutral for facts, positive for gains, signal for focus, warning for risk.',
   props: z.object({
     label: z.string(),
     value: z.string(),
@@ -45,12 +44,10 @@ export const MetricTile = defineComponent({
         data-source-ref={sourceRef || undefined}
         data-metric-tile=""
         data-interactive={interactive ? "true" : "false"}
-        className={`relative flex min-w-0 cursor-default flex-col gap-1 px-3 py-2.5 sm:px-4 sm:py-3 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 only:px-4 ${
-          interactive ? "transition-colors duration-200" : ""
-        } ${patchClass(isPatched, pulseKey)}`}
+        className={`relative flex min-w-0 cursor-default flex-col justify-start gap-1.5 bg-[var(--surface)] px-3.5 py-3 sm:px-4 sm:py-3.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <span className="line-clamp-2 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+        <div className="flex items-start justify-between gap-1.5">
+          <span className="min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
             {labelText}
           </span>
           {interactive ? (
@@ -65,11 +62,14 @@ export const MetricTile = defineComponent({
             </button>
           ) : null}
         </div>
-        <span data-metric-figure="" className="truncate whitespace-nowrap text-[clamp(1.05rem,3.6vw,1.13rem)] font-semibold leading-[1.25] tracking-[-0.028em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.25rem,1.75vw,1.625rem)] sm:leading-7">
-          <AnimatedValue text={valueText} />
+        <span
+          data-metric-figure=""
+          className="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] text-[clamp(0.98rem,3.6vw,1.125rem)] font-semibold leading-[1.25] tracking-[-0.024em] tabular-nums text-[var(--fg)] sm:text-[clamp(1.0625rem,1.55vw,1.375rem)] sm:leading-[1.28]"
+        >
+          {valueText}
         </span>
         {deltaText ? (
-          <span className={`line-clamp-2 text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
+          <span className={`min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 tabular-nums ${toneClass[tone]}`}>
             {deltaText}
           </span>
         ) : null}
@@ -81,14 +81,14 @@ export const MetricTile = defineComponent({
 function gridClass(count: number): string {
   if (count <= 1) return "grid grid-cols-1";
   if (count === 2) return "grid grid-cols-2";
-  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3";
+  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1";
   return "grid grid-cols-2 sm:grid-cols-4";
 }
 
 export const MetricStrip = defineComponent({
   name: "MetricStrip",
   description:
-    "A responsive 2–4 column row of MetricTile blocks. Use for the top-line numbers of a surface; pass tiles most important first.",
+    "A responsive 2–4 column row of MetricTile blocks. Use for the top-line numbers of an invoice, receipt, or summary; pass tiles most important first.",
   props: z.object({ items: z.array(MetricTile.ref) }),
   component: ({ props, renderNode, bindSource }) => {
     const items = props.items ?? [];
@@ -97,7 +97,8 @@ export const MetricStrip = defineComponent({
       <div
         {...bind}
         {...patchAttrs(isPatched, pulseKey)}
-        data-metric-strip="" className={`forma-reveal ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
+        data-metric-strip=""
+        className={`forma-reveal overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--line)] shadow-[var(--shadow-card)] gap-px ${gridClass(items.length)} ${patchClass(isPatched, pulseKey)}`}
       >
         {renderNode(items)}
       </div>

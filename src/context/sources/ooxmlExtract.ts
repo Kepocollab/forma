@@ -1,4 +1,4 @@
-import { inflateRawBytes } from "../impact/inflateRaw";
+import { inflateRawBytes } from "./inflateRaw";
 import { sanitizeCsvCell } from "../../engine/openuiSanitize";
 
 export const MAX_ZIP_ENTRIES = 256;

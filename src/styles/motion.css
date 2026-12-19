@@ -1,13 +1,7 @@
 @import "./glass.css";
 @import "./affect.css";
-@import "./plan.css";
-@import "./plan-views.css";
-@import "./plan-responsive.css";
 @import "./context.css";
-@import "./review.css";
-@import "./instruments.css";
 @import "./native-pickers.css";
-@import "./releaseSeek.css";
 /* ============================================================
    Forma — Luminous Kinetic Motion Primitives
    GPU-only (transform / opacity / clip-path), zero bounce,
@@ -31,6 +25,9 @@
 .forma-focus-glow:has(:focus-visible) :is(input, select, textarea):is(:focus, :focus-visible) {
   outline: none;
   box-shadow: none;
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):is(:focus, :focus-visible) {
+  outline: none; box-shadow: none;
 }
 
 /* Silky roving highlight: GPU pill, zero CLS, first-entry snap then a 220ms glide. */

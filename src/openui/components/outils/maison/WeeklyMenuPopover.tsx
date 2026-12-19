@@ -1,7 +1,7 @@
 /* Custom sliding-highlight meal picker popover for WeeklyMenu (zero native <select>). */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { EASE, anim, clamp } from "../cadre";
-import { DISHES, type DishKey, type MenuCellEntry } from "./maisonShoppingLogic";
+import { DISHES, DISHES_EN, type DishKey, type MenuCellEntry } from "./maisonShoppingLogic";
 
 export interface WeeklyMenuPopoverProps {
   readonly d: number;
@@ -98,7 +98,7 @@ export function WeeklyMenuPopover({
   return (
     <div ref={popRef} className="mn-pop" role="listbox" aria-label={fr ? "Choisir un plat" : "Choose a meal"} onKeyDown={onKeyDown}>
       <span className="mn-hl" aria-hidden="true" style={{ transform: `translateY(${hlBox.top}px)`, height: `${hlBox.height}px` }} />
-      {(Object.entries(DISHES) as [DishKey, readonly [string, readonly string[]]][]).map(([k, [name]]) => (
+      {(Object.entries(fr ? DISHES : DISHES_EN) as [DishKey, readonly [string, readonly string[]]][]).map(([k, [name]]) => (
         <button
           key={k} type="button" role="option" className="mn-opt" data-k={k} aria-selected={k === activeCur}
           onPointerOver={(e) => moveHlTo(e.currentTarget)} onFocus={(e) => moveHlTo(e.currentTarget)}

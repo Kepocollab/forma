@@ -7,6 +7,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
 pub const MAX_BODY: usize = 1_048_576;
+pub const MAX_LIVE_BODY: usize = 4 * 1024 * 1024;
 const MAX_HEAD: usize = 16_384;
 
 pub struct Request {
@@ -92,7 +93,8 @@ pub fn parse_head(raw: &str) -> Result<Head, String> {
             }
         }
     }
-    if content_length > MAX_BODY {
+    let limit = if method == "POST" && path == "/api/live" { MAX_LIVE_BODY } else { MAX_BODY };
+    if content_length > limit {
         return Err("request body too large".to_string());
     }
     Ok(Head { method: method.to_string(), path, content_length, origin })
@@ -187,6 +189,7 @@ pub fn write_no_content(stream: &mut TcpStream, cors_origin: Option<&str>) -> io
          {}\
          Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n\
          Access-Control-Allow-Headers: Content-Type\r\n\
+         Access-Control-Allow-Private-Network: true\r\n\
          Access-Control-Max-Age: 86400\r\n\
          Content-Length: 0\r\n\
          Connection: close\r\n\r\n",
@@ -194,11 +197,6 @@ pub fn write_no_content(stream: &mut TcpStream, cors_origin: Option<&str>) -> io
     );
     stream.write_all(head.as_bytes())?;
     stream.flush()
-}
-
-/// First SSE bytes: headers only, flushed before the meta event.
-pub fn begin_sse(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
-    begin_sse_with_receipt(stream, cors_origin, None)
 }
 
 pub(crate) fn sse_head(cors_origin: Option<&str>, creation_revision: Option<&str>) -> String {

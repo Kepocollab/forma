@@ -27,8 +27,8 @@
 }
 .dm-trigger::after { content: ""; position: absolute; inset: -4px 0; border-radius: 999px; }
 
-.dm-win-icon, .dm-apple-icon { flex: none; overflow: visible; }
-.dm-pane, .dm-apple-icon { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); transform-box: fill-box; transform-origin: center; }
+.dm-win-icon, .dm-apple-icon, .dm-preview-icon { flex: none; overflow: visible; }
+.dm-pane, .dm-apple-icon, .dm-preview-icon { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); transform-box: fill-box; transform-origin: center; }
 
 @media (hover: hover) {
   .dm-trigger:enabled:hover {
@@ -42,6 +42,7 @@
   .dm-trigger:enabled:hover .dm-pane-bl { transform: translate3d(-0.6px, 0.6px, 0); }
   .dm-trigger:enabled:hover .dm-pane-br { transform: translate3d(0.6px, 0.6px, 0); }
   .dm-trigger:enabled:hover .dm-apple-icon { transform: translate3d(0, -0.5px, 0) scale(1.07); }
+  .dm-trigger:enabled:hover .dm-preview-icon { transform: translate3d(0, -0.5px, 0) scale(1.07); }
 }
 
 .dm-trigger:enabled:active,
@@ -53,7 +54,10 @@
 .dm-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
 .dm-trigger:enabled:active .dm-pane,
 .dm-trigger[data-active="true"] .dm-pane,
-.dm-trigger:enabled:active .dm-apple-icon { transform: translate3d(0, 0, 0); }
+.dm-trigger:enabled:active .dm-apple-icon,
+.dm-trigger[data-active="true"] .dm-apple-icon,
+.dm-trigger:enabled:active .dm-preview-icon,
+.dm-trigger[data-active="true"] .dm-preview-icon { transform: translate3d(0, 0, 0); }
 
 .rd-panel { display: flex; flex-direction: column; gap: 10px; padding: 6px; }
 .rd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -143,6 +147,21 @@
 }
 .rd-primary:hover { opacity: 0.92; box-shadow: var(--shadow-card); }
 .rd-primary:active { transform: scale(0.97); }
+a.rd-primary { text-decoration: none; }
+
+.rd-perks { margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 5px; color: var(--fg-muted); font: 460 12.5px/1.4 var(--font-sans); }
+.rd-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
+.rd-text-link, .rd-dev-toggle {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 2px 0; border-radius: 5px;
+  background: transparent; color: var(--fg-muted); font: 500 12px/1.2 var(--font-sans); cursor: pointer;
+  text-decoration: none; transition: color 160ms var(--ease-tactile);
+}
+.rd-text-link:hover, .rd-dev-toggle:hover { color: var(--fg); }
+.rd-text-link { text-decoration: underline; text-underline-offset: 2px; }
+.rd-dev-chev { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.rd-dev-chev[data-open="true"] { transform: rotate(180deg); }
+.rd-dev-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rd-open-local { flex: 0 0 auto; }
 
 .rd-accordion {
   display: grid;
@@ -171,7 +190,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 11.5px/1 var(--font-mono);
+  font: 500 12px/1 var(--font-mono);
   color: var(--fg);
 }
 .rd-copy {
@@ -239,18 +258,17 @@
   .dm-trigger { width: 36px; padding: 0; }
 }
 @media (max-width: 639px), (pointer: coarse) {
-  .dm-trigger { height: 44px; min-width: 44px; }
+  .dm-trigger { width: 44px; min-width: 44px; height: 44px; padding: 0; }
   .dm-trigger::after { inset: 0; }
 }
-@media (max-width: 520px) {
-  .dm-label { display: none; }
-  .dm-trigger { width: 36px; min-width: 36px; padding: 0; }
+@media (min-width: 881px) and (pointer: coarse) {
+  .dm-trigger { width: auto; padding: 0 12px; }
 }
-@media (max-width: 420px) {
-  .dm-trigger { width: 31px; min-width: 31px; height: 34px; }
-  .dm-trigger::after { inset: -6px -4px; }
+@media (max-width: 480px) {
+  .dm-real-trigger { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dm-trigger, .dm-pane, .dm-apple-icon, .rd-active-thumb, .rd-os-btn, .rd-primary, .rd-accordion, .rd-secondary, .rd-copy, .rd-spin-icon { transition: none; transform: none; }
+  .dm-trigger, .dm-pane, .dm-apple-icon, .dm-preview-icon, .rd-active-thumb, .rd-os-btn, .rd-primary, .rd-accordion, .rd-secondary, .rd-copy, .rd-spin-icon { transition: none; transform: none; }
   .rd-icon-morph, .rd-morph, .rd-status-note, .rd-primary[data-launching="true"]::after, .rd-secondary[data-probing="true"] .rd-spin-icon { animation: none; filter: none; }
+  .rd-dev-chev { transition: none; }
 }

@@ -1,0 +1,108 @@
+/* Forma · Subtle optical-glass widget action bar (Save / Expand / Close). */
+.outil-action-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 999px;
+  background: var(--glass-modal);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-z2);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 24;
+  transition: opacity 180ms var(--ease-tactile), border-color 180ms var(--ease-tactile), background-color 180ms var(--ease-tactile);
+}
+
+.outil-action-bar[data-variant="floating"] {
+  position: absolute;
+  top: -22px;
+  right: 10px;
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.outil-action-bar[data-variant="inset"] {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.outil-action-bar[data-variant="inline"] {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--glass-surface);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.outil-frame[data-draw-state="pending"] .outil-action-bar,
+.outil-frame[data-draw-state="drawing"] .outil-action-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(.outil-frame, .rich-draw-card, .nb-board-box, .nb-board-shell):is(:hover, :focus-within) .outil-action-bar .outil-action-btn,
+.outil-action-bar:is(:hover, :focus-within, [data-saved="true"]) .outil-action-btn {
+  opacity: 1;
+}
+
+.outil-action-bar[data-variant="inline"]:is(:hover, :focus-within, [data-saved="true"]),
+:is(.nb-board-box, .nb-board-shell):is(:hover, :focus-within) .outil-action-bar[data-variant="inline"] {
+  border-color: var(--line-strong);
+}
+
+.outil-action-bar .outil-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  opacity: 0.78;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 180ms var(--ease-tactile), transform 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile);
+}
+
+.outil-action-bar .outil-action-btn:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.outil-action-bar .outil-action-btn:active {
+  transform: scale(0.91);
+}
+
+.outil-action-bar .outil-action-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring-edge);
+}
+
+.outil-action-bar .outil-action-btn[data-saved="true"] {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .outil-action-bar .outil-action-btn { opacity: 1; width: 44px; height: 44px; }
+  .outil-action-bar[data-variant="floating"] { top: -30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outil-action-bar,
+  .outil-action-bar .outil-action-btn {
+    transition: none;
+  }
+  .outil-action-bar .outil-action-btn:active {
+    transform: none;
+  }
+}

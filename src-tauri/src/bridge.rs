@@ -10,6 +10,7 @@ use crate::{overlay, platform, VERSION};
 
 const BIND_ADDR: &str = "127.0.0.1:4323";
 const MAX_HEADERS: usize = 16 * 1024;
+const MAX_HEADER_LINES: usize = 64;
 const MAX_BODY: usize = 64 * 1024;
 
 pub fn start(app: AppHandle) {
@@ -45,71 +46,85 @@ struct Request {
     body: Vec<u8>,
 }
 
+type ParseErr = (u16, &'static str, &'static str);
+
+enum ReadResult {
+    Request(Request),
+    Reject(ParseErr),
+    Eof,
+}
+
 fn find_header_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|window| window == b"\r\n\r\n")
 }
 
-fn read_request(stream: &mut TcpStream) -> io::Result<Option<Request>> {
-    let mut buf = Vec::with_capacity(2048);
-    let mut chunk = [0u8; 4096];
-
-    let header_end = loop {
-        if let Some(pos) = find_header_end(&buf) {
-            break pos;
-        }
-        if buf.len() > MAX_HEADERS {
-            return Ok(None);
-        }
-        let read = stream.read(&mut chunk)?;
-        if read == 0 {
-            return Ok(None);
-        }
-        buf.extend_from_slice(&chunk[..read]);
-    };
-
-    let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+fn parse_head(head: &str) -> Result<(String, String, Option<String>, usize), ParseErr> {
     let mut lines = head.lines();
     let Some(request_line) = lines.next() else {
-        return Ok(None);
+        return Err((400, "Bad Request", "invalid_request"));
     };
     let mut parts = request_line.split_whitespace();
     let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
-        return Ok(None);
+        return Err((400, "Bad Request", "invalid_request"));
     };
-
-    let mut origin = None;
-    let mut content_length = 0usize;
+    let (mut origin, mut content_length, mut count) = (None, None::<usize>, 0usize);
     for line in lines {
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
+        count += 1;
+        if count > MAX_HEADER_LINES {
+            return Err((431, "Request Header Fields Too Large", "headers_too_many"));
+        }
+        let Some((name, value)) = line.split_once(':') else { continue; };
         match name.trim().to_ascii_lowercase().as_str() {
             "origin" => origin = Some(value.trim().to_string()),
             "content-length" => {
-                content_length = value.trim().parse::<usize>().unwrap_or(0).min(MAX_BODY)
+                let raw = value.trim();
+                if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err((400, "Bad Request", "invalid_content_length"));
+                }
+                let parsed = raw.parse::<usize>().map_err(|_| (413, "Payload Too Large", "payload_too_large"))?;
+                if parsed > MAX_BODY {
+                    return Err((413, "Payload Too Large", "payload_too_large"));
+                }
+                if content_length.is_some_and(|prev| prev != parsed) {
+                    return Err((400, "Bad Request", "conflicting_content_length"));
+                }
+                content_length = Some(parsed);
             }
             _ => {}
         }
     }
+    let path = target.split('?').next().unwrap_or(target).to_string();
+    Ok((method.to_string(), path, origin, content_length.unwrap_or(0)))
+}
 
+fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
+    let mut buf = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 4096];
+    let header_end = loop {
+        if let Some(pos) = find_header_end(&buf) { break pos; }
+        if buf.len() >= MAX_HEADERS {
+            return Ok(ReadResult::Reject((431, "Request Header Fields Too Large", "headers_too_large")));
+        }
+        let read = stream.read(&mut chunk)?;
+        if read == 0 { return Ok(ReadResult::Eof); }
+        buf.extend_from_slice(&chunk[..read]);
+    };
+    let head = String::from_utf8_lossy(&buf[..header_end]);
+    let (method, path, origin, content_length) = match parse_head(&head) {
+        Ok(parsed) => parsed,
+        Err(err) => return Ok(ReadResult::Reject(err)),
+    };
     let body_start = header_end + 4;
-    let body_end = body_start + content_length;
+    let Some(body_end) = body_start.checked_add(content_length) else {
+        return Ok(ReadResult::Reject((413, "Payload Too Large", "payload_too_large")));
+    };
     while buf.len() < body_end {
         let read = stream.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
+        if read == 0 { break; }
         buf.extend_from_slice(&chunk[..read]);
     }
-
     let body = buf[body_start..body_end.min(buf.len())].to_vec();
-    let path = target.split('?').next().unwrap_or(target).to_string();
-    Ok(Some(Request {
-        method: method.to_string(),
-        path,
-        origin,
-        body,
-    }))
+    Ok(ReadResult::Request(Request { method, path, origin, body }))
 }
 
 const PUBLIC_ORIGINS: [&str; 1] = ["https://forma-tau-ten.vercel.app"];
@@ -162,12 +177,36 @@ fn send(
     stream.flush()
 }
 
+const MAX_DRAIN_BYTES: usize = 256 * 1024;
+const DRAIN_TIMEOUT_MS: u64 = 50;
+
+fn drain_before_close(stream: &mut TcpStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(DRAIN_TIMEOUT_MS)));
+    let deadline = std::time::Instant::now() + Duration::from_millis(DRAIN_TIMEOUT_MS);
+    let mut sink = [0u8; 4096];
+    let mut drained = 0usize;
+    while drained < MAX_DRAIN_BYTES && std::time::Instant::now() < deadline {
+        match stream.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n,
+        }
+    }
+}
+
 fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
 
-    let Some(request) = read_request(&mut stream)? else {
-        return Ok(());
+    let request = match read_request(&mut stream)? {
+        ReadResult::Request(req) => req,
+        ReadResult::Reject((status, reason, code)) => {
+            let body = format!(r#"{{"ok":false,"error":"{code}"}}"#);
+            let res = send(&mut stream, status, reason, &body, None);
+            drain_before_close(&mut stream);
+            return res;
+        }
+        ReadResult::Eof => return Ok(()),
     };
     // Reject any foreign browser origin outright (including /launch and /state):
     // loopback requests without Origin (tray/curl/tests) stay allowed.
@@ -211,29 +250,28 @@ fn handle(mut stream: TcpStream, app: &AppHandle) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_allowed;
+    use super::{origin_allowed, parse_head, MAX_BODY, MAX_HEADER_LINES};
 
     #[test]
     fn allows_loopback_tauri_and_vercel_origins_only() {
-        for origin in [
-            "tauri://localhost",
-            "http://tauri.localhost",
-            "http://127.0.0.1:5179",
-            "http://localhost:4178",
-            "https://forma-tau-ten.vercel.app",
-        ] {
+        for origin in ["tauri://localhost", "http://tauri.localhost", "http://127.0.0.1:5179", "http://localhost:4178", "https://forma-tau-ten.vercel.app"] {
             assert!(origin_allowed(origin), "should allow {origin}");
         }
-        for origin in [
-            "https://evil.test",
-            "tauri://localhost.evil.test",
-            "http://127.0.0.1.evil.test",
-            "https://vercel.app",
-            "https://evil.vercel.app",
-            "https://forma-tau-ten.vercel.app.evil.test",
-            "http://localhost:",
-        ] {
+        for origin in ["https://evil.test", "tauri://localhost.evil.test", "http://127.0.0.1.evil.test", "https://vercel.app", "https://evil.vercel.app", "https://forma-tau-ten.vercel.app.evil.test", "http://localhost:"] {
             assert!(!origin_allowed(origin), "should reject {origin}");
         }
+    }
+
+    #[test]
+    fn hardens_header_count_and_content_length() {
+        let ok = parse_head("POST /launch HTTP/1.1\r\nContent-Length: 42").unwrap();
+        assert_eq!(ok.3, 42);
+        let too_big = format!("POST /launch HTTP/1.1\r\nContent-Length: {}", MAX_BODY + 1);
+        assert_eq!(parse_head(&too_big).unwrap_err().0, 413);
+        assert_eq!(parse_head("POST /launch HTTP/1.1\r\nContent-Length: nope").unwrap_err().0, 400);
+        assert_eq!(parse_head("POST /launch HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2").unwrap_err().0, 400);
+        let mut many = String::from("GET /health HTTP/1.1");
+        for i in 0..=MAX_HEADER_LINES { many.push_str(&format!("\r\nX-{i}: v")); }
+        assert_eq!(parse_head(&many).unwrap_err().0, 431);
     }
 }

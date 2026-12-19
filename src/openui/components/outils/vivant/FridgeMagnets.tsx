@@ -18,7 +18,7 @@ import { animateFridgeRemoval, animateFridgeSignature, useRollReveal } from "./v
 const schema = z.object({
   items: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const DAY_CHOICES = [1, 3, 7] as const;
@@ -33,7 +33,7 @@ export const FridgeMagnets = defineComponent({
     const host = useFormaHost();
     const streaming = useIsStreaming();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const rawItems = Array.isArray(props.items) ? props.items.filter((s): s is string => typeof s === "string") : [];
     const propsSig = JSON.stringify(rawItems);
@@ -43,7 +43,7 @@ export const FridgeMagnets = defineComponent({
       return raw.startsWith("{") ? null : readToolFallback<FridgeState>("frigo", propsSig);
     });
 
-    const fridgeState = hydrateFridgeState(field.value, rawItems, fallback);
+    const fridgeState = hydrateFridgeState(field.value, rawItems, fallback, lang);
     const sorted = [...fridgeState.items].sort((a, b) => a.days - b.days);
     const selection = useOutilSelection(sorted.map((it) => String(it.id)));
     const magnetRoving = useRovingHighlight(".fr-mag");

@@ -24,6 +24,11 @@ export function useSessionConnection(notify: Notice, connected: () => void, rese
     if (saved && next.available && (next.models.includes(saved) || next.source === "browser")) {
       return withSelectedLiveModel(next, saved);
     }
+    if (saved && next.available && next.model && !next.models.includes(saved) && next.source !== "browser") {
+      savedModelRef.current = next.model;
+      saveLiveModelChoice(next.model);
+      return next;
+    }
     if (!saved && next.available && next.provider === "openui-gateway" && next.models.includes(GATEWAY_DEFAULT_MODEL)) {
       return withSelectedLiveModel(next, GATEWAY_DEFAULT_MODEL);
     }

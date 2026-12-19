@@ -25,7 +25,9 @@ export function overSurface(body: Point, box: WinBox, holding: boolean): boolean
 
 /** Where a latched drop lands: the pointer x, kept on the window's top edge. */
 export function latchX(x: number, box: WinBox): number {
-  return Math.min(box.x + box.w, Math.max(box.x, x));
+  const safeW = Math.max(0, box.w);
+  const safeX = Number.isFinite(x) ? x : box.x;
+  return Math.min(box.x + safeW, Math.max(box.x, safeX));
 }
 
 /**

@@ -1,10 +1,18 @@
 import { ease } from "./phenixClock";
 import { lerp, W_EDGE } from "./phenixField";
 import { PhenixPen, hideStroke, scaleAt } from "./phenixPen";
-import type { PhenixStage } from "./phenixStage";
+import { isDarkPage, type PhenixStage } from "./phenixStage";
 
 const show = (el: ElementCSSInlineStyle, v: number): void => { el.style.opacity = `${v}`; };
 const shake = (S: PhenixStage, x: number, y: number): void => { S.q<SVGGElement>("avatar").setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)})`); };
+
+/** Fades a freshly closed outline from light sketch chalk back to the Trait's graphite ink while its fill blooms. */
+function settleInk(S: PhenixStage, el: SVGGeometryElement, dark: boolean, dur: number, onStep: (p: number) => void): Promise<void> {
+  return S.clock.tween(dur, (p, raw) => {
+    onStep(p);
+    if (dark) el.style.stroke = raw >= 1 ? "" : `color-mix(in srgb, var(--phx-fg) ${Math.round(p * 100)}%, var(--phx-sketch))`;
+  }, ease.out);
+}
 
 /** No spark from the logo: Trait heats up on its own, trembles, sweats, then self-combusts. */
 async function heatUp(S: PhenixStage): Promise<void> {
@@ -85,23 +93,27 @@ function fadeAshes(S: PhenixStage, dur: number): Promise<void> {
 async function redraw(S: PhenixStage): Promise<void> {
   const pen = S.pen, cons = S.geo("cons"), ring = S.geo("ring"), eyeL = S.geo("eye-l"), eyeR = S.geo("eye-r");
   const nib = S.geo("nib"), burst = S.q<SVGGElement>("burst"), fill = S.el("fill");
+  const dark = isDarkPage(), consOp = dark ? 0.42 : 0.3;
+  S.face("idle");
   for (const el of [cons, ring, eyeL, eyeR]) hideStroke(el);
-  S.face("idle"); show(fill, 0); show(burst, 0); scaleAt(nib, 50, 7, 0); show(S.el("avatar"), 1);
+  show(fill, 0); show(burst, 0); show(nib, 0); scaleAt(nib, 50, 7, 0); show(S.el("avatar"), 1);
   void fadeAshes(S, 3.6);
   await pen.goTo(cons, 0.42);
-  await pen.stroke(cons, 0.5, ease.inOut, 0.3);
+  await pen.stroke(cons, 0.5, ease.inOut, consOp);
+  if (dark) ring.style.stroke = "var(--phx-sketch)";
   await pen.goTo(ring, 0.16);
-  void S.clock.tween(1.1, (p) => show(fill, p * p), ease.linear);
   await pen.stroke(ring, 0.95);
+  void settleInk(S, ring, dark, 0.32, (p) => show(fill, p));
   await pen.goTo(eyeL, 0.3); await pen.stroke(eyeL, 0.17, ease.out);
   await pen.goTo(eyeR, 0.16); await pen.stroke(eyeR, 0.17, ease.out);
   await pen.tap(nib, 50, 7);
   show(burst, 1);
   const rays = [...burst.querySelectorAll<SVGGeometryElement>("path")];
   for (const ray of rays) hideStroke(ray);
-  void S.clock.tween(0.32, (p) => { for (const ray of rays) ray.style.strokeDashoffset = `${ray.getTotalLength() * (1 - p)}`; }, ease.out)
-    .then(() => S.clock.tween(0.4, (p) => show(burst, 1 - p)));
-  void S.clock.tween(0.5, (p) => show(cons, 0.3 * (1 - p)));
+  void S.clock.tween(0.32, (p) => {
+    for (const ray of rays) { ray.style.opacity = "1"; ray.style.strokeDashoffset = `${ray.getTotalLength() * (1 - p)}`; }
+  }, ease.out).then(() => S.clock.tween(0.4, (p) => show(burst, 1 - p))).catch(() => undefined);
+  void S.clock.tween(0.5, (p) => show(cons, consOp * (1 - p)));
   S.look.next = S.clock.t + 0.15;
   await S.clock.wait(0.15);
 }
@@ -109,17 +121,25 @@ async function redraw(S: PhenixStage): Promise<void> {
 async function drawShiro(S: PhenixStage): Promise<void> {
   const pen = S.pen, head = S.geo("s-head"), earL = S.geo("s-ear-l"), earR = S.geo("s-ear-r");
   const nose = S.geo("s-nose"), mouth = S.geo("s-mouth"), tongue = S.geo("s-tongue");
+  const eyeL = S.geo("s-eye-l"), eyeR = S.geo("s-eye-r"), dark = isDarkPage();
   for (const el of [head, earL, earR, nose, mouth, tongue]) hideStroke(el);
-  head.style.fillOpacity = "0"; nose.style.fillOpacity = "0"; tongue.style.fillOpacity = "0";
-  scaleAt(S.geo("s-eye-l"), -10, -3, 0); scaleAt(S.geo("s-eye-r"), 10, -3, 0);
+  head.style.fillOpacity = "0"; earL.style.fillOpacity = "0"; earR.style.fillOpacity = "0";
+  nose.style.fillOpacity = "0"; tongue.style.fillOpacity = "0";
+  show(eyeL, 0); scaleAt(eyeL, -10, -3, 0); show(eyeR, 0); scaleAt(eyeR, 10, -3, 0);
+  show(S.el("wouf"), 0); S.q<SVGRectElement>("wouf-rect").setAttribute("width", "0");
   show(S.el("shiro"), 1);
   S.look.x = 2.4; S.look.y = 0.6;
+  if (dark) head.style.stroke = "var(--phx-sketch)";
   await pen.goTo(head, 0.45);
-  void S.clock.tween(1.2, (p) => { head.style.fillOpacity = `${p}`; }, ease.in);
   await pen.stroke(head, 1.05);
+  void settleInk(S, head, dark, 0.28, (p) => { head.style.fillOpacity = `${p}`; });
+  if (dark) earL.style.stroke = "var(--phx-sketch)";
   await pen.goTo(earL, 0.2); await pen.stroke(earL, 0.26);
+  void settleInk(S, earL, dark, 0.22, (p) => { earL.style.fillOpacity = `${p}`; });
+  if (dark) earR.style.stroke = "var(--phx-sketch)";
   await pen.goTo(earR, 0.24); await pen.stroke(earR, 0.26);
-  await pen.tap(S.geo("s-eye-l"), -10, -3); await pen.tap(S.geo("s-eye-r"), 10, -3);
+  void settleInk(S, earR, dark, 0.22, (p) => { earR.style.fillOpacity = `${p}`; });
+  await pen.tap(eyeL, -10, -3); await pen.tap(eyeR, 10, -3);
   await pen.goTo(nose, 0.18); await pen.stroke(nose, 0.24, ease.out);
   void S.clock.tween(0.2, (p) => { nose.style.fill = "var(--phx-fg)"; nose.style.fillOpacity = `${p}`; });
   await pen.goTo(mouth, 0.14); await pen.stroke(mouth, 0.34);
@@ -127,24 +147,18 @@ async function drawShiro(S: PhenixStage): Promise<void> {
   void S.clock.tween(0.2, (p) => { tongue.style.fillOpacity = `${p}`; });
 }
 
-async function toast(S: PhenixStage): Promise<void> {
-  const t = S.q<HTMLElement>("toast");
-  t.hidden = false;
-  await S.clock.tween(0.45, (p) => { t.style.opacity = `${p}`; t.style.translate = `-50% ${(12 * (1 - p)).toFixed(1)}px`; }, ease.out);
-  await S.clock.wait(3.2);
-  await S.clock.tween(0.4, (p) => { t.style.opacity = `${1 - p}`; }, ease.out);
-}
-
 /** The pencil twirls away, Shiro barks, Trait winks; then the real Trait takes over and Shiro trots off. */
 async function finale(S: PhenixStage, reveal: () => void): Promise<void> {
-  const pen = S.pen, sx = pen.x, sy = pen.y, shiro = S.q<SVGGElement>("shiro"), wouf = S.q<SVGRectElement>("wouf-rect");
-  void S.clock.tween(0.9, (p) => {
-    pen.x = sx + p * 120 * S.k; pen.y = sy + 40 * S.k * p - Math.sin(Math.PI * p) * 30 * S.k;
-    pen.rot = PhenixPen.rest + ease.inOut(p) * 360; pen.op = 1 - ease.in(p); pen.lift = Math.sin(Math.PI * p) * 20;
+  const pen = S.pen, sx = pen.x, sy = pen.y, shiro = S.q<SVGGElement>("shiro");
+  const wouf = S.q<SVGRectElement>("wouf-rect"), woufText = S.el("wouf");
+  void S.clock.tween(0.75, (p) => {
+    pen.x = sx + p * 115 * S.k; pen.y = sy + p * 54 * S.k;
+    pen.rot = PhenixPen.rest + ease.inOut(p) * 360; pen.op = 1 - ease.in(p); pen.lift = Math.sin(Math.PI * p) * 14;
   });
   S.shiro.live = true; S.shiro.next = S.clock.t + 0.5;
-  await S.clock.wait(0.35);
-  void S.clock.tween(0.5, (p) => wouf.setAttribute("width", `${p * 70}`), ease.out);
+  await S.clock.wait(0.5);
+  show(woufText, 1);
+  void S.clock.tween(0.45, (p) => wouf.setAttribute("width", `${p * 80}`), ease.out);
   await S.clock.tween(0.36, (p) => {
     const j = Math.abs(Math.sin(Math.PI * p * 2) * 3 * (1 - p));
     shiro.setAttribute("transform", `translate(174 ${(74 - j * 1.6).toFixed(2)}) scale(${(0.82 + Math.sin(Math.PI * p) * 0.03).toFixed(3)})`);
@@ -155,7 +169,7 @@ async function finale(S: PhenixStage, reveal: () => void): Promise<void> {
   await S.clock.wait(0.2);
   reveal();
   void S.clock.tween(0.3, (p) => show(S.el("avatar"), 1 - p));
-  await toast(S);
+  await S.clock.wait(1.6);
   await S.clock.tween(0.5, (p) => { show(shiro, 1 - p); shiro.setAttribute("transform", `translate(${174 + p * 24} 74) scale(.82)`); });
 }
 
@@ -165,12 +179,13 @@ async function reducedPlay(S: PhenixStage, reveal: () => void): Promise<void> {
   await S.clock.tween(0.35, (p) => show(avatar, 1 - p * 0.85));
   await S.clock.wait(0.3);
   await S.clock.tween(0.4, (p) => show(avatar, 0.15 + p * 0.85));
-  for (const n of ["s-head", "s-nose", "s-tongue"]) S.geo(n).style.fillOpacity = "1";
+  for (const n of ["s-head", "s-ear-l", "s-ear-r", "s-nose", "s-tongue"]) S.geo(n).style.fillOpacity = "1";
   S.geo("s-nose").style.fill = "var(--phx-fg)";
-  S.q<SVGRectElement>("wouf-rect").setAttribute("width", "70");
+  S.q<SVGRectElement>("wouf-rect").setAttribute("width", "80");
+  show(S.el("wouf"), 1);
   await S.clock.tween(0.4, (p) => show(shiro, p));
   reveal(); show(avatar, 0);
-  await toast(S);
+  await S.clock.wait(1.8);
   await S.clock.tween(0.4, (p) => show(shiro, 1 - p));
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type JSX, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import "@/styles/trait.css";
 import "@/styles/traitAccessories.css";
 import { TraitFigure } from "./TraitFigure";
@@ -32,6 +32,7 @@ interface Press { id: number; x: number; y: number; held: boolean; moved: boolea
 
 const HOLD_MS = 240;
 const DRAG_SLOP = 4;
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /** The hand-drawn companion as one accessible button: hover, hold, drag, throw, click and spin. */
 export function TraitCompanion({ base, cue, tether, bounds, label, expanded, className, testId, actorRef, onActivate, prewarm = false }: TraitCompanionProps): JSX.Element {
@@ -49,7 +50,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     void actor.current?.zoomTo(ZOOM_STEPS[at] ?? 1);
   };
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     const slot = slotRef.current;
     if (!slot) return;
     const next = new TraitSendActor(slot, { tether, bounds });

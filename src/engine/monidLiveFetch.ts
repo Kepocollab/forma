@@ -1,8 +1,9 @@
 /* Monid live fetch: real endpoint calls through the proxy, 15-minute cache, strict honest empty/error results. */
 import { MonidClientError, fetchMonidStatus, runMonidEndpoint } from "./monidClient";
+import { isDeicticMonidSubject, resolveMonidSubject, shortenMonidQuery } from "./monidContext";
 import {
   buildMonidReviewProgram, buildMonidSignalProgram, buildMonidTrendProgram, MONID_META,
-  extractMonidPlatform, extractMonidQuery, type MonidToolId,
+  extractMonidPlatform, type MonidToolId,
 } from "./monidIntent";
 import type { MonidTrendMomentum } from "./monidNormalize";
 import {
@@ -31,19 +32,14 @@ async function call(provider: string, endpoint: string, input: Record<string, un
   return res.output;
 }
 
-function topicQuery(prompt: string): string | null {
+function topicQuery(prompt: string, extraContext?: string): string | null {
   const stripped = prompt
     .replace(/(?:sur|on|top|tendances?|buzz|hype|posts?)\s+x\b|\bx\s+(?:trends?|trending)\b/gi, " ")
-    .replace(/\b(?:monid|c'?est|qu'?est|what'?s?|what|quoi|est|ce|qui|neuf|new|montre|moi|show|me|tiktok|youtube|yt|twitter|tendances?|trends?|trending|viral|buzz\w*|cartonne\w*|hype|top|tourne\w*|fait|parler|reseaux|sociaux|social|media|vidéos?|videos?|du|de|des|le|la|les|un|une|en|sur|on|the|a|an|pour|about|in|right|now|today|cette|semaine|week|moment|maintenant)\b/gi, " ")
+    .replace(/\b(?:monid|c'?est|qu'?est|what'?s?|what|quoi|est|ce|qui|neuf|new|montre|moi|show|me|fais|trace|dessine|donne|avec|via|tiktok|youtube|yt|twitter|tendances?|trends?|trending|viral|buzz\w*|cartonne\w*|hype|top|tourne\w*|fait|parler|reseaux|sociaux|social|media|vidéos?|videos?|du|de|des|le|la|les|un|une|en|sur|on|the|a|an|pour|about|in|right|now|today|cette|semaine|week|moment|maintenant)\b/gi, " ")
     .replace(/[?!.,:;|~]/g, " ").replace(/\s+/g, " ").trim();
-  return stripped.length >= 2 ? stripped.slice(0, 60) : null;
-}
-
-/** Bare review triggers ("avis", "prix") leave no product subject to spend a live ask on. */
-function extractMonidSubject(prompt: string): string {
-  return cleanPrompt(prompt)
-    .replace(/\b(?:avis|reviews?|prix|price|prices?|opinions?|tests?|comparatif|worth|buying|acheter|qu'?est|ce|que|tu|penses|pense|quoi|ca|vaut|coup|de|du|des|le|la|les|sur|pour|the|a|an|is|it|best|cheapest|meilleur|moins|cher|bon|plan|promo|deal|quel|quelle|combien|coute)\b/gi, " ")
-    .replace(/[?!.,:;|~]/g, " ").replace(/\s+/g, " ").trim();
+  if (stripped.length >= 2 && !isDeicticMonidSubject(stripped)) return stripped.slice(0, 60);
+  const linked = resolveMonidSubject(prompt, "monid-trend", extraContext);
+  return linked.length >= 2 ? linked.slice(0, 60) : null;
 }
 
 /** Renders the normalised 6-cell trend rows as-is so real volume/growth/curve/videos survive the builder. */
@@ -55,8 +51,8 @@ function trendProgram(data: MonidTrendMomentum, lang: "fr" | "en"): string {
   return [`root = Surface([${meta.stmtId}])`, `${meta.stateVar} = ""`, `${meta.stmtId} = ${call}`].join("\n");
 }
 
-async function trendCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
-  const platform = extractMonidPlatform(prompt), specific = topicQuery(prompt);
+async function trendCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal, extraContext?: string): Promise<string | null> {
+  const platform = extractMonidPlatform(prompt), specific = topicQuery(prompt, extraContext);
   if (platform === "TikTok") {
     if (specific) {
       try {
@@ -94,10 +90,7 @@ async function trendCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal
   return data ? trendProgram(data, lang) : null;
 }
 
-async function reviewCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
-  const query = cleanPrompt(extractMonidQuery(prompt, "monid-review")) || cleanPrompt(prompt);
-  if (!query || extractMonidSubject(prompt).length < 2) return null;
-  if (query === "Sony WH-1000XM5" && !/sony/i.test(prompt)) return null;
+async function runReviewQuery(query: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
   const shopping = await call("litescrape", "/google/shopping", {
     queryParams: { q: query, num: 15, hl: lang, gl: lang === "fr" ? "fr" : "us" },
   }, signal);
@@ -105,9 +98,17 @@ async function reviewCode(prompt: string, lang: "fr" | "en", signal?: AbortSigna
   return data ? buildMonidReviewProgram(data, lang) : null;
 }
 
-async function signalCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
-  const query = cleanPrompt(extractMonidQuery(prompt, "monid-signal")) || cleanPrompt(prompt);
-  if (!query) return null;
+async function reviewCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal, extraContext?: string): Promise<string | null> {
+  const query = cleanPrompt(resolveMonidSubject(prompt, "monid-review", extraContext));
+  if (query.length < 2) return null;
+  if (query === "Sony WH-1000XM5" && !/sony/i.test(`${prompt} ${extraContext ?? ""}`)) return null;
+  const first = await runReviewQuery(query, lang, signal);
+  if (first || signal?.aborted) return first;
+  const shorter = shortenMonidQuery(query);
+  return shorter ? runReviewQuery(shorter, lang, signal) : null;
+}
+
+async function runSignalQuery(query: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
   const output = await call("crawl4ai", "/google/news", {
     query, lang: lang === "fr" ? "fr-FR" : "en-US", country: lang === "fr" ? "FR" : "US", limit: 12,
   }, signal);
@@ -115,10 +116,18 @@ async function signalCode(prompt: string, lang: "fr" | "en", signal?: AbortSigna
   return data ? buildMonidSignalProgram(data, lang) : null;
 }
 
-async function loadProgram(toolId: MonidToolId, prompt: string, lang: "fr" | "en", signal?: AbortSignal): Promise<string | null> {
-  if (toolId === "monid-trend") return trendCode(prompt, lang, signal);
-  if (toolId === "monid-review") return reviewCode(prompt, lang, signal);
-  return signalCode(prompt, lang, signal);
+async function signalCode(prompt: string, lang: "fr" | "en", signal?: AbortSignal, extraContext?: string): Promise<string | null> {
+  const query = cleanPrompt(resolveMonidSubject(prompt, "monid-signal", extraContext)) || (lang === "fr" ? "IA" : "AI");
+  const first = await runSignalQuery(query, lang, signal);
+  if (first || signal?.aborted) return first;
+  const shorter = shortenMonidQuery(query);
+  return shorter ? runSignalQuery(shorter, lang, signal) : null;
+}
+
+async function loadProgram(toolId: MonidToolId, prompt: string, lang: "fr" | "en", signal?: AbortSignal, extraContext?: string): Promise<string | null> {
+  if (toolId === "monid-trend") return trendCode(prompt, lang, signal, extraContext);
+  if (toolId === "monid-review") return reviewCode(prompt, lang, signal, extraContext);
+  return signalCode(prompt, lang, signal, extraContext);
 }
 
 const unconfigured = (): MonidFetchResult => ({ ok: false, reason: "unconfigured", message: "Monid non activé" });
@@ -130,7 +139,7 @@ const unavailable = (lang: "fr" | "en"): MonidFetchResult => ({
 });
 
 export async function fetchMonidToolProgram(
-  toolId: MonidToolId, prompt: string, lang: "fr" | "en", signal?: AbortSignal,
+  toolId: MonidToolId, prompt: string, lang: "fr" | "en", signal?: AbortSignal, extraContext?: string,
 ): Promise<MonidFetchResult> {
   if (signal?.aborted) return unavailable(lang);
   const status = await fetchMonidStatus(signal, true);
@@ -138,19 +147,17 @@ export async function fetchMonidToolProgram(
   if (!status.configured) return unconfigured();
   const platform = toolId === "monid-trend" ? extractMonidPlatform(prompt) : "";
   const query = toolId === "monid-trend"
-    ? (topicQuery(prompt) ?? "__trending__")
-    : toolId === "monid-review"
-      ? (extractMonidSubject(prompt) || "__empty__")
-      : (extractMonidQuery(prompt, toolId) || cleanPrompt(prompt));
+    ? (topicQuery(prompt, extraContext) ?? "__trending__")
+    : (cleanPrompt(resolveMonidSubject(prompt, toolId, extraContext)) || "__empty__");
   const key = `${toolId}|${platform}|${query.toLowerCase()}|${lang}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return { ok: true, code: hit.code, cached: true };
   try {
-    const code = await loadProgram(toolId, prompt, lang, signal);
+    const code = await loadProgram(toolId, prompt, lang, signal, extraContext);
     if (!code) {
       return {
         ok: false, reason: "empty",
-        message: lang === "fr" ? "Monid n’a rien trouvé de fiable" : "Monid found no reliable match",
+        message: lang === "fr" ? "Précise le nom du produit ou du sujet, puis réessaie." : "Specify the exact product or topic name, then retry.",
       };
     }
     if (!cache.has(key) && cache.size >= 64) {

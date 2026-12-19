@@ -1,7 +1,7 @@
 /* Forma · Famille Temps (encre ambre). Minuteur, Routine, Quand partir, Sommeil, Éphéméride. */
 
 /* ───────── 01 · Minuteur de cuisine ───────── */
-.tm { width: 404px; max-width: 100%; display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; align-items: center; padding: 20px 22px; }
+.tm { width: 452px; max-width: 100%; display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 20px; align-items: center; padding: 20px 22px; }
 .tm-dial { position: relative; width: 196px; height: 196px; border-radius: 50%; touch-action: none; cursor: grab; }
 .tm-dial:active { cursor: grabbing; }
 .tm-dial:focus-visible { border-radius: 50%; }
@@ -20,23 +20,10 @@
 }
 .tm-knob svg { width: 18px; height: 18px; fill: currentColor; }
 .tm-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; justify-content: center; align-items: flex-start; }
-.tm-name-wrap {
-  position: relative; display: inline-block; max-width: 100%; padding-bottom: 4px;
-}
-.tm-name-wrap::before {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px;
-  border-radius: 2px; background: color-mix(in srgb, var(--ink) 20%, transparent);
-  pointer-events: none;
-}
-.tm-name-wrap::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.8px;
-  border-radius: 2px; background: var(--ink);
-  transform: scaleX(0); transform-origin: left center;
-  transition: transform 280ms var(--ease-settle);
-  pointer-events: none;
-}
-.tm-name-wrap:hover::after,
-.tm-name-wrap:focus-within::after { transform: scaleX(1); }
+.tm-name-wrap { position: relative; display: inline-block; max-width: 100%; padding-bottom: 4px; }
+.tm-name-wrap::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 20%, transparent); pointer-events: none; }
+.tm-name-wrap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.8px; border-radius: 2px; background: var(--ink); transform: scaleX(0); transform-origin: left center; transition: transform 280ms var(--ease-settle); pointer-events: none; }
+.tm-name-wrap:hover::after, .tm-name-wrap:focus-within::after { transform: scaleX(1); }
 .tm-name {
   font-size: 20px; font-weight: 580; width: 100%; padding: 2px 0; margin: 0;
   border: 0; border-radius: 0; background: transparent; caret-color: var(--ink);
@@ -94,7 +81,7 @@
 .tm-list li[data-selected="true"] .tm-item { background: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--ink); }
 
 /* ───────── 02 · Routine du matin ───────── */
-.rt { width: 436px; max-width: 100%; padding: 16px 18px; overflow: hidden; }
+.rt { width: 488px; max-width: 100%; padding: 16px 18px; overflow: hidden; }
 .rt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .rt-clock { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .rt-dep { align-items: flex-end; }
@@ -158,7 +145,7 @@
 }
 
 /* ───────── 03 · Quand partir ? ───────── */
-.tk { width: 360px; height: 190px; display: grid; grid-template-columns: 250px 110px; filter: drop-shadow(0 2px 3px rgba(24, 22, 19, 0.1)) drop-shadow(0 12px 18px rgba(24, 22, 19, 0.12)); }
+.tk { width: 416px; height: 208px; display: grid; grid-template-columns: 292px 124px; filter: drop-shadow(0 2px 3px rgba(24, 22, 19, 0.1)) drop-shadow(0 12px 18px rgba(24, 22, 19, 0.12)); }
 :is(:root.dark, [data-theme="dark"]) .tk { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45)) drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5)); }
 .tk-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .tk-out { fill: var(--paper); stroke: var(--paper-edge); stroke-width: 1; }
@@ -193,7 +180,7 @@
 .tk-hole { position: absolute; left: 50%; bottom: 12px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--surface-alt); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28); }
 
 /* ───────── 04 · Cycles de sommeil ───────── */
-.sl { width: 436px; max-width: 100%; padding: 16px 18px 14px; }
+.sl { width: 488px; max-width: 100%; padding: 16px 18px 14px; }
 .sl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .sl-wakebox { display: flex; flex-direction: column; gap: 4px; }
 .sl .step-b { transition: transform 200ms var(--ease-settle), background-color 220ms var(--ease-settle), color 180ms var(--ease-settle), box-shadow 220ms var(--ease-settle); }
@@ -242,7 +229,7 @@
 .ep-date { position: relative; margin-top: 8px; padding-top: 9px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
 .ep-date::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; border-radius: 1px; background: color-mix(in srgb, var(--fg) 14%, transparent); transform-origin: left center; animation: ep-rule-draw 420ms var(--ease-settle) both; pointer-events: none; }
 @keyframes ep-rule-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .ep-date::before, .ep-add-pop { animation: none !important; } .ep-sheet { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ep-date::before, .ep-add-pop, .ep-add-pop[data-closing] { animation: none !important; } .ep-sheet { transition: none !important; } }
 .ep-ghost { position: absolute; left: 0; right: 0; top: 16px; z-index: 3; pointer-events: none; transform-origin: 50% 0; backface-visibility: hidden; }
 .ep-tabs { display: flex; flex-direction: column; gap: 6px; width: 172px; min-width: 0; }
 .ep-tab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--chip); color: var(--fg); font-size: 13px; font-weight: 550; text-align: left; cursor: pointer; transition: background-color 160ms var(--ease-tactile), box-shadow 160ms var(--ease-tactile); }
@@ -253,10 +240,12 @@
 .ep-tab[aria-selected="true"] b { color: var(--ink); }
 .ep-add { justify-content: center; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-muted); }
 .ep-add[aria-expanded="true"] { background: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--fg); }
-.ep-in { min-height: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--paper); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
-.ep-in::placeholder { color: var(--fg-muted); opacity: 0.7; } .ep-add-pop .ep-in:focus-visible { outline: none; box-shadow: inset 0 0 0 1.6px var(--ink); }
+.ep-in { min-height: 36px; height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--fg); box-shadow: none; font-size: 13px; transition: border-color 150ms var(--ease-tactile); }
+.ep-in::placeholder { color: var(--fg-muted); opacity: 0.7; }
+.ep-add-pop .ep-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; border-color: var(--control-edge); }
 .ep-add-pop { --ink: var(--amber); --ink-soft: color-mix(in srgb, var(--ink) 13%, transparent); position: fixed; z-index: 2147482800; width: 252px; max-width: calc(100vw - 16px); padding: 10px; border-radius: 16px; display: grid; gap: 8px; background: var(--glass-modal); border: 1px solid var(--line-strong); box-shadow: var(--shadow-z3); -webkit-backdrop-filter: blur(16px) saturate(135%); backdrop-filter: blur(16px) saturate(135%); animation: ep-pop-in 190ms var(--ease-settle) backwards; }
-.ep-add-pop :is(button, input):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--amber); }
+.ep-add-pop[data-closing] { pointer-events: none; animation: ep-pop-out 160ms var(--ease-tactile) both; }
+.ep-add-pop button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--amber); }
 .ep-date-btn { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--paper); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; font-weight: 550; text-align: left; cursor: pointer; transition: transform 200ms var(--ease-settle), background-color 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle); }
 .ep-date-btn svg { flex: none; color: var(--ink); }
 .ep-date-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -265,6 +254,7 @@
 .ep-add-pop .chip:active { transform: scale(0.95); transition-duration: 85ms; }
 .ep-add-pop .chip.ep-add-submit { background: var(--ink-soft); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--fg); font-weight: 650; }
 @keyframes ep-pop-in { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes ep-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.96); } }
 
 @media (hover: hover) {
   .tm-item:hover, .tm-x:hover, .ep-tab:hover, input.ttl:hover { background: var(--chip-hover); }

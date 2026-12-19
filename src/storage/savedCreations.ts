@@ -110,24 +110,43 @@ function ensureLoaded(): void {
 const listeners = new Set<() => void>();
 let storageAttached = false;
 function notify(): void { for (const listener of Array.from(listeners)) { try { listener(); } catch { /* isolate subscriber failures */ } } }
+/** Re-reads localStorage when another webview/window may have written without firing storage events. */
+export function syncSavedCreationsFromStorage(): readonly SavedCreation[] {
+  const read = readStorage();
+  if (!read.ok) { ensureLoaded(); return snapshot; }
+  if (loaded && read.value === memoryRaw) return snapshot;
+  loaded = true;
+  memoryRaw = read.value;
+  snapshot = parseStored(read.value);
+  notify();
+  return snapshot;
+}
 function onStorageEvent(event: StorageEvent): void {
   if (event.key !== CREATIONS_STORAGE_KEY) return;
-  ensureLoaded();
-  const read = readStorage();
-  memoryRaw = read.ok ? (read.value ?? event.newValue) : (event.newValue ?? memoryRaw);
-  snapshot = parseStored(memoryRaw);
-  notify();
+  syncSavedCreationsFromStorage();
 }
+function onFocusSync(): void { syncSavedCreationsFromStorage(); }
+function onVisibilitySync(): void { if (typeof document !== "undefined" && !document.hidden) syncSavedCreationsFromStorage(); }
 
 /** Returns the referentially stable, newest-first saved creations snapshot. */
 export function getSavedCreations(): readonly SavedCreation[] { ensureLoaded(); return snapshot; }
 
 export function subscribeSavedCreations(listener: () => void): () => void {
   listeners.add(listener);
-  if (!storageAttached && typeof window !== "undefined") { window.addEventListener("storage", onStorageEvent); storageAttached = true; }
+  if (!storageAttached && typeof window !== "undefined") {
+    window.addEventListener("storage", onStorageEvent);
+    window.addEventListener("focus", onFocusSync);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibilitySync);
+    storageAttached = true;
+  }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0 && storageAttached && typeof window !== "undefined") { window.removeEventListener("storage", onStorageEvent); storageAttached = false; }
+    if (listeners.size === 0 && storageAttached && typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorageEvent);
+      window.removeEventListener("focus", onFocusSync);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibilitySync);
+      storageAttached = false;
+    }
   };
 }
 
@@ -173,7 +192,7 @@ function scrubSnapshot(value: unknown): unknown | undefined {
 }
 
 export function saveCreation(input: SaveCreationInput): { readonly item: SavedCreation; readonly updated: boolean } {
-  ensureLoaded();
+  syncSavedCreationsFromStorage();
   const now = Date.now(), title = cleanCreationTitle(input.title);
   const sanitized = sanitizeOpenUiLiterals(input.code).code;
   const safeCode = containsSecretLeak(sanitized) ? "" : sanitized;
@@ -204,7 +223,7 @@ export function saveCreation(input: SaveCreationInput): { readonly item: SavedCr
 }
 
 export function restoreCreation(item: SavedCreation): SavedCreation {
-  ensureLoaded();
+  syncSavedCreationsFromStorage();
   if (snapshot.some((entry) => entry.id === item.id)) return item;
   commit([Object.freeze({ ...item }), ...snapshot].sort((a, b) => b.updatedAt - a.updatedAt));
   return item;
@@ -225,7 +244,7 @@ function syncRenamedNotebookState(prev: SavedCreation, nextTitle: string): Reado
 }
 
 export function renameCreation(id: string, nextTitle: string): SavedCreation | null {
-  ensureLoaded();
+  syncSavedCreationsFromStorage();
   if (!nextTitle.trim()) return null;
   const idx = snapshot.findIndex((entry) => entry.id === id);
   if (idx < 0) return null;
@@ -237,7 +256,7 @@ export function renameCreation(id: string, nextTitle: string): SavedCreation | n
 }
 
 export function deleteCreation(id: string): SavedCreation | null {
-  ensureLoaded();
+  syncSavedCreationsFromStorage();
   const idx = snapshot.findIndex((entry) => entry.id === id);
   if (idx < 0) return null;
   const deleted = snapshot[idx]!;

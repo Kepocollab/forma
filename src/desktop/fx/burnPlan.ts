@@ -39,7 +39,7 @@ export function planBurn(x: number, y: number, width: number, height: number, se
 }
 
 /** Past the last scrap the front keeps going this far, so flames and smoke leave the screen. */
-export const BURN_TAIL = 0.2;
+export const BURN_TAIL = 0.24;
 
 const SMOULDER = 0.07;
 

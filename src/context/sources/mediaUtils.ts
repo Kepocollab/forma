@@ -1,4 +1,4 @@
-import { inflateRawBytes } from "../impact/inflateRaw";
+import { inflateRawBytes } from "./inflateRaw";
 
 const OBJECT_URLS = new Set<string>();
 
@@ -150,7 +150,7 @@ export function extractXlsxPreview(bytes: Uint8Array): { headers: string[]; rows
  * Asynchronously downscales an image (or grabs a video keyframe) into a compact <= 1280px JPEG
  * data URL off the critical drop path so multimodal Vision LLMs actually see images and videos.
  */
-export async function prepareAiVisionDataUrl(sourceUrl: string, kind: "image" | "video"): Promise<{ dataUrl?: string; width?: number; height?: number; durationSec?: number }> {
+export async function prepareAiVisionDataUrl(sourceUrl: string, kind: "image" | "video", mimeHint?: string): Promise<{ dataUrl?: string; width?: number; height?: number; durationSec?: number }> {
   if (typeof document === "undefined") return {};
   try {
     if (kind === "image") {
@@ -169,7 +169,11 @@ export async function prepareAiVisionDataUrl(sourceUrl: string, kind: "image" | 
       const ctx = canvas.getContext("2d");
       if (!ctx) return { width: w, height: h };
       ctx.drawImage(img, 0, 0, cw, ch);
-      return { dataUrl: canvas.toDataURL("image/jpeg", 0.82), width: w, height: h };
+      if (mimeHint?.toLowerCase() === "image/png") {
+        const pngUrl = canvas.toDataURL("image/png");
+        if (pngUrl.length <= 900_000) return { dataUrl: pngUrl, width: w, height: h };
+      }
+      return { dataUrl: canvas.toDataURL("image/jpeg", 0.88), width: w, height: h };
     }
     const video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.preload = "metadata";

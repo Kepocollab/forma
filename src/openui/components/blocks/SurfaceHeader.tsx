@@ -1,5 +1,5 @@
 import { action, defineComponent, useFormName, useGetFieldValue, useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
-import { chooseBoardField } from "@/engine/boardFields";
+import { chooseBoardField } from "../../boardFieldTypes";
 import { useFormaHost } from "../../hostContext";
 import { parseStoredCandidates } from "../interactive/weightedContext";
 import { z } from "zod";
@@ -49,7 +49,7 @@ export const SurfaceHeader = defineComponent({
             {props.title}
           </h2>
           {props.badge ? (
-            <span className="max-w-[14rem] shrink-0 truncate whitespace-nowrap border-s border-[color:var(--line-strong)] ps-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+            <span className="max-w-full whitespace-normal break-words border-s border-[color:var(--line-strong)] ps-2.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
               <span className="forma-mask-clip">
                 <span key={badgeText ?? ""} className="forma-mask-roll">
                   {badgeText}

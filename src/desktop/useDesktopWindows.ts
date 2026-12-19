@@ -93,6 +93,14 @@ export function useDesktopWindows(fr: boolean, onActivate: () => void): DesktopW
     const timers = closeTimers.current;
     return () => Object.values(timers).forEach((id) => { if (id) window.clearTimeout(id); });
   }, []);
+  useEffect(() => {
+    setState((prev) => {
+      const expTitle = fr ? "Explorateur de fichiers" : "File Explorer";
+      const trashTitle = fr ? "Corbeille" : "Recycle Bin";
+      if (prev.windows.explorer.title === expTitle && prev.windows.trash.title === trashTitle) return prev;
+      return { ...prev, windows: { ...prev.windows, explorer: { ...prev.windows.explorer, title: expTitle }, trash: { ...prev.windows.trash, title: trashTitle } } };
+    });
+  }, [fr]);
 
   const focus = useCallback((id: DesktopAppId) => {
     activate.current();

@@ -79,6 +79,22 @@ describe("Trait self-styling regression guard (donne-toi un style & 20-tool coex
       const intent = classifyDesktopPrompt(prompt, "fr");
       expect(intent.kind, `Tool prompt "${prompt}" must not route to accessory`).not.toBe("accessory");
     }
+    for (const prompt of [
+      "Kitchen timer for pasta 10 minutes",
+      "timer 5 min",
+      "10-minute pasta timer",
+      "chrono 5 min",
+      "lance un chrono 8 min",
+      "mets un chrono de 3 minutes",
+      "stopwatch 10 min",
+      "chrono",
+      "stopwatch",
+      "timer",
+    ]) {
+      expect(classifyDesktopPrompt(prompt, "en").kind, `Timer prompt "${prompt}" must not route to accessory`).not.toBe("accessory");
+    }
+    expect(classifyDesktopPrompt("Tiens un chronomètre", "fr").kind).toBe("accessory");
+    expect(classifyDesktopPrompt("mode chrono", "fr").kind).toBe("accessory");
   });
 
   it("actually mutates outfit and notifies subscriber when running 'donne-toi un style' repeatedly", () => {

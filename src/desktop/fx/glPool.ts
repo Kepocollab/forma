@@ -33,7 +33,7 @@ export function warmQuad(key: string, spec: QuadSpec): void {
   canvas.width = 1;
   canvas.height = 1;
   const pending = GlQuad.begin(canvas, spec.vertex, spec.fragment, spec.extensions, spec.opaque);
-  entries.set(key, { canvas, pending, quad: null, failed: false });
+  entries.set(key, { canvas, pending, quad: null, failed: pending === null });
   const settle = () => {
     const entry = entries.get(key);
     if (!entry?.pending) return;
@@ -105,7 +105,7 @@ export function bindCoverTexture(q: PooledQuad, image: TexImageSource | null): b
   const [sw, sh] = imageDims(image);
   const maxSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
   if (sw < 1 || sh < 1 || sw > maxSize || sh > maxSize) return false;
-  if (coverTexture && coverTexture.gl !== gl) coverTexture = null;
+  if (coverTexture && coverTexture.gl !== gl) releaseCoverTexture();
   if (!coverTexture) {
     const texture = gl.createTexture();
     if (!texture) return false;
@@ -135,6 +135,22 @@ export function bindCoverTexture(q: PooledQuad, image: TexImageSource | null): b
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, coverTexture.texture);
   return true;
+}
+
+/** Drops the decoded snapshot reference and frees its GPU texture while keeping the shader program warm. */
+export function releaseCoverTexture(): void {
+  if (!coverTexture) return;
+  const { gl, texture } = coverTexture;
+  coverTexture.image = null;
+  coverTexture = null;
+  try {
+    if (!gl.isContextLost()) {
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.deleteTexture(texture);
+    }
+  } catch {
+    /* Context already gone: VRAM is already released. */
+  }
 }
 
 export function returnQuad(key: string, item: PooledQuad): void {

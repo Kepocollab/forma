@@ -20,11 +20,13 @@ const schema = z.object({
   lang: z.enum(["fr", "en"]).default("fr"),
 });
 
-function SheetArt({ doc }: { readonly doc: DriveDocItem }) {
+function SheetArt({ doc, fr }: { readonly doc: DriveDocItem; readonly fr: boolean }) {
   if (doc.kind === "sheet") {
     const cells = doc.url
       ? ["A1", "B1", "C1", "—", "—", "✓"]
-      : ["Rev.", "2 684 €", "+400 €", "Loyer", "1 010 €", "2027"];
+      : fr
+        ? ["Rev.", "2 684 €", "+400 €", "Loyer", "1 010 €", "2027"]
+        : ["Rev.", "$2,684", "+$400", "Rent", "$1,010", "2027"];
     return (
       <div className="ws-pg-viz">
         <div className="ws-pg-grid">
@@ -98,7 +100,7 @@ export const DriveTray = defineComponent({
       });
       return () => { alive = false; ac.abort(); };
     }, [liveOn, query, lang, liveTick]);
-    const demoDocs = useMemo(() => buildDriveDocs(query), [query]);
+    const demoDocs = useMemo(() => buildDriveDocs(query, lang), [query, lang]);
     const docs = liveOn ? (liveDocs ?? []) : demoDocs;
     const seedKey = `${query}::${props.focusFirst ? "1" : "0"}`;
     const [focusId, setFocusId] = useState<string | null>(() => {
@@ -233,7 +235,7 @@ export const DriveTray = defineComponent({
                   <div className="ws-pg-kicker" style={{ color: doc.accent }}>{doc.kicker}</div>
                   <div className="ws-pg-h1">{doc.shortTitle}</div>
                   <div className="ws-pg-desc">{doc.text}</div>
-                  <SheetArt doc={doc} />
+                  <SheetArt doc={doc} fr={fr} />
                   <div className="ws-pg-acts">
                     <button
                       type="button"

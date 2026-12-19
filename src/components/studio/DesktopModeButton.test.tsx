@@ -31,12 +31,15 @@ describe("OS detection & RealDesktopButton", () => {
     const desktopHtml = renderToStaticMarkup(<DesktopModeButton lang="fr" />);
     expect(desktopHtml).toContain('data-testid="desktop-mode-trigger"');
     expect(desktopHtml).toContain("Essayer ici");
-    expect(desktopHtml).toContain("dm-win-icon");
+    expect(desktopHtml).toContain("dm-preview-icon");
+    expect(desktopHtml).not.toContain("dm-win-icon");
 
     const realHtml = renderToStaticMarkup(<RealDesktopButton lang="fr" />);
     expect(realHtml).toContain('data-testid="real-desktop-trigger"');
     expect(realHtml).toContain("Tester en réel");
     expect(realHtml).toContain('aria-haspopup="dialog"');
+    expect(realHtml).not.toContain("dm-preview-icon");
+    expect(realHtml).toMatch(/dm-(?:win|apple)-icon/);
   });
 
   it("schedules twin immediate ignition fronts when twin: true is requested", () => {
@@ -50,9 +53,26 @@ describe("OS detection & RealDesktopButton", () => {
   it("keeps desktopButton.css GPU-only, flat-surface, 320px-safe, and honors reduced motion", () => {
     const css = readFileSync(new URL("../../styles/desktopButton.css", import.meta.url), "utf8");
     expect(css).toContain("prefers-reduced-motion: reduce");
-    expect(css).toContain("min-width: 31px");
-    expect(css).toContain("inset: -6px -4px");
+    expect(css).toContain("@media (max-width: 480px)");
+    expect(css).toContain(".dm-real-trigger { display: none; }");
+    expect(css).toContain("min-width: 44px");
+    expect(css).toContain("height: 44px");
+    expect(css).toContain("font: 500 12px/1 var(--font-mono)");
+    expect(css).not.toContain("min-width: 31px");
+    expect(css).not.toContain("11.5px");
     expect(css).not.toContain("#1E5A78");
     expect(css).not.toContain("#6CB4D9");
+  });
+
+  it("presents Forma Desktop (Mac & Windows) cleanly with GitHub link, collapsed dev toggle, and no auto localhost probe", () => {
+    const popup = readFileSync(new URL("./RealDesktopPopup.tsx", import.meta.url), "utf8");
+    const btn = readFileSync(new URL("./DesktopModeButton.tsx", import.meta.url), "utf8");
+    expect(popup).toContain("Forma Desktop (Mac &amp; Windows)");
+    expect(popup).toContain("https://github.com/Kepocollab/forma");
+    expect(popup).toContain("https://github.com/Kepocollab/forma/releases");
+    expect(popup).toContain('data-testid="real-desktop-dev-toggle"');
+    expect(popup).toContain("useState(false)");
+    expect(popup).not.toContain("Launch on ");
+    expect(btn).not.toContain("void checkBridge(false, false)");
   });
 });

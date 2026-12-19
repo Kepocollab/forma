@@ -1,5 +1,20 @@
-import type { EngineSource } from "./types";
+import type { EngineSource, StreamMetrics } from "./types";
 import { abortError, now, sleep } from "./transport";
+
+export interface StreamedProgram {
+  code: string;
+  metrics: StreamMetrics;
+  title: string;
+  scenarioId: string;
+}
+
+/** Merges an incoming SSE payload into an accumulated OpenUI program. */
+export function appendPayload(code: string, delta: string, full: string | null, lineMode: boolean): string {
+  if (full !== null) return full;
+  if (delta.length === 0) return code;
+  const needsBreak = lineMode && code.length > 0 && !code.endsWith("\n");
+  return needsBreak ? `${code}\n${delta}` : code + delta;
+}
 
 export interface StreamCodeLinesOptions {
   code: string;

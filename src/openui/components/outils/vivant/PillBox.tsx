@@ -6,7 +6,7 @@ import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { DAYS, EASE, anim, dayIdx, hm, nowMin, prefersReduced, shake } from "../cadre/outilKit";
+import { EASE, anim, dayIdx, daysFor, hm, nowMin, prefersReduced, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { formatPillSelection, parsePillSlotsPaste } from "./vivantClipboard";
@@ -17,7 +17,7 @@ import { useRollReveal } from "./vivantMotion";
 const schema = z.object({
   slots: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const CELL_IDS: readonly string[] = Array.from({ length: 3 }, (_, r) =>
@@ -34,8 +34,9 @@ export const PillBox = defineComponent({
     const host = useFormaHost();
     const streaming = useIsStreaming();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
+    const days = daysFor(lang);
     const slots = Array.isArray(props.slots) ? props.slots.filter((s): s is string => typeof s === "string") : [];
     const propsSig = JSON.stringify(slots);
 
@@ -160,7 +161,7 @@ export const PillBox = defineComponent({
           <div className="pl-box" data-sk="">
             <div className="pl-days" aria-hidden="true">
               <span />
-              {DAYS.map((day, idx) => <span key={idx}>{day}</span>)}
+              {days.map((day, idx) => <span key={idx}>{day}</span>)}
             </div>
             <div ref={gridRef} className="pl-grid">
               {PILL_SLOTS.map((_, r) => {
@@ -169,7 +170,7 @@ export const PillBox = defineComponent({
                 return (
                   <div key={r} className={`pl-row${on ? "" : " is-off"}`} data-r={r}>
                     <span className="pl-rl">{label}</span>
-                    {DAYS.map((dayChar, d) => {
+                    {days.map((dayChar, d) => {
                       const key = `${d}:${r}`;
                       const time = pillState.taken[key];
                       const has = Boolean(time);

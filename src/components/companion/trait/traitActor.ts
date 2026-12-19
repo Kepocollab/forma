@@ -9,6 +9,7 @@ const DEG = 180 / Math.PI;
 export class TraitActor extends TraitRig {
   private lastClick = 0;
   private lastPulse = 0;
+  private lastInkTheme = "";
   private dragStage: HTMLElement | null = null;
 
   override destroy(): void {
@@ -16,12 +17,7 @@ export class TraitActor extends TraitRig {
     super.destroy();
   }
 
-  private clearDragStage(): void {
-    if (this.dragStage) {
-      delete this.dragStage.dataset.draggingCompanion;
-      this.dragStage = null;
-    }
-  }
+  private clearDragStage(): void { if (this.dragStage) { delete this.dragStage.dataset.draggingCompanion; this.dragStage = null; } }
 
   setBase(base: TraitBase): void {
     if (base === this.base) return;
@@ -204,7 +200,8 @@ export class TraitActor extends TraitRig {
     this.drag.resX = bx - pivotX - hang * Math.sin(this.drag.pend.theta);
     this.drag.resY = by - pivotY - hang * Math.cos(this.drag.pend.theta);
     s.an.t = -1; this.face("wide", "o", "worried"); this.state("sweat", true);
-    this.ink = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || this.ink;
+    const theme = document.documentElement.dataset.theme ?? "";
+    if (theme !== this.lastInkTheme) { this.lastInkTheme = theme; this.ink = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || this.ink; }
     this.wake();
   }
 

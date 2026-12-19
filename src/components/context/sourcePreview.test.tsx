@@ -3,7 +3,6 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
 import { SourceThumbChip } from "./SourceThumbChip";
-import { SourceReaderContent } from "./SourceReaderContent";
 import { HtmlPreviewView, SourceBubbleBody } from "./SourceBubbleBody";
 import { isExcludedPdfPageText } from "@/context/sources/pdfReader";
 
@@ -29,10 +28,8 @@ describe("only the current page can appear as a selected PDF preview", () => {
     expect(thumb([2])).toContain("1/3 p.");
     expect(thumb([])).toContain("0/3 p.");
   });
-  it("does not reuse the excluded cover for a thumbnail or a later restored page", () => {
+  it("does not reuse the excluded cover for a thumbnail", () => {
     expect(thumb([2])).not.toContain("DONTUSE");
-    const selected = { ...source, pageCount:1, pdfPages:source.pdfPages?.slice(1,2) };
-    expect(renderToStaticMarkup(<SourceReaderContent source={selected} excerpts={passages([2])} lang="en" />)).not.toContain("DONTUSE");
   });
   it("without selected passage metadata a CSV preview cannot expose all columns", () => {
     const table: LocalSource = { ...source, kind:"csv", csvHeaders:["A","B"], columnCount:2, rowCount:3 };

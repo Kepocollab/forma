@@ -3,20 +3,9 @@ import { join } from "node:path";
 import { checkServerRateLimit, extractClientIp } from "./rateLimit.js";
 import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
 import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
+import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, wantsLowReasoning } from "../server/providerModels.js";
 
-/**
- * Stateless live proxy for static deployments (Vercel Node.js runtime).
- * Prompts are read from the synced `engine-rs/prompts/*.txt` files; keys
- * resolve per request (ephemeral BYOK, else server env) and never persist.
- */
-const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
-const OPENAI_BASE_URL = "https://api.openai.com/v1";
-export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
-const OPENAI_DEFAULT_MODEL = "gpt-6.2-sol";
-export const DEFAULT_MODELS = [
-  "google/gemini-4-hydrogen-free",
-  "google/gemini-3.1-flash-lite-free",
-];
+export { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL };
 const MAX_HISTORY = 6;
 const MAX_CODE_CHARS = 8000;
 const MAX_PROMPT_CHARS = 16000;
@@ -25,16 +14,11 @@ const MAX_ERROR_CHARS = 400;
 const MAX_ATTACHMENTS = 6;
 const MAX_ATTACHMENT_TEXT_CHARS = 24_000;
 const MAX_ATTACHMENT_IMAGE_CHARS = 2_500_000;
-const IMAGE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
+const IMAGE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
 interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
-const ENV_FALLBACKS = [
-  ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-4-neon"], ["DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"],
-  ["GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon"], ["ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-5-5"],
-  ["GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"], ["MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"],
-] as const;
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 type ChatContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ChatContentPart[] }
@@ -57,12 +41,13 @@ function readAttachments(value: unknown): CleanAttachment[] {
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function clip(text: string, limit: number): string { return text.length <= limit ? text : `${text.slice(0, limit)}…`; }
-/** Server-key allowlist: FORMA_LIVE_MODELS, else Rust OPENUI_ALLOWED_MODELS, else defaults (+ operator default). */
-function serverAllowlist(env: EnvLike, defaultModel: string): string[] {
+/** Server-key allowlist: FORMA_LIVE_MODELS / OPENUI_ALLOWED_MODELS, else curated flash models for the active provider. */
+function serverAllowlist(env: EnvLike, defaultModel: string, baseUrl = GATEWAY_BASE_URL): string[] {
   const raw = cleanString(env.FORMA_LIVE_MODELS) || cleanString(env.OPENUI_ALLOWED_MODELS);
   const listed = raw.split(",").map((model) => model.trim()).filter((model) => model.length > 0);
-  const models = listed.length > 0 ? listed : [...DEFAULT_MODELS];
-  if (defaultModel.length > 0 && !models.includes(defaultModel)) models.push(defaultModel);
+  const curated = curatedModelsForBase(baseUrl);
+  const models = listed.length > 0 ? listed : curated.length > 0 ? curated : (defaultModel ? [] : [...DEFAULT_MODELS]);
+  if (defaultModel.length > 0 && !models.includes(defaultModel)) models.unshift(defaultModel);
   return models;
 }
 function trimBase(base: string): string { return base.replace(/\/+$/, ""); }
@@ -100,23 +85,23 @@ function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: Reso
     const provider: ChatProvider = custom === null ? "openui-gateway" : "openai-compatible";
     const model = get("FORMA_OPENUI_MODEL") || requested || GATEWAY_DEFAULT_MODEL;
     const baseUrl = trimBase(custom ?? (customBase.length > 0 ? customBase : GATEWAY_BASE_URL));
-    const models = serverAllowlist(env, model);
+    const models = serverAllowlist(env, model, baseUrl);
     return { status: availableStatus(provider, model, models), config: { apiKey: thesys, provider, baseUrl, defaultModel: model, models } };
   }
   const openai = get("OPENUI_API_KEY") || get("OPENAI_API_KEY");
   if (openai.length > 0) {
     const model = requested.length > 0 ? requested : OPENAI_DEFAULT_MODEL;
     const baseUrl = trimBase(customBase.length > 0 ? customBase : OPENAI_BASE_URL);
-    const models = serverAllowlist(env, model);
+    const models = serverAllowlist(env, model, baseUrl);
     return { status: availableStatus("openai-compatible", model, models), config: { apiKey: openai, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
   for (const [key, fallbackBase, fallbackModel] of ENV_FALLBACKS) {
     const apiKey = get(key); if (apiKey.length === 0) continue;
     const model = requested.length > 0 ? requested : fallbackModel, baseUrl = trimBase(customBase.length > 0 ? customBase : fallbackBase);
-    const models = serverAllowlist(env, model);
+    const models = serverAllowlist(env, model, baseUrl);
     return { status: availableStatus("openai-compatible", model, models), config: { apiKey, provider: "openai-compatible", baseUrl, defaultModel: model, models } };
   }
-  const status: LiveStatusPayload = { ok: true, available: false, provider: "none", model: "", models: serverAllowlist(env, ""), source: "none", statelessProxy: true };
+  const status: LiveStatusPayload = { ok: true, available: false, provider: "none", model: "", models: serverAllowlist(env, "", GATEWAY_BASE_URL), source: "none", statelessProxy: true };
   return { status, config: null };
 }
 /** Public status payload for `GET /api/live` — never contains a key. */
@@ -140,11 +125,10 @@ function readSystemPrompt(provider: PromptKind): string {
 }
 const PATCH_ADDENDUM = [
   "PATCH MODE — surgical refinement of the current surface (the previous assistant message).",
-  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. root or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
-  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing $state variable names unless you intentionally add new ones.",
-  "When editing a list item, update only that item under its existing statement name, id and $binding. Do not reattach it or its board to root.",
-  "NEVER drop existing children from `root` or `SectionGrid`. When refining an existing block (e.g. changing a cap, adding an option, trimming 30%), patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact.",
-  "For SpatialBoard ($layout JSON), coordinates are in metres from top-left (0,0) (north y=h/2, south y=height-h/2, west x=w/2, east x=width-h/2, rot in degrees [0,360)); always preserve every untouched piece in pieces.",
+  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. `root = Surface([...])` or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
+  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing `$state` variable names across all 36 Outils unless you intentionally add new ones.",
+  "NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, and any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`.",
+  "Do not reattach a patched child row to `root`.",
   "Match the user domain and units verbatim, and keep every statement on a single line.",
 ].join("\n");
 function isPatchMode(record: Record<string, unknown>): boolean { return cleanString(record.mode) === "patch"; }
@@ -197,15 +181,18 @@ async function upstreamErrorResponse(upstream: Response): Promise<Response> {
   return errorResponse(status, "upstream_error", message);
 }
 const UPSTREAM_TIMEOUT_MS = 58_000;
-/** 58s upstream guard aligned cleanly under vercel.json maxDuration: 60. */
-function upstreamSignal(requestSignal: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+const MAX_ADDENDUM_CHARS = 24_000;
+/** 58s upstream guard kept live through SSE body consumption (under vercel.json maxDuration: 60). */
+function upstreamSignal(requestSignal: AbortSignal): { signal: AbortSignal; isTimedOut: () => boolean; cleanup: () => void } {
+  let timedOut = false;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, UPSTREAM_TIMEOUT_MS);
   const forward = (): void => controller.abort();
   if (requestSignal.aborted) controller.abort(); else requestSignal.addEventListener("abort", forward, { once: true });
   const cleanup = (): void => { clearTimeout(timer); requestSignal.removeEventListener("abort", forward); };
-  if (typeof AbortSignal.any === "function") return { signal: AbortSignal.any([requestSignal, controller.signal, ...(typeof AbortSignal.timeout === "function" ? [AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)] : [])]), cleanup };
-  return { signal: controller.signal, cleanup };
+  const timeoutSig = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) : undefined;
+  const signal = typeof AbortSignal.any === "function" ? AbortSignal.any([requestSignal, controller.signal, ...(timeoutSig ? [timeoutSig] : [])]) : controller.signal;
+  return { signal, isTimedOut: () => timedOut || Boolean(timeoutSig?.aborted), cleanup };
 }
 function resolveRequestConfig(record: Record<string, unknown>): ResolvedConfig | Response {
   const byok = isRecord(record.byok) ? record.byok : null;
@@ -253,7 +240,9 @@ export async function POST(request: Request): Promise<Response> {
   const approved = creation ?? edit ?? variant ?? reviewed;
   const prompt = approved?.input ?? (cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : ""));
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
-  if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", "Prompt is too long.");
+  if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", `Prompt exceeds ${MAX_PROMPT_CHARS} characters. Narrow the linked window or files and retry.`);
+  const rawAddendum = cleanString(record.systemAddendum);
+  if (!approved && !isPatchMode(record) && rawAddendum.length > MAX_ADDENDUM_CHARS) return errorResponse(400, "invalid_request", "System instructions are too long.");
   const baseEnv = approved ? resolveFromEnv(process.env).config : null;
   const approvedResolved = approved && baseEnv && (baseEnv.models ?? [baseEnv.defaultModel]).includes(approved.route.model) ? { ...baseEnv, defaultModel: approved.route.model } : baseEnv;
   const resolved = approved ? approvedResolved : resolveRequestConfig(record);
@@ -264,10 +253,11 @@ export async function POST(request: Request): Promise<Response> {
     const limit = checkServerRateLimit(extractClientIp(request.headers));
     if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
   }
+  const strictSys = !approved && !isPatchMode(record) && rawAddendum.startsWith("STRICT:");
   let systemPrompt: string;
   const useCloudAutofix = isThesysGatewayBase(resolved.baseUrl) || resolved.provider === "openui-gateway";
   const promptKind: PromptKind = reviewed ? "reviewed" : edit ? (useCloudAutofix ? "approved-edit-cloud" : "approved-edit-direct") : useCloudAutofix ? "openui-gateway" : resolved.provider;
-  try { systemPrompt = readSystemPrompt(promptKind); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
+  try { systemPrompt = strictSys ? rawAddendum : readSystemPrompt(promptKind); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
   const messages: ChatMessage[] = approved
     ? [{ role: "system", content: systemPrompt }, ...(edit ? [{ role: "assistant" as const, content: edit.program }] : []), { role: "user", content: prompt }]
     : buildMessages(record, prompt, systemPrompt);
@@ -277,18 +267,21 @@ export async function POST(request: Request): Promise<Response> {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
       method: "POST", redirect: "error", signal: timeout.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(resolved.defaultModel.endsWith("-free") ? { reasoning_effort: "low" } : {}), messages }),
+      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(wantsLowReasoning(resolved.defaultModel) ? { reasoning_effort: "low" } : {}), messages }),
     });
   } catch (error) {
+    const isTimeout = timeout.isTimedOut() || (error instanceof Error && (error.name === "TimeoutError" || (error.name === "AbortError" && !request.signal.aborted)));
     timeout.cleanup();
-    const detail = error instanceof Error && error.name === "AbortError" ? "Upstream provider timed out." : "Cannot reach the upstream provider.";
-    return errorResponse(502, "upstream_error", detail);
-  } finally { timeout.cleanup(); }
-  if (!upstream.ok) return upstreamErrorResponse(upstream);
-  if (approved && !/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) { await upstream.body?.cancel().catch(() => undefined); return errorResponse(502, "upstream_format", "The approved AI service did not return a stream."); }
-  if (upstream.body === null) return errorResponse(502, "upstream_error", "The upstream provider returned no stream.");
+    return isTimeout ? errorResponse(504, "upstream_timeout", "Upstream provider timed out.") : errorResponse(502, "upstream_error", "Cannot reach the upstream provider.");
+  }
+  if (!upstream.ok) { timeout.cleanup(); return upstreamErrorResponse(upstream); }
+  if (!/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) {
+    timeout.cleanup(); await upstream.body?.cancel().catch(() => undefined);
+    return errorResponse(502, "upstream_format", "The upstream provider did not return an event stream.");
+  }
+  if (upstream.body === null) { timeout.cleanup(); return errorResponse(502, "upstream_error", "The upstream provider returned no stream."); }
   const firstLine = edit ? "Approved edit" : reviewed ? "Text suggestion" : variant ? "Approved variant" : prompt.split("\n")[0] ?? "Live surface";
   const meta: StreamMeta = { scenarioId: edit ? "approved-edit" : clip(cleanString(record.scenarioId) || "live", 64), title: clip(firstLine.length > 0 ? firstLine : "Live surface", MAX_TITLE_CHARS), engine: "live-gateway", totalLines: 0 };
-  const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined, Boolean(reviewed));
+  const stream = streamUpstream(upstream.body, meta, reviewed ? 192 * 1024 : approved ? 1024 * 1024 : undefined, Boolean(reviewed), { onClose: timeout.cleanup, isTimedOut: timeout.isTimedOut });
   return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", ...(creation ? { "X-Forma-Creation-Revision":creation.route.revision } : {}) } });
 }

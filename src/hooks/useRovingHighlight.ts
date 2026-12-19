@@ -90,8 +90,11 @@ export function useRovingHighlight(selector = "[data-roving-item]"): RovingHighl
   const pillRef = useRef<HTMLElement | null>(null);
   const engineRef = useRef(createLiquidRovingEngine());
 
-  const findPill = (host: HTMLElement | null): HTMLElement | null =>
-    host?.querySelector<HTMLElement>(".forma-roving-pill") ?? null;
+  const findPill = (host: HTMLElement | null): HTMLElement | null => {
+    if (!host) return null;
+    try { return host.querySelector<HTMLElement>(":scope > .forma-roving-pill") ?? host.querySelector<HTMLElement>(".forma-roving-pill"); }
+    catch { return host.querySelector<HTMLElement>(".forma-roving-pill"); }
+  };
 
   const movePillTo = useCallback((element: Element | null, point?: LiquidPoint | null) => {
     const host = containerRef.current;

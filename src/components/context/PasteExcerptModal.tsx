@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { usePanelPresence } from "@/components/studio/Popup";
 import type { ContextLang } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 
@@ -19,6 +20,7 @@ export function PasteExcerptModal({
   onSubmit,
 }: PasteExcerptModalProps) {
   const copy = getSourceCopy(lang);
+  const present = usePanelPresence(open, 200);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState(initialText);
   const closeRef = useRef(onClose);
@@ -52,7 +54,7 @@ export function PasteExcerptModal({
     };
   }, [open, initialText]);
 
-  if (!open) return null;
+  if (!present) return null;
 
   function commit(): void {
     const cleaned = body.trim();
@@ -75,13 +77,14 @@ export function PasteExcerptModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center sm:p-6" data-native-hit>
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:items-center sm:p-6" data-native-hit data-closing={!open || undefined} inert={!open || undefined}>
       <button
         type="button"
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
         className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default"
+        style={{ opacity: open ? 1 : 0, transition: "opacity 180ms ease-out" }}
       />
       <form
         onSubmit={handleSubmit}
@@ -90,7 +93,8 @@ export function PasteExcerptModal({
         aria-labelledby="fc-paste-modal-title"
         data-testid="paste-excerpt-modal"
         data-native-hit
-        className="fc-modal forma-glass-modal relative flex max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overscroll-contain flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
+        data-closing={!open || undefined}
+        className="fc-modal forma-glass-modal forma-modal-sheet relative flex max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overscroll-contain flex-col gap-3.5 rounded-[22px] border border-[var(--line-strong)] p-5"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="fc-paste-modal-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--fg)]">

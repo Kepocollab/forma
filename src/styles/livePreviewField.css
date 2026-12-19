@@ -12,6 +12,7 @@
   isolation: isolate;
   overflow: hidden;
   pointer-events: none;
+  background: var(--bg-canvas);
   transform: translateZ(0);
   color-scheme: light;
   --bg-canvas: #FAF7F2;
@@ -32,7 +33,8 @@
   opacity: 0;
 }
 
-.fm-bg-field[data-hidden="true"] .fm-bg-track {
+.fm-bg-field[data-hidden="true"] .fm-bg-track,
+html[data-forma-desktop="on"] .fm-bg-track {
   animation-play-state: paused;
 }
 
@@ -114,10 +116,6 @@
   animation-name: fm-marquee-down-3;
 }
 
-.fm-companion-stage[data-dragging-companion="true"] .fm-bg-tile {
-  pointer-events: none;
-}
-
 @keyframes fm-marquee-up-2 {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(0, -50%, 0); }
@@ -149,7 +147,6 @@
   background: var(--bg-canvas);
   opacity: 0.82;
   overflow: hidden;
-  pointer-events: auto;
   transform-origin: 50% 50%;
 }
 
@@ -203,37 +200,6 @@
   background: var(--bg-canvas);
 }
 
-/* Whisper-quiet title pill revealed only on intent without backdrop-filter thrash. */
-.fm-bg-title {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-start: 8px;
-  z-index: 2;
-  max-width: calc(100% - 16px);
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--glass-modal);
-  color: var(--fg);
-  font: 520 0.75rem/1.25 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 0;
-  transform: translate3d(0, 4px, 0);
-  pointer-events: none;
-  transition: opacity 160ms var(--ease-morph), transform 200ms var(--ease-morph);
-}
-
-@media (hover: hover) {
-  .fm-companion-stage .fm-bg-field .fm-bg-tile:hover .fm-bg-title {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 /* Serene luminous halo + prompt dim veil cushioning the centered orb without offscreen grid surface re-blending. */
 .fm-bg-halo {
   position: absolute;
@@ -241,9 +207,9 @@
   z-index: 1;
   pointer-events: none;
   background: radial-gradient(
-    ellipse 46% 38% at 50% 48%,
-    color-mix(in srgb, var(--bg-canvas) 82%, transparent) 0%,
-    color-mix(in srgb, var(--bg-canvas) 44%, transparent) 56%,
+    ellipse 62% 54% at 50% 48%,
+    color-mix(in srgb, var(--bg-canvas) 95%, transparent) 0%,
+    color-mix(in srgb, var(--bg-canvas) 66%, transparent) 58%,
     transparent 100%
   );
 }
@@ -259,7 +225,7 @@
 }
 
 .fm-bg-field[data-dimmed="true"] .fm-bg-veil {
-  opacity: 0.52;
+  opacity: 0.62;
 }
 
 @media (max-width: 639px) {
@@ -279,7 +245,6 @@
     animation: none !important;
     transform: none !important;
   }
-  .fm-bg-tile:hover .fm-bg-title { transform: none; }
 }
 
 /* Let clicks pass through the centered layout shell to the scrolling gallery wall. */

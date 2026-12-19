@@ -82,8 +82,8 @@ const EXPLICIT_PATTERNS: ReadonlyArray<readonly [GitOutilId, RegExp]> = [
   ["gh-pr", /\b(?:guichet de pr|githubprgate|pull requests?|mes prs?\b|pr #\d+|ma pr\b)\b/],
   ["gh-diff", /\b(?:loupe avant|githubdifflens|git diff|voir le diff|diff visuel)\b/],
   ["gh-issues", /\b(?:porte-fiches issues|githubissuesboard|issues? github|tickets? github|mes bugs github)\b/],
-  ["gh-ci", /\b(?:banc d'essai ci|githubcibench|github actions|checks? ci|tests? ci)\b/],
-  ["gh-depot", /\b(?:fiche de (?:mon |ce |le )?depot|githubreposhelf|(?:mon|mes|ce) (?:depots?|repos?|projets?) github|publier une release|nouvelle release)\b/],
+  ["gh-ci", /\b(?:banc d'essai ci|githubcibench|github actions|checks? ci|tests? ci|ci (?:checks?|tests?|runs?|status))\b/],
+  ["gh-depot", /\b(?:fiche de (?:mon |ce |le )?depot|githubreposhelf|(?:mon|mes|ce) (?:depots?|repos?|projets?) github|(?:this|my|the) (?:github )?(?:repo|repository)|github (?:repo|repository)|publier une release|nouvelle release)\b/],
 ];
 
 const AMBIGUOUS_PATTERNS: ReadonlyArray<readonly [readonly GitOutilId[], RegExp]> = [

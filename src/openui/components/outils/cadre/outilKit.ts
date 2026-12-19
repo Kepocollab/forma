@@ -11,30 +11,55 @@ export const EASE = {
 
 export const DAYS = ["L", "M", "M", "J", "V", "S", "D"] as const;
 export const DAYS_SHORT = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."] as const;
+export const DAYS_EN = ["M", "T", "W", "T", "F", "S", "S"] as const;
+export const DAYS_SHORT_EN = ["Mon.", "Tue.", "Wed.", "Thu.", "Fri.", "Sat.", "Sun."] as const;
+export const daysFor = (lang: "fr" | "en"): readonly string[] => (lang === "en" ? DAYS_EN : DAYS);
+export const daysShortFor = (lang: "fr" | "en"): readonly string[] => (lang === "en" ? DAYS_SHORT_EN : DAYS_SHORT);
+
+export type CurrencyCode = "EUR" | "USD" | "GBP";
+export const CURRENCY_SYMBOL: Record<CurrencyCode, string> = { EUR: "€", USD: "$", GBP: "£" };
+
+/** Detects currency from prompt/props text, falling back to USD in EN and EUR in FR. */
+export function detectCurrency(text: string, lang: "fr" | "en" = "en"): CurrencyCode {
+  if (/\$|\b(?:usd|dollars?)\b/i.test(text)) return "USD";
+  if (/£|\b(?:gbp|pounds?)\b/i.test(text)) return "GBP";
+  if (/€|\b(?:eur|euros?)\b/i.test(text)) return "EUR";
+  return lang === "en" ? "USD" : "EUR";
+}
 
 export const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export const pad = (n: number): string => String(Math.trunc(n)).padStart(2, "0");
 
-/** Formats numbers in French locale with optional fixed decimals for non-integers. */
-export function num(n: number, decimals = 2): string {
+/** Formats numbers in French or English locale with optional fixed decimals for non-integers. */
+export function num(n: number, decimals = 2, lang: "fr" | "en" = "fr"): string {
   const factor = 10 ** Math.max(0, Math.min(6, Math.trunc(decimals)));
   const r = Math.round(n * factor) / factor;
   const clean = r === 0 ? 0 : r;
-  return (Number.isInteger(clean) ? String(clean) : clean.toFixed(decimals)).replace(".", ",");
+  const raw = Number.isInteger(clean) ? String(clean) : clean.toFixed(decimals);
+  return lang === "en" ? raw : raw.replace(".", ",");
+}
+
+/** Formats money amounts matching the active currency and locale. */
+export function formatMoney(n: number, currency: CurrencyCode = "EUR", lang: "fr" | "en" = "fr"): string {
+  const sign = n < -0.004 ? "−" : "";
+  const body = num(Math.abs(n), 2, lang);
+  if (currency === "USD") return `${sign}$${body}`;
+  if (currency === "GBP") return `${sign}£${body}`;
+  return lang === "en" ? `${sign}€${body}` : `${sign}${body}\u202f€`;
 }
 
 /** Formats Euro amounts in French locale with a narrow non-breaking space. */
 export function eur(n: number): string {
-  return `${n < -0.004 ? "−" : ""}${num(Math.abs(n), 2)}\u202f€`;
+  return formatMoney(n, "EUR", "fr");
 }
 
-/** Formats milliliters as clean French liters without trailing zeros (1500 -> "1,5 L"). */
-export function formatLiters(ml: number): string {
+/** Formats milliliters as clean liters without trailing zeros (1500 -> "1,5 L" FR / "1.5 L" EN). */
+export function formatLiters(ml: number, lang: "fr" | "en" = "fr"): string {
   const liters = Math.round((ml / 1000) * 100) / 100;
   const clean = liters === 0 ? 0 : liters;
-  const body = clean.toFixed(2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1").replace(".", ",");
-  return `${body} L`;
+  const raw = clean.toFixed(2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
+  return `${lang === "en" ? raw : raw.replace(".", ",")} L`;
 }
 
 export function hm(minutes: number): string {
@@ -47,9 +72,11 @@ export function mmss(seconds: number): string {
   return `${pad(Math.floor(x / 60))}:${pad(x % 60)}`;
 }
 
-export function dur(minutes: number): string {
+export function dur(minutes: number, lang: "fr" | "en" = "fr"): string {
   const x = Math.round(Math.abs(minutes));
-  return x >= 60 ? `${Math.floor(x / 60)} h${x % 60 ? ` ${pad(x % 60)}` : ""}` : `${x} min`;
+  if (x < 60) return `${x} min`;
+  const h = Math.floor(x / 60), rem = x % 60;
+  return lang === "en" ? `${h}h${rem ? ` ${pad(rem)}m` : ""}` : `${h} h${rem ? ` ${pad(rem)}` : ""}`;
 }
 
 export function parseNum(input: string | number): number {
@@ -91,8 +118,9 @@ export function daysBetween(a: Date | number | string, b: Date | number | string
 export function fmtDate(
   d: Date,
   options: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long" },
+  lang: "fr" | "en" = "fr",
 ): string {
-  return d.toLocaleDateString("fr-FR", options);
+  return d.toLocaleDateString(lang === "en" ? "en-US" : "fr-FR", options);
 }
 
 export function isoWeek(d0: Date = now()): number {
@@ -226,7 +254,8 @@ export function emitOutilToast(message: string, targetToolId?: string): void {
   const msg = document.createElement("span"); msg.textContent = message; toastEl.append(msg);
   if (targetToolId) {
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "outil-toast-action"; btn.textContent = "Voir";
+    const en = document.documentElement.lang.toLowerCase().startsWith("en");
+    btn.type = "button"; btn.className = "outil-toast-action"; btn.textContent = en ? "View" : "Voir";
     btn.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("forma:outil-focus", { detail: { toolId: targetToolId } }));
       document.querySelector<HTMLElement>(`[data-outil-id="${CSS.escape(targetToolId)}"]`)?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "nearest" });

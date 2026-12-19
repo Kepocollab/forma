@@ -1,0 +1,121 @@
+/* Inline editing, add/remove controls & quiet utility footers shared by editable Outils. */
+
+/* ───────── Shared flat inline inputs & warm ink underline ───────── */
+.rc-title-wrap, .rc-n-wrap, .rc-price-wrap, .rc-person-name-wrap, .wh-edit-wrap { position: relative; min-width: 0; }
+:is(.rc-title-wrap, .rc-n-wrap, .rc-price-wrap, .rc-person-name-wrap, .wh-edit-wrap)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; border-radius: 2px;
+  background: var(--ink, var(--fg)); transform: scaleX(0); transform-origin: left center;
+  transition: transform 240ms var(--ease-settle); pointer-events: none;
+}
+:is(.rc-title-wrap, .rc-n-wrap, .rc-price-wrap, .rc-person-name-wrap, .wh-edit-wrap):is(:hover, :focus-within)::after { transform: scaleX(1); }
+.obj :is(.rc-title-in, .rc-in, .rc-price-in, .rc-person-in, .outil-inline-in, .wh-edit-in) {
+  border: 0; background: transparent; padding: 0 2px; min-width: 0; font: inherit; color: inherit;
+  letter-spacing: inherit; outline: none; box-shadow: none; caret-color: var(--ink, var(--fg));
+}
+.obj :is(.rc-title-in, .rc-in, .rc-price-in, .rc-person-in, .outil-inline-in, .wh-edit-in):is(:focus, :focus-visible) {
+  outline: none; box-shadow: none; background: transparent;
+}
+
+/* ───────── Shared hover remove button & quiet utility footer ───────── */
+.outil-row-x {
+  flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; min-width: 24px; min-height: 24px;
+  padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted);
+  font: inherit; font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transform: scale(0.86); pointer-events: none;
+  transition: opacity 180ms var(--ease-settle), transform 200ms var(--ease-settle), background-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile);
+}
+:is(.rc-items li, .rc-person, .sb-list li, .rt-row):is(:hover, :focus-within, [data-selected="true"]) .outil-row-x {
+  opacity: 1; transform: scale(1); pointer-events: auto;
+}
+.outil-row-x:hover { background: var(--chip-hover); color: var(--fg); }
+.outil-row-x:active { transform: scale(0.9); transition-duration: 85ms; }
+.outil-row-x:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+@media (hover: none), (pointer: coarse) {
+  .outil-row-x { opacity: 1; transform: scale(1); pointer-events: auto; }
+}
+
+.outil-util-foot {
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px;
+  margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line);
+}
+.outil-util-btn {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 7px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 550; line-height: 1;
+  cursor: pointer; transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), transform 160ms var(--ease-settle);
+}
+.outil-util-btn:hover:not(:disabled) { background: var(--chip); color: var(--fg); }
+.outil-util-btn:active:not(:disabled) { transform: scale(0.95); transition-duration: 85ms; }
+.outil-util-btn:disabled { opacity: 0.45; cursor: default; }
+.outil-util-btn:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+
+/* ───────── Shared minimal inline add composer ───────── */
+.outil-inline-add {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 4px 3px 6px;
+  border-radius: 8px; border: 1px solid var(--line); background: transparent; transition: border-color 180ms var(--ease-tactile);
+}
+.outil-inline-add:focus-within { border-color: var(--line-strong); }
+.obj .outil-inline-in { flex: 1 1 0; height: 26px; min-height: 26px; font-size: 12.5px; }
+.obj .outil-inline-in::placeholder { color: var(--fg-muted); opacity: 0.85; }
+.obj .outil-inline-num { flex: none; width: 58px; text-align: right; }
+.outil-inline-btn {
+  flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; min-width: 26px; min-height: 26px;
+  padding: 0; border: 0; border-radius: 6px; background: var(--chip); color: var(--fg);
+  font: inherit; font-size: 16px; font-weight: 550; line-height: 1; cursor: pointer;
+  transition: background-color 160ms var(--ease-tactile), transform 180ms var(--ease-settle);
+}
+.outil-inline-btn:hover:not(:disabled) { background: var(--chip-hover); }
+.outil-inline-btn:active:not(:disabled) { transform: scale(0.92); transition-duration: 85ms; }
+.outil-inline-btn:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+.outil-inline-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* ───────── BillSplit inline editing ───────── */
+.rc-title-wrap { width: min(100%, 280px); display: flex; justify-content: center; }
+.obj input.rc-title-in { width: 100%; height: 28px; min-height: 28px; text-align: center; font-weight: 600; }
+.rc-items li { display: flex; align-items: center; gap: 3px; }
+.rc-n-wrap { flex: 1 1 0; display: flex; align-items: center; }
+.obj input.rc-in { width: 100%; height: 26px; min-height: 26px; font-size: 13px; text-overflow: ellipsis; }
+.rc-price-wrap { flex: none; width: 48px; display: flex; align-items: center; }
+.obj input.rc-price-in { width: 100%; height: 26px; min-height: 26px; margin-right: 0; text-align: right; font-size: 13px; font-weight: 550; }
+.rc-items .rc-w { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+.rc-tot-wrap { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.rc-tot-wrap .rc-tot { flex: 1 1 0; min-width: 0; margin-top: 0; }
+.rc-person { cursor: pointer; }
+.rc-person-x { position: absolute; top: 1px; right: 1px; width: 24px; height: 24px; min-width: 24px; min-height: 24px; font-size: 14px; }
+.rc-person-name-wrap { max-width: calc(100% - 18px); display: inline-flex; justify-content: center; }
+.obj input.rc-person-in { width: 100%; min-width: 36px; height: 24px; min-height: 24px; text-align: center; font-size: 12px; color: var(--fg-muted); }
+.rc-person[aria-pressed="true"] input.rc-person-in { color: var(--ink); font-weight: 650; }
+.rc-person:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+.rc-add-person {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 36px; padding: 0 8px;
+  border: 1px dashed var(--line-strong); border-radius: 9px; background: transparent; color: var(--fg-muted);
+  font: inherit; font-size: 16px; font-weight: 550; cursor: pointer;
+  transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile);
+}
+.rc-add-person:hover:not(:disabled) { background: var(--chip); color: var(--fg); border-color: var(--ink); }
+.rc-add-person:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
+
+/* ───────── SubDial, ChoreWheel, ShoppingList, MorningRoutine overrides ───────── */
+.sb-list li { grid-template-columns: 44px minmax(0, 1fr) auto auto 24px; }
+.wh-list li { grid-template-columns: 34px minmax(48px, 68px) minmax(0, 1fr); }
+.wh-edit-wrap { display: flex; align-items: center; }
+.obj input.wh-edit-in { width: 100%; height: 26px; min-height: 26px; font-size: 13px; text-overflow: ellipsis; }
+.obj input.wh-edit-p { font-weight: 650; }
+.wh-list li.is-done input.wh-edit-c { color: var(--fg-muted); text-decoration: line-through; }
+.wh-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wh-actions .outil-util-foot { margin-top: 0; padding-top: 0; border-top: 0; }
+.cl-foot { gap: 8px; }
+.rt-row, .rt-axis { grid-template-columns: minmax(78px, 96px) minmax(0, 1fr) 24px; }
+.rt-x { justify-self: center; }
+
+@media (max-width: 520px) {
+  .rc-tot-wrap { flex-direction: column; }
+  .rc-add-person { min-height: 30px; width: 100%; }
+  .rc-items li { gap: 2px; }
+  .rc-items .rc-w { width: 26px; height: 26px; min-width: 26px; min-height: 26px; }
+  .wh-actions { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outil-row-x, .outil-util-btn, .outil-inline-btn, .outil-inline-add,
+  :is(.rc-title-wrap, .rc-n-wrap, .rc-price-wrap, .rc-person-name-wrap, .wh-edit-wrap)::after {
+    transition-duration: 1ms !important;
+  }
+}

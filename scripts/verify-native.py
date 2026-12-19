@@ -445,8 +445,6 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     main.route("**/api/live/status", lambda route: route.fulfill(
         status=200, content_type="application/json",
         body=json.dumps({"ok": True, "available": False, "provider": "none", "model": "", "models": []})))
-    main.route("**/api/workspaces**", lambda route: route.fulfill(
-        status=200, content_type="application/json", body='{"workspaces":[]}'))
     mpage = main.new_page()
     mpage.on("pageerror", lambda err: main_errors.append(f"pageerror: {str(err)[:240]}"))
     mpage.goto(f"{URL}/?lang=fr", wait_until="domcontentloaded", timeout=30000)

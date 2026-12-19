@@ -1,6 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { PhenixLayer } from "./PhenixLayer";
 import { PhenixAbort, PhenixClock } from "./phenixClock";
 import { ORIGIN, burnField, cloudPath, noiseAt, noiseTexture } from "./phenixField";
+import { hideStroke } from "./phenixPen";
 import { onPhenix, triggerPhenix } from "./phenixTrigger";
 
 describe("phenix burn field", () => {
@@ -51,5 +55,36 @@ describe("phenix trigger", () => {
     expect(triggerPhenix()).toBe(true);
     off();
     expect(triggerPhenix()).toBe(false);
+  });
+});
+
+describe("phenix dark-mode reveal & markup hygiene", () => {
+  it("renders without bottom toast, sketches cons in ivory-capable class, fills Shiro ears, and hides wouf", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhenixLayer, {
+        box: { left: 100, top: 100, size: 156 },
+        colors: { fg: "#181613", surface: "#FFFFFF", amber: "#E9A84C" },
+        uid: "t1",
+        lang: "fr",
+      }),
+    );
+    expect(html).not.toContain("phx-toast");
+    expect(html).not.toContain('data-phx="toast"');
+    expect(html).toMatch(/data-phx="cons"[^>]*class="phx-sketch"/);
+    expect(html).toMatch(/data-phx="s-ear-l"[^>]*class="phx-ink phx-fill"/);
+    expect(html).toMatch(/data-phx="s-ear-r"[^>]*class="phx-ink phx-fill"/);
+    expect(html).toMatch(/data-phx="wouf"[^>]*style="opacity:0"/);
+    expect(html).toMatch(/data-phx="wouf-rect"[^>]*width="0"/);
+  });
+
+  it("hides stroke opacity alongside dash array and offset before tracing", () => {
+    const fakeEl = {
+      getTotalLength: () => 123.5,
+      style: { opacity: "1", strokeDasharray: "", strokeDashoffset: "" },
+    } as unknown as SVGGeometryElement;
+    expect(hideStroke(fakeEl)).toBe(123.5);
+    expect(fakeEl.style.opacity).toBe("0");
+    expect(fakeEl.style.strokeDasharray).toBe("123.5 133.5");
+    expect(fakeEl.style.strokeDashoffset).toBe("123.5");
   });
 });

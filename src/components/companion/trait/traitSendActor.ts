@@ -42,14 +42,14 @@ export class TraitSendActor extends TraitActor {
     const s = this.s, tk = ++this.token, lift = this.size * 0.46 * s.sz.v;
     this.mode = "land"; this.look = { dx: 0, dy: 0.6 };
     for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
-    s.px.tune(150, 19); s.py.tune(150, 19);
+    s.px.tune(190, 22); s.py.tune(190, 22);
     s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY;
-    s.oy.tune(260, 16); s.oy.t = this.reduced ? 0 : -18; this.face("wide", "o"); this.wake();
-    if (!await this.w(200, tk)) return;
+    s.oy.tune(260, 17); s.oy.t = this.reduced ? 0 : -14; this.face("wide", "o"); this.wake();
+    if (!await this.w(180, tk)) return;
     s.oy.t = 0;
-    if (!await this.w(140, tk)) return;
-    s.sy.vel -= 4.2; s.sx.vel += 3.4; this.face("happy", "smile"); this.blinkNow();
-    if (!await this.w(380, tk)) return;
+    if (!await this.w(130, tk)) return;
+    s.sy.vel -= 3.6; s.sx.vel += 3.0; this.face("happy", "smile"); this.blinkNow();
+    if (!await this.w(340, tk)) return;
     this.applyBasePose(); this.look = { dx: 0, dy: 0.6 };
   }
 
@@ -58,6 +58,15 @@ export class TraitSendActor extends TraitActor {
     const s = this.s, lift = this.size * 0.46 * s.sz.v;
     s.px.tune(900, 60); s.py.tune(900, 60);
     s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY; this.wake();
+  }
+
+  /** Snaps body center directly to a screen point (used while hidden during draw handoff). */
+  snapTo(x: number, y: number): void {
+    const r = this.slot.getBoundingClientRect();
+    if (r.width >= 1) { this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    this.s.px.snap(x - this.slotX);
+    this.s.py.snap(y - this.slotY);
+    this.wake();
   }
 
   /** Where it reads: dx -1..1 across, dy -1..1 down. null gives the gaze back to the pointer. */
@@ -70,6 +79,15 @@ export class TraitSendActor extends TraitActor {
     s.px.tune(110, 17); s.py.tune(110, 17); s.px.t = 0; s.py.t = 0;
     s.oy.t = this.reduced ? 0 : -14; this.face("neutral", "smile"); this.wake();
     if (await this.w(200, tk)) s.oy.t = 0;
+  }
+
+  /** Glides smoothly back to the slot center without hopping (used during desktop exit burn). */
+  glideHome(): void {
+    const s = this.s;
+    this.token += 1; this.look = null; this.mode = "home";
+    s.px.tune(110, 20); s.py.tune(110, 20); s.px.t = 0; s.py.t = 0;
+    s.oy.t = 0; s.ox.t = 0; s.rot.t = 0;
+    this.wake();
   }
 
   protected override reset(): void {

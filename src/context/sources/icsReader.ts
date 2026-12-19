@@ -1,6 +1,9 @@
-import { localToday } from "@/day/clock";
 import type { ContextLang, LocalSource, RetentionMode, SourceExcerpt } from "../types";
 import { computeFingerprint, makeSourceId } from "./limits";
+
+function localToday(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 export interface IcsBusySlot { label: string; start: number; end: number }
 type Stamp = { y: number; mo: number; d: number; h: number; mi: number; dateOnly: boolean; utc: boolean; tzid?: string };

@@ -46,7 +46,7 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
     setEditing(false);
   };
   if (editing) {
-    const fieldCls = "forma-focus-glow min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--fg)] outline-none";
+    const fieldCls = "forma-field-flat min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--fg)] outline-none";
     return (
       <form data-candidate-id={candidate.id} style={{ order }} noValidate onSubmit={saveEdit}
         onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditing(false); } }}
