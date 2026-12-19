@@ -57,6 +57,7 @@ export function OutilFrame({
   const [menu, setMenu] = useState({ open: false, x: 0, y: 0, canPaste: false });
 
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const vignetteRef = useRef<HTMLButtonElement | null>(null);
   const drag = useOutilDrag(toolId, frameRef);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const objRef = useRef<HTMLDivElement | null>(null);
@@ -97,10 +98,19 @@ export function OutilFrame({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onFocusTool = (e: Event) => { if ((e as CustomEvent<{ toolId?: string }>).detail?.toolId === toolId) expandOutil(toolId); };
-    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const resizeScheduler = createFrameResizeScheduler(() => {
+      setViewport((prev) => {
+        const w = window.innerWidth, h = window.innerHeight;
+        return prev.w === w && prev.h === h ? prev : { w, h };
+      });
+    });
     window.addEventListener("forma:outil-focus", onFocusTool);
-    window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("forma:outil-focus", onFocusTool); window.removeEventListener("resize", onResize); };
+    window.addEventListener("resize", resizeScheduler.schedule);
+    return () => {
+      resizeScheduler.cancel();
+      window.removeEventListener("forma:outil-focus", onFocusTool);
+      window.removeEventListener("resize", resizeScheduler.schedule);
+    };
   }, [toolId]);
 
   useEffect(() => {
@@ -165,7 +175,8 @@ export function OutilFrame({
 
   const openMenuAt = useCallback((x: number, y: number) => {
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    menuTriggerRef.current = activeEl instanceof HTMLElement && frameRef.current?.contains(activeEl) ? activeEl : frameRef.current;
+    const hostEl = collapsed ? vignetteRef.current : frameRef.current;
+    menuTriggerRef.current = activeEl instanceof HTMLElement && hostEl?.contains(activeEl) ? activeEl : hostEl;
     const mirror = getClipboardMirror();
     const syncPaste = Boolean(mirror.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(mirror) : true);
     setMenu({ open: true, x, y, canPaste: syncPaste });
@@ -176,11 +187,11 @@ export function OutilFrame({
     });
   }, [canPaste, onPasteText]);
 
-  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e.clientX, e.clientY); };
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+  const onContextMenu = (e: ReactMouseEvent<HTMLElement>) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e.clientX, e.clientY); };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
       e.preventDefault(); e.stopPropagation();
-      const r = frameRef.current?.getBoundingClientRect();
+      const r = e.currentTarget.getBoundingClientRect();
       openMenuAt(r ? r.left + r.width / 2 : 120, r ? r.top + 36 : 120);
     }
   };
@@ -212,7 +223,7 @@ export function OutilFrame({
     ? () => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } })); }
     : undefined;
   const hasSelection = Boolean(selectedText.trim());
-  const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : frameRef.current;
+  const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : (collapsed ? vignetteRef.current : frameRef.current);
   const menuNode = (
     <OutilContextMenu open={menu.open} x={menu.x} y={menu.y} scale={scale} lang={host?.lang} hasSelection={hasSelection} canPaste={menu.canPaste}
       restoreFocusTo={restoreTarget} onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
@@ -227,9 +238,9 @@ export function OutilFrame({
   if (collapsed) {
     return (
       <>
-        <button type="button" className={`outil-vignette ${className ?? ""}`.trim()}
+        <button ref={vignetteRef} type="button" className={`outil-vignette ${className ?? ""}`.trim()}
           data-outil-id={toolId} data-ink={ink} data-scale={String(scale)} data-collapsed="true" data-draw-state={drawState}
-          onClick={() => expandOutil(toolId)}>
+          onClick={() => expandOutil(toolId)} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
           <span className="outil-vignette-title">{title}</span>
           {collapsedLabel ? <span className="outil-vignette-sub">{collapsedLabel}</span> : null}
         </button>
@@ -243,7 +254,7 @@ export function OutilFrame({
     "--outil-scale": String(scale), "--outil-fit": String(fitScale),
     maxWidth: `${budgetBox.maxWidth}px`, maxHeight: `${budgetBox.maxHeight}px`,
     translate: drag.pose.x || drag.pose.y ? `${drag.pose.x}px ${drag.pose.y}px 0px` : undefined,
-    zIndex: drag.pose.z > 1 ? drag.pose.z : undefined,
+    zIndex: drag.pose.z > 1 ? drag.pose.z : 1,
   } as CSSProperties;
 
   return (

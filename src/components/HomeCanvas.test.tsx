@@ -142,6 +142,6 @@ describe("Studio polish regressions", () => {
   it("separates each BillPeopleBar participant input from its remove button inside rc-person-head", () => {
     const html = renderToStaticMarkup(<BillPeopleFixture />);
     expect(html).toContain('data-count="4"');
-    expect(html).toMatch(/<div class="rc-person-head"><span class="rc-person-name-wrap">[\s\S]*?value="Jordan"[\s\S]*?<\/span><button[^>]*class="outil-row-x rc-person-x"[^>]*>×<\/button><\/div><b class="num"/);
+    expect(html).toMatch(/<div class="rc-person-head"><span class="rc-person-name-wrap">[\s\S]*?value="Jordan"[\s\S]*?<\/span><button[^>]*class="outil-row-x rc-person-x"[^>]*>×<\/button><\/div><button[^>]*class="rc-person-pay"[^>]*><b class="num"/);
   });
 });

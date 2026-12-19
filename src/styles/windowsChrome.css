@@ -3,7 +3,7 @@
   --wd-ch-strip: #dee1e6; --wd-ch-surface: #ffffff; --wd-ch-omnibox: #f1f3f4; --wd-ch-omnibox-hover: #e8eaed;
   --wd-ch-newtab: #ffffff; --wd-ch-tile: #f1f3f4; --wd-ch-text: #1f1f1f;
   --wd-ch-muted: #4e5256; --wd-ch-line: #c9ccd1; --wd-ch-hover: #e8eaed;
-  --wd-ch-focus: #0b57d0; --wd-ch-on-focus: #ffffff; --wd-ch-warning: #b45309;
+  --wd-ch-focus: var(--wd-accent, #c2410c); --wd-ch-on-focus: #ffffff; --wd-ch-warning: #b45309;
   --wd-ch-tab-hilite: rgba(255, 255, 255, 0.72);
   --wd-ch-shadow: 0 8px 24px rgba(32, 33, 36, 0.16), 0 1px 3px rgba(32, 33, 36, 0.08);
   --wd-ch-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -15,7 +15,7 @@
   --wd-ch-strip: #202124; --wd-ch-surface: #35363a; --wd-ch-omnibox: #202124; --wd-ch-omnibox-hover: #292a2d;
   --wd-ch-newtab: #202124; --wd-ch-tile: #35363a; --wd-ch-text: #e8eaed;
   --wd-ch-muted: #a8adb3; --wd-ch-line: #4a4d51; --wd-ch-hover: #3c4043;
-  --wd-ch-focus: #8ab4f8; --wd-ch-on-focus: #202124; --wd-ch-warning: #e9a84c;
+  --wd-ch-focus: #e2825e; --wd-ch-on-focus: #1b1714; --wd-ch-warning: #e9a84c;
   --wd-ch-tab-hilite: rgba(255, 255, 255, 0.09);
   --wd-ch-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.32);
   color-scheme: dark;
@@ -116,12 +116,12 @@
 .wd-ch-omnibox input::selection, .wd-ch-newtab-search input::selection { background: color-mix(in srgb, var(--wd-ch-text) 16%, transparent); }
 .wd-ch-omnibox input::placeholder, .wd-ch-newtab-search input::placeholder { color: var(--wd-ch-muted); }
 .wd-ch-bookmarks {
-  display: flex; flex: none; align-items: center; gap: 1px; block-size: 28px; padding: 0 8px; overflow-x: auto; overflow-y: hidden;
+  display: flex; flex: none; align-items: center; gap: 1px; block-size: 32px; padding: 0 8px; overflow-x: auto; overflow-y: hidden;
   background: var(--wd-ch-surface); box-shadow: inset 0 -1px 0 var(--wd-ch-line); scrollbar-width: none;
 }
 .wd-ch-bookmarks::-webkit-scrollbar { display: none; }
 .wd-ch-bookmark {
-  display: flex; flex: none; align-items: center; gap: 6px; block-size: 22px; padding: 0 8px; border: 0; border-radius: 6px;
+  display: flex; flex: none; align-items: center; gap: 6px; block-size: 26px; padding: 0 8px; border: 0; border-radius: 6px;
   background: transparent; color: var(--wd-ch-text); font: 500 12px/1 var(--wd-ch-font); white-space: nowrap; cursor: pointer;
   transition: background-color 160ms var(--wd-ch-ease), transform 140ms var(--wd-ch-ease);
 }
@@ -202,8 +202,8 @@
     background: color-mix(in srgb, var(--wd-ch-accent, var(--wd-ch-focus)) 20%, var(--wd-ch-tile));
     box-shadow: 0 6px 16px rgba(32, 33, 36, 0.16); transform: translate3d(0, -2px, 0);
   }
-  .wd-ch-shortcut:active .wd-ch-shortcut-orb { transform: scale(0.95); }
 }
+.wd-ch-shortcut:active .wd-ch-shortcut-orb { transform: scale(0.95); }
 /* ── Honest blocked-frame card ──────────────────────────────────────────── */
 .wd-ch-blocked { position: absolute; inset: 0; display: grid; place-items: safe center; padding: 24px; overflow: auto; background: var(--wd-ch-newtab); }
 .wd-ch-blocked-card {
@@ -241,7 +241,7 @@
 .wd-ch-fav { flex: none; color: var(--wd-ch-muted); }
 .wd-ch-fav[data-kind="wiki"] { color: #3f6285; }
 .wd-ch-fav[data-kind="map"] { color: #4f7a52; }
-.wd-ch-fav[data-kind="web"] { color: #1e5a78; }
+.wd-ch-fav[data-kind="web"] { color: #5c554c; }
 .wd-ch-fav[data-kind="docs"] { color: #a9641e; }
 :is([data-theme="dark"], .dark) .wd-ch-fav[data-kind] { filter: brightness(1.35) saturate(0.95); }
 .wd-ch-chrome-mark {
@@ -252,7 +252,7 @@
   content: ""; position: absolute; inset: 3px; box-sizing: border-box;
   border: 1.2px solid #ffffff; border-radius: 50%; background: #4285f4;
 }
-.wd-ch button:focus-visible, .wd-ch a:focus-visible, .wd-ch-tabstrip button:focus-visible { outline: 2px solid color-mix(in srgb, var(--wd-ch-text) 38%, transparent); outline-offset: 2px; box-shadow: none; }
+.wd-ch button:focus-visible, .wd-ch a:focus-visible, .wd-ch-tabstrip button:focus-visible { outline: 2px solid var(--focus-ring-edge); outline-offset: 2px; box-shadow: none; }
 .wd-ch-tabstrip .wd-ch-tab-select:focus-visible { outline-offset: -3px; }
 .wd-ch-spin { animation: wd-ch-spin 0.85s linear infinite; transform-origin: center; }
 @keyframes wd-ch-tab-in {
@@ -275,6 +275,12 @@
   .wd-ch-shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .wd-ch-shortcut-orb { inline-size: 46px; block-size: 46px; }
   .wd-ch-blocked-card { padding: 20px; }
+}
+@media (pointer: coarse) {
+  .wd-ch-toolbar { min-block-size: 48px; }
+  .wd-ch-bookmarks { block-size: auto; min-block-size: 46px; padding-block: 1px; }
+  .wd-ch-bookmark, .wd-ch-tool, .wd-ch-newtab, .wd-ch-tab-close, .wd-ch-blocked-try, .wd-ch-try-exit { min-inline-size: 44px; min-block-size: 44px; }
+  .wd-ch-blocked-primary, .wd-ch-blocked-secondary { min-block-size: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wd-ch *, .wd-ch-tabstrip *, .wd-ch *::before, .wd-ch *::after,

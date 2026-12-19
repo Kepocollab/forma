@@ -94,6 +94,11 @@
 }
 @keyframes wd-tr-empty-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
 
+@media (pointer: coarse) {
+  .wd-tr-top { height: auto; min-height: 60px; padding-block: 6px; }
+  .wd-tr-empty-btn { min-height: 44px; padding-inline: 14px; }
+  .wd-tr-act { width: 44px; height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   :where(.wd-tr-shell) *, :where(.wd-tr-shell) *::before, :where(.wd-tr-shell) *::after { animation: none !important; transition: none !important; }
 }

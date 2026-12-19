@@ -46,10 +46,7 @@
 .draw-nib[data-active="true"] .draw-nib-ring { animation: trait-nib-halo 0.55s ease-out infinite; }
 [data-prewarm="true"] .draw-nib-ring,
 [data-prewarm="true"] .acc-group,
-[data-prewarm="true"] .acc-group *,
-[aria-hidden="true"] .draw-nib-ring,
-[aria-hidden="true"] .acc-group,
-[aria-hidden="true"] .acc-group * { animation-play-state: paused; }
+[data-prewarm="true"] .acc-group * { animation-play-state: paused; }
 
 .acc-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .acc-fill { stroke: none; transition: opacity 240ms var(--trait-ease); }

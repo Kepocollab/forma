@@ -54,7 +54,7 @@ describe("Batch 1 & 2 — Modal z-index, 1-click </> inspector, live $state + We
     const sheetCss = readFileSync(resolve(process.cwd(), "src/styles/openuiCodeSheet.css"), "utf8");
     expect(picker).toContain("z-[280]");
     expect(picker).not.toContain("z-[120]");
-    expect(sheetCss).toContain("right: 20px; bottom: 66px;");
+    expect(sheetCss).toContain("right: 20px; bottom: max(66px,");
     expect(sheetCss).not.toContain("left: 24px; bottom: 68px;");
   });
 
@@ -113,7 +113,9 @@ describe("Batch 1 & 2 — Modal z-index, 1-click </> inspector, live $state + We
 
 describe("Batch 3 — Slow Burn reopened-creation autosave & Home Saved/Recent UI", () => {
   it("autosaves reopened creation edits into the same SavedCreation.id and renders Home Recent only when populated", () => {
-    expect(renderToStaticMarkup(createElement(HomeRecentCreations, { lang: "en" }))).toBe("");
+    const emptyRecent = renderToStaticMarkup(createElement(HomeRecentCreations, { lang: "en" }));
+    expect(emptyRecent).toContain('data-open="false"');
+    expect(emptyRecent).not.toContain('data-testid="forma-home-recent"');
     const folderHtml = renderToStaticMarkup(createElement(SavedFolderButton, { lang: "en" }));
     expect(folderHtml).toContain('data-testid="home-saved-folder-label"');
     expect(folderHtml).toContain(">Saved<");

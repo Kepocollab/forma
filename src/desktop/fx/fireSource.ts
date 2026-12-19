@@ -152,13 +152,13 @@ void main() {
   // The burning edge: a band of glowing embers, golden-hot where it meets the hole.
   float e = clamp(Dv / emberW, 0.0, 1.0);
   float glowing = (1.0 - smoothstep(0.52, 1.0, e)) * smoothstep(-1.2, 0.4, Dv);
-  float temp = clamp(pow(1.0 - e, 1.45) * (0.5 + 0.5 * heat) * (0.72 + 0.42 * fibre) * flick, 0.0, 1.05);
+  float temp = clamp(pow(max(1.0 - e, 1e-4), 1.45) * (0.5 + 0.5 * heat) * (0.72 + 0.42 * fibre) * flick, 0.0, 1.05);
   float emberI = glowing * (0.38 + 0.92 * temp);
   vec4 ember = vec4(blackbody(temp) * emberI, clamp(emberI * 0.92, 0.0, 1.0));
   col = over(premulClamp(ember), col);
   float vein = 1.0 - abs(noise(s * 70.0 + vec2(uSeed, t * 0.25)) * 2.0 - 1.0);
   float inChar = smoothstep(emberW * 0.55, emberW, Dv) * (1.0 - smoothstep(charW * 0.68, charW, Dv));
-  float veinI = pow(vein, 9.0) * inChar * (0.45 + heat) * flick * sheetA;
+  float veinI = pow(max(vein, 1e-4), 9.0) * inChar * (0.45 + heat) * flick * sheetA;
   col = over(premulClamp(vec4(vec3(1.0, 0.34, 0.05) * veinI, veinI * 0.85)), col);
   float near = exp(-abs(Dv) / 15.0) * (0.35 + 0.65 * heat);
   float wide = exp(-abs(Dv) / 62.0);

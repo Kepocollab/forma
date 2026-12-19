@@ -98,16 +98,23 @@ export function WeightedAddForm() {
 
   return (
     <div className="flex flex-col">
-      {!open ? (
-        <button
-          type="button"
-          ref={opener}
-          onClick={() => setOpen(true)}
-          className="forma-press forma-focus-glow min-h-11 min-w-11 cursor-pointer rounded-xl border border-dashed border-[color:var(--control-edge)] px-3 py-2 text-base font-medium leading-snug text-[var(--fg-muted)] hover:border-[color:var(--fg-muted)] hover:text-[var(--fg)]"
-        >
-          {fr ? "+ Ajouter une option" : "+ Add option"}
-        </button>
-      ) : null}
+      <div
+        className="forma-liquid-expand"
+        data-open={!open ? "true" : "false"}
+        aria-hidden={open}
+        inert={open}
+      >
+        <div className="forma-liquid-inner">
+          <button
+            type="button"
+            ref={opener}
+            onClick={() => setOpen(true)}
+            className="matrix-add-option-btn forma-press forma-focus-glow"
+          >
+            {fr ? "+ Ajouter une option" : "+ Add option"}
+          </button>
+        </div>
+      </div>
       <div
         className="forma-liquid-expand"
         data-open={open ? "true" : "false"}
@@ -146,7 +153,6 @@ export function WeightedAddForm() {
               aria-label={labels.highlight}
               className={inputClass}
             />
-            {criteria.length > 1 && <p className="text-sm">{fr ? "Note chaque critère ou laisse toutes les notes vides." : "Score every criterion or leave all scores blank."}</p>}
             <div className="flex min-w-0 flex-wrap gap-2">
               {criteria.map((criterion) => (
                 <label

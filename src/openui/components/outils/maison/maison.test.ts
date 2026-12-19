@@ -267,17 +267,19 @@ describe("Maison Renderer & cross-tool shared entities", () => {
     expect(css).toMatch(/@media \(hover: none\)[^{]*\{\s*\.cl-b\s*\{[^}]*opacity:\s*1/);
     expect(css).toMatch(/\.cl-body\s*\{[^}]*padding-bottom:\s*14px;[^}]*scroll-padding-bottom:\s*14px/);
     expect(css).toMatch(/\.cl-foot\s*\{[^}]*min-height:\s*32px/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.cl-b\s*\{\s*transition:\s*none/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.cl-b\b[^}]*\{\s*transition:\s*none/);
   });
 
   it("keeps popover, keyboard-focus and form-validation contracts (Vague 2 audit)", () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), "src/styles/outils-maison.css"), "utf8");
-    expect(css).toMatch(/\.mn-pop\s*\{[^}]*width:\s*min\(196px,\s*calc\(100%\s*-\s*16px\)\)/);
+    expect(css).toMatch(/\.mn-pop\s*\{[^}]*width:\s*min\(204px,\s*calc\(100vw\s*-\s*16px\)\)/);
     expect(css).toMatch(/\.wh-inner:focus-visible\s+\.wh-disc\s*\{[^}]*stroke-width:\s*2\.8/);
     const loanSrc = fs.readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/maison/LoanTags.tsx"), "utf8");
     expect(loanSrc).toContain("noValidate");
     expect(loanSrc).toContain('matchMedia("(max-width: 480px)")');
     const menuSrc = fs.readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/maison/WeeklyMenu.tsx"), "utf8");
-    expect(menuSrc).toMatch(/rootRect\.width\s*\/\s*rootEl\.offsetWidth/);
+    const popSrc = fs.readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/maison/WeeklyMenuPopover.tsx"), "utf8");
+    expect(popSrc).toContain("createPortal");
+    expect(menuSrc).toContain("cellEl.getBoundingClientRect()");
   });
 });

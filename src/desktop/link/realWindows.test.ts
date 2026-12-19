@@ -200,7 +200,7 @@ describe("useRealRepereSync lifecycle & hygiene contracts", () => {
     expect(syncSrc).toContain("readCompanionBox()");
     expect(syncSrc).toContain("deoverlapPins(layouts, W, headOffset)");
     expect(syncSrc).toContain("arrowOffset(anchor, at.y, cardH)");
-    expect(syncSrc).toContain("realZLayers(inPortal, win.z)");
+    expect(syncSrc).toContain("realZLayers(layerInPortal, win.z)");
     expect(syncSrc).toContain("AVATAR_ZOOM_EVENT");
     expect(syncSrc).toContain('addEventListener("transitionstart", onTransition');
     expect(syncSrc).toContain('addEventListener("transitionend", onTransition');

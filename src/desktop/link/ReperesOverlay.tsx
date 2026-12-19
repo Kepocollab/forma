@@ -31,10 +31,11 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const { state, ask, act, undo, select, clear } = useReperes(win.id, win.title, lang, onApplied);
   const [draft, setDraft] = useState("");
   const [dockOpen, setDockOpen] = useState(true);
-  const dockPresent = usePanelPresence(dockOpen, 200);
+  const dockPresent = usePanelPresence(dockOpen, 210);
   const [dismissing, setDismissing] = useState(false);
   const dismissTimer = useRef<number | null>(null);
   const focusTimer = useRef<number | null>(null);
+  const pulseAnimRef = useRef<Animation | null>(null);
   const prevDockOpen = useRef(true);
   const lastPulse = useRef(0);
   const refs = useRef<SyncRefs>({
@@ -50,7 +51,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const hasAnswer = state.status !== "idle";
   const cardOpen = hasAnswer && fresh.length > 0 && Boolean(current && !current.stale);
   const cardVisible = cardOpen && !dismissing;
-  const cardPresent = usePanelPresence(cardVisible, 200);
+  const cardPresent = usePanelPresence(cardVisible, 230);
   const cardClosing = !cardVisible;
   const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean } | null>(null);
   if (cardOpen && current) {
@@ -68,7 +69,11 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     if (dismissTimer.current !== null) { window.clearTimeout(dismissTimer.current); dismissTimer.current = null; }
     setDismissing(false);
   }, []);
-  useEffect(() => () => { if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current); }, []);
+  useEffect(() => () => {
+    if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current);
+    pulseAnimRef.current?.cancel();
+    pulseAnimRef.current = null;
+  }, []);
   useEffect(() => { cancelDismiss(); }, [state.seq, win.id, cancelDismiss]);
   useEffect(() => { setDockOpen(true); }, [win.id]);
   useEffect(() => {
@@ -112,21 +117,42 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     a.gaze(Math.max(-1, Math.min(1, dx)), Math.max(0.2, Math.min(1, dy)));
   }, [sel, fresh.length, dismissing, current, refs]);
 
-  // "Show me": pulse ONCE per `go` click (never replay on later pin/arrow switches).
+  // "Show me": pulse ONCE per `go` click via WAAPI (no forced reflow, never replay on pin/arrow switches).
   useEffect(() => {
     if (!state.pulse) { lastPulse.current = 0; return; }
     if (state.pulse <= lastPulse.current) return;
     lastPulse.current = state.pulse;
     const mk = refs.marks.current?.[sel];
-    if (!mk || mk.style.visibility === "hidden") return;
-    mk.classList.remove("rp-pulse");
-    void mk.offsetWidth;
+    if (!mk || mk.style.visibility === "hidden" || typeof mk.animate !== "function") return;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    pulseAnimRef.current?.cancel();
+    const kind = mk.dataset.kind;
+    const px = kind === "line" ? 1.03 : kind === "zone" ? 2.2 : 1.05;
+    const py = kind === "line" ? 1.24 : kind === "zone" ? 1.06 : 1.08;
     mk.classList.add("rp-pulse");
+    let anim: Animation;
+    try {
+      anim = mk.animate(
+        [{ transform: "scale(1)", opacity: 0.72 }, { transform: `scale(${px}, ${py})`, opacity: 0 }],
+        { duration: 720, easing: "cubic-bezier(.22, 1, .36, 1)", pseudoElement: "::after" },
+      );
+    } catch {
+      anim = mk.animate(
+        [{ transform: "scale(1)" }, { transform: "scale(1.03)", offset: 0.3 }, { transform: "scale(1)" }],
+        { duration: 480, easing: "cubic-bezier(.22, 1, .36, 1)" },
+      );
+    }
+    pulseAnimRef.current = anim;
+    const done = () => { if (pulseAnimRef.current === anim) { pulseAnimRef.current = null; mk.classList.remove("rp-pulse"); } };
+    anim.finished.then(done, done);
   }, [state.pulse, sel, refs]);
 
-  // Close with a soft GPU exit first, then clear the answer; reduced motion closes at once.
+  // Close with a soft GPU exit first (+30ms buffer), then clear the answer; reduced motion closes at once.
   const dismiss = useCallback(() => {
     if (dismissTimer.current !== null) return;
+    pulseAnimRef.current?.cancel();
+    pulseAnimRef.current = null;
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || state.marks.length === 0) { cancelDismiss(); clear(); return; }
     setDismissing(true);
@@ -134,7 +160,7 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
       dismissTimer.current = null;
       clear();
       setDismissing(false);
-    }, 200);
+    }, 230);
   }, [cancelDismiss, clear, state.marks.length]);
 
   // Decision #3 Escape ladder: IME -> menu/modal -> active draw -> rich/status card -> repere dismiss -> hide dock -> unlink.

@@ -51,8 +51,9 @@ export function normalizeUnit(raw: string): UnitKind | null {
   const token = raw.trim().toLowerCase().replace(/\.$/, "");
   if (token === "g" || token === "gr") return "g";
   if (token === "kg") return "kg";
+  if (token === "ml" || token === "milliliter" || token === "milliliters" || token === "millilitre" || token === "millilitres") return "ml";
   if (token === "cl") return "cl";
-  if (token === "l" || token === "lt") return "L";
+  if (token === "l" || token === "lt" || token === "liter" || token === "liters" || token === "litre" || token === "litres") return "L";
   if (token === "pièce" || token === "piece" || token === "pièces" || token === "pieces" || token === "unit" || token === "u") {
     return "pièce";
   }
@@ -249,7 +250,7 @@ export function parseScalePaste(text: string): Partial<ScaleItemData> | null {
       if (price > 0 && qty > 0 && unit) return { name: parts[0]?.slice(0, 22) || undefined, price, qty, unit };
     }
   }
-  const match = /^[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
+  const match = /^[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|ml|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
   if (!match) return null;
   const price = parseNum(match[1] ?? "");
   const qty = parseNum(match[2] ?? "");

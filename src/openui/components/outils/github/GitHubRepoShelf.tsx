@@ -104,7 +104,7 @@ export const GitHubRepoShelf = defineComponent({
         onSignature={onSignature}
       >
         <div ref={rootRef} {...(bindSource ? bindSource() : {})} className="obj paper gt-card" data-testid="outil-gh-depot">
-          {connectedRepos.length > 1 ? (
+          {isLive && connectedRepos.length > 1 ? (
             <div className="gt-tabs forma-roving-host" ref={switchRoving.containerRef} onPointerMove={switchRoving.onPointerMove} onPointerLeave={switchRoving.onPointerLeave} onFocusCapture={switchRoving.onFocusCapture} onBlurCapture={switchRoving.onBlurCapture}>
               <RovingPill style={switchRoving.pillStyle} />
               {connectedRepos.map((r) => (
@@ -161,14 +161,14 @@ export const GitHubRepoShelf = defineComponent({
             </div>
             <div className="grp-tile" data-sk="struct">
               <span className="sec">{fr ? "En cours" : "Open"}</span>
-              <span className="grp-val num" data-role="workVal">
+              <span className="grp-val num truncate" data-role="workVal">
                 <LiquidTime text={workTxt} running={false} done={false} />
               </span>
             </div>
           </div>
 
           {langs.length > 0 ? (
-            <div className="flex flex-col gap-1.5" data-ink="">
+            <div className="grp-lang" data-ink="">
               <div className="grp-bar">
                 {langs.map((l) => (
                   <span key={l.n} className="grp-seg" style={{ width: `${l.pct}%`, background: l.col }} />
@@ -178,39 +178,41 @@ export const GitHubRepoShelf = defineComponent({
                 {langs.map((l) => (
                   <span key={l.n} className="grp-lkey num">
                     <i className="grp-ldash" style={{ background: l.col }} />
-                    {l.n} {l.pct} %
+                    {l.n} {fr ? `${l.pct}\u00A0%` : `${l.pct}%`}
                   </span>
                 ))}
               </div>
             </div>
           ) : null}
 
-          {!isLive ? (
-            <div className={`grp-drawer${notesOpen ? " is-open" : ""}`} aria-hidden={!notesOpen}>
-              <div>
-                <div className="grp-dbox">
-                  <span className="sec">{fr ? "Aperçu démo (lecture seule)" : "Demo notes (read-only)"}</span>
-                  <ul className="grp-notes">
-                    {demoRepo.notes.map((n) => <li key={n}>{n}</li>)}
-                  </ul>
+          <div className="grp-tail">
+            {!isLive ? (
+              <div className={`grp-drawer${notesOpen ? " is-open" : ""}`} aria-hidden={!notesOpen} inert={!notesOpen}>
+                <div>
+                  <div className="grp-dbox">
+                    <span className="sec">{fr ? "Aperçu démo (lecture seule)" : "Demo notes (read-only)"}</span>
+                    <ul className="grp-notes">
+                      {demoRepo.notes.map((n) => <li key={n}>{n}</li>)}
+                    </ul>
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div className="grp-foot">
-            <button type="button" className="chip" disabled={loading} onClick={refresh}>
-              {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
-            </button>
-            {repoUrl ? (
-              <a href={repoUrl} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
-                {fr ? "Voir sur GitHub ↗" : "Open on GitHub ↗"}
-              </a>
-            ) : (
-              <button type="button" className="chip" aria-expanded={notesOpen} onClick={() => setNotesOpen((o) => !o)}>
-                {notesOpen ? (fr ? "Masquer notes" : "Hide notes") : (fr ? "Notes démo" : "Demo notes")}
+            <div className="grp-foot">
+              <button type="button" className="chip" disabled={loading} onClick={refresh}>
+                {loading ? (fr ? "Actualisation…" : "Refreshing…") : (fr ? "Actualiser" : "Refresh")}
               </button>
-            )}
+              {repoUrl ? (
+                <a href={repoUrl} target="_blank" rel="noopener noreferrer" className="btn-primary no-underline">
+                  {fr ? "Voir sur GitHub ↗" : "Open on GitHub ↗"}
+                </a>
+              ) : (
+                <button type="button" className="chip" aria-expanded={notesOpen} onClick={() => setNotesOpen((o) => !o)}>
+                  {notesOpen ? (fr ? "Masquer notes" : "Hide notes") : (fr ? "Notes démo" : "Demo notes")}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </OutilFrame>

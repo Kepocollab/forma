@@ -162,33 +162,91 @@ function drawBraise(ctx: CanvasRenderingContext2D, f: ArtFrame): void {
   ctx.restore();
 }
 
+let baseGridCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+
+function ensureBaseGrid(w: number, h: number, step: number): HTMLCanvasElement | null {
+  if (typeof document === "undefined" || w < 1 || h < 1) return null;
+  const cw = Math.max(1, Math.round(w)), ch = Math.max(1, Math.round(h));
+  const key = `${cw}x${ch}:${step}`;
+  if (baseGridCache?.key === key) return baseGridCache.canvas;
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = ch;
+  const g = canvas.getContext("2d");
+  if (!g) return null;
+  const cols = Math.floor(w / step), rows = Math.floor(h / step);
+  const ox = (w - cols * step) * 0.5, oy = (h - rows * step) * 0.5;
+  g.fillStyle = rgbCss(LINE_LIGHT, 0.075);
+  g.beginPath();
+  for (let r = 0; r <= rows; r += 1) {
+    const y = oy + r * step;
+    for (let c = 0; c <= cols; c += 1) {
+      const x = ox + c * step;
+      g.moveTo(x + 0.88, y);
+      g.arc(x, y, 0.88, 0, Math.PI * 2);
+    }
+  }
+  g.fill();
+  g.strokeStyle = rgbCss(LINE_LIGHT, 0.075 * 1.45);
+  g.lineWidth = 0.65;
+  g.beginPath();
+  for (let r = 0; r <= rows; r += 5) {
+    const y = oy + r * step;
+    for (let c = 0; c <= cols; c += 5) {
+      const x = ox + c * step;
+      g.moveTo(x - 3.5, y); g.lineTo(x + 3.5, y);
+      g.moveTo(x, y - 3.5); g.lineTo(x, y + 3.5);
+    }
+  }
+  g.stroke();
+  baseGridCache = { key, canvas };
+  return canvas;
+}
+
 function drawTable(ctx: CanvasRenderingContext2D, f: ArtFrame): void {
   const step = 28, fx = f.focus[0] * f.w, fy = f.focus[1] * f.h;
   const waveR = (f.time * 78) % (Math.max(f.w, f.h) * 0.65);
   const cols = Math.floor(f.w / step), rows = Math.floor(f.h / step);
   const ox = (f.w - cols * step) * 0.5, oy = (f.h - rows * step) * 0.5;
+  const grid = ensureBaseGrid(f.w, f.h, step);
+  const linked = f.wLinked > 0.02, thinking = f.wThink > 0.02, done = f.donePulse > 0.02;
 
   ctx.save();
-  for (let r = 0; r <= rows; r += 1) {
+  if (grid) {
+    if (linked) {
+      ctx.save();
+      ctx.globalAlpha = mixNum(1, 0.45, f.wLinked);
+      ctx.drawImage(grid, 0, 0, f.w, f.h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(grid, 0, 0, f.w, f.h);
+    }
+  }
+  const rStart = grid && !linked && !thinking && !done ? Math.max(0, Math.floor((fy - 440 - oy) / step)) : 0;
+  const rEnd = grid && !linked && !thinking && !done ? Math.min(rows, Math.ceil((fy + 440 - oy) / step)) : rows;
+  const cStart = grid && !linked && !thinking && !done ? Math.max(0, Math.floor((fx - 440 - ox) / step)) : 0;
+  const cEnd = grid && !linked && !thinking && !done ? Math.min(cols, Math.ceil((fx + 440 - ox) / step)) : cols;
+
+  for (let r = rStart; r <= rEnd; r += 1) {
     const y = oy + r * step;
-    for (let c = 0; c <= cols; c += 1) {
+    for (let c = cStart; c <= cEnd; c += 1) {
       const x = ox + c * step, dist = Math.hypot(x - fx, y - fy);
       const lens = Math.exp(-(dist * dist) / 44100);
-      let a = 0.075;
-      if (f.wLinked > 0.02) {
-        const inside = smoothNum(0.08, 0.25, x / f.w) * (1 - smoothNum(0.68, 0.85, x / f.w))
-          * smoothNum(0.10, 0.26, y / f.h) * (1 - smoothNum(0.70, 0.86, y / f.h));
-        a *= mixNum(1, mixNum(0.45, 1, inside), f.wLinked);
-      }
+      const inside = linked
+        ? smoothNum(0.08, 0.25, x / f.w) * (1 - smoothNum(0.68, 0.85, x / f.w))
+          * smoothNum(0.10, 0.26, y / f.h) * (1 - smoothNum(0.70, 0.86, y / f.h))
+        : 0;
+      const ring = thinking ? Math.exp(-(((dist - waveR) / 48) ** 2)) : 0;
+      const dDiag = done ? (x / f.w) * 0.72 + (y / f.h) * 0.28 - (f.doneProg * 1.4 - 0.2) : 0;
+      const wipe = done ? Math.exp(-dDiag * dDiag * 42) : 0;
+      if (grid && lens < 0.015 && ring < 0.015 && wipe < 0.015 && inside < 0.05) continue;
+      let a = linked ? 0.075 * mixNum(1, mixNum(0.45, 1, inside), f.wLinked) : 0.075;
       let blend = lens * (0.28 + 0.35 * f.wThink + 0.35 * f.wWork);
-      if (f.wThink > 0.02) {
-        const ring = Math.exp(-(((dist - waveR) / 48) ** 2));
+      if (thinking) {
         a += ring * 0.065 * f.wThink;
         blend = clampNum(blend + ring * 0.45 * f.wThink, 0, 1);
       }
-      if (f.donePulse > 0.02) {
-        const dDiag = (x / f.w) * 0.72 + (y / f.h) * 0.28 - (f.doneProg * 1.4 - 0.2);
-        const wipe = Math.exp(-dDiag * dDiag * 42);
+      if (done) {
         a += wipe * 0.14 * f.donePulse;
         blend = clampNum(blend + wipe * 0.85 * f.donePulse, 0, 1);
       }

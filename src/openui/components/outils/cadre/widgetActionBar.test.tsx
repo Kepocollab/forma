@@ -125,11 +125,11 @@ describe("WidgetActionBar", () => {
 
   it("enforces optical-glass sizing, neutral focus ring, and reduced-motion parity in outilActionBar.css", () => {
     const css = readFileSync(path.resolve(process.cwd(), "src/styles/outilActionBar.css"), "utf8");
-    expect(css).toContain("opacity: 0.78");
-    expect(css).toContain("top: -38px");
-    expect(css).toContain("top: -52px");
+    expect(css).toContain("opacity: 0.92");
+    expect(css).toContain("top: -42px");
+    expect(css).toContain("top: -54px");
     expect(css).toContain("background: var(--surface)");
-    expect(css).toContain("right: 10px");
+    expect(css).toContain("right: 6px");
     expect(css).toContain("width: 30px");
     expect(css).toContain("width: 44px");
     expect(css).toContain("height: 44px");

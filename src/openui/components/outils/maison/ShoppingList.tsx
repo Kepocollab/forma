@@ -204,7 +204,7 @@ export const ShoppingList = defineComponent({
     );
 
     const onSignature = useCallback(() => {
-      anim(magnetRef.current, [{ transform: "translate(-50%,-9px) scale(1,1)" }, { transform: "translate(-50%,0) scale(1.08,.86)", offset: 0.55 }, { transform: "translate(-50%,0) scale(1,1)" }], { duration: 300, easing: EASE.snap });
+      anim(magnetRef.current, [{ transform: "translate(-50%,-6px) scale(1,1)" }, { transform: "translate(-50%,0) scale(1.06,.88)", offset: 0.55 }, { transform: "translate(-50%,0) scale(1,1)" }], { duration: 280, easing: EASE.snap });
       anim(paperRef.current, [{ transform: "translateY(0)" }, { transform: "translateY(1.5px)", offset: 0.5 }, { transform: "none" }], { duration: 260, delay: 140, easing: EASE.tactile });
     }, []);
 

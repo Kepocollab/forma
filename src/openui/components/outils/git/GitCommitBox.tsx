@@ -26,6 +26,9 @@ const schema = z.object({
 const isCommitState = (v: unknown): v is CommitBoxState =>
   Boolean(v && typeof v === "object" && typeof (v as CommitBoxState).commits === "number" && Array.isArray((v as CommitBoxState).files));
 
+const stripGitStatusPrefix = (raw: string): string =>
+  raw.trim().replace(/^(?:\?\?|[MADRCU?!]{1,2})\s+/, "");
+
 export const GitCommitBox = defineComponent({
   name: "GitCommitBox",
   description:
@@ -61,11 +64,17 @@ export const GitCommitBox = defineComponent({
     const isLiveClean = Boolean(live && (live.isClean || live.files.length === 0));
 
     const items: readonly CommitFileItem[] = useMemo(() => {
-      if (!live) return demoModel.files;
+      if (!live) {
+        return demoModel.files.map((f) => {
+          const clean = stripGitStatusPrefix(f.name);
+          return clean === f.name ? f : { ...f, name: clean, note: f.note.replace(f.name, clean) };
+        });
+      }
       return live.files.slice(0, MAX_ROWS).map((f) => {
+        const cleanPath = stripGitStatusPrefix(f.path);
         const zoneLabel = f.staged ? (fr ? "index (staged)" : "staged") : (fr ? "copie de travail" : "working tree");
         return {
-          id: f.path, name: f.path, plus: f.plus, minus: f.minus,
+          id: f.path, name: cleanPath, plus: f.plus, minus: f.minus,
           staged: livePick[f.path] ?? f.staged,
           note: `${f.code || "M"} · ${zoneLabel}`,
         };
@@ -73,14 +82,14 @@ export const GitCommitBox = defineComponent({
     }, [live, demoModel.files, livePick, fr]);
 
     const displayNames = useMemo(() => {
-      const names = live ? live.files.map((f) => f.path) : demoModel.files.map((f) => f.name);
+      const names = items.map((f) => f.name);
       const counts = new Map<string, number>();
       names.forEach((n) => { const b = n.split("/").pop() ?? n; counts.set(b, (counts.get(b) ?? 0) + 1); });
       return new Map(names.map((n) => {
         const parts = n.split("/"); const base = parts.pop() ?? n;
         return [n, (counts.get(base) ?? 0) > 1 && parts.length > 0 ? `${parts[parts.length - 1]}/${base}` : base] as const;
       }));
-    }, [live, demoModel.files]);
+    }, [items]);
 
     const totalFiles = live ? live.files.length : items.length;
     const hiddenCount = Math.max(0, totalFiles - items.length);
@@ -112,7 +121,7 @@ export const GitCommitBox = defineComponent({
     const staged = items.filter((f) => f.staged);
     const cleanMsg = msg.trim() || (fr ? "Mise à jour" : "Update");
     const command = staged.length > 0
-      ? `git add ${staged.map((f) => quoteGitPath(f.name)).join(" ")} && git commit -m ${quoteGitMsg(cleanMsg)}`
+      ? `git add ${staged.map((f) => quoteGitPath(stripGitStatusPrefix(f.name))).join(" ")} && git commit -m ${quoteGitMsg(cleanMsg)}`
       : "git status";
 
     const renderFile = (f: CommitFileItem) => {
@@ -206,21 +215,23 @@ export const GitCommitBox = defineComponent({
                 aria-label={fr ? "Message du commit" : "Commit message"}
               />
             </div>
-            <button type="button" className="chip" disabled={loading} onClick={refresh}>
-              {fr ? "Actualiser" : "Refresh"}
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!isLiveClean && staged.length === 0}
-              onClick={() => copyGitCommand(command, fr)}
-            >
-              {isLiveClean
-                ? (fr ? "Copier git status" : "Copy git status")
-                : staged.length > 0
-                  ? (fr ? `Copier (${staged.length})` : `Copy (${staged.length})`)
-                  : (fr ? "Choisir 1 fichier" : "Pick 1 file")}
-            </button>
+            <div className="gt-actions">
+              <button type="button" className="chip" disabled={loading} onClick={refresh}>
+                {fr ? "Actualiser" : "Refresh"}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!isLiveClean && staged.length === 0}
+                onClick={() => copyGitCommand(command, fr)}
+              >
+                {isLiveClean
+                  ? (fr ? "Copier git status" : "Copy git status")
+                  : staged.length > 0
+                    ? (fr ? `Copier (${staged.length})` : `Copy (${staged.length})`)
+                    : (fr ? "Choisir 1 fichier" : "Pick 1 file")}
+              </button>
+            </div>
           </div>
         </div>
       </OutilFrame>

@@ -60,8 +60,7 @@ export const WeeklyMenu = defineComponent({
       buildFromProps,
     });
 
-    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; left: number; top: number } | null>(null);
-    const rootRef = useRef<HTMLDivElement | null>(null);
+    const [picker, setPicker] = useState<{ d: number; m: 0 | 1; left: number; top: number; bottom: number } | null>(null);
     const gridRef = useRef<HTMLDivElement | null>(null);
     const sendRef = useRef<HTMLButtonElement | null>(null);
     const lastChosenCellRef = useRef<string | null>(null);
@@ -106,16 +105,8 @@ export const WeeklyMenu = defineComponent({
     }, [state.cells]);
 
     const openCell = (cellEl: HTMLButtonElement, d: number, m: 0 | 1) => {
-      const rootEl = rootRef.current;
-      if (!rootEl) return;
-      const cellRect = cellEl.getBoundingClientRect();
-      const rootRect = rootEl.getBoundingClientRect();
-      const scale = rootEl.offsetWidth > 0 && rootRect.width > 0 ? rootRect.width / rootEl.offsetWidth : 1;
-      setPicker({
-        d, m,
-        left: (cellRect.left - rootRect.left) / scale,
-        top: (cellRect.bottom - rootRect.top) / scale + 4,
-      });
+      const r = cellEl.getBoundingClientRect();
+      setPicker({ d, m, left: r.left, top: r.top, bottom: r.bottom });
     };
 
     const chooseDish = (d: number, m: 0 | 1, val: MenuCellEntry) => {
@@ -180,7 +171,7 @@ export const WeeklyMenu = defineComponent({
         onPasteText={onPasteText}
         onSignature={onSignature}
       >
-        <div ref={rootRef} className="obj paper mn">
+        <div className="obj paper mn">
           <div className="mn-head">
             <span className="sec mn-week">{fr ? `Semaine ${week}` : `Week ${week}`}</span>
           </div>
@@ -236,8 +227,8 @@ export const WeeklyMenu = defineComponent({
           </div>
           {picker ? (
             <WeeklyMenuPopover
-              d={picker.d} m={picker.m} left={picker.left} top={picker.top} activeCur={activeCur}
-              rootRef={rootRef} fr={fr} onChoose={chooseDish} onClose={closePicker}
+              d={picker.d} m={picker.m} left={picker.left} top={picker.top} bottom={picker.bottom} activeCur={activeCur}
+              fr={fr} onChoose={chooseDish} onClose={closePicker}
             />
           ) : null}
         </div>

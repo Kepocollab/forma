@@ -12,7 +12,7 @@ export interface RealDesktopPopupProps {
   anchor: RefObject<HTMLButtonElement | null>;
   open: boolean;
   os: DesktopTargetOs;
-  onSelectOs: (os: DesktopTargetOs) => void;
+  onSelectOs?: (os: DesktopTargetOs) => void;
   bridgeState: RealDesktopBridgeState;
   onRecheck: () => Promise<boolean>;
   onLaunch: (buttonEl: HTMLElement | null) => Promise<boolean>;
@@ -107,6 +107,7 @@ export function RealDesktopPopup({
   };
 
   const ready = bridgeState === "ready" || bridgeState === "launched";
+  const openLocalPresent = usePanelPresence(ready, 180);
   const probing = bridgeState === "probing";
   const trustNote = os === "mac"
     ? (fr ? "1er lancement : Réglages Système → Confidentialité et sécurité → Ouvrir quand même." : "First launch: System Settings → Privacy & Security → Open Anyway.")
@@ -226,12 +227,15 @@ export function RealDesktopPopup({
                   <RefreshCw size={13} className="rd-spin-icon" aria-hidden="true" />
                   <span>{probing ? (fr ? "Vérification…" : "Checking…") : (fr ? "Vérifier la connexion" : "Check connection")}</span>
                 </button>
-                {ready && (
+                {openLocalPresent && (
                   <button
                     type="button"
                     className="rd-secondary rd-open-local forma-press forma-focus-glow"
                     data-testid="real-desktop-open-local"
-                    disabled={launching}
+                    data-closing={!ready ? "true" : undefined}
+                    aria-hidden={!ready || undefined}
+                    tabIndex={ready ? undefined : -1}
+                    disabled={launching || !ready}
                     onClick={handleOpenLocal}
                   >
                     <PlatformOsIcon os={os} size={13} />

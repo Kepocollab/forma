@@ -123,10 +123,10 @@ export const LeaveWhen = defineComponent({
     else if (left < -720) left += 1440;
     const isNow = left <= 10;
     const statusText = left < -0.5
-      ? (fr ? `En retard de ${dur(-left)}` : `${dur(-left)} late`)
+      ? (fr ? `En retard de ${dur(-left, lang)}` : `${dur(-left, lang)} late`)
       : isNow
         ? (fr ? "Pars maintenant" : "Leave now")
-        : (fr ? `dans ${dur(left)}` : `in ${dur(left)}`);
+        : (fr ? `dans ${dur(left, lang)}` : `in ${dur(left, lang)}`);
 
     const onSignature = useCallback(() => {
       anim(holeRef.current, [{ transform: "scale(1.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 320, easing: EASE.snap });
@@ -156,7 +156,7 @@ export const LeaveWhen = defineComponent({
         onSignature={onSignature}
       >
         <div ref={rootRef} {...(bindSource ? bindSource() : {})} className="obj tk" data-sk-nocontour="" data-testid="outil-partir">
-          <svg className="tk-shape" viewBox="0 0 360 190" aria-hidden="true">
+          <svg className="tk-shape" viewBox="0 0 360 190" preserveAspectRatio="none" aria-hidden="true">
             <path className="tk-out" d={TK_PATH} data-sk="" />
             <line className="tk-perf" x1="250" y1="16" x2="250" y2="174" data-sk="" />
           </svg>

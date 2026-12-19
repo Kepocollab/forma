@@ -101,12 +101,21 @@ function useNativeRoving(itemsKey: string): {
       pillRef.current.style.transition = "";
     }
     measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => measure()) : null;
+    let measureRaf = 0;
+    const scheduleMeasure = () => {
+      if (measureRaf) return;
+      measureRaf = requestAnimationFrame(() => {
+        measureRaf = 0;
+        measure();
+      });
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleMeasure) : null;
     observer?.observe(host);
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", scheduleMeasure);
     return () => {
+      if (measureRaf) cancelAnimationFrame(measureRaf);
       observer?.disconnect();
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", scheduleMeasure);
     };
   }, [itemsKey, measure]);
 
@@ -193,14 +202,23 @@ export interface NativeDockPopoverProps {
   onHide: () => void;
 }
 
+const BUILTIN_APP_IDS = new Set<DesktopAppId>(["explorer", "chrome", "trash"]);
+
 export function NativeDockPopover({
   fr, theme, windows, terminalOpen, closing = false,
   onChoose, onOpenApp, onOpenTerminal, onOpenCreations, onOpenLiveSettings, onToggleTheme, onHide,
 }: NativeDockPopoverProps): JSX.Element {
-  const visibleWindows = windows.filter((w) => w.open);
+  const winById = new Map(windows.map((w) => [w.id, w]));
+  const extraWindows = windows.filter((w) => w.open && !BUILTIN_APP_IDS.has(w.id));
+  const explorerWin = winById.get("explorer");
+  const chromeWin = winById.get("chrome");
+  const trashWin = winById.get("trash");
   const savedItems = useSavedCreations();
   const themeLabel = theme === "dark" ? (fr ? "Clair" : "Light") : (fr ? "Sombre" : "Dark");
   const choose = (action: () => void) => () => onChoose(action);
+  const appMeta = (win: NativeDockWindow | undefined) => (
+    win?.minimized ? <span className="ns-item-meta">{fr ? "réduite" : "min"}</span> : null
+  );
   return (
     <div id="ns-popover" className="ns-pop" role="dialog" aria-labelledby="ns-pop-title" data-native-hit
       data-closing={closing ? "true" : undefined} inert={closing || undefined}>
@@ -215,17 +233,23 @@ export function NativeDockPopover({
             </span>
           )}
         </button>
-        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(() => onOpenApp("explorer"))}>
-          {APP_ICON.explorer}<span>{fr ? "Explorateur" : "Explorer"}</span>
+        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow"
+          data-open={explorerWin?.open ? "true" : undefined} data-active={explorerWin?.active ? "true" : undefined}
+          data-minimized={explorerWin?.minimized ? "true" : undefined} onClick={choose(() => onOpenApp("explorer"))}>
+          {APP_ICON.explorer}<span className="ns-item-label">{fr ? "Explorateur" : "Explorer"}</span>{appMeta(explorerWin)}
         </button>
-        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(() => onOpenApp("chrome"))}>
-          {APP_ICON.chrome}<span>Chrome</span>
+        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow"
+          data-open={chromeWin?.open ? "true" : undefined} data-active={chromeWin?.active ? "true" : undefined}
+          data-minimized={chromeWin?.minimized ? "true" : undefined} onClick={choose(() => onOpenApp("chrome"))}>
+          {APP_ICON.chrome}<span className="ns-item-label">Chrome</span>{appMeta(chromeWin)}
         </button>
         <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" data-open={terminalOpen ? "true" : undefined} onClick={choose(onOpenTerminal)}>
-          <SquareTerminal size={15} strokeWidth={1.8} aria-hidden="true" /><span>Terminal</span>
+          <SquareTerminal size={15} strokeWidth={1.8} aria-hidden="true" /><span className="ns-item-label">Terminal</span>
         </button>
-        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(() => onOpenApp("trash"))}>
-          {APP_ICON.trash}<span>{fr ? "Corbeille" : "Trash"}</span>
+        <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow"
+          data-open={trashWin?.open ? "true" : undefined} data-active={trashWin?.active ? "true" : undefined}
+          data-minimized={trashWin?.minimized ? "true" : undefined} onClick={choose(() => onOpenApp("trash"))}>
+          {APP_ICON.trash}<span className="ns-item-label">{fr ? "Corbeille" : "Trash"}</span>{appMeta(trashWin)}
         </button>
         <button
           type="button"
@@ -235,16 +259,16 @@ export function NativeDockPopover({
           onClick={choose(onOpenLiveSettings ?? openLiveSettings)}
         >
           <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
-          <span>{fr ? "Réglages IA" : "AI Settings"}</span>
+          <span className="ns-item-label">{fr ? "Réglages IA" : "AI Settings"}</span>
         </button>
       </NativeRovingGroup>
-      {visibleWindows.length > 0 && (
+      {extraWindows.length > 0 && (
         <>
           <div className="ns-sep" aria-hidden="true" />
           <p className="ns-section">{fr ? "Fenêtres" : "Windows"}</p>
           <NativeRovingGroup className="ns-list" role="menu" ariaLabel={fr ? "Fenêtres ouvertes" : "Open windows"}
-            itemsKey={visibleWindows.map((w) => `${w.id}:${w.minimized ? "m" : "o"}:${w.active ? "a" : "i"}`).join("|")}>
-            {visibleWindows.map((win) => (
+            itemsKey={extraWindows.map((w) => `${w.id}:${w.minimized ? "m" : "o"}:${w.active ? "a" : "i"}`).join("|")}>
+            {extraWindows.map((win) => (
               <button key={win.id} type="button" role="menuitem" className="ns-item forma-press forma-focus-glow"
                 data-active={win.active ? "true" : undefined} data-minimized={win.minimized ? "true" : undefined}
                 onClick={choose(() => onOpenApp(win.id))}>

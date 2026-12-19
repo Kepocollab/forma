@@ -216,7 +216,6 @@ export function GoogleWorkspaceMenu({ onBeforeOpen, onOpenCalendar, onLaunchDemo
                   <div className="gw-account-row" data-testid="google-demo-active">
                     <div className="gw-account-id">
                       <span className="gw-account-name">{fr ? "Espace démo" : "Demo workspace"}</span>
-                      <span className="gw-account-email">{fr ? "Données d'exemple" : "Sample data"}</span>
                     </div>
                     <div className="gw-account-actions">
                       <button type="button" data-testid="google-demo-open" onClick={(e) => launchDemoPrompt(fr ? "Montre ma boîte mail et mon agenda" : "What's in my inbox and on my calendar?", e.currentTarget)} className="gw-soft-btn forma-press forma-focus-glow">

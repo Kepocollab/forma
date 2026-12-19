@@ -49,6 +49,7 @@ export class IntroPlayer {
   private prepared = false;
   private lastHandOpacity = "";
   private lastFaceOpacity = "";
+  private pendingSnapTk: number | null = null;
 
   constructor(
     private readonly els: IntroEls,
@@ -139,7 +140,8 @@ export class IntroPlayer {
     for (const r of [-16, 14, -12, 10, 0]) { await this.to("hrot", r, 85, inOut); if (!this.alive(tk)) return false; }
     this.face("neutral", "smile"); this.flash("f-wink", 430);
     if (!await ok(300)) return false;
-    await this.to("hand", 0, 160, inOut);
+    await Promise.all([this.to("hand", 0, 160, inOut), this.to("bob", 0, 220, inOut)]);
+    if (!this.alive(tk)) return false;
     if (!await ok(200)) return false;
     this.face("neutral");
     return this.alive(tk);
@@ -147,7 +149,9 @@ export class IntroPlayer {
 
   stop(): void {
     this.token += 1;
+    this.pendingSnapTk = null;
     window.cancelAnimationFrame(this.raf);
+    this.raf = 0;
     for (const id of this.timers) window.clearTimeout(id);
     this.timers.clear();
     for (const t of this.tweens) t.done();
@@ -192,19 +196,16 @@ export class IntroPlayer {
   private pose(pose: GlovePose): void { this.els.hand.dataset.pose = pose; }
 
   private snap(): void {
-    const tk = this.token;
-    const id = window.setTimeout(() => { this.timers.delete(id); if (this.alive(tk)) this.snapNow(); }, 0);
-    this.timers.add(id);
+    this.pendingSnapTk = this.token;
   }
 
   /** The snap: time hangs, then the wave sweeps the wall away and the tiles land in its wake. */
-  private snapNow(): void {
+  private snapNow(now: number): void {
     const [x, y] = snapPoint();
     const ctm = this.els.hand.getScreenCTM();
     const host = this.stage;
     if (!ctm || !host) return;
     const p = new DOMPoint(x, y).matrixTransform(ctm);
-    const now = performance.now();
     let reach: number;
     if (this.wall) reach = this.wall.snap(p.x, p.y, now);
     else {
@@ -233,6 +234,11 @@ export class IntroPlayer {
     }
     for (const w of this.waits) if (v >= w.at) { this.waits.delete(w); w.resolve(this.alive(w.tk)); }
     this.render(dt);
+    if (this.pendingSnapTk !== null) {
+      const tk = this.pendingSnapTk;
+      this.pendingSnapTk = null;
+      if (this.alive(tk)) this.snapNow(now);
+    }
   };
 
   private render(dt: number): void {

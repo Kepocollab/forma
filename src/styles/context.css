@@ -35,7 +35,8 @@
 .fc-source-chip-act { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 999px; color: var(--fg-muted); }
 .fc-overflow-chip { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); color: var(--fg); font-size: var(--label-size); font-weight: 500; }
 .fc-composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.fc-inline-offer { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); padding: 2px 4px 2px 10px; }
+.fc-inline-offer { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); padding: 2px 4px 2px 10px; animation: fc-chip-in 200ms var(--fc-silk) backwards; }
+.fc-inline-offer[data-closing="true"] { pointer-events: none; animation: fc-pop-out 180ms var(--ease-tactile) forwards; }
 .fc-inline-offer-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; font-size: var(--label-size); font-weight: 500; color: var(--fg); }
 .fc-inline-offer-close { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; color: var(--fg-muted); }
 .fc-suggested-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--bg-canvas); color: var(--fg); font-size: var(--label-size); font-weight: 550; }
@@ -226,6 +227,11 @@
   .fc-reader-include .fc-checkbox-input { top: -8px; left: -8px; width: 44px; height: 44px; }
   .fc-reader-include .fc-checkbox-box { width: 22px; height: 22px; }
 }
+@media (max-width: 859px), (pointer: coarse) {
+  .fc-inline-offer { padding: 0 2px 0 12px; }
+  .fc-inline-offer-btn { min-height: 44px; height: 44px; }
+  .fc-inline-offer-close { width: 44px; height: 44px; }
+}
 @media (max-width: 420px) {
   .fc-impact-shell { padding: 14px; gap: 12px; }
   .fc-message-card { padding: 12px 13px; }
@@ -246,8 +252,8 @@
   .fc-btn-primary { padding: 0 10px; font-size: var(--label-size); min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fc-composer-bar, .fc-popover, .fc-hover-preview, .fc-provenance, .fc-reader-drawer, .fc-ghost, .fc-source-chip { animation: none; }
+  .fc-composer-bar, .fc-popover, .fc-hover-preview, .fc-provenance, .fc-reader-drawer, .fc-ghost, .fc-source-chip, .fc-inline-offer { animation: none; }
   .fc-gantt-bar, .fc-milestone-flag, .fc-checkbox-box, .fc-source-chip, .fc-attach-btn, .fc-attach-btn > svg, .fc-thumb-img, .fc-hero-date-btn::after, .fc-quote-winner-btn::after { transition: none; }
   .fc-reader-drawer { transition: none !important; }
-  .fc-popover[data-closing="true"], .fc-hover-preview[data-closing="true"], .fc-provenance[data-closing="true"], .fc-reader-drawer[data-closing="true"] { animation: none; opacity: 0; }
+  .fc-popover[data-closing="true"], .fc-hover-preview[data-closing="true"], .fc-provenance[data-closing="true"], .fc-reader-drawer[data-closing="true"], .fc-inline-offer[data-closing="true"] { animation: none; opacity: 0; }
 }

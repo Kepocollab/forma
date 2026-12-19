@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from "react";
 import { cancelOutilDraw, enqueueOutilDraw, type DrawState } from "@/openui/components/outils/cadre/traitDrawEngine";
 import { prefersReduced } from "@/openui/components/outils/cadre/outilKit";
 import { WidgetActionBar } from "@/openui/components/outils/cadre/WidgetActionBar";
@@ -25,6 +25,8 @@ export function RichSurfaceFrame({
   drawKey, restored, streaming, className, cardRef, onContextMenu,
   onInspectCode, onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "en", children,
 }: RichSurfaceFrameProps) {
+  const reactId = useId();
+  const toolId = `rich-surface-${reactId}`;
   const [drawState, setDrawState] = useState<DrawState>(() => (restored || prefersReduced() ? "drawn" : "pending"));
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -43,7 +45,7 @@ export function RichSurfaceFrame({
     if (!frameEl || !stageEl || !objEl) { setDrawState("drawn"); return; }
     drawnKeyRef.current = drawKey;
     enqueueOutilDraw({
-      toolId: "rich-surface",
+      toolId,
       frameEl,
       stageEl,
       objEl,
@@ -51,8 +53,20 @@ export function RichSurfaceFrame({
       force: true,
       onStateChange: (s) => setDrawState(s),
     });
-    return () => cancelOutilDraw("rich-surface");
-  }, [drawKey, restored, streaming]);
+    return () => cancelOutilDraw(toolId);
+  }, [drawKey, restored, streaming, toolId]);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onContextMenu) return;
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = cardRef.current?.getBoundingClientRect();
+      const clientX = r ? Math.round(r.left + Math.min(r.width / 2, 160)) : 120;
+      const clientY = r ? Math.round(r.top + 36) : 120;
+      cardRef.current?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
+    }
+  };
 
   const inspectCode = onInspectCode ?? (() => {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } }));
@@ -63,9 +77,11 @@ export function RichSurfaceFrame({
       <div ref={stageRef} className="outil-stage">
         <div
           ref={cardRef}
+          tabIndex={-1}
           data-sk=""
           className={`rich-draw-card ${className}`}
           onContextMenu={onContextMenu}
+          onKeyDown={onKeyDown}
         >
           <WidgetActionBar
             variant="inset"

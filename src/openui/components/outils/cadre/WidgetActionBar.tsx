@@ -65,8 +65,8 @@ export function WidgetActionBar({
       ) : null}
       {onSave ? (
         <button type="button" data-testid="widget-action-save" data-saved={saved ? "true" : undefined}
-          aria-label={saveLabel} title={saveLabel} className="outil-action-btn"
-          onClick={() => triggerWidgetSaveFlash(onSave, timerRef, setSaved)}>
+          aria-disabled={saved || undefined} aria-label={saveLabel} title={saveLabel} className="outil-action-btn"
+          onClick={() => { if (saved || timerRef.current !== null) return; triggerWidgetSaveFlash(onSave, timerRef, setSaved); }}>
           {saved ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Bookmark size={14} strokeWidth={1.8} aria-hidden="true" />}
         </button>
       ) : null}

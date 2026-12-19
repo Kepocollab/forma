@@ -58,6 +58,7 @@ export const FormaRange = memo(function FormaRange({
   const settleTargetRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
+  const detentActiveRef = useRef(false);
   const held = useRef<HeldPointer | null>(null);
   const settlingRef = useRef(false);
   const fineAnchorRef = useRef<{ clientX: number; ratio: number } | null>(null);
@@ -100,6 +101,7 @@ export const FormaRange = memo(function FormaRange({
     stretch.reset(carrierRef.current);
     fineAnchorRef.current = null;
     setFineActive(false);
+    detentActiveRef.current = false;
     setDetentActive(false);
     settleTargetRef.current = target ?? ratioForDomain(lastEmittedRef.current);
     enableSettling();
@@ -158,8 +160,8 @@ export const FormaRange = memo(function FormaRange({
     continuousRef.current = detented.ratio;
     stretch.sample(carrierRef.current, clientX);
     writeVisual(detented.ratio);
-    if (detented.snappedMark && !detentActive) setDetentActive(true);
-    else if (!detented.snappedMark && detentActive) setDetentActive(false);
+    const snapped = Boolean(detented.snappedMark);
+    if (snapped !== detentActiveRef.current) { detentActiveRef.current = snapped; setDetentActive(snapped); }
     emitDomain(snapRatioToDomain(detented.ratio, lo, hi, st, false));
   };
 

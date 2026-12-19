@@ -118,7 +118,14 @@ a.rd-primary { text-decoration: none; }
 .rd-dev-chev { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 .rd-dev-chev[data-open="true"] { transform: rotate(180deg); }
 .rd-dev-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.rd-open-local { flex: 0 0 auto; }
+.rd-open-local {
+  flex: 0 0 auto;
+  animation: rd-blur-swap 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rd-open-local[data-closing="true"] {
+  pointer-events: none;
+  animation: rd-note-out 180ms var(--ease-tactile) forwards;
+}
 
 .rd-accordion {
   display: grid;
@@ -229,6 +236,11 @@ a.rd-primary { text-decoration: none; }
 @media (max-width: 639px), (pointer: coarse) {
   .dm-trigger { width: 44px; min-width: 44px; height: 44px; padding: 0; }
   .dm-trigger::after { inset: 0; }
+  .rd-head .fs-icon { width: 44px; height: 44px; }
+  .rd-primary, .rd-secondary { height: auto; min-height: 44px; }
+  .rd-text-link, .rd-dev-toggle { min-height: 44px; }
+  .rd-cmd { height: auto; min-height: 44px; padding: 2px 4px 2px 12px; }
+  .rd-copy { width: 44px; height: 44px; flex: none; }
 }
 @media (min-width: 881px) and (pointer: coarse) {
   .dm-trigger { width: auto; padding: 0 12px; }
@@ -238,7 +250,7 @@ a.rd-primary { text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dm-trigger, .dm-pane, .dm-apple-icon, .dm-preview-icon, .rd-primary, .rd-accordion, .rd-secondary, .rd-copy, .rd-spin-icon { transition: none; transform: none; }
-  .rd-icon-morph, .rd-morph, .rd-status-note, .rd-primary[data-launching="true"]::after, .rd-secondary[data-probing="true"] .rd-spin-icon { animation: none; filter: none; }
-  .rd-status-note[data-closing="true"] { opacity: 0; }
+  .rd-icon-morph, .rd-morph, .rd-status-note, .rd-open-local, .rd-primary[data-launching="true"]::after, .rd-secondary[data-probing="true"] .rd-spin-icon { animation: none; filter: none; }
+  .rd-status-note[data-closing="true"], .rd-open-local[data-closing="true"] { opacity: 0; }
   .rd-dev-chev { transition: none; }
 }

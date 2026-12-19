@@ -6,7 +6,7 @@ import { useFormaHost } from "@/openui/hostContext";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-git.css";
 import "@/styles/outils-github.css";
-import { OutilFrame, anim, clamp, EASE } from "../cadre";
+import { OutilFrame, SmoothHeight, anim, clamp, EASE } from "../cadre";
 import { LiquidTime } from "../temps/LiquidTime";
 import { useGitToolState } from "../git/gitShared";
 import {
@@ -65,7 +65,7 @@ export const GitHubPrGate = defineComponent({
     const passCount = checks.filter((c) => c.conclusion === "success" || c.conclusion === "neutral").length;
     const failCount = checks.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
     const checksText = !isLive
-      ? (fr ? "Démo · vérifs simulées" : "Demo · sample checks")
+      ? (fr ? "Simulées" : "Sample")
       : checks.length === 0
         ? (fr ? "Aucun check récent" : "No recent checks")
         : failCount > 0
@@ -117,7 +117,6 @@ export const GitHubPrGate = defineComponent({
               <h3 className="ttl min-w-0 flex-1 leading-snug" data-ink="" title={headerTitle} style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                 {headerTitle}
               </h3>
-              {activePr?.draft ? <span className="gt-badge is-warn shrink-0">{fr ? "Brouillon" : "Draft"}</span> : null}
             </div>
             <div className="flex items-center justify-between gap-2 min-w-0">
               {!isLive ? (
@@ -157,57 +156,61 @@ export const GitHubPrGate = defineComponent({
             </div>
           ) : null}
 
-          {isLive && pulls.length === 0 ? (
-            <div className="gcm-empty" data-sk="struct">
-              {fr ? `Aucune PR ouverte sur ${repo || "ce dépôt"}` : `No open PRs on ${repo || "this repository"}`}
-            </div>
-          ) : (
-            <div className="gpr-gates">
-              <div className="gpr-gate" data-sk="struct">
-                <span className="sec">{fr ? "Tests auto" : "Checks"}</span>
-                <span className={`gpr-val${failCount > 0 ? " is-wait" : ""}`}>{checksText}</span>
+          <SmoothHeight swapKey={isLive && pulls.length === 0 ? "empty" : `gates-${activePr?.number ?? "demo"}`}>
+            {isLive && pulls.length === 0 ? (
+              <div className="gcm-empty" data-sk="struct">
+                {fr ? `Aucune PR ouverte sur ${repo || "ce dépôt"}` : `No open PRs on ${repo || "this repository"}`}
               </div>
-              <div className="gpr-gate" data-sk="struct">
-                <span className="sec">{fr ? "Statut" : "Status"}</span>
-                <span className={`gpr-val${activePr?.draft ? " is-wait" : ""}`}>
-                  {activePr?.draft ? (fr ? "Brouillon" : "Draft") : (fr ? "Ouverte" : "Open")}
-                </span>
+            ) : (
+              <div className="gpr-gates">
+                <div className="gpr-gate" data-sk="struct">
+                  <span className="sec">{fr ? "Tests auto" : "Checks"}</span>
+                  <span className={`gpr-val${failCount > 0 ? " is-wait" : ""}`}>{checksText}</span>
+                </div>
+                <div className="gpr-gate" data-sk="struct">
+                  <span className="sec">{fr ? "Statut" : "Status"}</span>
+                  <span className={`gpr-val${activePr?.draft ? " is-wait" : ""}`}>
+                    {activePr?.draft ? (fr ? "Brouillon" : "Draft") : (fr ? "Ouverte" : "Open")}
+                  </span>
+                </div>
+                <div className="gpr-gate" data-sk="struct">
+                  <span className="sec">{fr ? "Relecture locale" : "Local prep"}</span>
+                  <span className={`gpr-val num${ready ? "" : " is-wait"}`} data-role="reviewVal">
+                    <LiquidTime text={reviewTxt} running={false} done={false} />
+                  </span>
+                </div>
               </div>
-              <div className="gpr-gate" data-sk="struct">
-                <span className="sec">{fr ? "Relecture locale" : "Local prep"}</span>
-                <span className={`gpr-val num${ready ? "" : " is-wait"}`} data-role="reviewVal">
-                  <LiquidTime text={reviewTxt} running={false} done={false} />
-                </span>
-              </div>
-            </div>
-          )}
+            )}
+          </SmoothHeight>
 
-          {!isLive ? (
-            <div className="gpr-notes" data-ink="">
-              {model.notes.map((n) => (
-                <div key={n.id} className={`gpr-note${n.done ? " is-done" : ""}`}>
-                  <div className="gpr-note-txt">
-                    <span className="gpr-who">{n.who}</span>
-                    <span className="gpr-msg"><span className="gt-strike">{n.msg}</span></span>
+          <SmoothHeight swapKey={!isLive ? "notes" : checks.length > 0 ? `checks-${activePr?.number ?? "repo"}` : "empty"}>
+            {!isLive ? (
+              <div className="gpr-notes" data-ink="">
+                {model.notes.map((n) => (
+                  <div key={n.id} className={`gpr-note${n.done ? " is-done" : ""}`}>
+                    <div className="gpr-note-txt">
+                      <span className="gpr-who">{n.who}</span>
+                      <span className="gpr-msg"><span className="gt-strike">{n.msg}</span></span>
+                    </div>
+                    <button type="button" className="chip gpr-check-btn" aria-pressed={n.done} onClick={() => toggleNote(n.id)}>
+                      {n.done ? (fr ? "Fait" : "Done") : (fr ? "Cocher" : "Check")}
+                    </button>
                   </div>
-                  <button type="button" className="chip" aria-pressed={n.done} onClick={() => toggleNote(n.id)}>
-                    {n.done ? (fr ? "Fait" : "Done") : (fr ? "Cocher" : "Check")}
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : checks.length > 0 ? (
-            <div className="gpr-notes" data-ink="">
-              {checks.slice(0, 3).map((chk, idx) => (
-                <div key={`${chk.name}-${idx}`} className="gpr-note">
-                  <div className="gpr-note-txt">
-                    <span className="gpr-who">{chk.name}</span>
-                    <span className="gpr-msg">{chk.conclusion || chk.status}</span>
+                ))}
+              </div>
+            ) : checks.length > 0 ? (
+              <div className="gpr-notes" data-ink="">
+                {checks.slice(0, 3).map((chk, idx) => (
+                  <div key={`${chk.name}-${idx}`} className="gpr-note">
+                    <div className="gpr-note-txt">
+                      <span className="gpr-who">{chk.name}</span>
+                      <span className="gpr-msg">{chk.conclusion || chk.status}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                ))}
+              </div>
+            ) : <div />}
+          </SmoothHeight>
 
           <div className="gpr-foot">
             <button type="button" className="chip" disabled={loading} onClick={refresh}>
@@ -218,7 +221,7 @@ export const GitHubPrGate = defineComponent({
                 {fr ? "Ouvrir sur GitHub ↗" : "Open on GitHub ↗"}
               </a>
             ) : (
-              <span className="gt-badge">{fr ? "Lecture seule" : "Read-only"}</span>
+              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
             )}
           </div>
         </div>

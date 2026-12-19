@@ -61,8 +61,8 @@ describe("GitToolsMenu", () => {
     expect(css).toContain("translate3d(0, -2.5px, 0) rotate(0deg)");
     expect(css).toContain("translate3d(4px, -1.5px, 0) rotate(9deg)");
     expect(css).not.toMatch(/transition:[^;{}]*box-shadow/);
-    expect(css).toContain("#181613");
-    expect(css).toContain("#F5F1E9");
+    expect(css).toContain(".gt-item .gt-icon-github { color: var(--fg); }");
+    expect(css).toContain("color: var(--monid-mark);");
     expect(css).toContain("height: 44px");
     expect(css).toContain("min-height: 44px");
     expect(css).toContain(".gt-drawer-wrap");
@@ -78,8 +78,9 @@ describe("GitToolsMenu", () => {
     expect(itemSub).toContain("font-size: 12px");
     expect(itemSub).toContain("white-space: nowrap");
     expect(css).toContain(".gt-item-sub[data-on]");
-    expect(css).toContain("#0016D7");
-    expect(css).toContain("#6B97FF");
+    const tokens = readFileSync(new URL("../../styles/tokens.css", import.meta.url), "utf8");
+    expect(tokens).toContain("--monid-mark: #0016D7;");
+    expect(tokens).toContain("--monid-mark: #6B97FF;");
     expect(css).not.toContain("#F4F7FC");
     expect(css).toContain(".gt-roving-pill");
     expect(css).not.toMatch(/\.gt-action-btn:hover[^{]*\{[^}]*background:/);

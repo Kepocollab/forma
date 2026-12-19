@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type JSX } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type JSX } from "react";
 import "@/styles/companion.css";
 import { TraitCompanion } from "./trait/TraitCompanion";
 import { homeBase, type HomeMood, type TraitCue } from "./trait/traitCues";
@@ -42,11 +42,14 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
   doneRef.current = onIntroEnd;
   const moodRef = useRef(mood);
   moodRef.current = mood;
+  const handleIntroDone = useCallback((): void => {
+    doneRef.current?.();
+  }, []);
   const [waiting, setWaiting] = useState(() => mood === "entering" && !intro);
   useEffect(() => {
     if (intro || mood !== "entering") { setWaiting(false); return; }
     let live = true, wink = 0, settle = 0;
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       setWaiting(false);
       doneRef.current?.();
@@ -77,7 +80,7 @@ export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intr
     <span ref={anchor} className="fm-companion-anchor" data-intro={intro ? "" : undefined} data-waiting={waiting && !intro ? "" : undefined}>
       <TraitCompanion base={homeBase(mood)} cue={cue} tether="free" bounds=".fm-companion-stage"
         label={label} expanded={open} className="fm-companion-trait" testId="forma-companion-orb" onActivate={onClick} />
-      {intro && <IntroStage onDone={() => onIntroEnd?.()} />}
+      {intro && <IntroStage onDone={handleIntroDone} />}
       {!intro && <PhenixEgg anchor={anchor} lang={lang} />}
     </span>
   );

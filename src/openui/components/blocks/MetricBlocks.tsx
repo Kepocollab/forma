@@ -46,7 +46,7 @@ export const MetricTile = defineComponent({
         data-interactive={interactive ? "true" : "false"}
         className={`relative flex min-w-0 cursor-default flex-col justify-start gap-1.5 bg-[var(--surface)] px-3.5 py-3 sm:px-4 sm:py-3.5 only:flex-row only:flex-wrap only:items-center only:justify-between only:gap-x-4 ${patchClass(isPatched, pulseKey)}`}
       >
-        <div className="flex items-start justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1.5">
           <span className="min-w-0 whitespace-normal break-words text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
             {labelText}
           </span>
@@ -56,7 +56,7 @@ export const MetricTile = defineComponent({
               onClick={(e) => openProv(e.currentTarget)}
               aria-label={`Source: ${labelText}`}
               data-testid={`provenance-trigger-${sourceRef}`}
-              className="forma-press forma-focus-glow shrink-0 cursor-pointer rounded-full px-1.5 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]"
+              className="forma-press forma-focus-glow inline-flex min-h-[24px] min-w-[24px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full px-1.5 py-0.5 text-[12px] leading-4 text-[var(--fg-muted)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(hover:hover)]:hover:text-[var(--fg)]"
             >
               ↗
             </button>
@@ -81,8 +81,10 @@ export const MetricTile = defineComponent({
 function gridClass(count: number): string {
   if (count <= 1) return "grid grid-cols-1";
   if (count === 2) return "grid grid-cols-2";
-  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1";
-  return "grid grid-cols-2 sm:grid-cols-4";
+  if (count === 3) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1";
+  if (count === 5) return "grid grid-cols-2 sm:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child]:col-span-2";
+  if (count === 6) return "grid grid-cols-2 sm:grid-cols-3";
+  return "grid grid-cols-2 sm:grid-cols-4 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1";
 }
 
 export const MetricStrip = defineComponent({

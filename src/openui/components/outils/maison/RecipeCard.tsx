@@ -240,19 +240,16 @@ export const RecipeCard = defineComponent({
                       <span className="rp-s" onClick={(e) => selection.toggleSelect(id, e)}>
                         <span className="rp-s-txt">{step}</span>
                         {mins !== null ? (
-                          <>
-                            {" "}
-                            <button
-                              type="button" className="chip rp-timer"
-                              onClick={(e) => { e.stopPropagation(); launchTimer(mins, e.currentTarget); }}
-                            >
-                              <svg viewBox="0 0 16 16" aria-hidden="true">
-                                <circle cx="8" cy="9" r="5.2" />
-                                <path d="M8 6.4V9l1.6 1M6.6 2.2h2.8" />
-                              </svg>
-                              {mins} min
-                            </button>
-                          </>
+                          <button
+                            type="button" className="chip rp-timer"
+                            onClick={(e) => { e.stopPropagation(); launchTimer(mins, e.currentTarget); }}
+                          >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <circle cx="8" cy="9" r="5.2" />
+                              <path d="M8 6.4V9l1.6 1M6.6 2.2h2.8" />
+                            </svg>
+                            {mins} min
+                          </button>
                         ) : null}
                       </span>
                     </li>

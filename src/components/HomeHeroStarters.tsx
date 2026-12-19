@@ -1,6 +1,9 @@
-import type { JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 import type { ContextLang } from "@/context/types";
 import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreations";
+
+const RECENT_EXIT_MS = 240;
+const prefersReducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const HOME_STARTER_PROMPTS: Readonly<Record<ContextLang, readonly string[]>> = {
   en: [
@@ -15,10 +18,10 @@ export const HOME_STARTER_PROMPTS: Readonly<Record<ContextLang, readonly string[
   ],
 };
 
-export function HomeHeroHeader({ lang }: { lang: ContextLang }): JSX.Element {
+export function HomeHeroHeader({ lang, hidden = false }: { lang: ContextLang; hidden?: boolean }): JSX.Element {
   const fr = lang === "fr";
   return (
-    <header className="fm-home-hero" data-testid="forma-home-hero">
+    <header className="fm-home-hero" data-testid="forma-home-hero" aria-hidden={hidden ? true : undefined} inert={hidden ? true : undefined}>
       <h1 className="fm-home-headline">
         {fr ? "Une invite, un micro-outil vivant." : "Turn a prompt into a live micro-app."}
       </h1>
@@ -34,10 +37,11 @@ export function HomeHeroHeader({ lang }: { lang: ContextLang }): JSX.Element {
 export interface HomeStarterChipsProps {
   lang: ContextLang;
   disabled?: boolean;
+  hidden?: boolean;
   onSelect: (prompt: string) => void;
 }
 
-export function HomeStarterChips({ lang, disabled = false, onSelect }: HomeStarterChipsProps): JSX.Element {
+export function HomeStarterChips({ lang, disabled = false, hidden = false, onSelect }: HomeStarterChipsProps): JSX.Element {
   const fr = lang === "fr";
   const prompts = HOME_STARTER_PROMPTS[lang];
   return (
@@ -46,6 +50,8 @@ export function HomeStarterChips({ lang, disabled = false, onSelect }: HomeStart
       role="group"
       aria-label={fr ? "Exemples d'invites" : "Starter prompts"}
       data-testid="forma-starter-chips"
+      aria-hidden={hidden ? true : undefined}
+      inert={hidden ? true : undefined}
     >
       {prompts.map((prompt) => (
         <button
@@ -63,33 +69,58 @@ export function HomeStarterChips({ lang, disabled = false, onSelect }: HomeStart
   );
 }
 
-export function HomeRecentCreations({ lang, disabled = false }: { lang: ContextLang; disabled?: boolean }): JSX.Element | null {
+export function HomeRecentCreations({ lang, disabled = false, hidden = false }: { lang: ContextLang; disabled?: boolean; hidden?: boolean }): JSX.Element {
   const items = useSavedCreations();
-  if (items.length === 0) return null;
+  const hasItems = items.length > 0;
+  const [mounted, setMounted] = useState(() => items.slice(0, 3));
+  const [open, setOpen] = useState(() => hasItems);
+
+  useEffect(() => {
+    if (hasItems) {
+      setMounted(items.slice(0, 3));
+      if (prefersReducedMotion()) { setOpen(true); return; }
+      const raf = window.requestAnimationFrame(() => setOpen(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+    setOpen(false);
+    if (prefersReducedMotion()) {
+      setMounted((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted((prev) => (prev.length === 0 ? prev : [])), RECENT_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [hasItems, items]);
+
   const fr = lang === "fr";
-  const recent = items.slice(0, 3);
+  const isInert = hidden || !open;
   return (
-    <div
-      className="fm-home-recent"
-      role="group"
-      aria-label={fr ? "Créations récentes" : "Recent creations"}
-      data-testid="forma-home-recent"
-    >
-      <span className="fm-recent-label">{fr ? "Récents" : "Recent"}</span>
-      <div className="fm-recent-list">
-        {recent.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="fm-recent-pill"
-            data-testid="forma-recent-item"
-            disabled={disabled}
-            title={item.title}
-            onClick={(e) => dispatchOpenCreation(item, e.currentTarget.getBoundingClientRect())}
+    <div className="fm-home-recent-wrap" data-open={open ? "true" : "false"} aria-hidden={isInert ? true : undefined} inert={isInert ? true : undefined}>
+      <div className="fm-home-recent-inner">
+        {mounted.length > 0 && (
+          <div
+            className="fm-home-recent"
+            role="group"
+            aria-label={fr ? "Créations récentes" : "Recent creations"}
+            data-testid="forma-home-recent"
           >
-            <span className="fm-recent-title">{item.title}</span>
-          </button>
-        ))}
+            <span className="fm-recent-label">{fr ? "Récents" : "Recent"}</span>
+            <div className="fm-recent-list">
+              {mounted.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="fm-recent-pill"
+                  data-testid="forma-recent-item"
+                  disabled={disabled}
+                  title={item.title}
+                  onClick={(e) => dispatchOpenCreation(item, e.currentTarget.getBoundingClientRect())}
+                >
+                  <span className="fm-recent-title">{item.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

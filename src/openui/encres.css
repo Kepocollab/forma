@@ -41,7 +41,7 @@
 .fp .fp-days-entry {
   border-radius: 6px;
   min-height: 36px;
-  text-decoration: underline dotted var(--fp-grey);
+  text-decoration: underline solid var(--fp-grey);
   text-underline-offset: 4px;
   cursor: text;
 }
@@ -137,7 +137,11 @@
   .forma-period-key button { height: 44px; width: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-ink] .forma-radar circle { transition: r 140ms var(--ease-tactile); }
+  [data-ink] .forma-radar circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 140ms var(--ease-tactile);
+  }
 }
 
 @media (forced-colors: active) {

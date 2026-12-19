@@ -34,6 +34,7 @@ function trackVertical(e: ReactPointerEvent<HTMLElement>, handle: HTMLElement | 
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
 }
 type PopState = { readonly mode: "event"; readonly id: string } | { readonly mode: "add"; readonly start: number; readonly maxDur: number };
+type PopView = { readonly mode: "event"; readonly ev: CalEvent } | { readonly mode: "add"; readonly start: number; readonly maxDur: number };
 const propsSchema = z.object({ day: z.string().default("2026-12-15"), state: reactive(z.string()), lang: z.enum(["fr", "en"]).optional() });
 
 export const CalendarPlanner = defineComponent({
@@ -185,15 +186,26 @@ export const CalendarPlanner = defineComponent({
       }, () => {
         node.classList.remove("is-drag");
         const snapped = clamp(Math.round(live / 15) * 15, 30, maxDur);
-        node.style.transition = prefersReduced() ? "none" : `height 220ms ${SLIDE_EASE}`;
+        node.style.transition = "";
         node.style.height = `${heightFor(snapped).toFixed(1)}px`;
         if (timeEl) timeEl.textContent = `${fmtHm(ev.start)} – ${fmtHm(ev.start + snapped)}`;
         commitEvent(ev.id, { dur: snapped });
-        window.setTimeout(() => { if (node.isConnected) node.style.transition = ""; }, 240);
       });
     };
     const popEvent = pop?.mode === "event" ? dayEvents.find((e) => e.id === pop.id) ?? null : null;
     const addPop = pop?.mode === "add" ? pop : null;
+    const livePop: PopView | null = pop?.mode === "event" && popEvent ? { mode: "event", ev: popEvent } : addPop ? { mode: "add", start: addPop.start, maxDur: addPop.maxDur } : null;
+    const [retainedPop, setRetainedPop] = useState<PopView | null>(null);
+    const liveKey = livePop?.mode === "event" ? `e:${livePop.ev.id}:${livePop.ev.start}:${livePop.ev.dur}` : livePop ? `a:${livePop.start}:${livePop.maxDur}` : "";
+    useEffect(() => {
+      if (livePop) { setRetainedPop(livePop); return; }
+      const timer = window.setTimeout(() => setRetainedPop(null), prefersReduced() ? 0 : 240);
+      return () => window.clearTimeout(timer);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [liveKey]);
+    const shownPop = livePop ?? retainedPop;
+    const shownEv = shownPop?.mode === "event" ? shownPop.ev : null;
+    const shownAdd = shownPop?.mode === "add" ? shownPop : null;
     const openMeet = (ev: CalEvent, msg: string) => { if (ev.htmlLink) void openExternalUrl(ev.htmlLink); emitOutilToast(msg); };
 
     return (
@@ -233,44 +245,47 @@ export const CalendarPlanner = defineComponent({
                 })}
               </div>
               <div className="ws-cal-events">
-                {dayEvents.map((ev) => (
-                  <div key={ev.id} data-ev-id={ev.id} data-no-drag="true" data-sk="struct" onPointerDown={(e) => startDrag(e, ev)} className={`ws-cal-ev${ev.dur < 45 ? " is-compact" : ""}${hasEventConflict(ev, dayEvents) ? " is-conflict" : ""}`} style={{ "--ev-ink": `var(--ws-${ev.ink})`, transform: `translate3d(0, ${topFor(ev.start).toFixed(1)}px, 0)`, height: `${heightFor(ev.dur).toFixed(1)}px` } as CSSProperties}>
-                    <div className="ws-cal-ev-top"><span className="ws-cal-ev-title">{ev.title}</span><span className="ws-cal-ev-time num">{fmtHm(ev.start)} – {fmtHm(ev.start + ev.dur)}</span></div>
-                    <div className="ws-cal-ev-sub">
-                      <span className="ws-cal-ev-meta">{ev.meta}</span>
-                      {ev.visio ? <button type="button" className="ws-cal-meet-pill" data-no-drag="true" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openMeet(ev, fr ? `Google Meet lancé · ${ev.title}` : `Google Meet launched · ${ev.title}`); }}>Meet ↗</button> : null}
+                {dayEvents.map((ev) => {
+                  const evH = heightFor(ev.dur), compact = ev.dur <= 45 || evH < 46;
+                  return (
+                    <div key={ev.id} data-ev-id={ev.id} data-no-drag="true" data-sk="struct" onPointerDown={(e) => startDrag(e, ev)} className={`ws-cal-ev${compact ? " is-compact" : ""}${hasEventConflict(ev, dayEvents) ? " is-conflict" : ""}`} style={{ "--ev-ink": `var(--ws-${ev.ink})`, transform: `translate3d(0, ${topFor(ev.start).toFixed(1)}px, 0)`, height: `${evH.toFixed(1)}px` } as CSSProperties}>
+                      <div className="ws-cal-ev-top"><span className="ws-cal-ev-title">{ev.title}</span><span className="ws-cal-ev-time num">{fmtHm(ev.start)} – {fmtHm(ev.start + ev.dur)}</span></div>
+                      <div className="ws-cal-ev-sub">
+                        <span className="ws-cal-ev-meta">{ev.meta}</span>
+                        {ev.visio ? <button type="button" className="ws-cal-meet-pill" data-no-drag="true" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openMeet(ev, fr ? `Google Meet lancé · ${ev.title}` : `Google Meet launched · ${ev.title}`); }}>Meet ↗</button> : null}
+                      </div>
+                      <div className="ws-cal-ev-resize" data-no-drag="true" title={fr ? "Étirer la durée" : "Resize duration"} onPointerDown={(e) => startResize(e, ev)} />
                     </div>
-                    <div className="ws-cal-ev-resize" data-no-drag="true" title={fr ? "Étirer la durée" : "Resize duration"} onPointerDown={(e) => startResize(e, ev)} />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               {dayMeta.isToday && dayMeta.nowMin !== undefined ? <div className="ws-cal-now" aria-hidden="true" style={{ top: (clamp(dayMeta.nowMin, CAL_START_MIN, CAL_END_MIN) - CAL_START_MIN) * PX_PER_MIN }}><i /><b /></div> : null}
             </div>
           </div>
-          <div className="ws-cal-pop" data-no-drag="true" data-open={popOpen ? "true" : "false"} aria-live="polite">
-            {pop?.mode === "event" && popEvent ? (
+          <div className="ws-cal-pop" data-no-drag="true" data-open={popOpen ? "true" : "false"} aria-hidden={!popOpen} aria-live="polite">
+            {shownEv ? (
               <>
                 <div className="ws-cal-pop-head">
-                  <div><div className="ws-cal-pop-title">{popEvent.title}</div><div className="ws-cal-pop-time num">{fmtHm(popEvent.start)} – {fmtHm(popEvent.start + popEvent.dur)} · {popEvent.meta}</div></div>
+                  <div><div className="ws-cal-pop-title">{shownEv.title}</div><div className="ws-cal-pop-time num">{fmtHm(shownEv.start)} – {fmtHm(shownEv.start + shownEv.dur)} · {shownEv.meta}</div></div>
                   <button type="button" className="ws-cal-pop-close" aria-label={fr ? "Fermer" : "Close"} onClick={() => setPop(null)}>×</button>
                 </div>
-                <div className="ws-cal-pop-note">{popEvent.note}</div>
+                <div className="ws-cal-pop-note">{shownEv.note}</div>
                 <div className="ws-cal-pop-acts">
-                  {popEvent.visio ? <button type="button" className="ws-mini-pill done" onClick={() => { setPop(null); openMeet(popEvent, fr ? `Visio ouverte · ${popEvent.title}` : `Meeting opened · ${popEvent.title}`); }}>Meet ↗</button> : null}
-                  <button type="button" className="ws-mini-pill" title={fr ? "Décaler de 30 min" : "Shift 30 min later"} onClick={() => nudgeEvent(popEvent, 30, 0)}>+30 min</button>
-                  <button type="button" className="ws-mini-pill" title={fr ? "Prolonger de 15 min" : "Extend by 15 min"} onClick={() => nudgeEvent(popEvent, 0, 15)}>+15 min</button>
-                  <button type="button" className="ws-mini-pill" onClick={() => removeEvent(popEvent)}>{fr ? "Retirer" : "Remove"}</button>
+                  {shownEv.visio ? <button type="button" className="ws-mini-pill done" onClick={() => { setPop(null); openMeet(shownEv, fr ? `Visio ouverte · ${shownEv.title}` : `Meeting opened · ${shownEv.title}`); }}>Meet ↗</button> : null}
+                  <button type="button" className="ws-mini-pill" title={fr ? "Décaler de 30 min" : "Shift 30 min later"} onClick={() => nudgeEvent(shownEv, 30, 0)}>+30 min</button>
+                  <button type="button" className="ws-mini-pill" title={fr ? "Prolonger de 15 min" : "Extend by 15 min"} onClick={() => nudgeEvent(shownEv, 0, 15)}>+15 min</button>
+                  <button type="button" className="ws-mini-pill" onClick={() => removeEvent(shownEv)}>{fr ? "Retirer" : "Remove"}</button>
                 </div>
               </>
-            ) : addPop ? (
+            ) : shownAdd ? (
               <>
                 <div className="ws-cal-pop-head">
-                  <div><div className="ws-cal-pop-title">{fr ? "Bloquer ce créneau" : "Block this slot"}</div><div className="ws-cal-pop-time num" style={{ color: "var(--ws-forest)" }}>{fmtHm(addPop.start)} – {fmtHm(addPop.start + Math.min(60, addPop.maxDur))}</div></div>
+                  <div><div className="ws-cal-pop-title">{fr ? "Bloquer ce créneau" : "Block this slot"}</div><div className="ws-cal-pop-time num" style={{ color: "var(--ws-forest)" }}>{fmtHm(shownAdd.start)} – {fmtHm(shownAdd.start + Math.min(60, shownAdd.maxDur))}</div></div>
                   <button type="button" className="ws-cal-pop-close" aria-label={fr ? "Fermer" : "Close"} onClick={() => { setPop(null); setAddTitle(""); }}>×</button>
                 </div>
-                <form className="ws-cal-add-row" onSubmit={(e) => { e.preventDefault(); const title = addTitle.trim(); if (title) addEvent(addPop.start, addPop.maxDur, title); }}>
-                  <input className="ws-cal-add-in" value={addTitle} onChange={(e) => setAddTitle(e.target.value)} maxLength={60} autoComplete="off" autoFocus aria-label={fr ? "Titre du rendez-vous" : "Event title"} placeholder={fr ? "Titre du rendez-vous… (Entrée)" : "Event title… (Enter)"} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setPop(null); setAddTitle(""); } }} />
-                  <button type="submit" className="ws-mini-pill done" style={{ background: "var(--ws-forest-btn)" }}>{fr ? "Ajouter" : "Add"}</button>
+                <form className="ws-cal-add-row" onSubmit={(e) => { e.preventDefault(); const title = addTitle.trim(); if (title) addEvent(shownAdd.start, shownAdd.maxDur, title); }}>
+                  <input className="ws-cal-add-in" value={addTitle} onChange={(e) => setAddTitle(e.target.value)} maxLength={60} autoComplete="off" autoFocus={popOpen} aria-label={fr ? "Titre du rendez-vous" : "Event title"} placeholder={fr ? "Titre du rendez-vous… (Entrée)" : "Event title… (Enter)"} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setPop(null); setAddTitle(""); } }} />
+                  <button type="submit" className="ws-mini-pill done ws-cal-add-btn">{fr ? "Ajouter" : "Add"}</button>
                 </form>
               </>
             ) : null}

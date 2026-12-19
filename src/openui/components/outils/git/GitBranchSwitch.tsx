@@ -1,5 +1,5 @@
 /* G03 · GitBranchSwitch — Schéma ferroviaire des branches réelles (lecture seule + git switch copiable). */
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useRef } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { fetchGitBranches } from "@/engine/gitBridgeClient";
@@ -50,6 +50,7 @@ export const GitBranchSwitch = defineComponent({
     const fallback = useCallback((): BranchPickState => ({ selected: featureLabel }), [featureLabel]);
     const [model, commit] = useGitToolState("git-branches", seedKey, field, readOnly, isBranchState, fallback, true);
 
+    const clipPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const pinRef = useRef<SVGGElement | null>(null);
     const roving = useRovingHighlight(".gt-tab");
 
@@ -62,7 +63,7 @@ export const GitBranchSwitch = defineComponent({
         : [
             { name: "main", current: featureLabel === "main", sha: "2f8a19c", when: fr ? "Il y a 3 j" : "3d ago", subject: fr ? "Version officielle" : "Production release" },
             { name: featureLabel === "main" ? "dev" : featureLabel, current: featureLabel !== "main", sha: "a41c9e2", when: fr ? "Hier · 18:42" : "Yesterday", subject: fr ? "Branche de travail" : "Working branch" },
-            { name: "mode-sombre", current: false, sha: "9b1e40d", when: fr ? "Il y a 12 j" : "12d ago", subject: fr ? "Contraste Charcoal" : "Charcoal contrast" },
+            { name: fr ? "mode-sombre" : "dark-mode", current: false, sha: "9b1e40d", when: fr ? "Il y a 12 j" : "12d ago", subject: fr ? "Contraste Charcoal" : "Charcoal contrast" },
           ];
       const seen = new Set<string>();
       return raw.filter((b) => {
@@ -77,11 +78,12 @@ export const GitBranchSwitch = defineComponent({
     const selectedIdx = Math.max(0, branches.findIndex((b) => b.name === selected.name));
 
     const slots = [
-      { x: 252, y: 34, trackY: 34 },
-      { x: 316, y: 78, trackY: 78 },
-      { x: 224, y: 114, trackY: 114 },
+      { x: 316, y: 32, labelX: 24, maxW: 278, maxChars: 34 },
+      { x: 340, y: 76, labelX: 108, maxW: 218, maxChars: 26 },
+      { x: 286, y: 118, labelX: 84, maxW: 188, maxChars: 22 },
     ] as const;
-    const pinPos = slots[selectedIdx] ?? { x: 336, y: 114 };
+    const pinPos = slots[selectedIdx] ?? slots[2];
+    const pillW = selected.current ? 56 : (fr ? 78 : 74);
 
     const selectBranch = (name: string) => {
       if (readOnly) return;
@@ -112,36 +114,47 @@ export const GitBranchSwitch = defineComponent({
           </div>
 
           <div className="gbr-box" data-no-drag="">
-            <svg className="gbr-svg" viewBox="0 0 436 134" aria-label={fr ? "Schéma des branches" : "Branch graph"}>
-              <path className={`gbr-track ${branches[0]?.current ? "is-active" : "is-main"}`} d="M 24 34 H 410" data-sk="struct" />
+            <svg className="gbr-svg" viewBox="0 0 436 140" aria-label={fr ? "Schéma des branches" : "Branch graph"}>
+              <defs>
+                {slots.map((s, i) => (
+                  <clipPath key={i} id={`${clipPrefix}-br-${i}`}>
+                    <rect x={s.labelX} y={s.y - 26} width={s.maxW} height="22" />
+                  </clipPath>
+                ))}
+              </defs>
+              <path className={`gbr-track ${branches[0]?.current ? "is-active" : "is-main"}`} d="M 24 32 H 316" data-sk="struct" />
               {branches[1] ? (
-                <path className={`gbr-track ${branches[1].current ? "is-active" : ""}`} d="M 136 34 C 166 34, 172 78, 204 78 H 350" data-sk="struct" />
+                <path className={`gbr-track ${branches[1].current ? "is-active" : ""}`} d="M 54 32 C 80 32, 82 76, 108 76 H 340" data-sk="struct" />
               ) : null}
               {branches[2] ? (
-                <path className={`gbr-track ${branches[2].current ? "is-active" : "is-paused"}`} d="M 70 34 C 100 34, 106 114, 138 114 H 286" data-sk="struct" />
+                <path className={`gbr-track ${branches[2].current ? "is-active" : "is-paused"}`} d="M 36 32 C 56 32, 60 118, 84 118 H 286" data-sk="struct" />
               ) : null}
 
               {branches.slice(0, 3).map((b, i) => {
                 const pos = slots[i]!;
                 const active = b.name === selected.name;
+                const label = b.name.length > pos.maxChars ? `${b.name.slice(0, pos.maxChars - 1)}…` : b.name;
                 return (
                   <g key={b.name} onClick={() => selectBranch(b.name)}>
+                    <circle cx={pos.x} cy={pos.y} r="16" fill="transparent" aria-hidden="true" style={{ cursor: "pointer" }} />
                     <circle className={`gbr-dot${active || b.current ? " is-active" : ""}`} cx={pos.x} cy={pos.y} r={active ? 6 : 5} />
-                    <text
-                      className={b.current ? "gbr-name" : "gbr-sub"}
-                      x={i === 0 ? 24 : i === 1 ? 204 : 138}
-                      y={pos.y - 14}
-                      fill={b.current ? "var(--prussian)" : undefined}
-                    >
-                      {b.name.slice(0, 26)}{b.current ? " (HEAD)" : ""}
-                    </text>
+                    <g clipPath={`url(#${clipPrefix}-br-${i})`}>
+                      <text
+                        className={b.current ? "gbr-name" : "gbr-sub"}
+                        x={pos.labelX}
+                        y={pos.y - 13}
+                        fill={b.current ? "var(--prussian)" : undefined}
+                      >
+                        {label}{b.current && !active ? " *" : ""}
+                      </text>
+                    </g>
                   </g>
                 );
               })}
 
               <g ref={pinRef} className="gbr-pin" style={{ transform: `translate3d(${pinPos.x}px, ${pinPos.y}px, 0)` }}>
-                <rect x="-36" y="-31" width="72" height="22" rx="11" fill="var(--fg)" />
-                <text x="0" y="-16" fill="var(--paper)" fontSize="11.5" fontWeight="600" textAnchor="middle">
+                <rect x="12" y="-11" width={pillW} height="22" rx="11" fill="var(--fg)" />
+                <text x={12 + pillW / 2} y="4" fill="var(--paper)" fontSize="12" fontWeight="600" textAnchor="middle">
                   {selected.current ? "HEAD" : (fr ? "Inspectée" : "Selected")}
                 </text>
               </g>

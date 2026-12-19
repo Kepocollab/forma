@@ -42,8 +42,17 @@ interface ViewIssue {
 }
 
 const URGENT_RX = /\b(?:urgent|critical|blocker|bug|high|p0|p1|security)\b/i;
+const LEADING_ISSUE_RX = /^\s*#(\d+)(?:\s*[·:—–-]\s*|\s+)(.+)$/;
 const isIssuesState = (v: unknown): v is IssuesState =>
   Boolean(v && typeof v === "object" && ((v as IssuesState).filter === "all" || (v as IssuesState).filter === "urgent"));
+
+function parseDemoIssue(rawTitle: string, fallbackNum: number): { readonly num: number; readonly title: string } {
+  const m = LEADING_ISSUE_RX.exec(rawTitle);
+  if (!m) return { num: fallbackNum, title: rawTitle };
+  const num = Number.parseInt(m[1]!, 10);
+  const title = m[2]!.trim();
+  return Number.isFinite(num) && title ? { num, title } : { num: fallbackNum, title: rawTitle };
+}
 
 export const GitHubIssuesBoard = defineComponent({
   name: "GitHubIssuesBoard",
@@ -83,17 +92,20 @@ export const GitHubIssuesBoard = defineComponent({
           urgent: it.labels.some((l) => URGENT_RX.test(l)),
           note: `@${it.author}${it.labels.length ? ` · ${it.labels.join(", ")}` : ""}`,
         }))
-      : buildDefaultIssues(rawItems, lang).map((it) => ({
-          id: it.id,
-          number: it.num,
-          title: it.title,
-          labels: it.urgent ? ["urgent"] : [it.repo],
-          author: "demo",
-          updatedAt: "",
-          url: null,
-          urgent: it.urgent,
-          note: it.note,
-        }));
+      : buildDefaultIssues(rawItems, lang).map((it) => {
+          const parsed = parseDemoIssue(it.title, it.num);
+          return {
+            id: it.id,
+            number: parsed.num,
+            title: parsed.title,
+            labels: it.urgent ? ["urgent"] : [it.repo],
+            author: "demo",
+            updatedAt: "",
+            url: null,
+            urgent: it.urgent,
+            note: it.note,
+          };
+        });
 
     const getRows = useCallback(
       () => Array.from(listRef.current?.querySelectorAll<HTMLElement>(".gis-row[data-flip-id]") ?? []),
@@ -170,7 +182,7 @@ export const GitHubIssuesBoard = defineComponent({
             <div className="gt-line-wrap">
               <input
                 type="text"
-                className="gt-line-in"
+                className="gt-line-in gis-search-in"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
@@ -180,7 +192,7 @@ export const GitHubIssuesBoard = defineComponent({
             </div>
           </div>
 
-          <SmoothHeight>
+          <SmoothHeight swapKey={`${model.filter}-${visible.length === 0 ? "empty" : "list"}`}>
             <div ref={listRef} className="gis-list max-h-[240px] overflow-y-auto" data-ink="">
               {visible.length === 0 ? (
                 <div className="gcm-empty">
@@ -191,14 +203,14 @@ export const GitHubIssuesBoard = defineComponent({
               ) : null}
               {visible.slice(0, 12).map((it) => (
                 <div key={it.id} className="gis-row" data-flip-id={it.id} data-open={openId === it.id ? "true" : undefined}>
-                  <div className="gis-main" style={{ gridTemplateColumns: "minmax(0, 1fr) auto" }}>
-                    <button type="button" className="gis-btn truncate" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
-                      <span className="num text-[var(--fg-muted)] mr-1.5">#{it.number}</span>
-                      <span>{it.title}</span>
+                  <div className="gis-main">
+                    <button type="button" className="gis-btn" onClick={() => setOpenId((cur) => (cur === it.id ? null : it.id))}>
+                      <span className="num text-[var(--fg-muted)] mr-1.5 shrink-0">#{it.number}</span>
+                      <span className="truncate">{it.title}</span>
                     </button>
                     <div className="flex items-center gap-1.5">
                       {it.labels[0] ? (
-                        <span className={`gt-badge${it.urgent ? " is-err" : ""}`}>{it.labels[0]}</span>
+                        <span className={`gt-badge gis-tag${it.urgent ? " is-err" : ""}`}>{it.labels[0]}</span>
                       ) : null}
                       {it.url ? (
                         <a
@@ -216,7 +228,7 @@ export const GitHubIssuesBoard = defineComponent({
                   </div>
                   <div className="gis-det">
                     <div>
-                      <div className="gis-det-txt" style={{ paddingLeft: "10px" }}>
+                      <div className="gis-det-txt">
                         {it.note}{it.updatedAt ? ` · ${it.updatedAt}` : ""}
                       </div>
                     </div>
@@ -235,7 +247,7 @@ export const GitHubIssuesBoard = defineComponent({
                 {fr ? "Issues sur GitHub ↗" : "Issues on GitHub ↗"}
               </a>
             ) : (
-              <span className="gt-badge">{fr ? "Lecture seule" : "Read-only"}</span>
+              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
             )}
           </div>
         </div>

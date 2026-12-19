@@ -267,7 +267,7 @@ describe("100% English parity, Burn The Chat quiet mantra, Repère continuity & 
     expect(css).toContain("repeating-linear-gradient(180deg, transparent 0 calc(var(--line-step) - 1px)");
     expect(css).toContain("width: var(--line-step); height: var(--line-step);");
     expect(css).toContain("line-height: var(--line-step);");
-    expect(css).toContain(".rp-timer { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 4px; height: var(--line-step);");
+    expect(css).toContain(".rp-timer { flex: none; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 4px; height: 24px; min-height: 24px; margin: 2px 0;");
     expect(css).toContain("background: var(--chip);");
     expect(readZoomStep()).toBe(2);
     expect(readZoom()).toBe(1);

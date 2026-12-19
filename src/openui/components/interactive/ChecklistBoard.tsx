@@ -45,7 +45,7 @@ function InlineCheckRename({ initial, ariaLabel, onCommit, onCancel }: {
         if (event.key === "Enter") { event.preventDefault(); commit(); }
         else if (event.key === "Escape") { event.preventDefault(); doneRef.current = true; onCancel(); }
       }}
-      className="forma-field-flat min-h-9 min-w-0 flex-1 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 py-0.5 text-[13px] leading-5 text-[var(--fg)] outline-none"
+      className="forma-field-flat min-h-9 min-w-0 flex-1 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 py-0.5 text-[13px] leading-5 text-[var(--fg)] outline-none [@media(pointer:coarse)]:min-h-11"
     />
   );
 }
@@ -63,7 +63,7 @@ function CheckRowView({ id, label, meta, checked, readOnly, onToggle, onRename, 
     <div
       data-check-id={id}
       {...(bindAttrs ?? {})}
-      className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]"
+      className="forma-wave-row forma-row-hover group flex w-full items-center gap-2 px-3.5 py-2 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]"
     >
       {!readOnly && editing ? (
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5">
@@ -86,21 +86,29 @@ function CheckRowView({ id, label, meta, checked, readOnly, onToggle, onRename, 
           className="forma-focus-glow flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left disabled:cursor-default"
         >
           <CheckGlyph checked={checked} />
-          <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 ${checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+          <span className={`min-w-0 flex-1 text-[13px] leading-5 transition-colors duration-200 motion-reduce:transition-none ${checked ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
             <span data-done={checked ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{label}</span>
           </span>
         </button>
       )}
-      {metaText ? <span title={metaText} className="max-w-[40%] shrink-0 truncate text-right text-[12px] leading-4 text-[var(--fg-muted)]">{metaText}</span> : null}
-      {!readOnly && !editing ? (
-        <button
-          type="button"
-          aria-label={lang === "fr" ? `Renommer ${label}` : `Rename ${label}`}
-          onClick={() => setEditing(true)}
-          className="forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 hover:text-[var(--fg)] focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          <Pencil size={13} aria-hidden="true" />
-        </button>
+      {metaText ? (
+        <span title={metaText} className="ml-auto flex max-w-[40%] shrink-0 justify-end text-right text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span className="truncate">{metaText}</span>
+        </span>
+      ) : null}
+      {!readOnly ? (
+        <span className="flex w-8 shrink-0 items-center justify-end [@media(pointer:coarse)]:w-11">
+          {!editing ? (
+            <button
+              type="button"
+              aria-label={lang === "fr" ? `Renommer ${label}` : `Rename ${label}`}
+              onClick={() => setEditing(true)}
+              className="forma-focus-glow inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-[var(--fg-muted)] opacity-0 transition-opacity duration-150 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:hover:text-[var(--fg)] [@media(hover:none)]:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            >
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   );
@@ -190,7 +198,7 @@ export const ChecklistBoard = defineComponent({
 
     const doneCount = Object.values(checkedById).filter(Boolean).length + customItems.filter((item) => item.checked).length;
     const totalCount = Object.keys(checkedById).length + customItems.length;
-    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+    const ratio = totalCount > 0 ? Math.min(1, Math.max(0, doneCount / totalCount)) : 0;
     const complete = totalCount > 0 && doneCount === totalCount;
     const fr = lang === "fr";
     const submit = () => { if (draft.trim()) { addItem(draft); setDraft(""); } };
@@ -209,7 +217,7 @@ export const ChecklistBoard = defineComponent({
                 aria-expanded={adding}
                 aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}
                 onClick={() => setAdding((prev) => !prev)}
-                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)]"
+                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
               >
                 {adding ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
                 <span>{adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}</span>
@@ -217,8 +225,8 @@ export const ChecklistBoard = defineComponent({
             ) : null}
           </div>
           <div aria-hidden="true" className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--surface-alt)]">
-            <div className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
-              style={{ width: `${pct}%`, background: complete ? "var(--positive)" : "linear-gradient(90deg, var(--signal), var(--cyan))" }} />
+            <div className="h-full w-full origin-left rounded-full transition-transform duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
+              style={{ transform: `scaleX(${ratio})`, background: complete ? "var(--positive)" : "linear-gradient(90deg, var(--signal), var(--cyan))" }} />
           </div>
           <div className="forma-liquid-expand" data-open={adding && !readOnly ? "true" : "false"} aria-hidden={!adding || readOnly} inert={!adding || readOnly}>
             <div className="forma-liquid-inner">
@@ -227,11 +235,12 @@ export const ChecklistBoard = defineComponent({
                   type="text"
                   value={draft}
                   placeholder={fr ? "Nouvelle étape…" : "New step…"}
+                  aria-label={fr ? "Nouvelle étape" : "New step"}
                   onChange={(event) => setDraft(event.currentTarget.value)}
                   onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setAdding(false); setDraft(""); } }}
-                  className="forma-field-flat min-h-10 min-w-0 flex-1 rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]"
+                  className="forma-field-flat min-h-10 min-w-0 flex-1 rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11"
                 />
-                <button type="submit" disabled={!draft.trim()} className="forma-press forma-focus-glow min-h-10 shrink-0 cursor-pointer rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45">
+                <button type="submit" disabled={!draft.trim()} className="forma-press forma-focus-glow min-h-10 shrink-0 cursor-pointer rounded-[12px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3.5 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
                   {fr ? "Ajouter" : "Add"}
                 </button>
               </form>

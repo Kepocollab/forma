@@ -1,5 +1,6 @@
 /* Custom sliding-highlight meal picker popover for WeeklyMenu (zero native <select>). */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { EASE, anim, clamp } from "../cadre";
 import { DISHES, DISHES_EN, type DishKey, type MenuCellEntry } from "./maisonShoppingLogic";
 
@@ -8,15 +9,15 @@ export interface WeeklyMenuPopoverProps {
   readonly m: 0 | 1;
   readonly left: number;
   readonly top: number;
+  readonly bottom: number;
   readonly activeCur: MenuCellEntry;
-  readonly rootRef: React.RefObject<HTMLDivElement | null>;
   readonly fr: boolean;
   readonly onChoose: (d: number, m: 0 | 1, val: MenuCellEntry) => void;
   readonly onClose: (refocus: boolean) => void;
 }
 
 export function WeeklyMenuPopover({
-  d, m, left, top, activeCur, rootRef, fr, onChoose, onClose,
+  d, m, left, top, bottom, activeCur, fr, onChoose, onClose,
 }: WeeklyMenuPopoverProps) {
   const [hlBox, setHlBox] = useState({ top: 4, height: 30 });
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -63,16 +64,18 @@ export function WeeklyMenuPopover({
 
   useLayoutEffect(() => {
     const popEl = popRef.current;
-    const rootEl = rootRef.current;
-    if (!popEl || !rootEl) return;
-    const clampedTop = clamp(top, 8, Math.max(8, rootEl.clientHeight - popEl.offsetHeight - 8));
-    const clampedLeft = clamp(left, 8, Math.max(8, rootEl.clientWidth - popEl.offsetWidth - 8));
-    popEl.style.transform = `translate(${clampedLeft}px, ${clampedTop}px)`;
+    if (!popEl || typeof window === "undefined") return;
+    const popW = popEl.offsetWidth || 204;
+    const popH = popEl.offsetHeight || 220;
+    const preferTop = bottom + 4 + popH <= window.innerHeight - 8 ? bottom + 4 : top - popH - 4;
+    const clampedTop = clamp(preferTop, 8, Math.max(8, window.innerHeight - popH - 8));
+    const clampedLeft = clamp(left, 8, Math.max(8, window.innerWidth - popW - 8));
+    popEl.style.transform = `translate3d(${Math.round(clampedLeft)}px, ${Math.round(clampedTop)}px, 0)`;
     anim(popEl, [{ opacity: 0, clipPath: "inset(0 0 100% 0 round 12px)" }, { opacity: 1, clipPath: "inset(0 0 0% 0 round 12px)" }], { duration: 200, easing: EASE.settle });
     const first = popEl.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? popEl.querySelector<HTMLButtonElement>(".mn-opt");
     first?.focus();
     moveHlTo(first);
-  }, [left, top, rootRef, moveHlTo]);
+  }, [left, top, bottom, moveHlTo]);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const opts = Array.from(popRef.current?.querySelectorAll<HTMLButtonElement>(".mn-opt") ?? []);
@@ -95,8 +98,8 @@ export function WeeklyMenuPopover({
     }
   };
 
-  return (
-    <div ref={popRef} className="mn-pop" role="listbox" aria-label={fr ? "Choisir un plat" : "Choose a meal"} onKeyDown={onKeyDown}>
+  const node = (
+    <div ref={popRef} className="mn-pop" data-ink="terra" role="listbox" aria-label={fr ? "Choisir un plat" : "Choose a meal"} onKeyDown={onKeyDown}>
       <span className="mn-hl" aria-hidden="true" style={{ transform: `translateY(${hlBox.top}px)`, height: `${hlBox.height}px` }} />
       {(Object.entries(fr ? DISHES : DISHES_EN) as [DishKey, readonly [string, readonly string[]]][]).map(([k, [name]]) => (
         <button
@@ -118,4 +121,5 @@ export function WeeklyMenuPopover({
       ) : null}
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(node, document.body) : node;
 }

@@ -199,7 +199,7 @@ describe("repères scroll, dismiss locks and hygiene caps", () => {
     expect(overlay).not.toContain("ThinkingCard");
     expect(overlay).toContain("const fresh = state.marks.filter((m) => !m.stale);");
     expect(overlay).toMatch(/const cardOpen = hasAnswer && fresh\.length > 0/);
-    expect(overlay).toContain("usePanelPresence(cardVisible, 200)");
+    expect(overlay).toContain("usePanelPresence(cardVisible, 230)");
     expect(overlay).toMatch(/className="rp-card"[^>]*data-closing=\{cardClosing \? "true" : undefined\}/);
     expect(overlay).toMatch(/<button[^>]*data-testid="repere-dock-close"\s+onClick=\{hasAnswer \? dismiss : \(\) => setDockOpen\(false\)\}/);
     expect(overlay).toMatch(/className="rp-mark"[^>]*data-closing=\{dismissing \? "true" : undefined\}/);

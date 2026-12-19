@@ -62,10 +62,6 @@ const NOOP = () => {};
 const readViewport = (): Viewport => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
 const centerSpot = (v: Viewport): Point => ({ x: Math.round(v.w / 2), y: Math.round(v.h / 2) });
 const prefersReduced = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-function livePoint(fallback: Point): Point {
-  const rect = typeof document === "undefined" ? null : document.querySelector<HTMLElement>(DESKTOP_TRAIT)?.getBoundingClientRect();
-  return rect && (rect.left !== 0 || rect.top !== 0) ? { x: rect.left, y: rect.top } : fallback;
-}
 function hasDesktopDrag(data: DataTransfer | null): boolean {
   if (!data) return false;
   return Boolean(data.files?.length) || Array.from(data.types ?? []).some((t) => t === DESKTOP_FILE_MIME || t === "Files");
@@ -76,6 +72,7 @@ export function DesktopCompanion({
 }: DesktopCompanionProps) {
   const fr = lang === "fr";
   const [viewport, setViewport] = useState<Viewport>(readViewport);
+  const [measuredOrbR, setMeasuredOrbR] = useState<number | null>(null);
   const originRef = useRef<Point>(homeOrigin ?? initialPrompt?.origin ?? centerSpot(readViewport()));
   if (homeOrigin) originRef.current = homeOrigin;
   else if (initialPrompt?.origin) originRef.current = initialPrompt.origin;
@@ -139,8 +136,11 @@ export function DesktopCompanion({
     actorRef.current?.refreshSlotRect();
     if (phase !== "ready" || linkActive) return;
     const spot = readCompanionSpot();
-    if (!spot || !(actorRef.current instanceof TraitSendActor)) return;
-    const r = (spot.size * spot.zoom) / 2, m = computeActorSafeMargins(r), vp = { w: window.innerWidth, h: window.innerHeight };
+    if (!spot) return;
+    const r = (spot.size * spot.zoom) / 2;
+    setMeasuredOrbR((prev) => (prev !== null && Math.abs(prev - r) < 0.5 ? prev : r));
+    if (!(actorRef.current instanceof TraitSendActor)) return;
+    const m = computeActorSafeMargins(r), vp = { w: window.innerWidth, h: window.innerHeight };
     const clamped = clampSpotToViewport(spot, vp, { ...m, bottom: Math.max(m.bottom, vp.w <= 639 ? 82 : Math.ceil(r) + 56) });
     if (Math.hypot(clamped.x - spot.x, clamped.y - spot.y) > 1) { actorRef.current.snapHome(); return; }
     if (spotHitsAvoidRect(spot, stableAvoid, r)) actorRef.current.glideHome();
@@ -168,8 +168,7 @@ export function DesktopCompanion({
     consumed.current = initialPrompt.id; opsRef.current.onConsumePrompt?.(); runPrompt(initialPrompt.prompt);
   }, [prewarm, phase, initialPrompt, runPrompt]);
   const docked = Boolean(windowRects?.length && !linkActive);
-  const spotNow = !linkActive ? readCompanionSpot() : null;
-  const orbR = spotNow ? (spotNow.size * spotNow.zoom) / 2 : (viewport.w <= 639 ? 26 : 30);
+  const orbR = !linkActive && measuredOrbR !== null ? measuredOrbR : (viewport.w <= 639 ? 26 : 30);
   const safeM = computeActorSafeMargins(orbR);
   const avoidMargins = useMemo(() => ({ top: safeM.top, side: safeM.side, bottom: safeM.bottom, radius: orbR }), [safeM.top, safeM.side, safeM.bottom, orbR]);
   const center = leavingSpot ? leavingSpot : docked ? resolveDockedCompanionSpot(viewport, windowRects!, stableAvoid, avoidMargins.radius) : resolveCompanionCenter(originRef.current, viewport, stableAvoid, linkActive, avoidMargins);
@@ -177,8 +176,9 @@ export function DesktopCompanion({
   useEffect(() => { if (prevAvoidSig.current !== avoidSig) { prevAvoidSig.current = avoidSig; if (!linkActive && !isAnyDrawActive() && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); } }, [avoidSig, linkActive]);
   useEffect(() => { if (docked && !wasDockedRef.current && phase === "ready" && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); wasDockedRef.current = docked; }, [docked, phase]);
   useEffect(() => { if (chatOpen) { setChatMounted(true); dismissSpeech(); } }, [chatOpen, dismissSpeech]);
-  useEffect(() => (chatOpen || chatPresent ? followDesktopTrait(DESKTOP_TRAIT, chatSlotRef.current, 430, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [chatOpen, chatPresent, docked, center.x, center.y, stableAvoid]);
-  useEffect(() => ((speech.open || bubblePresent) && !chatOpen ? followDesktopTrait(DESKTOP_TRAIT, replySlotRef.current, BUBBLE_WIDTH, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [speech.open, bubblePresent, chatOpen, docked, center.x, center.y, stableAvoid]);
+  const replyActive = speech.open || bubblePresent, chatActive = chatOpen || chatPresent;
+  useLayoutEffect(() => (chatActive ? followDesktopTrait(DESKTOP_TRAIT, chatSlotRef.current, 430, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [chatActive, docked, center.x, center.y, stableAvoid]);
+  useLayoutEffect(() => (replyActive ? followDesktopTrait(DESKTOP_TRAIT, replySlotRef.current, BUBBLE_WIDTH, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [replyActive, docked, center.x, center.y, stableAvoid]);
   useEffect(() => { const orb = orbWrapRef.current?.querySelector<HTMLElement>(ORB_SELECTOR); if (!orb) return; if (dragOver) orb.setAttribute("data-drop-target", "true"); else orb.removeAttribute("data-drop-target"); }, [dragOver]);
   useEffect(() => {
     const syncLink = () => { const on = document.documentElement.dataset.linkActive === "true"; setLinkActive(on); if (on) { setChatOpen(false); setLinkDockOpen(true); dismissSpeech(); } };
@@ -227,11 +227,22 @@ export function DesktopCompanion({
     fireCue("wink");
   }
 
-  const visual = speech.open || bubblePresent || chatOpen || chatPresent ? livePoint(center) : center;
-  const replyPos = computeCompanionSlotPos(visual, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid);
-  const chatPos = computeCompanionSlotPos(visual, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid);
+  const replyPos = computeCompanionSlotPos(center, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid);
+  const chatPos = computeCompanionSlotPos(center, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid);
   const halo = "var(--focus-ring-glow), 0 0 0 2px var(--focus-ring-edge)";
   const managedWidth = docked || Boolean(stableAvoid);
+  useLayoutEffect(() => {
+    const el = replySlotRef.current;
+    if (!el) return;
+    if (!replyActive || !el.style.transform) el.style.transform = `translate3d(${replyPos.x}px, ${replyPos.y}px, 0) translate(-50%, ${replyPos.above ? "-100%" : "0"})`;
+    if (managedWidth && !el.style.width) el.style.width = `${replyPos.width}px`;
+  }, [replyActive, replyPos.x, replyPos.y, replyPos.above, replyPos.width, managedWidth]);
+  useLayoutEffect(() => {
+    const el = chatSlotRef.current;
+    if (!el) return;
+    if (!chatActive || !el.style.transform) el.style.transform = `translate3d(${chatPos.x}px, ${chatPos.y}px, 0) translate(-50%, ${chatPos.above ? "-100%" : "0"})`;
+    if (managedWidth && !el.style.width) el.style.width = `${chatPos.width}px`;
+  }, [chatActive, chatPos.x, chatPos.y, chatPos.above, chatPos.width, managedWidth]);
 
   return createPortal(
     <div data-testid="desktop-companion-layer" data-prewarm={prewarm ? "true" : undefined} data-handoff={handoff ? "true" : undefined}
@@ -251,13 +262,11 @@ export function DesktopCompanion({
               className="fm-companion-trait" testId="desktop-companion-orb" actorRef={actorRef} onActivate={toggleChat} />
           </div>
         </div>
-        <div ref={replySlotRef} style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? `${replyPos.width}px` : `min(${BUBBLE_WIDTH}px, calc(100vw - 24px))`, pointerEvents: bubblePresent ? "auto" : "none",
-          transform: `translate3d(${replyPos.x}px, ${replyPos.y}px, 0) translate(-50%, ${replyPos.above ? "-100%" : "0"})` }}>
+        <div ref={replySlotRef} style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? undefined : `min(${BUBBLE_WIDTH}px, calc(100vw - 24px))`, pointerEvents: "none" }}>
           <CompanionReplyBubble open={speech.open && !chatOpen} state={speech.state} tone={speech.tone} text={speech.text} above={replyPos.above} lang={lang} onDismiss={dismissSpeech} />
         </div>
         <div ref={chatSlotRef} className="wd-desktop-chat-slot" data-testid="desktop-companion-chat"
-          style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? `${chatPos.width}px` : "min(92vw, 430px)", pointerEvents: chatOpen ? "auto" : "none",
-            transform: `translate3d(${chatPos.x}px, ${chatPos.y}px, 0) translate(-50%, ${chatPos.above ? "-100%" : "0"})` }}>
+          style={{ position: "absolute", left: 0, top: 0, width: managedWidth ? undefined : "min(92vw, 430px)", pointerEvents: chatOpen ? "auto" : "none" }}>
           {chatMounted && (
             <Suspense fallback={null}>
               <LazyLiquidPromptMorph open={chatOpen} onClose={() => setChatOpen(false)} prompt={chatText} onPromptChange={setChatText}

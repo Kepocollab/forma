@@ -46,6 +46,8 @@ export interface DesktopOpenUiOverlayProps { task: DesktopOpenUiTask | null; lan
 export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = false, routingPrompt = null, onCancelGeneration, onClose, onStatus, onChunk, onOverlayBounds, onActiveSurfaceChange, activeSurfaceGetterRef }: DesktopOpenUiOverlayProps) {
   const [code, setCode] = useState(""); const [streamCode, setStreamCode] = useState("");
   const [codeOpen, setCodeOpen] = useState(() => typeof document !== "undefined" && document.documentElement.dataset.openuiCode === "true");
+  const codeOpenRef = useRef(codeOpen); codeOpenRef.current = codeOpen; const streamCodeRef = useRef("");
+  const setStreamGated = useCallback((next: string) => { streamCodeRef.current = next; if (codeOpenRef.current) setStreamCode(next); }, []);
   const [state, setState] = useState<Record<string, unknown>>({});
   const [renderKey, setRenderKey] = useState(0); const [streaming, setStreaming] = useState(false); const [streamHasChunks, setStreamHasChunks] = useState(false);
   const [richMenu, setRichMenu] = useState({ open: false, x: 0, y: 0 }); const [closingStatus, setClosingStatus] = useState(false);
@@ -78,7 +80,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   }, [activeSurfaceGetterRef]);
   useEffect(() => () => { cbRef.current.onActiveSurfaceChange?.(false); }, []);
   useEffect(() => { setOutilBudgetLimit(Number.POSITIVE_INFINITY); return () => setOutilBudgetLimit(MAX_EXPANDED_OUTILS); }, []);
-  useEffect(() => { if (typeof document === "undefined") return; if (codeOpen) document.documentElement.dataset.openuiCode = "true"; else delete document.documentElement.dataset.openuiCode; }, [codeOpen]);
+  useEffect(() => { if (typeof document !== "undefined") { if (codeOpen) document.documentElement.dataset.openuiCode = "true"; else delete document.documentElement.dataset.openuiCode; } if (codeOpen) setStreamCode(streamCodeRef.current || codeRef.current); }, [codeOpen]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onCodeEvent = (e: Event) => { const d = (e as CustomEvent<{ open?: boolean; toggle?: boolean } | undefined>).detail; if (d?.toggle) setCodeOpen((v) => !v); else if (typeof d?.open === "boolean") setCodeOpen(d.open); };
@@ -93,14 +95,14 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
       const target = preserveState && nextState ? nextState : {};
       setState(target); stateRef.current = target; initialStateRef.current = target; setRenderKey((k) => k + 1);
     }
-    setCode(safe); setStreamCode(safe); setStreaming(false); setStreamHasChunks(false);
+    setCode(safe); setStreamGated(safe); setStreaming(false); setStreamHasChunks(false);
     cbRef.current.onStatus?.(hasFallbackCard(safe) ? "error" : "done");
-  }, [lang]);
+  }, [lang, setStreamGated]);
   const { handleAction, cancelPatch } = useDesktopOpenUiActions({ taskId: task?.id ?? null, lang, offline, codeRef, stateRef, applyProgram, setReplay, onStatus: (phase) => cbRef.current.onStatus?.(phase) });
   useEffect(() => {
     if (!task) {
       cancelPatch(); appliedSavedIdRef.current = null; offlineTaskRef.current = null; preserveBaseRef.current = ""; pendingLinksRef.current.clear();
-      setReplay(null); codeRef.current = ""; setCode(""); setStreamCode(""); setState({}); initialStateRef.current = {};
+      setReplay(null); codeRef.current = ""; setCode(""); streamCodeRef.current = ""; setStreamCode(""); setState({}); initialStateRef.current = {};
       setStreaming(false); setStreamHasChunks(false); savedIdsRef.current.clear(); setRichMenu((p) => (p.open ? { ...p, open: false } : p));
     }
   }, [task, cancelPatch]);
@@ -117,7 +119,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
       const nextState = canMerge ? { ...stateRef.current, ...restored.state } : restored.state;
       initialStateRef.current = nextState; codeRef.current = nextCode; stateRef.current = nextState;
       setState(nextState); if (!canMerge) setRenderKey((k) => k + 1);
-      setCode(nextCode); setStreamCode(nextCode); setStreaming(false); cbRef.current.onStatus?.("done"); return;
+      setCode(nextCode); setStreamGated(nextCode); setStreaming(false); cbRef.current.onStatus?.("done"); return;
     }
     if (!task || !activePrompt.trim()) return;
     cancelPatch(); lastPromptRef.current = activePrompt; lastModeRef.current = activeMode; lastTargetToolRef.current = activeTargetTool;
@@ -165,11 +167,11 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     if (!activeTargetTool && ws.kind === "workspace") preloadWorkspaceChunks();
     if (isGitHubOrGitTopic(activePrompt)) preloadGitOutilChunks();
     preserveBaseRef.current = clarifyOnly ? "" : activeSurfaceCode;
-    setStreamCode(""); setStreaming(true); setStreamHasChunks(false); cbRef.current.onStatus?.("think");
+    setStreamGated(""); setStreaming(true); setStreamHasChunks(false); cbRef.current.onStatus?.("think");
     if (!activeSurfaceCode || clarifyOnly) { codeRef.current = ""; setCode(""); setState({}); stateRef.current = {}; initialStateRef.current = {}; setRenderKey((k) => k + 1); }
     const ac = new AbortController(); let received = false; let pendingCode: string | null = null; let pendingStream: string | null = null; let flushRaf = 0; let streamRaf = 0;
     const preRunCode = codeRef.current;
-    const flushStream = () => { streamRaf = 0; if (!ac.signal.aborted && pendingStream !== null) { setStreamCode(pendingStream); pendingStream = null; } };
+    const flushStream = () => { streamRaf = 0; if (!ac.signal.aborted && pendingStream !== null) { setStreamGated(pendingStream); pendingStream = null; } };
     const flushChunk = () => {
       flushRaf = 0; if (ac.signal.aborted || pendingCode === null) return;
       const sanitized = sanitizeOpenUiLiterals(pendingCode).code; pendingCode = null;
@@ -187,7 +189,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
         notifyLiveError(error, lang, false);
         if (preserveBaseRef.current) {
           const kept = preserveBaseRef.current; preserveBaseRef.current = "";
-          codeRef.current = kept; setCode(kept); setStreamCode(kept); setStreaming(false); setStreamHasChunks(false);
+          codeRef.current = kept; setCode(kept); setStreamGated(kept); setStreaming(false); setStreamHasChunks(false);
           cbRef.current.onStatus?.("error"); return;
         }
         applyProgram(statusFallback, false); return;
@@ -208,7 +210,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
         fresh = reconciledState.code;
         if (reconciledState.rehydrate) { stateRef.current = reconciledState.state; initialStateRef.current = reconciledState.state; setState(reconciledState.state); setRenderKey((k) => k + 1); }
       }
-      preserveBaseRef.current = ""; codeRef.current = fresh; setCode(fresh); setStreamCode(fresh); setStreaming(false); setStreamHasChunks(false);
+      preserveBaseRef.current = ""; codeRef.current = fresh; setCode(fresh); setStreamGated(fresh); setStreaming(false); setStreamHasChunks(false);
       cbRef.current.onStatus?.(hasFallbackCard(fresh) ? "error" : "done");
       if (fresh === preRunCode && preRunCode) { const ids = activeTargetTool ? [activeTargetTool] : openToolsInCode(fresh); for (const id of ids) redrawOutil(id); }
     };
@@ -228,11 +230,10 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
       },
     }).then((res) => finishWith(res.code)).catch((err: unknown) => finishWith("", err));
     return () => { if (flushRaf) window.cancelAnimationFrame(flushRaf); if (streamRaf) window.cancelAnimationFrame(streamRaf); ac.abort(); };
-  }, [task, activeReplay, activeRunId, activePrompt, activeLocalOnly, activeMode, activeTargetTool, lang, offline, applyProgram, cancelPatch]);
+  }, [task, activeReplay, activeRunId, activePrompt, activeLocalOnly, activeMode, activeTargetTool, lang, offline, applyProgram, cancelPatch, setStreamGated]);
 
-  const handleClose = useCallback(() => { if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; } setClosingStatus(false); cancelPatch(); preserveBaseRef.current = ""; codeRef.current = ""; setCode(""); setStreamCode(""); setState({}); setStreamHasChunks(false); cbRef.current.onClose(); }, [cancelPatch]);
-  const handleCancel = useCallback(() => { handleClose(); onCancelGeneration?.(); }, [handleClose, onCancelGeneration]);
-  useDesktopOverlayEvents({ taskId: task?.id ?? null, taskPrompt: task?.prompt ?? "", lang, codeRef, preserveBaseRef, stateRef, savedIdsRef, pendingLinksRef, lastPromptRef, lastModeRef, lastTargetToolRef, surfaceKindRef, closeTimerRef, setReplay, setCode, setStreamCode, setState, setClosingStatus, onClose: handleClose });
+  const handleClose = useCallback(() => { if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; } setClosingStatus(false); cancelPatch(); preserveBaseRef.current = ""; codeRef.current = ""; setCode(""); streamCodeRef.current = ""; setStreamCode(""); setState({}); setStreamHasChunks(false); cbRef.current.onClose(); }, [cancelPatch]);
+  useDesktopOverlayEvents({ taskId: task?.id ?? null, taskPrompt: task?.prompt ?? "", lang, codeRef, preserveBaseRef, stateRef, savedIdsRef, pendingLinksRef, lastPromptRef, lastModeRef, lastTargetToolRef, surfaceKindRef, closeTimerRef, setReplay, setCode, setStreamCode: setStreamGated, setState, setClosingStatus, onClose: handleClose });
   useEffect(() => { if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; } setClosingStatus(false); }, [task?.id]); useEffect(() => { if (closeTimerRef.current === null) setClosingStatus(false); }, [code]); useEffect(() => () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); }, []);
   const currency = useMemo(() => detectCurrency(activePrompt, lang), [activePrompt, lang]);
   const host = useMemo<FormaHost>(() => ({ workspaceId: task?.savedCreation ? `creation-${task.savedCreation.id}` : task ? `desktop-${task.id}` : "desktop", lang, currency, prompt: activePrompt, readOnly: false, run: null, progress: null, stop: handleClose, regenerate: () => { if (lastPromptRef.current && task) setReplay({ id: Date.now(), taskId: task.id, prompt: lastPromptRef.current, mode: lastModeRef.current, targetToolId: lastTargetToolRef.current }); } }), [task, lang, currency, activePrompt, handleClose]);
@@ -242,14 +243,18 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   const offsetStyle = useCardPlacement(cardRef, present, surfaceKind, code, codeOpen);
   useOverlayBoundsReporter(cardRef, present, surfaceKind, code, reportBounds, typeof offsetStyle?.transform === "string" ? offsetStyle.transform : "");
 
-  const dismissStatus = useCallback(() => {
-    if (prefersReduced() || (!isStatusCard && surfaceKind !== "rich")) { handleClose(); return; }
+  const dismissWith = useCallback((after?: () => void) => {
+    if (prefersReduced() || !present || (!isStatusCard && surfaceKind !== "rich")) { handleClose(); after?.(); return; }
     if (closeTimerRef.current !== null) return;
-    const closingId = task?.id ?? null; setClosingStatus(true); closeTimerRef.current = window.setTimeout(() => { if (activeTaskIdRef.current !== closingId) return; closeTimerRef.current = null; setClosingStatus(false); handleClose(); }, 200);
-  }, [handleClose, isStatusCard, surfaceKind, task?.id]);
-  const saveRich = useCallback(() => {
-    saveOverlayRichCreation({ title: task?.savedCreation?.title || lastPromptRef.current || (lang === "fr" ? "Création" : "Creation"), el: cardRef.current, code: codeRef.current, state: stateRef.current, savedIds: savedIdsRef.current });
-  }, [task, lang]);
+    if (after) cancelPatch();
+    const closingId = task?.id ?? null; setClosingStatus(true);
+    closeTimerRef.current = window.setTimeout(() => { if (activeTaskIdRef.current !== closingId) return; closeTimerRef.current = null; setClosingStatus(false); handleClose(); after?.(); }, 200);
+  }, [present, isStatusCard, surfaceKind, task?.id, cancelPatch, handleClose]);
+  const dismissStatus = useCallback(() => dismissWith(), [dismissWith]);
+  const handleCancel = useCallback(() => dismissWith(onCancelGeneration), [dismissWith, onCancelGeneration]);
+  const handleStateUpdate = useCallback((next: Record<string, unknown>) => { stateRef.current = next; setState(next); }, []);
+  const rendererNode = useMemo(() => <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={handleStateUpdate} />, [renderKey, code, streaming, handleAction, handleStateUpdate]);
+  const saveRich = useCallback(() => { saveOverlayRichCreation({ title: task?.savedCreation?.title || lastPromptRef.current || (lang === "fr" ? "Création" : "Creation"), el: cardRef.current, code: codeRef.current, state: stateRef.current, savedIds: savedIdsRef.current }); }, [task, lang]);
   useEffect(() => {
     if (!present || isOutil || richMenu.open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -267,26 +272,19 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   const showSkeleton = !burning && (Boolean(routingPrompt) || Boolean(task && streaming && (!visible || (!streamHasChunks && Boolean(preserveBaseRef.current)))));
   const skeletonPresent = usePanelPresence(showSkeleton, 220);
   const skeletonPhase = routingPrompt ? "routing" : streamHasChunks ? "wiring" : "designing", skeletonPrompt = routingPrompt || activePrompt;
-  const showSheetOnly = !burning && !visible && codeOpen && Boolean(task && (streaming || streamCode.trim()));
+  const showSheetOnly = !burning && !visible && codeOpen && Boolean(task && (streaming || streamCode.trim() || streamCodeRef.current.trim()));
   if (!present && !showSheetOnly && !skeletonPresent) return null;
   const wrapClass = isNotebook ? "pointer-events-auto relative max-h-full max-w-full" : isOutil ? "pointer-events-none fixed inset-0 overflow-visible"
-    : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto p-3"
+    : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto px-8 pt-8 pb-12 sm:px-10 sm:pt-10 sm:pb-14"
     : "pointer-events-auto relative max-h-[calc(100dvh-164px)] sm:max-h-[calc(100dvh-72px)] w-[min(92vw,880px)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-12 sm:p-4 sm:pb-4 sm:pt-10 shadow-[var(--shadow-z3)]";
-
+  const closeBtn = isStatusCard ? <button type="button" onClick={dismissStatus} aria-label={lang === "fr" ? "Fermer" : "Close"} className="forma-close-x forma-press forma-focus-glow absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"><X size={14} strokeWidth={2} aria-hidden="true" /></button> : null;
   return (
     <div data-testid="desktop-openui-overlay" data-surface-kind={surfaceKind} className="pointer-events-none fixed inset-0 z-[72] flex items-center justify-center p-3 pb-[136px] max-sm:items-start max-sm:pt-4 sm:p-4 sm:pb-16">
       {present ? (
         <FormaHostContext.Provider value={host}>{surfaceKind === "rich" ? (
-          <div style={offsetStyle} className="pointer-events-none"><RichSurfaceFrame drawKey={`${task?.id ?? 0}:${renderKey}`} restored={Boolean(task?.savedCreation && !activeReplay)} streaming={streaming} className={wrapClass} cardRef={cardRef} closing={closingStatus} lang={lang} onSave={saveRich} expanded={rich.expanded} onToggleExpand={rich.toggleExpand} onClose={dismissStatus} closeLabel={lang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => { if (window.getSelection?.()?.toString().trim()) return; e.preventDefault(); e.stopPropagation(); setRichMenu({ open: true, x: e.clientX, y: e.clientY }); }}>
-            <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
-          </RichSurfaceFrame></div>
+          <div style={offsetStyle} className="pointer-events-none"><RichSurfaceFrame drawKey={`${task?.id ?? 0}:${renderKey}`} restored={Boolean(task?.savedCreation && !activeReplay)} streaming={streaming} className={wrapClass} cardRef={cardRef} closing={closingStatus} lang={lang} onSave={saveRich} expanded={rich.expanded} onToggleExpand={rich.toggleExpand} onClose={dismissStatus} closeLabel={lang === "fr" ? "Fermer" : "Close"} onContextMenu={(e) => { if (window.getSelection?.()?.toString().trim()) return; e.preventDefault(); e.stopPropagation(); setRichMenu({ open: true, x: e.clientX, y: e.clientY }); }}>{rendererNode}</RichSurfaceFrame></div>
         ) : (
-          <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"}>
-            <div ref={cardRef} className={wrapClass} data-closing={closingStatus ? "true" : undefined}>
-              {!isNotebook && !isOutil && (<button type="button" onClick={dismissStatus} aria-label={lang === "fr" ? "Fermer" : "Close"} className={`forma-close-x forma-press forma-focus-glow absolute ${isStatusCard ? "right-5 top-5" : "right-3.5 top-3.5"} z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]`}><X size={14} strokeWidth={2} aria-hidden="true" /></button>)}
-              <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
-            </div>
-          </div>
+          <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"}><div ref={cardRef} className={wrapClass} data-closing={closingStatus ? "true" : undefined}><div className={isStatusCard ? "relative inline-block max-w-full overflow-visible" : "contents"}>{closeBtn}{rendererNode}</div></div></div>
         )}</FormaHostContext.Provider>
       ) : null}
       {skeletonPresent && <div className="pointer-events-none fixed inset-0 z-[74] flex items-center justify-center p-4 pb-16"><DesktopGenerationSkeleton active={showSkeleton} phase={skeletonPhase} prompt={skeletonPrompt} lang={lang} onCancel={handleCancel} onBounds={!present ? reportBounds : undefined} /></div>}

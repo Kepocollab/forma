@@ -2,6 +2,7 @@ import { animateFlyToExplorer, emitSaveNoteToDownloads, formatLooseSheetMarkdown
 import { saveLooseSheetCreation } from "./notebookSave";
 
 const TOTAL_LOOPS = 11;
+const isReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 export interface TearRefs {
   shell: HTMLDivElement | null;
@@ -65,7 +66,6 @@ function applyTearPose(refs: TearRefs, p: number, dx: number, poppedCount: numbe
     const tx = c * 18 + dx * 0.18;
     const ty = c * 28;
     const rz = c * 7.5 + Math.max(-3, Math.min(5, dx * 0.025));
-    refs.paper.style.boxShadow = `0 ${(8 + c * 22).toFixed(0)}px ${(18 + c * 28).toFixed(0)}px -8px rgba(20, 16, 12, ${(0.12 + c * 0.24).toFixed(2)})`;
     refs.paper.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rz.toFixed(2)}deg)`;
   }
 }
@@ -87,6 +87,8 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
   const fr = lang !== "en";
   const sheet = document.createElement("div");
   sheet.className = "nb-torn-sheet";
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-label", title || (fr ? "Feuille détachée" : "Loose sheet"));
   const head = document.createElement("div");
   head.className = "flex items-center justify-between gap-2 border-b border-[var(--paper-line)] pb-1.5 mb-1.5";
   const label = document.createElement("span");
@@ -107,29 +109,38 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
 
   let activeMenu: HTMLDivElement | null = null;
   let cleanupMenu: (() => void) | null = null;
-  const closeMenu = () => {
+  let cleanupDrag: (() => void) | null = null;
+  let raf = 0;
+  const closeMenu = (immediate = false) => {
     cleanupMenu?.(); cleanupMenu = null;
-    activeMenu?.remove(); activeMenu = null;
+    const menu = activeMenu; activeMenu = null;
+    if (!menu) return;
+    if (immediate || isReducedMotion()) { menu.remove(); return; }
+    menu.dataset.closing = "true";
+    menu.style.pointerEvents = "none";
+    window.setTimeout(() => menu.remove(), 170);
   };
 
   closeBtn.addEventListener("click", () => {
-    closeMenu();
+    closeMenu(true);
+    cleanupDrag?.(); cleanupDrag = null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     const saved = formatLooseSheetMarkdown(title, previewLines);
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const reduced = isReducedMotion();
     if (saved) {
       emitSaveNoteToDownloads(saved);
       const ms = animateFlyToExplorer(sheet, reduced);
       window.setTimeout(() => sheet.remove(), ms);
       return;
     }
-    if (typeof sheet.animate === "function") {
+    if (!reduced && typeof sheet.animate === "function") {
       sheet.animate([{ opacity: 1, transform: sheet.style.transform }, { opacity: 0, transform: `${sheet.style.transform} scale(0.92)` }], { duration: 180, easing: "ease-out" }).onfinish = () => sheet.remove();
     } else sheet.remove();
   });
 
   sheet.addEventListener("contextmenu", (e) => {
     e.preventDefault(); e.stopPropagation();
-    closeMenu();
+    closeMenu(true);
     const menu = document.createElement("div");
     menu.className = "outil-ctx-menu";
     menu.setAttribute("role", "menu");
@@ -162,8 +173,13 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
   });
 
   let sx = clientX - 70, sy = clientY - 26, tx = sx, ty = sy;
-  let rot = Math.max(-10, Math.min(10, initDx * 0.05)), dragging = true, raf = 0, lastT = performance.now();
+  let rot = isReducedMotion() ? 0 : Math.max(-10, Math.min(10, initDx * 0.05)), dragging = true, lastT = performance.now();
   const render = (now: number) => {
+    if (isReducedMotion()) {
+      sx = tx; sy = ty; rot = 0; raf = 0;
+      sheet.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
     const k = 1 - Math.exp(-dt * 26);
     const nx = sx + (tx - sx) * k, ny = sy + (ty - sy) * k;
@@ -175,18 +191,33 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
     if (dragging || Math.hypot(tx - sx, ty - sy) > 0.4 || Math.abs(targetRot - rot) > 0.08) raf = requestAnimationFrame(render);
     else raf = 0;
   };
-  const wake = () => { if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(render); } };
-  const onMove = (e: PointerEvent) => { tx = e.clientX - 70; ty = e.clientY - 26; wake(); };
-  const onUp = () => { dragging = false; window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); wake(); };
-  window.addEventListener("pointermove", onMove, { passive: true });
-  window.addEventListener("pointerup", onUp);
-  sheet.addEventListener("pointerdown", (e) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    e.preventDefault(); dragging = true;
-    const offX = e.clientX - sx, offY = e.clientY - sy;
+  const wake = () => {
+    if (isReducedMotion()) { render(performance.now()); return; }
+    if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(render); }
+  };
+  const bindDrag = (offX: number, offY: number) => {
+    cleanupDrag?.();
     const mv = (ev: PointerEvent) => { tx = ev.clientX - offX; ty = ev.clientY - offY; wake(); };
-    const up = () => { dragging = false; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); wake(); };
-    window.addEventListener("pointermove", mv, { passive: true }); window.addEventListener("pointerup", up);
+    const stop = () => {
+      dragging = false;
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("blur", stop);
+      cleanupDrag = null;
+      wake();
+    };
+    cleanupDrag = stop;
+    window.addEventListener("pointermove", mv, { passive: true });
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("blur", stop);
+  };
+  bindDrag(70, 26);
+  sheet.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement | null)?.closest("button")) return;
+    e.preventDefault(); dragging = true;
+    bindDrag(e.clientX - sx, e.clientY - sy);
     wake();
   });
   wake();
@@ -224,6 +255,7 @@ export function beginSpiralTear(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
       resetTearPose(refs);
       onDetach(lx, ly, dispDx);
       return;
@@ -242,10 +274,12 @@ export function beginSpiralTear(
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointercancel", onUp);
+    window.removeEventListener("blur", onUp);
     if (!detached) { releasing = true; targetP = 0; ensure(); }
   };
   window.addEventListener("pointermove", onMove, { passive: true });
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
+  window.addEventListener("blur", onUp);
   ensure();
 }

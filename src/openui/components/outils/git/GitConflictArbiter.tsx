@@ -163,11 +163,13 @@ export const GitConflictArbiter = defineComponent({
                     ? (fr ? `Extrait retenu · ${chunk.file}` : `Chosen snippet · ${chunk.file}`)
                     : (fr ? `Compare ci-dessus (${chunk.file})` : `Compare above (${chunk.file})`)}
                 </span>
-                <pre className="gcf-code">
-                  {chunk.choice
-                    ? chunk[chunk.choice]
-                    : (fr ? "Lecture seule — sélectionne une version à copier." : "Read-only — select a side to copy.")}
-                </pre>
+                {chunk.choice ? (
+                  <pre className="gcf-code">{chunk[chunk.choice]}</pre>
+                ) : (
+                  <p className="gcf-empty">
+                    {fr ? "Lecture seule — sélectionne une version à copier." : "Read-only — select a side to copy."}
+                  </p>
+                )}
               </div>
             </div>
           </SmoothHeight>

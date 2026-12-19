@@ -1,6 +1,6 @@
 /* Cartes OpenUI sobres (Clarifier, Plug-in manquant, Repli gracieux) — Warm Vellum/Charcoal. */
 import { useEffect, useRef, useState } from "react";
-import { HelpCircle, KeyRound, Laptop, Plug, RotateCcw } from "lucide-react";
+import { AlertCircle, HelpCircle, KeyRound, Laptop, Plug, RotateCcw } from "lucide-react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { usePanelPresence } from "@/components/studio/Popup";
@@ -26,7 +26,7 @@ function emitCustomEvent(name: string, detail: Record<string, string>): void {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
-const MONID_PRIMARY = "forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
+const MONID_PRIMARY = "outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Monid activation: 1-click `.env` reactivation when available, inline masked key otherwise. */
 function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
@@ -36,7 +36,7 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const [shownError, setShownError] = useState("");
-  if (error && error !== shownError) setShownError(error);
+  useEffect(() => { if (error) setShownError(error); }, [error]);
   const errorPresent = usePanelPresence(Boolean(error), 280);
   const sentPresent = usePanelPresence(sent, 280);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,7 +83,7 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="submit" disabled={busy || key.trim().length < 8} className={MONID_PRIMARY}>{fr ? "Valider" : "Save"}</button>
-                <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="button" disabled={busy} onClick={() => { setOpen(false); setKey(""); setError(null); }} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40">{fr ? "Annuler" : "Cancel"}</button>
               </div>
             </form>
           </div>
@@ -97,7 +97,7 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
                 <Plug size={14} strokeWidth={1.8} aria-hidden="true" />
                 <span>{fr ? "Activer Monid" : "Activate Monid"}</span>
               </button>
-              {envReady && <button type="button" disabled={busy} onClick={() => setOpen(true)} className="forma-press forma-focus-glow cursor-pointer rounded-[6px] text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>}
+              {envReady && <button type="button" disabled={busy} onClick={() => setOpen(true)} className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[28px] cursor-pointer items-center rounded-[6px] px-1 text-[12px] font-medium text-[var(--fg-muted)] underline decoration-[var(--line-strong)] underline-offset-2 hover:text-[var(--fg)] disabled:opacity-40">{fr ? "Utiliser une autre clé" : "Use another key"}</button>}
             </div>
           </div>
         </div>
@@ -136,11 +136,11 @@ export const OutilClarify = defineComponent({
         data-ink="amber"
         data-outil-status="clarify"
       >
-        <header className="outil-frame-head flex items-center gap-2.5 px-4 pr-12 pt-3.5 pb-0.5 text-[14px] font-semibold text-[var(--fg)]">
+        <header className="outil-frame-head flex min-h-[48px] items-center gap-2.5 px-4 pr-14 pt-2 pb-1 text-[14px] font-semibold text-[var(--fg)]">
           <HelpCircle size={15} strokeWidth={1.8} className="shrink-0 text-[var(--ink)]" aria-hidden="true" />
           <span className="outil-frame-title">{fr ? "Choisir un outil" : "Pick a tool"}</span>
         </header>
-        <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-3 p-4 pt-2">
           <p className="text-[14px] font-medium leading-snug text-[var(--fg)]">{props.question}</p>
           <div className="flex flex-wrap gap-2">
             {choices.map((choice) => (
@@ -148,7 +148,7 @@ export const OutilClarify = defineComponent({
                 key={choice}
                 type="button"
                 onClick={() => emitCustomEvent("forma:outil-pick", { prompt: choice })}
-                className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+                className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
               >
                 {choice}
               </button>
@@ -178,15 +178,15 @@ export const OutilPluginPrompt = defineComponent({
     return (
       <section
         {...(bindSource ? bindSource() : {})}
-        className="outil-frame outil-status-card max-w-[420px] !rounded-[18px] !border !border-[var(--line-strong)] !bg-[var(--paper,var(--surface))] !shadow-[var(--obj-shadow)] pr-6"
+        className="outil-frame outil-status-card max-w-[420px] !rounded-[18px] !border !border-[var(--line-strong)] !bg-[var(--paper,var(--surface))] !shadow-[var(--obj-shadow)]"
         data-ink="prussian"
         data-outil-status="plugin"
       >
-        <header className="outil-frame-head flex items-center gap-2.5 px-4 pr-12 pt-3.5 pb-0.5 text-[14.5px] font-semibold text-[var(--fg)]">
+        <header className="outil-frame-head flex min-h-[48px] items-center gap-2.5 px-4 pr-14 pt-2 pb-1 text-[14.5px] font-semibold text-[var(--fg)]">
           {renderPluginBrand(plugin)}
           <span className="outil-frame-title">{plugin}</span>
         </header>
-        <div className="flex flex-col items-start gap-3 p-4">
+        <div className="flex flex-col items-start gap-3 p-4 pt-2">
           {isMonid ? (
             <MonidActivation reason={props.reason} fr={fr} />
           ) : (
@@ -195,7 +195,7 @@ export const OutilPluginPrompt = defineComponent({
               <button
                 type="button"
                 onClick={() => emitCustomEvent("forma:connect-plugin", { plugin })}
-                className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
+                className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
               >
                 <Plug size={14} strokeWidth={1.8} aria-hidden="true" />
                 <span>{cta}</span>
@@ -231,16 +231,17 @@ export const OutilFallback = defineComponent({
         data-ink="verm"
         data-outil-status="fallback"
       >
-        <header className="outil-frame-head flex items-center gap-2.5 px-4 pr-12 pt-3.5 pb-0.5 text-[14px] font-semibold text-[var(--fg)]">
+        <header className="outil-frame-head flex min-h-[48px] items-center gap-2.5 px-4 pr-14 pt-2 pb-1 text-[14px] font-semibold text-[var(--fg)]">
+          <AlertCircle size={15} strokeWidth={1.8} className="shrink-0 text-[var(--ink)]" aria-hidden="true" />
           <span className="outil-frame-title">{title}</span>
         </header>
-        <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-3 p-4 pt-2">
           {showNote && <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => emitCustomEvent("forma:outil-retry", { title })}
-              className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
+              className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90"
             >
               <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{fr ? "Réessayer" : "Retry"}</span>
@@ -249,7 +250,7 @@ export const OutilFallback = defineComponent({
               type="button"
               data-testid="outil-fallback-local"
               onClick={() => emitCustomEvent("forma:outil-local", { title })}
-              className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+              className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <Laptop size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{fr ? "Mode local" : "Open locally"}</span>
@@ -257,7 +258,7 @@ export const OutilFallback = defineComponent({
             <button
               type="button"
               onClick={() => emitCustomEvent("forma:open-live-settings", { title })}
-              className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+              className="outil-status-btn forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <KeyRound size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{fr ? "Réglages" : "Settings"}</span>

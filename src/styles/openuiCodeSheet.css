@@ -1,18 +1,18 @@
 /* Live OpenUI Lang 1.0 inspector sheet — Warm Vellum / Watchmaker Charcoal, zero neon/dots. */
 .oui-sheet {
-  position: fixed; right: 20px; bottom: 66px; z-index: 76;
+  position: fixed; right: 20px; bottom: max(66px, calc(16px + env(safe-area-inset-bottom))); z-index: 76;
   width: min(416px, calc(100vw - 40px)); max-height: min(320px, 46vh);
   display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
   border-radius: 16px; border: 1px solid var(--line-strong);
-  background: var(--glass-modal, var(--surface));
+  background: var(--glass-modal);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   box-shadow: var(--shadow-z3); color: var(--fg); font-family: var(--font-sans);
-  transform-origin: 100% 100%; will-change: transform, opacity;
+  transform-origin: 100% 100%;
   animation: oui-sheet-in 240ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1)) both;
 }
-html[data-shell="native"] .oui-sheet { bottom: 78px; right: 20px; }
+html[data-shell="native"] .oui-sheet { bottom: max(78px, calc(20px + env(safe-area-inset-bottom))); right: 20px; }
 .oui-sheet[data-closing="true"] {
-  pointer-events: none;
+  pointer-events: none; will-change: transform, opacity;
   animation: oui-sheet-out 195ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards;
 }
 @keyframes oui-sheet-in {
@@ -63,14 +63,14 @@ html[data-shell="native"] .oui-sheet { bottom: 78px; right: 20px; }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-.oui-tok-comp { color: var(--ink-steel, #1E5A78); font-weight: 620; }
-.oui-tok-var { color: var(--ink-amber, #B45309); font-weight: 600; }
-.oui-tok-str { color: var(--ink-teal, #1D6B52); }
+.oui-tok-comp { color: var(--ink-steel); font-weight: 620; }
+.oui-tok-var { color: var(--ink-amber); font-weight: 600; }
+.oui-tok-str { color: var(--ink-teal); }
 .oui-tok-num { color: var(--fg); font-variant-numeric: tabular-nums; }
 
 .oui-caret {
   display: inline-block; width: 6px; height: 13px; vertical-align: -2px; margin-left: 2px;
-  border-radius: 1px; background: var(--ink-amber, #B45309);
+  border-radius: 1px; background: var(--ink-amber);
   animation: oui-blink 0.9s steps(2, end) infinite;
 }
 @keyframes oui-blink { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.15; } }
@@ -86,9 +86,13 @@ html[data-shell="native"] .oui-sheet { bottom: 78px; right: 20px; }
 .oui-state-val { color: var(--fg); font-family: var(--font-sans); font-variant-numeric: tabular-nums; text-align: right; }
 
 @media (max-width: 639px) {
-  .oui-sheet { right: 12px; left: 12px; bottom: 72px; width: auto; max-height: 40dvh; }
+  .oui-sheet { right: 12px; left: 12px; bottom: max(72px, calc(16px + env(safe-area-inset-bottom))); width: auto; max-height: 40dvh; }
+}
+@media (max-width: 639px), (hover: none), (pointer: coarse) {
+  .oui-sheet-btn { width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .oui-sheet, .oui-line, .oui-caret { animation: none !important; transition: none !important; }
+  .oui-sheet, .oui-sheet-btn, .oui-line, .oui-caret { animation: none !important; transition: none !important; }
+  .oui-sheet-btn:active:not(:disabled) { transform: none; }
 }

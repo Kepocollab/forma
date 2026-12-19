@@ -23,6 +23,9 @@ const schema = z.object({
 const CELL_IDS: readonly string[] = Array.from({ length: 3 }, (_, r) =>
   Array.from({ length: 7 }, (_, d) => `${d}:${r}`),
 ).flat();
+const SHORT_SLOTS_FR = ["Mat.", "Midi", "Soir"] as const;
+const SHORT_SLOTS_EN = ["AM", "Noon", "PM"] as const;
+const shortSlotLabel = (r: number, lang: "fr" | "en"): string => (lang === "en" ? SHORT_SLOTS_EN[r] : SHORT_SLOTS_FR[r]) ?? slotLabel(r, lang);
 
 export const PillBox = defineComponent({
   name: "PillBox",
@@ -154,7 +157,7 @@ export const PillBox = defineComponent({
             </div>
             <div className="pl-score">
               <b className="num" data-ink=""><LiquidTime text={scoreText} running={false} done={false} /></b>
-              <span>{fr ? "cette semaine" : "this week"}</span>
+              <span className="pl-score-sub">{fr ? "cette semaine" : "this week"}</span>
             </div>
           </div>
 
@@ -169,7 +172,10 @@ export const PillBox = defineComponent({
                 const on = pillState.rowsOn[r];
                 return (
                   <div key={r} className={`pl-row${on ? "" : " is-off"}`} data-r={r}>
-                    <span className="pl-rl">{label}</span>
+                    <span className="pl-rl">
+                      <span className="pl-rl-full">{label}</span>
+                      <span className="pl-rl-short" aria-hidden="true">{shortSlotLabel(r, lang)}</span>
+                    </span>
                     {days.map((dayChar, d) => {
                       const key = `${d}:${r}`;
                       const time = pillState.taken[key];
@@ -196,7 +202,11 @@ export const PillBox = defineComponent({
                             <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4l2.3 2.2L9.6 3.4" /></svg>
                             <span className="num pl-at">{time ?? ""}</span>
                           </span>
-                          <span className="pl-lid" aria-hidden="true" />
+                          <span className="pl-lid" aria-hidden="true">
+                            {missed && !has ? (
+                              <svg className="pl-miss" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg>
+                            ) : null}
+                          </span>
                         </button>
                       );
                     })}

@@ -22,9 +22,10 @@
 .lk-ring {
   left: 0; top: 0; will-change: translate;
   opacity: 0; pointer-events: none; border-radius: 10px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning, #B45309) 34%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 8px color-mix(in srgb, var(--warning, #B45309) 28%, transparent);
   transition: opacity 180ms ease-out;
 }
-.lk-ring[data-phase="hover"] { opacity: 1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning, #B45309) 34%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 8px color-mix(in srgb, var(--warning, #B45309) 28%, transparent); }
+.lk-ring[data-phase="hover"] { opacity: 1; }
 .lk-ring[data-phase="linked"] { opacity: 1; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warning, #E9A84C) 52%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent), 0 0 12px color-mix(in srgb, var(--warning, #B45309) 40%, transparent); }
 
 /* "Drop to link" capsule, beside the avatar, while it hovers above a window. */

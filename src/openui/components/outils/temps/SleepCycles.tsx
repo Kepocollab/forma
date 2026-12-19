@@ -116,33 +116,22 @@ export const SleepCycles = defineComponent({
     const activeOpt = options[pickIdx] ?? options[1] ?? { n: 5, at: sleep.wake - 465 };
 
     const placeMoonSteady = useCallback(() => {
-      const waves = wavesRef.current;
       const moon = moonRef.current;
-      if (!waves || !moon || typeof waves.getTotalLength !== "function" || typeof waves.getPointAtLength !== "function") return;
-      const L = waves.getTotalLength();
-      if (L <= 0) return;
-      const p = waves.getPointAtLength(L * 0.9);
-      moon.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y - 12).toFixed(1)}px)`;
+      if (!moon) return;
+      moon.style.transform = "translate(22px, 11px)";
     }, []);
 
     const runGlide = useCallback(() => {
       const waves = wavesRef.current;
       const moon = moonRef.current;
-      if (!waves || !moon || typeof waves.getTotalLength !== "function" || typeof waves.getPointAtLength !== "function") return;
+      if (moon) moon.style.transform = "translate(22px, 11px)";
+      if (!waves || typeof waves.getTotalLength !== "function") return;
       const L = waves.getTotalLength();
       if (L <= 0) return;
       waves.style.strokeDasharray = `${L}`;
-      const pEnd = waves.getPointAtLength(L * 0.9);
-      const endT = `translate(${pEnd.x.toFixed(1)}px,${(pEnd.y - 12).toFixed(1)}px)`;
-      moon.style.transform = endT;
       if (prefersReduced()) return;
       anim(waves, [{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 700, easing: EASE.morph });
-      const kf: Keyframe[] = [];
-      for (let i = 0; i <= 24; i += 1) {
-        const p = waves.getPointAtLength((L * 0.9 * i) / 24);
-        kf.push({ transform: `translate(${p.x.toFixed(1)}px,${(p.y - 12).toFixed(1)}px)` });
-      }
-      anim(moon, kf, { duration: 1200, easing: EASE.morph });
+      anim(moon, [{ transform: "translate(22px, 16px)", opacity: 0.35 }, { transform: "translate(22px, 11px)", opacity: 1 }], { duration: 520, easing: EASE.settle });
     }, []);
 
     useLayoutEffect(() => {
@@ -204,7 +193,7 @@ export const SleepCycles = defineComponent({
                 >
                   −
                 </button>
-                <span className="num sl-wake" data-ink="" aria-label={fr ? "Heure de réveil" : "Wake time"}>
+                <span className="num sl-wake" data-ink="" aria-label={nowMode ? (fr ? "Heure de coucher" : "Bedtime") : (fr ? "Heure de réveil" : "Wake time")}>
                   <LiquidTime text={hm(nowMode ? nowRounded : sleep.wake)} running={false} done={false} />
                 </span>
                 <button
@@ -232,10 +221,10 @@ export const SleepCycles = defineComponent({
           <svg className="sl-band" viewBox="0 0 340 96" aria-hidden="true">
             <line className="sl-base" x1="16" y1="24" x2="324" y2="24" data-sk="" />
             <path ref={wavesRef} className="sl-waves" d={wavePath(activeOpt.n)} />
-            <g ref={moonRef} className="sl-moon" style={{ transform: "translate(296px, 14px)" }}>
+            <g ref={moonRef} className="sl-moon" style={{ transform: "translate(22px, 11px)" }}>
               <path d="M-4 -6a7 7 0 1 0 8 10a5.6 5.6 0 1 1 -8 -10z" />
             </g>
-            <g className="sl-sun"><circle cx="324" cy="24" r="5" /></g>
+            <g className="sl-sun"><circle cx="324" cy="24" r="4.5" /></g>
             <text className="sl-t sl-t0" x="16" y="92">{hm(bedTime)}</text>
             <text className="sl-t sl-t1" x="324" y="92" textAnchor="end">{hm(wakeTime)}</text>
           </svg>
@@ -263,7 +252,7 @@ export const SleepCycles = defineComponent({
                   onContextMenu={() => { if (!selection.isSelected(id)) selection.toggleSelect(id); }}
                 >
                   <b className="num"><LiquidTime text={hm(opt.at)} running={false} done={false} /></b>
-                  <span>{opt.n} cycles · {dur(opt.n * 90)}</span>
+                  <span>{opt.n} cycles · {dur(opt.n * 90, lang)}</span>
                 </button>
               );
             })}

@@ -92,7 +92,7 @@ export const WaterGlass = defineComponent({
     const currentMin = nowMin();
     const volText = formatLiters(total, lang);
     const goalText = formatLiters(goalMl, lang);
-    const paceText = waterPaceLine(total, currentMin, goalMl, lang);
+    const paceText = waterPaceLine(total, currentMin, goalMl, lang).replace(/\b(glass(?:es)?)\s+(left)\b/i, "$1\u00A0$2");
 
     useEffect(() => {
       return () => {
@@ -186,7 +186,7 @@ export const WaterGlass = defineComponent({
           data-testid="outil-eau"
         >
           <div className="wt-glass">
-            <svg className="wt-svg" viewBox="0 0 130 196" aria-hidden="true">
+            <svg className="wt-svg" viewBox="0 0 160 196" aria-hidden="true">
               <defs><clipPath id={clipId}><path d={`${GLASS_PATH}Z`} /></clipPath></defs>
               <g clipPath={`url(#${clipId})`}>
                 <g ref={waterRef} className="wt-water" style={{ transform: `translateY(${waterLevelY(total, goalMl).toFixed(1)}px)` }}>
@@ -195,10 +195,10 @@ export const WaterGlass = defineComponent({
                 </g>
               </g>
               <path className="wt-glass-l" d={GLASS_PATH} data-sk="" />
-              <path className="wt-grad" d="M104 49h-9M101 90h-9M98 131h-9" data-sk="" />
-              <text className="wt-gl" x="120" y="53">{formatLiters(goalMl * 0.75, lang).replace(/\s*L$/, "")}</text>
-              <text className="wt-gl" x="117" y="94">{formatLiters(goalMl * 0.5, lang)}</text>
-              <text className="wt-gl" x="114" y="135">{formatLiters(goalMl * 0.25, lang).replace(/\s*L$/, "")}</text>
+              <path className="wt-grad" d="M111 64h-9M108 104h-9M105 144h-9" data-sk="" />
+              <text className="wt-gl" x="119" y="64" dominantBaseline="middle">{formatLiters(goalMl * 0.75, lang)}</text>
+              <text className="wt-gl" x="119" y="104" dominantBaseline="middle">{formatLiters(goalMl * 0.5, lang)}</text>
+              <text className="wt-gl" x="119" y="144" dominantBaseline="middle">{formatLiters(goalMl * 0.25, lang)}</text>
             </svg>
             <span ref={streamRef} className="wt-stream" aria-hidden="true" />
           </div>
@@ -240,11 +240,13 @@ export const WaterGlass = defineComponent({
             </div>
 
             <div className="wt-day" aria-label={fr ? "Verres de la journée" : "Drinks today"}>
-              <span className="wt-line" />
-              <span className="wt-now" style={{ left: waterTimelineX(currentMin) }} />
-              <span ref={dotsRef} className="wt-dots">
-                {waterState.drinks.map((d, idx) => <i key={idx} style={{ left: waterTimelineX(d.t) }} className={d.ml > 250 ? "is-big" : undefined} />)}
-              </span>
+              <div className="wt-track">
+                <span className="wt-line" />
+                <span className="wt-now" style={{ left: waterTimelineX(currentMin) }} />
+                <span ref={dotsRef} className="wt-dots">
+                  {waterState.drinks.map((d, idx) => <i key={idx} style={{ left: waterTimelineX(d.t) }} className={d.ml > 250 ? "is-big" : undefined} />)}
+                </span>
+              </div>
               <span className="wt-l0">{fr ? "8 h" : "8 AM"}</span>
               <span className="wt-l1">{fr ? "15 h" : "3 PM"}</span>
               <span className="wt-l2">{fr ? "22 h" : "10 PM"}</span>

@@ -82,6 +82,16 @@ interface CoverTexture {
 }
 
 let coverTexture: CoverTexture | null = null;
+const maxTexSizes = new WeakMap<WebGLRenderingContext, number>();
+
+function getMaxTextureSize(gl: WebGLRenderingContext): number {
+  let maxSize = maxTexSizes.get(gl);
+  if (maxSize === undefined) {
+    maxSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+    maxTexSizes.set(gl, maxSize);
+  }
+  return maxSize;
+}
 
 function imageDims(image: TexImageSource): [number, number] {
   const src = image as { naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number; width?: number; height?: number };
@@ -103,7 +113,7 @@ export function bindCoverTexture(q: PooledQuad, image: TexImageSource | null): b
   }
   if (!gl || gl.isContextLost()) return false;
   const [sw, sh] = imageDims(image);
-  const maxSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+  const maxSize = getMaxTextureSize(gl);
   if (sw < 1 || sh < 1 || sw > maxSize || sh > maxSize) return false;
   if (coverTexture && coverTexture.gl !== gl) releaseCoverTexture();
   if (!coverTexture) {

@@ -62,7 +62,7 @@ export const BudgetSplit = defineComponent({
     );
 
     return (
-      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-3 ${patchClass(isPatched, pulseKey)}`}>
+      <section {...bind} {...patchAttrs(isPatched, pulseKey)} aria-label={props.title} className={`forma-reveal flex flex-col gap-2.5 pb-4 scroll-mb-6 ${patchClass(isPatched, pulseKey)}`}>
         <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-0.5">
           <h3 className="font-[family-name:var(--font-display)] text-[13px] font-medium leading-5 tracking-[-0.01em] text-[var(--fg-muted)]">{props.title}</h3>
           <p className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
@@ -70,8 +70,8 @@ export const BudgetSplit = defineComponent({
             {trailingUnit ? <span className="text-[12px] font-medium leading-4 text-[var(--fg-muted)]">{trailingUnit}</span> : null}
           </p>
         </header>
-        <div style={{ contain: "layout style" }} className="overflow-hidden rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-3 px-4 pb-2.5 pt-3.5"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
+        <div style={{ contain: "layout style" }} className="overflow-x-clip rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+          <div className="flex flex-col gap-2.5 [@media(pointer:coarse)]:gap-3 px-4 pb-2.5 pt-3"><BudgetStatusBar store={store} lang={lang} readOnly={readOnly} /></div>
           <div className="forma-budget-rows divide-y divide-[color:var(--line)]">
             <BudgetContext.Provider value={value}><BudgetControlContext.Provider value={store}>{renderNode(props.slices ?? [])}</BudgetControlContext.Provider></BudgetContext.Provider>
           </div>

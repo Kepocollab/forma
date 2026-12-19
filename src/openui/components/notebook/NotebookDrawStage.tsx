@@ -30,12 +30,16 @@ function readBoxMetrics(box: HTMLElement) {
   return { rect, sx: (rect.width || 468) / 468, sy: (rect.height || 472) / 472 };
 }
 
+function isBlockPlaced(box: HTMLElement | null): boolean {
+  const block = box?.closest<HTMLElement>(".forma-tool-block");
+  return !block || !block.closest('[data-testid="desktop-openui-overlay"][data-surface-kind="outil"]') || block.dataset.deskPlaced === "1";
+}
 function isEngineIdle(): boolean {
   const s = getDrawStats();
-  return !s.active && s.queueLength === 0
-    && document.documentElement.dataset.formaOutilDrawing !== "true"
+  return !s.active && s.queueLength === 0 && document.documentElement.dataset.formaOutilDrawing !== "true"
     && !document.querySelector('.outil-frame[data-draw-state="pending"], .outil-frame[data-draw-state="drawing"]');
 }
+const isReadyToDraw = (box: HTMLElement | null): boolean => isEngineIdle() && isBlockPlaced(box);
 
 /**
  * 120 Hz synchronized Trait avatar drawing choreography for NotebookBoard.
@@ -60,15 +64,18 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
     if (shell) shell.style.opacity = "0";
     if (sk) sk.style.opacity = "0";
     let cancelled = false, raf1 = 0, raf2 = 0, poll = 0;
-    let unsub: (() => void) | undefined;
-    const stop = () => { if (poll) { clearInterval(poll); poll = 0; } unsub?.(); unsub = undefined; };
+    let unsub: (() => void) | undefined, blockMo: MutationObserver | null = null;
+    const stop = () => { if (poll) { clearInterval(poll); poll = 0; } unsub?.(); unsub = undefined; blockMo?.disconnect(); blockMo = null; };
     const ready = () => { if (cancelled) return; stop(); setQueueReady(true); };
+    const checkReady = () => { if (!cancelled && isReadyToDraw(box)) ready(); };
     raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return;
-        if (isEngineIdle()) { ready(); return; }
-        unsub = subscribeDrawEngine(() => { if (!cancelled && isEngineIdle()) ready(); });
-        poll = window.setInterval(() => { if (!cancelled && isEngineIdle()) ready(); }, 120);
+        if (isReadyToDraw(box)) { ready(); return; }
+        unsub = subscribeDrawEngine(checkReady);
+        const toolBlock = box?.closest<HTMLElement>(".forma-tool-block");
+        if (toolBlock && typeof MutationObserver !== "undefined") { blockMo = new MutationObserver(checkReady); blockMo.observe(toolBlock, { attributes: true, attributeFilter: ["data-desk-placed"] }); }
+        poll = window.setInterval(checkReady, 120);
       });
     });
     return () => { cancelled = true; cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); stop(); };
@@ -100,17 +107,37 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
     };
 
     if (!active || reduced) { setSettled(); return; }
+    // Re-check synchronously right before claiming the singleton actor to prevent TOCTOU races.
+    if (!isReadyToDraw(box)) { setQueueReady(false); return; }
 
     rig = createDrawActor();
     const outLen = out.getTotalLength();
-    const margLen = marg.getTotalLength();
-    out.style.strokeDasharray = String(outLen);
-    marg.style.strokeDasharray = String(margLen);
-
+    const applyDash = (el: SVGPathElement, u: number) => {
+      const cu = clamp(u, 0, 1);
+      if (cu <= 0.002) {
+        el.style.opacity = "0";
+        el.style.strokeDasharray = "0 99999";
+        el.style.strokeDashoffset = "0";
+        return;
+      }
+      el.style.opacity = "";
+      el.style.strokeDasharray = `${(cu * 1000).toFixed(2)} 3000`;
+      el.style.strokeDashoffset = "0";
+    };
+    applyDash(out, 0);
+    applyDash(marg, 0);
     let curBox = readBoxMetrics(box), rectDirty = false;
     const markDirty = () => { rectDirty = true; };
+    const toolBlock = box.closest<HTMLElement>(".forma-tool-block");
+    const overlayHost = box.closest<HTMLElement>('[data-testid="desktop-openui-overlay"]');
+    const overlayWrap = overlayHost ? Array.from(overlayHost.children).find((c): c is HTMLElement => c instanceof HTMLElement && c.contains(box)) ?? null : null;
     const boxMo = new MutationObserver(markDirty);
     boxMo.observe(box, { attributes: true, attributeFilter: ["style", "data-dragging"] });
+    if (toolBlock) boxMo.observe(toolBlock, { attributes: true, attributeFilter: ["style", "data-desk-placed"] });
+    if (overlayWrap && overlayWrap !== toolBlock) boxMo.observe(overlayWrap, { attributes: true, attributeFilter: ["style"] });
+    if (overlayHost) boxMo.observe(overlayHost, { attributes: true, attributeFilter: ["style", "data-surface-kind"] });
+    const boxRo = typeof ResizeObserver !== "undefined" ? new ResizeObserver(markDirty) : null;
+    boxRo?.observe(box); if (toolBlock) boxRo?.observe(toolBlock);
     window.addEventListener("resize", markDirty);
     window.addEventListener("scroll", markDirty, { capture: true, passive: true });
 
@@ -159,17 +186,20 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
       t = Math.min(TOTAL_S + 0.4, t + dt);
 
       const pOut = easeInOut(seg(t, 0.22, 1.04));
-      out.style.strokeDashoffset = (outLen * (1 - pOut)).toFixed(2);
-      marg.style.strokeDashoffset = (margLen * (1 - easeOut(seg(t, 1.12, 1.56)))).toFixed(2);
+      const pLeft = easeInOut(seg(t, 1.04, 1.58));
+      const outU = t <= 1.04 ? pOut * 0.76 : 0.76 + pLeft * 0.24;
+      applyDash(out, outU);
+      // Margin path runs bottom->top (430->56) locked strictly to Trait's upward left-edge sweep.
+      applyDash(marg, easeInOut(seg(pLeft, 0.04, 0.94)));
 
-      const pMat = easeOut(seg(t, 1.06, 1.62));
+      const pMat = easeOut(seg(t, 1.06, 1.60));
       shell.style.opacity = pMat.toFixed(3);
       shell.style.transform = `scale(${lerp(0.988, 1, pMat).toFixed(4)})`;
-      const clipTop = (1 - easeOut(seg(t, 1.10, 1.66))) * 100;
+      const clipTop = (1 - pLeft) * 100;
       paper.style.clipPath = clipTop > 0.2 ? `inset(${clipTop.toFixed(1)}% 0 0 0 round 4px 12px 12px 4px)` : "none";
-      paper.style.opacity = easeOut(seg(t, 1.06, 1.38)).toFixed(3);
+      paper.style.opacity = easeOut(seg(t, 1.04, 1.38)).toFixed(3);
 
-      const pSpine = seg(t, 1.04, 1.58);
+      const pSpine = easeInOut(seg(t, 1.04, 1.58));
       wiresRef.current.forEach((w, i) => {
         if (!w) return;
         const rev = 10 - i;
@@ -182,24 +212,26 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
       if (!workPose && t >= 0.06 && t <= 2.22) { workPose = true; rig.setWork(true); }
 
       if (t < 0.24) {
+        const [s0x, s0y] = sampleOut(0);
         const p = easeInOut(seg(t, 0, 0.24)), m = computeActorSafeMargins(actorRadius);
-        const t0x = clamp(curBox.rect.left + 14 * curBox.sx + actorRadius * 0.58, m.side, Math.max(m.side, window.innerWidth - m.side));
-        const t0y = clamp(curBox.rect.top + 2 * curBox.sy - actorRadius * 0.82, m.top, Math.max(m.top, window.innerHeight - m.bottom));
+        const t0x = clamp(curBox.rect.left + s0x * curBox.sx + actorRadius * 0.58, m.side, Math.max(m.side, window.innerWidth - m.side));
+        const t0y = clamp(curBox.rect.top + s0y * curBox.sy - actorRadius * 0.82, m.top, Math.max(m.top, window.innerHeight - m.bottom));
         rig.go(lerp(homeX, t0x, p), lerp(homeY, t0y, p));
       } else if (t <= 2.22) {
         let ax = 14, ay = 2;
         if (t <= 1.04) {
-          [ax, ay] = sampleOut(pOut * 0.76);
+          [ax, ay] = sampleOut(outU);
         } else if (t <= 1.58) {
-          const p = easeInOut(seg(t, 1.04, 1.58));
-          const [px] = sampleOut(0.76 + p * 0.24);
-          ax = px + 12 + Math.sin(p * Math.PI * 11) * 4; ay = lerp(446, 28, p);
+          const [px, py] = sampleOut(outU), env = Math.sin(pLeft * Math.PI);
+          ax = px + env * (26 + Math.sin(pLeft * Math.PI * 11) * 4); ay = py;
         } else {
+          const [e2x, e2y] = sampleOut(1);
           const p = seg(t, 1.58, 2.22), rf = p * 4, idx = Math.min(3, Math.floor(rf)), rp = rf - idx;
-          const ys = [32, 74, 114, 154];
-          const even = idx % 2 === 0;
-          ax = lerp(even ? 56 : 332, even ? 332 : 56, easeInOut(rp));
-          ay = lerp(ys[idx]!, ys[Math.min(3, idx + 1)]!, easeInOut(seg(rp, 0.72, 1)));
+          const ys = [32, 74, 114, 154], even = idx % 2 === 0;
+          const rawX = lerp(even ? 56 : 332, even ? 332 : 56, easeInOut(rp));
+          const rawY = lerp(ys[idx]!, ys[Math.min(3, idx + 1)]!, easeInOut(seg(rp, 0.72, 1)));
+          const blend = easeOut(seg(t, 1.58, 1.72));
+          ax = lerp(e2x, rawX, blend); ay = lerp(e2y, rawY, blend);
         }
         rig.pen(curBox.rect.left + ax * curBox.sx, curBox.rect.top + ay * curBox.sy);
       } else {
@@ -243,6 +275,7 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
     return () => {
       cancelAnimationFrame(raf);
       boxMo.disconnect();
+      boxRo?.disconnect();
       window.removeEventListener("resize", markDirty);
       window.removeEventListener("scroll", markDirty, { capture: true });
       document.removeEventListener("visibilitychange", onVis);
@@ -258,8 +291,8 @@ export function NotebookDrawStage({ boxRef, shellRef, paperRef, wiresRef, active
   return (
     <svg ref={sketchRef} className="nb-board-sketch" viewBox="-16 -16 500 504" preserveAspectRatio="none" aria-hidden="true">
       <g>
-        <path ref={outlineRef} className="nb-board-sketch-line" vectorEffect="non-scaling-stroke" d="M 14 2 L 452 2 Q 466 2 466 18 L 466 454 Q 466 470 450 470 L 14 470 Q 2 470 2 456 L 2 16 Q 2 2 14 2 Z" />
-        <path ref={marginRef} className="nb-board-sketch-margin" vectorEffect="non-scaling-stroke" d="M 52 56 L 52 430" />
+        <path ref={outlineRef} className="nb-board-sketch-line" pathLength={1000} strokeDasharray="0 99999" strokeDashoffset={0} style={{ opacity: 0 }} d="M 14 2 L 452 2 Q 466 2 466 18 L 466 454 Q 466 470 450 470 L 14 470 Q 2 470 2 456 L 2 16 Q 2 2 14 2 Z" />
+        <path ref={marginRef} className="nb-board-sketch-margin" pathLength={1000} strokeDasharray="0 99999" strokeDashoffset={0} style={{ opacity: 0 }} d="M 52 430 L 52 56" />
       </g>
     </svg>
   );

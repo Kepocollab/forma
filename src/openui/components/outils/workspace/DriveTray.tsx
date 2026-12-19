@@ -183,12 +183,12 @@ export const DriveTray = defineComponent({
 
     const focusedDoc = docs.find((d) => d.id === focusId);
     const countCopy = focusedDoc
-      ? (fr ? "Cliquer hors fiche" : "Click outside to close")
+      ? ""
       : query.trim()
         ? `“${query.trim()}”`
         : (fr ? `${docs.length} récents` : `${docs.length} recent`);
 
-    /* 478 px = éventail 454 px + 12 px de marge par côté pour garder --outil-fit à 1 (scrollWidth mesuré). */
+    /* 560 px symétrique : éventail dégagé et bac pilotés par outils-workspace.css (grille 2×2 <= 580 px). */
     return (
       <OutilFrame
         toolId="drive"
@@ -201,11 +201,10 @@ export const DriveTray = defineComponent({
           ref={stageRef}
           {...(bindSource ? bindSource() : {})}
           className="obj ws-drv-stage"
-          style={{ width: 478 }}
           data-testid="outil-drive-tray"
           data-sk-nocontour="true"
         >
-          <div className="ws-drv-sheets" style={{ width: 454, marginLeft: "auto", marginRight: "auto" }} data-focus={focusId ? "true" : "false"}>
+          <div className="ws-drv-sheets" data-focus={focusId ? "true" : "false"}>
             {docs.map((doc, idx) => {
               const active = doc.id === focusId;
               return (
@@ -218,6 +217,8 @@ export const DriveTray = defineComponent({
                   data-idx={String(idx)}
                   data-id={doc.id}
                   data-active={active ? "true" : "false"}
+                  aria-hidden={focusId && !active ? true : undefined}
+                  inert={Boolean(focusId && !active)}
                   data-no-drag="true"
                   data-sk="struct"
                   onClick={(e) => {
@@ -241,7 +242,7 @@ export const DriveTray = defineComponent({
                     <button
                       type="button"
                       className="ws-mini-pill done"
-                      style={{ background: "var(--ws-drive-btn)" }}
+                      tabIndex={focusId && !active ? -1 : 0}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (doc.url) void openExternalUrl(doc.url);
@@ -253,6 +254,7 @@ export const DriveTray = defineComponent({
                     <button
                       type="button"
                       className="ws-mini-pill"
+                      tabIndex={focusId && !active ? -1 : 0}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (doc.url) void navigator.clipboard?.writeText(doc.url).catch(() => {});
@@ -267,12 +269,12 @@ export const DriveTray = defineComponent({
               );
             })}
           </div>
-          <div className="ws-drv-tray" style={{ width: 454, marginLeft: "auto", marginRight: "auto" }} data-sk="contour">
+          <div className="ws-drv-tray" data-sk="contour">
             <div className="ws-drv-brand">
               <GoogleDriveIcon size={20} />
               <span className="ws-drv-label">{focusedDoc ? focusedDoc.shortTitle : "Google Drive"}</span>
             </div>
-            <span className="ws-drv-count num">{countCopy}</span>
+            {countCopy ? <span className="ws-drv-count num">{countCopy}</span> : null}
           </div>
         </div>
       </OutilFrame>

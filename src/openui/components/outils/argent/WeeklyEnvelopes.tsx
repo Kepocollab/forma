@@ -10,7 +10,7 @@ import { useArgentToolState } from "./argentShared";
 import { validateEnvelopesState } from "./argentState";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { SkyNumberInput } from "../cadre/SkyNumberInput";
-import { CURRENCY_SYMBOL, EASE, anim, dayIdx, detectCurrency, formatMoney, num, parseNum, pop, prefersReduced, shake } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, EASE, anim, dayIdx, detectCurrency, formatMoney, parseNum, pop, prefersReduced, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
@@ -49,7 +49,9 @@ export const WeeklyEnvelopes = defineComponent({
     const [mode, setMode] = useState<"out" | "in">("out");
     const rowRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const lastOpenIdxRef = useRef(-1);
     const period = model.period ?? defaultPeriod;
+    const prefixSym = currency !== "EUR" || !fr;
     const D = period === "month" ? monthDaysLeft() : daysLeft(dayIdx());
     const frameTitle = period === "month"
       ? (fr ? "Enveloppes du mois" : "Monthly envelopes")
@@ -78,6 +80,9 @@ export const WeeklyEnvelopes = defineComponent({
     }, [clearSelection, openId]);
     const todayDisplay = fmt(Math.floor(model.envelopes.reduce((acc, e) => acc + perDay(e.left, D), 0)));
     const openIndex = openId ? model.envelopes.findIndex((e) => e.id === openId) : -1;
+    if (openIndex >= 0) lastOpenIdxRef.current = openIndex;
+    const drawerOpen = openIndex >= 0;
+    const drawerIdx = openIndex >= 0 ? openIndex : (lastOpenIdxRef.current < model.envelopes.length ? lastOpenIdxRef.current : -1);
     const dayLabel = `${D} ${fr ? `jour${D > 1 ? "s" : ""} restant${D > 1 ? "s" : ""}` : `day${D > 1 ? "s" : ""} left`}`;
 
     const flyBills = useCallback((idx: number, dir: "out" | "in") => {
@@ -133,6 +138,7 @@ export const WeeklyEnvelopes = defineComponent({
     }, [model.last, model.envelopes, readOnly, commit, period]);
 
     const onSignature = useCallback(() => {
+      if (prefersReduced()) return;
       const nodes = rowRef.current?.querySelectorAll<HTMLElement>(".en-env") ?? [];
       nodes.forEach((b, k) => {
         anim(b.querySelector(".en-bills"),
@@ -239,19 +245,11 @@ export const WeeklyEnvelopes = defineComponent({
                   </button>
                   <span className="en-name-wrap">
                     <input
-                      className="en-name"
-                      value={env.name}
-                      disabled={readOnly}
-                      maxLength={24}
+                      className="en-name" value={env.name} disabled={readOnly} maxLength={24}
                       aria-label={fr ? `Nom de l’enveloppe ${env.name}` : `Envelope name ${env.name}`}
                       onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        const name = e.target.value;
-                        commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name } : row)), last: model.last, period });
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
-                      }}
+                      onChange={(e) => commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name: e.target.value } : row)), last: model.last, period })}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
                     />
                   </span>
                   <span className="en-left num" data-ink=""><LiquidTime text={fmt(env.left)} running={false} done={false} /></span>
@@ -260,37 +258,34 @@ export const WeeklyEnvelopes = defineComponent({
             })}
           </div>
 
-          <div className="en-spend" data-no-drag="">
-            {openIndex >= 0 ? (
-              <>
-                <div className="en-mode" role="group" aria-label={fr ? "Mouvement" : "Movement"}>
-                  {(["out", "in"] as const).map((m) => (
-                    <button key={m} type="button" className="en-mode-b" aria-pressed={mode === m} disabled={readOnly}
-                      onClick={(e) => { pop(e.currentTarget, 0.92); setMode(m); }}>
-                      {m === "out" ? `− ${fr ? "Retirer" : "Take out"}` : `+ ${fr ? "Ajouter" : "Add"}`}
-                    </button>
-                  ))}
-                </div>
-                <form className="en-tools" inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAmount(); }}>
-                  <SkyNumberInput
-                    value={draft}
-                    onChange={setDraft}
-                    onSubmit={submitAmount}
-                    suffix={sym}
-                    ariaLabel={mode === "out" ? (fr ? "Montant à retirer" : "Amount to take out") : (fr ? "Montant à ajouter" : "Amount to add")}
-                    inputRef={inputRef}
-                  />
-                  <button type="submit" className="en-ok" disabled={readOnly} aria-label={fr ? "Valider" : "Confirm"}>OK</button>
-                </form>
-                {model.last && model.last.idx === openIndex ? (
-                  <button type="button" className="link en-undo" disabled={readOnly} onClick={undoLast}>
-                    {model.last.amount >= 0
-                      ? `${fr ? "Annuler" : "Undo"} −${num(model.last.amount, 2, lang)}`
-                      : `${fr ? "Annuler" : "Undo"} +${num(Math.abs(model.last.amount), 2, lang)}`}
-                  </button>
+          <div className="forma-liquid-expand en-drawer" data-open={drawerOpen ? "true" : "false"} aria-hidden={!drawerOpen || undefined} inert={!drawerOpen || undefined}>
+            <div className="forma-liquid-inner">
+              <div className="en-spend" data-no-drag="">
+                {drawerIdx >= 0 ? (
+                  <>
+                    <div className="en-mode" role="group" aria-label={fr ? "Mouvement" : "Movement"}>
+                      {(["out", "in"] as const).map((m) => (
+                        <button key={m} type="button" className="en-mode-b" aria-pressed={mode === m} disabled={readOnly}
+                          onClick={(e) => { pop(e.currentTarget, 0.92); setMode(m); }}>
+                          {m === "out" ? `− ${fr ? "Retirer" : "Take out"}` : `+ ${fr ? "Ajouter" : "Add"}`}
+                        </button>
+                      ))}
+                    </div>
+                    <form className="en-tools" data-sym={prefixSym ? "pre" : "suf"} inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAmount(); }}>
+                      <SkyNumberInput value={draft} onChange={setDraft} onSubmit={submitAmount} suffix={sym}
+                        ariaLabel={mode === "out" ? (fr ? "Montant à retirer" : "Amount to take out") : (fr ? "Montant à ajouter" : "Amount to add")}
+                        inputRef={inputRef} />
+                      <button type="submit" className="en-ok" disabled={readOnly} aria-label={fr ? "Valider" : "Confirm"}>OK</button>
+                    </form>
+                    {model.last && model.last.idx === drawerIdx ? (
+                      <button type="button" className="link en-undo" disabled={readOnly} onClick={undoLast}>
+                        {model.last.amount >= 0 ? `${fr ? "Annuler" : "Undo"} −${fmt(model.last.amount)}` : `${fr ? "Annuler" : "Undo"} +${fmt(Math.abs(model.last.amount))}`}
+                      </button>
+                    ) : null}
+                  </>
                 ) : null}
-              </>
-            ) : null}
+              </div>
+            </div>
           </div>
         </div>
       </OutilFrame>

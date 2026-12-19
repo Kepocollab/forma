@@ -20,8 +20,11 @@ export function LogStream({ title, sources, level = "all", lang = "en" }: LogStr
       </div>
     );
   });
+  const liveLabel = lang === "en"
+    ? `live · ${feed.lines.length} ${feed.lines.length === 1 ? "line" : "lines"}`
+    : t.live(feed.lines.length);
   return (
-    <LogPanel title={title} sub={t.live(feed.lines.length)} lines={feed.lines}
+    <LogPanel title={title} sub={liveLabel} lines={feed.lines}
       lang={lang} startOnErrors={level === "err"} notice={notice.length ? notice : undefined} />
   );
 }

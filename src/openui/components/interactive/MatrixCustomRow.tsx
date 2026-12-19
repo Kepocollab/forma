@@ -1,14 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { Pencil, X } from "lucide-react";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate } from "./weightedContext";
 import { matrixLabels } from "./matrixLabels";
 import { contributionParts, tiedIds } from "./matrixTipping";
-import { MatrixErrorAlert } from "./WeightedCriterionControls";
+import { focusNextFrame, MATRIX_FIELD_CLS, MatrixErrorAlert } from "./WeightedCriterionControls";
 import { validateOptionInput } from "./WeightedAddForm";
 import { CandidateRowBody, computeLeadDelta, isGenericMeta, isLeaderTag, rankLabel } from "./MatrixRows";
 
-/** User-added option row: identical layout to MatrixCandidate, with inline edit and remove. */
+/** User-added option row: identical layout to MatrixCandidate, with smooth inline edit and remove. */
 export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate }) {
   const ctx = useWeightedMatrix();
   const wave = useOpticalWave("signal");
@@ -17,6 +17,23 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
   const [meta, setMeta] = useState(candidate.meta);
   const [scores, setScores] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const editBtnRef = useRef<HTMLButtonElement | null>(null);
+  const restoreEditFocus = useRef(false);
+
+  const closeEdit = useCallback(() => {
+    restoreEditFocus.current = true;
+    setEditing(false);
+  }, []);
+
+  useEffect(() => (editing ? focusNextFrame(nameInputRef.current) : undefined), [editing]);
+  useLayoutEffect(() => {
+    if (!editing && restoreEditFocus.current) {
+      restoreEditFocus.current = false;
+      editBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [editing]);
+
   if (!ctx) return null;
   const lang = ctx.lang, fr = lang === "fr", labels = matrixLabels[lang];
   const selected = ctx.selected === candidate.id, leader = ctx.leader?.id === candidate.id;
@@ -44,60 +61,69 @@ export function CustomCandidateRow({ candidate }: { candidate: WeightedCandidate
     const res = validateOptionInput(name, ctx.criteria.map((_, i) => (scores[i] ?? "").trim()), lang);
     if (!res.ok) { setError(res.error); return; }
     ctx.updateCustomCandidate({ ...candidate, name: res.name, meta: meta.trim(), scores: res.scores, isCustom: true });
-    setEditing(false);
+    closeEdit();
   };
-  if (editing) {
-    const fieldCls = "forma-field-flat min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--fg)] outline-none";
-    return (
-      <form data-candidate-id={candidate.id} style={{ order }} noValidate onSubmit={saveEdit}
-        onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEditing(false); } }}
-        className="flex flex-col gap-2 bg-[var(--surface-alt)] p-3">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
-          <input value={name} autoFocus aria-label={labels.name} placeholder={fr ? "Nom" : "Name"} className={fieldCls}
-            onChange={e => { setName(e.currentTarget.value); if (error) setError(null); }} />
-          <input value={meta} aria-label={labels.context} placeholder={fr ? "Détail (facultatif)" : "Price or context (optional)"} className={fieldCls}
-            onChange={e => setMeta(e.currentTarget.value)} />
-        </div>
-        {ctx.criteria.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {ctx.criteria.map((c, idx) => (
-              <label key={c.id} className="flex items-center gap-1.5">
-                <span className="text-[12px] text-[var(--fg-muted)]">{c.label}</span>
-                <input type="number" min={0} max={100} step={1} value={scores[idx] ?? ""} placeholder="—" aria-label={labels.note(c.label)}
-                  onChange={e => { const v = e.currentTarget.value; setScores(prev => ctx.criteria.map((_, j) => (j === idx ? v : prev[j] ?? ""))); if (error) setError(null); }}
-                  className={`${fieldCls} w-[4.2rem] text-right tabular-nums`} />
-              </label>
-            ))}
-          </div>
-        )}
-        <div className="flex flex-col">
-          <MatrixErrorAlert error={error} />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
-            <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
-          </div>
-        </div>
-      </form>
-    );
-  }
+
   return (
     <div data-candidate-id={candidate.id} style={{ order }}
-      className={`forma-row-hover relative flex w-full min-w-0 items-center transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-      <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected}
-        onPointerDown={wave.onPointerDown}
-        onClick={event => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
-        className="forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-3 pl-3 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]">
-        <CandidateRowBody name={candidate.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
-          meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx.hoveredCriterionIndex} lang={lang} />
-      </button>
-      <button type="button" aria-label={fr ? `Modifier ${candidate.name}` : `Edit ${candidate.name}`} onClick={e => { e.stopPropagation(); startEdit(); }}
-        className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
-        <Pencil aria-hidden className="size-3.5" strokeWidth={2} />
-      </button>
-      <button type="button" aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); ctx.removeCustomCandidate(candidate.id); }}
-        className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
-        <X aria-hidden className="size-4" strokeWidth={2} />
-      </button>
+      className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected || editing ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+      <div className="forma-liquid-expand" data-open={!editing ? "true" : "false"} aria-hidden={editing} inert={editing}>
+        <div className="forma-liquid-inner">
+          <div className="flex w-full min-w-0 items-center">
+            <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected}
+              onPointerDown={wave.onPointerDown}
+              onClick={event => { if (!selected) wave.trigger(event); ctx.select(candidate.id); }}
+              className="forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 pl-3 pr-1 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]">
+              <CandidateRowBody name={candidate.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
+                meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx.hoveredCriterionIndex} lang={lang} />
+            </button>
+            <div className="flex shrink-0 items-center justify-end pr-0.5">
+              <button ref={editBtnRef} type="button" aria-expanded={editing} aria-label={fr ? `Modifier ${candidate.name}` : `Edit ${candidate.name}`}
+                onClick={e => { e.stopPropagation(); startEdit(); }}
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
+              </button>
+              <button type="button" aria-label={labels.remove(candidate.name)} onClick={e => { e.stopPropagation(); ctx.removeCustomCandidate(candidate.id); }}
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                <X aria-hidden="true" className="size-4" strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="forma-liquid-expand" data-open={editing ? "true" : "false"} aria-hidden={!editing} inert={!editing}>
+        <div className="forma-liquid-inner">
+          <form noValidate onSubmit={saveEdit} aria-label={fr ? `Modifier ${candidate.name}` : `Edit ${candidate.name}`}
+            onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeEdit(); } }}
+            className="flex flex-col gap-2 bg-[var(--surface-alt)] p-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+              <input ref={nameInputRef} value={name} aria-label={labels.name} placeholder={fr ? "Nom" : "Name"} className={MATRIX_FIELD_CLS}
+                onChange={e => { setName(e.currentTarget.value); if (error) setError(null); }} />
+              <input value={meta} aria-label={labels.context} placeholder={fr ? "Détail (facultatif)" : "Price or context (optional)"} className={MATRIX_FIELD_CLS}
+                onChange={e => setMeta(e.currentTarget.value)} />
+            </div>
+            {ctx.criteria.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {ctx.criteria.map((c, idx) => (
+                  <label key={c.id} className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+                    <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] text-[var(--fg-muted)]">{c.label}</span>
+                    <input type="number" min={0} max={100} step={1} value={scores[idx] ?? ""} placeholder="—" aria-label={labels.note(c.label)}
+                      onChange={e => { const v = e.currentTarget.value; setScores(prev => ctx.criteria.map((_, j) => (j === idx ? v : prev[j] ?? ""))); if (error) setError(null); }}
+                      className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />
+                  </label>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-col">
+              <MatrixErrorAlert error={error} />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={closeEdit} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+                <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

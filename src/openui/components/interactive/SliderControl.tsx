@@ -6,6 +6,21 @@ import { useFormaHost } from "../../hostContext";
 import { FormaRange } from "./FormaRange";
 import { beginRangeTransaction } from "./formaRangeTransaction";
 
+function formatBoundValue(
+  raw: number,
+  decimals: number,
+  fr: boolean,
+  prefix?: string,
+  unit?: string,
+): { num: string; unitText: string; full: string; tightUnit: boolean } {
+  const formatted = formatNumber(raw, decimals);
+  const num = `${prefix ?? ""}${fr ? formatted.replace(".", ",") : formatted}`;
+  const unitText = unit?.trim() ?? "";
+  const tightUnit = !fr && (unitText === "%" || unitText === "°" || unitText === "x" || unitText === "×");
+  const full = unitText ? (tightUnit ? `${num}${unitText}` : `${num} ${unitText}`) : num;
+  return { num, unitText, full, tightUnit };
+}
+
 /** Live numeric slider reusing FormaRange + inline exact entry (flat field, no outer glow). */
 export const SliderControl = defineComponent({
   name: "SliderControl",
@@ -76,9 +91,10 @@ export const SliderControl = defineComponent({
       if (draft.trim().length > 0 && Number.isFinite(parsed)) writeValue(parsed);
     };
 
-    const formatted = formatNumber(current, decimals);
-    const display = `${props.prefix ?? ""}${fr ? formatted.replace(".", ",") : formatted}`;
-    const valueText = props.unit ? `${display} ${props.unit}` : display;
+    const currentFmt = formatBoundValue(current, decimals, fr, props.prefix, props.unit);
+    const minFmt = formatBoundValue(min, decimals, fr, props.prefix, props.unit);
+    const maxFmt = formatBoundValue(max, decimals, fr, props.prefix, props.unit);
+    const valueText = currentFmt.full;
 
     return (
       <div
@@ -86,7 +102,7 @@ export const SliderControl = defineComponent({
         data-testid="forma-slider-control"
         className="forma-reveal flex flex-col gap-1.5 rounded-[16px] border border-[color:var(--line)] bg-[var(--surface-alt)] px-3.5 py-2.5"
       >
-        <div className="flex min-h-8 items-center justify-between gap-2">
+        <div className="flex min-h-7 items-center justify-between gap-2 [@media(pointer:coarse)]:min-h-11">
           <span title={props.label} className="min-w-0 truncate text-[13px] font-medium leading-4 text-[var(--fg)]">
             {props.label}
           </span>
@@ -107,7 +123,7 @@ export const SliderControl = defineComponent({
                 if (event.key === "Enter") { event.preventDefault(); restoreFocusRef.current = true; commitEdit(); }
                 else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; restoreFocusRef.current = true; setEditing(false); }
               }}
-              className="forma-field-flat min-h-9 w-24 shrink-0 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 py-0.5 text-right text-[13px] font-semibold tabular-nums text-[var(--fg)] outline-none"
+              className="forma-field-flat h-7 w-24 shrink-0 self-center rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] outline-none [@media(pointer:coarse)]:h-11"
             />
           ) : (
             <button
@@ -116,10 +132,12 @@ export const SliderControl = defineComponent({
               disabled={readOnly}
               onClick={beginEdit}
               aria-label={`${props.label}: ${valueText}`}
-              className="forma-focus-glow inline-flex min-h-8 shrink-0 cursor-text items-baseline gap-1 rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[13px] font-semibold leading-5 tabular-nums text-[var(--fg)] transition-colors duration-150 hover:border-[color:var(--line-strong)] hover:bg-[var(--surface-hover)] disabled:cursor-default"
+              className="forma-focus-glow inline-flex h-7 shrink-0 cursor-text items-center justify-center self-center rounded-[8px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[13px] font-semibold leading-none tabular-nums text-[var(--fg)] transition-colors duration-150 disabled:cursor-default motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--line-strong)] [@media(hover:hover)]:hover:bg-[var(--surface-hover)] [@media(pointer:coarse)]:h-11"
             >
-              <span>{display}</span>
-              {props.unit ? <span className="text-[12px] font-medium text-[var(--fg-muted)]">{props.unit}</span> : null}
+              <span className={`inline-flex items-baseline leading-none ${currentFmt.tightUnit ? "gap-0" : "gap-1"}`}>
+                <span>{currentFmt.num}</span>
+                {currentFmt.unitText ? <span className="text-[12px] font-medium text-[var(--fg-muted)]">{currentFmt.unitText}</span> : null}
+              </span>
             </button>
           )}
         </div>
@@ -142,6 +160,10 @@ export const SliderControl = defineComponent({
           ariaValuetext={valueText}
           onChange={writeValue}
         />
+        <div aria-hidden="true" className="-mt-1.5 flex items-center justify-between px-[9px] text-[12px] leading-4 tabular-nums text-[var(--fg-muted)]">
+          <span>{minFmt.full}</span>
+          <span>{maxFmt.full}</span>
+        </div>
       </div>
     );
   },

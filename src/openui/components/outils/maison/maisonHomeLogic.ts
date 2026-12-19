@@ -127,11 +127,18 @@ export function assignChores(
   return people.slice(0, count).map((person, i) => [person, chores[(((i + steps) % count) + count) % count] ?? ""] as const);
 }
 
-export function wheelArcPath(centerDeg: number, radius: number, reverse: boolean): string {
-  const a0 = ((centerDeg - 38) * Math.PI) / 180;
-  const a1 = ((centerDeg + 38) * Math.PI) / 180;
+export function wheelArcPath(centerDeg: number, radius: number, reverse: boolean, halfSpan = 38): string {
+  const span = clamp(halfSpan, 12, 44);
+  const a0 = ((centerDeg - span) * Math.PI) / 180;
+  const a1 = ((centerDeg + span) * Math.PI) / 180;
   const pt = (a: number) => `${(110 + Math.sin(a) * radius).toFixed(1)} ${(110 - Math.cos(a) * radius).toFixed(1)}`;
   return reverse ? `M${pt(a1)}A${radius} ${radius} 0 0 0 ${pt(a0)}` : `M${pt(a0)}A${radius} ${radius} 0 0 1 ${pt(a1)}`;
+}
+
+export function clampWheelLabel(label: string, maxChars: number): string {
+  const clean = label.trim();
+  const limit = Math.max(2, Math.floor(maxChars));
+  return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
 }
 
 export function wheelSectorPath(centerDeg: number, halfSpan = 45): string {
@@ -205,11 +212,19 @@ export function formatLoanReminder(loan: LoanEntry, lang: "fr" | "en"): string {
     : `Salut ${loan.person}, tu as toujours « ${loan.item} » ? Pas d’urgence, c’est juste pour savoir.`;
 }
 
+export function computeLoanTagWidth(total: number, tagsWidth: number): number {
+  const count = Math.max(1, total);
+  if (tagsWidth < 430) return 96;
+  const slot = (tagsWidth - 8) / count;
+  return count <= 4 ? clamp(Math.floor(slot - 10), 96, 108) : clamp(Math.floor(slot - 6), 72, 96);
+}
+
 export function computeLoanTagTransform(index: number, total: number, tagsWidth: number): string {
-  const tagW = tagsWidth < 340 ? 68 : 82;
-  const t = (index + 1) / (total + 1);
+  const count = Math.max(1, total);
+  const tagW = computeLoanTagWidth(count, tagsWidth);
+  const t = count === 1 ? 0.5 : (index + 0.5) / count;
   const y = cordY(t);
   const slope = 80 * (1 - 2 * t);
-  const x = clamp(t * tagsWidth - tagW / 2, 2, Math.max(2, tagsWidth - tagW - 2));
+  const x = clamp(t * tagsWidth - tagW / 2, 4, Math.max(4, tagsWidth - tagW - 4));
   return `translate(${x.toFixed(1)}px,${(y - 2).toFixed(1)}px) rotate(${(-slope * 0.05).toFixed(2)}deg)`;
 }

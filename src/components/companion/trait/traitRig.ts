@@ -54,9 +54,9 @@ export class TraitRig {
   private readonly stars: SVGPathElement[]; private readonly trail: TraitTrail; private readonly slotRect: SlotRect;
   private readonly seed = Math.random() * 10; private readonly flashTimers = new Map<string, number>();
   private readonly written = new Map<Element, string>();
-  private away = false; private animating = false; private arcsVisible = false; private starsVisible = false;
+  private away = false; private animating = false; private arcsVisible = false; private starsVisible = false; private zeroSized = false;
   private prox: "over" | "close" | "far" | null = null;
-  private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0;
+  private raf = 0; private last = 0; private bobPhase = 0; private blinkTimer = 0; private blinkClearTimer = 0; private readonly wakeRo: ResizeObserver | null = null;
   protected dead = false;
 
   constructor(protected readonly slot: HTMLElement, protected readonly opts: TraitOptions) {
@@ -77,6 +77,7 @@ export class TraitRig {
       document.documentElement.addEventListener("pointerleave", onPointerLeave);
       document.addEventListener("visibilitychange", onVisibility);
     }
+    if (typeof ResizeObserver !== "undefined") { this.wakeRo = new ResizeObserver(() => { if (!this.dead && this.zeroSized && this.slotRect.refresh().width >= 1) { this.zeroSized = false; this.wake(); } }); this.wakeRo.observe(slot); }
     rigs.add(this);
   }
 
@@ -88,7 +89,7 @@ export class TraitRig {
     window.cancelAnimationFrame(this.raf); this.raf = 0;
     window.clearTimeout(this.blinkTimer); window.clearTimeout(this.blinkClearTimer);
     for (const timer of this.flashTimers.values()) window.clearTimeout(timer);
-    this.trail.destroy(); this.slotRect.destroy();
+    this.wakeRo?.disconnect(); this.trail.destroy(); this.slotRect.destroy();
     rigs.delete(this);
     if (rigs.size === 0) {
       window.removeEventListener("pointermove", onPointerMove);
@@ -98,6 +99,7 @@ export class TraitRig {
   }
 
   refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
+  protected syncSlot(): DOMRect { const r = this.slotRect.get(); if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; } return r; }
 
   /** Live viewport center of the companion body without triggering DOM layout reflow. */
   liveCenter(): { x: number; y: number } | null {
@@ -183,7 +185,7 @@ export class TraitRig {
 
   private update(dt: number, now: number): boolean {
     const r = this.slotRect.get();
-    if (r.width < 1) return false;
+    if (r.width < 1) { this.zeroSized = true; return false; } this.zeroSized = false;
     const s = this.s, m = this.mode, t = now / 1000;
     this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2;
     const S = this.size * s.sz.v, live = now - pointer.t < POINTER_QUIET_MS;
@@ -199,12 +201,12 @@ export class TraitRig {
     } else if (m === "listen") {
       tx = live ? tx * 0.45 : 0; ty = 0.5 + (live ? ty * 0.2 : 0); s.rot.t = s.gx.v * 4;
     } else if (m === "think" || m === "repair") {
-      const pace = m === "repair" ? 1.5 : 1;
-      tx = 0.55 * Math.sin(t * 0.7 * pace + this.seed) + 0.2 * Math.sin(t * 1.9 * pace + this.seed * 2);
-      ty = -0.62 + 0.14 * Math.sin(t * 1.1 * pace + this.seed); s.rot.t = 5 + s.gx.v * 5 + Math.sin(t * 1.15 * pace) * 1.5;
+      if (!this.reduced) { const p = m === "repair" ? 1.5 : 1; tx = 0.55 * Math.sin(t * 0.7 * p + this.seed) + 0.2 * Math.sin(t * 1.9 * p + this.seed * 2); ty = -0.62 + 0.14 * Math.sin(t * 1.1 * p + this.seed); s.rot.t = 5 + s.gx.v * 5 + Math.sin(t * 1.15 * p) * 1.5; }
+      else { tx = 0.4; ty = -0.55; s.rot.t = 5; }
     } else if (m === "work") {
-      tx = -0.15 + 0.35 * Math.sin(t * 0.9 + this.seed); ty = -0.68 + 0.1 * Math.sin(t * 2.3); s.rot.t = 4 + Math.sin(t * 6) * 1.4;
-    } else if (m === "dizzy") s.rot.t = this.fallBase + 100 + Math.sin(t * 2.4) * 8;
+      if (!this.reduced) { tx = -0.15 + 0.35 * Math.sin(t * 0.9 + this.seed); ty = -0.68 + 0.1 * Math.sin(t * 2.3); s.rot.t = 4 + Math.sin(t * 6) * 1.4; }
+      else { tx = -0.15; ty = -0.68; s.rot.t = 4; }
+    } else if (m === "dizzy") s.rot.t = this.fallBase + 100 + (this.reduced ? 0 : Math.sin(t * 2.4) * 8);
     if (m === "fall" || m === "tumble" || m === "dizzy") { tx = 0; ty = 0; }
     s.gx.t = tx; s.gy.t = ty;
 
@@ -242,11 +244,11 @@ export class TraitRig {
     }
 
     const [bx, by] = this.bodyOffset(dragging, hang);
-    const away = dragging || (this.opts.tether !== "stay" && Math.hypot(bx, by) > 1);
+    const away = dragging || Math.hypot(bx, by) > 1;
     if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
     if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) this.trail.add(this.slotX + bx, this.slotY + by, now);
     if (this.trail.active()) this.trail.draw(now, S * 0.5, this.ink, r.left, r.top);
-    const canSleep = quiet && !away && !this.trail.active() && !this.look && areSpringsSettled(this.springs);
+    const canSleep = quiet && !dragging && (this.opts.tether === "stay" || !away) && !this.trail.active() && areSpringsSettled(this.springs);
     if (canSleep) snapSpringsToTargets(this.springs);
     if (!this.animating && !canSleep) { this.animating = true; this.slot.setAttribute("data-animating", "true"); }
     this.render(dt, t, dragging, hang);

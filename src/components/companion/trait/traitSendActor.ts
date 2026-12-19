@@ -73,9 +73,13 @@ export class TraitSendActor extends TraitActor {
 
   /** Hops onto a screen point (where its feet rest) and stays there, eyes on what is below. */
   async perchAt(x: number, y: number): Promise<void> {
+    const r = this.refreshSlotRect();
+    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
     const s = this.s, tk = ++this.token, lift = this.size * 0.46 * s.sz.v;
     this.mode = "land"; this.look = { dx: 0, dy: 0.6 };
     for (const name of ["think", "work", "sweat"] as const) this.state(name, false);
+    this.normRot();
+    s.an.t = 1; s.rot.reset(); s.rot.t = 0; s.sx.t = 1; s.sy.t = 1; s.ox.t = 0;
     s.px.tune(190, 22); s.py.tune(190, 22);
     s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY;
     s.oy.tune(260, 17); s.oy.t = this.reduced ? 0 : -14; this.face("wide", "o"); this.wake();
@@ -89,6 +93,11 @@ export class TraitSendActor extends TraitActor {
 
   /** Keeps its feet on a moving point (the window is being dragged). */
   follow(x: number, y: number): void {
+    const cur = this.syncSlot();
+    if (cur.width < 1 || (this.slotX === 0 && this.slotY === 0)) {
+      const r = this.refreshSlotRect();
+      if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    }
     const s = this.s, lift = this.size * 0.46 * s.sz.v;
     const tx = x - this.slotX, ty = y - lift - this.slotY;
     if (this.reduced) { s.px.snap(tx); s.py.snap(ty); this.wake(); return; }

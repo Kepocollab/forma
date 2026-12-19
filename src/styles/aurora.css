@@ -1,27 +1,35 @@
 /* Live zero-freeze Aurora theme transition: canvas curtain + calm targeted chrome morph. */
 .forma-arrive-top { position: relative; z-index: 10; background: var(--bg-canvas); }
-.fs-home > [data-testid="rgb-pixel-backdrop"] { z-index: 1; }
-.fs-home > [data-testid="rgb-pixel-backdrop"][data-hidden="true"] { visibility: hidden; opacity: 0; }
-
-html[data-forma-aurora] :is(
-  .forma-app-shell,
-  .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
-) {
-  transition:
-    background-color 360ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)),
-    color 320ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)),
-    border-color 360ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1));
+.fs-home > [data-testid="rgb-pixel-backdrop"] {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 280ms var(--ease-morph), visibility 0s linear 0s;
+}
+.fs-home > [data-testid="rgb-pixel-backdrop"][data-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-tactile), visibility 0s linear 240ms;
 }
 
-/* TopBar and its controls switch atomically with body so contrast never dips during the Aurora curtain. */
-html[data-forma-aurora] :is(.forma-arrive-top, .fs-header),
+/* Primary shell surfaces switch atomically with body/TopBar to prevent horizontal theme seams. */
+html[data-forma-aurora] :is(.sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark) {
+  transition:
+    background-color 360ms var(--ease-morph, cubic-bezier(0.45, 0, 0.15, 1)),
+    color 320ms var(--ease-morph, cubic-bezier(0.45, 0, 0.15, 1)),
+    border-color 360ms var(--ease-morph, cubic-bezier(0.45, 0, 0.15, 1));
+}
+
+/* Shell, TopBar, and header controls switch atomically with body so contrast never dips during the Aurora curtain. */
+html[data-forma-aurora] :is(.forma-app-shell, .forma-arrive-top, .fs-header),
 html[data-forma-aurora] .fs-header :is(
   button, a, svg, .dm-trigger, .fs-icon, .fs-replay-btn, .gt-trigger, .gw-trigger
 ) { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
+  .fs-home > [data-testid="rgb-pixel-backdrop"],
   html[data-forma-aurora] :is(
-    .forma-app-shell,
     .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
   ) { transition: none; }
 }

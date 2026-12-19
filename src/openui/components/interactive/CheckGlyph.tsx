@@ -14,12 +14,12 @@ export function CheckGlyph({ checked, shape = "square", className = "" }: CheckG
     <span
       aria-hidden="true"
       data-checked={checked ? "true" : "false"}
-      className={`forma-check-glyph flex h-[18px] w-[18px] shrink-0 items-center justify-center border transition-[background-color,border-color,color] duration-200 ${
+      className={`forma-check-glyph flex h-[18px] w-[18px] shrink-0 items-center justify-center border-[1.5px] transition-[background-color,border-color,color] duration-200 motion-reduce:transition-none ${
         shape === "circle" ? "rounded-full" : "rounded-[6px]"
       } ${
         checked
           ? "forma-tick-pop border-transparent bg-[var(--fg)] text-[var(--surface)]"
-          : "border-[1.5px] border-[color:var(--control-edge)] text-transparent"
+          : "border-[color:color-mix(in_srgb,var(--control-edge)_72%,var(--fg))] bg-[var(--surface)] text-transparent"
       } ${className}`}
     >
       <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">

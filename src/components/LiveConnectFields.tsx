@@ -46,9 +46,9 @@ export function ProviderGrid({
       <div ref={lens.containerRef} role="group" aria-label={fr ? "Fournisseur" : "Live provider"}
         className="forma-lens-group relative grid grid-cols-2 gap-1 rounded-[18px] bg-[var(--surface-alt)] p-1 sm:grid-cols-3">
         {lens.lensStyle ? <span aria-hidden="true" data-testid="forma-travel-lens" className="forma-travel-lens rounded-full" style={lens.lensStyle} /> : null}
-        {PROVIDER_PRESETS.map((option) => (
+        {PROVIDER_PRESETS.map((option, index) => (
           <button key={option.id} ref={lens.setItemRef(option.id)} type="button" onClick={() => onChoosePreset(option)} aria-pressed={preset.id === option.id}
-            className={`${PILL} ${preset.id === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
+            className={`${PILL} ${PROVIDER_PRESETS.length % 2 === 1 && index === PROVIDER_PRESETS.length - 1 ? "max-sm:col-span-2" : ""} ${preset.id === option.id ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"}`}>
             <ProviderBrandIcon id={option.id} size={14} />
             <span className="truncate">{fr ? option.labelFr : option.label}</span>
           </button>
@@ -93,9 +93,9 @@ export function ApiKeyField({ fr, preset, apiKey, copied, copyRef, onChangeApiKe
       <label className={LIVE_LABEL_CLASS} htmlFor="live-api-key">{fr ? "Clé API" : "API key"}</label>
       <input id="live-api-key" type="password" value={apiKey} onChange={(event) => onChangeApiKey(event.target.value)}
         placeholder={fr ? "Colle ta clé" : preset.keyPlaceholder} autoComplete="off" spellCheck={false} className={LIVE_FIELD_CLASS} />
-      <div className="mt-2 min-h-[44px]">
-        {preset.id === "openui-gateway" ? (
-          <details className="forma-blur-swap group text-[12px] text-[var(--fg-muted)]">
+      <div className="mt-1">
+        <LiveModalRow open={preset.id === "openui-gateway"}>
+          <details className="group text-[12px] text-[var(--fg-muted)]">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden">
               <span>{fr ? "Obtenir une clé" : "Get a key"}</span>
               <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180" />
@@ -114,7 +114,7 @@ export function ApiKeyField({ fr, preset, apiKey, copied, copyRef, onChangeApiKe
               {fr ? "Ouvrir la console" : "Open console"} →
             </a>
           </details>
-        ) : null}
+        </LiveModalRow>
       </div>
     </div>
   );

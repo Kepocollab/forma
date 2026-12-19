@@ -218,18 +218,26 @@ export function createDrawActor() {
   }
   if (!wrap.isConnected) document.body.append(wrap);
 
-  let x = -200, y = -200, tx = -200, ty = -200, vx = 0, vy = 0, tilt = 0, restRot = 0, gx = 0, gy = 0.2, work = false, clock = 0, cueTimer = 0, radius = 30;
-  const stage = () => wrap.querySelector<HTMLElement>(".trait-stage");
+  let x = -200, y = -200, tx = -200, ty = -200, vx = 0, vy = 0, tilt = 0, restRot = 0, gx = 0, gy = 0.2, work = false, penSnap = false, clock = 0, cueTimer = 0, radius = 30;
+  let stageEl: HTMLElement | null = null, rootEl: HTMLElement | SVGElement | null = null, faceEl: HTMLElement | SVGElement | null = null, eyesEl: HTMLElement | SVGElement | null = null, nibEl: HTMLElement | SVGElement | null = null;
+  const stage = (): HTMLElement | null => {
+    if (stageEl && stageEl.isConnected && (typeof wrap.contains !== "function" || wrap.contains(stageEl))) return stageEl;
+    stageEl = wrap.querySelector<HTMLElement>(".trait-stage");
+    rootEl = stageEl?.querySelector<HTMLElement | SVGElement>(".trait-root-layer") ?? null;
+    faceEl = stageEl?.querySelector<HTMLElement | SVGElement>(".trait-face-layer") ?? null;
+    eyesEl = stageEl?.querySelector<HTMLElement | SVGElement>(".trait-eyes-layer") ?? null;
+    nibEl = stageEl?.querySelector<HTMLElement | SVGElement>(".trait-nib") ?? null;
+    return stageEl;
+  };
   const setFace = (eyes: string, mouth: string, brows: string) => { const s = stage(); if (s) { s.dataset.eyes = eyes; s.dataset.mouth = mouth; s.dataset.brows = brows; } };
   const write = () => {
     wrap.style.transform = `translate3d(${(x - 36).toFixed(1)}px,${(y - 36).toFixed(1)}px,0)`;
-    const s = stage(); if (!s) return;
+    if (!stage()) return;
     const pxUnit = (radius * 2 * 2.79) / 240;
-    const setT = (sel: string, v: string) => { const n = s.querySelector<HTMLElement | SVGElement>(sel); if (n) n.style.transform = v; };
-    setT(".trait-root-layer", `rotate(${tilt.toFixed(2)}deg)`);
-    setT(".trait-face-layer", `translate3d(${(gx * 2.6 * pxUnit).toFixed(2)}px,${(gy * 2 * pxUnit).toFixed(2)}px,0)`);
-    setT(".trait-eyes-layer", `translate3d(${(gx * 4.2 * pxUnit).toFixed(2)}px,${(gy * 3.4 * pxUnit).toFixed(2)}px,0)`);
-    setT(".trait-nib", work ? `rotate(${(215 + Math.sin(clock * 20) * 9).toFixed(1)}deg)` : "");
+    if (rootEl) rootEl.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
+    if (faceEl) faceEl.style.transform = `translate3d(${(gx * 2.6 * pxUnit).toFixed(2)}px,${(gy * 2 * pxUnit).toFixed(2)}px,0)`;
+    if (eyesEl) eyesEl.style.transform = `translate3d(${(gx * 4.2 * pxUnit).toFixed(2)}px,${(gy * 3.4 * pxUnit).toFixed(2)}px,0)`;
+    if (nibEl) nibEl.style.transform = work ? `rotate(${(215 + Math.sin(clock * 20) * 4).toFixed(1)}deg)` : (nibEl.style.transform ? "rotate(215deg)" : "");
   };
   return {
     wrap,
@@ -240,7 +248,7 @@ export function createDrawActor() {
     targetRot(deg: number) { restRot = deg; },
     setFace,
     place(px: number, py: number, opts?: { instant?: boolean; rot?: number; face?: CompanionFace; radius?: number }) {
-      x = tx = px; y = ty = py; vx = vy = 0;
+      x = tx = px; y = ty = py; vx = vy = 0; penSnap = false;
       if (opts?.rot !== undefined) { tilt = opts.rot; restRot = opts.rot; }
       if (opts?.radius !== undefined) radius = Math.max(20, opts.radius);
       if (opts?.face) setFace(opts.face.eyes, opts.face.mouth, opts.face.brows);
@@ -251,15 +259,17 @@ export function createDrawActor() {
       write();
     },
     setOpacity(a: number) { wrap.classList.remove("is-snap-on", "is-snap-hide"); wrap.style.opacity = a >= 0.999 ? "" : clamp(a, 0, 1).toFixed(3); },
-    pen(px: number, py: number) {
-      const m = computeActorSafeMargins(radius);
-      tx = clamp(px + radius * 0.58, m.side, Math.max(m.side, window.innerWidth - m.side));
-      ty = clamp(py - radius * 0.82, m.top, Math.max(m.top, window.innerHeight - m.bottom));
+    pen(px: number, py: number, vp?: { readonly width: number; readonly height: number }, lock = false) {
+      const m = computeActorSafeMargins(radius), rad = (tilt * Math.PI) / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+      const ox = radius * 0.58, oy = -radius * 0.82, vw = vp?.width ?? window.innerWidth, vh = vp?.height ?? window.innerHeight;
+      tx = clamp(px + ox * cs - oy * sn, m.side, Math.max(m.side, vw - m.side));
+      ty = clamp(py + ox * sn + oy * cs, m.top, Math.max(m.top, vh - m.bottom));
+      penSnap = lock;
     },
-    go(px: number, py: number) { tx = px; ty = py; },
+    go(px: number, py: number) { tx = px; ty = py; penSnap = false; },
     step(dt: number) {
       const d = Math.max(0.001, dt); clock += d;
-      const pk = 1 - Math.exp(-d * 24), dk = 1 - Math.exp(-d * 14);
+      const pk = work ? (penSnap ? 1 : 1 - Math.exp(-d * 60)) : 1 - Math.exp(-d * 24), dk = 1 - Math.exp(-d * 14);
       const nx = x + (tx - x) * pk, ny = y + (ty - y) * pk;
       vx += ((nx - x) / d - vx) * dk; vy += ((ny - y) / d - vy) * dk; x = nx; y = ny;
       const goalTilt = work ? clamp(vx * 0.014, -11, 11) : clamp(restRot + vx * 0.006, -9, 9);
@@ -278,7 +288,7 @@ export function createDrawActor() {
       else { setFace("neutral", "flat", "none"); s.classList.add("f-stopped"); }
       cueTimer = window.setTimeout(() => { cueTimer = 0; s.classList.remove("f-done", "s-sweat", "f-stopped"); setFace("neutral", "smile", "none"); }, 900);
     },
-    hide(instant = false) { window.clearTimeout(cueTimer); cueTimer = 0; wrap.classList.remove("is-snap-on"); wrap.classList.toggle("is-snap-hide", instant); wrap.classList.remove("is-on"); wrap.style.opacity = ""; stage()?.classList.remove("s-work", "s-think", "f-done", "s-sweat", "f-stopped"); setFace("neutral", "smile", "none"); },
+    hide(instant = false) { window.clearTimeout(cueTimer); cueTimer = 0; work = false; penSnap = false; wrap.classList.remove("is-snap-on"); wrap.classList.toggle("is-snap-hide", instant); wrap.classList.remove("is-on"); wrap.style.opacity = ""; stage()?.classList.remove("s-work", "s-think", "f-done", "s-sweat", "f-stopped"); [rootEl, faceEl, eyesEl, nibEl].forEach((n) => { if (n) n.style.transform = ""; }); setFace("neutral", "smile", "none"); },
   };
 }
 

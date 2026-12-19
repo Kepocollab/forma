@@ -20,8 +20,8 @@ const FILTERS: readonly GmailFilter[] = ["inbox", "unread", "archive", "trash", 
 const LABELS: Readonly<Record<GmailFilter, readonly [string, string]>> = { inbox: ["Boîte", "Inbox"], unread: ["Non lus", "Unread"], archive: ["Archives", "Archive"], trash: ["Corbeille", "Trash"], spam: ["Spam", "Spam"], all: ["Tous", "All"] };
 const DEFAULT_STATE: GmailPersistedState = { order: [], archivedIds: [], filter: "inbox", query: "" };
 const BODY_CLAMP: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden" };
-/* Réserve le débordement des couches inclinées : OutilFrame mesure scrollWidth pour --outil-fit. */
-const FIT_BOX: CSSProperties = { width: 376, marginLeft: "auto", marginRight: "auto" };
+/* Réserve le débordement des couches inclinées via CSS responsive. */
+const FIT_BOX: CSSProperties = { maxWidth: 368, marginLeft: "auto", marginRight: "auto" };
 function toStringList(value: unknown): string[] { return Array.isArray(value) ? value.filter((item: unknown): item is string => typeof item === "string") : []; }
 function coerceGmailState(value: unknown): GmailPersistedState | null {
   const parsed = typeof value === "string" ? parseWorkspaceJson<Partial<GmailPersistedState>>(value) : value && typeof value === "object" ? (value as Partial<GmailPersistedState>) : null;
@@ -161,8 +161,8 @@ export const GmailStack = defineComponent({
         ghost.removeAttribute("id"); ghost.removeAttribute("data-sk"); ghost.classList.add("ws-env-ghost");
         ghost.style.zIndex = "10"; ghost.style.transition = "none"; stage.append(ghost);
         flushSync(() => commit({ ...cur, order: nextOrder }));
-        anim(front, [{ transform: "translate3d(8px, 6px, 0) rotate(2.3deg) scale(0.985)", opacity: 0.9 }, { transform: "translate3d(0, 0, 0) rotate(0deg) scale(1)", opacity: 1 }], { duration: 340, easing: EASE.settle });
-        anim(b2Ref.current, [{ transform: "translate3d(-10px, 12px, 0) rotate(-3.4deg)", opacity: 0.76 }, { transform: "translate3d(8px, 6px, 0) rotate(2.3deg)", opacity: 0.92 }], { duration: 300, easing: EASE.settle });
+        anim(front, [{ transform: "translate3d(7px, 4px, 0) rotate(1.8deg) scale(0.985)", opacity: 0.9 }, { transform: "translate3d(0, 0, 0) rotate(0deg) scale(1)", opacity: 1 }], { duration: 340, easing: EASE.settle });
+        anim(b2Ref.current, [{ transform: "translate3d(-7px, 7px, 0) rotate(-2.2deg)", opacity: 0.76 }, { transform: "translate3d(7px, 4px, 0) rotate(1.8deg)", opacity: 0.92 }], { duration: 300, easing: EASE.settle });
         const finish = () => { ghost.remove(); busyRef.current = false; };
         const a1 = anim(ghost, [
           { transform: "translate3d(0,0,0) rotate(0deg) scale(1)", opacity: 1 },
@@ -173,7 +173,7 @@ export const GmailStack = defineComponent({
           ghost.style.zIndex = "0";
           const a2 = anim(ghost, [
             { transform: "translate3d(-46px,-74px,0) rotate(-6.5deg) scale(0.97)", opacity: 1 },
-            { transform: "translate3d(-10px,12px,0) rotate(-3.4deg) scale(0.98)", opacity: 0.76 },
+            { transform: "translate3d(-7px,7px,0) rotate(-2.2deg) scale(0.98)", opacity: 0.76 },
           ], { duration: 280, easing: EASE.settle, fill: "forwards" });
           if (a2) { a2.onfinish = finish; a2.oncancel = finish; } else finish();
         };
@@ -233,7 +233,7 @@ export const GmailStack = defineComponent({
     return (
       <OutilFrame toolId="gmail" title="Gmail" ink="verm" selectedText={formatGmailCopy(topMail, lang)}
         collapsedLabel={topMail ? `${topMail.from} · ${topMail.subject}` : fr ? "Pile vide" : "Inbox clear"}>
-        <div ref={stageRef} {...(bindSource ? bindSource() : {})} className="obj ws-env-stage" style={{ width: 402 }} data-open={open ? "true" : "false"} data-empty={active ? "false" : "true"} data-testid="outil-gmail-stack" data-sk-nocontour="true">
+        <div ref={stageRef} {...(bindSource ? bindSource() : {})} className="obj ws-env-stage" data-open={open ? "true" : "false"} data-empty={active ? "false" : "true"} data-testid="outil-gmail-stack" data-sk-nocontour="true">
           <div ref={b2Ref} className={`ws-env-back b2${stack.length < 3 ? " is-hidden" : ""}`} style={FIT_BOX} aria-hidden="true" />
           <div className={`ws-env-back b1${stack.length < 2 ? " is-hidden" : ""}`} style={FIT_BOX} aria-hidden="true" />
           <div ref={frontRef} className="ws-env-front" style={FIT_BOX} data-open={open ? "true" : "false"} data-sk="contour" onPointerDown={onFrontPointerDown}>
@@ -241,17 +241,22 @@ export const GmailStack = defineComponent({
             <div className="ws-env-flap-persp"><div className="ws-env-flap">
               <svg viewBox="0 0 376 118" preserveAspectRatio="none" aria-hidden="true"><path d="M0,14 Q0,0 14,0 H362 Q376,0 376,14 L188,112 Z" fill="var(--ws-paper-2, var(--paper))" stroke="var(--line, currentColor)" strokeWidth="1.1" /></svg>
             </div></div>
-            <div className="ws-env-letter" data-no-drag="true">
+            <div className="ws-env-letter" data-no-drag="true" aria-hidden={!open ? true : undefined}>
               {topMail ? (<>
                 <div>
                   <div className="ws-env-letter-head"><span className="ws-env-letter-from">{topMail.from}</span><span className="ws-env-letter-time num">{topMail.time}</span></div>
                   <div className="ws-env-letter-subj">{topMail.subject}</div>
                   <div className="ws-env-letter-body" style={BODY_CLAMP}>{excerpt(topMail.body)}</div>
-                  <div className="ws-env-attach-chip">{topMail.attachment ? `📎 ${topMail.attachment}` : ""}</div>
+                  {topMail.attachment ? (
+                    <div className="ws-env-attach-chip">
+                      <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m11.5 4.5-5.6 5.6a1.5 1.5 0 0 0 2.1 2.1l5.6-5.6a3 3 0 0 0-4.2-4.2L3.8 8a4.5 4.5 0 0 0 6.4 6.4l4.3-4.3" /></svg>
+                      <span>{topMail.attachment}</span>
+                    </div>
+                  ) : null}
                 </div>
                 <form className="ws-env-reply-row" onSubmit={onReplySubmit}>
-                  <input ref={replyRef} className="ws-env-reply-in" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={fr ? "Répondre en 1 ligne… (Entrée)" : "Reply in one line… (Enter)"} autoComplete="off" aria-label={fr ? "Répondre à l’e-mail" : "Reply to email"} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setOpen(false); } }} />
-                  <button type="submit" className="ws-env-send-b">{fr ? "Envoyer" : "Send"}</button>
+                  <input ref={replyRef} className="ws-env-reply-in" tabIndex={open ? 0 : -1} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={fr ? "Répondre en 1 ligne… (Entrée)" : "Reply in one line… (Enter)"} autoComplete="off" aria-label={fr ? "Répondre à l’e-mail" : "Reply to email"} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setOpen(false); } }} />
+                  <button type="submit" className="ws-env-send-b" tabIndex={open ? 0 : -1}>{fr ? "Envoyer" : "Send"}</button>
                 </form>
               </>) : null}
             </div>
@@ -268,17 +273,17 @@ export const GmailStack = defineComponent({
               <div className="ws-env-face-subj">{topMail?.subject ?? ""}</div>
             </div>
           </div>
-          <div className="ws-env-dock" style={FIT_BOX} data-no-drag="true">
-            {hasFilter ? <button type="button" className="ws-mini-pill ws-filter-chip" onClick={resetFilters} aria-label={fr ? "Retirer le filtre" : "Clear filter"}>{chipText} <span aria-hidden="true">×</span></button> : null}
-            <button type="button" className="ws-mini-pill done" onClick={() => archiveTop(fr ? "Courrier traité ✓" : "Handled ✓")}>{fr ? "Traité ✓" : "Done ✓"}</button>
-            <button type="button" className="ws-mini-pill" onClick={shuffleNext}>{fr ? "Suivant →" : "Next →"}</button>
-            {model.archivedIds.length > 0 ? <button type="button" className="ws-mini-pill" onClick={restoreLast}>{fr ? "Annuler" : "Undo"}</button> : null}
+          <div className="ws-env-dock" data-no-drag="true" aria-hidden={!active ? true : undefined}>
+            {hasFilter ? <button type="button" className="ws-mini-pill ws-filter-chip" tabIndex={active ? 0 : -1} onClick={resetFilters} aria-label={fr ? "Retirer le filtre" : "Clear filter"}><span className="ws-filter-chip-lbl">{chipText}</span><span aria-hidden="true">×</span></button> : null}
+            <button type="button" className="ws-mini-pill done" tabIndex={active ? 0 : -1} onClick={() => archiveTop(fr ? "Courrier traité ✓" : "Handled ✓")}>{fr ? "Traité ✓" : "Done ✓"}</button>
+            <button type="button" className="ws-mini-pill" tabIndex={active ? 0 : -1} onClick={shuffleNext}>{fr ? "Suivant →" : "Next →"}</button>
+            {model.archivedIds.length > 0 ? <button type="button" className="ws-mini-pill" tabIndex={active ? 0 : -1} onClick={restoreLast}>{fr ? "Annuler" : "Undo"}</button> : null}
           </div>
-          <div className="ws-env-empty" style={FIT_BOX}>
+          <div className="ws-env-empty" style={FIT_BOX} aria-hidden={active ? true : undefined}>
             <GmailIcon size={28} />
             <strong>{fr ? "Pile vide" : "Inbox clear"}</strong>
-            {model.archivedIds.length > 0 ? <button type="button" className="ws-mini-pill" onClick={restoreLast}>{fr ? "Remettre le dernier" : "Restore last"}</button> : null}
-            <button type="button" className="ws-mini-pill" onClick={showAll}>{fr ? "Tout afficher" : "Show all"}</button>
+            {!active && model.archivedIds.length > 0 ? <button type="button" className="ws-mini-pill" onClick={restoreLast}>{fr ? "Remettre le dernier" : "Restore last"}</button> : null}
+            {!active ? <button type="button" className="ws-mini-pill" onClick={showAll}>{fr ? "Tout afficher" : "Show all"}</button> : null}
           </div>
         </div>
       </OutilFrame>

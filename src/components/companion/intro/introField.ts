@@ -20,10 +20,15 @@ export class IntroField {
   reveal(x: number, y: number, arrival: (dist: number) => number): void {
     const field = this.field;
     if (!field) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      field.dataset.intro = "reveal";
+      return;
+    }
+    const vw = window.innerWidth;
     const vh = window.innerHeight;
     const seen = [...field.querySelectorAll<HTMLElement>(".fm-bg-tile")]
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(({ r }) => r.bottom > 0 && r.top < vh && r.width > 0);
+      .filter(({ r }) => r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw && r.width > 0 && r.height > 0);
     for (const { el, r } of seen) {
       // Touched at its nearest edge; nudged in from the snap's side, as if carried by the wave.
       const near = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));

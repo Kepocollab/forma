@@ -34,9 +34,9 @@ export function computeLeadDelta(
 }
 
 export function leadBadgeText(leadDelta: number | null, lang: MatrixLanguage): string {
-  if (leadDelta !== null && leadDelta > 0) return `#1 · +${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
-  if (leadDelta === 0) return `#1 · ${lang === "fr" ? "Égalité" : "Tied"}`;
-  return "#1";
+  if (leadDelta !== null && leadDelta > 0) return `+${leadDelta} ${leadDelta === 1 ? "pt" : "pts"}`;
+  if (leadDelta === 0) return lang === "fr" ? "Égalité" : "Tied";
+  return "";
 }
 
 /** One big answer above the gesture: rank, leader name, weighted score, tabular. */
@@ -79,20 +79,21 @@ export function CandidateRowBody({
 }: CandidateRowBodyProps) {
   const labels = matrixLabels[lang];
   const isLeader = rank === 1 && score !== null;
+  const leaderPill = isLeader ? leadBadgeText(leadDelta, lang) : "";
   const showBadge = Boolean(badge && !meta.toLowerCase().startsWith(badge.toLowerCase()));
   const words = [meta, tied && !(isLeader && leadDelta === 0) ? labels.tiedRow : ""].filter(Boolean);
   return (
     <>
       {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-1.5 w-[3px] rounded-full bg-[var(--ink-data,var(--signal))]" /> : null}
-      <span aria-hidden="true" className="w-6 shrink-0 pt-0.5 text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
+      <span aria-hidden="true" className="w-6 shrink-0 self-center text-center text-sm font-medium leading-5 tabular-nums text-[var(--fg-muted)] @max-[17rem]:col-start-1 @max-[17rem]:row-start-1">
         {rankLabel(rank)}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[17rem]:col-span-2 @max-[17rem]:row-start-2">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{name}</span>
-          {isLeader ? (
+          {leaderPill ? (
             <span className="inline-flex shrink-0 items-center rounded-full border border-[color:color-mix(in_srgb,var(--positive)_35%,transparent)] bg-[var(--positive-soft)] px-2 py-0.5 text-[12px] font-semibold leading-4 tabular-nums text-[var(--positive)]">
-              {leadBadgeText(leadDelta, lang)}
+              {leaderPill}
             </span>
           ) : null}
           {showBadge && <span className="min-w-0 [overflow-wrap:anywhere] text-sm leading-snug text-[var(--fg-muted)]">{badge}</span>}
@@ -112,7 +113,7 @@ export function CandidateRowBody({
           </span>
         )}
       </span>
-      <CheckGlyph checked={selected} shape="circle" className="mt-0.5 @max-[17rem]:col-start-2 @max-[17rem]:row-start-1" />
+      <CheckGlyph checked={selected} shape="circle" className="self-center @max-[17rem]:col-start-2 @max-[17rem]:row-start-1" />
     </>
   );
 }
@@ -196,8 +197,8 @@ function CandidateScoreEditor({ open, candidateName, criteria, scores, lang, onS
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }} className="matrix-score-editor">
           <div className="flex flex-wrap gap-2">
             {criteria.map((c, idx) => (
-              <label key={c.id} className="flex items-center gap-1.5">
-                <span className="text-[12px] text-[var(--fg-muted)]">{c.label}</span>
+              <label key={c.id} className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+                <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] text-[var(--fg-muted)]">{c.label}</span>
                 <input ref={idx === 0 ? firstRef : undefined} type="number" min={0} max={100} step={1} value={drafts[idx] ?? ""} placeholder="50"
                   aria-label={labels.note(c.label)} onChange={(e) => { const v = e.currentTarget.value; setDrafts((p) => criteria.map((_, j) => (j === idx ? v : p[j] ?? ""))); if (error) setError(null); }}
                   className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />
@@ -254,6 +255,7 @@ export const MatrixCandidate = defineComponent({
     const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
     const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", tied ? labels.tiedRow : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
     const canEditScores = Boolean(ctx?.canEdit && ctx.setCandidateScores && ctx.criteria.length > 0);
+    const hasCustom = (ctx?.customCandidates.length ?? 0) > 0;
     const order = rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0);
     return (
       <div {...(bindSource ? bindSource() : {})} data-candidate-id={props.id} style={{ order }}
@@ -261,17 +263,20 @@ export const MatrixCandidate = defineComponent({
         <div className="flex w-full min-w-0 items-center">
           <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} onPointerDown={wave.onPointerDown}
             onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
-            className={`forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-2.5 pl-3 ${canEditScores ? "pr-1" : "pr-3"} text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]`}>
+            className={`forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2.5 pl-3 ${canEditScores ? "pr-1" : "pr-3"} text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]`}>
             <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
               meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx?.hoveredCriterionIndex ?? null} lang={lang} />
           </button>
           {canEditScores ? (
-            <button ref={editBtnRef} type="button" aria-expanded={editing}
-              aria-label={fr ? `Modifier les notes de ${props.name}` : `Edit ${props.name} scores`}
-              onClick={(e) => { e.stopPropagation(); setEditing((open) => !open); }}
-              className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
-              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
-            </button>
+            <div className="flex shrink-0 items-center justify-end pr-0.5">
+              <button ref={editBtnRef} type="button" aria-expanded={editing}
+                aria-label={fr ? `Modifier les notes de ${props.name}` : `Edit ${props.name} scores`}
+                onClick={(e) => { e.stopPropagation(); setEditing((open) => !open); }}
+                className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+                <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
+              </button>
+              {hasCustom ? <span aria-hidden="true" className="w-[44px] shrink-0" /> : null}
+            </div>
           ) : null}
         </div>
         {canEditScores && ctx ? (

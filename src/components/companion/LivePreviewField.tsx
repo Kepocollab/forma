@@ -1,5 +1,5 @@
 import "@/styles/livePreviewField.css";
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from "react";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
 import {
   buildGalleryColumns,
@@ -90,13 +90,11 @@ const GalleryTile = memo(function GalleryTile({ card, copyIndex, delayMs, lang }
   const rows = card.rows ?? [];
   return (
     <div className="fm-bg-tile fs-work-item-mini" style={style} data-opens={card.workspaceId ?? card.key} aria-hidden={isDuplicate ? "true" : undefined}>
-      <div className="fm-bg-page" inert style={{ padding: "5px 6px 6px 0", background: "#231C17", borderRadius: 12, display: "flex", position: "relative" }}>
-        <div aria-hidden="true" style={{ width: 11, flex: "none", display: "flex", flexDirection: "column", justifyContent: "space-evenly", alignItems: "center", paddingBlock: 10, zIndex: 2 }}>
-          {WIRE_LOOPS.map((i) => (
-            <span key={i} style={{ width: 13, height: 4, marginLeft: 3, borderRadius: 99, background: "linear-gradient(180deg,#DDD7CE,#8D8579,#564F46)", boxShadow: "0 1px 1px rgba(0,0,0,0.35)" }} />
-          ))}
+      <div className="fm-bg-page fm-bg-notebook" inert>
+        <div className="fm-bg-spine" aria-hidden="true">
+          {WIRE_LOOPS.map((i) => <span key={i} className="fm-bg-wire" />)}
         </div>
-        <div style={{ flex: 1, minWidth: 0, background: "#FAF7F2", borderRadius: "3px 8px 8px 3px", padding: "9px 10px 10px 15px", position: "relative", overflow: "hidden", ...paperStyle }}>
+        <div className="fm-bg-notebook-sheet" style={paperStyle}>
           {!isGrid && <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 0, bottom: 0, width: 1, background: "rgba(180,83,9,0.22)" }} />}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 7 }}>
             <span style={{ fontSize: 12, fontWeight: 650, color: "#181613", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{card.title}</span>
@@ -141,7 +139,7 @@ export const LivePreviewField = memo(function LivePreviewField({
 }: LivePreviewFieldProps): JSX.Element {
   const [seed] = useState(getGallerySessionSeed);
   const ready = true;
-  const [revealPhase, setRevealPhase] = useState<"none" | "a" | "b">("a");
+  const [revealPhase, setRevealPhase] = useState<"none" | "a" | "b">(() => (skipReveal ? "none" : "a"));
   const prevHiddenRef = useRef(hidden);
   const gridRef = useRef<HTMLDivElement | null>(null);
 
@@ -154,22 +152,19 @@ export const LivePreviewField = memo(function LivePreviewField({
 
   useEffect(() => {
     const replay = () => { if (!prevHiddenRef.current) setRevealPhase((prev) => (prev === "a" ? "b" : "a")); };
-    const onVisible = () => { if (document.visibilityState === "visible") replay(); };
     window.addEventListener("forma:home-reveal", replay);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.removeEventListener("forma:home-reveal", replay);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+    return () => { window.removeEventListener("forma:home-reveal", replay); };
   }, []);
 
   const visibleCols = useResponsiveColumns();
   const copies = visibleCols === 3 ? THREE_COPIES : TWO_COPIES;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
+    let raf = 0;
     const syncScale = () => {
+      raf = 0;
       const col = grid.querySelector<HTMLElement>(".fm-bg-col");
       const w = col?.clientWidth ?? 0;
       if (w > 0) {
@@ -179,9 +174,15 @@ export const LivePreviewField = memo(function LivePreviewField({
     };
     syncScale();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(syncScale);
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(syncScale);
+    };
+    const ro = new ResizeObserver(schedule);
     ro.observe(grid);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      if (raf) window.cancelAnimationFrame(raf);
+    };
   }, [visibleCols]);
 
   const columns = useMemo(

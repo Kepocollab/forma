@@ -41,7 +41,8 @@ export function readDesktopSafeRect(vw: number, vh: number): DesktopRect {
     }
   }
   const bottom = isNative ? (vw <= 639 ? 104 : 16) : (vw <= 639 ? 136 : 66);
-  return { left, top: 16, right: Math.max(left + 120, vw - 16), bottom: Math.max(84, vh - bottom) };
+  const top = vw <= 639 ? 64 : 58;
+  return { left, top, right: Math.max(left + 120, vw - 16), bottom: Math.max(top + 84, vh - bottom) };
 }
 
 const OPEN_WIN_SELECTOR = ".wd-win:not([data-minimized='true']):not([data-closing='true']), .ft-win:not([data-minimized='true']):not([data-closing='true'])";
@@ -182,8 +183,7 @@ export function useOverlayBoundsReporter(
       }
       const frames = Array.from(hostEl.querySelectorAll<HTMLElement>(".outil-frame .obj, .outil-action-bar, .nb-board-box"))
         .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10 && r.height > 4);
-      const bounds = unionRects(frames);
-      if (bounds) onOverlayBounds?.(bounds);
+      onOverlayBounds?.(unionRects(frames));
     };
     const schedule = () => { if (!raf) raf = window.requestAnimationFrame(measure); };
     measureRef.current = schedule;
@@ -191,7 +191,12 @@ export function useOverlayBoundsReporter(
     const timer = window.setTimeout(schedule, 360);
     const ro = typeof ResizeObserver !== "undefined" && cardRef.current ? new ResizeObserver(schedule) : null;
     const mo = typeof MutationObserver !== "undefined" && cardRef.current ? new MutationObserver(schedule) : null;
-    if (cardRef.current) { ro?.observe(cardRef.current); mo?.observe(cardRef.current, { childList: true, subtree: true }); }
+    if (cardRef.current) {
+      ro?.observe(cardRef.current);
+      mo?.observe(cardRef.current, surfaceKind === "outil"
+        ? { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "data-desk-placed"] }
+        : { childList: true, subtree: true });
+    }
     window.addEventListener("resize", schedule);
     window.addEventListener("forma:draw-handoff-done", schedule);
     return () => {
@@ -217,16 +222,25 @@ export function useCardPlacement(
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const offsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const notifiedRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const prevKindRef = useRef<SurfaceKind>(surfaceKind);
   useLayoutEffect(() => {
+    const kindChanged = prevKindRef.current !== surfaceKind;
+    prevKindRef.current = surfaceKind;
     if (!visible || surfaceKind === "outil" || typeof window === "undefined") {
       offsetRef.current = { x: 0, y: 0 };
       setOffset((p) => (p.x === 0 && p.y === 0 ? p : { x: 0, y: 0 }));
       return;
     }
+    if (kindChanged) {
+      offsetRef.current = { x: 0, y: 0 };
+      setOffset((p) => (p.x === 0 && p.y === 0 ? p : { x: 0, y: 0 }));
+    }
     let raf = 0;
     const recompute = () => {
       raf = 0;
       const vw = window.innerWidth, vh = window.innerHeight, el = cardRef.current;
+      // Never shift overlays while a live drawing pass holds [data-drawing="true"]; defer to handoff-done.
+      if (el?.dataset?.drawing === "true" || document.querySelector('[data-drawing="true"]')) return;
       const wrap = el ? (surfaceKind === "rich" ? el.closest(".rich-draw-frame")?.parentElement : el.parentElement) : null;
       const measureEl = wrap && wrap.parentElement?.dataset?.testid === "desktop-openui-overlay" ? wrap : el;
       const r = measureEl?.getBoundingClientRect();
@@ -248,11 +262,11 @@ export function useCardPlacement(
       setOffset(next);
     };
     const schedule = () => { if (!raf) raf = window.requestAnimationFrame(recompute); };
-    recompute();
+    if (kindChanged) schedule(); else recompute();
     const t1 = window.setTimeout(schedule, 220), t2 = window.setTimeout(schedule, 650);
     const ro = typeof ResizeObserver !== "undefined" && cardRef.current ? new ResizeObserver(schedule) : null;
     const cardMo = typeof MutationObserver !== "undefined" && cardRef.current ? new MutationObserver(schedule) : null;
-    if (cardRef.current) { ro?.observe(cardRef.current); cardMo?.observe(cardRef.current, { childList: true, subtree: true }); }
+    if (cardRef.current) { ro?.observe(cardRef.current); cardMo?.observe(cardRef.current, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-drawing"] }); }
     const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
     mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-link-active", "data-link-target", "data-openui-code"] });
     const winLayer = document.querySelector(".wd-window-layer");

@@ -234,7 +234,7 @@ export const WeightedMatrix = defineComponent({
         </div>
         <MatrixTippingContext.Provider value={tipping}>
           <WeightedMatrixContext.Provider value={value}>
-            <div className="matrix-grid grid">
+            <div className="matrix-grid">
               <div className="matrix-main">
                 {criterionCount > 0 || canEditUi ? (
                   <div style={{ contain: "layout style" }} className="matrix-criteria">
@@ -251,8 +251,8 @@ export const WeightedMatrix = defineComponent({
                   <MatrixContributionLegend criteria={criteria} lang={lang} />
                   <div className="matrix-add-row"><WeightedAddForm /></div>
                 </div>
+                <WeightedSpotlight />
               </div>
-              <WeightedSpotlight />
             </div>
           </WeightedMatrixContext.Provider>
         </MatrixTippingContext.Provider>

@@ -1,6 +1,6 @@
 /* Calendrier déroulant stylé Forma (portal z-index max, survol liquide, 6 lignes fixes 0 saccade). */
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
@@ -50,6 +50,17 @@ export function OutilDatePicker({ open, anchorEl, value, lang, onSelect, onClose
     const d = parseIso(value);
     setView((v) => ({ y: d.getFullYear(), m: d.getMonth(), dir: 0, seq: v.seq + 1 }));
   }, [open, value]);
+
+  useEffect(() => {
+    if (!open || typeof requestAnimationFrame !== "function") return;
+    const id = requestAnimationFrame(() => {
+      const pop = popRef.current;
+      if (!pop) return;
+      const target = pop.querySelector<HTMLElement>(".outil-dp-day.is-sel, .outil-dp-day.is-today, .outil-dp-day:not(.is-out)") ?? pop;
+      target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open, popRef]);
 
   const stepMonth = useCallback((delta: -1 | 1) => {
     roving.clear();
@@ -114,12 +125,20 @@ export function OutilDatePicker({ open, anchorEl, value, lang, onSelect, onClose
   const monthLabel = `${(fr ? MONTHS_FR : MONTHS_EN)[view.m]} ${view.y}`;
   const dayNames = fr ? DAYS_FR : DAYS_EN;
 
+  const handleBlurCapture = (e: ReactFocusEvent<HTMLDivElement>) => {
+    roving.onBlurCapture(e);
+    if (!open) return;
+    const related = e.relatedTarget as Node | null;
+    if (related && !popRef.current?.contains(related) && !anchorEl?.contains(related)) closeRef.current();
+  };
+
   const panel = (
     <div
-      ref={popRef} role="dialog" aria-label={fr ? "Choisir une date" : "Pick a date"}
+      ref={popRef} role="dialog" tabIndex={-1} aria-label={fr ? "Choisir une date" : "Pick a date"}
+      aria-hidden={!open || undefined} inert={!open || undefined}
       className="outil-dp" data-closing={!open || undefined} data-no-drag=""
       onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave}
-      onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}
+      onFocusCapture={roving.onFocusCapture} onBlurCapture={handleBlurCapture}
     >
       <RovingPill style={roving.pillStyle} />
       <div className="outil-dp-head">

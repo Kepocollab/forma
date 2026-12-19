@@ -26,7 +26,7 @@ function TimelineRowView({ phase, title, windowLabel, note, done, readOnly, onTo
   const wave = useOpticalWave("positive");
   const noteText = shortNote(note);
   return (
-    <div {...(bindAttrs ?? {})} className="forma-wave-row forma-row-hover group flex w-full min-w-0 items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--surface-hover)]">
+    <div {...(bindAttrs ?? {})} className="forma-wave-row forma-row-hover group flex w-full min-w-0 items-center gap-2 px-3.5 py-2.5 transition-colors duration-[180ms] motion-reduce:transition-none [@media(hover:hover)]:hover:bg-[var(--surface-hover)]">
       <button
         type="button"
         role="checkbox"
@@ -43,7 +43,7 @@ function TimelineRowView({ phase, title, windowLabel, note, done, readOnly, onTo
             {windowLabel ? <span className="tabular-nums opacity-80">{windowLabel}</span> : null}
           </span>
           <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <span className={`min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere] transition-colors duration-200 ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
+            <span className={`min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere] transition-colors duration-200 motion-reduce:transition-none ${done ? "text-[var(--fg-muted)]" : "text-[var(--fg)]"}`}>
               <span data-done={done ? "true" : "false"} className="forma-strike-text w-fit max-w-full">{title}</span>
             </span>
             {noteText ? <span title={noteText} className="text-[12px] leading-4 text-[var(--fg-muted)] sm:max-w-[42%] sm:shrink-0 sm:truncate sm:text-right">{noteText}</span> : null}
@@ -154,11 +154,20 @@ export const TimelineBoard = defineComponent({
     const lens = useTravelLens(activeFilter, options.join("|"));
 
     const filterKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (options.length === 0) return;
       const idx = Math.max(0, options.indexOf(activeFilter));
       let nextIdx = -1;
       if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIdx = (idx + 1) % options.length;
       else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIdx = (idx - 1 + options.length) % options.length;
-      if (nextIdx >= 0 && options[nextIdx]) { event.preventDefault(); field.setValue(options[nextIdx]!); }
+      else if (event.key === "Home") nextIdx = 0;
+      else if (event.key === "End") nextIdx = options.length - 1;
+      const nextOption = options[nextIdx];
+      if (nextIdx >= 0 && nextOption !== undefined) {
+        event.preventDefault();
+        field.setValue(nextOption);
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+        buttons[nextIdx]?.focus({ preventScroll: true });
+      }
     };
 
     const submit = () => {
@@ -177,7 +186,7 @@ export const TimelineBoard = defineComponent({
     const visibleCustom = customItems.filter((item) => activeFilter === "All" || item.phase === activeFilter);
     const doneCount = entries.filter((item) => item.done).length + customItems.filter((item) => item.done).length;
     const totalCount = entries.length + customItems.length;
-    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+    const ratio = totalCount > 0 ? Math.min(1, Math.max(0, doneCount / totalCount)) : 0;
     const complete = totalCount > 0 && doneCount === totalCount;
     const value = useMemo<TimelineState>(
       () => ({ customItems, renamed, activeFilter, registerItem, removeItem, rename }),
@@ -193,30 +202,37 @@ export const TimelineBoard = defineComponent({
               <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--fg-muted)]">{`${doneCount} / ${totalCount}`}</span>
             </div>
             {!readOnly ? (
-              <button type="button" aria-expanded={adding} onClick={() => setAdding((prev) => !prev)}
-                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)]">
+              <button type="button" aria-expanded={adding} aria-label={adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")} onClick={() => setAdding((prev) => !prev)}
+                className="forma-press forma-focus-glow inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
                 {adding ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
                 <span>{adding ? (fr ? "Fermer" : "Close") : (fr ? "Ajouter" : "Add")}</span>
               </button>
             ) : null}
           </div>
           <div aria-hidden="true" className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--surface-alt)]">
-            <div className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
-              style={{ width: `${pct}%`, background: complete ? "var(--positive)" : "linear-gradient(90deg, var(--signal), var(--cyan))" }} />
+            <div className="h-full w-full origin-left rounded-full transition-transform duration-300 ease-[var(--ease-morph)] motion-reduce:transition-none"
+              style={{ transform: `scaleX(${ratio})`, background: complete ? "var(--positive)" : "linear-gradient(90deg, var(--signal), var(--cyan))" }} />
           </div>
           <div className="forma-liquid-expand" data-open={adding && !readOnly ? "true" : "false"} aria-hidden={!adding || readOnly} inert={!adding || readOnly}>
             <div className="forma-liquid-inner">
-              <form onSubmit={(event) => { event.preventDefault(); submit(); }} className="flex flex-wrap items-center gap-2 pt-0.5">
+              <form
+                onSubmit={(event) => { event.preventDefault(); submit(); }}
+                onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setAdding(false); setDraftTitle(""); setDraftPhase(""); setDraftWindow(""); } }}
+                className="flex flex-wrap items-center gap-2 pt-0.5"
+              >
                 <input type="text" value={draftTitle} onChange={(event) => setDraftTitle(event.currentTarget.value)}
                   placeholder={fr ? "Nouveau jalon…" : "New milestone…"}
-                  className="forma-field-flat min-h-9 min-w-[10rem] flex-1 rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+                  aria-label={fr ? "Titre du jalon" : "Milestone title"}
+                  className="forma-field-flat min-h-9 min-w-[10rem] flex-1 rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface)] px-3 text-[13px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
                 <input type="text" value={draftPhase} onChange={(event) => setDraftPhase(event.currentTarget.value)}
                   placeholder={phases[0] ?? (fr ? "Phase" : "Phase")}
-                  className="forma-field-flat min-h-9 w-28 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
+                  aria-label={fr ? "Phase" : "Phase"}
+                  className="forma-field-flat min-h-9 w-28 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
                 <input type="text" value={draftWindow} onChange={(event) => setDraftWindow(event.currentTarget.value)}
                   placeholder={fr ? "Créneau" : "Window"}
-                  className="forma-field-flat min-h-9 w-24 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]" />
-                <button type="submit" disabled={!draftTitle.trim()} className="forma-press forma-focus-glow min-h-9 shrink-0 cursor-pointer rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45">
+                  aria-label={fr ? "Créneau" : "Window"}
+                  className="forma-field-flat min-h-9 w-24 rounded-[10px] border border-[color:var(--line)] bg-[var(--surface)] px-2.5 text-[12px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] [@media(pointer:coarse)]:min-h-11" />
+                <button type="submit" disabled={!draftTitle.trim()} className="forma-press forma-focus-glow min-h-9 shrink-0 cursor-pointer rounded-[10px] border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[12px] font-medium text-[var(--fg)] disabled:cursor-default disabled:opacity-45 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11">
                   {fr ? "Ajouter" : "Add"}
                 </button>
               </form>
@@ -231,8 +247,8 @@ export const TimelineBoard = defineComponent({
                 return (
                   <button key={option} ref={lens.setItemRef(option)} type="button" role="radio" tabIndex={active ? 0 : -1} aria-checked={active}
                     onClick={() => field.setValue(option)}
-                    className={`forma-press forma-focus-glow relative z-10 min-h-8 cursor-pointer rounded-[14px] px-3 py-1 text-[12px] font-medium leading-4 ${
-                      active ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)]") : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                    className={`forma-press forma-focus-glow relative z-10 min-h-8 cursor-pointer rounded-[14px] px-3 py-1 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
+                      active ? (lens.lensStyle ? "text-[var(--fg)]" : "bg-[var(--surface)] text-[var(--fg)]") : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"
                     }`}>
                     {option === "All" ? (fr ? "Tout" : "All") : option}
                   </button>

@@ -137,7 +137,7 @@ export interface DrivePersistedState { readonly focusId: string | null; }
 const DRIVE_KICKER: Readonly<Record<DriveKind, string>> = { sheet: "TABLEUR", doc: "DOC", pdf: "PDF", folder: "DOSSIER" };
 const DRIVE_KICKER_EN: Readonly<Record<DriveKind, string>> = { sheet: "SHEET", doc: "DOC", pdf: "PDF", folder: "FOLDER" };
 const driveKicker = (kind: DriveKind, lang: WorkspaceLang): string => (lang === "en" ? DRIVE_KICKER_EN[kind] : DRIVE_KICKER[kind]);
-const DRIVE_ACCENT: Readonly<Record<DriveKind, string>> = { sheet: "#1D6B52", doc: "#1E5A78", pdf: "#C2620A", folder: "#C84031" };
+const DRIVE_ACCENT: Readonly<Record<DriveKind, string>> = { sheet: "var(--ws-forest)", doc: "var(--ws-drive)", pdf: "var(--ws-cal)", folder: "var(--ws-gmail)" };
 function driveKind(name: string): DriveKind {
   const l = name.toLowerCase();
   return l.endsWith(".gsheet") || l.includes("sheet") || l.includes("excel") ? "sheet" : l.endsWith(".pdf") || l.includes("pdf") ? "pdf" : l.endsWith(".gdoc") || l.includes("doc") || l.includes("slide") ? "doc" : "folder";

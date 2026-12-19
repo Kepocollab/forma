@@ -1,6 +1,6 @@
 /** Lifecycle observers, layer-origin cache, and liquid-skin geometry sync for useLinkController. */
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
-import { readZoom } from "@/components/companion/trait/avatarZoom";
+import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
 import { traitActorOf, type TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import { LiquidSkin } from "./liquidSkin";
 import { syncSkinGeometry, type LinkDomRefs, type SkinEntry } from "./linkDom";
@@ -9,6 +9,7 @@ import type { LinkedWindowInfo, LinkPhase, Point, WinBox } from "./linkTypes";
 import { linkWindowById, subscribeWindowTargets, surfaceColor, type LinkWindow } from "./windowTargets";
 
 const NOTICE_MS = 450;
+const INFO_THROTTLE_MS = 180;
 const DRAGGING = "[data-dragging-companion]";
 const SLOT = '[data-testid="desktop-companion-orb"]';
 
@@ -113,8 +114,20 @@ export function useLinkTracking({
     if (!enabled || phase === "idle") return undefined;
     let raf = 0, stopped = false, observedEl: HTMLElement | null = null;
     let lastMeta: { id: string; title: string; z: number; w: number; h: number } | null = null;
-    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0, infoTimer = 0;
+    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0, infoTimer = 0, lastInfoAt = 0;
     const clearInfoTimer = () => { if (infoTimer) { window.clearTimeout(infoTimer); infoTimer = 0; } };
+    const scheduleInfo = (delayMs: number) => {
+      clearInfoTimer();
+      infoTimer = window.setTimeout(() => {
+        infoTimer = 0;
+        if (stopped || phaseRef.current !== "linked") return;
+        const latest = linkWindowById(target.current), latestSkin = skin.current;
+        if (!latest || !latestSkin || latestSkin.id !== latest.id) return;
+        lastMeta = { id: latest.id, title: latest.title, z: latest.z, w: latestSkin.base.w, h: latestSkin.base.h };
+        lastInfoAt = performance.now();
+        setInfo(infoOf(latest, latestSkin.base));
+      }, delayMs);
+    };
     const schedule = () => { if (!stopped && !raf) raf = requestAnimationFrame(run); };
     const mo = new MutationObserver(schedule), closingObs = new MutationObserver(schedule), parentObs = new MutationObserver(schedule);
     const bindEl = (el: HTMLElement | null) => {
@@ -147,31 +160,37 @@ export function useLinkTracking({
         Math.abs(before.w - cur.base.w) > 0.5 || Math.abs(before.h - cur.base.h) > 0.5
       ));
       const doSnap = resized; resized = false;
-      const metaChanged = Boolean(cur && lastMeta !== null && (
+      const morphing = w.el?.dataset.morphing === "true";
+      const coreChanged = Boolean(cur && lastMeta !== null && (
         lastMeta.id !== w.id || lastMeta.title !== w.title || lastMeta.z !== w.z
-        || Math.abs(lastMeta.w - cur.base.w) > 0.5 || Math.abs(lastMeta.h - cur.base.h) > 0.5
+      ));
+      const dimsChanged = Boolean(cur && lastMeta !== null && (
+        Math.abs(lastMeta.w - cur.base.w) > 0.5 || Math.abs(lastMeta.h - cur.base.h) > 0.5
       ));
       if (cur && phaseRef.current === "linked") {
         if (lastMeta === null) lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
-        if (metaChanged || sizeMoved || doSnap) {
+        if (coreChanged) {
           clearInfoTimer();
           lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+          lastInfoAt = performance.now();
           perchNow(false, doSnap);
           setInfo(infoOf(w, cur.base));
+        } else if (dimsChanged || sizeMoved || doSnap) {
+          lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+          perchNow(false, doSnap);
+          const now = performance.now();
+          if (!morphing && now - lastInfoAt >= INFO_THROTTLE_MS && !infoTimer) {
+            lastInfoAt = now;
+            setInfo(infoOf(w, cur.base));
+          } else {
+            scheduleInfo(INFO_THROTTLE_MS);
+          }
         } else if (posMoved) {
           perchNow(false, false);
-          clearInfoTimer();
-          infoTimer = window.setTimeout(() => {
-            infoTimer = 0;
-            if (stopped || phaseRef.current !== "linked") return;
-            const latest = linkWindowById(target.current), latestSkin = skin.current;
-            if (!latest || !latestSkin || latestSkin.id !== latest.id) return;
-            lastMeta = { id: latest.id, title: latest.title, z: latest.z, w: latestSkin.base.w, h: latestSkin.base.h };
-            setInfo(infoOf(latest, latestSkin.base));
-          }, 260);
+          scheduleInfo(260);
         }
       }
-      if (w.el?.dataset.morphing === "true") schedule();
+      if (morphing) schedule();
     };
     bindEl(linkWindowById(target.current)?.el ?? null);
     const offTargets = subscribeWindowTargets(schedule);
@@ -187,13 +206,19 @@ export function useLinkTracking({
         resized = true; schedule();
       }
     };
+    const onZoom = () => {
+      if (phaseRef.current === "linked") perchNow(false, false);
+      schedule();
+    };
     window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
     boundsEl?.addEventListener("transitionend", onSlotSettled, true);
     schedule();
     return () => {
       stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer); clearInfoTimer();
       offTargets(); bindEl(null);
       window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
+      window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
       boundsEl?.removeEventListener("transitionend", onSlotSettled, true);
     };
   }, [enabled, phase, target, phaseRef, skin, skinOn, perchNow, unlink, setPhase, setInfo, infoOf]);
@@ -210,7 +235,10 @@ export function useLinkTracking({
       last = now; n += 1;
       const cur = skin.current;
       if (cur) cur.s.ripple(cur.s.perch().x, 1.2);
-      getActor()?.gaze(((n * 37) % 100) / 100 - 0.5, 0.62);
+      const activePin = document.querySelector<HTMLElement>('.rp-pin[aria-pressed="true"]:not([data-stale]):not([data-closing="true"])');
+      if (!activePin || activePin.style.visibility === "hidden") {
+        getActor()?.gaze(((n * 37) % 100) / 100 - 0.5, 0.62);
+      }
     });
     seen.observe(el, { childList: true, subtree: true, characterData: true });
     return () => { seen.disconnect(); if (phaseRef.current === "linked") getActor()?.gaze(null); };

@@ -44,15 +44,15 @@ export const ToggleSwitch = defineComponent({
           </span>
           <span
             aria-hidden="true"
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200 ${
+            className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors duration-200 motion-reduce:transition-none ${
               checked
-                ? "bg-[var(--signal)] shadow-[0_0_12px_color-mix(in_srgb,var(--signal)_45%,transparent)]"
-                : "bg-[var(--surface-hover)]"
+                ? "border-[color:color-mix(in_srgb,var(--positive)_62%,var(--forma-graphite))] bg-[color-mix(in_srgb,var(--positive)_62%,var(--forma-graphite))]"
+                : "border-[color:var(--control-edge)] bg-[color-mix(in_srgb,var(--fg)_10%,var(--surface-alt))]"
             }`}
           >
             <span
-              className={`forma-switch-thumb absolute left-0.5 top-0.5 block h-5 w-5 rounded-full border border-[var(--thumb-border)] shadow-[var(--shadow-thumb)] ${
-                checked ? "bg-[var(--accent-fg)]" : "bg-[var(--thumb-bg)]"
+              className={`forma-switch-thumb absolute left-[1px] top-[1px] block h-5 w-5 rounded-full border bg-[var(--forma-ink)] shadow-[var(--shadow-thumb)] ${
+                checked ? "border-transparent" : "border-[color:var(--control-edge)]"
               }`}
             />
           </span>

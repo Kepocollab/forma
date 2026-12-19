@@ -81,6 +81,10 @@
   border-color: var(--control-edge);
   box-shadow: none;
 }
+.fc-mention-fact input:focus-visible + span {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--focus-ring-edge);
+}
 @media (hover:hover) {
   .fc-mention-icon:hover, .fc-mention-row:hover, .fc-mention-fact:hover { background: var(--surface-hover); }
 }

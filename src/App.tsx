@@ -29,6 +29,8 @@ export function App() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectMounted, setConnectMounted] = useState(false);
   const [desktopMode, setDesktopMode] = useState(false);
+  const [desktopMounted, setDesktopMounted] = useState(false);
+  const [desktopClosing, setDesktopClosing] = useState(false);
   const [desktopSkipBurn, setDesktopSkipBurn] = useState(false);
   const [desktopAvatarMounted, setDesktopAvatarMounted] = useState(false);
   const [desktopPrompt, setDesktopPrompt] = useState<{ id: number; prompt: string; origin: { x: number; y: number } } | null>(null);
@@ -36,6 +38,8 @@ export function App() {
   const [desktopCreation, setDesktopCreation] = useState<SavedCreation | null>(null);
   const [toastNotice, setToastNotice] = useState<FormaToastData | null>(null);
   const toastSeqRef = useRef(0);
+  const desktopExitTimerRef = useRef<number | null>(null);
+  const desktopExitAnimRef = useRef<Animation | null>(null);
 
   const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number, modelId?: string) => {
     setToastNotice({
@@ -124,20 +128,65 @@ export function App() {
   const openConnect = useCallback(() => setConnectOpen(true), []);
   const clearDesktopPrompt = useCallback(() => setDesktopPrompt(null), []);
   const clearDesktopCreation = useCallback(() => setDesktopCreation(null), []);
+  const cancelDesktopExit = useCallback(() => {
+    if (desktopExitTimerRef.current !== null) { window.clearTimeout(desktopExitTimerRef.current); desktopExitTimerRef.current = null; }
+    desktopExitAnimRef.current?.cancel();
+    desktopExitAnimRef.current = null;
+    const host = typeof document !== "undefined" ? document.getElementById("forma-desktop-host") : null;
+    if (host) {
+      host.style.pointerEvents = ""; host.style.transition = ""; host.style.opacity = ""; host.style.transform = "";
+      delete host.dataset.closing;
+    }
+    setDesktopClosing(false);
+  }, []);
+  const finishDesktopExit = useCallback(() => {
+    cancelDesktopExit();
+    setDesktopMode(false); setDesktopMounted(false); setDesktopSkipBurn(false);
+    setDesktopOrigin(null); setDesktopPrompt(null); setDesktopCreation(null); setDesktopAvatarMounted(false);
+  }, [cancelDesktopExit]);
+  const requestDesktopExit = useCallback(() => {
+    if (desktopClosing) return;
+    const host = typeof document !== "undefined" ? document.getElementById("forma-desktop-host") : null;
+    if (!host || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { finishDesktopExit(); return; }
+    setDesktopMode(false); setDesktopClosing(true);
+    host.dataset.closing = "true"; host.style.pointerEvents = "none";
+    if (typeof host.animate === "function") {
+      desktopExitAnimRef.current?.cancel();
+      desktopExitAnimRef.current = host.animate(
+        [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.985)" }],
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+      );
+    } else {
+      host.style.transition = "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      host.style.opacity = "0"; host.style.transform = "scale(0.985)";
+    }
+    desktopExitTimerRef.current = window.setTimeout(() => { desktopExitTimerRef.current = null; finishDesktopExit(); }, 220);
+  }, [desktopClosing, finishDesktopExit]);
+  useEffect(() => () => {
+    if (desktopExitTimerRef.current !== null) window.clearTimeout(desktopExitTimerRef.current);
+    desktopExitAnimRef.current?.cancel();
+  }, []);
   const launchDesktopPrompt = useCallback((prompt: string, origin: { x: number; y: number }) => {
+    cancelDesktopExit();
     void import("@/desktop/fx/burnDirector").then((fx) => fx.igniteBurn("reveal", origin.x, origin.y));
     void import("@/desktop/companionRunner");
-    setDesktopSkipBurn(false);
-    setDesktopOrigin(origin);
+    setDesktopSkipBurn(false); setDesktopOrigin(origin); setDesktopCreation(null);
     setDesktopPrompt({ id: Date.now(), prompt, origin });
-    setDesktopMode(true);
-  }, []);
+    setDesktopMounted(true); setDesktopMode(true);
+  }, [cancelDesktopExit]);
   const launchDesktopCreation = useCallback((creation: SavedCreation) => {
-    setDesktopSkipBurn(true);
-    setDesktopOrigin(readLiveTraitCenter());
+    cancelDesktopExit();
+    setDesktopSkipBurn(true); setDesktopOrigin(readLiveTraitCenter()); setDesktopPrompt(null);
     setDesktopCreation(creation);
-    setDesktopMode(true);
-  }, []);
+    setDesktopMounted(true); setDesktopMode(true);
+  }, [cancelDesktopExit]);
+  const toggleDesktopMode = useCallback(() => {
+    if (desktopMode) { requestDesktopExit(); return; }
+    cancelDesktopExit();
+    setDesktopOrigin(readLiveTraitCenter()); setDesktopSkipBurn(false);
+    setDesktopPrompt(null); setDesktopCreation(null);
+    setDesktopMounted(true); setDesktopMode(true);
+  }, [desktopMode, requestDesktopExit, cancelDesktopExit]);
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
   const homeSources: HomeSourceProps = {
@@ -169,7 +218,7 @@ export function App() {
           onOpenPasteModal={() => ctx.setPasteModalOpen(true)}
           desktopMode={desktopMode}
           onLaunchDemo={launchDesktopPrompt}
-          onToggleDesktopMode={() => { if (!desktopMode) setDesktopOrigin(readLiveTraitCenter()); setDesktopSkipBurn(false); setDesktopMode((open) => !open); }}
+          onToggleDesktopMode={toggleDesktopMode}
         />
       </div>
 
@@ -213,7 +262,7 @@ export function App() {
 
       <ContextOverlays ctx={ctx} />
 
-      {desktopMode ? (
+      {desktopMounted ? (
         <Suspense fallback={null}>
           <WindowsDesktopStage
             lang={ctx.lang}
@@ -228,7 +277,7 @@ export function App() {
             onClearInitialCreation={clearDesktopCreation}
             sourceSlot={homeSources}
             onAvatarMountedChange={setDesktopAvatarMounted}
-            onExit={() => { setDesktopMode(false); setDesktopSkipBurn(false); setDesktopOrigin(null); setDesktopPrompt(null); setDesktopCreation(null); }}
+            onExit={finishDesktopExit}
           />
         </Suspense>
       ) : null}

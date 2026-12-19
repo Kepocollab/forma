@@ -12,11 +12,10 @@
   background: var(--glass-lens);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-lens);
+  transform-origin: top left;
   scale: 1;
   transition:
     transform var(--lens-left-dur, 220ms) cubic-bezier(.25, .9, .3, 1),
-    width var(--lens-right-dur, 160ms) cubic-bezier(.25, .9, .3, 1),
-    height 200ms var(--ease-morph),
     opacity 160ms var(--ease-morph),
     scale 120ms var(--ease-tactile);
 }
@@ -42,7 +41,7 @@
 }
 .forma-range-track {
   position: relative; height: 5px; width: 100%;
-  overflow: hidden; border-radius: 999px; background: var(--line-strong);
+  overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--control-edge) 82%, var(--surface));
   transition: transform 160ms var(--ease-tactile), background-color 180ms var(--ease-morph);
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-track,
@@ -100,9 +99,7 @@
   background: var(--thumb-bg); box-shadow: var(--shadow-thumb);
   transform: translate3d(-50%, -50%, 0);
   transition:
-    width 220ms var(--ease-morph),
-    height 220ms var(--ease-morph),
-    transform 160ms var(--ease-tactile),
+    transform 180ms var(--ease-tactile),
     background-color 200ms var(--ease-morph),
     border-color 200ms var(--ease-morph);
 }
@@ -117,15 +114,16 @@
 }
 .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
 .forma-range-wrap:active .forma-range-thumb {
-  width: 40px; height: 22px;
-  transform: translate3d(-50%, -50%, 0) scale(var(--thumb-sx, 1), var(--thumb-sy, 1));
+  transform: translate3d(-50%, -50%, 0) scale(calc(var(--thumb-sx, 1) * 2.222), calc(var(--thumb-sy, 1) * 1.222));
   background: var(--glass-modal);
+  border-width: 1px;
   border-color: var(--glass-capsule-border);
   box-shadow: var(--shadow-z2), inset 0 1px 0 var(--rim-top);
 }
 .forma-range-wrap[data-fine="true"] .forma-range-thumb {
-  width: 30px; height: 22px;
+  transform: translate3d(-50%, -50%, 0) scale(calc(var(--thumb-sx, 1) * 1.667), calc(var(--thumb-sy, 1) * 1.222));
   background: var(--glass-modal);
+  border-width: 1px;
   border-color: var(--focus-ring-edge);
   box-shadow: var(--shadow-z2), inset 0 1px 0 var(--rim-top);
 }
@@ -213,6 +211,9 @@
   .forma-check-glyph, .forma-range-mark, .forma-range-ghost { transition: none; }
   .forma-range-wrap[data-dragging="true"] .forma-range-track,
   .forma-range-wrap:active .forma-range-track { transform: none; }
+  .forma-range-wrap[data-dragging="true"] .forma-range-thumb,
+  .forma-range-wrap:active .forma-range-thumb,
+  .forma-range-wrap[data-fine="true"] .forma-range-thumb { transform: translate3d(-50%, -50%, 0); }
   .forma-range-wrap[data-dragging=true] .forma-range-mark,
   .forma-range-wrap[data-detent=true] .forma-range-mark { transform: translate3d(-50%,0,0); }
   .forma-range-wrap[data-settling="true"] .forma-range-fill,

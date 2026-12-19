@@ -7,7 +7,7 @@ import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-vivant.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { flip, pop, shake } from "../cadre/outilKit";
+import { flip, pop, prefersReduced, shake } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { formatFridgeSelection, parseFridgePaste } from "./vivantClipboard";
@@ -131,6 +131,23 @@ export const FridgeMagnets = defineComponent({
     const onSignature = useCallback(() => animateFridgeSignature(ulRef.current), []);
     const activeItems = sorted.filter((it) => selection.isSelected(String(it.id)));
     const activeSummary = activeItems.length === 1 ? activeItems[0]!.name : activeItems.length > 1 ? `${activeItems.length} ${fr ? "produits" : "items"}` : "";
+    const suggestionLower = suggestion.toLowerCase();
+    const actMode: "idle" | "sel" | "add" = adding ? "add" : activeItems.length > 0 ? "sel" : "idle";
+    const prevActRef = useRef<{ mode: "idle" | "sel" | "add"; summary: string; waste: number }>({ mode: actMode, summary: activeSummary, waste: fridgeState.waste });
+    const [ghostAct, setGhostAct] = useState<{ mode: "idle" | "sel" | "add"; summary: string; waste: number } | null>(null);
+    const ghostTimerRef = useRef<number | null>(null);
+    useEffect(() => {
+      const prev = prevActRef.current;
+      if (prev.mode !== actMode) {
+        if (ghostTimerRef.current !== null) window.clearTimeout(ghostTimerRef.current);
+        if (!prefersReduced()) {
+          setGhostAct(prev);
+          ghostTimerRef.current = window.setTimeout(() => { setGhostAct(null); ghostTimerRef.current = null; }, 190);
+        } else setGhostAct(null);
+      }
+      prevActRef.current = { mode: actMode, summary: activeSummary, waste: fridgeState.waste };
+    }, [actMode, activeSummary, fridgeState.waste]);
+    useEffect(() => () => { if (ghostTimerRef.current !== null) window.clearTimeout(ghostTimerRef.current); }, []);
 
     return (
       <OutilFrame
@@ -166,11 +183,13 @@ export const FridgeMagnets = defineComponent({
               {sorted.map((it) => {
                 const idStr = String(it.id);
                 const selected = selection.isSelected(idStr);
+                const cookFirst = it.days <= 2 && suggestionLower.includes(it.name.trim().toLowerCase());
+                const magCls = `fr-mag${it.days <= 1 ? " is-urgent" : cookFirst ? " is-cook" : ""}`;
                 return (
                   <li key={it.id} data-fridge-id={it.id} style={{ "--t": `${fridgeTilt(it.id)}deg` } as CSSProperties}>
                     <button
                       type="button"
-                      className={`fr-mag${it.days <= 1 ? " is-urgent" : ""}`}
+                      className={magCls}
                       data-id={it.id}
                       data-selected={selected ? "true" : undefined}
                       aria-pressed={selected}
@@ -193,6 +212,16 @@ export const FridgeMagnets = defineComponent({
             </ul>
             </div>
             <div className="fr-act" aria-live="polite">
+              {ghostAct ? (
+                <div className="fr-act-layer fr-act-ghost" data-closing="true" aria-hidden="true">
+                  {ghostAct.mode === "add" ? <span className="fr-ghost-line" /> : ghostAct.mode === "sel" ? (
+                    <><span className="fr-for">{ghostAct.summary}</span><span className="btn-primary fr-eat">{fr ? "Mangé" : "Eaten"}</span><span className="chip fr-toss">{fr ? "Jeté" : "Tossed"}</span></>
+                  ) : (
+                    <><span className="chip fr-add">{fr ? "+ Ajouter" : "+ Add"}</span><span className="fr-waste">{fr ? "Jeté ce mois : " : "Tossed this month: "}<b className="num">{ghostAct.waste}</b></span></>
+                  )}
+                </div>
+              ) : null}
+              <div key={actMode} className="fr-act-layer fr-act-live">
               {adding ? (
                 <form className="fr-form" onSubmit={handleSubmit}>
                   <span className="fr-in-wrap">
@@ -230,6 +259,7 @@ export const FridgeMagnets = defineComponent({
                   </span>
                 </>
               )}
+              </div>
             </div>
             <span className="fr-handle" data-sk="" aria-hidden="true" />
             <span className="fr-handle fr-handle-top" aria-hidden="true" />

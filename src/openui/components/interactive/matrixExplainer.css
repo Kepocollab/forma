@@ -5,8 +5,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -34,7 +34,8 @@
 }
 .matrix-details-chevron { flex-shrink: 0; color: var(--fg-muted); transition: transform 260ms var(--ease-morph); }
 .matrix-explainer[data-open="true"] .matrix-details-chevron { transform: rotate(180deg); }
-.matrix-details-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms var(--ease-morph); }
+/* Header stays anchored whether collapsed or open — zero layout or border snap. */
+.matrix-details-body { order: 3; flex-basis: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms var(--ease-morph); }
 .matrix-details-body[data-open="true"] { grid-template-rows: 1fr; }
 .matrix-details-inner { min-height: 0; overflow: hidden; }
 .matrix-details-content {
@@ -56,37 +57,21 @@
 .matrix-explainer .matrix-why-toggle { display: none; }
 .matrix-explainer .matrix-why-content { padding: 0; }
 
-/* Collapsed: a quiet full-width strip, switched after the collapse exit finishes. */
-.matrix-explainer[data-expanded="false"] {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 16px;
-  padding: 8px 2px 0;
-  border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--warning) 20%, var(--line));
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
+@container (min-width: 40rem) {
+  .matrix-explainer { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  .matrix-explainer:has(> .matrix-note) .matrix-details-toggle { order: 2; width: auto; flex: 0 0 auto; padding-inline: 10px; }
+  .matrix-explainer .matrix-note { order: 1; flex: 1 1 14rem; flex-direction: row; flex-wrap: wrap; gap: 2px 14px; padding: 0; background: none; }
+  .matrix-details-content:has(> .matrix-why):has(> .matrix-presets-block) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(15rem, 0.9fr);
+    column-gap: 20px;
+    align-items: start;
+  }
+  .matrix-details-content:has(> .matrix-why):has(> .matrix-presets-block) .matrix-presets-block {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
-.matrix-explainer[data-expanded="false"] .matrix-details-toggle {
-  order: 2;
-  width: auto;
-  flex: 0 0 auto;
-  padding-inline: 10px;
-  border-radius: 8px;
-  color: var(--fg-muted);
-}
-.matrix-explainer[data-expanded="false"] .matrix-note {
-  order: 1;
-  flex: 1 1 14rem;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  padding: 0;
-  background: none;
-}
-.matrix-explainer[data-expanded="false"] .matrix-details-body { order: 3; flex-basis: 100%; }
 
 .matrix-why { display: block; margin: 0; border: 0; }
 .matrix-why-toggle {
@@ -148,7 +133,7 @@
   left: 2px;
   right: 0;
   transform-origin: left;
-  background: color-mix(in srgb, var(--fg) 32%, transparent);
+  background: color-mix(in srgb, var(--fg) 54%, transparent);
 }
 .matrix-why-value {
   padding-inline-start: 6px;
@@ -224,7 +209,7 @@
 }
 @media (hover: hover) {
   .matrix-preset:hover { color: var(--fg); background: color-mix(in srgb, var(--surface) 60%, transparent); }
-  .matrix-explainer[data-expanded="false"] .matrix-details-toggle:hover { color: var(--fg); background: var(--surface-hover); }
+  .matrix-details-toggle:hover { color: var(--fg); background: var(--surface-hover); }
   .matrix-preset-action:hover { background: var(--surface-hover); }
 }
 .matrix-preset[data-active="true"] { background: var(--surface); color: var(--fg); box-shadow: inset 0 0 0 1px var(--ink-data, var(--line-strong)), var(--shadow-thumb); }

@@ -16,18 +16,17 @@ const block = (css: string, selector: string): string => {
 describe("matrix layout contract", () => {
   it("stacks ranking before criteria on phones and top-aligns two columns above 40rem", () => {
     expect(matrixCss).toContain(".matrix-ranking-slot { order: -1; }");
-    expect(matrixCss).toContain(".matrix-grid:has(> .matrix-explainer)");
-    expect(matrixCss).toContain("grid-template-columns: minmax(0, 1.18fr) minmax(18rem, 0.96fr);");
+    expect(matrixCss).toContain(".matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot)");
+    expect(matrixCss).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);");
     expect(matrixCss).toContain("align-items: start;");
     // One contour for criteria, one for the ranking that also owns rows, key and add row.
     expect(block(matrixCss, ".matrix-criteria")).toContain("border: 1px solid var(--line);");
     expect(matrixCss).toMatch(/\.matrix-ranking-slot \{\n  position: relative;[^}]*border: 1px solid var\(--line\);/);
-    const addRow = block(matrixCss, ".matrix-add-row > div > button");
+    const addRow = block(matrixCss, ".matrix-add-option-btn");
     expect(addRow).toContain("border: 0;");
     expect(addRow).toContain("text-align: left;");
-    expect(addRow).toContain("min-height: 36px;");
-    expect(matrixCss).toContain(".matrix-add-row > div > button");
-    expect(matrixCss).toContain("min-height: 44px;");
+    expect(addRow).toContain("min-height: 44px;");
+    expect(matrixCss).toContain(".matrix-add-option-btn");
   });
 
   it("keeps the answer headline first, at reading size, before any card", () => {
@@ -64,8 +63,10 @@ describe("matrix layout contract", () => {
 
   it("keeps matrix text/number inputs flat (no focus glow) and enforces >= 12px floor across outils styles", () => {
     const customRow = readFileSync(new URL("./MatrixCustomRow.tsx", import.meta.url), "utf8");
+    const critControls = readFileSync(new URL("./WeightedCriterionControls.tsx", import.meta.url), "utf8");
     const addForm = readFileSync(new URL("./WeightedAddForm.tsx", import.meta.url), "utf8");
-    expect(customRow).toContain('const fieldCls = "forma-field-flat ');
+    expect(critControls).toContain('export const MATRIX_FIELD_CLS = "forma-field-flat ');
+    expect(customRow).toContain("MATRIX_FIELD_CLS");
     expect(addForm).toContain('"forma-field-flat w-full');
     expect(addForm).toContain('className="forma-field-flat min-h-11 w-[4.5rem]');
     expect(addForm).not.toMatch(/<input\b(?:(?!\/>)[\s\S])*?forma-focus-glow/);

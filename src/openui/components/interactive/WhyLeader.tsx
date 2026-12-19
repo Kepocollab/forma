@@ -41,7 +41,7 @@ export function WhyLeader({
       if (right) right.style.transform = `scaleX(${value < 0 ? magnitude : 0})`;
     });
   };
-  useDampedValues(stateKey, values, paint);
+  useDampedValues(stateKey, values, paint, 0.002);
 
   const ratioOf = (value: number): number => Math.min(1, Math.abs(value) / breakdown.maxAbs);
   const barValues = [...breakdown.rows.map((row) => row.value), breakdown.net];

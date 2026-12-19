@@ -87,6 +87,7 @@ export const HabitGrid = defineComponent({
       return () => {
         sigTimersRef.current.forEach((id) => window.clearTimeout(id));
         sigTimersRef.current = [];
+        gridRef.current?.querySelectorAll(".hb-ring").forEach((el) => el.remove());
       };
     }, []);
 
@@ -109,10 +110,12 @@ export const HabitGrid = defineComponent({
       ring.className = "hb-ring";
       cellEl.append(ring);
       if (typeof ring.animate === "function") {
-        ring.animate([{ transform: "scale(1)", opacity: 0.45 }, { transform: "scale(1.8)", opacity: 0 }], {
+        const a = ring.animate([{ transform: "scale(1)", opacity: 0.45 }, { transform: "scale(1.8)", opacity: 0 }], {
           duration: 360,
           easing: EASE.settle,
-        }).onfinish = () => ring.remove();
+        });
+        a.onfinish = () => ring.remove();
+        a.oncancel = () => ring.remove();
       } else {
         ring.remove();
       }
@@ -145,6 +148,7 @@ export const HabitGrid = defineComponent({
       if (prefersReduced() || !gridRef.current) return;
       sigTimersRef.current.forEach((id) => window.clearTimeout(id));
       sigTimersRef.current = [];
+      gridRef.current.querySelectorAll(".hb-ring").forEach((el) => el.remove());
       const activeCells = Array.from(gridRef.current.querySelectorAll<HTMLElement>(".hb-c.is-on"))
         .sort((a, b) => Number(a.dataset.d ?? 0) - Number(b.dataset.d ?? 0));
       activeCells.forEach((cell, idx) => {
@@ -230,8 +234,8 @@ export const HabitGrid = defineComponent({
                       </button>
                     );
                   })}
-                  <b className="num hb-s" data-h={i}>
-                    <LiquidTime text={streak ? `${streak} ${fr ? "j" : "d"}` : "—"} running={false} done={false} />
+                  <b className={`num hb-s${streak ? "" : " is-zero"}`} data-h={i}>
+                    <LiquidTime text={streak ? `${streak} ${fr ? "j" : "d"}` : "0"} running={false} done={false} />
                   </b>
                 </div>
               );

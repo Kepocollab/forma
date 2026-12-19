@@ -9,7 +9,7 @@
   --kraft-2: #DCCAAA;
   --kraft-edge: rgba(92, 70, 40, 0.35);
   --amber: var(--ink-amber, #B45309);
-  --prussian: var(--ink-steel, #1E5A78);
+  --prussian: var(--ink-steel, #2E4A59);
   --terra: var(--ink-iris, #B84A27);
   --forest: var(--ink-teal, #1D6B52);
   --verm: var(--ink-coral, #B8333A);
@@ -19,14 +19,10 @@
   --obj-shadow: 0 2px 4px rgba(24, 22, 19, 0.08), 0 14px 30px -10px rgba(24, 22, 19, 0.17), 0 26px 46px -18px rgba(24, 22, 19, 0.13);
 }
 :root.dark, [data-theme="dark"] {
-  --paper: #221F1B;
-  --paper-edge: rgba(255, 245, 232, 0.11);
-  --paper-line: rgba(245, 241, 233, 0.085);
-  --paper-margin: rgba(226, 130, 94, 0.26);
-  --dot: rgba(245, 241, 233, 0.10);
-  --kraft: #3A3128;
-  --kraft-2: #463B30;
-  --kraft-edge: rgba(255, 228, 190, 0.18);
+  --paper: #221F1B; --paper-edge: rgba(255, 245, 232, 0.11); --paper-line: rgba(245, 241, 233, 0.085);
+  --paper-margin: rgba(226, 130, 94, 0.26); --dot: rgba(245, 241, 233, 0.10);
+  --kraft: #3A3128; --kraft-2: #463B30; --kraft-edge: rgba(255, 228, 190, 0.18);
+  --amber: #E9A84C; --prussian: #7BC0E3; --terra: #E89270; --forest: #57B894; --verm: #EE8589;
   --obj-shadow: 0 2px 6px rgba(0, 0, 0, 0.44), 0 18px 36px -10px rgba(0, 0, 0, 0.72), 0 28px 56px -18px rgba(0, 0, 0, 0.58);
 }
 
@@ -40,22 +36,12 @@
 }
 
 /* Suppression totale du bleu natif (sélection, focus, toucher) sur tous les widgets. */
-.outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu * {
-  -webkit-tap-highlight-color: transparent;
-}
-.outil-frame, .outil-vignette, .outil-ctx-menu {
-  user-select: none; -webkit-user-select: none;
-}
-.outil-frame :is(input, textarea, [contenteditable="true"]) {
-  user-select: text; -webkit-user-select: text;
-}
+.outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu * { -webkit-tap-highlight-color: transparent; }
+.outil-frame, .outil-vignette, .outil-ctx-menu { user-select: none; -webkit-user-select: none; }
+.outil-frame :is(input, textarea, [contenteditable="true"]) { user-select: text; -webkit-user-select: text; }
 .outil-frame ::selection { background: var(--ink-soft, rgba(180, 83, 9, 0.16)); color: var(--fg); }
 .outil-frame :focus, .outil-vignette:focus, .outil-ctx-menu :focus { outline: none; }
-.outil-frame :focus-visible, .outil-vignette:focus-visible, .outil-ctx-menu :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--focus-ring-edge);
-  border-radius: 6px;
-}
+.outil-frame :focus-visible, .outil-vignette:focus-visible, .outil-ctx-menu :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring-edge); }
 .outil-frame :is(input, textarea):focus-visible {
   background: transparent;
   box-shadow: none;
@@ -174,7 +160,7 @@ html[data-forma-notebook-drawing="true"] :is(
 .sk-note {
   position: absolute; left: 12px; bottom: 10px; z-index: 6; min-height: 28px; padding: 4px 10px;
   border-radius: 8px; display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 550;
-  color: var(--fg-muted); background: var(--glass-surface); box-shadow: 0 0 0 1px var(--line);
+  color: var(--fg-muted); background: var(--glass-surface); box-shadow: 0 0 0 1px var(--line); pointer-events: none;
 }
 .sk-recover {
   position: absolute; z-index: 7; max-width: 292px; padding: 14px 16px; border-radius: 14px;
@@ -186,7 +172,7 @@ html[data-forma-notebook-drawing="true"] :is(
 .sk-recover div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 
 .outil-toast {
-  position: fixed; left: 50%; top: 12px; z-index: 94; display: flex; align-items: center; gap: 12px;
+  position: fixed; left: 50%; top: 12px; z-index: 340; display: flex; align-items: center; gap: 12px;
   max-width: min(520px, calc(100vw - 24px)); min-height: 40px; padding: 6px 14px; border-radius: 999px;
   background: var(--glass-modal); border: 1px solid var(--line-strong); box-shadow: var(--shadow-z2);
   font-size: 13px; font-weight: 520; color: var(--fg); opacity: 0; pointer-events: none;
@@ -269,13 +255,18 @@ input.ttl { display: block; width: 100%; height: 36px; min-height: 36px; padding
   .link:hover { color: var(--fg); }
 }
 @media (pointer: coarse), (max-width: 639px) {
-  .outil-frame-btn, .outil-ctx-item { min-height: 44px; min-width: 44px; }
+  .outil-frame-btn, .outil-ctx-item, .outil-status-btn { min-height: 44px; min-width: 44px; }
   .outil-status-wrap .forma-close-x { width: 44px; height: 44px; }
+  .chip, .btn-primary, .icon-btn, .step-b { min-height: 44px; min-width: 44px; }
+  .btn-primary { height: auto; }
+  .switch { width: 52px; height: 44px; padding-block: 6px; background-clip: content-box; border-radius: 22px; }
+  .switch i { top: 9px; left: 3px; }
+  .switch[aria-checked="true"] i { transform: translateX(20px); }
+  .range { height: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu *, .outil-toast, .trait-draw-actor, .trait-draw-actor * {
-    animation-duration: 1ms !important; transition-duration: 1ms !important;
-  }
+  .outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu *, .outil-toast, .fly-chip, .trait-draw-actor, .trait-draw-actor * { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  .btn-primary:active, .step-b:active, .chip:active, .btn:active { transform: none !important; }
 }
 
 /* Chiffres liquides partagés (LiquidTime, utilisable par les 4 familles). */

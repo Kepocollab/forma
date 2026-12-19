@@ -17,8 +17,18 @@ interface DividerDrag {
   startRightPct: number; barWidth: number; barTotal: number; lastLeft: number; lastRight: number;
 }
 
+function useExitPresence(open: boolean, ms = 190): boolean {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) { setMounted(true); return; }
+    const id = window.setTimeout(() => setMounted(false), ms);
+    return () => window.clearTimeout(id);
+  }, [open, ms]);
+  return open || mounted;
+}
+
 function pillX(posPct: number, width: number): number {
-  const edgePad = Math.min(42, width / 2);
+  const edgePad = Math.min(54, width / 2);
   return width > 0 ? clamp((posPct / 100) * width, edgePad, width - edgePad) : 0;
 }
 
@@ -89,18 +99,27 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
       }
     : null;
   const displayedPill = activePill ?? lastPill ?? { xPx: 0, label: "" };
+  const showBalance = !readOnly && !status.settled && sumPct > 0;
+  const balanceMounted = useExitPresence(showBalance);
+  const showPresets = !readOnly && slices.length > 1;
+  const presetsMounted = useExitPresence(showPresets);
+  const show503020 = slices.length === 3;
+  const preset503020Mounted = useExitPresence(show503020);
+  const exitCls = "transition-[opacity,transform] duration-[180ms] ease-[var(--ease-tactile)] motion-reduce:transition-none";
+  const pillHit = "group forma-press forma-focus-glow inline-flex min-h-[28px] min-w-[24px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none";
 
   return (
     <>
-      <div className={`flex min-h-11 flex-wrap items-center justify-between gap-2 ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
+      <div className={`flex min-h-7 [@media(pointer:coarse)]:min-h-11 flex-wrap items-center justify-between gap-2 transition-opacity duration-[180ms] ease-[var(--ease-tactile)] motion-reduce:transition-none ${draggingIdx !== null ? "pointer-events-none invisible opacity-0" : "opacity-100"}`}>
         <span data-testid="budget-status"
           className={`inline-flex items-baseline gap-1.5 text-[13px] font-semibold leading-5 tabular-nums ${status.settled ? "text-[var(--positive)]" : "text-[var(--warning)]"}`}>
           {status.label}
         </span>
-        {!readOnly && !status.settled && sumPct > 0 ? (
-          <button type="button" data-testid="budget-balance" disabled={readOnly} onClick={() => store.balance()}
-            className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-            <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 group-hover:border-[color:var(--control-edge)] group-hover:bg-[var(--surface-hover)]">
+        {balanceMounted ? (
+          <button type="button" data-testid="budget-balance" data-state={showBalance ? "open" : "closed"} disabled={readOnly || !showBalance}
+            tabIndex={showBalance ? 0 : -1} aria-hidden={!showBalance} onClick={() => store.balance()}
+            className={`${pillHit} ${exitCls} ${showBalance ? "opacity-100 scale-100" : "pointer-events-none opacity-0 scale-95"}`}>
+            <span className="inline-flex items-center rounded-full border border-[color:var(--line-strong)] bg-[var(--surface-alt)] px-3 py-1 text-[12px] font-semibold leading-4 tabular-nums text-[var(--fg)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:group-hover:border-[color:var(--control-edge)] [@media(hover:hover)]:group-hover:bg-[var(--surface-hover)]">
               {fr ? "Équilibrer à 100\u202f%" : "Auto-balance 100%"}
             </span>
           </button>
@@ -111,7 +130,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
         <div
           ref={barRef}
           style={{ contain: "layout style paint" }}
-          className="relative h-3.5 w-full overflow-hidden rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] p-[2px]"
+          className="relative h-4 w-full overflow-hidden rounded-full border border-[color:var(--line-strong)] bg-[var(--bg-canvas)] p-[2px]"
         >
           <div className="relative h-full w-full overflow-hidden rounded-full">
             {segments.map(({ slice, index, pct, startFrac, widthFrac }) => {
@@ -122,13 +141,12 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                 <span
                   key={slice.id}
                   title={`${slice.label}: ${formatNumber(pct, Math.abs(pct - Math.round(pct)) < 0.05 ? 0 : 1)}${fr ? "\u202f%" : "%"}`}
-                  onPointerEnter={() => store.setHovered(slice.id)}
-                  onPointerLeave={() => { if (store.getHovered() === slice.id) store.setHovered(null); }}
-                  className={`absolute inset-y-0 left-0 w-full origin-left ${transitionCls} ${active ? "brightness-110" : ""}`}
+                  onPointerEnter={(event) => { if (event.pointerType === "mouse") store.setHovered(slice.id); }}
+                  onPointerLeave={(event) => { if (event.pointerType === "mouse" && store.getHovered() === slice.id) store.setHovered(null); }}
+                  className={`absolute inset-y-0 left-0 w-full origin-left ${transitionCls} motion-reduce:transition-none ${active ? "brightness-110" : ""}`}
                   style={{
                     backgroundColor: color,
-                    opacity: pct <= 0 ? 0 : dimmed ? 0.42 : 1,
-                    boxShadow: active ? `0 0 10px ${color}` : undefined,
+                    opacity: pct <= 0 ? 0 : dimmed ? 0.52 : 1,
                     transform: `translate3d(${startFrac * 100}%, 0, 0) scaleX(${visibleFrac})`,
                   }}
                 />
@@ -136,12 +154,12 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
             })}
             {segments.slice(0, -1).map((seg, idx) => {
               const next = segments[idx + 1];
-              if (!next || seg.pct <= 0 || next.pct <= 0) return null;
+              if (!next || seg.pct <= 0 || next.pct <= 0 || seg.endPct <= 0.5 || seg.endPct >= 99.5) return null;
               return (
                 <span key={`sep-${seg.slice.id}`} aria-hidden="true"
                   className={`pointer-events-none absolute inset-0 z-[5] ${transitionCls}`}
                   style={{ transform: `translate3d(${seg.endPct}%, 0, 0)` }}>
-                  <span className="block h-full w-[2px] -translate-x-1/2 bg-[var(--surface-alt)]" />
+                  <span className="block h-full w-[2px] -translate-x-1/2 bg-[var(--bg-canvas)]" />
                 </span>
               );
             })}
@@ -210,7 +228,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                     aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={Math.round(leftPct)}
                     aria-valuetext={`${left.label} ${Math.round(leftPct)}%, ${right.label} ${Math.round(rightPct)}%`}
                     tabIndex={0}
-                    className={`group forma-focus-glow pointer-events-auto absolute left-0 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
+                    className={`group forma-focus-glow pointer-events-auto absolute left-0 top-1/2 flex h-7 w-6 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full outline-none ${isDragging ? "z-20" : "z-10"}`}
                     onPointerDown={(event) => {
                       if (readOnly || event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
                       const measured = barRef.current ? Math.max(1, barRef.current.getBoundingClientRect().width - 4) : barWidthRef.current;
@@ -238,7 +256,7 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
                       if (nextLeft !== Math.round(leftPct) || nextRight !== Math.round(rightPct)) store.rebalancePair(left.id, right.id, nextLeft, nextRight, true);
                     }}
                   >
-                    <span aria-hidden="true" className={`pointer-events-none h-3.5 w-[3px] rounded-full transition-[transform,background-color,box-shadow] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none ${isDragging ? "scale-x-[2] scale-y-[1.4] bg-[var(--surface)] ring-1 ring-[var(--focus-ring-edge)] shadow-[var(--shadow-thumb)]" : "bg-[var(--fg)]/45 ring-1 ring-[var(--surface)]/70 group-hover:scale-x-[1.6] group-hover:scale-y-[1.25] group-hover:bg-[var(--surface)] group-hover:ring-[var(--line-strong)] group-hover:shadow-[var(--shadow-thumb)] group-focus-visible:scale-x-[1.6] group-focus-visible:scale-y-[1.25] group-focus-visible:bg-[var(--surface)] group-focus-visible:ring-[var(--focus-ring-edge)]"}`} />
+                    <span aria-hidden="true" className={`pointer-events-none h-3 w-[3px] rounded-full transition-[transform,background-color,box-shadow] duration-150 ease-[var(--ease-tactile)] motion-reduce:transition-none ${isDragging ? "scale-x-[1.6] scale-y-[1.15] bg-[var(--surface)] ring-1 ring-[var(--focus-ring-edge)] shadow-[var(--shadow-thumb)]" : "bg-[var(--surface)]/90 ring-1 ring-[var(--line-strong)] [@media(hover:hover)]:group-hover:scale-x-[1.4] [@media(hover:hover)]:group-hover:scale-y-[1.1] [@media(hover:hover)]:group-hover:bg-[var(--surface)] [@media(hover:hover)]:group-hover:shadow-[var(--shadow-thumb)] group-focus-visible:scale-x-[1.4] group-focus-visible:scale-y-[1.1] group-focus-visible:bg-[var(--surface)] group-focus-visible:ring-[var(--focus-ring-edge)]"}`} />
                   </div>
                 </div>
               );
@@ -247,18 +265,21 @@ export const BudgetStatusBar = memo(function BudgetStatusBar({
         ) : null}
       </div>
 
-      {!readOnly && slices.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" data-testid="budget-preset-equal" disabled={readOnly} onClick={() => store.applyPreset("equal")}
-            className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-            <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
+      {presetsMounted ? (
+        <div data-state={showPresets ? "open" : "closed"}
+          className={`flex flex-wrap items-center gap-1.5 ${exitCls} ${showPresets ? "opacity-100 scale-100" : "pointer-events-none opacity-0 scale-95"}`}>
+          <button type="button" data-testid="budget-preset-equal" disabled={readOnly || !showPresets} tabIndex={showPresets ? 0 : -1}
+            onClick={() => store.applyPreset("equal")} className={pillHit}>
+            <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:group-hover:border-[color:var(--line-strong)] [@media(hover:hover)]:group-hover:text-[var(--fg)]">
               {fr ? "Égal" : "Equal"}
             </span>
           </button>
-          {slices.length === 3 ? (
-            <button type="button" data-testid="budget-preset-503020" disabled={readOnly} onClick={() => store.applyPreset("50-30-20")}
-              className="group forma-press forma-focus-glow inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full outline-none">
-              <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 group-hover:border-[color:var(--line-strong)] group-hover:text-[var(--fg)]">
+          {preset503020Mounted ? (
+            <button type="button" data-testid="budget-preset-503020" data-state={show503020 ? "open" : "closed"}
+              disabled={readOnly || !show503020 || !showPresets} tabIndex={show503020 && showPresets ? 0 : -1} aria-hidden={!show503020}
+              onClick={() => store.applyPreset("50-30-20")}
+              className={`${pillHit} ${exitCls} ${show503020 ? "opacity-100 scale-100" : "pointer-events-none opacity-0 scale-95"}`}>
+              <span className="inline-flex items-center rounded-full border border-[color:var(--line)] bg-[var(--surface-alt)] px-2.5 py-1 text-[12px] font-medium leading-4 text-[var(--fg-muted)] transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:group-hover:border-[color:var(--line-strong)] [@media(hover:hover)]:group-hover:text-[var(--fg)]">
                 50/30/20
               </span>
             </button>

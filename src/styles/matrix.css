@@ -17,76 +17,72 @@
 .matrix-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; row-gap: 4px; min-width: 0; }
 .matrix-verdict-rank { align-self: center; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--positive) 34%, transparent); border-radius: 999px; background: var(--positive-soft); font-size: 13px; line-height: 18px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--positive); }
 .matrix-verdict-name {
-  min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-  font-family: var(--font-display);
-  font-size: clamp(18px, 1.6vw, 22px);
-  line-height: 1.22;
-  font-weight: 650;
-  letter-spacing: -.03em;
-  color: var(--fg);
+  min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.22; font-weight: 650; letter-spacing: -.03em; color: var(--fg);
 }
 .matrix-verdict-score {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 1px;
-  min-width: 5ch;
-  font-size: clamp(26px, 2.3vw, 32px);
-  line-height: 1;
-  font-weight: 650;
-  letter-spacing: -.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
+  display: inline-flex; flex-shrink: 0; align-items: baseline; justify-content: flex-end; gap: 1px;
+  min-width: 5ch; font-size: clamp(26px, 2.3vw, 32px); line-height: 1; font-weight: 650;
+  letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--fg);
 }
 .matrix-verdict-unit { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fg-muted); }
-.matrix-headline {
-  margin: 0;
-  max-inline-size: 68ch;
-  font-size: clamp(15px, 1.05vw, 16px);
-  line-height: 22px;
-  color: var(--fg);
-  text-wrap: pretty;
-}
+.matrix-headline { margin: 0; max-inline-size: 68ch; font-size: clamp(15px, 1.05vw, 16px); line-height: 22px; color: var(--fg); text-wrap: pretty; }
 .matrix-headline-lead { font-weight: 600; }
 .matrix-headline-ink { font-weight: 600; color: var(--ink-data, var(--signal)); }
 
-/* Layout: ranking first on narrow stages, criteria + ranking beside the ledger on wide ones. */
+/* Layout: consistent flex stack — criteria | ranking pair on wide stages, ranking first on phones.
+   Toggling "Why #1 leads & presets" never snaps between 1-col and 2-col. */
 .matrix-grid { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
-.matrix-main { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.matrix-main { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
 .matrix-ranking-slot { order: -1; }
 @container (min-width: 40rem) {
-  .matrix-grid:has(> .matrix-explainer) {
+  .matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot) {
     display: grid;
-    grid-template-columns: minmax(0, 1.18fr) minmax(18rem, 0.96fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     column-gap: 16px;
     align-items: start;
   }
-  .matrix-grid:has(> .matrix-explainer[data-expanded="false"]) { display: flex; flex-direction: column; align-items: stretch; }
-  .matrix-main { grid-column: 1; grid-row: 1; }
-  .matrix-explainer { grid-column: 2; grid-row: 1; align-self: start; }
   .matrix-ranking-slot { order: 0; }
 }
 
 /* One bordered group for the criteria; rows are separated by hairlines. */
 .matrix-criteria {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  display: flex; min-width: 0; flex-direction: column; overflow: clip;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-card);
 }
 .matrix-criteria > * + * { border-top: 1px solid var(--line); }
 
-.matrix-criterion { position: relative; display: flex; min-width: 0; flex-direction: column; padding: 2px 14px 2px; }
+@container (min-width: 40rem) {
+  .matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot) {
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot) > .matrix-criteria { grid-column: 1; grid-row: 1 / -1; }
+  .matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot) > .matrix-ranking-slot { grid-column: 2; grid-row: 1; }
+  .matrix-main:has(> .matrix-criteria):has(> .matrix-ranking-slot) > .matrix-explainer {
+    grid-column: 2;
+    grid-row: 2;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .matrix-main > .matrix-explainer:has(> .matrix-note) .matrix-details-toggle { order: 0; width: 100%; padding-inline: 2px; }
+  .matrix-main > .matrix-explainer .matrix-note { order: 0; flex: 0 0 auto; flex-direction: column; gap: 2px; padding: 0 2px 2px; }
+  .matrix-main > .matrix-explainer .matrix-details-content:has(> .matrix-why):has(> .matrix-presets-block) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .matrix-main > .matrix-explainer .matrix-details-content:has(> .matrix-why):has(> .matrix-presets-block) .matrix-presets-block {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.matrix-criterion { position: relative; display: flex; min-width: 0; flex-direction: column; padding: 6px 14px 8px; }
+.matrix-criterion:last-child { padding-bottom: 10px; }
 .matrix-criterion::before {
   content: "";
   position: absolute;
@@ -146,17 +142,19 @@
 }
 .matrix-tip-tick[data-tone="ink"] { background: var(--ink-data, var(--signal)); opacity: 1; }
 
-.matrix-tip-row { position: relative; height: 13px; margin-inline: 9px; margin-top: -2px; }
+.matrix-tip-row { position: relative; min-height: 18px; margin-inline: 9px; margin-top: 0; overflow: hidden; }
+.matrix-tip-row:empty { min-height: 0; }
 .matrix-tip-label {
-  position: absolute;
+  position: relative;
+  display: block;
+  width: fit-content;
   left: calc(var(--tip-ratio, 0.5) * 100%);
-  top: 0;
   max-inline-size: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 12px;
-  line-height: 14px;
+  line-height: 16px;
   color: var(--fg-muted);
   transform: translate3d(var(--tip-tx, -50%), 0, 0);
   animation: matrix-tip-label-in 320ms var(--ease-morph) both;
@@ -190,28 +188,28 @@
   height: 12px;
   overflow: hidden;
   border-radius: 4px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--control-edge) 28%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge) 82%, transparent);
 }
-/* Stepped ink mixed toward the neutral edge: every step clears 3:1 on the card, both themes. */
+/* Distinct Encres ink per criterion (steel, amber, teal, iris, coral); falls back to stepped ink. */
 .matrix-segment {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge));
+  background: var(--segment-color, color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge)));
   transition: opacity 220ms var(--ease-morph);
 }
-.matrix-segment[data-muted="true"] { opacity: 0.78; }
-.matrix-stack-rest { position: absolute; inset: 0; background: var(--surface-alt); }
+.matrix-segment[data-muted="true"] { opacity: 0.36; }
+.matrix-stack-rest {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--control-edge) 28%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge) 82%, transparent);
+}
 .matrix-row-score {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: baseline;
-  gap: 1px;
-  font-size: 14px;
-  line-height: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
+  display: inline-flex; flex-shrink: 0; align-items: baseline; justify-content: flex-end; gap: 1px;
+  min-width: 5.2ch; text-align: right; font-size: 14px; line-height: 18px; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--fg);
 }
 .matrix-row-score-unit { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted); }
 
@@ -229,29 +227,20 @@
   height: 10px;
   flex-shrink: 0;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge));
+  background: var(--segment-color, color-mix(in srgb, var(--ink-data, var(--signal)) var(--segment-mix, 100%), var(--control-edge)));
 }
 .matrix-legend-name { min-width: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; color: var(--fg-muted); }
 
-/* "+ Add option" is a quiet row inside the ranking contour, never a third box. */
-.matrix-add-row { border-top: 1px solid var(--line); }
-.matrix-add-row > div > button {
-  width: 100%;
-  min-height: 36px;
-  justify-content: flex-start;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  text-align: left;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  color: var(--fg-muted);
+/* "+ Add option" is a quiet full-width row inside the ranking contour, never a third box. */
+.matrix-add-row { width: 100%; min-width: 0; border-top: 1px solid var(--line); }
+.matrix-add-option-btn {
+  display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: flex-start;
+  padding: 8px 14px; border: 0; border-radius: 0; background: transparent; cursor: pointer; text-align: left;
+  font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fg-muted);
   transition: background-color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1)), color 220ms var(--ease-hover, cubic-bezier(0.22, 1, 0.36, 1));
 }
 @media (hover: hover) {
-  .matrix-add-row > div > button:hover { background: var(--surface-hover); color: var(--fg); }
+  .matrix-add-option-btn:hover { background: var(--surface-hover); color: var(--fg); }
 }
 .matrix-add-row form { padding: 14px; border-radius: 0; background: var(--surface-alt); }
 
@@ -266,18 +255,22 @@
 
 /* Phones and coarse pointers: 44px presets, 16px add fields, nothing spills at 320px. */
 @media (max-width: 640px), (pointer: coarse) {
+  .matrix-grid { gap: 8px; padding-bottom: 16px; }
+  .matrix-criterion { padding: 4px 12px 6px; }
+  .matrix-criterion:last-child { padding-bottom: 12px; }
+  .matrix-criterion-head { align-items: center; }
   .matrix-explainer .matrix-preset,
   .matrix-explainer .matrix-preset-action,
   .matrix-ranking button,
   .matrix-explainer .matrix-details-toggle,
-  .matrix-add-row > div > button,
+  .matrix-add-option-btn,
   .matrix-criterion .forma-range-wrap,
   .matrix-criterion .forma-range-input { min-width: 44px; min-height: 44px; }
   .matrix-tip-rail { height: 44px; }
-  .matrix-tip-row { margin-top: 0; }
+  .matrix-tip-row { min-height: 18px; margin-top: 0; }
+  .matrix-tip-row:empty { min-height: 0; }
   .matrix-add-row form input, .matrix-add-row form textarea,
-  .matrix-add-row form select,
-  .matrix-ranking input, .matrix-ranking select, .matrix-ranking textarea { font-size: max(16px, 1em); }
+  .matrix-ranking input, .matrix-ranking textarea { font-size: max(16px, 1em); }
   .matrix-criterion-label, .matrix-legend-name { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -287,5 +280,5 @@
   .matrix-criterion-label,
   .matrix-criterion-share,
   .matrix-segment,
-  .matrix-add-row > div > button { transition: none; }
+  .matrix-add-option-btn { transition: none; }
 }

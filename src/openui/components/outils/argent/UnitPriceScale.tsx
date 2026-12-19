@@ -36,7 +36,7 @@ function panTranslate(deg: number, side: "a" | "b"): string {
 export const UnitPriceScale = defineComponent({
   name: "UnitPriceScale",
   description:
-    'Unit-price balance comparing item A and item B across g, kg, cl, L, pièce ("Pâtes, petit paquet:2.49:500:g").',
+    'Unit-price balance comparing item A and item B across g, kg, ml, cl, L, pièce ("Pâtes, petit paquet:2.49:500:g").',
   props: z.object({
     itemA: z.string().default("Pâtes, petit paquet:2.49:500:g"),
     itemB: z.string().default("Pâtes, grand paquet:4.29:1:kg"),
@@ -51,6 +51,7 @@ export const UnitPriceScale = defineComponent({
     const field = useStateField("state", props.state);
     const currency = host?.currency ?? detectCurrency(`${props.itemA} ${props.itemB}`, lang);
     const sym = CURRENCY_SYMBOL[currency];
+    const leadingSym = currency === "USD" || currency === "GBP" || lang === "en";
     const propsSig = JSON.stringify({ itemA: props.itemA, itemB: props.itemB, lang });
 
     const fallback = useCallback(() => {
@@ -65,6 +66,7 @@ export const UnitPriceScale = defineComponent({
       () => computeScaleVerdict(model.a, model.b, lang),
       [model.a, model.b, lang],
     );
+    const isIncompatible = Boolean(pa && pb && pa.base !== pb.base);
 
     const rootRef = useRef<HTMLDivElement | null>(null);
     const beamRef = useRef<SVGGElement | null>(null);
@@ -146,14 +148,14 @@ export const UnitPriceScale = defineComponent({
             </g>
             <circle className="bl-pivot" cx="190" cy="28" r="4.5" />
             <g ref={panARef} className="bl-pan" data-k="a" style={{ transform: panTranslate(verdict.theta, "a") }}>
-              <path d="M70 28L46 72M70 28L94 72" className="bl-str" />
-              <path d="M38 72H102Q98 86 70 86Q42 86 38 72Z" className="bl-dish" data-sk="" />
-              <text x="70" y="82">A</text>
+              <path d="M70 28L46 66M70 28L94 66" className="bl-str" />
+              <path d="M36 66H104Q100 86 70 86Q40 86 36 66Z" className="bl-dish" data-sk="" />
+              <text x="70" y="76" dominantBaseline="central">A</text>
             </g>
             <g ref={panBRef} className="bl-pan" data-k="b" style={{ transform: panTranslate(verdict.theta, "b") }}>
-              <path d="M310 28L286 72M310 28L334 72" className="bl-str" />
-              <path d="M278 72H342Q338 86 310 86Q282 86 278 72Z" className="bl-dish" data-sk="" />
-              <text x="310" y="82">B</text>
+              <path d="M310 28L286 66M310 28L334 66" className="bl-str" />
+              <path d="M276 66H344Q340 86 310 86Q280 86 276 66Z" className="bl-dish" data-sk="" />
+              <text x="310" y="76" dominantBaseline="central">B</text>
             </g>
           </svg>
 
@@ -200,10 +202,12 @@ export const UnitPriceScale = defineComponent({
                       />
                     </span>
                   </div>
-                  <div className="bl-fields">
-                    <label>
+                  <div className="bl-fields" style={{ gap: 3, margin: "5px 0 4px" }}>
+                    <label style={{ gap: 2 }}>
+                      {leadingSym ? <span>{sym}</span> : null}
                       <input
                         className="num bl-price"
+                        style={{ width: 40, textAlign: leadingSym ? "left" : "right" }}
                         inputMode="decimal"
                         disabled={readOnly}
                         value={pStr}
@@ -217,12 +221,13 @@ export const UnitPriceScale = defineComponent({
                         onBlur={() => setDrafts((d) => ({ ...d, [pKey]: undefined }))}
                         onKeyDown={blurOnEnterEsc}
                       />
-                      <span>{sym}</span>
+                      {!leadingSym ? <span>{sym}</span> : null}
                     </label>
                     <span className="bl-sep">{fr ? "pour" : "for"}</span>
                     <label>
                       <input
                         className="num bl-q"
+                        style={{ width: 36 }}
                         inputMode="decimal"
                         disabled={readOnly}
                         value={qStr}
@@ -242,13 +247,16 @@ export const UnitPriceScale = defineComponent({
                       className="chip bl-unit"
                       disabled={readOnly}
                       data-u={item.unit}
+                      aria-label={`${fr ? "Changer l'unité" : "Change unit"} (${item.unit === "pièce" && !fr ? "unit" : item.unit})`}
+                      style={{ minWidth: 38, gap: 2, paddingInline: 6 }}
                       onClick={(e) => {
                         const nextUnit = UNITS[(UNITS.indexOf(item.unit) + 1) % UNITS.length] ?? "g";
                         pop(e.currentTarget, 0.9);
                         commit({ ...model, [k]: { ...item, unit: nextUnit } });
                       }}
                     >
-                      {item.unit === "pièce" && !fr ? "unit" : item.unit}
+                      <span>{item.unit === "pièce" && !fr ? "unit" : item.unit}</span>
+                      {!readOnly ? <span aria-hidden="true" style={{ fontSize: 12, lineHeight: 1, opacity: 0.72 }}>▾</span> : null}
                     </button>
                   </div>
                   <div className="bl-per">
@@ -262,7 +270,15 @@ export const UnitPriceScale = defineComponent({
             })}
           </div>
 
-          <div className="bl-verdict" data-ink="">{verdict.text}</div>
+          <div
+            className="bl-verdict"
+            data-ink=""
+            data-error={isIncompatible ? "true" : undefined}
+            role={isIncompatible ? "alert" : undefined}
+            style={isIncompatible ? { color: "var(--verm)" } : undefined}
+          >
+            {verdict.text}
+          </div>
         </div>
       </OutilFrame>
     );

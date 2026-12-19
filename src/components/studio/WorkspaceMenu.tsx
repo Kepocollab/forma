@@ -144,7 +144,7 @@ export function WorkspaceMenu({ header: h, page, go, close }: Props) {
                     key={id}
                     test={`model-opt-${id}`}
                     onClick={() => { onSelectModel(id); go("main"); }}
-                    hint={id === currentModel ? <Check size={14} strokeWidth={2.2} className="text-[var(--signal)]" aria-hidden="true" /> : undefined}
+                    hint={id === currentModel ? <Check size={14} strokeWidth={2.2} className="text-[var(--fg)]" aria-hidden="true" /> : undefined}
                   >
                     <span className="inline-flex min-w-0 items-center gap-2.5">
                       <ModelBrandIcon modelId={id} size={15} />

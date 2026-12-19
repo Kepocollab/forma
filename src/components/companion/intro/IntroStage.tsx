@@ -41,6 +41,10 @@ export function IntroStage({ onDone }: { onDone: () => void }): JSX.Element {
   // Layout effect: the tiles are hidden under the (coming) wall before the first paint.
   useLayoutEffect(() => {
     const el = host.current;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      done.current();
+      return;
+    }
     const traitStage = el?.querySelector<HTMLElement>(".trait-stage");
     const rootLayer = el?.querySelector<HTMLElement>(".trait-root-layer");
     const faceLayer = el?.querySelector<HTMLElement>(".trait-face-layer");

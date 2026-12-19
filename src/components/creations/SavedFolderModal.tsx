@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { FolderOpen, X } from "lucide-react";
 import { usePanelPresence } from "@/components/studio/Popup";
@@ -36,6 +36,7 @@ export interface SavedFolderDrawerViewProps {
   listRef?: RefObject<HTMLDivElement | null>;
 }
 
+const DIALOG_FOCUSABLE = 'button:not(:disabled),[href],input:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 const EMPTY_DELETING: ReadonlySet<string> = new Set();
 
 export function SavedFolderDrawerView({
@@ -49,14 +50,25 @@ export function SavedFolderDrawerView({
     for (const item of items) seen.add(bucketOf(item.kind));
     return Array.from(seen);
   }, [items]);
-  const visible = useMemo(
-    () => (filter === "all" ? items : items.filter((item) => bucketOf(item.kind) === filter)),
-    [filter, items],
-  );
   const showTabs = items.length >= 4 && availableBuckets.length >= 2;
+  const activeFilter: Bucket = showTabs && (filter === "all" || availableBuckets.includes(filter)) ? filter : "all";
+  const visible = useMemo(
+    () => (activeFilter === "all" ? items : items.filter((item) => bucketOf(item.kind) === activeFilter)),
+    [activeFilter, items],
+  );
   const label = (bucket: Bucket) => (fr ? LABELS[bucket][0] : LABELS[bucket][1]);
   const tabs: Bucket[] = ["all", ...availableBuckets];
   const activeCount = items.filter((it) => !deletingIds.has(it.id)).length;
+  const onTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, idx: number) => {
+    const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    const nextIdx = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : dir ? (idx + dir + tabs.length) % tabs.length : -1;
+    if (nextIdx < 0) return;
+    const next = tabs[nextIdx];
+    if (!next) return;
+    e.preventDefault();
+    onFilterChange?.(next);
+    e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-testid="saved-filter-${next}"]`)?.focus();
+  };
 
   return (
     <div
@@ -95,10 +107,11 @@ export function SavedFolderDrawerView({
             onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}
           >
             <RovingPill style={roving.pillStyle} />
-            {tabs.map((bucket) => (
+            {tabs.map((bucket, idx) => (
               <button
                 key={bucket} type="button" role="tab" className="sf-tab" data-testid={`saved-filter-${bucket}`}
-                aria-selected={filter === bucket} onClick={() => onFilterChange?.(bucket)}
+                aria-selected={activeFilter === bucket} tabIndex={activeFilter === bucket ? 0 : -1}
+                onClick={() => onFilterChange?.(bucket)} onKeyDown={(e) => onTabKeyDown(e, idx)}
               >
                 {label(bucket)}
               </button>
@@ -127,7 +140,7 @@ export function SavedFolderDrawerView({
 export function SavedFolderModal({
   open, lang, onClose, onOpenCreation,
 }: {
-  open: boolean; anchorRect: DOMRect | null; lang: "fr" | "en";
+  open: boolean; lang: "fr" | "en";
   onClose: () => void; onOpenCreation: (item: SavedCreation, rect: DOMRect) => void;
 }): JSX.Element | null {
   const fr = lang === "fr";
@@ -139,16 +152,11 @@ export function SavedFolderModal({
   const pendingDeleteRef = useRef<Map<string, number>>(new Map());
   const [filter, setFilter] = useState<Bucket>("all");
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(() => new Set());
-
-  const availableBuckets = useMemo(() => {
-    const seen = new Set<Bucket>();
-    for (const item of items) seen.add(bucketOf(item.kind));
-    return Array.from(seen);
-  }, [items]);
-
+  const availableBuckets = useMemo(() => Array.from(new Set(items.map((item) => bucketOf(item.kind)))), [items]);
+  const showTabs = items.length >= 4 && availableBuckets.length >= 2;
   useEffect(() => {
-    if (filter !== "all" && !availableBuckets.includes(filter)) setFilter("all");
-  }, [availableBuckets, filter]);
+    if (filter !== "all" && (!showTabs || !availableBuckets.includes(filter))) setFilter("all");
+  }, [availableBuckets, filter, showTabs]);
 
   useEffect(() => {
     if (!open) return;
@@ -164,9 +172,18 @@ export function SavedFolderModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.key !== "Escape") return;
-      e.preventDefault();
-      onClose();
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+      if (e.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const targets = Array.from(panel.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)).filter((n) => n.getClientRects().length > 0 && !n.closest("[inert]"));
+      if (!targets.length) { e.preventDefault(); panel.focus({ preventScroll: true }); return; }
+      const idx = targets.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey ? idx <= 0 : idx < 0 || idx >= targets.length - 1) {
+        e.preventDefault();
+        (e.shiftKey ? targets[targets.length - 1] : targets[0])?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -223,27 +240,15 @@ export function SavedFolderModal({
   }, [onClose, onOpenCreation]);
 
   if (!present || typeof document === "undefined") return null;
-
   return createPortal(
     <SavedFolderDrawerView
-      open={open}
-      lang={lang}
-      items={items}
-      deletingIds={deletingIds}
-      filter={filter}
-      onFilterChange={setFilter}
-      onClose={onClose}
-      onOpen={handleOpen}
-      onRename={renameCreation}
-      onDelete={handleDelete}
-      panelRef={panelRef}
-      listRef={listRef}
+      open={open} lang={lang} items={items} deletingIds={deletingIds} filter={filter}
+      onFilterChange={setFilter} onClose={onClose} onOpen={handleOpen}
+      onRename={renameCreation} onDelete={handleDelete} panelRef={panelRef} listRef={listRef}
     />,
     document.body,
   );
 }
-
-type HostState = { open: boolean; anchorRect: DOMRect | null };
 
 export function SavedCreationsHost({
   lang, onLaunchCreation,
@@ -251,13 +256,10 @@ export function SavedCreationsHost({
   lang: "fr" | "en";
   onLaunchCreation?: (creation: SavedCreation, origin: { x: number; y: number }) => void;
 }): JSX.Element {
-  const [state, setState] = useState<HostState>({ open: false, anchorRect: null });
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const onOpenFolder = (e: Event) => {
-      const detail = (e as CustomEvent<{ anchorRect?: DOMRect | null } | undefined>).detail;
-      setState({ open: true, anchorRect: detail?.anchorRect ?? null });
-    };
+    const onOpenFolder = () => setOpen(true);
     window.addEventListener(OPEN_CREATIONS_EVENT, onOpenFolder);
     return () => window.removeEventListener(OPEN_CREATIONS_EVENT, onOpenFolder);
   }, []);
@@ -279,10 +281,7 @@ export function SavedCreationsHost({
 
   return (
     <SavedFolderModal
-      open={state.open}
-      anchorRect={state.anchorRect}
-      lang={lang}
-      onClose={() => setState((s) => ({ ...s, open: false }))}
+      open={open} lang={lang} onClose={() => setOpen(false)}
       onOpenCreation={(item, rect) => dispatchOpenCreation(item, rect)}
     />
   );

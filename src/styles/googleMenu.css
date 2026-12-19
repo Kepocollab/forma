@@ -6,7 +6,7 @@
 .gw-trigger {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   height: 36px; padding: 0 13px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--fg-muted);
+  border: 1px solid var(--line); background: var(--surface-alt); background-image: none; color: var(--fg);
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -29,13 +29,13 @@
     transform: translate3d(0, -1.5px, 0);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-drive {
-    transform: translate3d(-4px, -1.5px, 0) rotate(-13deg);
+    will-change: transform; transform: translate3d(-3px, -1.5px, 0) rotate(-10deg);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-gmail {
-    transform: translate3d(0, -2.5px, 0);
+    will-change: transform; transform: translate3d(0, -2.5px, 0);
   }
   .gw-trigger:enabled:not([aria-expanded="true"]):hover .gw-icon-calendar {
-    transform: translate3d(4px, -1.5px, 0) rotate(13deg);
+    will-change: transform; transform: translate3d(3px, -1.5px, 0) rotate(10deg);
   }
 }
 .gw-trigger[aria-expanded="true"],
@@ -45,29 +45,23 @@
 }
 .gw-trigger:enabled:active { transform: translate3d(0, 0, 0) scale(0.97); }
 .gw-trigger:enabled:active .gw-icon-drive,
-.gw-trigger[aria-expanded="true"] .gw-icon-drive { transform: translate3d(0, 0, 0) rotate(-7deg) scale(1); }
+.gw-trigger[aria-expanded="true"] .gw-icon-drive { transform: translate3d(0, 0, 0) scale(1); }
 .gw-trigger:enabled:active .gw-icon-gmail,
 .gw-trigger[aria-expanded="true"] .gw-icon-gmail { transform: translate3d(0, 0, 0) scale(1); }
 .gw-trigger:enabled:active .gw-icon-calendar,
-.gw-trigger[aria-expanded="true"] .gw-icon-calendar { transform: translate3d(0, 0, 0) rotate(7deg) scale(1); }
+.gw-trigger[aria-expanded="true"] .gw-icon-calendar { transform: translate3d(0, 0, 0) scale(1); }
 
-.gw-cluster { position: relative; display: inline-flex; align-items: center; pointer-events: none; }
+.gw-cluster { position: relative; display: inline-flex; align-items: center; gap: 6px; pointer-events: none; }
 .gw-icon-drive,
 .gw-icon-gmail,
 .gw-icon-calendar {
+  position: relative;
+  flex: none;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
 }
-.gw-icon-drive { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(-7deg); }
-.gw-icon-gmail {
-  position: relative; z-index: 2; margin-inline: -1px;
-  transform: translate3d(0, 0, 0) scale(1);
-  filter: drop-shadow(0 1px 2px rgba(24, 22, 19, 0.22));
-}
-:root.dark .gw-icon-gmail, [data-theme="dark"] .gw-icon-gmail {
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
-}
-.gw-icon-calendar { position: relative; z-index: 1; transform: translate3d(0, 0, 0) rotate(7deg); }
+.gw-icon-drive { z-index: 1; transform: translate3d(0, 0, 0); }
+.gw-icon-gmail { z-index: 2; transform: translate3d(0, 0, 0); }
+.gw-icon-calendar { z-index: 1; transform: translate3d(0, 0, 0); }
 
 .gw-menu-list { min-width: 268px; max-width: 100%; }
 .gw-item { gap: 12px; min-height: 44px; font-weight: 520; }
@@ -103,7 +97,10 @@
   font-size: 13px; font-weight: 560; cursor: pointer;
   transition: opacity 160ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.gw-primary-btn:hover:not(:disabled) { opacity: 0.92; }
+@media (hover: hover) {
+  .gw-primary-btn:hover:not(:disabled) { opacity: 0.92; }
+  .gw-secondary-btn:hover:not(:disabled) { background: var(--surface-hover); }
+}
 .gw-primary-btn:active:not(:disabled) { transform: scale(0.98); }
 .gw-primary-btn:disabled { opacity: 0.5; cursor: progress; }
 .gw-secondary-btn {
@@ -113,7 +110,6 @@
   font-size: 12.5px; font-weight: 540; cursor: pointer;
   transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.gw-secondary-btn:hover:not(:disabled) { background: var(--surface-hover); }
 .gw-secondary-btn:active:not(:disabled) { transform: scale(0.98); }
 .gw-secondary-btn:disabled { opacity: 0.5; cursor: progress; }
 
@@ -137,7 +133,9 @@
   font-size: 12px; font-weight: 540; cursor: pointer;
   transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
-.gw-soft-btn:hover:not(:disabled) { background: var(--surface-hover); }
+@media (hover: hover) {
+  .gw-soft-btn:hover:not(:disabled) { background: var(--surface-hover); }
+}
 .gw-soft-btn:active:not(:disabled) { transform: scale(0.96); }
 .gw-soft-btn:disabled { opacity: 0.45; cursor: default; }
 
@@ -178,6 +176,7 @@
   font-family: var(--font-sans); font-size: 12px; outline: none;
 }
 .gw-cid-input::placeholder { color: var(--fg-muted); }
+.gw-cid-input:is(:focus, :focus-visible) { border-color: var(--control-edge); outline: none; box-shadow: none; }
 .gw-uri-code {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -189,8 +188,10 @@
   transition: background-color 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
 }
 .gw-copy-btn:disabled { opacity: 0.45; cursor: default; }
-.gw-copy-btn:hover { background: var(--surface-hover); }
-.gw-copy-btn:active { transform: scale(0.96); }
+@media (hover: hover) {
+  .gw-copy-btn:hover:not(:disabled) { background: var(--surface-hover); }
+}
+.gw-copy-btn:active:not(:disabled) { transform: scale(0.96); }
 .gw-setup-link {
   display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
   font-size: 12px; font-weight: 560; color: var(--fg); text-decoration: underline;
@@ -204,18 +205,26 @@
   .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
   .gw-primary-btn, .gw-secondary-btn { min-height: 44px; }
   .gw-soft-btn { height: 44px; padding: 0 14px; }
-  .gw-cid-input { height: 40px; font-size: 16px; }
-  .gw-copy-btn { height: 40px; padding: 0 12px; }
+  .gw-cid-input { height: 44px; font-size: 16px; }
+  .gw-copy-btn { height: 44px; padding: 0 12px; }
 }
 @media (max-width: 460px) {
-  .gw-trigger { height: 44px; min-width: 44px; padding: 0 7px; }
+  .gw-trigger { height: 44px; min-width: 44px; padding: 0 10px; }
   .gw-trigger::after { inset: 0; }
   .fs-header .fs-icon.gw-settings-btn { width: 44px; height: 44px; }
   .fs-header .fs-icon.gw-settings-btn::after { inset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar { animation: none; transition: none; }
+  .gw-trigger, .gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar,
+  .gw-primary-btn, .gw-secondary-btn, .gw-soft-btn, .gw-copy-btn { animation: none; transition: none; }
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover,
+  .gw-trigger:enabled:active,
+  .gw-trigger:enabled:not([aria-expanded="true"]):hover :is(.gw-icon-drive, .gw-icon-gmail, .gw-icon-calendar),
+  .gw-primary-btn:active:not(:disabled),
+  .gw-secondary-btn:active:not(:disabled),
+  .gw-soft-btn:active:not(:disabled),
+  .gw-copy-btn:active:not(:disabled) { transform: none; }
   .gw-sub-drawer, .gw-sub-drawer[data-open="true"] { transition: none; }
   .gw-view-swap { animation: none; }
 }

@@ -26,9 +26,20 @@ export function NativeSourceOverlays({
   const pastePresent = usePanelPresence(pasteOpen, 220);
   useEffect(() => {
     if (!previewOpen) return;
-    const dismiss = () => onClosePreview();
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-testid="source-hover-preview"]')) return;
+      onClosePreview();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClosePreview();
+    };
     document.addEventListener("pointerdown", dismiss, true);
-    return () => document.removeEventListener("pointerdown", dismiss, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [previewOpen, onClosePreview]);
 
   return (

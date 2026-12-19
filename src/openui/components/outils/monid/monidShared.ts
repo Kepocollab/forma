@@ -13,6 +13,7 @@ export interface SignalFinding { readonly id: string; readonly title: string; re
 
 export const MONID_PLATFORMS: readonly MonidPlatform[] = ["TikTok", "YouTube", "X"];
 const DEFAULT_CURVE: readonly number[] = [18, 26, 40, 52, 68, 88];
+const clampUnit = (v: number): number => Math.min(1, Math.max(0, v));
 
 export function safeHttpUrl(raw?: string): string | null {
   const value = raw?.trim();
@@ -189,4 +190,21 @@ export function buildSmoothAreaPath(
     line += ` C ${r(c1x)} ${r(c1y)}, ${r(c2x)} ${r(c2y)}, ${r(p2.x)} ${r(p2.y)}`;
   }
   return { line, area: `${line} L ${r(last.x)} ${r(h)} L ${r(first.x)} ${r(h)} Z`, coords };
+}
+
+/** Échantillonne la courbe Hermite aux coordonnées du viewBox pour le scrub 120 Hz. */
+export function sampleCurvePoint(
+  points: readonly number[], ratio: number, w: number, h: number, padX: number, padY: number,
+): { x: number; y: number; value: number } {
+  const n = points.length;
+  if (n === 0) return { x: padX, y: h / 2, value: 0 };
+  const min = Math.min(...points), max = Math.max(...points), span = max - min || 1;
+  const pos = clampUnit(ratio) * (n - 1);
+  const i = Math.min(Math.max(0, Math.floor(pos)), Math.max(0, n - 2));
+  const t = n > 1 ? clampUnit(pos - i) : 0, t2 = t * t, t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+  const p0 = points[Math.max(0, i - 1)] ?? min, p1 = points[i] ?? min, p2 = points[i + 1] ?? p1, p3 = points[Math.min(n - 1, i + 2)] ?? p2;
+  const value = h00 * p1 + h10 * ((p2 - p0) / 2) + h01 * p2 + h11 * ((p3 - p1) / 2);
+  const x = padX + (n === 1 ? 0.5 : clampUnit(pos / (n - 1))) * (w - padX * 2);
+  return { x, y: padY + (1 - (value - min) / span) * (h - padY * 2), value };
 }

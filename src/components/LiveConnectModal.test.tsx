@@ -161,7 +161,7 @@ describe("LiveConnectModal provider hub", () => {
       expect(html).toContain("forma-close-x");
       expect(html).toContain("grid-rows-[0fr]");
       expect(html).toContain("grid-rows-[1fr]");
-      expect(html).toContain("min-h-[44px]");
+      expect(html).toContain("min-h-11");
       expect(html).toContain("overflow-clip");
       expect(html).toContain("-mx-1.5 px-1.5");
     }

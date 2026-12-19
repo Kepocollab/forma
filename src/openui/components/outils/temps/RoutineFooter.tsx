@@ -7,11 +7,10 @@ import { ROUTINE_MIN_DUR } from "./tempsLogic";
 interface RoutineFooterProps {
   readonly fr: boolean;
   readonly onAdd: (name: string, dur: number) => void;
-  readonly onCopy: () => void;
   readonly onReset: () => void;
 }
 
-export function RoutineFooter({ fr, onAdd, onCopy, onReset }: RoutineFooterProps) {
+export function RoutineFooter({ fr, onAdd, onReset }: RoutineFooterProps) {
   const [name, setName] = useState("");
   const [minutes, setMinutes] = useState("10");
   const nameRef = useRef<HTMLInputElement | null>(null);
@@ -52,12 +51,10 @@ export function RoutineFooter({ fr, onAdd, onCopy, onReset }: RoutineFooterProps
           onChange={(e) => setMinutes(e.target.value.replace(/[^\d]/g, ""))}
           onKeyDown={(e) => { if (e.key === "Escape") { setName(""); e.currentTarget.blur(); } }}
         />
+        <span className="rt-inline-unit" aria-hidden="true">min</span>
         <button type="submit" className="outil-inline-btn" aria-label={fr ? "Ajouter" : "Add"}>+</button>
       </form>
       <div className="outil-util-foot" data-no-drag="">
-        <button type="button" className="outil-util-btn" data-testid="routine-copy-summary" onClick={onCopy}>
-          {fr ? "Copier" : "Copy"}
-        </button>
         <button type="button" className="outil-util-btn" data-testid="routine-reset" onClick={onReset}>
           {fr ? "Réinitialiser" : "Reset"}
         </button>

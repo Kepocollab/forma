@@ -43,7 +43,9 @@ export function resolveEffectiveZoom(objEl: HTMLElement, objRect: Pick<RectLike,
     let cur: HTMLElement | null = objEl;
     while (cur) {
       const raw = (getComputedStyle(cur) as CSSStyleDeclaration & { zoom?: string }).zoom;
-      const parsed = raw && raw !== "normal" ? Number.parseFloat(raw) : NaN;
+      const trimmed = raw ? raw.trim() : "";
+      const num = trimmed && trimmed !== "normal" ? Number.parseFloat(trimmed) : NaN;
+      const parsed = Number.isFinite(num) ? (trimmed.endsWith("%") ? num / 100 : num) : NaN;
       if (Number.isFinite(parsed) && parsed > 0.1 && Math.abs(parsed - 1) > 0.001) {
         prod *= parsed;
         foundZoom = true;

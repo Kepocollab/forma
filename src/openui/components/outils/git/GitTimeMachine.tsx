@@ -80,7 +80,7 @@ export const GitTimeMachine = defineComponent({
     }, [live, lang]);
 
     const xs = useMemo(
-      () => (stops.length <= 1 ? [218] : stops.map((_, i) => Math.round(34 + (i * (402 - 34)) / (stops.length - 1)))),
+      () => (stops.length <= 1 ? [218] : stops.map((_, i) => Math.round(44 + (i * (392 - 44)) / (stops.length - 1)))),
       [stops.length],
     );
 
@@ -89,6 +89,7 @@ export const GitTimeMachine = defineComponent({
     const activeRepo = live?.repoName || repo;
     const isLive = Boolean(live && live.entries.length > 0);
 
+    const rulerRef = useRef<HTMLDivElement | null>(null);
     const svgRef = useRef<SVGSVGElement | null>(null);
     const needleRef = useRef<SVGGElement | null>(null);
     const fillRef = useRef<SVGLineElement | null>(null);
@@ -98,7 +99,7 @@ export const GitTimeMachine = defineComponent({
 
     const paintNeedle = useCallback((x: number) => {
       curXRef.current = x;
-      needleRef.current?.setAttribute("transform", `translate(${x.toFixed(1)}, 28)`);
+      needleRef.current?.setAttribute("transform", `translate(${x.toFixed(1)}, 34)`);
       fillRef.current?.setAttribute("x2", x.toFixed(1));
     }, []);
 
@@ -134,20 +135,26 @@ export const GitTimeMachine = defineComponent({
     };
 
     const xFromClient = (clientX: number, rect: DOMRect) =>
-      clamp(((clientX - rect.left) / Math.max(1, rect.width)) * 436, xs[0] ?? 34, xs[xs.length - 1] ?? 402);
+      clamp(((clientX - rect.left) / Math.max(1, rect.width)) * 436, xs[0] ?? 44, xs[xs.length - 1] ?? 392);
 
     const endDrag = useCallback((el?: HTMLElement | null) => {
       if (!dragRef.current) return;
       const pid = dragRef.current.pid;
       dragRef.current = null;
-      try { el?.releasePointerCapture(pid); } catch { /* ignore */ }
+      try { (el ?? rulerRef.current)?.releasePointerCapture(pid); } catch { /* ignore */ }
       glideTo(xs[activeIdx] ?? 218);
     }, [glideTo, xs, activeIdx]);
 
     useEffect(() => {
-      const onBlur = () => endDrag();
-      window.addEventListener("blur", onBlur);
-      return () => window.removeEventListener("blur", onBlur);
+      const onEnd = () => endDrag();
+      window.addEventListener("blur", onEnd);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+      return () => {
+        window.removeEventListener("blur", onEnd);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+      };
     }, [endDrag]);
 
     const onSignature = useCallback(() => {
@@ -174,13 +181,23 @@ export const GitTimeMachine = defineComponent({
           </div>
 
           <div
+            ref={rulerRef}
             className="gtm-ruler"
             data-no-drag=""
             role="slider"
+            tabIndex={0}
             aria-label={fr ? "Curseur d’historique Git" : "Git history scrubber"}
             aria-valuemin={0}
             aria-valuemax={Math.max(0, stops.length - 1)}
             aria-valuenow={activeIdx}
+            aria-valuetext={`${active.tick} · ${active.title}`}
+            onKeyDown={(e) => {
+              if (readOnly) return;
+              if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); commit({ idx: clamp(activeIdx - 1, 0, stops.length - 1) }); }
+              else if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); commit({ idx: clamp(activeIdx + 1, 0, stops.length - 1) }); }
+              else if (e.key === "Home") { e.preventDefault(); commit({ idx: 0 }); }
+              else if (e.key === "End") { e.preventDefault(); commit({ idx: stops.length - 1 }); }
+            }}
             onPointerDown={(e) => {
               e.stopPropagation();
               const svg = svgRef.current;
@@ -203,31 +220,22 @@ export const GitTimeMachine = defineComponent({
             onPointerUp={(e) => endDrag(e.currentTarget)}
             onPointerCancel={(e) => endDrag(e.currentTarget)}
           >
-            <svg ref={svgRef} className="gtm-svg" viewBox="0 0 436 70" aria-label={fr ? "Frise des commits" : "Commit timeline"}>
-              <line className="gtm-rail" x1={xs[0] ?? 34} y1="28" x2={xs[xs.length - 1] ?? 402} y2="28" data-sk="struct" />
-              <line ref={fillRef} className="gtm-fill" x1={xs[0] ?? 34} y1="28" x2={curXRef.current.toFixed(1)} y2="28" />
+            <svg ref={svgRef} className="gtm-svg" viewBox="0 0 436 74" aria-label={fr ? "Frise des commits" : "Commit timeline"}>
+              <line className="gtm-rail" x1={xs[0] ?? 44} y1="34" x2={xs[xs.length - 1] ?? 392} y2="34" data-sk="struct" />
+              <line ref={fillRef} className="gtm-fill" x1={xs[0] ?? 44} y1="34" x2={curXRef.current.toFixed(1)} y2="34" />
               {stops.map((st, i) => {
-                const x = xs[i] ?? 34;
+                const x = xs[i] ?? 44;
                 const on = i === activeIdx;
                 return (
                   <g key={st.id}>
-                    <line className="gtm-tick" x1={x} y1="14" x2={x} y2="21" />
-                    <circle
-                      className={`gtm-node${on ? " is-on" : ""}`}
-                      cx={x} cy="28" r="6"
-                      tabIndex={0} role="button" aria-label={`${st.when} : ${st.title}`}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowLeft") { e.preventDefault(); commit({ idx: clamp(activeIdx - 1, 0, stops.length - 1) }); }
-                        if (e.key === "ArrowRight") { e.preventDefault(); commit({ idx: clamp(activeIdx + 1, 0, stops.length - 1) }); }
-                        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); commit({ idx: i }); }
-                      }}
-                    />
-                    <text className={`gtm-lbl${on ? " is-on" : ""}`} x={x} y="56">{st.tick}</text>
+                    <circle cx={x} cy="34" r="22" fill="transparent" aria-hidden="true" style={{ cursor: "pointer" }} />
+                    <circle className={`gtm-node${on ? " is-on" : ""}`} cx={x} cy="34" r="6" aria-hidden="true" />
+                    <text className={`gtm-lbl${on ? " is-on" : ""}`} x={x} y="62">{st.tick}</text>
                   </g>
                 );
               })}
-              <g ref={needleRef} className="gtm-needle" transform={`translate(${curXRef.current.toFixed(1)}, 28)`}>
-                <path d="M0 -22 L5.5 -13 L-5.5 -13 Z" fill="var(--amber)" />
+              <g ref={needleRef} className="gtm-needle" transform={`translate(${curXRef.current.toFixed(1)}, 34)`}>
+                <path d="M0 -26 L5.5 -17 L-5.5 -17 Z" fill="var(--amber)" />
                 <circle cx="0" cy="0" r="10" fill="none" stroke="var(--amber)" strokeWidth="2" />
               </g>
             </svg>

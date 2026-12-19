@@ -80,7 +80,7 @@
   position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--wd-surface);
   animation: wd-body-in 240ms var(--wd-ease-std) 70ms backwards;
 }
-.wd-win-resize { position: absolute; right: 0; bottom: 0; z-index: 7; width: 22px; height: 22px; cursor: se-resize; touch-action: none; }
+.wd-win-resize { position: absolute; right: 0; bottom: 0; z-index: 7; width: 24px; height: 24px; cursor: se-resize; touch-action: none; }
 .wd-win-resize::after {
   content: ""; position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; opacity: 0.36;
   border-right: 1.5px solid var(--wd-fg-2); border-bottom: 1.5px solid var(--wd-fg-2); border-bottom-right-radius: 2px;
@@ -101,8 +101,13 @@
 @keyframes wd-win-close { to { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.94); } }
 @keyframes wd-body-in { from { opacity: 0; } }
 
+@media (pointer: coarse) {
+  .wd-win-bar { height: 44px; }
+  .wd-cap { min-width: 44px; min-height: 44px; }
+  .wd-win-resize { width: 44px; height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .wd-win, .wd-win::after, .wd-win-bar, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
+  .wd-win, .wd-win::before, .wd-win::after, .wd-win-bar, .wd-win-body, .wd-cap, .wd-cap svg, .wd-win-resize::after {
     animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
   }
   .wd-win[data-minimized="true"] { transform: none; }

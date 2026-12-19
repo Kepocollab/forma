@@ -1,10 +1,9 @@
 /* Forma — Attachment chips & floating chat preview bubble (fcb-*). */
 .fcb-tray-collapse {
   display: grid; grid-template-rows: 1fr; opacity: 1; transform: translate3d(0, 0, 0);
-  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.fcb-tray-collapse[data-open="false"] { opacity: 0; transform: translate3d(0, 6px, 0); pointer-events: none; }
-.fcb-tray-collapse[data-open="false"] .fc-composer-bar { min-height: 46px; }
+.fcb-tray-collapse[data-open="false"] { grid-template-rows: 0fr; opacity: 0; transform: translate3d(0, 6px, 0); pointer-events: none; }
 .fcb-tray-inner { min-height: 0; overflow: hidden; }
 .fc-chip-strip.fcb-chip-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fcb-chip-strip > div { min-width: 0; max-width: 100%; }
@@ -17,7 +16,8 @@
   animation: fcb-chip-in 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 170ms ease, border-color 180ms ease;
 }
-.fc-chip-strip.fcb-chip-strip .fc-source-chip.fcb-chip[data-removing="true"] {
+.fc-chip-strip.fcb-chip-strip .fc-source-chip.fcb-chip[data-removing="true"],
+.fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip[data-removing="true"] {
   opacity: 0; transform: scale(0.84) translate3d(0, 4px, 0); pointer-events: none;
 }
 @keyframes fcb-chip-in {
@@ -26,6 +26,9 @@
 }
 .fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip {
   box-sizing: border-box; height: 46px; min-height: 46px; max-width: min(196px, 100%); padding: 0 2px 0 7px;
+  will-change: transform, opacity;
+  animation: fcb-chip-in 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 170ms ease, border-color 180ms ease;
 }
 .fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip .fc-source-chip-main { min-height: 42px; }
 .fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip .fc-source-chip-act { width: 32px; height: 32px; }
@@ -167,8 +170,13 @@
 .fcb-error { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 35%, var(--line)); background: var(--warning-soft); }
 .fcb-note { margin: 0; padding: 10px 2px; font-size: 12.5px; line-height: 1.45; color: var(--fg-muted); }
 
-@media (pointer: coarse) {
-  .fcb-seg-btn { height: 38px; padding: 0 14px; }
+@media (pointer: coarse), (max-width: 859px) {
+  .fc-chip-strip.fcb-chip-strip .fc-source-chip.fcb-chip,
+  .fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip { height: auto; min-height: 46px; }
+  .fcb-chip .fcb-chip-act,
+  .fc-chip-strip.fcb-chip-strip .fc-workspace-fact-chip .fc-source-chip-act { width: 44px; height: 44px; flex: 0 0 44px; }
+  .fcb-seg-btn { min-height: 44px; height: 44px; padding: 0 14px; }
+  .fcb-pager-btn { width: 44px; height: 44px; }
 }
 @media (max-width: 560px) {
   .fc-chip-strip.fcb-chip-strip .fc-source-chip.fcb-chip,
@@ -186,6 +194,7 @@
 @media (prefers-reduced-motion: reduce) {
   .fcb-root, .fcb-root[data-closing="true"] { animation: none; }
   .fcb-root[data-closing="true"] { opacity: 0; }
-  .fcb-tray-collapse, .fcb-chip, .fcb-thumb-img, .fcb-chip .fcb-chip-act, .fcb-seg-btn { transition: none; }
+  .fcb-tray-collapse, .fcb-chip, .fc-workspace-fact-chip, .fcb-thumb-img, .fcb-chip .fcb-chip-act, .fcb-seg-btn { transition: none; }
+  .fc-workspace-fact-chip { animation: none; }
   .fcb-tray-collapse[data-open="false"], .fcb-chip:hover .fcb-thumb-img { transform: none; }
 }

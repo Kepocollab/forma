@@ -1,5 +1,5 @@
 /* 01 · KitchenTimer — Cadran mécanique, multi-minuteurs (max 4), synchro RecipeCard. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
@@ -56,6 +56,7 @@ export const KitchenTimer = defineComponent({
   props: schema,
   component: ({ props, bindSource }) => {
     const field = useStateField("state", props.state);
+    const labelMaskId = `tm-m-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const host = useFormaHost();
     const sharedTimers = useSharedTimers();
     const lang: TempsLang = props.lang ?? host?.lang ?? "fr";
@@ -257,13 +258,19 @@ export const KitchenTimer = defineComponent({
               else if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleActive(); }
             }}>
             <svg className="tm-svg" viewBox="0 0 200 200" aria-hidden="true">
+              <defs>
+                <mask id={labelMaskId}>
+                  <rect x="0" y="0" width="200" height="200" fill="white" />
+                  {[0, 15, 30, 45].map((m) => { const a = (m * 6 * Math.PI) / 180; return <circle key={m} cx={(100 + Math.sin(a) * DIAL_LABEL_RADIUS).toFixed(1)} cy={(100 - Math.cos(a) * DIAL_LABEL_RADIUS).toFixed(1)} r="12" fill="black" />; })}
+                </mask>
+              </defs>
               <circle className="tm-rim" cx="100" cy="100" r="90" data-sk="" />
               <path className="tm-ticks" d={TIMER_TICKS} data-sk="" />
-              <path ref={wedgeRef} className="tm-wedge" d={initialDialRef.current.wedge} />
-              {[0, 15, 30, 45].map((m) => { const a = (m * 6 * Math.PI) / 180, lx = (100 + Math.sin(a) * DIAL_LABEL_RADIUS).toFixed(1), ly = (100 - Math.cos(a) * DIAL_LABEL_RADIUS).toFixed(1); return <g key={m}><circle className="tm-lab-bg" cx={lx} cy={ly} r="9" /><text className="tm-lab" x={lx} y={ly}>{m}</text></g>; })}
+              <path ref={wedgeRef} className="tm-wedge" d={initialDialRef.current.wedge} mask={`url(#${labelMaskId})`} />
               <g ref={handRef} className="tm-hand" style={{ transform: `rotate(${initialDialRef.current.deg}deg)` }}>
                 <line x1="100" y1="100" x2="100" y2="24" data-sk="" />
               </g>
+              {[0, 15, 30, 45].map((m) => { const a = (m * 6 * Math.PI) / 180, lx = (100 + Math.sin(a) * DIAL_LABEL_RADIUS).toFixed(1), ly = (100 - Math.cos(a) * DIAL_LABEL_RADIUS).toFixed(1); return <g key={m}><circle className="tm-lab-bg" cx={lx} cy={ly} r="10.5" /><text className="tm-lab" x={lx} y={ly}>{m}</text></g>; })}
             </svg>
             <button ref={knobRef} type="button" className="tm-knob" onClick={toggleActive}
               aria-label={active.done ? (fr ? "Réarmer" : "Reset") : active.startedAt !== null ? (fr ? "Mettre en pause" : "Pause") : (fr ? "Démarrer" : "Start")}>
@@ -278,9 +285,9 @@ export const KitchenTimer = defineComponent({
                 onChange={(e) => commit({ ...model, timers: model.timers.map((t) => (t.id === active.id ? { ...t, label: e.target.value } : t)) })}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }} />
             </span>
-            <div className="tm-time num" data-ink="" data-selected={selection.isSelected(active.id) ? "true" : undefined} onClick={(e) => selection.toggleSelect(active.id, e)}>
+            <button type="button" className="tm-time num" data-ink="" aria-pressed={selection.isSelected(active.id)} aria-label={`${active.label}, ${displayText}`} data-selected={selection.isSelected(active.id) ? "true" : undefined} onClick={(e) => selection.toggleSelect(active.id, e)}>
               <LiquidTime text={displayText} running={!active.done && active.startedAt !== null} done={active.done} />
-            </div>
+            </button>
           </div>
         </div>
       </OutilFrame>

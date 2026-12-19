@@ -5,9 +5,8 @@ import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
-import { anim, clamp, EASE, emitOutilToast, hm } from "../cadre/outilKit";
+import { anim, clamp, EASE, hm } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "./LiquidTime";
 import { RoutineFooter } from "./RoutineFooter";
@@ -214,8 +213,8 @@ export const MorningRoutine = defineComponent({
                     <span className="rt-tog-lbl">{s.name}</span>
                   </button>
                   <div ref={idx === 0 ? laneRef : undefined} className="rt-lane">
-                    <div ref={(el) => { if (el) barRefs.current.set(s.id, el); else barRefs.current.delete(s.id); }} className={`rt-bar${dragId === s.id ? " is-active-drag" : ""}`} data-no-drag="" style={{ width: `${geom.wPct.toFixed(2)}%`, left: `${geom.leftPct.toFixed(2)}%` }} onPointerDown={(e) => startDrag(s.id, "move", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
-                      <span className="rt-grip" role="slider" tabIndex={0} aria-label={`${fr ? "Durée" : "Duration"} ${s.name}`} aria-valuemin={ROUTINE_MIN_DUR} aria-valuemax={90} aria-valuenow={s.dur} onPointerDown={(e) => startDrag(s.id, "resize", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={(e) => { const delta = ({ ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 } as Record<string, number>)[e.key]; if (delta !== undefined) { e.preventDefault(); const cur = routineRef.current; commit({ ...cur, steps: cur.steps.map((it) => (it.id === s.id ? { ...it, dur: clamp(s.dur + delta, ROUTINE_MIN_DUR, 90) } : it)) }); } }} />
+                    <div ref={(el) => { if (el) barRefs.current.set(s.id, el); else barRefs.current.delete(s.id); }} className={`rt-bar${dragId === s.id ? " is-active-drag" : ""}`} data-no-drag="" style={{ width: `${geom.wPct.toFixed(2)}%`, left: `max(0px, min(calc(100% - 46px), ${geom.leftPct.toFixed(2)}%))` }} onPointerDown={(e) => startDrag(s.id, "move", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+                      <span className="rt-grip" role="slider" tabIndex={0} aria-label={`${fr ? "Durée" : "Duration"} ${s.name}`} aria-valuemin={ROUTINE_MIN_DUR} aria-valuemax={90} aria-valuenow={s.dur} onPointerDown={(e) => startDrag(s.id, "resize", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag} onKeyDown={(e) => { const delta = ({ ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 } as Record<string, number>)[e.key]; if (delta !== undefined) { e.preventDefault(); const cur = routineRef.current; commit({ ...cur, steps: cur.steps.map((it) => (it.id === s.id ? { ...it, dur: clamp(s.dur + delta, ROUTINE_MIN_DUR, 90) } : it)) }); } }} />
                       <span className="rt-min num">{s.dur}</span>
                     </div>
                   </div>
@@ -230,7 +229,6 @@ export const MorningRoutine = defineComponent({
           <RoutineFooter
             fr={fr}
             onAdd={(name, dur) => commit({ ...routineRef.current, steps: [...routineRef.current.steps, { id: `step-${Date.now().toString(36)}-${routineRef.current.steps.length}`, name, dur, on: true }] })}
-            onCopy={() => { void writeClipboardSafe([`${fr ? "Réveil" : "Wake"} ${hm(wakeMin)} → ${hm(routine.dep)}`, ...routine.steps.filter((s) => s.on).map((s) => `- ${s.name}: ${s.dur} min`)].join("\n")); emitOutilToast(fr ? "Résumé copié" : "Summary copied"); }}
             onReset={() => commit(buildRoutineInitialState(undefined, props.departure, props.steps, lang, null, false))}
           />
         </div>

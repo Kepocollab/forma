@@ -31,7 +31,9 @@ const CLOSE_MS = 220;
 const FOCUS_DELAY_MS = 120;
 
 function reducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function LiquidPromptMorph({
@@ -126,12 +128,24 @@ export function LiquidPromptMorph({
       setMultiline(true);
       return;
     }
-    if (prompt.length < 36) {
-      setMultiline(false);
-      return;
-    }
     const field = inputRef.current;
-    if (field) setMultiline(field.scrollHeight > 48);
+    if (!field) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      setMultiline(field.scrollHeight > 48);
+    };
+    const schedule = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(measure);
+    };
+    schedule();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    observer?.observe(field);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
   }, [open, prompt, inputRef]);
 
   const composer = sourceSlot?.composer;

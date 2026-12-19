@@ -28,7 +28,7 @@ const UNIFORM_NAMES = ["uRes", "uTime", "uFocus", "uInk", "uWThink", "uWWork", "
 export class WallpaperGl {
   private readonly gl: WebGLRenderingContext;
   private readonly vbo: WebGLBuffer;
-  private readonly programs = new Map<SceneKey, CachedProgram>();
+  private readonly programs = new Map<SceneKey, CachedProgram | null>();
   private activeKey: SceneKey | null = null;
 
   private constructor(
@@ -86,19 +86,20 @@ export class WallpaperGl {
 
   private programFor(lookId: WallLookId, theme: WallTheme): CachedProgram | null {
     const key: SceneKey = `${theme}:${lookId}`;
-    const existing = this.programs.get(key);
-    if (existing) return existing;
+    if (this.programs.has(key)) return this.programs.get(key) ?? null;
     const vs = this.compile(this.gl.VERTEX_SHADER, VERTEX_SRC, `${key}:vs`);
     const fs = this.compile(this.gl.FRAGMENT_SHADER, wallpaperFragment(lookId, theme), `${key}:fs`);
     if (!vs || !fs) {
       if (vs) this.gl.deleteShader(vs);
       if (fs) this.gl.deleteShader(fs);
+      this.programs.set(key, null);
       return null;
     }
     const program = this.gl.createProgram();
     if (!program) {
       this.gl.deleteShader(vs);
       this.gl.deleteShader(fs);
+      this.programs.set(key, null);
       return null;
     }
     this.gl.attachShader(program, vs);
@@ -109,6 +110,7 @@ export class WallpaperGl {
     if (this.gl.getProgramParameter(program, this.gl.LINK_STATUS) !== true) {
       console.error(`[desktop-wp] program link failed (${key}):`, this.gl.getProgramInfoLog(program));
       this.gl.deleteProgram(program);
+      this.programs.set(key, null);
       return null;
     }
     const u: Record<string, WebGLUniformLocation | null> = {};
@@ -148,10 +150,12 @@ export class WallpaperGl {
   }
 
   release(): void {
-    for (const entry of this.programs.values()) this.gl.deleteProgram(entry.program);
+    if (!this.gl.isContextLost()) {
+      for (const entry of this.programs.values()) if (entry) this.gl.deleteProgram(entry.program);
+      this.gl.deleteBuffer(this.vbo);
+      this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
     this.programs.clear();
-    this.gl.deleteBuffer(this.vbo);
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.activeKey = null;
   }
 }

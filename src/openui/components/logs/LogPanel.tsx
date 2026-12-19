@@ -33,7 +33,21 @@ type Filter = "all" | "err";
 const BATCH_STEP = 34;   // ms between two traced lines when a list opens
 const BATCH_MAX = 26;    // only the last lines on screen are traced; older ones are already there
 const traceMs = (text: string) => Math.max(220, Math.min(520, text.length * 6));
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function usePanelPresence(open: boolean, exitMs = 180): { mounted: boolean; closing: boolean } {
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (open) { setMounted(true); setClosing(false); return; }
+    if (!mounted) return;
+    if (reducedMotion()) { setMounted(false); setClosing(false); return; }
+    setClosing(true);
+    const id = window.setTimeout(() => { setMounted(false); setClosing(false); }, exitMs);
+    return () => window.clearTimeout(id);
+  }, [open, mounted, exitMs]);
+  return { mounted, closing };
+}
 
 export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notice, aside, variant = "page", testId = "log-stream" }: LogPanelProps): JSX.Element {
   const t = LOG_COPY[lang];
@@ -41,6 +55,10 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
   const [listKey, setListKey] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
+  const lastPendingRef = useRef(0);
+  if (pending > 0) lastPendingRef.current = pending;
+  const jumpPresence = usePanelPresence(pending > 0, 180);
+  const jumpCount = pending > 0 ? pending : lastPendingRef.current;
   const visible = useMemo(() => (filter === "err" ? lines.filter((l) => l.level === "err") : lines), [lines, filter]);
 
   // Which lines are new to the eye: traced once, then left alone.
@@ -117,13 +135,17 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
   const errors = lines.filter((l) => l.level === "err").length;
   const warnings = lines.filter((l) => l.level === "warn").length;
   const options: Array<[Filter, string]> = [["all", t.all], ["err", t.errors]];
+  const subLabel = lang === "en" ? sub.replace(/\b0 line\b/g, "0 lines") : sub;
+  const errLabel = lang === "en" ? `${errors} ${errors === 1 ? "error" : "errors"}` : t.err(errors);
+  const warnLabel = lang === "en" ? `${warnings} ${warnings === 1 ? "warning" : "warnings"}` : t.warn(warnings);
+  const jumpLabel = lang === "en" ? `${jumpCount} new ${jumpCount === 1 ? "line" : "lines"}` : t.jump(jumpCount);
 
   return (
     <section className="fl-stream" data-variant={variant} data-testid={testId} aria-label={title}>
       <header className="fl-head">
         <div className="fl-heading">
           <h2 className="fl-title">{title}</h2>
-          <span className="fl-sub">{sub}</span>
+          <span className="fl-sub">{subLabel}</span>
         </div>
         <div className="fl-filters" ref={chips} role="group" aria-label={t.filters}>
           <span className="fl-pill" ref={pill} aria-hidden="true" />
@@ -159,11 +181,15 @@ export function LogPanel({ title, sub, lines, lang, startOnErrors = false, notic
             })}
           </ol>
         </div>
-        {pending > 0 ? <button type="button" className="fl-jump" onClick={jump}>↓ {t.jump(pending)}</button> : null}
+        {jumpPresence.mounted ? (
+          <button type="button" className="fl-jump" data-closing={jumpPresence.closing ? "true" : undefined} onClick={jump}>
+            ↓ {jumpLabel}
+          </button>
+        ) : null}
       </div>
       <footer className="fl-foot">
-        <span className={errors ? "fl-has-err" : undefined}>{t.err(errors)}</span>
-        <span>{t.warn(warnings)}</span>
+        <span className={errors ? "fl-has-err" : undefined}>{errLabel}</span>
+        <span>{warnLabel}</span>
         <span>{t.read(stampOf(Date.now(), lang))}</span>
       </footer>
     </section>

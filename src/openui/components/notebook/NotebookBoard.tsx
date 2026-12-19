@@ -1,5 +1,5 @@
-import { Check } from "lucide-react";
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import type { NotebookPaper } from "@/engine/notebookIntent";
@@ -94,19 +94,22 @@ export const NotebookBoard = defineComponent({
     };
     const onAppendText = (txt: string) => updatePage({ freeText: page.freeText ? `${page.freeText}\n${txt}` : txt });
     const saveMenu = useNotebookSaveMenu({ nb, boxRef, wrapRef, lang, workspaceId: host?.workspaceId, onAppendText, onCloseNotebook: closeNotebook });
-    const snapshotHtml = () => {
-      const body = bodyRef.current?.innerHTML ?? "";
-      return `<div class="notebook-head"><span class="notebook-title">${page.title}</span></div><div class="notebook-sheet-body" style="overflow:hidden;">${body}</div>`;
-    };
+    const snapshotPage = () => ({ title: page.title, body: bodyRef.current, paperStyle: currentPaper });
+    useLayoutEffect(() => {
+      const el = freeRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${Math.max(56, Math.ceil(el.scrollHeight / 28) * 28)}px`;
+    }, [page.id, page.freeText, saveMenu.scale]);
 
     const switchPage = (nextIdx: number, dir: 1 | -1) => {
-      const snap = snapshotHtml(); const target = Math.max(0, Math.min(nb.pages.length - 1, nextIdx));
+      const snap = snapshotPage(); const target = Math.max(0, Math.min(nb.pages.length - 1, nextIdx));
       if (target === nb.activeIdx) return;
       commit({ ...nb, activeIdx: target });
       runHingedPageTurn(paperRef.current, snap, dir, reduced);
     };
     const addPage = () => {
-      const snap = snapshotHtml(); const idx = nb.pages.length;
+      const snap = snapshotPage(); const idx = nb.pages.length;
       const created = { id: `page-${idx + 1}`, title: `Page ${idx + 1}`, rows: [], freeText: "", paperStyle: currentPaper };
       commit({ ...nb, activeIdx: idx, pages: [...nb.pages, created] });
       runHingedPageTurn(paperRef.current, snap, 1, reduced);
@@ -168,7 +171,7 @@ export const NotebookBoard = defineComponent({
         <div ref={boxRef} className="nb-board-box" data-restored={isRestored ? "true" : undefined} style={saveMenu.scale !== 1 ? { zoom: saveMenu.scale } : undefined}>
           {!isRestored ? <NotebookDrawStage boxRef={boxRef} shellRef={shellRef} paperRef={paperRef} wiresRef={wiresRef} active={drawing} reduced={reduced} onComplete={() => setDrawing(false)} /> : null}
           <div ref={wrapRef} className={`nb-board-wrap ${closing ? "is-closing" : ""} ${reduced ? "is-reduced-fade" : ""}`}>
-            <article ref={shellRef} className="nb-board-shell" onContextMenu={saveMenu.onContextMenu}>
+            <article ref={shellRef} className="nb-board-shell" aria-label={page.title || (fr ? "Carnet" : "Notebook")} onContextMenu={saveMenu.onContextMenu}>
               <div className="notebook-cover-rim" aria-hidden="true" />
               <div className="notebook-under-paper" aria-hidden="true">
                 <div className="notebook-under-ruling notebook-ruling-layer" data-paper={currentPaper} />
@@ -206,12 +209,17 @@ export const NotebookBoard = defineComponent({
                     onChange={(e) => updatePage({ title: e.target.value })}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); freeRef.current?.focus(); } }} />
                   <div className="notebook-head-actions">
-                    <button type="button" className="notebook-ruling-btn" onClick={() => {
-                      const snap = snapshotHtml();
-                      const next = PAPER_ORDER[(PAPER_ORDER.indexOf(currentPaper) + 1) % PAPER_ORDER.length]!;
-                      updatePage({ paperStyle: next });
-                      runHingedPageTurn(paperRef.current, snap, 1, reduced);
-                    }}>{PAPER_LABELS[lang][currentPaper]}</button>
+                    <button type="button" className="notebook-ruling-btn"
+                      aria-label={fr ? `Style de papier : ${PAPER_LABELS[lang][currentPaper]}. Changer` : `Paper style: ${PAPER_LABELS[lang][currentPaper]}. Change`}
+                      onClick={() => {
+                        const snap = snapshotPage();
+                        const next = PAPER_ORDER[(PAPER_ORDER.indexOf(currentPaper) + 1) % PAPER_ORDER.length]!;
+                        updatePage({ paperStyle: next });
+                        runHingedPageTurn(paperRef.current, snap, 1, reduced);
+                      }}>
+                      <span>{PAPER_LABELS[lang][currentPaper]}</span>
+                      <ChevronDown className="notebook-ruling-chev" size={12} strokeWidth={2} aria-hidden="true" />
+                    </button>
                     <WidgetActionBar variant="inline" lang={lang} expanded={saveMenu.expanded}
                       closeLabel={fr ? "Fermer le carnet" : "Close notebook"} closeButtonClassName="notebook-close-btn"
                       onInspectCode={saveMenu.inspectCode} onSave={saveMenu.save} onToggleExpand={saveMenu.toggleExpand} onClose={closeNotebook} />
@@ -221,36 +229,36 @@ export const NotebookBoard = defineComponent({
                   <div className="nb-board-content">
                     <div className="notebook-ruling-layer nb-board-ruling-bg" data-paper={currentPaper} aria-hidden="true" />
                     {page.rows.map((row) => (
-                      <div key={row.id} className={`nb-item-row ${row.kind === "task" && row.done ? "is-done" : ""} ${inkRowId === row.id ? "ink-write" : ""}`}>
+                      <div key={row.id} className={`nb-item-row ${row.kind === "task" ? "nb-task-row" : ""} ${row.kind === "task" && row.done ? "is-done" : ""} ${inkRowId === row.id ? "ink-write" : ""}`}>
                         {row.kind === "task" && (
-                          <button type="button" role="checkbox" aria-checked={Boolean(row.done)} className={`nb-check ${row.done ? "checked" : ""}`}
+                          <button type="button" role="checkbox" aria-checked={Boolean(row.done)}
+                            aria-label={row.done ? (fr ? `Marquer non fait : ${row.text || "tâche"}` : `Mark incomplete: ${row.text || "task"}`) : (fr ? `Marquer fait : ${row.text || "tâche"}` : `Mark done: ${row.text || "task"}`)}
+                            className={`nb-check ${row.done ? "checked" : ""}`}
                             onClick={() => updatePage({ rows: page.rows.map((r) => r.id === row.id ? { ...r, done: !r.done } : r) })}>
                             {row.done && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
                           </button>
                         )}
                         {row.kind === "bullet" && <span className="nb-bullet-dot" aria-hidden="true" />}
-                        <input data-row-id={row.id} className={row.kind === "section" ? "nb-sec-title" : "nb-line-input"} value={row.text}
-                          placeholder={fr ? "Écrire…" : "Write…"}
-                          onChange={(e) => updatePage({ rows: page.rows.map((r) => r.id === row.id ? { ...r, text: e.target.value } : r) })}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              addRow(row.kind === "task" ? "task" : "bullet", row.id);
-                            } else if ((e.key === "Backspace" || e.key === "Delete") && row.text.length === 0) {
-                              e.preventDefault();
-                              removeRow(row.id);
-                            }
-                          }} />
+                        <span className="nb-line-wrap">
+                          {row.kind === "task" && <span className="nb-strike-ghost" aria-hidden="true">{row.text}</span>}
+                          <input data-row-id={row.id} className={row.kind === "section" ? "nb-sec-title" : "nb-line-input"} value={row.text}
+                            aria-label={row.kind === "section" ? (fr ? "Titre de section" : "Section heading") : row.kind === "task" ? (fr ? "Tâche" : "Task") : (fr ? "Note" : "Note")}
+                            placeholder={fr ? "Écrire…" : "Write…"}
+                            onChange={(e) => updatePage({ rows: page.rows.map((r) => r.id === row.id ? { ...r, text: e.target.value } : r) })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") { e.preventDefault(); addRow(row.kind === "task" ? "task" : "bullet", row.id); }
+                              else if ((e.key === "Backspace" || e.key === "Delete") && row.text.length === 0) { e.preventDefault(); removeRow(row.id); }
+                            }} />
+                        </span>
                         {row.time && <span className="nb-badge">{row.time}</span>}
                       </div>
                     ))}
                     <textarea ref={freeRef} className="nb-board-free" rows={2} value={page.freeText}
+                      aria-label={fr ? "Notes libres" : "Freeform notes"}
                       placeholder={fr ? "Écrire librement ici…" : "Write freely here…"}
                       onChange={(e) => {
-                        e.target.style.height = "auto";
-                        e.target.style.height = `${Math.max(56, Math.ceil(e.target.scrollHeight / 28) * 28)}px`;
                         updatePage({ freeText: e.target.value });
-                        if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+                        window.requestAnimationFrame(() => { if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight; });
                       }} />
                   </div>
                 </div>

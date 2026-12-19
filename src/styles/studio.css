@@ -205,10 +205,14 @@
 }
 @media (max-width: 360px) {
   .fs-header { padding-inline: 6px; gap: 2px; }
-  .fs-header .fs-logo { min-width: 32px; width: 32px; min-height: 34px; height: 34px; padding-inline: 0; justify-content: center; }
-  .fs-header .fs-icon, .fs-header .fs-icon.gw-settings-btn { width: 31px; height: 31px; }
-  .gt-cluster, .gw-cluster { gap: 1.5px; }
-  .gt-trigger, .gw-trigger { padding: 0 4px; }
+  .fs-header .fs-logo { position: relative; min-width: 32px; width: 32px; min-height: 34px; height: 34px; padding-inline: 0; justify-content: center; }
+  .fs-header .fs-icon, .fs-header .fs-icon.gw-settings-btn { position: relative; width: 31px; height: 31px; }
+  .fs-header .fs-logo::after { content: ""; position: absolute; inset: -5px -6px; border-radius: 999px; }
+  .fs-header .fs-icon::after, .fs-header .fs-icon.gw-settings-btn::after { content: ""; position: absolute; inset: -7px; border-radius: 999px; }
+  .gt-cluster { gap: 2px; }
+  .gw-cluster { gap: 4px; }
+  .gt-trigger, .gw-trigger { position: relative; padding: 0 6px; }
+  .gt-trigger::after, .gw-trigger::after { inset: 0; }
 }
 .forma-close-x {
   touch-action: manipulation;
@@ -229,6 +233,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .fs-space-name > span::after, .fs-return > span::after, .forma-close-x, .forma-close-x svg, .fs-spaces-trigger > svg { transition: none; }
+  .fs-popup, .fs-popup[data-closing=true], .fs-menu-page, .fs-before { animation: none; }
   .forma-close-x:enabled:hover svg,
   .forma-close-x:enabled:active,
   .forma-close-x:enabled:active svg,
@@ -247,6 +252,7 @@
   .fs-popup { animation: fs-studio-open 200ms var(--ease-morph) backwards; }
   .fs-popup[data-closing=true] { animation: fs-studio-close 170ms var(--ease-tactile) both; }
   .fs-menu-page { animation: fs-page-enter 220ms var(--ease-morph) backwards; }
+  .fs-popup[data-page-sliding="true"] .fs-menu-page { animation: none; }
   .fs-before { animation: fs-studio-open 300ms var(--ease-morph) backwards; }
   @keyframes fs-studio-open {
     from { opacity: 0; transform: translate3d(0, var(--fs-rise, -6px), 0) scale(0.965); }

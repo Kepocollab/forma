@@ -11,7 +11,7 @@ import { clamp, emitOutilToast, detectCurrency, formatMoney, pop } from "../cadr
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { BillAddItemRow, BillItemRow, BillPeopleBar, BillUtilityFooter, pickNextPersonName } from "./BillSplitControls";
-import { formatBillSummary, parseBillData, parseBillPaste, splitBill, type BillSplitState } from "./argentLogic";
+import { formatBillSummary, formatOweClause, parseBillData, parseBillPaste, splitBill, type BillSplitState } from "./argentLogic";
 import { useArgentToolState } from "./argentShared";
 import { validateBillState } from "./argentState";
 
@@ -107,19 +107,11 @@ export const BillSplit = defineComponent({
     }, [readOnly, people, place, model, commit]);
 
     const payerName = people[model.payer] ?? people[0] ?? "";
-    const oweLine = useMemo(() => {
-      const others = people
-        .map((p, i) => {
-          if (i === model.payer) return null;
-          const amount = fmt(share[i] ?? 0);
-          return fr
-            ? `${p} ${model.payer === 0 ? "te doit" : `doit à ${payerName}`} ${amount}`
-            : `${p} owes ${model.payer === 0 ? "you" : payerName} ${amount}`;
-        })
-        .filter(Boolean)
-        .join(" · ");
-      return `${payerName} ${fr ? "a payé" : "paid"}${others ? ` · ${others}` : ""}`;
-    }, [people, model.payer, payerName, share, fr, fmt]);
+    const payerClause = `${payerName} ${fr ? "a payé" : "paid"}`;
+    const debtClauses = useMemo(
+      () => people.flatMap((p, i) => (i === model.payer ? [] : [formatOweClause(p, payerName, fmt(share[i] ?? 0), lang)])),
+      [people, model.payer, payerName, share, lang, fmt],
+    );
 
     const handleAddItem = (name: string, price: number) => {
       const id = `item-${Date.now().toString(36)}-${model.items.length}`;
@@ -277,7 +269,12 @@ export const BillSplit = defineComponent({
               onRemovePerson={handleRemovePerson}
             />
 
-            <div className="rc-owe" data-ink="">{oweLine}</div>
+            <div className="rc-owe" data-ink="">
+              <span className="rc-owe-payer">{payerClause}</span>
+              {debtClauses.map((clause, i) => (
+                <span key={i} className="rc-owe-item">{clause}</span>
+              ))}
+            </div>
             <BillUtilityFooter fr={fr} readOnly={readOnly} onCopy={handleCopySummary} onReset={handleReset} />
           </div>
         </div>

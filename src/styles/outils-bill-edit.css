@@ -64,7 +64,7 @@
 }
 .outil-inline-add:focus-within { border-color: var(--control-edge); }
 .obj .outil-inline-in { flex: 1 1 0; height: 26px; min-height: 26px; font-size: 12.5px; }
-.obj .outil-inline-in::placeholder { color: var(--fg-muted); opacity: 0.85; }
+.obj .outil-inline-in::placeholder { color: var(--fg-muted); opacity: 1; }
 .obj .outil-inline-num { flex: none; width: 58px; text-align: right; }
 .outil-inline-btn {
   flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; min-width: 26px; min-height: 26px;
@@ -85,23 +85,32 @@
 .rc-items li { display: flex; align-items: center; gap: 3px; }
 .rc-n-wrap { flex: 1 1 0; display: flex; align-items: center; }
 .obj input.rc-in { width: 100%; height: 26px; min-height: 26px; font-size: 13px; text-overflow: ellipsis; }
-.rc-price-wrap { flex: none; width: 48px; display: flex; align-items: center; }
+.rc-price-wrap { flex: none; width: 54px; display: flex; align-items: center; }
 .obj input.rc-price-in { width: 100%; height: 26px; min-height: 26px; margin-right: 0; text-align: right; font-size: 13px; font-weight: 550; }
 .rc-items .rc-w { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
-.rc-tot-wrap { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
+.rc-tot-wrap { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .rc-tot-wrap .rc-tot { flex: 1 1 0; min-width: 0; margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
 .rc-person { position: relative; align-items: center; padding: 4px 6px; cursor: pointer; }
 .rc-person-head { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; }
 .rc-person-name-wrap { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 20px); display: inline-flex; justify-content: center; }
 .rc-person-x { position: absolute; top: 2px; right: 2px; z-index: 2; width: 24px; height: 24px; min-width: 24px; min-height: 24px; font-size: 14px; }
+.rc-person-pay {
+  display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 26px; padding: 2px 4px;
+  border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+  transition: transform 180ms var(--ease-settle);
+}
+.rc-person-pay:active { transform: scale(0.95); transition-duration: 85ms; }
+.rc-person-pay:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--focus-ring-edge); }
 .obj input.rc-person-in { width: auto; field-sizing: content; min-width: 2.5ch; max-width: 100%; height: 24px; min-height: 24px; text-align: center; text-overflow: ellipsis; font-size: 12px; color: var(--fg-muted); }
-.rc-person[aria-pressed="true"] input.rc-person-in { color: var(--ink); font-weight: 650; }
-.rc-person[aria-pressed="true"] .rc-person-name-wrap::after { transform: scaleX(1); }
+:is(:root.dark, [data-theme="dark"]) .obj input.rc-person-in { color: color-mix(in srgb, var(--fg) 76%, var(--paper)); }
+.rc-person:is([data-payer="true"], [aria-pressed="true"]) input.rc-person-in,
+:is(:root.dark, [data-theme="dark"]) .rc-person:is([data-payer="true"], [aria-pressed="true"]) input.rc-person-in { color: var(--ink); font-weight: 650; }
+.rc-person:is([data-payer="true"], [aria-pressed="true"]) .rc-person-name-wrap::after { transform: scaleX(1); }
 .outil-frame .obj .rc-person:focus-visible, .rc-person:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--focus-ring-edge); }
 .rc-add-person {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 36px; padding: 0 8px;
-  border: 1px solid var(--control-edge); border-radius: 9px; background: transparent; color: var(--fg-muted);
-  font: inherit; font-size: 16px; font-weight: 550; cursor: pointer;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0;
+  border: 1px solid var(--control-edge); border-radius: 50%; background: transparent; color: var(--fg-muted);
+  font: inherit; font-size: 17px; font-weight: 550; line-height: 1; cursor: pointer;
   transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile);
 }
 @media (hover: hover) {
@@ -110,7 +119,18 @@
 .rc-add-person:focus-visible { outline: 1.5px solid var(--focus-ring-edge); outline-offset: 1px; }
 
 /* ───────── SubDial, ChoreWheel, ShoppingList, MorningRoutine overrides ───────── */
-.sb-list li { grid-template-columns: 44px minmax(0, 1fr) auto auto 24px; }
+.sb-list li { position: relative; grid-template-columns: 40px minmax(0, 1fr) minmax(32px, auto) minmax(58px, auto); gap: 8px; padding: 2px 0; }
+@media (hover: hover) and (min-width: 640px) {
+  :is(.rc-items li, .sb-list li) > .outil-row-x {
+    position: absolute; right: -28px; top: 50%; z-index: 4;
+    background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-card);
+    transform: translateY(-50%) scale(0.86);
+  }
+  :is(.rc-items li, .sb-list li) > .outil-row-x::before { content: ""; position: absolute; inset: -6px 0 -6px -12px; }
+  :is(.rc-items li, .sb-list li):is(:hover, :focus-within, [data-selected="true"]) > .outil-row-x {
+    opacity: 1; transform: translateY(-50%) scale(1); pointer-events: auto;
+  }
+}
 .wh-list li { grid-template-columns: 34px minmax(48px, 68px) minmax(0, 1fr); }
 .wh-edit-wrap { display: flex; align-items: center; }
 .obj input.wh-edit-in { width: 100%; height: 26px; min-height: 26px; font-size: 13px; text-overflow: ellipsis; }
@@ -123,9 +143,10 @@
 .rt-x { justify-self: center; }
 
 @media (max-width: 520px) {
-  .rc-tot-wrap { flex-direction: column; }
-  .rc-add-person { width: 100%; }
-  .rc-items li { gap: 2px; }
+  .rc-tot-wrap { flex-direction: column; align-items: stretch; }
+  .rc-add-person { width: 100%; border-radius: 9px; }
+  .rc-items li { flex-wrap: wrap; gap: 10px; row-gap: 6px; padding: 6px 0; }
+  .rc-items .rc-n-wrap { flex: 1 1 120px; }
   .wh-actions { flex-wrap: wrap; }
 }
 @media (max-width: 480px) {
@@ -135,18 +156,21 @@
 @media (max-width: 639px), (pointer: coarse) {
   .outil-util-btn { min-height: 44px; padding: 0 12px; }
   .outil-inline-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .outil-row-x:not(.rc-person-x) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .rc-person-x::after { content: ""; position: absolute; inset: -10px; }
-  .rc-add-person { min-height: 44px; }
-  .rc-items .rc-w { position: relative; width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
-  .rc-items .rc-w::after { content: ""; position: absolute; inset: -6px; }
-  .rc-items li { height: auto; min-height: 44px; }
-  .sb-list li { grid-template-columns: 44px minmax(0, 1fr) auto auto 44px; min-height: 44px; }
+  .obj .outil-inline-in, .obj input.rc-title-in, .obj input.rc-in, .obj input.rc-price-in, .obj input.rc-person-in { min-height: 44px; height: 44px; }
+  .outil-row-x { width: 44px; height: 44px; min-width: 44px; min-height: 44px; opacity: 1; transform: scale(1); pointer-events: auto; }
+  .rc-person-head { justify-content: center; gap: 8px; }
+  .rc-person-name-wrap { flex: 1 1 auto; max-width: 100%; }
+  .rc-person-x { position: static; flex: none; margin-left: auto; }
+  .rc-person-pay, .rc-add-person { min-height: 44px; }
+  .rc-items .rc-w { position: relative; width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
+  .rc-items .rc-w::after { content: ""; position: absolute; inset: -5px; }
+  .rc-items li { height: auto; min-height: 44px; gap: 10px; }
+  .sb-list li { grid-template-columns: 40px minmax(0, 1fr) minmax(30px, auto) minmax(54px, auto) 44px; gap: 6px; min-height: 44px; }
   .rt-row { height: auto; min-height: 44px; }
   .rt-row, .rt-axis { grid-template-columns: minmax(78px, 96px) minmax(0, 1fr) 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .outil-row-x, .outil-util-btn, .outil-inline-btn, .outil-inline-add, .rc-add-person,
+  .outil-row-x, .outil-util-btn, .outil-inline-btn, .outil-inline-add, .rc-add-person, .rc-person-pay,
   :is(.rc-title-wrap, .rc-n-wrap, .rc-price-wrap, .rc-person-name-wrap, .wh-edit-wrap)::after {
     transition-duration: 1ms !important;
   }

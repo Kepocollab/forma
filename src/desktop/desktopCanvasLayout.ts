@@ -131,39 +131,45 @@ export function computeDesktopSlot(size: Size, placed: readonly Rect[], safe: Sa
 }
 
 const getSafeRect = (): SafeRect => readDesktopSafeRect(window.innerWidth, window.innerHeight);
-const toRect = (r: DOMRect): Rect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, weight: 8 });
-const visualRectOf = (b: HTMLElement): DOMRect => (b.querySelector<HTMLElement>(".outil-frame") ?? b).getBoundingClientRect();
-const visualSizeOf = (b: HTMLElement): Size => { const r = visualRectOf(b); return { w: r.width || b.offsetWidth, h: r.height || b.offsetHeight }; };
+const frameOf = (b: HTMLElement): HTMLElement => b.querySelector<HTMLElement>(".outil-frame") ?? b;
+const boxOf = (b: HTMLElement): { left: number; top: number; right: number; bottom: number; width: number; height: number } => {
+  const frame = frameOf(b), r = frame.getBoundingClientRect(), ow = frame.offsetWidth, oh = frame.offsetHeight;
+  const anim = Boolean(frame.getAnimations?.().some((a) => a.playState === "running") || b.getAnimations?.().some((a) => a.playState === "running"));
+  if (anim && ow > 10 && oh > 10) {
+    const left = r.left + (r.width - ow) / 2, top = r.top + (r.height - oh) / 2;
+    return { left, top, right: left + ow, bottom: top + oh, width: ow, height: oh };
+  }
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+};
+const toRect = (r: { left: number; top: number; right: number; bottom: number }): Rect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, weight: 8 });
+const visualRectOf = (b: HTMLElement) => boxOf(b);
+const visualSizeOf = (b: HTMLElement): Size => { const r = boxOf(b); return { w: r.width || b.offsetWidth, h: r.height || b.offsetHeight }; };
 const isMobileViewport = (): boolean => window.innerWidth < 640;
 const mobileCenterX = (visualW: number, safe: SafeRect): number => safe.left + Math.max(0, (Math.max(0, safe.right - safe.left) - visualW) / 2);
 const mobileCenterY = (visualH: number, safe: SafeRect): number => clamp(safe.top + Math.max(16, Math.round((Math.max(0, safe.bottom - safe.top) - visualH) * 0.42)), safe.top, Math.max(safe.top, safe.bottom - visualH));
 const isBlockReady = (b: HTMLElement): boolean => { const { w, h } = visualSizeOf(b); return w >= MIN_READY_DIM && h >= MIN_READY_DIM; };
-
+const isDrawingBlock = (b: HTMLElement): boolean =>
+  b.dataset.drawing === "true" || Boolean(b.querySelector('.outil-frame[data-draw-state="pending"], .outil-frame[data-draw-state="drawing"], [data-drawing="true"]'));
 const isDraggedBlock = (b: HTMLElement): boolean => {
   const frame = b.querySelector<HTMLElement>(".outil-frame");
   return Boolean(frame && (frame.dataset.dragging === "true" || (frame.style.translate && frame.style.translate !== "none")));
 };
 
 const clampBatchInto = (blocks: readonly HTMLElement[], safe: SafeRect, centerSingleMobile = false): Rect[] => {
-  const safeW = Math.max(0, safe.right - safe.left);
   const centerSingle = centerSingleMobile && isMobileViewport() && blocks.length === 1;
   const out: Rect[] = [];
   for (const b of blocks) {
-    const frame = b.querySelector<HTMLElement>(".outil-frame") ?? b;
-    const r = frame.getBoundingClientRect();
+    const r = boxOf(b);
     if (r.width <= 10) continue;
-    const anim = centerSingle && r.width > safeW && Boolean(frame.getAnimations?.().some((a) => a.playState === "running"));
-    const w = anim && frame.offsetWidth > 10 ? frame.offsetWidth : r.width, h = anim && frame.offsetHeight > 10 ? frame.offsetHeight : r.height;
-    const vLeft = r.left + (r.width - w) / 2, vTop = r.top + (r.height - h) / 2;
     const dx = centerSingle
-      ? mobileCenterX(w, safe) - vLeft
+      ? mobileCenterX(r.width, safe) - r.left
       : r.left < safe.left ? safe.left - r.left : r.right > safe.right ? Math.max(safe.left - r.left, safe.right - r.right) : 0;
     const dy = centerSingle
-      ? mobileCenterY(h, safe) - vTop
+      ? mobileCenterY(r.height, safe) - r.top
       : r.top < safe.top ? safe.top - r.top : r.bottom > safe.bottom ? Math.max(safe.top - r.top, safe.bottom - r.bottom) : 0;
-    const dragged = isDraggedBlock(b);
-    const applyDx = !dragged && (centerSingle ? Math.abs(dx) > 0.5 : dx !== 0);
-    const applyDy = !dragged && (centerSingle ? Math.abs(dy) > 0.5 : dy !== 0);
+    const locked = isDraggedBlock(b) || isDrawingBlock(b);
+    const applyDx = !locked && (centerSingle ? Math.abs(dx) > 0.5 : dx !== 0);
+    const applyDy = !locked && (centerSingle ? Math.abs(dy) > 0.5 : dy !== 0);
     if (applyDx || applyDy) { const cur = readPose(b); writePose(b, cur.x + (applyDx ? dx : 0), cur.y + (applyDy ? dy : 0)); }
     const adx = applyDx ? dx : 0, ady = applyDy ? dy : 0;
     out.push({ left: r.left + adx, top: r.top + ady, right: r.right + adx, bottom: r.bottom + ady, weight: 8 });
@@ -195,12 +201,12 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
     const tracked = new Map<HTMLElement, Size>();
     const observed = new WeakSet<HTMLElement>();
     const pendingResize = new Set<HTMLElement>();
-    let timer = 0, roRaf = 0, moRaf = 0;
+    let roRaf = 0, moRaf = 0;
     const measure = (b: HTMLElement, safeW: number, safeH: number): Size => ({ w: Math.min(visualSizeOf(b).w || 340, safeW), h: Math.min(visualSizeOf(b).h || 300, safeH) });
     const queryBlocks = () => Array.from(host.querySelectorAll<HTMLElement>(".forma-surface > .forma-tool-block"));
     const observeEl = (ro: ResizeObserver | null, el: HTMLElement) => { if (ro && !observed.has(el)) { observed.add(el); ro.observe(el); } };
     const reflowIfFits = (els: readonly HTMLElement[], safe: SafeRect, ext: readonly Rect[]): Rect[] | null => {
-      if (els.length < 2 || els.length > 3 || els.some(isDraggedBlock)) return null;
+      if (els.length < 2 || els.length > 3 || els.some(isDraggedBlock) || els.some(isDrawingBlock)) return null;
       const safeW = Math.max(0, safe.right - safe.left), safeH = Math.max(0, safe.bottom - safe.top);
       const sizes = els.map((el) => measure(el, safeW, safeH));
       const pts = computeReflowRow(sizes, safe, ext);
@@ -249,7 +255,7 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
         const allPlaced = queryBlocks().filter((el) => el.dataset.deskPlaced === "1");
         const isSingleMobile = isMobileViewport() && allPlaced.length === 1;
         for (const b of list) {
-          if (!b.isConnected || isDraggedBlock(b)) continue;
+          if (!b.isConnected || isDraggedBlock(b) || (b.dataset.deskPlaced === "1" && isDrawingBlock(b))) continue;
           if (b.dataset.deskPlaced !== "1") { if (isBlockReady(b)) needsReconcile = true; continue; }
           const prev = tracked.get(b) ?? { w: 0, h: 0 }, { w, h } = visualSizeOf(b);
           if (isSingleMobile) clampBatchInto([b], safe, true);
@@ -258,9 +264,8 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
             if (!reflowIfFits(allPlaced, safe, ext)) {
               const others = allPlaced.filter((el) => el !== b).map((el) => toRect(visualRectOf(el)));
               const cur = visualRectOf(b), size = { w: Math.min(w || 340, safeW), h: Math.min(h || 300, safeH) };
-              if (overlapArea({ x: cur.left, y: cur.top }, size, others, 0) > 0) {
-                placeBlock(b, computeDesktopSlot(size, [...ext, ...others], safe, cascadeRef.current++));
-              } else clampBatchInto([b], safe);
+              if (overlapArea({ x: cur.left, y: cur.top }, size, others, 0) > 0) placeBlock(b, computeDesktopSlot(size, [...ext, ...others], safe, cascadeRef.current++));
+              else clampBatchInto([b], safe);
             }
           } else clampBatchInto([b], safe);
           tracked.set(b, { w, h });
@@ -272,28 +277,21 @@ export function useDesktopCanvasLayout(hostRef: RefObject<HTMLDivElement | null>
       if (!moRaf) moRaf = window.requestAnimationFrame(() => { moRaf = 0; reconcile(ro); });
     }) : null;
     reconcile(ro);
-    for (const b of queryBlocks()) {
-      observeEl(ro, b);
-      if (b.dataset.deskPlaced === "1") tracked.set(b, visualSizeOf(b));
-    }
+    for (const b of queryBlocks()) { observeEl(ro, b); if (b.dataset.deskPlaced === "1") tracked.set(b, visualSizeOf(b)); }
     mo?.observe(host, { childList: true, subtree: true });
-    const stopLater = () => {
-      const hasUnplaced = Boolean(host.querySelector('.forma-surface > .forma-tool-block:not([data-desk-placed="1"])'));
-      if (hasUnplaced || host.querySelector('[aria-busy="true"]')) { timer = window.setTimeout(stopLater, 1500); return; }
-      ro?.disconnect(); mo?.disconnect();
-    };
-    timer = window.setTimeout(stopLater, 4500);
     const clampPlaced = () => clampBatchInto(queryBlocks().filter((b) => b.dataset.deskPlaced === "1"), getSafeRect(), true);
+    const onDrawDone = () => { if (!moRaf) moRaf = window.requestAnimationFrame(() => { moRaf = 0; reconcile(ro); clampPlaced(); }); };
     const onPointerDown = (event: PointerEvent) => {
       const block = event.target instanceof Element ? event.target.closest<HTMLElement>(".forma-tool-block") : null;
       if (block) block.style.zIndex = String(++canvasZ);
     };
-    window.addEventListener("resize", clampPlaced);
+    window.addEventListener("resize", clampPlaced); window.addEventListener("forma:draw-handoff-done", onDrawDone);
     host.addEventListener("pointerdown", onPointerDown, true);
     return () => {
-      window.clearTimeout(timer); if (roRaf) window.cancelAnimationFrame(roRaf); if (moRaf) window.cancelAnimationFrame(moRaf);
+      if (roRaf) window.cancelAnimationFrame(roRaf); if (moRaf) window.cancelAnimationFrame(moRaf);
       ro?.disconnect(); mo?.disconnect();
-      window.removeEventListener("resize", clampPlaced); host.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("resize", clampPlaced); window.removeEventListener("forma:draw-handoff-done", onDrawDone);
+      host.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [active, structureKey, hostRef]);
 }

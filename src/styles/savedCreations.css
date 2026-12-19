@@ -1,37 +1,50 @@
 /* Saved micro-apps — Verre Optique Dépoli folder, left slide-over drawer, miniature rows. */
 :root {
-  --sf-back-top: #DCD4C7; --sf-back-bot: #BFB5A5; --sf-back-edge: rgba(24, 22, 19, 0.16);
-  --sf-back-rim: rgba(255, 255, 255, 0.62); --sf-tick: rgba(24, 22, 19, 0.26); --sf-dot: rgba(24, 22, 19, 0.18);
-  --sf-sheet-bg: #FFFDF9; --sf-sheet-bg-alt: #FAF7F2; --sf-sheet-edge: rgba(24, 22, 19, 0.14);
-  --sf-sheet-line: rgba(24, 22, 19, 0.15); --sf-sheet-rule: rgba(24, 22, 19, 0.07);
-  --sf-sheet-shadow: rgba(38, 28, 16, 0.14);
-  --sf-glass-bg: linear-gradient(155deg, rgba(255, 253, 249, 0.56) 0%, rgba(236, 229, 217, 0.34) 55%, rgba(220, 211, 196, 0.48) 100%);
-  --sf-glass-border: rgba(255, 255, 255, 0.85);
-  --sf-glass-shadow: inset 0 1.2px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(24, 22, 19, 0.14), 0 7px 16px -4px rgba(36, 28, 18, 0.18), 0 0 0 0.85px rgba(24, 22, 19, 0.18);
-  --sf-glass-sheen: linear-gradient(118deg, transparent 28%, rgba(255, 255, 255, 0.46) 44%, rgba(255, 255, 255, 0.08) 54%, transparent 68%);
-  --sf-glass-lip: rgba(255, 255, 255, 0.72);
-  --sf-cast-shadow: radial-gradient(ellipse at center, rgba(36, 28, 18, 0.26) 0%, rgba(36, 28, 18, 0.08) 54%, transparent 78%);
-  --sf-card-bg: #FFFDF9; --sf-card-paper: #FAF7F2; --sf-card-ink: #181613; --sf-card-body: #2E2924;
-  --sf-card-muted: #5C554C; --sf-card-line: rgba(24, 22, 19, 0.08); --sf-card-spine: #3A322A;
-  --sf-card-margin: rgba(180, 83, 9, 0.22); --sf-card-tag: rgba(24, 22, 19, 0.06); --sf-card-ghost: rgba(24, 22, 19, 0.09);
-  --sf-tab-active: #FFFDF9;
+  --sf-back-top: color-mix(in srgb, var(--fg) 24%, var(--bg-canvas));
+  --sf-back-bot: color-mix(in srgb, var(--fg) 38%, var(--bg-canvas));
+  --sf-back-edge: color-mix(in srgb, var(--fg) 42%, transparent);
+  --sf-back-rim: color-mix(in srgb, var(--surface) 80%, transparent);
+  --sf-tick: color-mix(in srgb, var(--fg) 44%, transparent); --sf-dot: color-mix(in srgb, var(--fg) 34%, transparent);
+  --sf-sheet-bg: var(--surface); --sf-sheet-bg-alt: var(--bg-canvas);
+  --sf-sheet-edge: color-mix(in srgb, var(--fg) 22%, transparent);
+  --sf-sheet-line: color-mix(in srgb, var(--fg) 22%, transparent); --sf-sheet-rule: var(--line);
+  --sf-sheet-shadow: color-mix(in srgb, var(--fg) 18%, transparent);
+  --sf-glass-bg: linear-gradient(155deg, color-mix(in srgb, var(--surface) 78%, transparent) 0%, color-mix(in srgb, var(--fg) 11%, var(--surface-alt)) 58%, color-mix(in srgb, var(--fg) 18%, var(--surface-alt)) 100%);
+  --sf-glass-border: color-mix(in srgb, var(--fg) 32%, transparent);
+  --sf-glass-shadow: inset 0 1.2px 0 color-mix(in srgb, var(--surface) 95%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--fg) 20%, transparent), 0 8px 18px -4px color-mix(in srgb, var(--fg) 24%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 24%, transparent);
+  --sf-glass-sheen: linear-gradient(118deg, transparent 28%, color-mix(in srgb, var(--surface) 54%, transparent) 44%, color-mix(in srgb, var(--surface) 10%, transparent) 54%, transparent 68%);
+  --sf-glass-lip: color-mix(in srgb, var(--surface) 88%, transparent);
+  --sf-cast-shadow: radial-gradient(ellipse at center, color-mix(in srgb, var(--fg) 32%, transparent) 0%, color-mix(in srgb, var(--fg) 10%, transparent) 54%, transparent 78%);
+  --sf-card-bg: var(--surface); --sf-card-paper: var(--bg-canvas); --sf-card-ink: var(--fg);
+  --sf-card-body: color-mix(in srgb, var(--fg) 88%, var(--bg-canvas)); --sf-card-muted: var(--fg-muted);
+  --sf-card-line: var(--line); --sf-card-spine: color-mix(in srgb, var(--fg) 80%, var(--bg-canvas));
+  --sf-card-margin: color-mix(in srgb, var(--ink-amber) 28%, transparent);
+  --sf-card-tag: color-mix(in srgb, var(--fg) 7%, transparent); --sf-card-ghost: color-mix(in srgb, var(--fg) 11%, transparent);
+  --sf-tab-active: var(--surface);
 }
 :root.dark, [data-theme="dark"] {
-  --sf-back-top: #302D28; --sf-back-bot: #1B1916; --sf-back-edge: rgba(245, 241, 233, 0.18);
-  --sf-back-rim: rgba(255, 250, 242, 0.22); --sf-tick: rgba(245, 241, 233, 0.34); --sf-dot: rgba(245, 241, 233, 0.22);
-  --sf-sheet-bg: #2D2822; --sf-sheet-bg-alt: #332E27; --sf-sheet-edge: rgba(245, 241, 233, 0.18);
-  --sf-sheet-line: rgba(245, 241, 233, 0.20); --sf-sheet-rule: rgba(245, 241, 233, 0.08);
-  --sf-sheet-shadow: rgba(0, 0, 0, 0.45);
-  --sf-glass-bg: linear-gradient(155deg, rgba(245, 241, 233, 0.18) 0%, rgba(245, 241, 233, 0.065) 56%, rgba(24, 22, 19, 0.30) 100%);
-  --sf-glass-border: rgba(245, 241, 233, 0.32);
-  --sf-glass-shadow: inset 0 1px 0 rgba(255, 252, 244, 0.48), inset 0 -1px 0 rgba(0, 0, 0, 0.48), 0 10px 22px -6px rgba(0, 0, 0, 0.62), 0 0 0 0.8px rgba(0, 0, 0, 0.46);
-  --sf-glass-sheen: linear-gradient(118deg, transparent 30%, rgba(255, 250, 240, 0.18) 44%, rgba(255, 250, 240, 0.04) 55%, transparent 68%);
-  --sf-glass-lip: rgba(255, 252, 244, 0.34);
-  --sf-cast-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.28) 56%, transparent 80%);
-  --sf-card-bg: #1E1B17; --sf-card-paper: #1B1915; --sf-card-ink: #F2EDE4; --sf-card-body: #D9D1C5;
-  --sf-card-muted: #A69D8F; --sf-card-line: rgba(245, 241, 233, 0.075); --sf-card-spine: #13110E;
-  --sf-card-margin: rgba(233, 168, 76, 0.26); --sf-card-tag: rgba(245, 241, 233, 0.08); --sf-card-ghost: rgba(245, 241, 233, 0.1);
-  --sf-tab-active: #2E2A24;
+  --sf-back-top: color-mix(in srgb, var(--fg) 26%, var(--surface));
+  --sf-back-bot: color-mix(in srgb, var(--fg) 15%, var(--surface));
+  --sf-back-edge: color-mix(in srgb, var(--fg) 42%, transparent);
+  --sf-back-rim: color-mix(in srgb, var(--fg) 48%, transparent);
+  --sf-tick: color-mix(in srgb, var(--fg) 50%, transparent); --sf-dot: color-mix(in srgb, var(--fg) 36%, transparent);
+  --sf-sheet-bg: color-mix(in srgb, var(--fg) 14%, var(--surface-alt));
+  --sf-sheet-bg-alt: color-mix(in srgb, var(--fg) 18%, var(--surface-alt));
+  --sf-sheet-edge: color-mix(in srgb, var(--fg) 30%, transparent);
+  --sf-sheet-line: color-mix(in srgb, var(--fg) 34%, transparent); --sf-sheet-rule: color-mix(in srgb, var(--fg) 12%, transparent);
+  --sf-sheet-shadow: color-mix(in srgb, var(--bg-canvas) 70%, transparent);
+  --sf-glass-bg: linear-gradient(155deg, color-mix(in srgb, var(--fg) 30%, transparent) 0%, color-mix(in srgb, var(--fg) 13%, transparent) 56%, color-mix(in srgb, var(--surface) 44%, transparent) 100%);
+  --sf-glass-border: color-mix(in srgb, var(--fg) 46%, transparent);
+  --sf-glass-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 56%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--bg-canvas) 62%, transparent), 0 10px 22px -6px color-mix(in srgb, var(--bg-canvas) 78%, transparent), 0 0 0 1px color-mix(in srgb, var(--fg) 30%, transparent);
+  --sf-glass-sheen: linear-gradient(118deg, transparent 30%, color-mix(in srgb, var(--fg) 26%, transparent) 44%, color-mix(in srgb, var(--fg) 6%, transparent) 55%, transparent 68%);
+  --sf-glass-lip: color-mix(in srgb, var(--fg) 52%, transparent);
+  --sf-cast-shadow: radial-gradient(ellipse at center, color-mix(in srgb, var(--bg-canvas) 84%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 38%, transparent) 56%, transparent 80%);
+  --sf-card-bg: var(--surface); --sf-card-paper: var(--surface-alt); --sf-card-ink: var(--fg);
+  --sf-card-body: color-mix(in srgb, var(--fg) 88%, var(--surface)); --sf-card-muted: var(--fg-muted);
+  --sf-card-line: var(--line); --sf-card-spine: var(--bg-canvas);
+  --sf-card-margin: color-mix(in srgb, var(--ink-amber) 28%, transparent);
+  --sf-card-tag: color-mix(in srgb, var(--fg) 9%, transparent); --sf-card-ghost: color-mix(in srgb, var(--fg) 12%, transparent);
+  --sf-tab-active: var(--surface-hover);
 }
 
 /* Home & desktop optical frosted-glass folder with quiet caption */
@@ -41,13 +54,10 @@
   background: transparent; box-shadow: none; cursor: pointer; overflow: visible;
   transition: transform 200ms var(--ease-tactile), opacity 160ms var(--ease-tactile);
 }
-.sf-home-label {
-  font: 550 12px/1.15 var(--font-sans); letter-spacing: -0.005em; color: var(--fg-muted);
-  transition: color 160ms var(--ease-tactile);
-}
-.sf-home-btn:focus-visible .sf-home-label { color: var(--fg); }
+.sf-home-label { font: 560 12px/1.15 var(--font-sans); letter-spacing: -0.005em; color: var(--fg); opacity: 0.82; transition: color 160ms var(--ease-tactile), opacity 160ms var(--ease-tactile); }
+.sf-home-btn:focus-visible .sf-home-label { opacity: 1; }
 @media (hover: hover) {
-  .sf-home-btn:hover .sf-home-label { color: var(--fg); }
+  .sf-home-btn:hover .sf-home-label { opacity: 1; }
   .sf-home-btn:hover { transform: translate3d(0, -2px, 0); }
 }
 .sf-home-btn:active { transform: scale(0.96); transition-duration: 90ms; }
@@ -62,7 +72,7 @@
 }
 .sf-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
 .sf-layer svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.sf-sheet { transform-origin: 50% 80%; transition: transform 300ms var(--ease-hover); will-change: transform; }
+.sf-sheet { transform-origin: 50% 80%; transition: transform 300ms var(--ease-hover); }
 .sf-s1 { transform: translate3d(-2.5%, 3%, 0) rotate(-4deg); }
 .sf-s2 { transform: translate3d(0.5%, 0.5%, 0) rotate(0.4deg); transition-delay: 25ms; }
 .sf-s3 { transform: translate3d(3%, 3%, 0) rotate(4.2deg); transition-delay: 45ms; }
@@ -86,7 +96,9 @@
 :is(.sf-home-btn, .wd-icon):focus-visible .sf-s1 { transform: translate3d(-7%, -11%, 0) rotate(-8deg); }
 :is(.sf-home-btn, .wd-icon):focus-visible .sf-s2 { transform: translate3d(0%, -15%, 0) rotate(0.5deg); }
 :is(.sf-home-btn, .wd-icon):focus-visible .sf-s3 { transform: translate3d(7.5%, -10%, 0) rotate(8.5deg); }
+:is(.sf-home-btn, .wd-icon):focus-visible .sf-sheet, .is-receiving .sf-sheet { will-change: transform; }
 @media (hover: hover) {
+  :is(.sf-home-btn, .wd-icon):hover .sf-sheet { will-change: transform; }
   :is(.sf-home-btn, .wd-icon):hover .sf-glass-pane { transform: perspective(360px) rotateX(-19deg) translate3d(0, 2%, 0); }
   :is(.sf-home-btn, .wd-icon):hover .sf-glass-sheen { transform: translate3d(18%, 0, 0); }
   :is(.sf-home-btn, .wd-icon):hover .sf-s1 { transform: translate3d(-7%, -11%, 0) rotate(-8deg); }
@@ -119,10 +131,10 @@
   width: min(440px, calc(100vw - 24px)); height: 100%; max-height: 100%;
   display: flex; flex-direction: column;
   border-radius: 20px; background: var(--bg-canvas); border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-z3); overflow: hidden; outline: none; will-change: transform, opacity;
+  box-shadow: var(--shadow-z3); overflow: hidden; outline: none;
   animation: sf-drawer-in 260ms var(--ease-morph) both;
 }
-.sf-modal-panel[data-closing] { animation: sf-drawer-out 220ms var(--ease-tactile) both; }
+.sf-modal-panel[data-closing] { will-change: transform, opacity; animation: sf-drawer-out 220ms var(--ease-tactile) both; }
 @keyframes sf-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sf-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes sf-drawer-in { from { opacity: 0; transform: translate3d(-28px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
@@ -156,7 +168,7 @@
 }
 .sf-tab[aria-selected="true"] {
   background: var(--sf-tab-active); color: var(--fg); font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--line);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--fg) 12%, transparent), 0 0 0 1px var(--line);
 }
 
 /* 1-column drawer rows */
@@ -185,56 +197,39 @@
 @media (hover: hover) { .sf-card:hover .sf-stage { transform: translate3d(0, -1px, 0); border-color: var(--control-edge); } }
 .sf-open-btn:active .sf-stage { transform: scale(0.975); }
 
-/* Spiral notebook miniature (light & dark adaptive) */
-.sf-nb { display: flex; width: 100%; height: 100%; background: var(--sf-card-paper); color: var(--sf-card-ink); }
-.sf-nb-spine {
-  width: 9px; flex: none; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center;
-  padding-block: 7px; background: var(--sf-card-spine); border-right: 1px solid var(--line); z-index: 2;
-}
-.sf-nb-spine span { width: 8px; height: 2.5px; margin-left: 1.5px; border-radius: 99px; background: linear-gradient(180deg, #C7C0B5, #7E766B, #4A443C); }
-.sf-nb-paper {
-  position: relative; flex: 1; min-width: 0; padding: 6px 7px 6px 12px; overflow: hidden;
-  background-image: repeating-linear-gradient(180deg, transparent 0 11px, var(--sf-card-line) 11px 12px);
-  background-position: 0 16px;
-}
-.sf-nb-paper[data-paper="lined"]::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 1px; background: var(--sf-card-margin); }
-.sf-nb-paper[data-paper="grid"] {
-  padding-left: 7px; background-size: 10px 10px; background-position: 0 0;
-  background-image: linear-gradient(90deg, var(--sf-card-line) 1px, transparent 1px), linear-gradient(180deg, var(--sf-card-line) 1px, transparent 1px);
-}
-.sf-nb-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 5px; }
-.sf-nb-tag, .sf-nb-pages {
-  font: 560 7.5px/1 var(--font-sans); font-variant-numeric: tabular-nums;
-  color: var(--sf-card-muted); background: var(--sf-card-tag); padding: 2px 4.5px; border-radius: 99px;
-}
-.sf-nb-lines { display: flex; flex-direction: column; gap: 3px; }
-.sf-nb-chk, .sf-nb-dot { display: flex; align-items: center; gap: 3.5px; min-width: 0; }
-.sf-nb-chk i { flex: none; width: 7px; height: 7px; border-radius: 2px; border: 1px solid var(--sf-card-muted); position: relative; }
+/* Spiral notebook & sheet miniatures rendered at 2x scale(0.5) so font sizes stay >= 12px. */
+.sf-nb, .sf-sheet-mini { width: 200%; height: 200%; transform: scale(0.5); transform-origin: top left; }
+.sf-nb { display: flex; background: var(--sf-card-paper); color: var(--sf-card-ink); }
+.sf-nb-spine { width: 18px; flex: none; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; padding-block: 14px; background: var(--sf-card-spine); border-right: 2px solid var(--line); z-index: 2; }
+.sf-nb-spine span { width: 16px; height: 5px; margin-left: 3px; border-radius: 99px; background: linear-gradient(180deg, color-mix(in srgb, var(--fg-muted) 42%, var(--surface)), var(--fg-muted), color-mix(in srgb, var(--fg) 70%, var(--bg-canvas))); }
+.sf-nb-paper { position: relative; flex: 1; min-width: 0; padding: 12px 14px 12px 24px; overflow: hidden; background-image: repeating-linear-gradient(180deg, transparent 0 22px, var(--sf-card-line) 22px 24px); background-position: 0 32px; }
+.sf-nb-paper[data-paper="lined"]::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 2px; background: var(--sf-card-margin); }
+.sf-nb-paper[data-paper="grid"] { padding-left: 14px; background-size: 20px 20px; background-position: 0 0; background-image: linear-gradient(90deg, var(--sf-card-line) 2px, transparent 2px), linear-gradient(180deg, var(--sf-card-line) 2px, transparent 2px); }
+.sf-nb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sf-nb-tag, .sf-nb-pages { font: 560 15px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--sf-card-muted); background: var(--sf-card-tag); padding: 4px 9px; border-radius: 99px; }
+.sf-nb-lines { display: flex; flex-direction: column; gap: 6px; }
+.sf-nb-chk, .sf-nb-dot { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.sf-nb-chk i { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--sf-card-muted); position: relative; }
 .sf-nb-chk.is-done i { background: var(--sf-card-ink); border-color: var(--sf-card-ink); }
-.sf-nb-chk.is-done i::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 5px/1 var(--font-sans); color: var(--sf-card-bg); font-style: normal; }
-.sf-nb-dot i { flex: none; width: 3px; height: 3px; border-radius: 99px; background: var(--sf-card-muted); margin-left: 1px; }
-.sf-nb-chk b, .sf-nb-dot b, .sf-nb-line { font: 480 8px/1.2 var(--font-sans); color: var(--sf-card-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-nb-chk.is-done i::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 12px/1 var(--font-sans); color: var(--sf-card-bg); font-style: normal; }
+.sf-nb-dot i { flex: none; width: 6px; height: 6px; border-radius: 99px; background: var(--sf-card-muted); margin-left: 2px; }
+.sf-nb-chk b, .sf-nb-dot b, .sf-nb-line { font: 480 16px/1.2 var(--font-sans); color: var(--sf-card-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-nb-chk.is-done b { color: var(--sf-card-muted); text-decoration: line-through; }
-.sf-nb-sec { font: 700 6.5px/1.1 var(--font-sans); letter-spacing: 0.08em; color: var(--sf-ink, var(--ink-amber)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sf-nb-ghost { height: 4px; width: 76%; border-radius: 2px; background: var(--sf-card-ghost); }
+.sf-nb-sec { font: 700 13px/1.1 var(--font-sans); letter-spacing: 0.08em; color: var(--sf-ink, var(--ink-amber)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-nb-ghost { height: 8px; width: 76%; border-radius: 4px; background: var(--sf-card-ghost); }
 .sf-nb-ghost:nth-child(2) { width: 58%; }
 .sf-nb-ghost:nth-child(3) { width: 42%; }
-
-/* Data-first Outil / Dev / Workspace / Monid / Rich miniature */
 .sf-outil-fallback { width: 100%; height: 100%; }
-.sf-sheet-mini {
-  width: 100%; height: 100%; padding: 7px 8px; display: flex; flex-direction: column; gap: 5px;
-  border-top: 2.5px solid var(--sf-ink, var(--ink-steel)); background: var(--sf-card-bg); color: var(--sf-card-ink);
-}
-.sf-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--sf-ink, var(--ink-steel)); }
-.sf-sheet-glyph { display: inline-flex; align-items: center; gap: 3px; min-width: 0; font: 560 7.5px/1 var(--font-sans); color: var(--sf-card-muted); }
-.sf-sheet-glyph svg { color: var(--sf-ink, var(--ink-steel)); flex: none; width: 11px; height: 11px; }
+.sf-sheet-mini { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 5px solid var(--sf-ink, var(--ink-steel)); background: var(--sf-card-bg); color: var(--sf-card-ink); }
+.sf-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--sf-ink, var(--ink-steel)); }
+.sf-sheet-glyph { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font: 560 15px/1 var(--font-sans); color: var(--sf-card-muted); }
+.sf-sheet-glyph svg { color: var(--sf-ink, var(--ink-steel)); flex: none; width: 22px; height: 22px; }
 .sf-sheet-glyph span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sf-sheet-headline { font: 700 10.5px/1.1 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sf-bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; padding-top: 1px; }
-.sf-bar { flex: 1; min-height: 3px; border-radius: 2px 2px 1px 1px; background: var(--sf-ink, var(--ink-steel)); opacity: 0.72; }
-.sf-sheet-lines { display: flex; flex-direction: column; gap: 2.5px; min-width: 0; }
-.sf-bars + .sf-sheet-lines { margin-top: auto; gap: 2px; }
+.sf-sheet-headline { font: 700 21px/1.1 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-bars { display: flex; align-items: flex-end; gap: 6px; height: 36px; padding-top: 2px; }
+.sf-bar { flex: 1; min-height: 6px; border-radius: 4px 4px 2px 2px; background: var(--sf-ink, var(--ink-steel)); opacity: 0.72; }
+.sf-sheet-lines { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sf-bars + .sf-sheet-lines { margin-top: auto; gap: 4px; }
 
 /* Card metadata, inline rename & hover actions */
 .sf-card-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -279,6 +274,8 @@
 @media (hover: none), (pointer: coarse) {
   .sf-card-actions { opacity: 1; }
   .sf-close-btn { width: 44px; height: 44px; }
+  .sf-icon-btn { width: 44px; height: 44px; }
+  .sf-tab { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sf-home-btn, .sf-glass-pane, .sf-glass-sheen, .sf-shadow-cast, .sf-sheet, .sf-modal-backdrop, .sf-modal-panel, .sf-card, .sf-stage, .sf-tab, .sf-close-btn, .sf-icon-btn, .sf-card-actions,

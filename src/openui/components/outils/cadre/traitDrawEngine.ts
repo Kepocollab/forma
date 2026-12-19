@@ -1,7 +1,6 @@
 /* Moteur singleton de tracé par Trait : 6 actes, suivi amorti, file ordonnée, résilience & garde Escape. */
 import { clamp, emitOutilToast, lerp, prefersReduced } from "./outilKit";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
-import { computePenLead } from "./traitDrawPaths";
 import { applyLayerBox, applySketchFrame, computeSafeTraitPerch, evaluateDrawPen, isElementAnimating, isFinitePoint, measureLiveDrawGeometry, mountSketchBundle, runGlideAndHide, shouldIgnoreDrawEscape, waitNotebookIdle, type DrawEnginePhase, type InkCursor, type PerchRect } from "./traitDrawPerch";
 import { clearDrawArtifacts, mountRecoverCard, setDrawNote } from "./traitDrawRecover";
 import { applyDrawSize, computeActorSafeMargins, computeOutsideCardSpot, createDrawActor, findLiveCompanionSlot, hydrateActorOutfit, isNotebookDrawingActive, readCompanionSpot, setDrawingActorLock, type CompanionSpot } from "./traitHandoff";
@@ -83,12 +82,22 @@ function runDraw(req: DrawRequest): Promise<void> {
     const rig = ensureActor();
     if (!rig || !req.frameEl.isConnected) { settleRequest(req, false, 0, true); resolve(); return; }
     const token = ENG.cancelToken;
-    const launch = (flipWaits: number) => {
+    const blockEl = typeof req.frameEl.closest === "function" ? req.frameEl.closest<HTMLElement>(".forma-tool-block") : null;
+    const waitDeadline = performance.now() + 450;
+    const launch = () => {
       if (token !== ENG.cancelToken || !req.frameEl.isConnected) { resolve(); return; }
-      if (flipWaits > 0 && isElementAnimating(req.frameEl)) { const r = requestAnimationFrame(() => launch(flipWaits - 1)); ENG.abortCurrent = () => { cancelAnimationFrame(r); resolve(); }; return; }
+      const waitingPlace = Boolean(blockEl && blockEl.dataset.deskPlaced !== "1");
+      const waitingAnim = isElementAnimating(req.frameEl) || isElementAnimating(req.objEl) || isElementAnimating(blockEl);
+      if ((waitingPlace || waitingAnim) && performance.now() < waitDeadline) {
+        const r = requestAnimationFrame(launch);
+        ENG.abortCurrent = () => { cancelAnimationFrame(r); resolve(); };
+        return;
+      }
       const homeSpot = readCompanionSpot(), radius = homeSpot ? (homeSpot.size * homeSpot.zoom) / 2 : 30, t0 = performance.now();
       hydrateActorOutfit(rig.wrap); applyDrawSize(rig.wrap, homeSpot);
       let geom = measureLiveDrawGeometry(req.objEl, req.stageEl, req.perchEl), ox = geom.objRect.left, oy = geom.objRect.top;
+      const launchW = Math.max(1, geom.objRect.width), launchH = Math.max(1, geom.objRect.height);
+      let penScaleX = 1, penScaleY = 1;
       let perch = computeSafeTraitPerch(geom.perchRect, geom.vp, null, radius);
       if (scenario === "error_before") {
         setDrawingActorLock("outil", true);
@@ -111,7 +120,21 @@ function runDraw(req: DrawRequest): Promise<void> {
       let dirty = false, landOvertime = 0; const inkCursor: InkCursor = { idx: -1, x: 0 };
       let returnFrom: readonly [number, number] | null = null, returnHome: CompanionSpot | null = homeSpot, returnDest: { readonly x: number; readonly y: number } | null = null;
       const markDirty = () => { dirty = true; };
-      const detach = () => { window.removeEventListener("visibilitychange", onVis); window.removeEventListener("resize", markDirty); window.removeEventListener("scroll", markDirty, true); };
+      const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(markDirty) : null;
+      if (mo) {
+        const moOpts: MutationObserverInit = { attributes: true, attributeFilter: ["style", "class", "data-desk-placed", "data-scale"] };
+        mo.observe(req.frameEl, moOpts);
+        if (blockEl && blockEl !== req.frameEl) mo.observe(blockEl, moOpts);
+      }
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(markDirty) : null;
+      ro?.observe(req.objEl);
+      const detach = () => {
+        window.removeEventListener("visibilitychange", onVis);
+        window.removeEventListener("resize", markDirty);
+        window.removeEventListener("scroll", markDirty, true);
+        mo?.disconnect();
+        ro?.disconnect();
+      };
       ENG.abortCurrent = () => { cancelAnimationFrame(raf); detach(); resolve(); };
       const finish = (mode: "done" | "stop" | "fail") => {
         cancelAnimationFrame(raf); detach(); rig.setWork(false); rig.setThink(false); ENG.stopReq = false;
@@ -139,7 +162,23 @@ function runDraw(req: DrawRequest): Promise<void> {
         if (!outfitSynced && rig.isMounted()) { outfitSynced = true; hydrateActorOutfit(rig.wrap); }
         const now = performance.now(), dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
         if (ENG.stopReq) { finish("stop"); return; }
-        if (dirty) { dirty = false; geom = measureLiveDrawGeometry(req.objEl, req.stageEl, req.perchEl); ox = geom.objRect.left; oy = geom.objRect.top; applyLayerBox(bundle.layer, geom); perch = computeSafeTraitPerch(geom.perchRect, geom.vp, null, radius); if (!working) refreshDest(); }
+        if (!dirty) {
+          const lr = req.objEl.getBoundingClientRect();
+          if (Math.abs(lr.left - ox) > 0.5 || Math.abs(lr.top - oy) > 0.5 || Math.abs(lr.width - geom.objRect.width) > 0.5 || Math.abs(lr.height - geom.objRect.height) > 0.5) dirty = true;
+        }
+        if (dirty) {
+          dirty = false; geom = measureLiveDrawGeometry(req.objEl, req.stageEl, req.perchEl);
+          ox = geom.objRect.left; oy = geom.objRect.top;
+          applyLayerBox(bundle.layer, geom);
+          perch = computeSafeTraitPerch(geom.perchRect, geom.vp, null, radius);
+          const resized = Math.abs(geom.objRect.width - launchW) > 2 || Math.abs(geom.objRect.height - launchH) > 2;
+          if (resized) {
+            penScaleX = geom.objRect.width > 0 ? geom.objRect.width / launchW : 1;
+            penScaleY = geom.objRect.height > 0 ? geom.objRect.height / launchH : 1;
+            bundle.layer.setAttribute("preserveAspectRatio", "none");
+          } else { penScaleX = 1; penScaleY = 1; }
+          if (!working) refreshDest();
+        }
         if (pausedUntil > 0) { rig.step(dt); if (now >= pausedUntil) { pausedUntil = 0; rig.setThink(false); setDrawNote(req.stageEl, ""); } else { raf = requestAnimationFrame(frame); return; } }
         clockT += dt * speed;
         if (!workPose && clockT > -PRE * 0.72) { workPose = true; rig.setWork(true); }
@@ -147,12 +186,17 @@ function runDraw(req: DrawRequest): Promise<void> {
         if (scenario === "coupure" && clockT >= Ts * 0.55) { finish("fail"); return; }
         const c = Math.max(0, clockT);
         applySketchFrame(c, bundle, req.objEl);
-        const pen = evaluateDrawPen(clockT, c, bundle, geom.objRect.width, computePenLead(speed), inkCursor);
+        const pen = evaluateDrawPen(clockT, c, bundle, launchW, 0, inkCursor);
+        const penX = pen ? ox + pen[0] * penScaleX : 0, penY = pen ? oy + pen[1] * penScaleY : 0;
         if (clockT < 0 && pen) {
           const u = easeIO(seg(clockT, -PRE, 0)), m = computeActorSafeMargins(radius);
-          const gx = lerp(startSpot[0], clamp(ox + pen[0] + radius * 0.58, m.side, Math.max(m.side, geom.vp.width - m.side)), u), gy = lerp(startSpot[1], clamp(oy + pen[1] - radius * 0.82, m.top, Math.max(m.top, geom.vp.height - m.bottom)), u);
+          const gx = lerp(startSpot[0], clamp(penX + radius * 0.58, m.side, Math.max(m.side, geom.vp.width - m.side)), u), gy = lerp(startSpot[1], clamp(penY - radius * 0.82, m.top, Math.max(m.top, geom.vp.height - m.bottom)), u);
           if (isFinitePoint(gx, gy)) rig.go(gx, gy);
-        } else if (pen && isFinitePoint(ox + pen[0], oy + pen[1])) rig.pen(ox + pen[0], oy + pen[1]);
+        } else if (pen && isFinitePoint(penX, penY)) {
+          const inkIdx = c >= bundle.Ti && bundle.inks.length > 0 ? clamp(Math.floor((c - bundle.Ti) / 0.11), 0, bundle.inks.length - 1) : -1;
+          const onStroke = c <= Ts ? bundle.plan.some((q) => c >= q.a && c <= q.b) : inkIdx === 0 || (inkIdx > 0 && c - (bundle.Ti + inkIdx * 0.11) >= 0.045);
+          rig.pen(penX, penY, geom.vp, onStroke);
+        }
         else if (!pen) {
           if (working) { working = false; rig.setWork(false); returnFrom = rig.pos(); refreshDest(); }
           const goHome = Boolean(returnHome && ENG.queue.length === 0), p = easeIO(seg(c, Te, Math.max(Te + 0.3, END - 0.1))), [rx, ry] = returnFrom ?? rig.pos();
@@ -172,7 +216,7 @@ function runDraw(req: DrawRequest): Promise<void> {
       };
       raf = requestAnimationFrame(frame);
     };
-    if (rig.isMounted()) launch(2); else { const r = requestAnimationFrame(() => launch(2)); ENG.abortCurrent = () => { cancelAnimationFrame(r); resolve(); }; }
+    if (rig.isMounted()) launch(); else { const r = requestAnimationFrame(launch); ENG.abortCurrent = () => { cancelAnimationFrame(r); resolve(); }; }
   });
 }
 

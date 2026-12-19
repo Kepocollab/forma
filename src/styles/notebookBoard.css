@@ -1,6 +1,6 @@
 /* Real OpenUI NotebookBoard — bounded sheet, clean right edge, 1-by-1 spiral tear & 3D hinged turn. */
 .nb-board-stage {
-  position: relative; width: 100%; display: flex; flex-direction: column; align-items: center;
+  position: relative; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
   padding: 18px 12px 12px;
 }
 .nb-board-box {
@@ -51,41 +51,46 @@
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.12) 14px, transparent 42px);
 }
 
-.nb-board-content { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; min-height: 100%; padding-bottom: 18px; }
+.nb-board-content { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; min-height: 100%; padding-bottom: var(--line-step); }
+.nb-board-content .nb-item-row { height: var(--line-step); min-height: var(--line-step); }
 .nb-board-ruling-bg { position: absolute; inset: 0 -18px 0 -48px; pointer-events: none; z-index: 0; }
 .nb-board-content > :not(.nb-board-ruling-bg) { position: relative; z-index: 2; }
 .nb-board-free {
-  flex: none; width: 100%; min-height: 56px; margin-top: 2px; padding: 0; border: 0; outline: none; resize: none;
-  background: transparent; color: var(--fg); font: 400 14px/28px var(--font-sans); overflow: hidden;
+  display: block; flex: none; width: 100%; min-height: calc(var(--line-step) * 2); margin-top: 0; padding: 0; border: 0; outline: none; resize: none;
+  background: transparent; color: var(--fg); font-family: var(--font-sans); font-size: 14px; font-weight: 400; line-height: var(--line-step); overflow: hidden;
 }
 .nb-board-free::placeholder { color: var(--fg-muted); opacity: 0.85; }
 
 /* Tear zone strictly on margin left of title (0px overlap) */
 .nb-tear-corner {
   position: absolute; top: 0; left: 16px; width: 28px; height: 34px; z-index: 10;
-  cursor: grab; touch-action: none; background: transparent; border: 0; padding: 0;
+  cursor: grab; touch-action: none; background: transparent; border: 0; padding: 0; border-radius: 4px;
 }
 .nb-tear-corner:active { cursor: grabbing; }
+.nb-tear-corner:focus-visible { outline: 2px solid var(--focus-ring-edge); outline-offset: -2px; }
 .nb-tear-curl {
   position: absolute; top: 0; left: 0; width: 0; height: 0; border-style: solid;
   border-width: 18px 18px 0 0; border-bottom-right-radius: 5px;
   border-color: var(--paper-stack-2) transparent transparent transparent;
-  box-shadow: 1.5px 1.5px 4px rgba(24, 22, 19, 0.16);
+  box-shadow: var(--shadow-z1);
   opacity: 0.45; transform: scale(0.78); transform-origin: top left; pointer-events: none;
   transition: opacity 180ms var(--ease-morph), transform 200ms var(--ease-morph);
 }
 .nb-tear-corner:focus-visible .nb-tear-curl { opacity: 1; transform: scale(1.06); }
 @media (hover: hover) { .nb-tear-corner:hover .nb-tear-curl { opacity: 1; transform: scale(1.06); } }
 
-/* Hinged 3D spiral page-turn overlay */
+/* Hinged 3D spiral page-turn overlay (GPU-only transform + opacity animation) */
 .nb-flip-sheet {
   position: absolute; inset: 0; z-index: 14; pointer-events: none;
-  background: var(--paper-bg); border-radius: 4px 12px 12px 4px; border: 1px solid rgba(24, 22, 19, 0.12);
+  background: var(--paper-bg); border-radius: 4px 12px 12px 4px; border: 1px solid var(--line);
+  box-shadow: 12px 6px 24px rgba(10, 8, 6, 0.2);
   transform-origin: 14px 50%; backface-visibility: hidden; will-change: transform, opacity; overflow: hidden;
 }
 .nb-flip-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(24, 22, 19, 0.02) 0%, rgba(24, 22, 19, 0.16) 72%, rgba(24, 22, 19, 0.28) 100%); opacity: 0; }
 .nb-flip-cast { position: absolute; inset: 0; z-index: 11; pointer-events: none; background: linear-gradient(90deg, rgba(20, 16, 12, 0.22) 0%, rgba(20, 16, 12, 0.06) 45%, transparent 78%); opacity: 0; }
-.nb-tear-fleck { position: absolute; left: 26px; width: 4px; height: 4px; border-radius: 1px; z-index: 18; background: var(--paper-bg); border: 1px solid rgba(24, 22, 19, 0.22); pointer-events: none; }
+:is(:root.dark, [data-theme="dark"]) .nb-flip-shade { background: linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.3) 72%, rgba(0, 0, 0, 0.48) 100%); }
+:is(:root.dark, [data-theme="dark"]) .nb-flip-cast { background: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.14) 45%, transparent 78%); }
+.nb-tear-fleck { position: absolute; left: 26px; width: 4px; height: 4px; border-radius: 1px; z-index: 18; background: var(--paper-bg); border: 1px solid var(--line-strong); pointer-events: none; }
 
 /* Flying Trait avatar during live OpenUI drawing — exact same size as DesktopCompanion for 0ms seamless handoff */
 .nb-avatar-carrier { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 20; overflow: visible; pointer-events: none; will-change: transform; }
@@ -97,7 +102,22 @@
 .nb-board-box .notebook-head button { cursor: pointer; }
 .nb-board-box .notebook-title { font-size: 16.5px; min-width: 0; }
 .nb-board-box .nb-line-input { font-size: 14px; }
+.nb-board-box .nb-check {
+  width: 24px; height: 24px; min-width: 24px; min-height: 24px;
+  border: 0; border-radius: 6px; background: transparent; padding: 0; margin: -3px;
+}
+.nb-board-box .nb-check::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px;
+  transform: translate(-50%, -50%); border-radius: 5px; pointer-events: none;
+  border: 1.5px solid var(--control-edge); background: transparent;
+  transition: background-color 180ms var(--ease-morph), border-color 180ms var(--ease-morph);
+}
+.nb-board-box .nb-check.checked { background: transparent; border-color: transparent; }
+.nb-board-box .nb-check.checked::before { background: var(--accent); border-color: var(--accent); }
+.nb-board-box .nb-check svg { position: relative; z-index: 1; }
 .nb-board-box :is(input, textarea):is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+.nb-board-box button:focus-visible { outline: 2px solid var(--focus-ring-edge); outline-offset: 2px; }
+.nb-board-box .nb-check:focus-visible { outline: 2px solid var(--focus-ring-edge); outline-offset: 0; }
 
 /* Draggable torn loose sheet */
 .nb-torn-sheet {
@@ -109,6 +129,39 @@
 .nb-torn-sheet:active { cursor: grabbing; }
 .nb-torn-sheet::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; pointer-events: none;
-  background: repeating-linear-gradient(180deg, rgba(24, 22, 19, 0.18) 0 3px, transparent 3px 7px);
-  border-right: 1px dashed rgba(24, 22, 19, 0.12);
+  background: repeating-linear-gradient(180deg, var(--line-strong) 0 3px, transparent 3px 7px);
+  border-right: 1px dashed var(--line);
+}
+
+@media (max-width: 639px) {
+  .nb-board-stage {
+    padding: 18px 0 12px;
+  }
+  .nb-board-box {
+    width: min(396px, calc(100vw - 24px), 100%);
+    max-width: min(396px, calc(100vw - 24px), 100%);
+    margin-inline: auto;
+    height: clamp(390px, 62vh, 500px);
+  }
+  .nb-board-paper .notebook-head { height: auto; min-height: 50px; flex-wrap: wrap; padding: 8px 10px 8px 40px; gap: 6px; }
+  .nb-board-paper .notebook-title { min-width: 96px; flex: 1 1 96px; font-size: 15.5px; }
+  .nb-board-paper .notebook-head-actions { gap: 2px; }
+  .nb-board-paper .outil-action-bar[data-variant="inline"] { margin-inline-start: 2px; }
+  .nb-board-paper .outil-action-bar .outil-action-btn { width: 28px; height: 28px; }
+  .nb-board-paper .notebook-sheet-body { flex: 1 1 auto; min-height: 0; height: auto; padding: 0 12px 0 44px; }
+  .nb-board-paper .nb-board-ruling-bg { inset: 0 -12px 0 -44px; }
+  .nb-board-paper .notebook-footer { padding: 4px 10px 4px 44px; }
+  .nb-tear-corner { left: 14px; width: 24px; height: 34px; }
+}
+@media (pointer: coarse) {
+  .nb-tear-corner { left: 0; top: 0; width: 44px; height: 44px; }
+  .nb-board-paper .notebook-head { padding-left: 46px; }
+  .nb-board-paper .outil-action-bar .outil-action-btn { position: relative; min-height: 36px; }
+  .nb-board-paper .outil-action-bar .outil-action-btn::after { content: ""; position: absolute; inset: -4px 0; }
+  .nb-board-paper .notebook-footer { height: auto; min-height: 52px; padding: 4px 10px 4px 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-tear-curl, .nb-board-wrap, .nb-board-wrap.is-closing { transition: none; }
+  .nb-board-wrap.is-reduced-fade { animation: none; }
+  .nb-board-wrap.is-closing { transform: none !important; opacity: 0 !important; }
 }

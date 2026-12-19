@@ -51,6 +51,10 @@ export class IntroWall {
   private origin: readonly [number, number] = [0, 0];
   private reach = 1;
   private colors: { bg: Rgb; ink: Rgb } = { bg: [1, 1, 1], ink: [0, 0, 0] };
+  private sizeDirty = false;
+  private colorsDirty = false;
+  private themeObserver: MutationObserver | null = null;
+  private listening = false;
 
   constructor(private readonly stage: HTMLElement, private readonly clock: IntroClock) {}
 
@@ -65,8 +69,8 @@ export class IntroWall {
     canvas.className = "intro-wall";
     canvas.setAttribute("aria-hidden", "true");
     // Inserted now, while the stage is still empty: adding or removing a node there later
-    // restyles the whole home (~30 ms). From here on it is only shown and hidden.
-    canvas.style.display = "none";
+    // restyles the whole home (~30 ms). From here on it is only shown and hidden via visibility.
+    canvas.style.visibility = "hidden";
     const center = stage.querySelector(".fm-companion-center");
     if (center) center.before(canvas);
     else stage.prepend(canvas);
@@ -107,8 +111,43 @@ export class IntroWall {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, text.width, text.height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, text.when);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.activeTexture(gl.TEXTURE0);
+    this.attachObservers();
     this.raf = requestAnimationFrame(this.frame);
     return true;
+  }
+
+  private onResize = (): void => { this.sizeDirty = true; };
+
+  private attachObservers(): void {
+    if (this.listening) return;
+    this.listening = true;
+    window.addEventListener("resize", this.onResize, { passive: true });
+    if (typeof MutationObserver !== "undefined") {
+      this.themeObserver = new MutationObserver(() => { this.colorsDirty = true; });
+      this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    }
+  }
+
+  private syncSize(now: number): void {
+    this.sizeDirty = false;
+    const w = Math.max(1, this.stage.clientWidth);
+    const h = Math.max(1, this.stage.clientHeight);
+    const scale = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))));
+    const cw = Math.round(w * scale);
+    const ch = Math.round(h * scale);
+    this.w = w; this.h = h; this.scale = scale;
+    if (this.canvas.width !== cw) this.canvas.width = cw;
+    if (this.canvas.height !== ch) this.canvas.height = ch;
+    if (this.clock.since(now) >= 0) {
+      const [ox, oy] = this.origin;
+      this.reach = Math.hypot(Math.max(ox, w - ox), Math.max(oy, h - oy)) + 80;
+    }
+  }
+
+  private syncColors(): void {
+    this.colorsDirty = false;
+    const css = getComputedStyle(this.stage);
+    this.colors = { bg: backdrop(this.stage) ?? this.colors.bg, ink: rgb(css.color) ?? this.colors.ink };
   }
 
   /** Paces the words so that `fraction` of them are out `ms` (intro time) from now. */
@@ -131,7 +170,13 @@ export class IntroWall {
   dispose(unmount = false): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.canvas.style.display = "none";
+    if (this.listening) {
+      this.listening = false;
+      window.removeEventListener("resize", this.onResize);
+    }
+    this.themeObserver?.disconnect();
+    this.themeObserver = null;
+    this.canvas.style.visibility = "hidden";
     if (!unmount) return;
     const gl = this.canvas.getContext("webgl");
     if (gl && !gl.isContextLost()) {
@@ -149,16 +194,19 @@ export class IntroWall {
     this.raf = requestAnimationFrame(this.frame);
     const v = this.clock.tick(now);
     if (!this.quad) {
-      if (!this.pending?.ready() || this.clock.since(now) >= 0) return;
+      if (!this.pending || this.clock.since(now) >= 0) { this.dispose(); return; }
+      if (!this.pending.ready()) return;
       this.quad = this.pending.finish();
       this.pending = null;
       if (!this.quad) { this.dispose(); return; }
       this.quad.setInt("uTex", 0);
       this.quad.setInt("uWhen", 1);
-      this.canvas.style.display = "block";
+      this.canvas.style.visibility = "visible";
       this.floodAt = v;
       this.lastV = v;
     }
+    if (this.sizeDirty) this.syncSize(now);
+    if (this.colorsDirty) this.syncColors();
     this.appear = Math.min(1, this.appear + (v - this.lastV) * this.appearRate);
     this.lastV = v;
     const since = this.clock.since(now);

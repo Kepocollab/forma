@@ -53,17 +53,15 @@ export function clipRealBlock(rel: Box, W: Box): Box | null {
 export function realZLayers(inPortal: boolean, winZ: number): RealZLayers {
   return inPortal ? { mark: 140, pin: 141, card: 142, dock: 143 } : { mark: winZ + 1, pin: winZ + 2, card: winZ + 3, dock: winZ + 4 };
 }
-/** Reads the live desktop Trait box without ever falling back to the hidden Home orb. */
-function readRealTraitBox(zoom: number): Box | null {
-  if (typeof document === "undefined") return null;
-  const slot = document.querySelector<HTMLElement>(ORB_SEL), sr = slot?.getBoundingClientRect();
-  if (!slot || !sr || sr.width < 1 || sr.height < 1) return null;
-  if (typeof getComputedStyle === "function") {
-    const scs = getComputedStyle(slot);
-    if (scs.visibility === "hidden" || scs.display === "none" || Number(scs.opacity) <= 0.05) return null;
-    const body = slot.querySelector<HTMLElement>(".trait-body"), bcs = body ? getComputedStyle(body) : null;
-    if (bcs && (bcs.visibility === "hidden" || bcs.display === "none" || Number(bcs.opacity) <= 0.05)) return null;
-  }
+/** Reads the live desktop Trait box from cached DOM refs & visibility flag (no per-frame style storm). */
+function isElementVisible(el: HTMLElement | null): boolean {
+  if (!el || !el.isConnected) return false;
+  if (typeof getComputedStyle !== "function") return true;
+  const cs = getComputedStyle(el);
+  return cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
+}
+function readRealTraitBox(zoom: number, slotVisOk: boolean, slotHasBox: boolean): Box | null {
+  if (!slotVisOk || !slotHasBox) return null;
   const cb = readCompanionBox();
   if (cb && cb.w > 8 && cb.h > 8) return { x: cb.x, y: cb.y, w: cb.w, h: cb.h };
   return readVisibleTraitBox(zoom);
@@ -82,7 +80,10 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     if (!enabled) return undefined;
     let raf = 0, last = 0, stopped = false, wasSettling = false, dirtyMoveAt = 0;
     let settleUntil = performance.now() + 1600, resizeTimer: number | null = null;
-    let zoom = readZoom(), boundLayer: Element | null = null, boundSlot: Element | null = null, boundTb: Element | null = null, boundWrap: Element | null = null, watchedCard: Element | null = null;
+    let zoom = readZoom(), boundLayer: Element | null = null, boundSlot: HTMLElement | null = null, boundTb: HTMLElement | null = null, boundWrap: HTMLElement | null = null, watchedCard: Element | null = null;
+    let layerOffset: { left: number; top: number } | null = null, layerInPortal = false;
+    let cardH = 0, cardHDirty = true, slotVisOk = false, slotHasBox = false;
+    let screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
     let lastVisSig = "", lastGeoSig = "";
     const lastSize = { w: 0, h: 0, ready: false };
     const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
@@ -107,25 +108,46 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
 
     const schedule = () => { if (!stopped && !document.hidden && !raf) raf = requestAnimationFrame(frame); };
     const onTransition = () => { settleUntil = Math.max(settleUntil, performance.now() + 620); schedule(); };
-    const mo = new MutationObserver(schedule);
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    const syncObservers = (layerEl: Element | null, cardEl: Element | null) => {
+    const refreshSlotVis = () => { slotVisOk = isElementVisible(boundSlot) && (!boundTb || isElementVisible(boundTb)); };
+    const mo = new MutationObserver(() => { refreshSlotVis(); schedule(); });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === boundLayer) layerOffset = null;
+        else if (e.target === watchedCard) { const bh = e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height; cardH = bh > 0 ? bh : cardH; cardHDirty = bh <= 0; }
+        else if (e.target === boundSlot) slotHasBox = e.contentRect.width >= 1 && e.contentRect.height >= 1;
+      }
+      schedule();
+    }) : null;
+    const syncObservers = (layerEl: Element | null, cardEl: Element | null, forceQuery = false) => {
+      if (layerEl !== boundLayer) {
+        if (boundLayer) ro?.unobserve(boundLayer);
+        boundLayer = layerEl; layerOffset = null;
+        layerInPortal = Boolean(layerEl?.closest("#forma-desktop-host") && !layerEl.closest(".wd-stage"));
+        if (boundLayer) ro?.observe(boundLayer);
+      }
+      if (cardEl !== watchedCard) { if (watchedCard) ro?.unobserve(watchedCard); watchedCard = cardEl; cardHDirty = true; if (cardEl) ro?.observe(cardEl); }
+      if (!forceQuery && boundSlot?.isConnected && (!boundTb || boundTb.isConnected)) return;
       const slot = document.querySelector<HTMLElement>(ORB_SEL);
       const tbEl = slot?.querySelector<HTMLElement>(".trait-body") ?? null;
       const wrapEl = slot?.closest<HTMLElement>('[style*="translate3d"]') ?? slot?.parentElement?.parentElement ?? null;
-      if (layerEl !== boundLayer) { if (boundLayer) ro?.unobserve(boundLayer); boundLayer = layerEl; if (boundLayer) ro?.observe(boundLayer); }
-      if (cardEl !== watchedCard) { if (watchedCard) ro?.unobserve(watchedCard); watchedCard = cardEl; if (cardEl) ro?.observe(cardEl); }
       if (wrapEl !== boundWrap) {
-        if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
+        boundWrap?.removeEventListener("transitionstart", onTransition); boundWrap?.removeEventListener("transitionend", onTransition);
         boundWrap = wrapEl;
-        if (boundWrap) { boundWrap.addEventListener("transitionstart", onTransition, { passive: true }); boundWrap.addEventListener("transitionend", onTransition, { passive: true }); }
+        boundWrap?.addEventListener("transitionstart", onTransition, { passive: true }); boundWrap?.addEventListener("transitionend", onTransition, { passive: true });
       }
       if (slot !== boundSlot || tbEl !== boundTb || wrapEl !== boundWrap) {
+        if (boundSlot) ro?.unobserve(boundSlot);
         boundSlot = slot; boundTb = tbEl; mo.disconnect();
-        if (boundSlot) mo.observe(boundSlot, { attributes: true, attributeFilter: ["style", "class"] });
+        if (boundSlot) {
+          ro?.observe(boundSlot);
+          const sr = boundSlot.getBoundingClientRect();
+          slotHasBox = sr.width >= 1 && sr.height >= 1;
+          mo.observe(boundSlot, { attributes: true, attributeFilter: ["style", "class"] });
+        } else slotHasBox = false;
         if (boundTb) mo.observe(boundTb, { attributes: true, attributeFilter: ["style"] });
         if (boundWrap) mo.observe(boundWrap, { attributes: true, attributeFilter: ["style"] });
       }
+      refreshSlotVis();
     };
     const noteWinSize = (W: Box, hasRelMarks: boolean) => {
       if (!lastSize.ready) { lastSize.w = W.w; lastSize.h = W.h; lastSize.ready = true; return; }
@@ -149,12 +171,14 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       const card = refs.card.current;
       syncObservers(layer, card);
 
-      // Phase 1 — READ ONLY.
-      const L = layer.getBoundingClientRect();
+      // Phase 1 — READ ONLY (cached DOM refs & ResizeObserver rects).
+      if (!layerOffset) { const lr = layer.getBoundingClientRect(); layerOffset = { left: lr.left, top: lr.top }; }
+      const L = layerOffset;
       const W: Box = { x: win.rect.x, y: win.rect.y, w: win.rect.w, h: win.rect.h };
       if (W.w < 40 || W.h < 40) { hideAll(); return; }
       const dt = last ? Math.min(64, Math.max(0, now - last)) : 16;
-      const cardH = card ? card.offsetHeight : 0;
+      if (card && cardHDirty) { cardH = card.offsetHeight; cardHDirty = false; }
+      else if (!card) cardH = 0;
       const { marks: list, sel: s } = live.current;
       noteWinSize(W, list.some((m) => Boolean(m && m.anchor !== "win" && m.relBox)));
       const headOffset = realHeadOffset(win.app);
@@ -174,8 +198,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       const anchor: Box = !selLayout || selLayout.kind === "win" || (!selLayout.mark && !selPin)
         ? { x: W.x, y: W.y + 22, w: W.w, h: 44 }
         : selLayout.mark ?? { x: selPin!.x, y: selPin!.y, w: PIN, h: PIN };
-      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
-      const liveTrait = readRealTraitBox(zoom), dockScale = bubbleScaleForZoom(zoom);
+      const liveTrait = readRealTraitBox(zoom, slotVisOk, slotHasBox), dockScale = bubbleScaleForZoom(zoom);
       const nbDrawing = document.documentElement.dataset.formaNotebookDrawing === "true";
       if (liveTrait) lastTraitRef.current = liveTrait;
       else if (!nbDrawing) lastTraitRef.current = null;
@@ -197,8 +220,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
         if (!cardSettling) { at.x = place.x; at.y = place.y; }
         settling = settling || cardSettling;
       }
-      const inPortal = Boolean(layer.closest("#forma-desktop-host")) && !layer.closest(".wd-stage");
-      const z = realZLayers(inPortal, win.z);
+      const z = realZLayers(layerInPortal, win.z);
 
       // Phase 2 — WRITE ONLY.
       const markEls = refs.marks.current, pinEls = refs.pins.current;
@@ -243,14 +265,13 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     };
 
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0 || performance.now() < settleUntil) schedule(); };
-    const onResize = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
+    const onResize = () => {
+      layerOffset = null; screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
+      settleUntil = Math.max(settleUntil, performance.now() + 240); schedule();
+    };
     const onZoom = (e: Event) => { const d = (e as CustomEvent<number>).detail; zoom = typeof d === "number" && Number.isFinite(d) && d > 0 ? d : readZoom(); settleUntil = Math.max(settleUntil, performance.now() + 300); schedule(); };
     const onReduced = (e: MediaQueryListEvent) => { reduced = e.matches; schedule(); };
-    const onVisibility = () => {
-      last = 0; dirtyMoveAt = 0;
-      if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearResizeTimer(); return; }
-      settleUntil = Math.max(settleUntil, performance.now() + 400); wake();
-    };
+    const onVisibility = () => { last = 0; dirtyMoveAt = 0; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearResizeTimer(); return; } settleUntil = Math.max(settleUntil, performance.now() + 400); wake(); };
     const onTargets = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
     const onHandoffDone = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); schedule(); };
     const offTargets = subscribeWindowTargets(onTargets);
@@ -258,7 +279,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     window.addEventListener("pointerdown", onMove, { capture: true, passive: true }); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
     window.addEventListener("forma:draw-handoff-done", onHandoffDone);
     document.addEventListener("visibilitychange", onVisibility); mq?.addEventListener?.("change", onReduced);
-    const wake = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); syncObservers(refs.layer.current, refs.card.current); schedule(); };
+    const wake = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); cardHDirty = true; syncObservers(refs.layer.current, refs.card.current, true); schedule(); };
     wakeRef.current = wake; wake();
     return () => {
       stopped = true; cancelAnimationFrame(raf); clearResizeTimer(); wakeRef.current = () => {}; lastTraitRef.current = null;

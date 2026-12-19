@@ -216,7 +216,7 @@ export function FormaModelPicker({
                   className={`forma-row-hover relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] leading-4 text-[var(--fg)] ${selected ? "font-semibold" : "font-medium"}`}>
                   <ModelBrandIcon modelId={modelId} size={15} />
                   <span className="min-w-0 flex-1 truncate tabular-nums">{formatModelOption(modelId, lang)}</span>
-                  {selected ? <Check size={14} strokeWidth={2.1} aria-hidden="true" className="shrink-0 text-[var(--signal)]" /> : <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                  {selected ? <Check size={14} strokeWidth={2.1} aria-hidden="true" className="shrink-0 text-[var(--fg)]" /> : <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
                 </div>
               );
             })}

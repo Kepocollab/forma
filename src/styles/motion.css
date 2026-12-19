@@ -18,7 +18,7 @@
   transition: border-color var(--dur-hover) var(--ease-hover);
 }
 .forma-focus-glow:focus-visible,
-.forma-focus-glow:has(:focus-visible) {
+.forma-focus-glow:has(:focus-visible:not(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea)) {
   outline: none;
   box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge);
 }
@@ -52,13 +52,7 @@
   .fm-request p:not([hidden]) { animation: forma-reveal 190ms var(--ease-morph) backwards; }
 }
 
-/* Progressive block-by-block streaming crystallization (--slot-index). */
-.forma-reveal, .forma-stream-block {
-  animation: forma-reveal 280ms var(--ease-morph) calc(min(var(--slot-index, 0), 8) * 35ms) backwards;
-}
-.forma-reveal .forma-reveal,
-.forma-stream-block .forma-stream-block,
-.forma-stream-block .forma-reveal { animation: none; }
+/* Canonical .forma-reveal / .forma-stream-block arrival lives in affect.css. */
 @keyframes forma-reveal {
   from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
@@ -243,7 +237,7 @@
   details[open]::details-content { block-size: auto; opacity: 1; }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1100px) {
   html:has(#forma-inspector[data-open="true"]) .forma-arrive-stage,
   html:has(#forma-inspector[data-open="true"]) .forma-dock-shell,
   html:has(#forma-inspector[data-open="true"]) .forma-toast-anchor {

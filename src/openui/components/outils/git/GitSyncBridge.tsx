@@ -167,14 +167,14 @@ export const GitSyncBridge = defineComponent({
               </div>
 
               <div className="gbg-mid">
-                <svg className="gbg-svg" viewBox="0 0 180 132" aria-label={fr ? "Trajets Push et Pull" : "Push and Pull arcs"}>
-                  <path ref={pushArcRef} className={`gbg-arc${aheadTotal > 0 ? " is-push" : ""}`} d="M 8 48 Q 90 22 172 48" data-sk="struct" />
-                  <path ref={pullArcRef} className={`gbg-arc${behindTotal > 0 ? " is-pull" : ""}`} d="M 172 86 Q 90 112 8 86" data-sk="struct" />
-                  <text className="gbg-lbl" x="90" y="14">git push →</text>
-                  <text className="gbg-lbl" x="90" y="128">← git pull</text>
-                  <circle ref={pushDotRef} cx="8" cy="48" r="5.5" fill="var(--prussian)" opacity="0" />
-                  <circle ref={pullDotRef} cx="172" cy="86" r="5.5" fill="var(--amber)" opacity="0" />
+                <span className="gbg-html-lbl">git push →</span>
+                <svg className="gbg-svg" viewBox="0 0 108 74" aria-label={fr ? "Trajets Push et Pull" : "Push and Pull arcs"}>
+                  <path ref={pushArcRef} className={`gbg-arc${aheadTotal > 0 ? " is-push" : ""}`} d="M 6 24 Q 54 4 102 24" data-sk="struct" />
+                  <path ref={pullArcRef} className={`gbg-arc${behindTotal > 0 ? " is-pull" : ""}`} d="M 102 50 Q 54 70 6 50" data-sk="struct" />
+                  <circle ref={pushDotRef} cx="6" cy="24" r="5" fill="var(--prussian)" opacity="0" />
+                  <circle ref={pullDotRef} cx="102" cy="50" r="5" fill="var(--amber)" opacity="0" />
                 </svg>
+                <span className="gbg-html-lbl">← git pull</span>
               </div>
 
               <div className="gbg-pier" data-sk="struct">

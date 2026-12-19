@@ -17,7 +17,11 @@ export const ChoiceBar = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.name, props.value);
     const current = typeof field.value === "string" ? field.value : "";
-    const options = (props.options ?? []).filter((option): option is string => typeof option === "string" && option.length > 0);
+    const options = Array.from(
+      new Set(
+        (props.options ?? []).filter((option): option is string => typeof option === "string" && option.trim().length > 0),
+      ),
+    );
     const lens = useTravelLens(current, options.join("|"));
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -28,9 +32,12 @@ export const ChoiceBar = defineComponent({
       else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIdx = (idx - 1 + options.length) % options.length;
       else if (event.key === "Home") nextIdx = 0;
       else if (event.key === "End") nextIdx = options.length - 1;
-      if (nextIdx >= 0 && options[nextIdx]) {
+      const nextOption = options[nextIdx];
+      if (nextIdx >= 0 && nextOption !== undefined) {
         event.preventDefault();
-        field.setValue(options[nextIdx]!);
+        field.setValue(nextOption);
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+        buttons[nextIdx]?.focus({ preventScroll: true });
       }
     };
 
@@ -40,7 +47,7 @@ export const ChoiceBar = defineComponent({
         data-testid="forma-choice-bar"
         className="forma-reveal flex flex-col gap-1.5"
       >
-        <span className="px-0.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
+        <span className="px-3.5 text-[12px] font-medium leading-4 text-[var(--fg-muted)]">
           {props.label}
         </span>
         <div
@@ -69,12 +76,12 @@ export const ChoiceBar = defineComponent({
                 tabIndex={active || (!options.includes(current) && option === options[0]) ? 0 : -1}
                 aria-checked={active}
                 onClick={() => field.setValue(option)}
-                className={`forma-press forma-focus-glow relative z-10 min-h-9 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 ${
+                className={`forma-press forma-focus-glow relative z-10 min-h-9 flex-auto cursor-pointer whitespace-nowrap rounded-[12px] px-3 py-1.5 text-[12px] font-medium leading-4 motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 ${
                   active
                     ? lens.lensStyle
                       ? "text-[var(--fg)]"
                       : "bg-[var(--surface)] text-[var(--fg)] shadow-[var(--shadow-thumb)]"
-                    : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                    : "text-[var(--fg-muted)] [@media(hover:hover)]:hover:text-[var(--fg)]"
                 }`}
               >
                 {option}

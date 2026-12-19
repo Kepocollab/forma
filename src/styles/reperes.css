@@ -10,8 +10,8 @@
 .rp:not(.obj) > .rp-card { z-index: 142 !important; }
 .rp:not(.obj) > .rp-dock { z-index: 143 !important; }
 .rp:not(.obj)[data-leaving] { opacity: 0; }
-.rp:not(.obj)[data-leaving] .rp-card { scale: .97; transition: scale 180ms ease-in; }
-.rp:not(.obj)[data-leaving] .rp-dock { scale: calc(var(--bubble-zoom, 1) * 0.97); transition: scale 180ms ease-in; }
+.rp:not(.obj)[data-leaving] .rp-card:not([data-closing="true"]) { scale: .97; transition: scale 180ms ease-in; }
+.rp:not(.obj)[data-leaving] .rp-dock:not([data-closing="true"]) { scale: calc(var(--bubble-zoom, 1) * 0.97); transition: scale 180ms ease-in; }
 [data-tone="point"] { --tone: var(--fg); }
 [data-tone="ok"] { --tone: var(--positive); }
 [data-tone="warn"] { --tone: var(--warning); }
@@ -33,7 +33,6 @@
 .rp-mark.rp-pulse::after {
   content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
   border: 2px solid var(--tone); opacity: 0; transform-origin: 50% 50%; will-change: transform, opacity;
-  animation: rp-pulse 720ms var(--rp-ease);
 }
 .rp-mark[data-kind="line"].rp-pulse::after { --rp-px: 1.03; --rp-py: 1.24; }
 .rp-mark[data-kind="zone"].rp-pulse::after { --rp-px: 2.2; --rp-py: 1.06; }
@@ -78,7 +77,6 @@
 .rp:not(.obj) .rp-card {
   padding: 0; border-radius: 18px; pointer-events: auto; user-select: text;
   background: color-mix(in srgb, var(--surface) 97%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
   box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-z3);
   animation: rp-card-in 320ms var(--rp-ease) backwards; overflow: hidden;
 }
@@ -97,6 +95,7 @@
 .rp-card[data-side="right"]::before { left: -6px; box-shadow: -1px 1px 0 var(--line-strong); }
 .rp-card[data-side="left"]::before { right: -6px; box-shadow: 1px -1px 0 var(--line-strong); }
 .rp-card[data-side="right"], .rp-card[data-side="left"] { overflow: visible; }
+.rp-card[data-arrow="off"]::before { opacity: 0; pointer-events: none; }
 /* Continuous step transition: header stays mounted & body never flashes empty (0ms delay, non-zero start opacity). */
 .rp-step { animation: rp-step-in 190ms var(--rp-ease) both; will-change: opacity, translate; }
 @keyframes rp-step-in { from { opacity: 0.34; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
@@ -143,7 +142,7 @@
 /* The linked prompt bar: stays attached to Trait and scales proportionally with Trait's size. */
 .rp-dock {
   display: flex; align-items: center; gap: 6px; height: 44px; padding: 5px 5px 5px 6px; border-radius: 999px; pointer-events: auto;
-  background: color-mix(in srgb, var(--surface) 97%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
   box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-z2); animation: rp-dock-in 360ms 80ms var(--rp-ease) backwards;
   scale: var(--bubble-zoom, 1); transform-origin: 50% 50%; transition: scale 260ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1));
   container-type: inline-size;

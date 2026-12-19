@@ -87,7 +87,8 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
   const ink = nearestTip !== null && tipping.nearestCriterionIndex === index;
   const tipLabel = nearestTip ? labels.tip(nearestTip.challengerName, nearestTip.direction, nearestTip.share) : undefined;
   const isLinked = index >= 0 && ctx?.hoveredCriterionIndex === index;
-  const tipTx = nearestTip && nearestTip.rawWeight > 62 ? "calc(-100% + 8px)" : nearestTip && nearestTip.rawWeight < 20 ? "-8px" : "-50%";
+  const tipRatio = nearestTip ? Math.max(0, Math.min(1, nearestTip.rawWeight / 100)) : 0.5;
+  const tipTx = `${(-tipRatio * 100).toFixed(2)}%`;
   const removeBtn = onRemove && ctx?.canEdit ? (
     <button type="button" aria-label={labels.remove(label)} onClick={onRemove} className="matrix-criterion-remove forma-press forma-focus-glow">
       <X aria-hidden="true" className="size-3.5" strokeWidth={2} />
@@ -138,7 +139,7 @@ export function CriterionSliderRow({ id, label, weight, defaultWeight, onChange,
       <div className="matrix-tip-row">
         {nearestTip && tipLabel ? (
           <span className="matrix-tip-label" data-tone={ink ? "ink" : "muted"} title={tipLabel}
-            style={{ "--tip-ratio": nearestTip.rawWeight / 100, "--tip-tx": tipTx, "--tip-index": index } as CSSProperties}>
+            style={{ "--tip-ratio": tipRatio, "--tip-tx": tipTx, "--tip-index": index } as CSSProperties}>
             {tipLabel}
           </span>
         ) : null}
@@ -220,7 +221,7 @@ export function WeightedAddCriterionForm() {
               <input ref={inputRef} type="text" maxLength={48} value={label} placeholder={fr ? "Nom du critère" : "Criterion name"}
                 aria-label={fr ? "Nom du critère" : "Criterion name"} onChange={(e) => { setLabel(e.currentTarget.value); if (error) setError(null); }}
                 className={`${MATRIX_FIELD_CLS} flex-1`} />
-              <label className="flex items-center gap-1.5">
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                 <span className="text-[12px] text-[var(--fg-muted)]">{fr ? "Poids" : "Weight"}</span>
                 <input type="number" min={0} max={100} step={5} value={weight} aria-label={fr ? "Poids initial" : "Initial weight"}
                   onChange={(e) => { setWeight(e.currentTarget.value); if (error) setError(null); }} className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />

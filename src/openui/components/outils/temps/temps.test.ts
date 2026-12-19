@@ -209,8 +209,8 @@ describe("Selection, Copy/Paste & Shared RecipeCard timer sync", () => {
     const fontSizes = [...css.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
     expect(fontSizes.length).toBeGreaterThan(5);
     expect(Math.min(...fontSizes)).toBeGreaterThanOrEqual(12);
-    expect(css).toContain(".sl-t { font-size: 12px;");
-    expect(css).toMatch(/\.tm-x\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;[^}]*background:\s*var\(--chip\);[^}]*color:\s*var\(--fg\);/);
+    expect(css).toContain(".sl-t { font-size: 13px;");
+    expect(css).toContain(".tm-lab-bg { fill: var(--paper); }");
     expect(css.toLowerCase()).not.toMatch(/#(?:007aff|3b82f6|2563eb|0000ff)/);
 
     resetOutilBudgetForTests();
@@ -271,7 +271,7 @@ describe("CountdownBlock short tear gesture", () => {
     const css = readFileSync(path.resolve(process.cwd(), "src/styles/outils-temps.css"), "utf8");
     const tsx = readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/temps/CountdownBlock.tsx"), "utf8");
     expect(css).toContain('.ep-sheet[data-tear-ready="true"]');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.ep-add-pop\[data-closing\][^\n]*\.ep-sheet\s*\{\s*transition: none !important;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.ep-add-pop\[data-closing\][^{]*\{[^}]*animation: none !important;[\s\S]*?\.ep-sheet[\s\S]*?transition: none !important;/);
     expect(css).toContain(".ep-add-pop[data-closing]");
     expect(css).toContain("@keyframes ep-pop-out");
     expect(css).toContain(".ep-add-pop button:focus-visible");

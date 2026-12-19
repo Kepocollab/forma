@@ -22,10 +22,10 @@ export interface NotebookState {
   pages: NotebookPageData[];
 }
 
-export const PAPER_ORDER: readonly NotebookPaper[] = ["lined", "grid"];
+export const PAPER_ORDER: readonly NotebookPaper[] = ["lined", "grid", "dotted", "blank"];
 export const PAPER_LABELS: Record<"fr" | "en", Record<NotebookPaper, string>> = {
-  fr: { lined: "Ligné", grid: "Grille", dotted: "Grille", blank: "Ligné" },
-  en: { lined: "Lined", grid: "Grid", dotted: "Grid", blank: "Lined" },
+  fr: { lined: "Ligné", grid: "Grille", dotted: "Points", blank: "Vierge" },
+  en: { lined: "Lined", grid: "Grid", dotted: "Dotted", blank: "Blank" },
 };
 
 let uid = 0;
@@ -98,10 +98,37 @@ export function serializeNotebookState(state: NotebookState): string {
   return JSON.stringify(state);
 }
 
-/** Triggers a hinged 3D spiral page-turn around the left twin-wire spine. */
+export interface PageTurnSnapshot {
+  title: string;
+  body: HTMLElement | null;
+  paperStyle?: NotebookPaper;
+}
+
+function buildSafeTurnBody(body: HTMLElement): HTMLDivElement {
+  const clone = body.cloneNode(true) as HTMLDivElement;
+  clone.style.overflow = "hidden";
+  clone.removeAttribute("id");
+  const srcFields = body.querySelectorAll("input, textarea");
+  const dstFields = clone.querySelectorAll("input, textarea");
+  srcFields.forEach((el, i) => {
+    const dst = dstFields[i];
+    if (el instanceof HTMLInputElement && dst instanceof HTMLInputElement) {
+      dst.value = el.value;
+      dst.setAttribute("value", el.value);
+    } else if (el instanceof HTMLTextAreaElement && dst instanceof HTMLTextAreaElement) {
+      dst.value = el.value;
+      dst.textContent = el.value;
+    }
+  });
+  clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  clone.querySelectorAll("input, textarea, button").forEach((el) => el.setAttribute("tabindex", "-1"));
+  return clone;
+}
+
+/** Triggers a hinged 3D spiral page-turn around the left twin-wire spine (safe DOM clone, GPU-only transform + opacity). */
 export function runHingedPageTurn(
   paper: HTMLDivElement | null,
-  outgoingHtml: string,
+  outgoing: PageTurnSnapshot | string,
   dir: 1 | -1,
   reduced: boolean,
 ): void {
@@ -111,7 +138,21 @@ export function runHingedPageTurn(
   cast.className = "nb-flip-cast";
   const sheet = document.createElement("div");
   sheet.className = "nb-flip-sheet";
-  sheet.innerHTML = outgoingHtml;
+  const head = document.createElement("div");
+  head.className = "notebook-head";
+  const titleEl = document.createElement("span");
+  titleEl.className = "notebook-title";
+  if (typeof outgoing === "string") {
+    titleEl.textContent = outgoing;
+    head.appendChild(titleEl);
+    sheet.appendChild(head);
+  } else {
+    if (outgoing.paperStyle) sheet.dataset.paper = outgoing.paperStyle;
+    titleEl.textContent = outgoing.title;
+    head.appendChild(titleEl);
+    sheet.appendChild(head);
+    if (outgoing.body) sheet.appendChild(buildSafeTurnBody(outgoing.body));
+  }
   const shade = document.createElement("div");
   shade.className = "nb-flip-shade";
   sheet.appendChild(shade);
@@ -121,14 +162,14 @@ export function runHingedPageTurn(
   const ease = "cubic-bezier(0.32, 0.06, 0.18, 1)";
   const frames = dir > 0
     ? [
-        { transform: "perspective(1400px) rotateY(0deg)", boxShadow: "0 0 0 rgba(0,0,0,0)", opacity: 1 },
-        { transform: "perspective(1400px) rotateY(-58deg)", boxShadow: "18px 8px 30px rgba(20,16,12,0.22)", opacity: 0.98, offset: 0.48 },
-        { transform: "perspective(1400px) rotateY(-108deg)", boxShadow: "4px 4px 10px rgba(20,16,12,0.06)", opacity: 0 },
+        { transform: "perspective(1400px) rotateY(0deg)", opacity: 1 },
+        { transform: "perspective(1400px) rotateY(-58deg)", opacity: 0.98, offset: 0.48 },
+        { transform: "perspective(1400px) rotateY(-108deg)", opacity: 0 },
       ]
     : [
-        { transform: "perspective(1400px) rotateY(-104deg)", boxShadow: "4px 4px 10px rgba(20,16,12,0.08)", opacity: 0 },
-        { transform: "perspective(1400px) rotateY(-46deg)", boxShadow: "16px 8px 28px rgba(20,16,12,0.20)", opacity: 0.96, offset: 0.42 },
-        { transform: "perspective(1400px) rotateY(0deg)", boxShadow: "0 0 0 rgba(0,0,0,0)", opacity: 1 },
+        { transform: "perspective(1400px) rotateY(-104deg)", opacity: 0 },
+        { transform: "perspective(1400px) rotateY(-46deg)", opacity: 0.96, offset: 0.42 },
+        { transform: "perspective(1400px) rotateY(0deg)", opacity: 1 },
       ];
   sheet.animate(frames, { duration: 420, easing: ease, fill: "forwards" }).onfinish = () => {
     sheet.remove();

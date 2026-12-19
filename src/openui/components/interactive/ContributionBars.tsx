@@ -3,11 +3,24 @@ import { matrixLabels, type MatrixLanguage } from "./matrixLabels";
 import type { WeightedCriterion } from "./weightedContext";
 
 /**
- * Stepped ink: each later segment keeps less of the workspace ink and more of
- * the neutral `--control-edge`, ending at `46%`. The steps therefore lose
- * saturation instead of dissolving into the card — the old 40% tint measured
- * 1.8:1 on light and 2.6:1 on dark. Every step now clears 3:1 for all five
- * ink families (worst pairs: amber 5.0:1 light, coral 5.6:1 dark).
+ * Distinct Encres palette across criteria so stacked segments and legend
+ * swatches stay immediately distinguishable on both light and dark stages
+ * (all five tokens clear >= 4.5:1 text / >= 3:1 graphics in both themes).
+ */
+export const SEGMENT_INK_TOKENS = [
+  "var(--ink-steel)",
+  "var(--ink-amber)",
+  "var(--ink-teal)",
+  "var(--ink-iris)",
+  "var(--ink-coral)",
+] as const;
+
+export function segmentInkToken(index: number): string {
+  return SEGMENT_INK_TOKENS[Math.abs(index) % SEGMENT_INK_TOKENS.length] ?? "var(--ink-steel)";
+}
+
+/**
+ * Stepped ink floor preserved for backwards compatibility with callers/tests.
  */
 export const SEGMENT_MIN_MIX = 46;
 
@@ -37,11 +50,14 @@ export function useDampedValues(
   stateKey: string,
   target: readonly number[],
   paint: (values: readonly number[]) => void,
+  epsilon = 0.02,
 ): void {
   const targetRef = useRef(target);
   targetRef.current = target;
   const paintRef = useRef(paint);
   paintRef.current = paint;
+  const epsilonRef = useRef(epsilon);
+  epsilonRef.current = epsilon;
   const shownRef = useRef<number[] | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastRef = useRef<number | null>(null);
@@ -71,7 +87,7 @@ export function useDampedValues(
         now[index] = value;
         maxDelta = Math.max(maxDelta, Math.abs(to - value));
       }
-      const settled = maxDelta < 0.02;
+      const settled = maxDelta < epsilonRef.current;
       if (settled) for (let index = 0; index < now.length; index += 1) now[index] = next[index] ?? 0;
       paintRef.current(now);
       if (settled) {
@@ -208,6 +224,7 @@ export function MatrixContributionBar({ parts, activeCriterion }: MatrixContribu
             data-muted={activeCriterion !== null && activeCriterion !== index ? "true" : "false"}
             className="matrix-segment"
             style={{
+              "--segment-color": segmentInkToken(index),
               "--segment-mix": `${(mixes[index] ?? 100).toFixed(1)}%`,
               clipPath: segmentClip(runs[index] ?? { start: 0, end: 0 }, last),
             } as CSSProperties}
@@ -238,7 +255,10 @@ export function MatrixContributionLegend({
           <span
             aria-hidden="true"
             className="matrix-legend-swatch"
-            style={{ "--segment-mix": `${(mixes[index] ?? 100).toFixed(1)}%` } as CSSProperties}
+            style={{
+              "--segment-color": segmentInkToken(index),
+              "--segment-mix": `${(mixes[index] ?? 100).toFixed(1)}%`,
+            } as CSSProperties}
           />
           <span className="matrix-legend-name">{criterion.label}</span>
         </span>

@@ -96,7 +96,7 @@ export function NativeLiveSettingsHost({ open, lang, onOpen, onClose, onToast }:
 
   return (
     <div
-      data-native-hit=""
+      data-native-hit={open ? "" : undefined}
       data-testid="native-live-settings-host"
       data-closing={!open ? "true" : undefined}
       style={{ position: "fixed", inset: 0, zIndex: 260, pointerEvents: open ? "auto" : "none" }}

@@ -24,7 +24,7 @@
 
 /* The question above the Trait. */
 .intro-q { stroke-width: 3.4; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .42s var(--trait-ease, ease-out), opacity .2s; }
-.intro-q-dot { opacity: 0; scale: .2; transform-box: fill-box; transform-origin: center; transition: opacity .15s .3s, scale .3s .3s cubic-bezier(.34, 1.56, .64, 1); }
+.intro-q-dot { opacity: 0; scale: .2; transform-box: fill-box; transform-origin: center; transition: opacity .15s .3s, scale .3s .3s var(--ease-settle, cubic-bezier(0.22, 1, 0.36, 1)); }
 .q-on .intro-q { stroke-dashoffset: 0; opacity: 1; }
 .q-on .intro-q-dot { opacity: 1; scale: 1; }
 
@@ -32,5 +32,15 @@
 /* Keep marquee tracks gliding smoothly underneath the snap intro so reveal has zero jump. */
 
 /* The wall of chat (WebGL), above the gallery and below the companion. Its tiles wait hidden under it. */
-.intro-wall { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.intro-wall { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; contain: strict; }
 .fm-bg-field[data-intro="wall"] .fm-bg-tile { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-stage,
+  .intro-wall { display: none !important; }
+  .intro-glove .g-fill,
+  .intro-q,
+  .intro-q-dot,
+  .f-snap .intro-sparks path { animation: none !important; transition: none !important; }
+  .fm-bg-field[data-intro="wall"] .fm-bg-tile { opacity: 1; }
+}

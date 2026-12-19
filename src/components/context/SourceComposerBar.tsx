@@ -1,5 +1,5 @@
 import { ArrowRight, FileText, Layers, X } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { PasteOffer } from "@/engine/composerDrafts";
 import type { FactReview } from "@/context/sources/factReview";
@@ -74,6 +74,15 @@ function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, review
   onRemove: (id: string) => void; onInspect: (id: string, trigger?: HTMLElement | null) => void;
 }) {
   const main = useRef<HTMLButtonElement>(null);
+  const [removing, setRemoving] = useState(false);
+  const removeTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (removeTimer.current !== null) window.clearTimeout(removeTimer.current); }, []);
+  const handleRemove = () => {
+    if (removing) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { onRemove(source.id); return; }
+    setRemoving(true);
+    removeTimer.current = window.setTimeout(() => { removeTimer.current = null; onRemove(source.id); }, 200);
+  };
   const fr = lang === "fr";
   const picked = source.availability === "ready"
     ? excerpts.filter(entry => entry.sourceId === source.id && entry.anchor?.kind === "workspace" && entry.selected && entry.text.trim())
@@ -94,7 +103,7 @@ function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, review
     : fr ? "Source à vérifier" : "Check source";
   const name = [primary,extra,signal].filter(Boolean).join(" · ");
   return <div className="fc-source-chip fc-workspace-fact-chip" data-testid={`source-chip-${source.id}`}
-    data-availability={source.availability}>
+    data-availability={source.availability} data-removing={removing ? "true" : undefined}>
     <button ref={main} type="button" data-stale={stale} className="fc-source-chip-main forma-press"
       onClick={() => onInspect(source.id,main.current)} aria-label={name} aria-description={origin} title={origin}>
       <Layers size={15} aria-hidden className="fc-workspace-chip-icon" />
@@ -104,7 +113,7 @@ function WorkspaceFactChip({ source, excerpts, lang, onRemove, onInspect, review
       </span>
     </button>
     <button type="button" className="fc-source-chip-act forma-press" data-testid={`source-chip-remove-${source.id}`}
-      onClick={() => onRemove(source.id)}
+      onClick={handleRemove}
       aria-label={getSourceCopy(lang).removeSource + " " + name}><X size={14} aria-hidden /></button>
   </div>;
 }
@@ -148,6 +157,7 @@ export function SourceComposerBar({
 
   const hasSources = sources.length > 0;
   const hasPasteOffer = Boolean(pastedOffer && pastedOffer.text.trim().length > 0 && onConvertPastedToSource);
+  const pasteOfferPresent = usePanelPresence(hasPasteOffer, 180);
   // Unsolicited actions were the loudest complaint when attaching a `.md`: the
   // tray now only proposes a sample-brief next step, never one for user files.
   const hasSuggested = Boolean(actionLabel && onTriggerSuggestedAction && isExplicitSample(sources));
@@ -175,17 +185,16 @@ export function SourceComposerBar({
       onClose={onCloseMention}
     />
   ) : null;
-  // A floating chooser is not a source tray: it must consume zero layout.
-  if (!trayPresent) return mention;
-
   const visibleSources = expanded ? sources : sources.slice(0, VISIBLE_CHIP_LIMIT);
   const hiddenCount = Math.max(0, sources.length - VISIBLE_CHIP_LIMIT);
 
   return (
+    <>
+      {mention}
+      {trayPresent ? (
     <div className="fcb-tray-collapse" data-open={hasTray ? "true" : "false"}>
       <div className="fcb-tray-inner">
     <div data-testid="source-composer-bar" className="fc-composer-bar">
-      {mention}
 
       {hasSources ? (
         <div className={fileAction ? "fs-file-tools" : undefined}>
@@ -222,25 +231,16 @@ export function SourceComposerBar({
         </div>
       ) : null}
 
-      {hasPasteOffer || hasSuggested ? (
+      {pasteOfferPresent || hasSuggested ? (
         <div className="fc-composer-actions">
-          {hasPasteOffer && onConvertPastedToSource ? (
-            <div className="fc-inline-offer" data-testid="pasted-source-offer">
-              <button
-                type="button"
-                onClick={onConvertPastedToSource}
-                className="fc-inline-offer-btn forma-press"
-              >
+          {pasteOfferPresent && onConvertPastedToSource ? (
+            <div className="fc-inline-offer" data-testid="pasted-source-offer" data-closing={!hasPasteOffer ? "true" : undefined} aria-hidden={!hasPasteOffer || undefined} inert={!hasPasteOffer || undefined}>
+              <button type="button" disabled={!hasPasteOffer} onClick={hasPasteOffer ? onConvertPastedToSource : undefined} className="fc-inline-offer-btn forma-press">
                 <FileText size={13} strokeWidth={1.8} aria-hidden="true" />
                 <span>{copy.useAsSource}</span>
               </button>
               {onDismissPastedOffer ? (
-                <button
-                  type="button"
-                  onClick={onDismissPastedOffer}
-                  aria-label={copy.dismiss}
-                  className="fc-inline-offer-close forma-press"
-                >
+                <button type="button" disabled={!hasPasteOffer} onClick={hasPasteOffer ? onDismissPastedOffer : undefined} aria-label={copy.dismiss} className="fc-inline-offer-close forma-press">
                   <X size={12} strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : null}
@@ -272,5 +272,7 @@ export function SourceComposerBar({
     </div>
       </div>
     </div>
+      ) : null}
+    </>
   );
 }

@@ -96,3 +96,6 @@
 @media (max-width:639px) {
   .fs-home[data-returning] { margin-top: clamp(16px, 4dvh, 36px); }
 }
+@media (prefers-reduced-motion: reduce) {
+  .fs-home .forma-home-prompt-wrap .forma-send-orb { transition: none; }
+}

@@ -45,12 +45,24 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
   const [menu, setMenu] = useState<{ body: HTMLElement; reach: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuPresent = usePanelPresence(menuOpen, AVATAR_MENU_EXIT_MS);
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  const finishPress = useRef<(id: number | null, cancelled: boolean) => void>(() => {});
+  finishPress.current = (id, cancelled) => {
+    const p = press.current;
+    if (!p || (id !== null && p.id !== id)) return;
+    press.current = null;
+    window.clearTimeout(p.timer);
+    if (p.moved || p.held) { suppressClick.current = true; void actor.current?.release(); }
+    else if (cancelled) actor.current?.unpress();
+  };
   const [step, setStep] = useState(readZoomStep);
   const zoom = (next: number) => {
     const at = Math.max(0, Math.min(ZOOM_STEPS.length - 1, next));
     if (at === step) return;
-    setStep(at); saveZoomStep(at);
-    void actor.current?.zoomTo(ZOOM_STEPS[at] ?? 1);
+    const scale = ZOOM_STEPS[at] ?? 1;
+    setStep(at); saveZoomStep(at); applyAvatarZoomVar(scale);
+    void actor.current?.zoomTo(scale);
   };
 
   useIsoLayoutEffect(() => {
@@ -62,6 +74,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     const initZoom = ZOOM_STEPS[readZoomStep()] ?? 1;
     applyAvatarZoomVar(initZoom);
     void next.zoomTo(initZoom, false);
+    next.setBase(baseRef.current);
     next.start();
     const drawer = new TraitAccessoryDrawer(slot, {
       onPulse: () => { next.pulse(); },
@@ -70,11 +83,20 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     drawer.hydrate(getTraitOutfit());
     const offOutfit = subscribeTraitOutfit((action) => { void drawer.runAction(action); });
     const onMove = (e: PointerEvent): void => { drawer.pointCompass(e.clientX, e.clientY); };
+    const onWinUp = (e: PointerEvent): void => { finishPress.current(e.pointerId, false); };
+    const onWinCancel = (e: PointerEvent): void => { finishPress.current(e.pointerId, true); };
+    const onWinBlur = (): void => { finishPress.current(null, true); };
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onWinUp);
+    window.addEventListener("pointercancel", onWinCancel);
+    window.addEventListener("blur", onWinBlur);
     slot.dataset.ready = "true";
     return () => {
       offOutfit();
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onWinUp);
+      window.removeEventListener("pointercancel", onWinCancel);
+      window.removeEventListener("blur", onWinBlur);
       drawer.destroy();
       next.destroy();
       actor.current = null;
@@ -114,12 +136,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
   }
 
   function finish(event: ReactPointerEvent<HTMLButtonElement>, cancelled: boolean): void {
-    const p = press.current;
-    if (!p || p.id !== event.pointerId) return;
-    press.current = null;
-    window.clearTimeout(p.timer);
-    if (p.moved || p.held) { suppressClick.current = true; void actor.current?.release(); }
-    else if (cancelled) actor.current?.unpress();
+    finishPress.current(event.pointerId, cancelled);
   }
 
   function onClick(event: MouseEvent<HTMLButtonElement>): void {

@@ -1,5 +1,5 @@
 /* Forma × Monid · MonidReviewGauge — Fiche produit : photo studio, verdict chiffré et 3 meilleurs liens marchands. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
 import { useFormaHost } from "@/openui/hostContext";
@@ -23,14 +23,6 @@ const schema = z.object({
   offers: z.array(z.string()).default([]),
 });
 
-const FRAME_ICON = (
-  <svg className="mnd-prod-fallback" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="4" y="6" width="24" height="20" rx="3" />
-    <circle cx="11.5" cy="12.5" r="2" />
-    <path d="M4.5 22.5 12 15.5l5 4.5 4-3.5 6.5 5.5" />
-  </svg>
-);
-
 export const MonidReviewGauge = defineComponent({
   name: "MonidReviewGauge",
   description:
@@ -53,10 +45,13 @@ export const MonidReviewGauge = defineComponent({
 
     const rawImg = props.imageUrl.trim();
     const explicitImage = safeHttpUrl(rawImg) ?? (/^\/(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+\.(?:png|jpe?g|webp|avif)$/i.test(rawImg) ? rawImg : null);
+    const imgRef = useRef<HTMLImageElement | null>(null);
     const [imageSrc, setImageSrc] = useState<string | null>(explicitImage);
+    const [imgLoaded, setImgLoaded] = useState(false);
     const [imgError, setImgError] = useState(false);
     useEffect(() => {
       setImgError(false);
+      setImgLoaded(false);
       if (explicitImage) { setImageSrc(explicitImage); return; }
       setImageSrc(null);
       const ac = new AbortController();
@@ -74,6 +69,11 @@ export const MonidReviewGauge = defineComponent({
         });
       return () => { alive = false; ac.abort(); };
     }, [explicitImage, subject]);
+    useEffect(() => {
+      const el = imgRef.current;
+      if (imageSrc && !imgError && el?.complete && el.naturalWidth > 0) setImgLoaded(true);
+    }, [imageSrc, imgError]);
+    const showFrame = Boolean(imageSrc && !imgError);
 
     const selectedText = `${subject} · ${scoreValue}/100${activePro ? ` — ${activePro.text}` : ""}${activeCon ? ` · ${activeCon.text}` : ""}${offers[0] ? ` · ${offers[0].store} ${offers[0].price}` : ""}`;
     const roving = useRovingHighlight(".mnd-offer");
@@ -82,11 +82,13 @@ export const MonidReviewGauge = defineComponent({
       <OutilFrame toolId="monid-review" title={fr ? "Monid · Avis" : "Monid · Review"} ink="forest" collapsedLabel={`${scoreValue}/100`} selectedText={selectedText}>
         <div {...(bindSource ? bindSource() : {})} className="obj mnd-review" data-testid="outil-monid-review">
           <div className="mnd-prod-top">
-            <div className="mnd-prod-frame">
-              {imageSrc && !imgError ? (
-                <img className="mnd-prod-img" src={imageSrc} alt={subject} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setImgError(true)} />
-              ) : FRAME_ICON}
-            </div>
+            {showFrame ? (
+              <div className="mnd-prod-frame" data-loaded={imgLoaded ? "true" : "false"}>
+                <img ref={imgRef} className="mnd-prod-img" src={imageSrc ?? ""} alt={subject} loading="lazy" decoding="async"
+                  referrerPolicy="no-referrer" onLoad={() => setImgLoaded(true)}
+                  onError={() => { setImgError(true); setImgLoaded(false); }} />
+              </div>
+            ) : null}
             <div className="mnd-prod-stats">
               <h3 className="mnd-prod-title">{subject}</h3>
               <div className="mnd-prod-score-row">

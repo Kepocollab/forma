@@ -36,12 +36,18 @@
 .forma-toast[data-tone="warn"] .forma-toast-icon {
   background: var(--warning-soft); color: var(--warning);
 }
+@media (min-width: 640px) and (max-width: 980px) {
+  .forma-toast-anchor { top: calc(var(--header-h, 57px) + 6px); }
+  .forma-toast { max-width: min(560px, calc(100vw - 32px)); }
+}
 @media (max-width: 980px) {
   .forma-toast-anchor[data-tone="warn"] { top: calc(var(--header-h, 57px) + 6px); }
   .forma-toast[data-tone="warn"] { max-width: min(560px, calc(100vw - 32px)); }
 }
-.forma-toast:not([data-closing="true"]):hover .forma-toast-icon {
-  transform: translate3d(0, -1.5px, 0) scale(1.08);
+@media (hover: hover) {
+  .forma-toast:not([data-closing="true"]):hover .forma-toast-icon {
+    transform: translate3d(0, -1.5px, 0) scale(1.08);
+  }
 }
 .forma-toast-check { display: block; overflow: visible; }
 .forma-toast-check path { stroke-dasharray: 26; stroke-dashoffset: 0; }

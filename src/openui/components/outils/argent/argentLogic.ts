@@ -56,7 +56,7 @@ export interface SavingsState {
   readonly weekly: number;
 }
 
-export const UNITS = ["g", "kg", "cl", "L", "pièce"] as const;
+export const UNITS = ["g", "kg", "ml", "cl", "L", "pièce"] as const;
 export type UnitKind = (typeof UNITS)[number];
 
 export interface ScaleItemData {
@@ -74,6 +74,7 @@ export interface UnitPriceScaleState {
 const UNIT_FACTORS: Record<UnitKind, readonly [string, number]> = {
   g: ["kg", 1000],
   kg: ["kg", 1],
+  ml: ["L", 1000],
   cl: ["L", 100],
   L: ["L", 1],
   pièce: ["pièce", 1],
@@ -168,7 +169,7 @@ export function jarFillY(saved: number, target: number): number {
   return 190 - ratio * 152;
 }
 
-/** Normalizes unit (`g`, `kg`, `cl`, `L`, `pièce`) to `[baseUnit, divisor]`. */
+/** Normalizes unit (`g`, `kg`, `ml`, `cl`, `L`, `pièce`) to `[baseUnit, divisor]`. */
 export function unitInfo(u: UnitKind): readonly [string, number] {
   return UNIT_FACTORS[u] ?? UNIT_FACTORS["pièce"];
 }
@@ -220,8 +221,8 @@ export function computeScaleVerdict(
         winner: null,
         diffPct: 0,
         text: fr
-          ? "Unités différentes : compare des g avec des kg, des cl avec des L."
-          : "Incompatible units: compare g with kg, or cl with L.",
+          ? "Unités différentes : compare des g avec des kg, ou des ml/cl avec des L."
+          : "Incompatible units: compare g with kg, or ml with L.",
       },
     };
   }
@@ -263,6 +264,16 @@ export interface BillSummaryInput {
   readonly currency?: CurrencyCode;
 }
 
+const SELF_EN_RE = /^(?:you|me)$/i;
+const SELF_FR_RE = /^(?:toi|moi|vous)$/i;
+
+/** Formats one settlement clause using "you"/"te" only when payer is the user. */
+export function formatOweClause(debtor: string, payerName: string, amount: string, lang: Lang): string {
+  const self = (lang === "fr" ? SELF_FR_RE : SELF_EN_RE).test(payerName.trim());
+  if (lang === "fr") return self ? `${debtor} te doit ${amount}` : `${debtor} doit ${amount} à ${payerName}`;
+  return self ? `${debtor} owes you ${amount}` : `${debtor} owes ${payerName} ${amount}`;
+}
+
 /** Formats a clean plain-text receipt summary for clipboard export. */
 export function formatBillSummary({ place, people, items, tip, payer, share, total, lang, currency }: BillSummaryInput): string {
   const fr = lang === "fr";
@@ -277,9 +288,7 @@ export function formatBillSummary({ place, people, items, tip, payer, share, tot
   const payerName = people[payerIdx] ?? people[0] ?? "";
   lines.push("");
   people.forEach((p, i) => lines.push(`${p}: ${fmt(share[i] ?? 0)}${i === payerIdx ? (fr ? " (a payé)" : " (paid)") : ""}`));
-  const owes = people.map((p, i) => (i === payerIdx ? null : fr
-    ? `${p} ${payerIdx === 0 ? "te doit" : `doit à ${payerName}`} ${fmt(share[i] ?? 0)}`
-    : `${p} owes ${payerIdx === 0 ? "you" : payerName} ${fmt(share[i] ?? 0)}`)).filter(Boolean).join(" · ");
+  const owes = people.map((p, i) => (i === payerIdx ? null : formatOweClause(p, payerName, fmt(share[i] ?? 0), lang))).filter(Boolean).join(" · ");
   if (owes) lines.push(owes);
   return lines.join("\n");
 }

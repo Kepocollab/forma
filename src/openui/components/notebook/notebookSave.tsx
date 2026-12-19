@@ -50,7 +50,7 @@ export function notebookStarterLines(nb: NotebookState): string[] {
 }
 /** Builds the portable OpenUI Lang program persisted for a notebook creation. */
 export function buildNotebookProgramCode(title: string, paper: NotebookPaper, lang: "fr" | "en", starterLines: readonly string[] = []): string {
-  const safePaper = paper === "grid" ? "grid" : "lined";
+  const safePaper: NotebookPaper = paper === "grid" || paper === "dotted" || paper === "blank" ? paper : "lined";
   const lines = starterLines.map((line) => line.trim()).filter((line) => line.length > 0).slice(0, 16);
   return `$notebook = ""\nnb = NotebookBoard(${JSON.stringify(title || "Note")}, ${JSON.stringify(safePaper)}, ${JSON.stringify(lines)}, $notebook, ${JSON.stringify(lang)})\nroot = Surface([nb])`;
 }

@@ -1,6 +1,6 @@
 /*
  * Light-mode 6-column alternating infinite vertical marquee of frozen OpenUI miniature pages.
- * Zero box-shadow / mask-image / backdrop-filter thrash; will-change ONLY on the 6 .fm-bg-track layers.
+ * Static composite mask on .fm-bg-grid only; will-change ONLY on the 6 .fm-bg-track layers.
  */
 
 .fm-bg-field {
@@ -26,11 +26,15 @@
   --accent: #181613;
   --accent-fg: #FAF7F2;
   --signal: #1E5A78;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 260ms var(--ease-morph), visibility 0s linear 0s;
 }
 
 .fm-bg-field[data-hidden="true"] {
   visibility: hidden;
   opacity: 0;
+  transition: opacity 200ms var(--ease-tactile), visibility 0s linear 200ms;
 }
 
 .fm-bg-field[data-hidden="true"] .fm-bg-track,
@@ -47,8 +51,8 @@ html[data-forma-desktop="on"] .fm-bg-track {
   background: linear-gradient(
     to bottom,
     var(--bg-canvas) 0%,
-    transparent 10%,
-    transparent 86%,
+    transparent 6%,
+    transparent 88%,
     var(--bg-canvas) 100%
   );
 }
@@ -62,6 +66,16 @@ html[data-forma-desktop="on"] .fm-bg-track {
   height: 100%;
   padding-inline: 10px;
   align-items: start;
+  -webkit-mask-image:
+    radial-gradient(ellipse 49% 56% at 50% 48%, transparent 0%, transparent 74%, rgba(0, 0, 0, 0.28) 83%, rgba(0, 0, 0, 0.72) 92%, #000 100%),
+    radial-gradient(circle 185px at 56px calc(100% - 56px), transparent 0%, transparent 62%, rgba(0, 0, 0, 0.35) 78%, #000 100%),
+    linear-gradient(to bottom, transparent 0%, transparent 32px, rgba(0, 0, 0, 0.5) 72px, #000 108px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 49% 56% at 50% 48%, transparent 0%, transparent 74%, rgba(0, 0, 0, 0.28) 83%, rgba(0, 0, 0, 0.72) 92%, #000 100%),
+    radial-gradient(circle 185px at 56px calc(100% - 56px), transparent 0%, transparent 62%, rgba(0, 0, 0, 0.35) 78%, #000 100%),
+    linear-gradient(to bottom, transparent 0%, transparent 32px, rgba(0, 0, 0, 0.5) 72px, #000 108px);
+  mask-composite: intersect;
 }
 
 .fm-companion-stage .fm-bg-field .fm-bg-grid {
@@ -136,26 +150,28 @@ html[data-forma-desktop="on"] .fm-bg-track {
   to { transform: translate3d(0, 0, 0); }
 }
 
-/* Strictly contained card island — 1px hairline, zero shadow bloat, single shared scale. */
+/* Strictly contained card island — soft hairline, zero shadow bloat, single shared scale. */
 .fm-bg-tile {
   position: relative;
   min-width: 0;
   aspect-ratio: 10 / 11.5;
   contain: strict;
   border-radius: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(24, 22, 19, 0.06);
   background: var(--bg-canvas);
-  opacity: 0.82;
+  opacity: 0.30;
   overflow: hidden;
   transform-origin: 50% 50%;
 }
 
+.fm-bg-tile[data-empty="true"] { opacity: 0.22; }
+
 .fm-bg-field:not([data-intro])[data-hidden="false"][data-reveal="a"] .fm-bg-col {
-  animation: fm-col-arrive-a 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) both;
+  animation: fm-col-arrive-a 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) backwards;
 }
 
 .fm-bg-field:not([data-intro])[data-hidden="false"][data-reveal="b"] .fm-bg-col {
-  animation: fm-col-arrive-b 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) both;
+  animation: fm-col-arrive-b 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--col-reveal-delay, 0ms) backwards;
 }
 
 @keyframes fm-col-arrive-a {
@@ -200,18 +216,20 @@ html[data-forma-desktop="on"] .fm-bg-track {
   background: var(--bg-canvas);
 }
 
-/* Serene luminous halo + prompt dim veil cushioning the centered orb without offscreen grid surface re-blending. */
+.fm-bg-notebook { padding: 5px 6px 6px 0; background: rgba(35, 28, 23, 0.16); border: 1px solid rgba(24, 22, 19, 0.05); border-radius: 12px; display: flex; position: relative; }
+.fm-bg-spine { width: 11px; flex: none; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; padding-block: 10px; z-index: 2; }
+.fm-bg-wire { width: 13px; height: 4px; margin-left: 3px; border-radius: 99px; background: linear-gradient(180deg, #E2DDD5, #B2AA9F, #8E867B); }
+.fm-bg-notebook-sheet { flex: 1; min-width: 0; background: #FAF7F2; border: 1px solid rgba(24, 22, 19, 0.045); border-radius: 3px 8px 8px 3px; padding: 9px 10px 10px 15px; position: relative; overflow: hidden; }
+
+/* Matching canvas safety veil for center editorial corridor + bottom-left Saved cutout. */
 .fm-bg-halo {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: radial-gradient(
-    ellipse 62% 54% at 50% 48%,
-    color-mix(in srgb, var(--bg-canvas) 95%, transparent) 0%,
-    color-mix(in srgb, var(--bg-canvas) 66%, transparent) 58%,
-    transparent 100%
-  );
+  background:
+    radial-gradient(ellipse 47% 48% at 50% 51%, var(--bg-canvas) 0%, var(--bg-canvas) 74%, color-mix(in srgb, var(--bg-canvas) 55%, transparent) 84%, transparent 100%),
+    radial-gradient(circle 185px at 56px calc(100% - 56px), var(--bg-canvas) 0%, var(--bg-canvas) 62%, color-mix(in srgb, var(--bg-canvas) 50%, transparent) 78%, transparent 100%);
 }
 
 .fm-bg-veil {
@@ -224,25 +242,30 @@ html[data-forma-desktop="on"] .fm-bg-track {
   transition: opacity 220ms var(--ease-morph);
 }
 
-.fm-bg-field[data-dimmed="true"] .fm-bg-veil {
-  opacity: 0.62;
-}
+.fm-bg-field[data-dimmed="true"] .fm-bg-veil { opacity: 0.62; }
 
 @media (max-width: 639px) {
+  .fm-bg-grid {
+    -webkit-mask-image:
+      radial-gradient(ellipse 84% 46% at 50% 50%, transparent 0%, transparent 74%, rgba(0, 0, 0, 0.28) 83%, rgba(0, 0, 0, 0.72) 92%, #000 100%),
+      radial-gradient(circle 150px at 52px calc(100% - 50px), transparent 0%, transparent 62%, rgba(0, 0, 0, 0.35) 78%, #000 100%),
+      linear-gradient(to bottom, transparent 0%, transparent 24px, rgba(0, 0, 0, 0.5) 60px, #000 96px);
+    mask-image:
+      radial-gradient(ellipse 84% 46% at 50% 50%, transparent 0%, transparent 74%, rgba(0, 0, 0, 0.28) 83%, rgba(0, 0, 0, 0.72) 92%, #000 100%),
+      radial-gradient(circle 150px at 52px calc(100% - 50px), transparent 0%, transparent 62%, rgba(0, 0, 0, 0.35) 78%, #000 100%),
+      linear-gradient(to bottom, transparent 0%, transparent 24px, rgba(0, 0, 0, 0.5) 60px, #000 96px);
+  }
   .fm-bg-halo {
-    background: radial-gradient(
-      ellipse 78% 36% at 50% 46%,
-      color-mix(in srgb, var(--bg-canvas) 84%, transparent) 0%,
-      color-mix(in srgb, var(--bg-canvas) 46%, transparent) 58%,
-      transparent 100%
-    );
+    background:
+      radial-gradient(ellipse 84% 46% at 50% 50%, var(--bg-canvas) 0%, var(--bg-canvas) 74%, color-mix(in srgb, var(--bg-canvas) 55%, transparent) 84%, transparent 100%),
+      radial-gradient(circle 150px at 52px calc(100% - 50px), var(--bg-canvas) 0%, var(--bg-canvas) 62%, color-mix(in srgb, var(--bg-canvas) 50%, transparent) 78%, transparent 100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fm-bg-track,
-  .fm-bg-tile {
+  .fm-bg-field, .fm-bg-grid, .fm-bg-col, .fm-bg-track, .fm-bg-tile, .fm-bg-veil {
     animation: none !important;
+    transition: none !important;
     transform: none !important;
   }
 }

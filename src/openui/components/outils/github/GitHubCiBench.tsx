@@ -36,7 +36,7 @@ interface CheckItem {
 const isCiState = (v: unknown): v is CiState =>
   Boolean(v && typeof v === "object" && typeof (v as CiState).selectedIdx === "number");
 
-const icoFor = (s: StationStatus) => (s === "ok" ? "✓" : s === "err" ? "×" : s === "run" ? "…" : "·");
+const icoFor = (s: StationStatus) => (s === "ok" ? "✓" : s === "err" ? "×" : s === "run" ? "…" : "○");
 const colFor = (s: StationStatus) => (s === "ok" ? "var(--forest)" : s === "err" ? "var(--verm)" : s === "run" ? "var(--amber)" : "var(--fg-muted)");
 const X_POS = [48, 158, 268, 378] as const;
 
@@ -75,7 +75,7 @@ export const GitHubCiBench = defineComponent({
     const demoChecks: readonly CheckItem[] = [
       { name: "Code", short: "Code", st: "ok", statusLabel: "success", detail: fr ? `Dépôt ${repoProp} vérifié.` : `Repo ${repoProp} checked out.`, url: null },
       { name: "Build", short: "Build", st: "ok", statusLabel: "success", detail: fr ? "Compilation terminée sans avertissement." : "Compiled cleanly with zero warnings.", url: null },
-      { name: failingStep, short: "Tests", st: "err", statusLabel: "failure", detail: fr ? `Échec exemple sur ${failingStep} (aperçu hors ligne).` : `Sample failure on ${failingStep} (offline preview).`, url: null },
+      { name: failingStep, short: "Tests", st: "err", statusLabel: "failure", detail: fr ? "Assertion en échec lors de l’exécution." : "Assertion failed during test run.", url: null },
       { name: fr ? "Prêt" : "Ready", short: fr ? "Prêt" : "Ready", st: "wait", statusLabel: "waiting", detail: fr ? "En attente de la validation des tests." : "Waiting for test checks.", url: null },
     ];
 
@@ -159,9 +159,29 @@ export const GitHubCiBench = defineComponent({
                   {svgItems.map((s, i) => {
                     const cx = X_POS[i] ?? 48;
                     return (
-                      <g key={`${s.name}-${i}`} className="gci-st" data-no-drag="" tabIndex={0} role="button" aria-label={s.name} onClick={() => commit({ selectedIdx: i })}>
+                      <g
+                        key={`${s.name}-${i}`}
+                        className="gci-st"
+                        data-no-drag=""
+                        tabIndex={0}
+                        role="button"
+                        aria-label={s.name}
+                        aria-pressed={selIdx === i}
+                        onClick={() => commit({ selectedIdx: i })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            commit({ selectedIdx: i });
+                          }
+                        }}
+                      >
+                        <circle cx={cx} cy="34" r="24" fill="transparent" />
                         <circle className={`gci-ring is-${s.st}${selIdx === i ? " is-sel" : ""}`} cx={cx} cy="34" r="18" data-sk="struct" />
-                        <text className="gci-ico" x={cx} y="34" fill={colFor(s.st)}>{icoFor(s.st)}</text>
+                        {s.st === "wait" ? (
+                          <circle cx={cx} cy="34" r="5" fill="none" stroke={colFor(s.st)} strokeWidth="2" pointerEvents="none" />
+                        ) : (
+                          <text className="gci-ico" x={cx} y="34" fill={colFor(s.st)}>{icoFor(s.st)}</text>
+                        )}
                         <text className="gci-lbl" x={cx} y="69">{s.short}</text>
                       </g>
                     );
@@ -221,7 +241,7 @@ export const GitHubCiBench = defineComponent({
                 {fr ? "Voir sur GitHub ↗" : "View on GitHub ↗"}
               </a>
             ) : (
-              <span className="gt-badge">{fr ? "Lecture seule" : "Read-only"}</span>
+              <span className="gh-ro-text">{fr ? "Lecture seule" : "Read-only"}</span>
             )}
           </div>
         </div>

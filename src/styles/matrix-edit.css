@@ -8,6 +8,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  min-height: 24px;
   padding: 2px 0;
   border: 0;
   border-radius: 6px;
@@ -109,7 +110,7 @@
 @media (max-width: 640px), (pointer: coarse) {
   .matrix-criterion-rename-btn { min-height: 44px; }
   .matrix-criterion-remove { width: 44px; height: 44px; }
-  .matrix-criterion-input, .matrix-add-crit-form input, .matrix-score-editor input { font-size: max(16px, 1em); }
+  .matrix-criterion-input, .matrix-add-crit-form input, .matrix-score-editor input { min-height: 44px; font-size: max(16px, 1em); }
 }
 @media (prefers-reduced-motion: reduce) {
   .matrix-criterion-rename-btn::after, .matrix-criterion-pencil,

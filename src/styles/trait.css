@@ -29,7 +29,7 @@
 .trait-hit { fill: transparent; pointer-events: auto; cursor: grab; touch-action: none; }
 .trait-slot[data-away] .trait-hit, .trait-slot:active .trait-hit { cursor: grabbing; }
 
-.trait-fill { fill: var(--surface); transition: fill .35s; }
+.trait-fill { fill: var(--surface); }
 .trait-ink, .trait-ring { fill: none; stroke: var(--fg); stroke-linecap: round; stroke-linejoin: round; }
 .trait-amber { fill: none; stroke: var(--ink-amber); stroke-linecap: round; stroke-linejoin: round; }
 .trait-amber-fill { fill: var(--ink-amber); }
@@ -64,7 +64,7 @@
 
 /* Thinking: the outline keeps being redrawn by a slow amber nib; thoughts rise softly. */
 .trait-ring { stroke-width: 3.2; stroke-dasharray: 100 0; transition: stroke-dasharray .45s var(--trait-ease); }
-.trait-nib { opacity: 0; transform-origin: 50px 50px; transition: opacity .35s var(--trait-ease); }
+.trait-nib { opacity: 0; transform-box: view-box; transform-origin: 50px 50px; transition: opacity .35s var(--trait-ease); }
 .s-think .trait-ring { stroke-dasharray: 78 22; animation: trait-ring 2.8s linear infinite; }
 .s-think .trait-nib { opacity: 1; animation: trait-nib 2.8s linear infinite; }
 .p-dot { opacity: 0; scale: .2; transform-box: fill-box; transform-origin: center; }
@@ -73,6 +73,7 @@
 .s-think .p-dot:nth-child(3) { animation-delay: .64s; }
 /* Working: the nib scribbles at the rim while lines arrive. */
 .s-work .trait-nib { opacity: 1; animation: trait-scrib .46s ease-in-out infinite alternate; }
+.trait-draw-actor .s-work .trait-nib { animation: none; opacity: 1; }
 
 /* Pen-drawn props */
 .p-check, .p-sparks path, .p-scribble path, .p-comp path, .p-burst path, .p-dust path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }

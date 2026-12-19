@@ -50,6 +50,7 @@ let host: HTMLElement | null = null;
 let parkTimer = 0;
 let shrinkTimer = 0;
 let prepared: PreparedFireSize | null = null;
+const lastCoverRects = new WeakMap<PooledQuad, string>();
 
 /**
  * Where the desktop and the fire live: a body-level host outside Forma's
@@ -64,7 +65,8 @@ export function desktopHost(): HTMLElement {
 }
 
 function sizeFor(width: number, height: number, maxPixels: number): [number, number] {
-  const scale = Math.min(1, Math.sqrt(maxPixels / (width * height)));
+  const area = Math.max(1, width * height);
+  const scale = Math.min(1, Math.sqrt(maxPixels / area));
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
 
@@ -168,6 +170,7 @@ export function waitFireReady(timeoutMs = 700, image?: TexImageSource | null): P
 }
 
 export function releaseFireCover(): void {
+  if (fire) lastCoverRects.delete(fire);
   releaseCoverTexture();
 }
 
@@ -243,11 +246,24 @@ export function drawFire(q: PooledQuad, r: FireFrame, now: number, front: number
     gl.set("uPaper", paper ? 1 : 0);
     gl.set("uCover", coverOn ? 1 : 0);
     if (coverOn && shot) {
-      // GL is y-up while snapshot geometry is top-left CSS px: convert to the rect's bottom edge.
+      const rectKey = `${shot.x},${shot.y},${shot.w},${shot.h},${r.height}`;
+      if (lastCoverRects.get(q) !== rectKey) {
+        lastCoverRects.set(q, rectKey);
+        // GL is y-up while snapshot geometry is top-left CSS px: convert to the rect's bottom edge.
+        gl.set("uCoverPos", [shot.x, r.height - (shot.y + shot.h)]);
+        gl.set("uCoverSize", [shot.w, shot.h]);
+      }
+    } else {
+      lastCoverRects.delete(q);
+    }
+    r.theme = "";
+  } else if (coverOn && shot) {
+    const rectKey = `${shot.x},${shot.y},${shot.w},${shot.h},${r.height}`;
+    if (lastCoverRects.get(q) !== rectKey) {
+      lastCoverRects.set(q, rectKey);
       gl.set("uCoverPos", [shot.x, r.height - (shot.y + shot.h)]);
       gl.set("uCoverSize", [shot.w, shot.h]);
     }
-    r.theme = "";
   }
   if (r.theme !== theme) {
     r.theme = theme;

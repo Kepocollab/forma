@@ -35,7 +35,7 @@ export const MonidSignalSheet = defineComponent({
     const findings = useMemo(() => buildSignalFindings(props.findings, lang), [props.findings, lang]);
     const heroValue = metrics[0]?.value ?? "—";
     const selectedText = findings.slice(0, 3).map((f) => `${f.title} (${f.source})`).join(" · ");
-    const roving = useRovingHighlight(".mnd-fact");
+    const roving = useRovingHighlight("a.mnd-fact");
 
     return (
       <OutilFrame toolId="monid-signal" title={fr ? "Monid · Veille" : "Monid · Signal"} ink="amber" collapsedLabel={title} selectedText={selectedText}>
@@ -65,7 +65,8 @@ export const MonidSignalSheet = defineComponent({
                   {content}
                 </a>
               ) : (
-                <div key={finding.id} className="mnd-fact" data-no-drag="">{content}</div>
+                <div key={finding.id} className="mnd-fact" data-no-drag=""
+                  onPointerEnter={(e) => roving.onPointerLeave(e)}>{content}</div>
               );
             })}
           </div>

@@ -47,7 +47,6 @@ export interface HomeCanvasProps {
 
 const API_DISMISSED_KEY = "forma-api-prompt-dismissed";
 const EMPTY_WORKSPACES: readonly SavedWorkspace[] = [];
-const POST_INTRO_BEAT_MS = 220;
 const prefersReducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function rememberApiDismissed(): void {
@@ -75,7 +74,7 @@ export function HomeCanvas({
   const homeRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const launchTimer = useRef(0);
-  const settleTimer = useRef(0);
+  const replayRaf = useRef(0);
   const volatilePrompt = useRef(isVolatileTabDraft("home", "prompt"));
   const interactedRef = useRef(false);
   const prevDesktopRef = useRef(desktopActive);
@@ -86,14 +85,11 @@ export function HomeCanvas({
   const hasSources = (sourceSlot?.composer.sources.length ?? 0) > 0;
   const canSend = (prompt.trim().length > 0 || hasSources) && !isStreaming;
 
-  const settleEntrance = useCallback((delayMs = 0): void => {
-    window.clearTimeout(settleTimer.current); setIntro(false);
-    const apply = () => {
-      setShowApiPrompt(false);
-      setPromptOpen(true);
-      setMood("listening");
-    };
-    if (delayMs > 0 && !prefersReducedMotion()) settleTimer.current = window.setTimeout(apply, delayMs); else apply();
+  const settleEntrance = useCallback((): void => {
+    setIntro(false);
+    setShowApiPrompt(false);
+    setPromptOpen(true);
+    setMood("listening");
   }, []);
 
   useEffect(() => {
@@ -113,8 +109,13 @@ export function HomeCanvas({
 
   // Top bar "Replay intro": unmount the entrance, then play it again from the top.
   useIntroReplay(() => {
-    interactedRef.current = false; setPromptOpen(false); setShowApiPrompt(false); setMood("idle"); setIntro(false);
-    window.requestAnimationFrame(() => setIntro(true));
+    interactedRef.current = false;
+    if (replayRaf.current) window.cancelAnimationFrame(replayRaf.current);
+    setPromptOpen(false); setShowApiPrompt(false); setMood("idle"); setIntro(false);
+    replayRaf.current = window.requestAnimationFrame(() => {
+      replayRaf.current = 0;
+      setIntro(true);
+    });
   });
 
   // Entrance: default directly to the focused prompt; keep Replay Intro available from the menu.
@@ -135,7 +136,7 @@ export function HomeCanvas({
   useEffect(() => { if (issue && mood === "conjuring") setMood("listening"); }, [issue, mood]);
   useEffect(() => () => {
     if (launchTimer.current) window.clearTimeout(launchTimer.current);
-    if (settleTimer.current) window.clearTimeout(settleTimer.current);
+    if (replayRaf.current) window.cancelAnimationFrame(replayRaf.current);
   }, []);
   const showApiOnboarding = showApiPrompt && !connectOpen;
   useEffect(() => (!desktopActive && !intro && showApiOnboarding ? followHomeTrait(homeRef.current) : undefined), [desktopActive, intro, showApiOnboarding]);
@@ -188,6 +189,10 @@ export function HomeCanvas({
     inputRef.current?.focus({ preventScroll: true });
   }, [dismissApiPrompt]);
 
+  const handleOpenConnectModal = useCallback((): void => {
+    onOpenConnect?.();
+  }, [onOpenConnect]);
+
   const launchPrompt = useCallback((rawText: string): void => {
     const value = rawText.trim();
     if ((!value && !hasSources) || isStreaming) return;
@@ -204,7 +209,11 @@ export function HomeCanvas({
     setPromptOpen(false);
     if (!onLaunchDesktopPrompt) return;
     void import("@/desktop/WindowsDesktopStage");
-    if (launchTimer.current) window.clearTimeout(launchTimer.current);
+    if (launchTimer.current) { window.clearTimeout(launchTimer.current); launchTimer.current = 0; }
+    if (prefersReducedMotion()) {
+      onLaunchDesktopPrompt(text, origin);
+      return;
+    }
     launchTimer.current = window.setTimeout(() => {
       launchTimer.current = 0;
       onLaunchDesktopPrompt(text, origin);
@@ -234,7 +243,7 @@ export function HomeCanvas({
 
   const auroraLive = useAuroraLive();
   const moodNow: CompanionMood = isStreaming ? "thinking" : mood;
-  const persistentPrompt = !intro;
+  const galleryDimmed = (promptOpen || mood === "conjuring" || isStreaming) && !intro;
   const placeholder = fr
     ? "Décris un micro-outil…"
     : "Describe a micro-app you want...";
@@ -243,19 +252,19 @@ export function HomeCanvas({
       data-returning={returning} data-dragging={dragOver}
       onDragOver={(event) => { if (!sourceSlot) return; event.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
-      {lightMounted ? <LivePreviewField workspaces={workspaces ?? EMPTY_WORKSPACES} lang={lang} dimmed={promptOpen && !intro} hidden={isDark && !auroraLive} skipReveal={auroraLive} /> : null}
+      {lightMounted ? <LivePreviewField workspaces={workspaces ?? EMPTY_WORKSPACES} lang={lang} dimmed={galleryDimmed} hidden={isDark && !auroraLive} skipReveal={auroraLive} /> : null}
       {darkMounted ? <RgbPixelBackdrop active={isStreaming} hidden={!isDark && !auroraLive} /> : null}
       <div className="fm-companion-center relative z-[2] flex flex-1 flex-col items-center justify-center pb-[124px] min-[880px]:pb-6">
-        <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-persistent={persistentPrompt ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"}
+        <div className="fm-companion-stack" data-open={promptOpen ? "true" : "false"} data-persistent="true" data-intro-active={intro ? "true" : "false"} data-desktop-active={desktopActive ? "true" : "false"}
           style={desktopActive ? { opacity: 0, visibility: "hidden", pointerEvents: "none" } : undefined} inert={desktopActive ? true : undefined}>
-          {!intro && <HomeHeroHeader lang={lang} />}
-          {desktopActive ? null : <FormaOrb mood={moodNow} open={promptOpen} lang={lang} onClick={togglePrompt} intro={intro} onIntroEnd={() => settleEntrance(intro ? POST_INTRO_BEAT_MS : 0)} />}
-          <LiquidPromptMorph open={promptOpen && !intro} persistent={persistentPrompt} placeholder={placeholder} onClose={closePrompt} prompt={prompt} onPromptChange={updatePrompt}
+          <HomeHeroHeader lang={lang} hidden={intro} />
+          {desktopActive ? null : <FormaOrb mood={moodNow} open={promptOpen} lang={lang} onClick={togglePrompt} intro={intro} onIntroEnd={settleEntrance} />}
+          <LiquidPromptMorph open={promptOpen && !intro} persistent placeholder={placeholder} onClose={closePrompt} prompt={prompt} onPromptChange={updatePrompt}
             onSubmit={handleSubmit} onPaste={handlePaste} inputRef={inputRef} isStreaming={isStreaming} canSend={canSend} lang={lang}
             sourceSlot={sourceSlot} showApiPrompt={showApiOnboarding}
-            onOpenConnectModal={() => onOpenConnect?.()} />
-          {!intro && <HomeStarterChips lang={lang} disabled={isStreaming} onSelect={launchPrompt} />}
-          {!intro && <HomeRecentCreations lang={lang} disabled={isStreaming} />}
+            onOpenConnectModal={handleOpenConnectModal} />
+          <HomeStarterChips lang={lang} disabled={isStreaming} hidden={intro} onSelect={launchPrompt} />
+          <HomeRecentCreations lang={lang} disabled={isStreaming} hidden={intro} />
           {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue fm-companion-issue">{sourceSlot.issue}</p>}
         </div>
       </div>

@@ -160,7 +160,7 @@ export function WindowsTaskbar({
     if (startOpen) { setMenuMounted(true); setMenuClosing(false); return; }
     if (!menuMounted) return;
     setMenuClosing(true);
-    const timer = window.setTimeout(() => { setMenuMounted(false); setMenuClosing(false); }, 180);
+    const timer = window.setTimeout(() => { setMenuMounted(false); setMenuClosing(false); }, 200);
     return () => window.clearTimeout(timer);
   }, [startOpen, menuMounted]);
 

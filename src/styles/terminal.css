@@ -17,8 +17,11 @@
 .ft-tab svg { flex: none; color: var(--ft-dim); }
 .ft-tab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ft-bar-fill { flex: 1; }
-.ft-x { display: grid; place-items: center; width: 32px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ft-dim); cursor: pointer; transition: background-color 160ms, color 160ms; }
-.ft-x:hover { background: rgba(232, 116, 120, .9); color: #fff; }
+.ft-x { display: grid; place-items: center; width: 32px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ft-dim); cursor: pointer; transition: background-color 160ms, color 160ms, transform 120ms; }
+@media (hover: hover) {
+  .ft-x:hover { background: rgba(232, 116, 120, .9); color: #fff; }
+}
+.ft-x:active { background: rgba(232, 116, 120, .75); color: #fff; transform: scale(0.94); }
 
 .ft-body { position: relative; flex: 1; min-height: 0; margin: 0 6px 6px; border-top: 1px solid var(--ft-line); overflow: hidden; }
 .ft-scroll { position: absolute; inset: 0; display: block; padding: 10px 10px 12px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(245, 241, 233, .22) transparent; }
@@ -55,7 +58,13 @@
 .wd-term-glyph { display: flex; align-items: center; justify-content: center; gap: 1px; width: 42px; height: 38px; border-radius: 9px; background: #1B1916; color: #E9E4DA; box-shadow: inset 0 0 0 1px rgba(245, 241, 233, .12), 0 4px 10px -4px rgba(12, 10, 8, .5); font: 700 13px/1 var(--font-mono); }
 .wd-term-glyph i { font-style: normal; color: #57B894; }
 
+@media (pointer: coarse) {
+  .ft-bar { height: 48px; }
+  .ft-x { width: 44px; height: 44px; }
+  .ft-input-row { min-height: 44px; align-items: center; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ft-win, .ft-ln[data-new] { animation: none !important; }
+  .ft-win, .ft-win *, .ft-win *::before, .ft-win *::after { animation: none !important; transition: none !important; }
+  .ft-x:active { transform: none; }
 }
 .wd-window-layer > .ft-win { pointer-events: auto; }

@@ -55,7 +55,7 @@ export function MarkCard({ lang, mark: m, index, count, streaming = false, onSte
         </> : null}
         <button type="button" className="rp-nav rp-close forma-close-x" data-testid="repere-close" aria-label={t.close} onClick={onClose}><X size={14} strokeWidth={2} /></button>
       </div>
-      <div className="rp-step" key={`${index}-${m.title}`}>
+      <div className="rp-step" key={index}>
         {m.big ? <div className="rp-big" data-tone={tone}>{m.big}</div> : null}
         <div className="rp-t">{m.title}</div>
         {m.form === "prive"

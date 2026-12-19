@@ -43,6 +43,7 @@ export const SavingsJar = defineComponent({
     const initialGoal = props.goal || (fr ? "Vélo" : "Bike");
     const currency = host?.currency ?? detectCurrency(initialGoal, lang);
     const sym = CURRENCY_SYMBOL[currency];
+    const leadingSym = currency === "USD" || currency === "GBP" || lang === "en";
     const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
     const propsSig = JSON.stringify({ goal: initialGoal, target: rawTarget, saved: initialSaved, weekly: initialWeekly, lang });
     const [targetOverride, setTargetOverride] = useState<number | null>(() => {
@@ -95,11 +96,7 @@ export const SavingsJar = defineComponent({
     useAnimatedRoll(dateRef, etaText, done ? 0 : -weeks);
 
     const liftLid = useCallback(() => {
-      anim(
-        lidRef.current,
-        [{ transform: "none" }, { transform: "translateY(-10px) rotate(-10deg)", offset: 0.36 }, { transform: "none" }],
-        { duration: 460, easing: EASE.settle },
-      );
+      anim(lidRef.current, [{ transform: "none" }, { transform: "translateY(-10px) rotate(-10deg)", offset: 0.36 }, { transform: "none" }], { duration: 460, easing: EASE.settle });
     }, []);
 
     const dropCoin = useCallback((targetSaved: number, delay = 0) => {
@@ -107,8 +104,7 @@ export const SavingsJar = defineComponent({
       const src = svgRef.current.querySelector<SVGGElement>(`#jr-coin-${uid}`);
       if (!src) return;
       const coin = src.cloneNode(true) as SVGGElement;
-      coin.removeAttribute("id");
-      coin.setAttribute("class", "jr-coin-fall");
+      coin.removeAttribute("id"); coin.setAttribute("class", "jr-coin-fall");
       coinsDropRef.current.append(coin);
       const n = coinsDropRef.current.childElementCount;
       const lx = 75 + Math.sin(n * 2.3) * 6.5, ly = jarFillY(targetSaved, target) - 6.4, spin = ((n % 3) - 1) * 14;
@@ -134,11 +130,7 @@ export const SavingsJar = defineComponent({
         const resolved = Math.min(target, latest.saved + amount);
         commit({ ...latest, saved: resolved });
         if (latest.saved < target && resolved >= target) {
-          anim(
-            lidRef.current,
-            [{ transform: "none" }, { transform: "translate(-6px,-10px) rotate(-18deg)", offset: 0.4 }, { transform: "none" }],
-            { duration: 520, easing: EASE.spring },
-          );
+          anim(lidRef.current, [{ transform: "none" }, { transform: "translate(-6px,-10px) rotate(-18deg)", offset: 0.4 }, { transform: "none" }], { duration: 520, easing: EASE.spring });
           emitOutilToast(fr ? "Objectif atteint. Bravo." : "Goal reached. Well done.");
         }
       };
@@ -149,12 +141,7 @@ export const SavingsJar = defineComponent({
 
     const submitAdd = useCallback(() => {
       const v = parseSavingsPaste(draft);
-      if (v !== null) {
-        addSavings(v);
-        setDraft("");
-        inputRef.current?.blur();
-        return;
-      }
+      if (v !== null) { addSavings(v); setDraft(""); inputRef.current?.blur(); return; }
       shake(inputRef.current?.closest<HTMLElement>(".sky-in-wrap") ?? null);
     }, [draft, addSavings]);
 
@@ -167,10 +154,7 @@ export const SavingsJar = defineComponent({
       fill.style.transition = "";
       liftLid();
       [0, 140, 280].forEach((d) => dropCoin(modelRef.current.saved, d));
-      const id = window.setTimeout(() => {
-        timersRef.current.delete(id);
-        fill.style.transform = `translateY(${jarFillY(modelRef.current.saved, target).toFixed(1)}px)`;
-      }, 420);
+      const id = window.setTimeout(() => { timersRef.current.delete(id); fill.style.transform = `translateY(${jarFillY(modelRef.current.saved, target).toFixed(1)}px)`; }, 420);
       timersRef.current.add(id);
     }, [target, dropCoin, liftLid]);
 
@@ -186,9 +170,7 @@ export const SavingsJar = defineComponent({
       return () => window.removeEventListener("pointerdown", onDown, true);
     }, [clearSelection]);
     const selectedText = selection.isSelected("goal")
-      ? (fr
-        ? `${model.goal} : ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/sem.`
-        : `${model.goal}: ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/wk`)
+      ? (fr ? `${model.goal} : ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/sem.` : `${model.goal}: ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/wk`)
       : "";
 
     const canPaste = useCallback((text: string) => !readOnly && parseSavingsPaste(text) !== null, [readOnly]);
@@ -198,16 +180,9 @@ export const SavingsJar = defineComponent({
     }, [addSavings]);
 
     return (
-      <OutilFrame
-        toolId={TOOL_ID}
-        title={fr ? "Tirelire objectif" : "Savings jar"}
-        ink="prussian"
-        collapsedLabel={`${fmt(model.saved)} / ${fmt(target)}`}
-        selectedText={selectedText}
-        canPaste={canPaste}
-        onPasteText={onPasteText}
-        onSignature={onSignature}
-      >
+      <OutilFrame toolId={TOOL_ID} title={fr ? "Tirelire objectif" : "Savings jar"} ink="prussian"
+        collapsedLabel={`${fmt(model.saved)} / ${fmt(target)}`} selectedText={selectedText}
+        canPaste={canPaste} onPasteText={onPasteText} onSignature={onSignature}>
         <div className={`obj paper jr${done ? " is-done" : ""}`}>
           <div className="jr-jar">
             <svg ref={svgRef} className="jr-svg" viewBox="0 0 150 200" aria-hidden="true">
@@ -228,7 +203,10 @@ export const SavingsJar = defineComponent({
                   <ellipse cx="0" cy="0" rx="5.7" ry="1.55" fill="none" stroke="#FFF7D6" strokeWidth=".55" opacity=".65" />
                   <path d="M-7.6-1.5Q-2-3.8 6.6-1.8" fill="none" stroke="#FFF7D6" strokeWidth="1.05" strokeLinecap="round" opacity=".85" />
                 </g>
-                <pattern id={`jr-p-${uid}`} width="24" height="23" patternUnits="userSpaceOnUse">
+                <linearGradient id={`jr-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#C9932C" stopOpacity=".36" /><stop offset="1" stopColor="#7A5110" stopOpacity=".58" />
+                </linearGradient>
+                <pattern id={`jr-p-${uid}`} width="24" height="23" patternUnits="userSpaceOnUse" patternTransform="translate(0 6)">
                   <use href={`#jr-coin-${uid}`} x="12" y="4.8" />
                   <use href={`#jr-coin-${uid}`} x="0" y="13.9" />
                   <use href={`#jr-coin-${uid}`} x="24" y="13.9" />
@@ -237,9 +215,13 @@ export const SavingsJar = defineComponent({
               {/* Erreur #4 : clipPath uniquement sur le <g> parent fixe non transformé. */}
               <g clipPath={`url(#jr-c-${uid})`}>
                 <g ref={fillRef} className="jr-fill" style={{ transform: `translateY(${fillY.toFixed(1)}px)` }}>
-                  <rect x="0" y="0" width="150" height="220" className="jr-fill-a" />
-                  <rect x="0" y="0" width="150" height="220" fill={`url(#jr-p-${uid})`} />
-                  <line x1="0" y1="0.5" x2="150" y2="0.5" className="jr-surface" />
+                  <rect x="0" y="7" width="150" height="213" fill={`url(#jr-bg-${uid})`} />
+                  <rect x="0" y="6" width="150" height="214" fill={`url(#jr-p-${uid})`} />
+                  <use href={`#jr-coin-${uid}`} x="31" y="6.2" />
+                  <use href={`#jr-coin-${uid}`} x="119" y="6.4" />
+                  <use href={`#jr-coin-${uid}`} x="53" y="4.6" />
+                  <use href={`#jr-coin-${uid}`} x="97" y="4.8" />
+                  <use href={`#jr-coin-${uid}`} x="75" y="3.8" />
                 </g>
                 <g ref={coinsDropRef} className="jr-coins" />
               </g>
@@ -255,12 +237,8 @@ export const SavingsJar = defineComponent({
                 aria-label={fr ? "Objectif" : "Goal"} onChange={(e) => commit({ ...model, goal: e.target.value })}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }} />
             </span>
-            <div
-              className="jr-amt"
-              data-no-drag=""
-              data-selected={selection.isSelected("goal") ? "true" : undefined}
-              onClick={(e) => selection.toggleSelect("goal", { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })}
-            >
+            <div className="jr-amt" data-no-drag="" data-selected={selection.isSelected("goal") ? "true" : undefined}
+              onClick={(e) => selection.toggleSelect("goal", { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })}>
               <span className="num jr-saved" data-ink=""><LiquidTime text={savedText} running={false} done={false} /></span>
               <span className="jr-of">{fr ? "sur" : "of"} {fmt(target)}</span>
             </div>
@@ -276,10 +254,25 @@ export const SavingsJar = defineComponent({
                 aria-label={fr ? "Épargne par semaine" : "Weekly savings"}
                 onChange={(e) => commit({ ...model, weekly: Number(e.target.value) })} />
             </label>
-            <form className="jr-add" inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAdd(); }}>
-              <SkyNumberInput value={draft} onChange={setDraft} onSubmit={submitAdd} suffix={sym} inputRef={inputRef}
-                ariaLabel={fr ? "Montant à ajouter au bocal" : "Amount to add to the jar"} />
-              <button type="submit" className="jr-add-b" disabled={readOnly} aria-label={fr ? "Ajouter à la tirelire" : "Add to the jar"}
+            <form className="jr-add" style={{ width: "100%", gap: 8 }} inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAdd(); }}>
+              {leadingSym ? (
+                <span className="sky-in-wrap" data-no-drag="" style={{ flex: 1, minWidth: 0, width: "100%" }}>
+                  <input ref={inputRef} className="sky-in-native num" style={{ paddingLeft: 21 }} type="text" inputMode="decimal"
+                    value={draft} placeholder="0" aria-label={fr ? "Montant à ajouter au bocal" : "Amount to add to the jar"}
+                    onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, "").slice(0, 7))}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitAdd(); } else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }} />
+                  <span className="sky-in-mirror num" aria-hidden="true">
+                    <span className="sky-suf" style={{ marginLeft: 0, marginRight: 3 }}>{sym}</span>
+                    {draft.length === 0 ? <span className="sky-ph">0</span> : Array.from(draft).map((ch, idx) => <span key={`${idx}-${ch}`} className="sky-ch">{ch}</span>)}
+                  </span>
+                </span>
+              ) : (
+                <div style={{ flex: 1, minWidth: 0, display: "grid" }}>
+                  <SkyNumberInput value={draft} onChange={setDraft} onSubmit={submitAdd} suffix={sym} inputRef={inputRef}
+                    ariaLabel={fr ? "Montant à ajouter au bocal" : "Amount to add to the jar"} />
+                </div>
+              )}
+              <button type="submit" className="jr-add-b" style={{ flex: "none" }} disabled={readOnly} aria-label={fr ? "Ajouter à la tirelire" : "Add to the jar"}
                 onClick={(e) => pop(e.currentTarget, 0.92)}>+</button>
             </form>
           </div>

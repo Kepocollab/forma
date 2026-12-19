@@ -2,12 +2,18 @@
 import "@/styles/outils-bill-edit.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RovingPill, type useRovingHighlight } from "@/hooks/useRovingHighlight";
-import { clamp, formatMoney, num, parseNum, pop, shake, type CurrencyCode } from "../cadre/outilKit";
+import { clamp, formatMoney, parseNum, pop, shake, type CurrencyCode } from "../cadre/outilKit";
 import { LiquidTime } from "../temps/LiquidTime";
 import type { BillItemData } from "./argentLogic";
 
 const EXTRA_NAMES_EN = ["Maya", "Leo", "Sam", "Nora", "Alex", "Jade", "Eli", "Zoe"] as const;
 const EXTRA_NAMES_FR = ["Léa", "Noé", "Sam", "Inès", "Alex", "Zoé", "Tom", "Mia"] as const;
+
+function fmtPrice(v: number, fr: boolean): string {
+  const clean = Math.abs(v) < 0.0005 ? 0 : Math.round(v * 100) / 100;
+  const raw = clean.toFixed(2);
+  return fr ? raw.replace(".", ",") : raw;
+}
 
 export function pickNextPersonName(existing: readonly string[], fr: boolean): string {
   const used = new Set(existing.map((n) => n.trim().toLowerCase()));
@@ -33,12 +39,12 @@ export function BillItemRow({
   onToggleSelect, onTogglePerson, onEditItem, onRemoveItem,
 }: BillItemRowProps) {
   const [nameDraft, setNameDraft] = useState(item.name);
-  const [priceDraft, setPriceDraft] = useState(num(item.price, 2, fr ? "fr" : "en"));
+  const [priceDraft, setPriceDraft] = useState(fmtPrice(item.price, fr));
   const editingName = useRef(false);
   const editingPrice = useRef(false);
 
   useEffect(() => { if (!editingName.current) setNameDraft(item.name); }, [item.name]);
-  useEffect(() => { if (!editingPrice.current) setPriceDraft(num(item.price, 2, fr ? "fr" : "en")); }, [item.price, fr]);
+  useEffect(() => { if (!editingPrice.current) setPriceDraft(fmtPrice(item.price, fr)); }, [item.price, fr]);
 
   const commitPrice = () => {
     editingPrice.current = false;
@@ -46,9 +52,9 @@ export function BillItemRow({
     if (Number.isFinite(parsed) && parsed > 0) {
       const rounded = Math.round(parsed * 100) / 100;
       onEditItem({ price: rounded });
-      setPriceDraft(num(rounded, 2, fr ? "fr" : "en"));
+      setPriceDraft(fmtPrice(rounded, fr));
     } else {
-      setPriceDraft(num(item.price, 2, fr ? "fr" : "en"));
+      setPriceDraft(fmtPrice(item.price, fr));
     }
   };
 
@@ -220,21 +226,14 @@ export function BillPeopleBar({
         <RovingPill style={roving.pillStyle} className="rc-person-pill" />
         {people.map((person, i) => {
           const selId = `person:${i}`;
+          const amountText = formatMoney(share[clamp(i, 0, Math.max(0, share.length - 1))] ?? 0, currency ?? (fr ? "EUR" : "USD"), fr ? "fr" : "en");
           return (
             <div
               key={i}
-              role="button"
-              tabIndex={0}
               className="rc-person"
-              aria-pressed={payer === i}
+              data-payer={payer === i ? "true" : undefined}
               data-selected={isSelected(selId) ? "true" : undefined}
-              onClick={(e) => onSelectPayer(i, e)}
-              onKeyDown={(e) => {
-                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
-                  onSelectPayer(i, { ctrlKey: false, metaKey: false, shiftKey: false });
-                }
-              }}
+              onClick={(e) => { if (!(e.target as Element).closest("input, button")) onSelectPayer(i, e); }}
             >
               <div className="rc-person-head">
                 <span className="rc-person-name-wrap" onClick={(e) => e.stopPropagation()}>
@@ -257,23 +256,19 @@ export function BillPeopleBar({
                   >×</button>
                 ) : null}
               </div>
-              <b className="num" data-ink="">
-                <LiquidTime text={formatMoney(share[clamp(i, 0, Math.max(0, share.length - 1))] ?? 0, currency ?? (fr ? "EUR" : "USD"), fr ? "fr" : "en")} running={false} done={false} />
-              </b>
+              <button
+                type="button" className="rc-person-pay" aria-pressed={payer === i}
+                aria-label={fr ? `${person} a payé, ${amountText}` : `${person} paid, ${amountText}`}
+                onClick={(e) => { e.stopPropagation(); onSelectPayer(i, e); }}
+              >
+                <b className="num" data-ink=""><LiquidTime text={amountText} running={false} done={false} /></b>
+              </button>
             </div>
           );
         })}
       </div>
       {people.length < 6 && !readOnly ? (
-        <button
-          type="button"
-          className="rc-add-person"
-          data-testid="bill-add-person"
-          aria-label={fr ? "Ajouter une personne" : "Add person"}
-          onClick={onAddPerson}
-        >
-          +
-        </button>
+        <button type="button" className="rc-add-person" data-testid="bill-add-person" aria-label={fr ? "Ajouter une personne" : "Add person"} onClick={onAddPerson}>+</button>
       ) : null}
     </div>
   );

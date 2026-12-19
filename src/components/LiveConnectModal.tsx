@@ -106,7 +106,10 @@ export function LiveConnectModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open) { setApiKey(""); return; }
+    if (!open) {
+      if (modeTimer.current !== null) { window.clearTimeout(modeTimer.current); modeTimer.current = null; }
+      setModePulse(false); setApiKey(""); return;
+    }
     const next = resolveInitialPreset(defaultBaseUrl, defaultProvider, defaultModel, models);
     setCustom(Boolean(startWithKeyForm));
     setPresetId(next.id);
@@ -149,7 +152,7 @@ export function LiveConnectModal({
     action();
     if (modeTimer.current !== null) window.clearTimeout(modeTimer.current);
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
-    modeTimer.current = window.setTimeout(() => { setModePulse(false); onClose(); }, 210);
+    modeTimer.current = window.setTimeout(() => { modeTimer.current = null; setModePulse(false); onClose(); }, 210);
   }
 
   const isGatewayFree = (id: string) => /(?:-free|:free)$/i.test(id);

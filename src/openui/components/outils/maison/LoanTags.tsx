@@ -8,7 +8,7 @@ import "@/styles/outils-maison.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { EASE, OutilFrame, anim, emitOutilToast, flip, prefersReduced, shake, useOutilSelection } from "../cadre";
 import {
-  DEFAULT_LOANS, DEFAULT_LOANS_EN, OVERDUE_DAYS, computeLoanTagTransform, formatLoanReminder,
+  DEFAULT_LOANS, DEFAULT_LOANS_EN, OVERDUE_DAYS, computeLoanTagTransform, computeLoanTagWidth, formatLoanReminder,
   parseLoanEntry, type LoanEntry,
 } from "./maisonHomeLogic";
 import { LiquidTime } from "../temps/LiquidTime";
@@ -53,12 +53,22 @@ export const LoanTags = defineComponent({
     });
 
     const [activeId, setActiveId] = useState<string | null>(null);
-    const [adding, setAdding] = useState(false);
+    const [formMode, setFormMode] = useState<"closed" | "open" | "closing">("closed");
+    const adding = formMode === "open";
     const [objName, setObjName] = useState("");
     const [personName, setPersonName] = useState("");
     const [newDir, setNewDir] = useState<"out" | "in">("out");
-    const [tagsWidth, setTagsWidth] = useState(412);
+    const [tagsWidth, setTagsWidth] = useState(468);
     const [droppingId, setDroppingId] = useState<string | null>(null);
+    const closeTimerRef = useRef(0);
+    const openForm = useCallback(() => { window.clearTimeout(closeTimerRef.current); setFormMode("open"); }, []);
+    const closeForm = useCallback(() => {
+      if (prefersReduced()) { setFormMode("closed"); return; }
+      setFormMode((prev) => (prev === "open" ? "closing" : prev));
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => setFormMode("closed"), 190);
+    }, []);
+    useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
     const [narrowViewport, setNarrowViewport] = useState(() => {
       if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
       return window.matchMedia("(max-width: 480px)").matches;
@@ -137,16 +147,17 @@ export const LoanTags = defineComponent({
       e.preventDefault();
       if (!objName.trim() || !personName.trim()) { shake(formRef.current); return; }
       const entry = { item: objName.trim(), person: personName.trim(), days: 0, dir: newDir };
-      setObjName(""); setPersonName(""); setAdding(false);
+      setObjName(""); setPersonName(""); closeForm();
       appendLoan(entry);
     };
 
     const onLoanInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setAdding(false); e.currentTarget.blur(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeForm(); e.currentTarget.blur(); }
       else if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
     };
 
-    const compact = narrowViewport || tagsWidth < 360;
+    const compact = narrowViewport || tagsWidth < 430;
+    const tagW = computeLoanTagWidth(state.items.length, tagsWidth);
     const markReturned = (id: string) => {
       if (droppingId) return;
       const el = tagBtnRefs.current[id];
@@ -222,10 +233,10 @@ export const LoanTags = defineComponent({
                     key={it.id} ref={(el) => { tagBtnRefs.current[it.id] = el; }} type="button"
                     className={`ln-tag ${late ? "is-late" : ""}${droppingId === it.id ? " is-dropping" : ""}`} aria-pressed={pressed}
                     data-selected={selection.isSelected(it.id) ? "true" : undefined}
-                    style={compact ? undefined : { transform: computeLoanTagTransform(idx, state.items.length, tagsWidth) }}
+                    style={compact ? undefined : { width: `${tagW}px`, transform: computeLoanTagTransform(idx, state.items.length, tagsWidth) }}
                     onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(it.id)) { setActiveId(it.id); selection.toggleSelect(it.id); } }}
                     onClick={(e) => {
-                      setAdding(false);
+                      closeForm();
                       if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); setActiveId(it.id); selection.toggleSelect(it.id, e); return; }
                       if (activeId === it.id && selection.isSelected(it.id)) { setActiveId(null); selection.clearSelection(); }
                       else { setActiveId(it.id); selection.toggleSelect(it.id); }
@@ -248,8 +259,8 @@ export const LoanTags = defineComponent({
             onFocusCapture={barRoving.onFocusCapture} onBlurCapture={barRoving.onBlurCapture}
           >
             <RovingPill style={barRoving.pillStyle} />
-            {adding ? (
-              <form ref={formRef} className="ln-form" noValidate onSubmit={onSubmitAdd} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAdding(false); } }}>
+            {formMode !== "closed" ? (
+              <form ref={formRef} className={`ln-form${formMode === "closing" ? " is-closing" : ""}`} noValidate onSubmit={onSubmitAdd} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeForm(); } }}>
                 <span className="ln-in-wrap">
                   <input ref={objInputRef} className="ln-in" value={objName} onChange={(e) => setObjName(e.target.value)} onKeyDown={onLoanInputKeyDown} placeholder={fr ? "Objet" : "Item"} maxLength={24} aria-label={fr ? "Objet" : "Item"} required />
                 </span>
@@ -274,7 +285,7 @@ export const LoanTags = defineComponent({
                 <span className="ln-sum">
                   {fr ? `${outCount} prêté${outCount > 1 ? "s" : ""} · ${state.items.length - outCount} emprunté${state.items.length - outCount > 1 ? "s" : ""}` : `${outCount} lent · ${state.items.length - outCount} borrowed`}
                 </span>
-                <button type="button" className="chip ln-add" onClick={() => { setAdding(true); setActiveId(null); selection.clearSelection(); }}>{fr ? "+ Prêter quelque chose" : "+ Lend something"}</button>
+                <button type="button" className="chip ln-add" onClick={() => { openForm(); setActiveId(null); selection.clearSelection(); }}>{fr ? "+ Prêter quelque chose" : "+ Lend something"}</button>
               </>
             )}
           </div>
