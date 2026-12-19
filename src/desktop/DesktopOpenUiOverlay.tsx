@@ -234,7 +234,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   useDesktopCanvasLayout(cardRef, present && surfaceKind === "outil", code);
   const rich = useRichScale(cardRef, present && surfaceKind === "rich", lang === "fr");
   const offsetStyle = useCardPlacement(cardRef, present, surfaceKind, code, codeOpen);
-  useOverlayBoundsReporter(cardRef, present, surfaceKind, code, reportBounds);
+  useOverlayBoundsReporter(cardRef, present, surfaceKind, code, reportBounds, typeof offsetStyle?.transform === "string" ? offsetStyle.transform : "");
 
   const dismissStatus = useCallback(() => {
     if (prefersReduced() || (!isStatusCard && surfaceKind !== "rich")) { handleClose(); return; }

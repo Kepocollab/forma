@@ -78,11 +78,12 @@
 .rc-items .rc-w { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
 .rc-tot-wrap { display: flex; align-items: stretch; gap: 6px; margin-top: 6px; }
 .rc-tot-wrap .rc-tot { flex: 1 1 0; min-width: 0; margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
-.rc-person { cursor: pointer; }
-.rc-person-head { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; }
-.rc-person-name-wrap { flex: 1 1 0; min-width: 0; max-width: 100%; display: inline-flex; justify-content: center; }
+.rc-person { align-items: flex-start; padding: 4px 6px; cursor: pointer; }
+.rc-person-head { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.rc-person-name-wrap { flex: 1 1 0; min-width: 0; max-width: 100%; display: inline-flex; }
 .rc-person-x { position: static; flex: none; width: 24px; height: 24px; min-width: 24px; min-height: 24px; font-size: 14px; }
-.obj input.rc-person-in { width: 100%; min-width: 0; height: 24px; min-height: 24px; text-align: center; text-overflow: ellipsis; font-size: 12px; color: var(--fg-muted); }
+.obj input.rc-person-in { width: 100%; min-width: 0; height: 24px; min-height: 24px; text-align: left; text-overflow: ellipsis; font-size: 12px; color: var(--fg-muted); }
+.rc-person b { padding-left: 2px; }
 .rc-person[aria-pressed="true"] input.rc-person-in { color: var(--ink); font-weight: 650; }
 .rc-person[aria-pressed="true"] .rc-person-name-wrap::after { transform: scaleX(1); }
 .outil-frame .obj .rc-person:focus-visible, .rc-person:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--focus-ring-edge); }

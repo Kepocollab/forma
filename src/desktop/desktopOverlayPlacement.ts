@@ -189,9 +189,11 @@ export function useOverlayBoundsReporter(
   surfaceKind: SurfaceKind,
   code: string,
   onOverlayBounds?: (bounds: DesktopRect | null) => void,
+  offsetKey = "",
 ): void {
+  const measureRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (!visible) { onOverlayBounds?.(null); return; }
+    if (!visible) { measureRef.current = null; onOverlayBounds?.(null); return; }
     let raf = 0;
     const measure = () => {
       raf = 0;
@@ -213,19 +215,24 @@ export function useOverlayBoundsReporter(
       }
     };
     const schedule = () => { if (!raf) raf = window.requestAnimationFrame(measure); };
+    measureRef.current = schedule;
     measure();
     const timer = window.setTimeout(schedule, 360);
     const ro = typeof ResizeObserver !== "undefined" && cardRef.current ? new ResizeObserver(schedule) : null;
     const mo = typeof MutationObserver !== "undefined" && cardRef.current ? new MutationObserver(schedule) : null;
     if (cardRef.current) { ro?.observe(cardRef.current); mo?.observe(cardRef.current, { childList: true, subtree: true }); }
     window.addEventListener("resize", schedule);
+    window.addEventListener("forma:draw-handoff-done", schedule);
     return () => {
+      measureRef.current = null;
       if (raf) window.cancelAnimationFrame(raf);
       window.clearTimeout(timer); ro?.disconnect(); mo?.disconnect();
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("forma:draw-handoff-done", schedule);
       onOverlayBounds?.(null);
     };
   }, [visible, surfaceKind, code, cardRef, onOverlayBounds]);
+  useLayoutEffect(() => { if (visible && offsetKey) measureRef.current?.(); }, [visible, offsetKey]);
 }
 
 /** Keeps single-surface overlays (notebook, rich, status) strictly in-bounds and clear of open/linked windows, repères, dock, code sheet & Trait. */
