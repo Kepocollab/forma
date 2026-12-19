@@ -168,4 +168,18 @@ describe("ReperesOverlay UX & native focus recovery", () => {
     vi.advanceTimersByTime(40);
     expect(detachedInput.focusCalls).toHaveLength(0);
   });
+
+  it("keeps .rp-card and .rp-dock single-contour without inset double rim or blue info label", () => {
+    const css = readFileSync(new URL("../../styles/reperes.css", import.meta.url), "utf8");
+    const nativeCss = readFileSync(new URL("../native/native.css", import.meta.url), "utf8");
+    expect(css).toContain('[data-tone="info"] { --tone: var(--fg-muted); }');
+    expect(css).not.toContain('[data-tone="info"] { --tone: var(--signal); }');
+    expect(css).toContain("box-shadow: 0 0 0 1px var(--line-strong), var(--rp-shadow-card);");
+    expect(css).not.toContain("var(--shadow-z3)");
+    expect(css).not.toContain("var(--shadow-z2)");
+    expect(nativeCss).toContain("var(--rp-shadow-card)");
+    expect(nativeCss).toContain("var(--rp-shadow-dock)");
+    expect(nativeCss).not.toMatch(/\.rp-card[\s\S]{0,120}var\(--shadow-z3\)/);
+    expect(nativeCss).not.toMatch(/\.rp-dock[\s\S]{0,160}var\(--shadow-z2\)/);
+  });
 });

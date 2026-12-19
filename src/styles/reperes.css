@@ -1,8 +1,14 @@
 /* Repères: the AI answers a linked window by pointing at places in it (see ReperesOverlay). */
 .rp:not(.obj) {
   --rp-ease: cubic-bezier(.22, 1, .36, 1); --rp-spring: cubic-bezier(.22, 1, .36, 1);
+  --rp-shadow-card: 0 20px 44px rgba(43, 33, 22, 0.16), 0 4px 12px rgba(43, 33, 22, 0.08);
+  --rp-shadow-dock: 0 10px 26px rgba(43, 33, 22, 0.10), 0 2px 6px rgba(43, 33, 22, 0.05);
   position: absolute; inset: 0; z-index: auto; pointer-events: none; font-family: var(--font-sans); color: var(--fg);
   transition: opacity 180ms ease-out;
+}
+:root.dark .rp:not(.obj), [data-theme="dark"] .rp:not(.obj) {
+  --rp-shadow-card: 0 24px 52px rgba(6, 5, 4, 0.78);
+  --rp-shadow-dock: 0 14px 34px rgba(6, 5, 4, 0.66);
 }
 .rp:not(.obj) > * { position: absolute; left: 0; top: 0; will-change: translate; }
 .rp:not(.obj) > .rp-scan, .rp:not(.obj) > .rp-mark { z-index: 140 !important; }
@@ -16,7 +22,7 @@
 [data-tone="ok"] { --tone: var(--positive); }
 [data-tone="warn"] { --tone: var(--warning); }
 [data-tone="err"] { --tone: var(--prism-warm); }
-[data-tone="info"] { --tone: var(--signal); }
+[data-tone="info"] { --tone: var(--fg-muted); }
 [data-tone="private"] { --tone: var(--fg-muted); }
 
 /* The place itself: a tint for a line, a bar beside a passage, a ring around an element, a halo for the window. */
@@ -76,8 +82,8 @@
 /* The card beside the window. */
 .rp:not(.obj) .rp-card {
   padding: 0; border-radius: 18px; pointer-events: auto; user-select: text;
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
-  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-z3);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--rp-shadow-card);
   animation: rp-card-in 320ms var(--rp-ease) backwards; overflow: hidden;
 }
 .rp:not(.obj) .rp-body {
@@ -109,6 +115,7 @@
 .rp-t { margin-top: 4px; font-size: 15px; font-weight: 640; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rp-b { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rp-big { margin-top: 2px; font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--tone); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-big[data-tone="info"] { --tone: var(--fg); }
 .rp-hatch { display: flex; align-items: center; gap: 7px; margin-top: 10px; min-height: 32px; padding: 6px 11px; border-radius: 10px; font-size: 12px; color: var(--fg-muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 9%, transparent) 0 1px, transparent 1px 5px), var(--surface-alt); }
 .rp-hatch svg { flex: none; }
 .rp-diff { margin-top: 10px; border-radius: 9px; overflow: hidden; font: 12px/22px var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -142,8 +149,8 @@
 /* The linked prompt bar: stays attached to Trait and scales proportionally with Trait's size. */
 .rp-dock {
   display: flex; align-items: center; gap: 6px; height: 44px; padding: 5px 5px 5px 6px; border-radius: 999px; pointer-events: auto;
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
-  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-z2); animation: rp-dock-in 360ms 80ms var(--rp-ease) backwards;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--rp-shadow-dock); animation: rp-dock-in 360ms 80ms var(--rp-ease) backwards;
   scale: var(--bubble-zoom, 1); transform-origin: 50% 50%; transition: scale 260ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1));
   container-type: inline-size;
 }
@@ -170,7 +177,7 @@
   .rp-send:not(:disabled):hover { opacity: .88; }
   .rp-ib:hover { background: var(--surface-hover); color: var(--fg); }
 }
-.rp-dock:focus-within { box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-z2); }
+.rp-dock:focus-within { box-shadow: 0 0 0 1px var(--control-edge), var(--rp-shadow-dock); }
 .rp-q[data-closing="true"] { animation: rp-fade 170ms ease-in forwards; pointer-events: none; }
 
 @media (pointer: coarse) {

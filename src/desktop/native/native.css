@@ -52,7 +52,7 @@ html[data-shell="native"] :is(.ns-handle, .ns-pop, .rp-card, .rp-dock, .oui-shee
   border-color: color-mix(in srgb, var(--fg) 22%, transparent);
 }
 html[data-shell="native"] .rp:not(.obj) .rp-card {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--shadow-z3);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--rp-shadow-card);
 }
 html[data-shell="native"] .rp:not(.obj) .rp-card[data-side="right"]::before {
   box-shadow: -1px 1px 0 color-mix(in srgb, var(--fg) 22%, transparent);
@@ -61,10 +61,10 @@ html[data-shell="native"] .rp:not(.obj) .rp-card[data-side="left"]::before {
   box-shadow: 1px -1px 0 color-mix(in srgb, var(--fg) 22%, transparent);
 }
 html[data-shell="native"] .rp-dock {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--shadow-z2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), var(--rp-shadow-dock);
 }
 html[data-shell="native"] .rp-dock:focus-within {
-  box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-z2);
+  box-shadow: 0 0 0 1px var(--control-edge), var(--rp-shadow-dock);
 }
 
 /* Launch curtain: transparent while idle; shows either the real app snapshot cover or the flat
