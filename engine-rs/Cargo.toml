@@ -1,6 +1,6 @@
 [package]
 name = "forma-engine"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 description = "Zero-dependency OpenUI Lang SSE streaming engine for Forma"
 license = "MIT"

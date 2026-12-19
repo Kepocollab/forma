@@ -1,6 +1,6 @@
 [package]
 name = "forma-desktop"
-version = "1.0.1"
+version = "1.0.2"
 description = "Forma native desktop shell"
 authors = ["Forma"]
 license = "MIT"

@@ -155,6 +155,7 @@ fn resolve_env_dir(app: &AppHandle) -> Option<PathBuf> {
     }
     std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()))
         .map(PathBuf::from)
         .map(|h| h.join(".forma"))
         .filter(|d| d.join(".env").is_file())

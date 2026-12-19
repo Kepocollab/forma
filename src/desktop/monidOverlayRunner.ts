@@ -16,12 +16,20 @@ import type { DesktopOpenUiMode } from "./companionAction";
 export type MonidLang = "fr" | "en";
 export type MonidPhase = "think" | "work" | "done" | "error";
 
-/** Explicit Monid target first; otherwise fuzzy FR/EN prompt routing (never in notebook mode). */
-export function resolveMonidTarget(activeTargetTool: DrawableToolId | undefined, prompt: string, mode: DesktopOpenUiMode): MonidToolId | null {
+const MONID_COMP_RE = /Monid(?:TrendPulse|ReviewGauge|SignalSheet)\s*\(/;
+
+/** Explicit Monid target first; otherwise fuzzy FR/EN prompt routing (never over open non-Monid surfaces or notebook/multi/rich/clarify modes). */
+export function resolveMonidTarget(
+  activeTargetTool: DrawableToolId | undefined,
+  prompt: string,
+  mode: DesktopOpenUiMode,
+  activeSurfaceCode = "",
+): MonidToolId | null {
   if (activeTargetTool && isMonidToolId(activeTargetTool)) return activeTargetTool;
-  if (!activeTargetTool && mode !== "notebook" && mode !== "multi") {
-    const hit = routeMonidPrompt(prompt);
-    if (hit) return hit.toolId;
+  if (!activeTargetTool && mode !== "notebook" && mode !== "multi" && mode !== "rich" && mode !== "clarify") {
+    const hasOpenNonMonidSurface = Boolean(activeSurfaceCode.trim()) && !MONID_COMP_RE.test(activeSurfaceCode);
+    if (hasOpenNonMonidSurface && !/\bmonid\b/i.test(prompt)) return null;
+    return routeMonidPrompt(prompt)?.toolId ?? null;
   }
   return null;
 }

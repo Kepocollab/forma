@@ -36,6 +36,7 @@ export const NotebookBoard = defineComponent({
     const fr = lang === "fr";
     const reduced = prefersReduced();
     const lastSerializedRef = useRef<string>("");
+    const lastPropsSigRef = useRef(JSON.stringify([props.title, props.paperStyle, props.lines]));
     const isRestored = Boolean(host?.workspaceId?.startsWith("creation-"));
     const [nb, setNb] = useState<NotebookState>(() =>
       hydrateNotebookState(typeof field.value === "string" ? field.value : "", props.title, props.paperStyle as NotebookPaper, props.lines),
@@ -82,11 +83,17 @@ export const NotebookBoard = defineComponent({
     };
     useEffect(() => {
       const raw = field.value;
-      if (typeof raw === "string" && raw.trim().startsWith("{") && raw !== lastSerializedRef.current) {
+      if (typeof raw === "string" && raw.trim().startsWith("{")) {
+        if (raw === lastSerializedRef.current) return;
         lastSerializedRef.current = raw;
         setNb(hydrateNotebookState(raw, props.title, props.paperStyle as NotebookPaper, props.lines));
         setDrawing(false);
+        return;
       }
+      const sig = JSON.stringify([props.title, props.paperStyle, props.lines]);
+      if (sig === lastPropsSigRef.current) return;
+      lastPropsSigRef.current = sig;
+      setNb(hydrateNotebookState("", props.title, props.paperStyle as NotebookPaper, props.lines));
     }, [field.value, props.title, props.paperStyle, props.lines]);
     const updatePage = (patch: Partial<typeof page>) => {
       const pages = nb.pages.map((p, i) => (i === nb.activeIdx ? { ...p, ...patch } : p));

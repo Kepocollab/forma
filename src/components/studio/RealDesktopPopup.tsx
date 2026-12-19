@@ -157,27 +157,27 @@ export function RealDesktopPopup({
         </ul>
 
         <a
-          href={REPO_URL}
+          href={RELEASES_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="rd-primary forma-press forma-focus-glow"
-          data-testid="real-desktop-repo-link"
-          onClick={openLink(REPO_URL)}
+          data-testid="real-desktop-releases-link"
+          onClick={openLink(RELEASES_URL)}
         >
-          <span>{fr ? "Voir sur GitHub" : "View on GitHub"}</span>
+          <span>{fr ? "Télécharger pour Mac / Windows" : "Download for Mac / Windows"}</span>
           <ExternalLink size={14} aria-hidden="true" />
         </a>
 
         <div className="rd-meta-row">
           <a
-            href={RELEASES_URL}
+            href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="rd-text-link forma-focus-glow"
-            data-testid="real-desktop-releases-link"
-            onClick={openLink(RELEASES_URL)}
+            data-testid="real-desktop-repo-link"
+            onClick={openLink(REPO_URL)}
           >
-            {fr ? "Versions & installeurs" : "Releases & installers"}
+            {fr ? "Voir sur GitHub" : "View on GitHub"}
           </a>
           <button
             type="button"

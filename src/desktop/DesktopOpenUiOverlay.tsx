@@ -140,7 +140,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     }
     const useLocal = Boolean(offline) || activeLocalOnly || (!activeReplay && (offlineTaskRef.current === task.id || consumeOfflinePromptHint(activePrompt)));
     if (useLocal && !activeReplay) offlineTaskRef.current = task.id;
-    const monidTarget = resolveMonidTarget(activeTargetTool, activePrompt, activeMode);
+    const monidTarget = resolveMonidTarget(activeTargetTool, activePrompt, activeMode, activeSurfaceCode);
     if (monidTarget) {
       if (useLocal) { applyProgram(buildMonidFallbackProgram(monidTarget, lang, activePrompt), false); return; }
       const ac = new AbortController(); cbRef.current.onStatus?.("think");
@@ -222,7 +222,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
         if (ac.signal.aborted) return;
         if (partial.trim()) { pendingStream = partial; if (!streamRaf) streamRaf = window.requestAnimationFrame(flushStream); }
         const hasComp = hasTopLevelComponent(partial) || /^\s*root\s*=\s*Surface\s*\(\s*\[\s*[A-Z][A-Za-z0-9_]*\s*\(/m.test(partial);
-        const ready = notebookOnly ? hasProgramComponent(partial, "NotebookBoard") : (hasComp && (hasRenderableSurface(partial) || Boolean(activeSurfaceCode)));
+        const ready = notebookOnly ? (hasProgramComponent(partial, "NotebookBoard") && hasRenderableSurface(partial)) : (hasComp && (hasRenderableSurface(partial) || Boolean(activeSurfaceCode)));
         if (!ready) return;
         if (!received) { received = true; setStreamHasChunks(true); cbRef.current.onStatus?.("work"); }
         cbRef.current.onChunk?.();
@@ -276,7 +276,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
   if (!present && !showSheetOnly && !skeletonPresent) return null;
   const wrapClass = isNotebook ? "pointer-events-auto relative max-h-full max-w-full" : isOutil ? "pointer-events-none fixed inset-0 overflow-visible"
     : isStatusCard ? "outil-status-wrap pointer-events-auto relative max-h-[calc(100dvh-152px)] sm:max-h-[84vh] max-w-[min(94vw,980px)] overflow-y-auto px-8 pt-8 pb-12 sm:px-10 sm:pt-10 sm:pb-14"
-    : "pointer-events-auto relative max-h-[calc(100dvh-164px)] sm:max-h-[calc(100dvh-72px)] w-[min(92vw,880px)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-12 sm:p-4 sm:pb-4 sm:pt-10 shadow-[var(--shadow-z3)]";
+    : "pointer-events-auto relative max-h-[calc(100dvh-164px)] sm:max-h-[calc(100dvh-132px)] w-[min(92vw,880px)] overflow-y-auto overscroll-contain rounded-[22px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-4 pb-5 pt-12 sm:p-4 sm:pb-4 sm:pt-10 shadow-[var(--shadow-z3)]";
   const closeBtn = isStatusCard ? <button type="button" onClick={dismissStatus} aria-label={lang === "fr" ? "Fermer" : "Close"} className="forma-close-x forma-press forma-focus-glow absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"><X size={14} strokeWidth={2} aria-hidden="true" /></button> : null;
   return (
     <div data-testid="desktop-openui-overlay" data-surface-kind={surfaceKind} className="pointer-events-none fixed inset-0 z-[72] flex items-center justify-center p-3 pb-[136px] max-sm:items-start max-sm:pt-4 sm:p-4 sm:pb-16">

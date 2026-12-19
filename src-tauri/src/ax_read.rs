@@ -245,6 +245,7 @@ pub fn read_window_titled(pid: i32, bounds: (f64, f64, f64, f64), expected_title
             return empty_read(true, "ax_window_mismatch");
         };
         let title = attr_str(win, keys.title).unwrap_or_default();
+        let total_deadline = Instant::now() + Duration::from_millis(3600);
         let deadline = Instant::now() + READ_BUDGET;
         let mut walk = Walk {
             keys, wx, wy, clip: bounds, deadline,
@@ -252,15 +253,17 @@ pub fn read_window_titled(pid: i32, bounds: (f64, f64, f64, f64), expected_title
         };
         walk.children(win, 0, false);
         if (walk.blocks.len() < 4 || walk.saw_empty_web_area) && enable_manual_ax(app) {
-            std::thread::sleep(Duration::from_millis(180));
-            let retry_deadline = Instant::now() + READ_BUDGET;
-            let mut retry = Walk {
-                keys, wx, wy, clip: bounds, deadline: retry_deadline,
-                blocks: Vec::new(), nodes: 0, chars: 0, saw_empty_web_area: false,
-            };
-            retry.children(win, 0, false);
-            if retry.blocks.len() >= walk.blocks.len() {
-                walk = retry;
+            if Instant::now() + Duration::from_millis(250) < total_deadline {
+                std::thread::sleep(Duration::from_millis(180));
+                let retry_deadline = (Instant::now() + READ_BUDGET).min(total_deadline);
+                let mut retry = Walk {
+                    keys, wx, wy, clip: bounds, deadline: retry_deadline,
+                    blocks: Vec::new(), nodes: 0, chars: 0, saw_empty_web_area: false,
+                };
+                retry.children(win, 0, false);
+                if retry.blocks.len() >= walk.blocks.len() {
+                    walk = retry;
+                }
             }
         }
         CFRelease(win);

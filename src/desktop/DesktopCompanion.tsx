@@ -14,7 +14,7 @@ import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues";
 import { playSendFx } from "@/components/companion/send/sendFx";
 import { computeActorSafeMargins, prewarmDrawActor, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
-import { clampSpotToViewport, isAnyDrawActive, readHomeStackCenter, resolveCompanionCenter, spotHitsAvoidRect } from "./companionOrigin";
+import { clampSpotToViewport, isAnyDrawActive, readActiveToastRects, readHomeStackCenter, resolveCompanionCenter, spotHitsAvoidRect } from "./companionOrigin";
 import { computeCompanionSlotPos, resolveDockedCompanionSpot, type DesktopAvoidBox } from "./desktopLayout";
 import type { DesktopOpenUiMode } from "./companionAction"; import type { DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
@@ -81,7 +81,7 @@ export function DesktopCompanion({
   const [base, setBase] = useState<TraitBase>("idle"), [cue, setCue] = useState<TraitCue | null>(null);
   const [speech, setSpeech] = useState<SpeechState>(CLOSED_SPEECH);
   const [chatOpen, setChatOpen] = useState(false), [chatMounted, setChatMounted] = useState(false), [chatText, setChatText] = useState("");
-  const [dragOver, setDragOver] = useState(false), [linkActive, setLinkActive] = useState(false), [linkDockOpen, setLinkDockOpen] = useState(true);
+  const [dragOver, setDragOver] = useState(false), [linkActive, setLinkActive] = useState(false), [linkDockOpen, setLinkDockOpen] = useState(true), [sheetTick, setSheetTick] = useState(0);
   const actorRef = useRef<TraitActor | null>(null), orbWrapRef = useRef<HTMLDivElement | null>(null), chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const replySlotRef = useRef<HTMLDivElement | null>(null), chatSlotRef = useRef<HTMLDivElement | null>(null);
   const cueKey = useRef(0), runId = useRef(0), runAbort = useRef<AbortController | null>(null), timers = useRef<number[]>([]), consumed = useRef<number | null>(null), wasDockedRef = useRef(false);
@@ -143,7 +143,7 @@ export function DesktopCompanion({
     const m = computeActorSafeMargins(r), vp = { w: window.innerWidth, h: window.innerHeight };
     const clamped = clampSpotToViewport(spot, vp, { ...m, bottom: Math.max(m.bottom, vp.w <= 639 ? 82 : Math.ceil(r) + 56) });
     if (Math.hypot(clamped.x - spot.x, clamped.y - spot.y) > 1) { actorRef.current.snapHome(); return; }
-    if (spotHitsAvoidRect(spot, stableAvoid, r)) actorRef.current.glideHome();
+    if (spotHitsAvoidRect(spot, stableAvoid, r, 20) || readActiveToastRects().some((b) => spotHitsAvoidRect(spot, b, r, 12))) actorRef.current.glideHome();
   }, [phase, linkActive, stableAvoid]);
   useEffect(() => { const onResize = () => setViewport(readViewport()); window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
   useEffect(() => {
@@ -153,7 +153,16 @@ export function DesktopCompanion({
     const raf = window.requestAnimationFrame(clampLiveOrb);
     return () => window.cancelAnimationFrame(raf);
   }, [viewport.w, viewport.h, linkActive, clampLiveOrb]);
-  useEffect(() => { window.addEventListener("forma:draw-handoff-done", clampLiveOrb); return () => window.removeEventListener("forma:draw-handoff-done", clampLiveOrb); }, [clampLiveOrb]);
+  useEffect(() => {
+    let raf1 = 0, raf2 = 0;
+    const onDone = () => {
+      clampLiveOrb(); window.cancelAnimationFrame(raf1); window.cancelAnimationFrame(raf2);
+      raf1 = window.requestAnimationFrame(() => { raf2 = window.requestAnimationFrame(clampLiveOrb); });
+    };
+    window.addEventListener("forma:draw-handoff-done", onDone);
+    return () => { window.removeEventListener("forma:draw-handoff-done", onDone); window.cancelAnimationFrame(raf1); window.cancelAnimationFrame(raf2); };
+  }, [clampLiveOrb]);
+  useEffect(() => { if (!sheetTick) return; const raf = window.requestAnimationFrame(clampLiveOrb); return () => window.cancelAnimationFrame(raf); }, [sheetTick, clampLiveOrb]);
   useEffect(() => { if (!cancelRef) return; cancelRef.current = () => { runId.current += 1; clearTimers(); cancelSpeechRun(); setBase("idle"); opsRef.current.onRoutingChange?.(null); }; return () => { cancelRef.current = null; }; }, [cancelRef, cancelSpeechRun, clearTimers]);
   useEffect(() => {
     if (phase !== "leaving") { setLeavingSpot(null); return; }
@@ -181,10 +190,16 @@ export function DesktopCompanion({
   useLayoutEffect(() => (replyActive ? followDesktopTrait(DESKTOP_TRAIT, replySlotRef.current, BUBBLE_WIDTH, GAP, { docked, trackMs: 640, avoidRect: stableAvoid }) : undefined), [replyActive, docked, center.x, center.y, stableAvoid]);
   useEffect(() => { const orb = orbWrapRef.current?.querySelector<HTMLElement>(ORB_SELECTOR); if (!orb) return; if (dragOver) orb.setAttribute("data-drop-target", "true"); else orb.removeAttribute("data-drop-target"); }, [dragOver]);
   useEffect(() => {
-    const syncLink = () => { const on = document.documentElement.dataset.linkActive === "true"; setLinkActive(on); if (on) { setChatOpen(false); setLinkDockOpen(true); dismissSpeech(); } };
-    syncLink();
-    const mo = new MutationObserver(syncLink); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-link-active"] });
-    return () => mo.disconnect();
+    let raf = 0, lastSheet = document.documentElement.dataset.openuiCode ?? "";
+    const syncRoot = () => {
+      const on = document.documentElement.dataset.linkActive === "true";
+      setLinkActive(on); if (on) { setChatOpen(false); setLinkDockOpen(true); dismissSpeech(); }
+      const sheet = document.documentElement.dataset.openuiCode ?? "";
+      if (sheet !== lastSheet) { lastSheet = sheet; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(() => setSheetTick((t) => t + 1)); }
+    };
+    syncRoot();
+    const mo = new MutationObserver(syncRoot); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-link-active", "data-openui-code"] });
+    return () => { mo.disconnect(); window.cancelAnimationFrame(raf); };
   }, [dismissSpeech]);
 
   const toggleChat = useCallback(() => {

@@ -1,10 +1,20 @@
 # Forma
 
-[Open Forma](https://forma-tau-ten.vercel.app/)
+[Open Forma](https://forma-tau-ten.vercel.app/)  
+[Download Mac & Windows installers (v1.0.2)](https://github.com/Kepocollab/forma/releases)
+
+*First launch:* installers are unsigned — on macOS, allow in *Privacy & Security* (or right-click → **Open**); on Windows, choose **More info → Run anyway** in SmartScreen.
 
 Forma turns questions, files, and everyday work into directly manipulable live interfaces drawn by **Trait**, powered by real streaming OpenUI (`@openuidev/react-lang` + `@openuidev/lang-core`).
 
 Instead of scrolling through walls of chat text, you get tactile objects right on the workspace or floating over your real desktop: timers, budgets, checklists, notebooks, comparison matrices, Git/GitHub tools, Workspace trays, and live web signals.
+
+## 10-Second Judge Walkthrough
+
+- Open [forma-tau-ten.vercel.app](https://forma-tau-ten.vercel.app/) with **zero keys** (no sign-up; local tools work immediately).
+- Ask a live prompt or open a notebook/drawn tool to watch `@openuidev/react-lang` stream a tactile interface right onto the canvas.
+- Click `</>` to inspect live **OpenUI Lang 1.0** and watch reactive `$state` update in real time as you toggle, slide, or check off controls.
+- Try **Monid** live YouTube/X signals, or bookmark/auto-save and reopen any workspace from **Saved / Recent**.
 
 ## What's inside
 
@@ -17,8 +27,8 @@ Instead of scrolling through walls of chat text, you get tactile objects right o
   - **Workspace:** `GmailStack`, `DriveTray`, `CalendarPlanner`
   - **Monid (live signals):** `MonidTrendPulse`, `MonidReviewGauge`, `MonidSignalSheet`
   - **Core & Primitives:** `Surface`, `SurfaceHeader`, `MetricStrip`/`MetricTile`, `BudgetSplit`/`BudgetSlice`, `WeightedMatrix` (+ `MatrixCriterion`, `MatrixCandidate`), `ToggleSwitch`, `SliderControl`, `ChoiceBar`, `ChecklistBoard`/`CheckItem`, `DataTable`/`TableRow`, `TimelineBoard`/`TimelineItem`, `NotebookBoard`, `LogStream`, and 3 quiet status cards (`OutilClarify`, `OutilPluginPrompt`, `OutilFallback`).
-- **Saved Creations (`Créations`):** Right-click any drawn tool or note to save its snapshot and reopen it from Home or Desktop.
-- **Universal window linking:** Drag Trait onto a simulated window or any real macOS app window behind the overlay to inspect its visible content, place repère pins, and ask focused questions without leaving your context.
+- **Saved (`Saved` / `Recent`):** Bookmark or right-click any drawn tool or note to save its snapshot (reopened edits auto-save) and reopen it from **Saved** or **Recent** on Home or Desktop.
+- **Universal window linking:** Drag Trait onto a simulated window or any real macOS (CoreGraphics/Accessibility) or Windows (Win32, 60 Hz tracking) app window behind the overlay to inspect its visible content, place repère pins, and ask focused questions without leaving your context.
 
 ## Where data goes
 
@@ -49,7 +59,7 @@ For Vercel deployment, import the repository with the Vite preset. `vercel.json`
 
 ## Try it on a real desktop (Forma Desktop)
 
-Forma Desktop is a **Tauri v2** app for macOS and Windows (`src-tauri/`). It opens the same Forma window as the browser (`index.html`). Clicking **Tester en réel** switches to a transparent, click-through overlay (`overlay.html`) floating over your actual desktop where Trait, drawn OpenUI tools, and sandbox windows (Terminal, Explorer, Chrome) live; **Masquer** returns smoothly to the app window.
+Forma Desktop is a **Tauri v2** app for macOS and Windows (`src-tauri/`). It opens the same Forma window as the browser (`index.html`). Clicking **Test on Mac / Windows** switches to a transparent, click-through overlay (`overlay.html`) floating over your actual desktop where Trait, drawn OpenUI tools, and sandbox windows (Terminal, Explorer, Chrome) live; **Hide** returns smoothly to the app window.
 
 ```sh
 npm ci
@@ -63,8 +73,8 @@ npm run desktop:build
 ```
 
 - `desktop:dev` and `desktop:build` compile the `forma-engine` sidecar via `scripts/desktop-sidecar.mjs`, copy it into `src-tauri/binaries/`, and run Tauri.
-- On macOS, **Tester en réel** snapshots the real Forma window and burns it away with twin flames to reveal your desktop; **Masquer** crossfades back via a tokenized handshake (`main_handoff` / `main_painted` / `return_revealed`).
-- **Real macOS window linking:** CoreGraphics lists on-screen windows (`real_windows`) and the Accessibility API reads visible text blocks (`real_window_read`) when Accessibility permission is granted in *System Settings → Privacy & Security → Accessibility* (without it, linking still works and honestly reports that content cannot be read).
+- On macOS, **Test on Mac / Windows** snapshots the real Forma window and burns it away with twin flames to reveal your desktop; **Hide** crossfades back via a tokenized handshake (`main_handoff` / `main_painted` / `return_revealed`).
+- **Real macOS & Windows window linking:** On macOS, CoreGraphics lists on-screen windows (`real_windows`) and the Accessibility API reads visible text blocks (`real_window_read`) when Accessibility permission is granted in *System Settings → Privacy & Security → Accessibility* (without it, linking still works and honestly reports that content cannot be read). On Windows, Win32 FFI (`user32`/`dwmapi`) enumerates visible windows, reads child text (skipping password fields), and tracks window bounds natively at 60 Hz.
 - **Local bridge & sidecar:** The native bridge listens on `127.0.0.1:4323` with CSRF/origin checks; the bundled `forma-engine` sidecar listens on `127.0.0.1:4319` and exits automatically if its parent dies.
 - `.github/workflows/desktop.yml` builds macOS and Windows installers on manual runs and `v*` tags.
 
@@ -80,7 +90,7 @@ npm run desktop:build
 | `src/logs/` | Real activity & Git/GitHub log source adapters |
 | `src/styles/` | Semantic light/dark tokens (`DESIGN.md`), GPU motion primitives, component styles |
 | `engine-rs/` | Zero-crate Rust HTTP/SSE loopback engine & `prompts/*.txt` |
-| `src-tauri/` | Tauri v2 desktop shell, click-through polling, CoreGraphics/AX linking, snapshots |
+| `src-tauri/` | Tauri v2 desktop shell, click-through polling, macOS CoreGraphics/AX & Windows Win32 60 Hz linking, snapshots |
 | `api/` | Stateless Vercel functions (`live`, `monid`, `github`, `google`, `images`, `rateLimit`) |
 | `server/` | Local Chrome page extraction / WebSocket bridge & SSE helpers |
 | `tests/` | Integration tests for reviewed/approved live routes and receipts |

@@ -1,7 +1,7 @@
 # Carnet de Guerre — Burn The Chat · Piste 02 Application (Slow Burn)
 
-> **Produit :** **Forma** — *The Living Decision Studio* (dépôt public vierge & future base produit vendable)
-> **Branche concours :** `contest/burn-the-chat` | **Chef d'orchestre :** Neon (X-High) · **Ouvriers & Auditeurs parallèles :** Muse Ember 1.1 Free (`#max`) via OpenCode
+> **Produit :** **Forma** — *Workspace OpenUI vivant dessiné par Trait* (`59` composants OpenUI · `v1.0.2`)
+> **Branche live :** `main` (`https://forma-tau-ten.vercel.app/`) | **Release bureau :** `v1.0.2` (macOS / Windows) | **Démo vidéo :** `60 s`
 > **Barre de qualité absolue :** **>= 95 / 100** sur les deux notes de craft à chaque modification, 0 défaut critique/majeur, `<= 300` lignes par fichier.
 
 ---
@@ -29,13 +29,13 @@
 
 ## 2. État Actuel & Tableau de Bord
 
-- **Cycles exécutés :** `26` (`LOT A + B + C + D + LOT 11 à LOT 22 + LOT 23 ZÉRO SOUS-TITRE & MICRO-BUGS LIVE + LOT 24 GARDE ANTI-WIPE, KINETIC & DÉCOMPRESSION + LOT 25 CHAMPIONSHIP POLISH 15/15 + LOT 26 FIX-ALL P0/P1, ANIMATIONS & ANTI-SURCHARGE ABOVE-THE-FOLD`, fusionnés sur `contest/burn-the-chat` après vérification)
-- **Dernier moteur exécuté :** `LOT 26 · SYNCHRO $STATE INSPECTOR (applyStateOverridesToCode + tick si ouvert, CodeStream w-max sans reset scroll, Escape fiscalisé par modale), HASRENDERABLESURFACE (fin de la boîte vide 420px, Blueprint dès le clic + compteur statements réel, cb.inherited Live préservé), PROJECTIONCHART TICKS NICE (fini $239.9k, draw-in hydraté ignoré, StrictMode assaini), COMMANDDOCK REFINE RAPIDE (triggerDone dès fin de merge, pilule Refine with AI/Ask AI nowrap), TRAVEL-LENS ONGLETS WRAPPER COMPLET + ATTACHE RÉACTIVE 1ʳᵉ OUVERTURE, ANIMATEDVALUE SIGNE -$ (snap drag quiet 180ms), FORMARANGE SETTLING EXTERNE, BUDGETSPLIT ARRondi CORRIGÉ (Balance 100% exact 1 clic), DECISIONNOTEBAR FERMETURE DOUCE, FLIP WAAPI ANNULÉS, ANTI-DOUBLE-REVEAL CSS, RÉGIME ABOVE-THE-FOLD 1280×800/1440×900 (scénarios allégés parité TS↔Rust, Horizon ChoiceBar, badge travelers réactif, spark/mCap/mMode/Reset week/Copy doublons retirés), GATEWAY google/gemini-4-neon-free aligné liveShared`
-- **Prochain moteur prévu :** `Lancement humain en 3 pas (voir §8) — 1) bash scripts/prepare-public-branch.sh --apply & push public-main sur GitHub · 2) Déploiement Vercel & THESYS_API_KEY serveur pour le mode Live gratuit google/gemini-4-neon-free · 3) Tournage vidéo 75 s & soumission avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris`
-- **Recalibrage de vérité acté :** Après LOT 14–16 fusionnés et vérification live production (`verify-live.py` `ok: true`, `prod_first_heading_ms 216.1 ms`, `BudgetSplit 3.57 ms p95`, `WeightedMatrix 3.53 ms p95`, `100 % <= 8,33 ms`, `161` fichiers `<= 300` L, `215/215` Vitest, `68/68` Cargo, `27` composants OpenUI, `0` erreur console/page/réseau), revue multimodale clair/sombre (`1440×900`, `1280×800`, `420×844`, Noir Pur `rgb(0, 0, 0)`) :
+- **État produit expédié :** **`v1.0.2`** en production sur **`main`** (`https://forma-tau-ten.vercel.app/`) — **`59` composants OpenUI** (`@openuidev/react-lang`), **Trait** en overlay bureau transparent macOS/Windows (liaison fenêtres réelles macOS CoreGraphics/AX + Windows Win32 60 Hz), signaux live **Monid** (YouTube + X), **Saved / Recent** avec auto-sauvegarde, vidéo de lancement **`60 s`** (après 26 lots fondateurs `LOT A–D` + `LOT 11–26`).
+- **Dernières finitions `v1.0.2` :** sync état vide `NotebookBoard`, séparation routage `Monid` vs `WeightedMatrix`, bascule latérale adaptative `OpenUiCodeSheet` (`</>`), plafond retry `3,6 s` dans `ax_read.rs`, docs/kit soumission alignés. *(Détail historique `LOT 26` archivé dans §6.)*
+- **Prochaine étape humaine (voir §8) :** `1) Vérifier la release v1.0.2 sur GitHub et le déploiement https://forma-tau-ten.vercel.app/ (essai zéro-clé en 10 s) · 2) Publier la vidéo 60 s + posts X / LinkedIn (@openuidev + #BurnTheChat) · 3) Soumettre avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris en cochant les 3 prix (Track 02 Application / Slow Burn, Crowd Favorite, Best Use of Monid $1,500)`
+- **Repère produit actuel :** **`59` composants OpenUI** (`formaLibrary`), release bureau **`v1.0.2`** (macOS `.dmg` / Windows `.msi`/`.exe`), branche **`main`** déployée sur `https://forma-tau-ten.vercel.app/`, vidéo **`60 s`**, `0` donnée personnelle / `0` secret, `<= 300` lignes par fichier. *(La ligne de base historique `LOT 14–16` reste archivée dans le journal §6.)*
   - **Vetos Humains (`.agents/rules/human-design-veto.md`) :** **`8 / 8 PASS`** (`0 px` occlusion y compris streaming, balance colonnes `>= 0.65`, 0 tuile orpheline, **<= 1 CTA primaire plein par surface**, 0 doublon, contraste WCAG AA/AAA clair & noir pur `#000000`/`#FAFAFA`, 0 bleu-sur-bleu sombre, 0 monospace sur KPIs/chiffres, plancher `>= 12 px`, hydratation prod single-mount vérifiée sur reload, parité Rust↔TS 100 %, 100 % des frames pertinentes `<= 8,33 ms` en travail rAF, `prefers-reduced-motion` complet)
-  - **Jury officiel Burn The Chat (honnête pré-déploiement) :** **`14,8 / 15`** (les derniers `0,2` pts restent réservés à l'URL Vercel déployée + vidéo 75 s soumise — soit **`15 / 15` post-Vercel URL & video**)
-  - **Craft interne honnête (Neon X-High) :** **Global Note A `98 / 100`** · **Global Note B `98 / 100`** (`0` défaut critique/majeur, `0` régression, `0` erreur console/réseau/parser, `161` fichiers `<= 300` L, `215/215` Vitest, `68/68` Cargo)
+  - **Jury officiel Burn The Chat (honnête pré-soumission) :** **`14,8 / 15`** (les derniers `0,2` pts restent réservés à la vidéo **`60 s`** et au post public soumis — soit **`15 / 15` post-soumission**)
+  - **Craft interne honnête (Neon X-High) :** **Global Note A `98 / 100`** · **Global Note B `98 / 100`** (`0` défaut critique/majeur, `0` régression, `0` erreur console/réseau/parser)
 
 ---
 
@@ -121,8 +121,8 @@
 
 - **Nom produit :** **Forma**
 - **Piste :** `02 · APPLICATION (Slow Burn)`
-- **Accroche anglaise officielle (289 caractères — comptage exact ASCII, fenêtre officielle `30–400`) :**
-  > `Forma streams 59 live OpenUI micro-apps (@openuidev/react-lang) that replace chat walls with directly manipulable tools you save and reopen tomorrow. Try it in 10s with zero keys at forma-tau-ten.vercel.app, or float Trait, our transparent Mac/Windows desktop companion, over real windows.`
+- **Accroche anglaise officielle (313 caractères — comptage exact ASCII, fenêtre officielle `30–400`) :**
+  > `Forma streams 59 live OpenUI micro-apps (@openuidev/react-lang) that replace chat walls with directly manipulable tools, Monid live YouTube/X signals, and saved workspaces you reopen tomorrow. Try it in 10s with zero keys at forma-tau-ten.vercel.app, or float Trait over Mac/Windows apps with real-window linking.`
 - **Découpage vidéo de lancement 60 s — 4 actes stricts (`Problem ~20% -> Use Case ~45% -> Benefits ~17% -> Outro ~18%`), lisible en muted-autoplay (chaque beat texte plein écran = 3–5 mots, aucun commentaire vocal requis) :**
   - **Acte 1 — Problem (`20 %`, `0:00–0:12`)**
     - `0:00–0:03` **Cold open :** écran vivant dès la 1re frame, `0` bulle de chat — **Trait** flotte déjà par-dessus le bureau réel et trace une première interface OpenUI en direct. Beat : `No chat walls. Live tools.`
@@ -138,18 +138,33 @@
   - **Acte 4 — Outro (`18 %`, `0:49–1:00`)**
     - `0:49–0:55` Montage rythmé clair/sombre (Trait, signaux Monid YouTube + X, `1/3 checked` + `</>`) vers la page déchirée → vraie lampe `0 €` et la vue **`Saved`**. Beat : `Draw it. Use it. Keep it.`
     - `0:55–1:00` **Carte finale :** **Forma** + question plein écran **`"Where would you drop Trait?"`** + URL live `forma-tau-ten.vercel.app` & lien dépôt GitHub `https://github.com/Kepocollab/forma`. Beat : `Where would you drop Trait?`
-- **Brouillon post X / LinkedIn (anglais, tag `@openuidev` + `#BurnTheChat`) :**
+- **Post X (prêt à coller — 251 caractères exacts ASCII, `<= 260`, `@openuidev` + `#BurnTheChat`) :**
+  > No chat walls. Forma streams 59 live OpenUI apps (@openuidev), Monid YouTube/X signals & Trait with real-window linking for #BurnTheChat.
+  >
+  > 60s: [VIDEO_LINK]
+  > Try (0 keys): https://forma-tau-ten.vercel.app/
+  > Vote: [VOTE_LINK]
+  >
+  > Where would you drop Trait?
+- **Post LinkedIn (prêt à coller — récit 60 s + CTA vote leaderboard, `@openuidev` + `#BurnTheChat`) :**
   > Chat walls shouldn't trap everyday tools.
   >
-  > Meet **Forma** — 59 live streaming OpenUI micro-apps built with @openuidev for #BurnTheChat (Slow Burn).
+  > Meet **Forma** (`v1.0.2`) — 59 live streaming OpenUI micro-apps built with @openuidev for #BurnTheChat (Track 02 Application · Slow Burn).
   >
-  > In 60 seconds: **Trait** floats over your real Mac/Windows desktop, draws live **YouTube + X** signals via Monid, syncs a `NotebookBoard` task (`1/3 checked`) with `$state` in the live `</>` inspector, tears a page straight into a real desk lamp moved behind the screen (`0 €` practical shot), and reopens your **Saved** multi-tool setup tomorrow.
+  > Here is what happens in 60 seconds:
+  > - **Trait** floats over your real macOS (CoreGraphics/Accessibility) or Windows (Win32, 60 Hz) desktop with real-window linking.
+  > - Live **YouTube + X** signals stream in via **Monid** as manipulable cards instead of prose walls.
+  > - Check a box in `NotebookBoard` (`1/3 checked`) and watch `$state` + OpenUI Lang 1.0 update live in the `</>` inspector.
+  > - Tear a page straight into a real desk lamp moved behind the screen (`0 €` practical shot).
+  > - Save multi-tool setups and reopen them intact tomorrow from **Saved / Recent**.
   >
   > Watch (60s): [VIDEO_LINK]
-  > Try it in 10s (zero keys): https://forma-tau-ten.vercel.app/
+  > Try in 10s (zero keys): https://forma-tau-ten.vercel.app/
+  > Download v1.0.2 (Mac & Windows): https://github.com/Kepocollab/forma/releases
+  > Vote for Forma on the leaderboard: [VOTE_LINK]
   >
   > **Where would you drop Trait?**
 - **Checklist de lancement humain (avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris) :**
   1. Vérifier et pousser la branche **`main`** propre sur GitHub (`0` secret, `0` donnée personnelle, `0` chemin local) et confirmer que le déploiement Vercel **`https://forma-tau-ten.vercel.app/`** répond en essai zéro-clé en 10 s (variables serveur Live configurées côté Vercel uniquement).
-  2. Publier la release bureau **`v1.0.1`** (installateurs Mac/Windows embarquant **Trait** en overlay transparent) et vérifier le téléchargement public depuis le dépôt GitHub.
-  3. Tourner et monter la vidéo **60 s** selon le découpage 4 actes ci-dessus (cold open `0:00–0:03`, Monid YouTube + X, `NotebookBoard` + `</>` `1/3 checked`, page déchirée → vraie lampe `0 €`, `Saved` multi-outils, écran final `"Where would you drop Trait?"`), publier le post X / LinkedIn taguant `@openuidev` et `#BurnTheChat`, puis soumettre avant le **20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris**.
+  2. Publier la release bureau **`v1.0.2`** (installateurs Mac/Windows embarquant **Trait** en overlay transparent) et vérifier le téléchargement public depuis le dépôt GitHub.
+  3. Tourner et monter la vidéo **60 s** selon le découpage 4 actes ci-dessus (cold open `0:00–0:03`, Monid YouTube + X, `NotebookBoard` + `</>` `1/3 checked`, page déchirée → vraie lampe `0 €`, `Saved` multi-outils, écran final `"Where would you drop Trait?"`), publier les posts X & LinkedIn taguant `@openuidev` et `#BurnTheChat`, puis soumettre avant le **20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris** en cochant impérativement les **3 prix** : **Track 02 Application / Slow Burn**, **Crowd Favorite**, et **Best Use of Monid $1,500**.

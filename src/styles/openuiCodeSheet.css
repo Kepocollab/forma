@@ -11,6 +11,8 @@
   animation: oui-sheet-in 240ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1)) both;
 }
 html[data-shell="native"] .oui-sheet { bottom: max(78px, calc(20px + env(safe-area-inset-bottom))); right: 20px; }
+.oui-sheet[data-side="left"] { left: 112px; right: auto; transform-origin: 0% 100%; }
+html[data-shell="native"] .oui-sheet[data-side="left"] { left: 20px; right: auto; }
 .oui-sheet[data-closing="true"] {
   pointer-events: none; will-change: transform, opacity;
   animation: oui-sheet-out 195ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards;
@@ -86,7 +88,8 @@ html[data-shell="native"] .oui-sheet { bottom: max(78px, calc(20px + env(safe-ar
 .oui-state-val { color: var(--fg); font-family: var(--font-sans); font-variant-numeric: tabular-nums; text-align: right; }
 
 @media (max-width: 639px) {
-  .oui-sheet { right: 12px; left: 12px; bottom: max(72px, calc(16px + env(safe-area-inset-bottom))); width: auto; max-height: 40dvh; }
+  .oui-sheet { right: 12px; left: 12px; bottom: max(124px, calc(112px + env(safe-area-inset-bottom))); width: auto; max-height: 36dvh; }
+  .oui-sheet[data-side="left"], html[data-shell="native"] .oui-sheet[data-side="left"] { right: 12px; left: 12px; }
 }
 @media (max-width: 639px), (hover: none), (pointer: coarse) {
   .oui-sheet-btn { width: 44px; height: 44px; }

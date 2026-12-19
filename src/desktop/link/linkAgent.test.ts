@@ -202,7 +202,7 @@ describe("askLinkAgent", () => {
     await assertion;
   });
 
-  it("drains cleanly to EOF without cancel on happy path and cancels after 150ms if stream stays open", async () => {
+  it("drains cleanly to EOF without cancel on happy path and cancels after 600ms if stream stays open", async () => {
     const happyCancel = vi.fn();
     const happyBody = new ReadableStream<Uint8Array>({
       start(c) {
@@ -227,7 +227,7 @@ describe("askLinkAgent", () => {
       status: 200, headers: { "Content-Type": "text/event-stream" },
     })));
     const pending = askLinkAgent("Q", [], BASE_CTX, "en", () => {}, new AbortController().signal);
-    await vi.advanceTimersByTimeAsync(160);
+    await vi.advanceTimersByTimeAsync(610);
     expect(await pending).toBe("VERDICT|ok|Done");
     expect(stuckCancel).toHaveBeenCalledTimes(1);
   });

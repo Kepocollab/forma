@@ -52,7 +52,7 @@ export interface AvoidMargins {
   readonly radius?: number;
 }
 
-const TOAST_SELECTOR = '.forma-toast:not([data-closing="true"])';
+const TOAST_SELECTOR = '.forma-toast:not([data-closing="true"]), .oui-sheet:not([data-closing="true"])';
 
 function isValidAvoidBox(box: AvoidBox): boolean {
   return Number.isFinite(box.left) && Number.isFinite(box.top)
@@ -60,7 +60,7 @@ function isValidAvoidBox(box: AvoidBox): boolean {
     && box.right - box.left > 2 && box.bottom - box.top > 2;
 }
 
-/** Reads live bounding boxes of visible non-closing toasts so Trait and Ask… clear them cleanly. */
+/** Reads live bounding boxes of visible non-closing toasts and code sheets so Trait and Ask… clear them cleanly. */
 export function readActiveToastRects(): AvoidBox[] {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
   const gcs = typeof getComputedStyle === "function" ? getComputedStyle : null;

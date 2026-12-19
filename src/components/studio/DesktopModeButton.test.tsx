@@ -76,6 +76,9 @@ describe("OS detection & RealDesktopButton", () => {
     expect(popup).toContain("Forma Desktop (Mac &amp; Windows)");
     expect(popup).toContain("https://github.com/Kepocollab/forma");
     expect(popup).toContain("https://github.com/Kepocollab/forma/releases");
+    expect(popup).toMatch(/<a\s+href=\{RELEASES_URL\}[^>]*className="rd-primary forma-press forma-focus-glow"[^>]*data-testid="real-desktop-releases-link"/);
+    expect(popup).toMatch(/<a\s+href=\{REPO_URL\}[^>]*className="rd-text-link forma-focus-glow"[^>]*data-testid="real-desktop-repo-link"/);
+    expect((popup.match(/className="rd-primary/g) ?? []).length).toBe(1);
     expect(popup).toContain('data-testid="real-desktop-dev-toggle"');
     expect(popup).toContain("useState(false)");
     expect(popup).toContain("Open Anyway.");

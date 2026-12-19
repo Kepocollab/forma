@@ -45,6 +45,9 @@ const GREETING_PREFIX_RE = /^(?:bonjour|salut|hello|coucou|hey|hi|bonsoir)[\s,!:
 const EXCLUDED_RE = /\b(?:a mon avis|(?:ton|votre|mon|son)\s+avis|un avis (?:honnete|objectif|rapide|juridique|medical)|avis d'(?:imposition|echeance|expiration|passage|recherche|confidentialite|expulsion|non[- ]imposition)|avis (?:de|du)\s+(?:confidentialite|recherche|passage|echeance|expiration|expulsion|imposition|loyer|medecin)|avis (?:sur|de)\s+(?:ma|la|cette|mon|ce|le)\s+(?:pr|pull request|doc|mail|email|texte|contrat|paragraphe|cv)|code review|pull request review|review comments?|reviews?\s+(?:on|of)\s+(?:my|the|this)\s+(?:pr|pull request|code|doc|resume|cv)|review my resume|deal with|en mode veille)\b|\bc'est bien(?:\s*,)?\s+merci\b|\bfais(?:-|\s+)(?:moi\s+)?un point sur (?:mes taches|ma journee)\b/;
 const EXPLICIT_BYPASS_RE = /\b(?:meilleur prix|best price|tendances?|trends?|trending|news|actualites?|actu|avis|reviews?|comparatif|veille|monid)\b/;
 const PLACE_BLOCKED_RE = /\b(?:compare|comparer|comparaison)\b[^.!?]{0,40}\b(?:appart|appartement|logement|studio|maison|ville|quartier|demenager|demenagement)\b|\b(?:acheter|achat|louer)\b[^.!?]{0,20}\b(?:maison|appartement|appart|logement|terrain)\b|\b(?:rent or buy|buy or rent)\b[^.!?]{0,24}\b(?:place|apartment|house|flat|condo|home|property)\b|\b(?:should i buy|buy)\b[^.!?]{0,20}\b(?:apartment|house|flat|condo|property)\b/;
+const COMPARE_VS_BLOCKED_RE = /\b(?:vs\.?|versus)(?!\w)/;
+const PRICE_COMPARE_RE = /\bcompare(?:r)?\s+(?:les\s+)?prix\b/;
+const COMPARATIF_ALLOW_RE = /\b(?:prix|price|avis|reviews?|moins cher|cheapest|bon plan|promo|deal|monid)\b/;
 
 /* ── Intentions ── */
 const TREND_RE = /\b(?:ca buzz|ca cartonne|qui cartonne|truc qui buzz|ce qui marche sur|buzz|tendances?|trending|viral|top tiktok|top youtube|top x|tourne sur|fait parler|hype|reseaux sociaux|social media|les reseaux|tiktok|youtube|twitter|sur x)\b|\b(?:tendances?|buzz|hype|posts?|tweets?)\s+x\b|\bx\s+(?:trends?|trending)\b|\bon\s+x\b/;
@@ -146,6 +149,11 @@ export function routeMonidPrompt(prompt: string): MonidRouteHit | null {
   const explicitBypass = EXPLICIT_BYPASS_RE.test(clean);
   if (!explicitBypass && (LOCAL_TOOL_RE.test(clean) || WORK_BLOCKED_RE.test(clean) || NOTES_BLOCKED_RE.test(clean))) return null;
   const explicit = /\bmonid\b/.test(clean);
+  if (
+    !explicit &&
+    !PRICE_COMPARE_RE.test(clean) &&
+    (COMPARE_VS_BLOCKED_RE.test(clean) || (/\bcomparatif\b/.test(clean) && !COMPARATIF_ALLOW_RE.test(clean)))
+  ) return null;
   const hasTrend = TREND_RE.test(clean);
   const hasReview = REVIEW_RE.test(clean);
   const strongTrend = /\b(?:ca buzz|ca cartonne|qui cartonne|buzz|tendances?|trends?|trending|viral|top tiktok|top youtube|top x|hype|fait parler|tourne sur)\b/.test(clean);

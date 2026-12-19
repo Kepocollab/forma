@@ -10,7 +10,7 @@ import type { LiveKeyConfig } from "@/engine/types";
 export const MAX_REPLY_CHARS = 24_000;
 const MAX_ERROR_BODY_CHARS = 2_048;
 const STREAM_IDLE_MS = 35_000;
-const DONE_DRAIN_MS = 150;
+const DONE_DRAIN_MS = 600;
 
 export class AgentUnavailable extends Error {
   readonly reason: "quota" | "offline";

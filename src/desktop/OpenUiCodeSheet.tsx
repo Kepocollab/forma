@@ -1,8 +1,9 @@
 /* Live OpenUI Lang 1.0 stream & reactive $state inspector for desktop surfaces (Warm Atelier). */
 import { Check, Copy, X } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 import { usePanelPresence } from "@/components/studio/Popup";
 import { estimateTokenSavings } from "@/engine/metrics";
+import type { AvoidBox } from "./companionOrigin";
 import "@/styles/openuiCodeSheet.css";
 
 export const OPENUI_CODE_EVENT = "forma:openui-code";
@@ -102,12 +103,60 @@ export function summarizeStateValue(raw: unknown, fr: boolean): string | null {
   return trimmed.length > 36 ? `${trimmed.slice(0, 35)}…` : trimmed;
 }
 
+const WIDGET_SELECTOR = ".outil-frame .obj, .nb-board-box, .rich-draw-card";
+
+function boxOverlapArea(a: AvoidBox, b: AvoidBox): number {
+  const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return ow > 0 && oh > 0 ? ow * oh : 0;
+}
+
+/** Picks the less-occluded bottom corner for the OpenUI Lang inspector sheet. */
+export function pickCodeSheetSide(
+  vw: number,
+  vh: number,
+  widgetRects: readonly AvoidBox[],
+  isNative = false,
+): "right" | "left" {
+  if (vw < 640) return "right";
+  const sheetW = Math.min(416, vw - 40);
+  const sheetH = Math.min(320, vh * 0.46);
+  const bottomY = vh - (isNative ? 78 : 66);
+  const topY = bottomY - sheetH;
+  const rightBox: AvoidBox = { left: vw - 20 - sheetW, top: topY, right: vw - 20, bottom: bottomY };
+  const leftMargin = isNative ? 20 : 112;
+  const leftBox: AvoidBox = { left: leftMargin, top: topY, right: leftMargin + sheetW, bottom: bottomY };
+  let rightOverlap = 0;
+  let leftOverlap = 0;
+  for (const rect of widgetRects) {
+    rightOverlap += boxOverlapArea(rightBox, rect);
+    leftOverlap += boxOverlapArea(leftBox, rect);
+  }
+  return rightOverlap > 0 && leftOverlap < rightOverlap ? "left" : "right";
+}
+
+function readVisibleWidgetRects(): AvoidBox[] {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
+  const gcs = typeof getComputedStyle === "function" ? getComputedStyle : null;
+  const out: AvoidBox[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(WIDGET_SELECTOR)) {
+    if (gcs) {
+      const st = gcs(el);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) continue;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width > 2 && r.height > 2) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  }
+  return out;
+}
+
 /** Calm, hairline-framed sheet showing the live OpenUI Lang 1.0 stream and reactive $state updates. */
 export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose }: OpenUiCodeSheetProps): JSX.Element | null {
   const fr = lang === "fr";
   const visible = open && (code.trim().length > 0 || streaming);
   const present = usePanelPresence(visible, 200);
   const [copied, setCopied] = useState(false);
+  const [side, setSide] = useState<"right" | "left">("right");
   const bodyRef = useRef<HTMLPreElement | null>(null);
   const copyTimerRef = useRef(0);
 
@@ -144,6 +193,28 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose }:
     return () => window.removeEventListener("keydown", onKey, true);
   }, [visible, onClose]);
 
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const updateSide = () => {
+      const next = pickCodeSheetSide(
+        window.innerWidth,
+        window.innerHeight,
+        readVisibleWidgetRects(),
+        document.documentElement.dataset.shell === "native",
+      );
+      setSide((prev) => (prev === next ? prev : next));
+    };
+    updateSide();
+    window.addEventListener("resize", updateSide);
+    window.addEventListener("forma:draw-handoff-done", updateSide);
+    window.addEventListener("forma:hit-regions-dirty", updateSide);
+    return () => {
+      window.removeEventListener("resize", updateSide);
+      window.removeEventListener("forma:draw-handoff-done", updateSide);
+      window.removeEventListener("forma:hit-regions-dirty", updateSide);
+    };
+  }, [visible, code]);
+
   if (!present) return null;
 
   const handleCopy = () => {
@@ -159,6 +230,7 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose }:
     <aside
       className="oui-sheet"
       data-testid="openui-code-sheet"
+      data-side={side}
       data-native-hit=""
       data-streaming={streaming ? "true" : "false"}
       data-closing={!visible || undefined}
