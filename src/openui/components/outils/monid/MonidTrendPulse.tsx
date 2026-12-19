@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/outils-monid.css";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -32,7 +33,7 @@ const schema = z.object({
   entries: z.array(z.string()).default([]),
   sourceNote: z.string().default(""),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const isPlatform = (value: unknown): value is MonidPlatform => value === "TikTok" || value === "YouTube" || value === "X";
@@ -45,7 +46,8 @@ export const MonidTrendPulse = defineComponent({
     'Monid pulse curve: TikTok / YouTube / X Top 3 rising-topic luminous wave with 120 Hz morph, live scrub, platform switcher and collapsible 3–4 mini video previews. Pass topic, platform, entries ("Platform|Title|Volume|Growth|p1,p2,…|url1~thumb1;url2~thumb2"), $state bound to "", and lang ("fr" | "en").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const lang: MonidLang = props.lang === "en" ? "en" : "fr";
+    const host = useFormaHost();
+    const lang: MonidLang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const seriesMap = useMemo(() => buildTrendSeries(props.entries, lang), [props.entries, lang]);

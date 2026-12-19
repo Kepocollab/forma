@@ -5,6 +5,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GmailIcon } from "@/components/studio/GoogleBrandIcons";
+import { useFormaHost } from "@/openui/hostContext";
 import { fetchGoogleGmail, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
@@ -13,7 +14,7 @@ import { buildGmailItems, buildGmailLiveQuery, formatGmailCopy, mapLiveGmailMess
 
 const schema = z.object({
   filter: z.enum(["inbox", "unread", "archive", "trash", "spam", "all"]).default("inbox"), query: z.string().default(""),
-  state: reactive(z.string()), lang: z.enum(["fr", "en"]).default("fr"),
+  state: reactive(z.string()), lang: z.enum(["fr", "en"]).optional(),
 });
 const FILTERS: readonly GmailFilter[] = ["inbox", "unread", "archive", "trash", "spam", "all"];
 const LABELS: Readonly<Record<GmailFilter, readonly [string, string]>> = { inbox: ["Boîte", "Inbox"], unread: ["Non lus", "Unread"], archive: ["Archives", "Archive"], trash: ["Corbeille", "Trash"], spam: ["Spam", "Spam"], all: ["Tous", "All"] };
@@ -38,9 +39,8 @@ export const GmailStack = defineComponent({
   description: 'Interactive Gmail envelope stack with 3D flap open, one-line reply, handled/shuffle/undo controls, filters (inbox, unread, archive, trash, spam, all) and accent-folded query search. Pass filter, query, $state bound to "", and lang ("fr" | "en").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const field = useStateField("state", props.state);
-    const lang: WorkspaceLang = props.lang;
-    const fr = lang === "fr";
+    const field = useStateField("state", props.state), host = useFormaHost();
+    const lang: WorkspaceLang = props.lang ?? host?.lang ?? "en", fr = lang === "fr";
     const seedFilter: GmailFilter = props.filter;
     const seedQuery = props.query ?? "";
     const explicitSeed = seedFilter !== "inbox" || seedQuery.trim().length > 0;

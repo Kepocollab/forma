@@ -4,6 +4,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
+import { useFormaHost } from "@/openui/hostContext";
 import { fetchGoogleDrive, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
@@ -17,7 +18,7 @@ const schema = z.object({
   query: z.string().default(""),
   focusFirst: z.boolean().default(false),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 function SheetArt({ doc, fr }: { readonly doc: DriveDocItem; readonly fr: boolean }) {
@@ -84,9 +85,8 @@ export const DriveTray = defineComponent({
     'Interactive Google Drive desk tray with 4 fanned document miniature previews and smooth GPU FLIP focus. Pass query, focusFirst (boolean), $state bound to "", and lang ("fr" | "en").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const field = useStateField("state", props.state);
-    const lang: WorkspaceLang = props.lang;
-    const fr = lang === "fr";
+    const field = useStateField("state", props.state), host = useFormaHost();
+    const lang: WorkspaceLang = props.lang ?? host?.lang ?? "en", fr = lang === "fr";
     const query = props.query ?? "";
     const [liveOn, setLiveOn] = useState(false);
     const [liveDocs, setLiveDocs] = useState<readonly DriveDocItem[] | null>(null);

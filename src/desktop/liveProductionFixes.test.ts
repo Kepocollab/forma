@@ -68,6 +68,8 @@ describe("1. Live AI backend: OpenCode DeepSeek V4.1 Flash high-only & SSE error
     expect(status.provider).toBe("openai-compatible");
     expect(status.model).toBe("deepseek-v4.1-flash");
     expect(status.models).toEqual(["deepseek-v4.1-flash"]);
+    expect(status.reviewedRoute).toBeUndefined();
+    expect(JSON.stringify(status)).not.toContain("opencode.ai");
 
     process.env.OPENCODE_API_KEY = "test-oc-key";
     process.env.OPENCODE_BASE_URL = "https://api.opencode.ai/v1";
@@ -114,11 +116,14 @@ describe("1. Live AI backend: OpenCode DeepSeek V4.1 Flash high-only & SSE error
 
     const fetchMock = vi.fn(async () => sseFrames([PROMO_BLOCKED_SSE]));
     vi.stubGlobal("fetch", fetchMock);
+    const fakeWindow = new EventTarget();
+    vi.stubGlobal("window", fakeWindow);
     const events: string[] = [];
     const onToast = (e: Event) => { events.push((e as CustomEvent<{ message: string }>).detail.message); };
-    if (typeof window !== "undefined") window.addEventListener(LIVE_ERROR_EVENT, onToast);
+    fakeWindow.addEventListener(LIVE_ERROR_EVENT, onToast);
     try {
       const openCalls: Array<{ prompt: string; liveError?: { type: string; status?: number } }> = [];
+      const cannotCalls: string[] = [];
       const env: CompanionRunnerEnv = {
         lang: "en",
         isCurrent: () => true,
@@ -126,7 +131,7 @@ describe("1. Live AI backend: OpenCode DeepSeek V4.1 Flash high-only & SSE error
         setBase: () => {},
         fireCue: () => {},
         pulseActor: () => {},
-        showCannot: () => {},
+        showCannot: (txt) => { cannotCalls.push(txt); },
         setAbort: () => {},
         ops: {
           onOpenChromeSearch: () => {},
@@ -138,9 +143,10 @@ describe("1. Live AI backend: OpenCode DeepSeek V4.1 Flash high-only & SSE error
       await vi.waitFor(() => expect(openCalls).toHaveLength(1));
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(openCalls[0]?.liveError).toMatchObject({ type: "promotion_blocked", status: 429 });
-      if (typeof window !== "undefined") expect(events.some((m) => /429|quota/i.test(m))).toBe(true);
+      expect(events.some((m) => /429|quota/i.test(m))).toBe(true);
+      expect(cannotCalls).toEqual([]);
     } finally {
-      if (typeof window !== "undefined") window.removeEventListener(LIVE_ERROR_EVENT, onToast);
+      fakeWindow.removeEventListener(LIVE_ERROR_EVENT, onToast);
     }
   });
 });
@@ -225,16 +231,19 @@ describe("2B. Monthly budget envelopes: prompt amounts, exact month division, ze
     expect(promptHtml).toContain("Transport");
     expect(promptHtml).not.toContain("139");
 
-    // Explicit CSV fallback without inline prompt amounts skips Total,890,905 -> 905 / 13 = 69.61 -> €69 (never €139)
+    // Explicit CSV with Planned/Actual header computes left = max(0, planned - actual) and skips Total rows
     const csvArgs = extractOutilArgs("enveloppes", "Monthly budget envelopes from Budget_Q4.csv", BUDGET_CSV, "en");
-    expect(csvArgs.envelopes?.some((e) => /^Total:/i.test(e))).toBe(false);
-    expect(csvArgs.envelopes).toHaveLength(5);
+    expect(csvArgs.envelopes).toEqual(["Hosting:120:2", "Design:480:0", "Typography:90:0", "Tools:140:5", "Misc:60:18"]);
     const csvCode = buildLocalFallback("Monthly budget envelopes from Budget_Q4.csv", "enveloppes", "auto", "en", [], "", BUDGET_CSV);
     const csvHtml = renderSsr(csvCode, "en", "Monthly budget envelopes from Budget_Q4.csv");
     expect(csvHtml).toContain("13 days left");
     expect(csvHtml).not.toContain("Total");
     expect(csvHtml).not.toContain("139");
-    expect(csvHtml).toContain(">6<");
-    expect(csvHtml).toContain(">9<");
+    expect(csvHtml).toContain('data-count="5"');
+
+    // CSV with Planned/Left header preserves column 3 directly as remaining balance
+    const leftCsv = "Category,Planned,Left\nGroceries,400,260\nTransport,150,90\nTotal,550,350";
+    const leftArgs = extractOutilArgs("enveloppes", "Monthly budget envelopes from left.csv", leftCsv, "en");
+    expect(leftArgs.envelopes).toEqual(["Groceries:400:260", "Transport:150:90"]);
   });
 });

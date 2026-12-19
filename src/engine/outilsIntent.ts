@@ -67,7 +67,7 @@ const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
   ["abonnements", /\b(?:abonnements?|abos?|subscriptions?|prelevements?|resilier|mensualites|sub ?dial|paye(?:r)?\b[^.!?]{0,24}tous les mois|chaque mois\b[^.!?]{0,24}(?:netflix|spotify|salle|streaming)|(?:netflix|spotify)\b[^.!?]{0,24}(?:spotify|netflix|mois|cher))\b/],
   ["tirelire", /\b(?:tirelire|savings jar|epargner? pour|economiz(?:er|e)|economis(?:er|e)\s+(?:pour|pr|mon|ma|mes|un|une|\d)|mettre\b[^.!?]{0,16}de cote|objectif d'epargne|cagnotte)\b/],
   ["kilo", /\b(?:(?:prix|pri)\s+(?:au|o)\s+(?:kilo|litre)|au kilo|au litre|compare(?:r)?\s+les\s+prix|unit price|balance prix|moins cher entre|lequel est moins cher|\d+\s*(?:g|kg|ml|cl|l)\b[^.!?]{0,24}\d+(?:[.,]\d+)?\s*(?:€|eur|euros?)[^.!?]{0,24}\d+\s*(?:g|kg|ml|cl|l))\b/],
-  ["courses", /\b(?:liste de courses|mes courses|courses|shopping list|grocer(?:y|ies)|supermarche|il me manque\b[^.!?]{0,30}(?:tomates?|lait|pain|oeufs?|beurre|avocats?|pates?)|n'oublie pas d'acheter)\b/],
+  ["courses", /(?<!(?:\d|[$€£]|eur|euros?|usd|dollars?|gbp)\s*)\b(?:liste de courses|liste d'achats|mes courses|faire les courses|courses(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|shopping list|grocer(?:y|ies)(?!\s*[:\-]?\s*(?:[$€£]\s*\d|\d+\s*(?:[$€£]|eur|euros?)))|supermarche|il me manque\b[^.!?]{0,30}(?:tomates?|lait|pain|oeufs?|beurre|avocats?|pates?)|n'oublie pas d'acheter)\b/],
   ["menu", /\b(?:menu de la semaine|menu semaine|weekly menu|meal plan|repas de la semaine|planning des repas|qu'est[- ]ce qu'on mange|idees? de diners?)\b|(?<!\b(?:ouvre|ouvrir|ou est|est)\s+le\s+)\bmenus?\b/],
   ["recette", /\b(?:recet(?:te|e)s?|recipes?|proportions? cuisine|adapter\s+pour\s+\d+\s+pers(?:onnes?)?|(?:faire des )?crepes?\b[^.!?]{0,20}\bpour\s+\d|cuisiner\b[^.!?]{0,24}pour\s+\d)\b/],
   ["corvees", /\b(?:corvee?s?|roue des corvees|chore wheel|chores|taches menageres|qui fait la vaisselle|qui sort les poubelles|qui passe l'aspirateur|tour de role menage|repartir le menage|(?:colloc|coloc)\b.*\bmenage|menage\b.*\b(?:colloc|coloc))\b/],
@@ -95,10 +95,7 @@ function detectOrderedOutils(clean: string): OutilId[] {
     if (m) hits.push({ id, idx: m.index });
   }
   hits.sort((a, b) => a.idx - b.idx);
-  const ids = Array.from(new Set(hits.map((h) => h.id)));
-  const hasEnvelopes = ids.includes("enveloppes");
-  const hasExplicitShopping = /\b(?:liste de courses|liste d'achats|shopping list|grocery list)\b/.test(clean);
-  return (hasEnvelopes && !hasExplicitShopping ? ids.filter((id) => id !== "courses") : ids).slice(0, 5);
+  return Array.from(new Set(hits.map((h) => h.id))).slice(0, 5);
 }
 
 function findOpenOutilsInCode(code?: string): OutilId[] {

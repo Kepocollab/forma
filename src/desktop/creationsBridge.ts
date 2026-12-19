@@ -290,5 +290,5 @@ export function prepareRestoredCreation(creation: SavedCreation): { readonly cod
       if (json) nextState[sv] = json;
     }
   }
-  return { code: applyStateOverridesToCode(creation.code, nextState), state: nextState };
+  return { code: applyStateOverridesToCode(creation.code, nextState, { includeMatrixBoard: false }), state: nextState };
 }

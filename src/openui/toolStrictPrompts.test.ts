@@ -48,7 +48,7 @@ describe("buildDesktopCompareFallback (live neutral default criteria fallback)",
   ];
 
   it.each(cases)(
-    "emits 3 editable domain criteria, reactive $w0/$w1/$w2, and neutral [50, 50, 50] scores for %s (%s)",
+    "emits 3 editable domain criteria, reactive $w0/$w1/$w2, and differentiated trade-off scores for %s (%s)",
     (prompt, lang, [optA, optB], [crit0, crit1, crit2]) => {
       const code = buildDesktopCompareFallback(prompt, lang);
       expect(code).not.toBeNull();
@@ -68,8 +68,9 @@ describe("buildDesktopCompareFallback (live neutral default criteria fallback)",
       expect(code).toContain(`c1 = MatrixCriterion("c1", ${JSON.stringify(crit1)}, $w1)`);
       expect(code).toContain(`c2 = MatrixCriterion("c2", ${JSON.stringify(crit2)}, $w2)`);
 
-      expect(code).toContain(`o0 = MatrixCandidate("opt0", ${JSON.stringify(optA)}, "", [50, 50, 50], "", "", "", @Set($pick, "opt0"))`);
-      expect(code).toContain(`o1 = MatrixCandidate("opt1", ${JSON.stringify(optB)}, "", [50, 50, 50], "", "", "", @Set($pick, "opt1"))`);
+      expect(code).toContain(`o0 = MatrixCandidate("opt0", ${JSON.stringify(optA)}, "", [70, 65, 40], "", "", "", @Set($pick, "opt0"))`);
+      expect(code).toContain(`o1 = MatrixCandidate("opt1", ${JSON.stringify(optB)}, "", [40, 45, 75], "", "", "", @Set($pick, "opt1"))`);
+      expect(code).not.toContain("[50, 50, 50]");
 
       for (const word of FORBIDDEN_TECH_CRITERIA) expect(code).not.toContain(word);
       for (const score of FORBIDDEN_FAKE_SCORES) expect(code).not.toContain(score);

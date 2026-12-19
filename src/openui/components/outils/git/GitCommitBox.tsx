@@ -20,7 +20,7 @@ const schema = z.object({
   branch: z.string().default("etude-lumen"),
   files: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const isCommitState = (v: unknown): v is CommitBoxState =>
@@ -34,7 +34,7 @@ export const GitCommitBox = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const rawFiles = Array.isArray(props.files) ? props.files : [];

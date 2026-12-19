@@ -113,7 +113,7 @@ export function startNotebookDrag(
 export function useNotebookSaveMenu(opts: {
   nb: NotebookState; boxRef: RefObject<HTMLDivElement | null>; wrapRef: RefObject<HTMLDivElement | null>;
   lang: "fr" | "en"; workspaceId?: string; onAppendText: (text: string) => void; onCloseNotebook: () => void;
-}): { scale: OutilScale; expanded: boolean; toggleExpand: () => void; save: () => void; onContextMenu: (e: ReactMouseEvent<HTMLElement>) => void; menu: JSX.Element } {
+}): { scale: OutilScale; expanded: boolean; toggleExpand: () => void; inspectCode: () => void; save: () => void; onContextMenu: (e: ReactMouseEvent<HTMLElement>) => void; menu: JSX.Element } {
   const [menu, setMenu] = useState({ open: false, x: 0, y: 0, canPaste: false });
   const [scaleIdx, setScaleIdx] = useState(2);
   const scale: OutilScale = OUTIL_SCALE_STEPS[scaleIdx] ?? 1;
@@ -186,10 +186,14 @@ export function useNotebookSaveMenu(opts: {
     void readClipboard(true).then((txt) => { if (txt.trim()) opts.onAppendText(txt); });
   }, [opts.onAppendText]);
   const toggleExpand = useCallback(() => applyScaleIdx(scaleIdx >= 3 ? 2 : 3), [applyScaleIdx, scaleIdx]);
+  const inspectCode = useCallback(() => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } }));
+  }, []);
   return {
     scale,
     expanded: scale > 1.05,
     toggleExpand,
+    inspectCode,
     save: handleSave,
     onContextMenu,
     menu: (
@@ -198,7 +202,7 @@ export function useNotebookSaveMenu(opts: {
         label={opts.lang === "fr" ? "Actions du carnet" : "Notebook actions"}
         onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
         onCopy={handleCopy} onPaste={handlePaste}
-        onInspectCode={() => window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } }))}
+        onInspectCode={inspectCode}
         onSave={handleSave} onCloseWidget={opts.onCloseNotebook}
         onClose={() => setMenu((prev) => ({ ...prev, open: false }))} />
     ),

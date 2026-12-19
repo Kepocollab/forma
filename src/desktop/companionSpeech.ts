@@ -93,7 +93,11 @@ function cleanWebQuery(raw: string): string {
   return query.replace(/^["'«“]+|["'»”]+$/g, "").replace(/[?.!]+$/, "").trim() || trimmed;
 }
 /** Routes one raw desktop prompt through the AI-first fast-path. */
-export function classifyDesktopPrompt(raw: string, lang: Lang): CompanionIntent {
+export function classifyDesktopPrompt(
+  raw: string,
+  lang: Lang,
+  opts?: { readonly hasActiveSurface?: boolean },
+): CompanionIntent {
   const text = raw.trim();
   const clean = plain(text);
   if (!clean) return { kind: "chat" };
@@ -102,7 +106,7 @@ export function classifyDesktopPrompt(raw: string, lang: Lang): CompanionIntent 
   const shape = trimEdges(clean.replace(/[,.;:!?]+/g, " ").replace(/\s+/g, " ").trim());
   if (/^(?:burn the chat|brule(?:r|z)? le chat)$/.test(shape)) return { kind: "greeting", reply: "", silent: true, quiet: true };
   if (routeGitOutilPrompt(text, lang)?.confidence !== "explicit") {
-    const accessory = classifyAccessoryIntent(text, getTraitOutfit());
+    const accessory = classifyAccessoryIntent(text, getTraitOutfit(), opts);
     if (accessory) return { kind: "accessory", action: accessory };
   }
   if (DESTRUCTIVE_RE.test(clean)) return { kind: "cannot", reply: cannotReply(lang) };

@@ -15,9 +15,9 @@ const FOLDER_ALIASES: readonly { id: string; tokens: readonly string[]; phrases?
   { id: "trash", tokens: ["corbeille", "trash"], phrases: ["recycle bin"] },
 ];
 const ALIAS_TOKENS = new Set(FOLDER_ALIASES.flatMap((entry) => entry.tokens));
-const GENERIC_REF = new Set(["dossier", "dossiers", "fichier", "fichiers", "file", "files", "folder", "folders"]);
-const INLINE_AMOUNT_RE = /(?:[$€£]\s*\d|\d\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp))/i;
-const EXPLICIT_FILE_RE = /\b(?:fichier|fichiers|file|files|csv|txt|md|pdf|dossier|dossiers|folder|folders|documents?|downloads?|telechargements?|bureau|desktop|q4|spreadsheet|tableur)\b/i;
+const EXPLICIT_FOLDER_TOKENS = new Set(["downloads", "download", "telechargements", "telechargement", "documents", "bureau", "desktop", "pictures", "corbeille", "trash"]);
+const GENERIC_REF = new Set(["dossier", "dossiers", "fichier", "fichiers", "file", "files", "folder", "folders", "explorer", "explorateur"]);
+const FILE_EXT_RE = /\.[a-z0-9]{2,5}\b|\b(?:csv|txt|md|pdf|html|url|png|spreadsheet|tableur)\b/i;
 const MIME_BY_EXT: Record<NonNullable<DesktopFileNode["ext"]>, string> = {
   md: "text/markdown", txt: "text/plain", csv: "text/csv", html: "text/html",
   pdf: "application/pdf", url: "text/plain", png: "image/png",
@@ -28,15 +28,13 @@ function directNameMatch(norm: string, rawName: string): boolean {
   if (!name) return false;
   if (norm.includes(name)) return true;
   const stem = name.slice(0, Math.max(0, name.lastIndexOf(" "))).trim() || name;
-  return stem.length >= 3 && norm.includes(stem);
+  return stem.includes(" ") && stem.length >= 6 && norm.includes(stem);
 }
-function hasReference(norm: string, tokens: ReadonlySet<string>, nodes: readonly DesktopFileNode[]): boolean {
-  for (const token of tokens) if (ALIAS_TOKENS.has(token) || GENERIC_REF.has(token)) return true;
-  if (norm.includes("recycle bin")) return true;
+function hasReference(rawPrompt: string, norm: string, tokens: ReadonlySet<string>, nodes: readonly DesktopFileNode[]): boolean {
+  for (const token of tokens) if (EXPLICIT_FOLDER_TOKENS.has(token) || GENERIC_REF.has(token)) return true;
+  if (norm.includes("recycle bin") || FILE_EXT_RE.test(rawPrompt)) return true;
   for (const node of nodes) {
-    if (node.kind !== "file") continue;
-    if (directNameMatch(norm, node.name)) return true;
-    for (const part of normalize(node.name).split(" ")) if (part.length >= 3 && tokens.has(part)) return true;
+    if (node.kind === "file" && directNameMatch(norm, node.name)) return true;
   }
   return false;
 }
@@ -137,9 +135,7 @@ export function resolveDesktopToolContext(prompt: string, nodes: readonly Deskto
   const norm = normalize(prompt);
   if (!norm) return null;
   const tokens = new Set(norm.split(" "));
-  if (!hasReference(norm, tokens, nodes)) return null;
-  const hasDirectFile = nodes.some((node) => node.kind === "file" && directNameMatch(norm, node.name));
-  if (!hasDirectFile && INLINE_AMOUNT_RE.test(prompt) && !EXPLICIT_FILE_RE.test(norm)) return null;
+  if (!hasReference(prompt, norm, tokens, nodes)) return null;
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const targetFolders = detectTargetFolders(norm, tokens, new Set(byId.keys()));
   const words = [...tokens].filter((token) => token.length >= 3 && !STOP_WORDS.has(token) && !ALIAS_TOKENS.has(token) && !GENERIC_REF.has(token));

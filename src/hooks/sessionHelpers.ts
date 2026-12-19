@@ -1,4 +1,5 @@
 import type { ActionEvent } from "@openuidev/react-lang";
+import { applyMatrixOverridesToCode } from "./matrixStateCode";
 
 export type FormaActionEvent = Omit<ActionEvent, "type" | "params" | "humanFriendlyMessage"> & {
   readonly type: string;
@@ -96,13 +97,13 @@ export function dispatchAction(event: FormaActionEvent, handlers: ActionHandlers
 export function applyStateOverridesToCode(
   code: string,
   overrides: Record<string, unknown> | undefined,
+  opts?: { readonly includeMatrixBoard?: boolean },
 ): string {
   if (!overrides) return code;
   const entries = Object.entries(overrides).map(([rawKey, raw]) => {
     const key = rawKey.startsWith("$") ? rawKey : `$${rawKey}`;
     return [key, raw, rawKey.startsWith("$")] as const;
   }).filter(([key, , hadDollar]) => /^\$[a-zA-Z_]\w*$/.test(key) && (hadDollar || new RegExp(`\\${key}\\b`).test(code)));
-  if (entries.length === 0) return code;
   let next = code;
   const missing: string[] = [];
   for (const [key, raw] of entries) {
@@ -121,11 +122,13 @@ export function applyStateOverridesToCode(
     if (rx.test(next)) next = next.replace(rx, () => `${key} = ${literal}`);
     else if (new RegExp(`${escaped}\\b`).test(next)) missing.push(`${key} = ${literal}`);
   }
-  if (missing.length === 0) return next;
-  const lines = next.split("\n");
-  const rootIdx = lines.findIndex((line) => /^\s*root\s*=/.test(line));
-  lines.splice(rootIdx >= 0 ? rootIdx + 1 : 0, 0, ...missing);
-  return lines.join("\n");
+  if (missing.length > 0) {
+    const lines = next.split("\n");
+    const rootIdx = lines.findIndex((line) => /^\s*root\s*=/.test(line));
+    lines.splice(rootIdx >= 0 ? rootIdx + 1 : 0, 0, ...missing);
+    next = lines.join("\n");
+  }
+  return opts?.includeMatrixBoard === false ? next : applyMatrixOverridesToCode(next, overrides);
 }
 
 export function readSavedLiveModel(): string | null {

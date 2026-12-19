@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
@@ -20,7 +21,7 @@ const schema = z.object({
   departure: z.string().default("08:15"),
   steps: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 type DragSession = { id: string; mode: "resize" | "move"; x: number; startDur: number; startOffset: number; ppm: number; span: number; moved: boolean };
@@ -32,7 +33,8 @@ export const MorningRoutine = defineComponent({
   props: schema,
   component: ({ props, bindSource }) => {
     const field = useStateField("state", props.state);
-    const lang: TempsLang = props.lang;
+    const host = useFormaHost();
+    const lang: TempsLang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const [routine, setRoutine] = useState<RoutinePersistedState>(() =>
       buildRoutineInitialState(typeof field.value === "string" ? field.value : undefined, props.departure, props.steps, lang, loadLastToolState<RoutinePersistedState>("routine")),

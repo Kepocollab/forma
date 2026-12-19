@@ -28,12 +28,12 @@ export const SavingsJar = defineComponent({
     saved: z.number().default(240),
     weekly: z.number().default(25),
     state: reactive(z.string()),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   component: ({ props }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const uid = useId().replace(/:/g, "");

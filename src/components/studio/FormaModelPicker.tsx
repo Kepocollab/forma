@@ -203,7 +203,7 @@ export function FormaModelPicker({
       {present && typeof document !== "undefined" ? createPortal(
         <div ref={listRef} inert={!open} data-closing={!open || undefined} data-forma-portal="" id={listboxId} role="listbox"
           aria-label={ariaLabel} data-testid={testId ? `${testId}-menu` : "forma-model-menu"} style={{ backgroundColor: "var(--glass-modal)" }}
-          className="forma-select-menu forma-glass-modal fixed z-[120] max-h-[min(360px,60dvh)] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
+          className="forma-select-menu forma-glass-modal fixed z-[280] max-h-[min(360px,60dvh)] overflow-y-auto overscroll-contain rounded-[16px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-z3)]">
           <div ref={roving.containerRef} className="relative forma-roving-host"
             onPointerMove={roving.onPointerMove} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
             <RovingPill style={roving.pillStyle} />

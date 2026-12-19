@@ -34,13 +34,18 @@
   --sf-tab-active: #2E2A24;
 }
 
-/* Home & desktop bare optical frosted-glass folder (no frame, no title) */
+/* Home & desktop optical frosted-glass folder with quiet caption */
 .sf-home-btn {
-  position: absolute; left: 22px; bottom: 20px; z-index: 3;
-  display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 12px;
+  position: absolute; left: 22px; bottom: 16px; z-index: 3;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 12px;
   background: transparent; box-shadow: none; cursor: pointer; overflow: visible;
   transition: transform 200ms var(--ease-tactile), opacity 160ms var(--ease-tactile);
 }
+.sf-home-label {
+  font: 550 11.5px/1.15 var(--font-sans); letter-spacing: -0.005em; color: var(--fg-muted);
+  transition: color 160ms var(--ease-tactile);
+}
+.sf-home-btn:is(:hover, :focus-visible) .sf-home-label { color: var(--fg); }
 .sf-home-btn:hover { transform: translate3d(0, -2px, 0); }
 .sf-home-btn:active { transform: scale(0.96); transition-duration: 90ms; }
 .sf-home-btn[data-hidden="true"] { opacity: 0; pointer-events: none; }

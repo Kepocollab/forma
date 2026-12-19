@@ -208,6 +208,9 @@ export function OutilFrame({
     dispatchOutilSaveEvent(toolId, title, ink, frameRef.current);
   };
 
+  const handleInspectCode = allowSave && host
+    ? () => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } })); }
+    : undefined;
   const hasSelection = Boolean(selectedText.trim());
   const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : frameRef.current;
   const menuNode = (
@@ -215,7 +218,7 @@ export function OutilFrame({
       restoreFocusTo={restoreTarget} onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
       onCopy={() => { if (!hasSelection || closingRef.current) return; void writeClipboardSafe(selectedText.trim()); emitOutilToast(host?.lang === "en" ? "Copied." : "Copié."); }}
       onPaste={() => void readClipboardIfGranted().then((txt) => { if (mountedRef.current && !closingRef.current && txt.trim() && (!canPaste || canPaste(txt))) onPasteText?.(txt); })}
-      onInspectCode={allowSave && host ? () => window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } })) : undefined}
+      onInspectCode={handleInspectCode}
       onCloseWidget={onClose || host ? handleCloseClick : undefined}
       onSave={allowSave && (onSave || host) ? handleSaveClick : undefined}
       onClose={() => setMenu((prev) => ({ ...prev, open: false }))} />
@@ -257,8 +260,9 @@ export function OutilFrame({
       </div>
       <WidgetActionBar
         variant="floating"
-        lang={host?.lang ?? "fr"}
+        lang={host?.lang ?? "en"}
         expanded={expanded}
+        onInspectCode={handleInspectCode}
         onSave={allowSave && (onSave || host) ? handleSaveClick : undefined}
         onToggleExpand={toggleExpand}
         onClose={onClose || host ? handleCloseClick : undefined}

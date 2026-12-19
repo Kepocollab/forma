@@ -1,8 +1,11 @@
 /* Raw SSE & HTTP helper for Forma's Action-First companion router (captures HTTP + SSE errors). */
 import { withConnectors } from "@/connectors/demo/registry";
-import { parseErrorPayload } from "@/engine/liveShared";
+import { streamBrowserCompletion } from "@/engine/browserLive";
+import { getSessionLiveKey } from "@/engine/liveClient";
+import { LiveStreamError, parseErrorPayload } from "@/engine/liveShared";
+import { postLiveRequest } from "@/engine/liveWire";
 import { containsSecretLeak } from "@/engine/openuiSanitize";
-import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
+import type { LiveAttachmentPart, LiveErrorInfo, LiveKeyConfig } from "@/engine/types";
 import { COMPANION_ACTION_PROMPT } from "./companionAction";
 import { classifyLiveError } from "./liveErrorNotice";
 
@@ -10,6 +13,8 @@ type Lang = "fr" | "en";
 type ReplyState = { reply: string; finished: boolean; error: LiveErrorInfo | null };
 
 const COMPANION_TIMEOUT_MS = 28_000;
+const DONE_DRAIN_MS = 150;
+const isStaticStatus = (s: number): boolean => s === 404 || s === 405 || s === 501;
 
 export interface CompanionRawResult {
   readonly text: string | null;
@@ -99,11 +104,12 @@ async function consumeReplyStream(
   const decoder = new TextDecoder();
   const state: ReplyState = { reply: "", finished: false, error: null };
   let buffer = "";
+  let eof = false;
   try {
     for (;;) {
       if (signal.aborted) throw new Error("aborted");
       const chunk = await reader.read();
-      if (chunk.done) break;
+      if (chunk.done) { eof = true; break; }
       buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, "\n");
       let split = buffer.indexOf("\n\n");
       while (split >= 0) {
@@ -117,12 +123,47 @@ async function consumeReplyStream(
     if (!state.finished) {
       buffer += decoder.decode().replace(/\r\n/g, "\n");
       if (buffer.trim()) consumeFrame(buffer.trim(), state);
+    } else if (!eof && !signal.aborted) {
+      const drainTimer = globalThis.setTimeout(() => { void reader.cancel().catch(() => undefined); }, DONE_DRAIN_MS);
+      try {
+        while (!eof && !signal.aborted) {
+          const tail = await reader.read();
+          if (tail.done) { eof = true; break; }
+        }
+      } catch { /* closed or cancelled by safeguard */ }
+      finally { globalThis.clearTimeout(drainTimer); }
     }
   } finally {
-    await reader.cancel().catch(() => undefined);
+    if (!eof) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
   return { reply: state.reply, error: state.error };
+}
+
+async function tryDirectCompanionByok(
+  byok: LiveKeyConfig,
+  sent: string,
+  systemAddendum: string,
+  signal: AbortSignal,
+  extra?: { currentCode?: string | null; attachments?: readonly LiveAttachmentPart[] },
+): Promise<CompanionRawResult> {
+  try {
+    const direct = await streamBrowserCompletion({
+      config: byok, prompt: sent, currentCode: extra?.currentCode?.trim() || undefined,
+      attachments: extra?.attachments, systemAddendum, signal, rawText: true, onCode: () => undefined,
+    });
+    const raw = direct.code.trim();
+    if (!raw || /^\s*<(?:!doctype|html)/i.test(raw) || containsSecretLeak(raw)) {
+      return { text: null, status: 200, nonRetryable: false, error: null };
+    }
+    return { text: raw, status: 200, nonRetryable: false, error: null };
+  } catch (err) {
+    if (err instanceof LiveStreamError) {
+      const kind = classifyLiveError(err.info);
+      return { text: null, status: err.info.status ?? null, nonRetryable: kind === "quota" || kind === "auth", error: err.info };
+    }
+    return { text: null, status: null, nonRetryable: false, error: null };
+  }
 }
 
 export async function fetchCompanionRawWithStatus(
@@ -135,26 +176,33 @@ export async function fetchCompanionRawWithStatus(
   const base = prompt.trim();
   const sent = includeLinked ? withConnectors(base) : base;
   if (!sent || signal?.aborted) return { text: null, status: null, nonRetryable: false, error: null };
+  const byok = getSessionLiveKey();
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
   const timeout = globalThis.setTimeout(() => controller.abort(), COMPANION_TIMEOUT_MS);
   try {
-    const body = {
-      prompt: sent,
-      currentCode: extra?.currentCode?.trim() || null,
-      model: null,
-      systemAddendum,
-      ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
-    };
-    const response = await fetch("/api/live", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: controller.signal,
-      body: JSON.stringify(body),
-    });
+    let response: Response;
+    try {
+      response = await postLiveRequest(
+        sent,
+        extra?.currentCode?.trim() || undefined,
+        byok?.model?.trim() || undefined,
+        controller.signal,
+        byok,
+        { systemAddendum, ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}) },
+      );
+    } catch (err) {
+      if (byok && !controller.signal.aborted && err instanceof LiveStreamError && (err.info.type === "network_error" || err.info.type === "timeout")) {
+        return await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+      }
+      return { text: null, status: null, nonRetryable: false, error: null };
+    }
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (byok && (isStaticStatus(response.status) || contentType.includes("text/html"))) {
+      void response.body?.cancel().catch(() => undefined);
+      return await tryDirectCompanionByok(byok, sent, systemAddendum, controller.signal, extra);
+    }
     if (!response.ok) {
       const s = response.status;
       const errText = await response.text().catch(() => "");
@@ -164,7 +212,6 @@ export async function fetchCompanionRawWithStatus(
         : { type: "http_error", message: errText.trim().slice(0, 180) || `HTTP ${s}`, status: s };
       return { text: null, status: s, nonRetryable: s === 429 || s === 401 || s === 403, error };
     }
-    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
     if (contentType.includes("text/html")) return { text: null, status: response.status, nonRetryable: false, error: null };
     if (contentType.includes("text/event-stream") && response.body) {
       const streamRes = await consumeReplyStream(response.body, controller.signal);

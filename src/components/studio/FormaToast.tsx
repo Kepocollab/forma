@@ -80,7 +80,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
   const fr = lang === "fr";
 
   return (
-    <div className="forma-toast-anchor forma-toast-layer">
+    <div className="forma-toast-anchor forma-toast-layer" data-tone={displayed.tone === "warn" ? "warn" : undefined}>
       <div
         role="status"
         aria-live="polite"

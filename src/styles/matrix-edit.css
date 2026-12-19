@@ -27,7 +27,7 @@
   transform: scaleX(0);
   transition: transform 200ms var(--ease-hover);
 }
-.matrix-criterion-rename-btn:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+.matrix-criterion-rename-btn:focus-visible::after { transform: scaleX(1); }
 .matrix-criterion-pencil {
   flex-shrink: 0;
   width: 12px;
@@ -36,7 +36,7 @@
   opacity: 0.45;
   transition: opacity 180ms var(--ease-hover), color 180ms var(--ease-hover);
 }
-.matrix-criterion-rename-btn:is(:hover, :focus-visible) .matrix-criterion-pencil { opacity: 1; color: var(--fg); }
+.matrix-criterion-rename-btn:focus-visible .matrix-criterion-pencil { opacity: 1; color: var(--fg); }
 
 .matrix-criterion-input {
   min-width: 6rem;
@@ -67,7 +67,6 @@
   cursor: pointer;
   transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover);
 }
-.matrix-criterion-remove:hover { background: var(--surface-hover); color: var(--fg); }
 
 .matrix-add-crit-btn {
   display: flex;
@@ -86,7 +85,12 @@
   cursor: pointer;
   transition: background-color 220ms var(--ease-hover), color 220ms var(--ease-hover);
 }
-.matrix-add-crit-btn:hover { background: var(--surface-hover); color: var(--fg); }
+@media (hover: hover) {
+  .matrix-criterion-rename-btn:hover::after { transform: scaleX(1); }
+  .matrix-criterion-rename-btn:hover .matrix-criterion-pencil { opacity: 1; color: var(--fg); }
+  .matrix-criterion-remove:hover,
+  .matrix-add-crit-btn:hover { background: var(--surface-hover); color: var(--fg); }
+}
 
 .matrix-add-crit-form,
 .matrix-score-editor {

@@ -22,7 +22,7 @@ function defineLazyWorkspace<T extends z.ZodObject<z.ZodRawShape>>(
   });
 }
 
-const langSchema = z.enum(["fr", "en"]).default("fr");
+const langSchema = z.enum(["fr", "en"]).optional();
 const stateSchema = reactive(z.string());
 
 export const GmailStack = defineLazyWorkspace(

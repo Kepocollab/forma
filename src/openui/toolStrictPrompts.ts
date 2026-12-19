@@ -244,43 +244,7 @@ export function buildToolStrictPrompt(toolId: DrawableToolId, lang: "fr" | "en")
   ].join("\n");
 }
 
-function defaultCompareCriteria(prompt: string, fr: boolean): readonly [string, string, string] {
-  if (/\b(?:rent|buy|louer|acheter|house|home|appart|maison|lease)/i.test(prompt)) {
-    return fr ? ["Coût mensuel", "Flexibilité", "Valeur long terme"] : ["Monthly cost", "Flexibility", "Long-term value"];
-  }
-  if (/\b(?:paris|lyon|tokyo|lisbon|berlin|london|nyc|city|ville|trip|move|relocate)/i.test(prompt)) {
-    return fr ? ["Coût de vie", "Cadre de vie", "Accès"] : ["Cost of living", "Lifestyle", "Access"];
-  }
-  return fr ? ["Coût", "Usage quotidien", "Durabilité"] : ["Cost", "Daily fit", "Longevity"];
-}
-
-/** Builds a live, neutral WeightedMatrix fallback for `A vs B` desktop comparisons (balanced 50/50/50 starting scores, editable criteria). */
-export function buildDesktopCompareFallback(prompt: string, lang: Lang): string | null {
-  const cleaned = prompt.trim().replace(/^(?:compare(?:r|-moi)?|choisi[rs]?|j['’]h[ée]site\s+entre|which\s+is\s+better|between|entre)\s+/i, "").replace(/\s+(?:pour|for)\s+[^?!.]+$/i, "").replace(/[?!.]+$/, "");
-  let parts = cleaned.split(/\s+(?:vs\.?|versus|contre)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
-  if (parts.length < 2 && /\b(?:compar|h[ée]site|entre|between|better)\b/i.test(prompt)) {
-    parts = cleaned.split(/\s+(?:et|ou|and|or)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
-  }
-  if (parts.length < 2) return null;
-  const opts = parts.slice(0, 4);
-  const fr = lang !== "en";
-  const title = opts.join(" vs ");
-  const criteria = defaultCompareCriteria(prompt, fr);
-  const cLines = criteria.map((label, i) => `c${i} = MatrixCriterion("c${i}", ${J(label)}, $w${i})`);
-  const rows = opts.map((name, i) => {
-    const id = `opt${i}`;
-    return `o${i} = MatrixCandidate(${J(id)}, ${J(name)}, "", [50, 50, 50], "", "", "", @Set($pick, ${J(id)}))`;
-  });
-  return [
-    "root = Surface([head, board])",
-    '$pick = "opt0"',
-    "$w0 = 50", "$w1 = 50", "$w2 = 50",
-    `head = SurfaceHeader(${J(title)}, ${J(`${opts.length} options`)})`,
-    `board = WeightedMatrix(${J(fr ? "Comparatif" : "Comparison")}, $pick, [c0, c1, c2], [${opts.map((_, i) => `o${i}`).join(", ")}])`,
-    ...cLines,
-    ...rows,
-  ].join("\n");
-}
+export { buildDesktopCompareFallback } from "./desktopCompareFallback";
 
 /** Warms the lazy chunk that renders the given tool so streaming paints on the first frame. */
 export function preloadToolChunk(toolId: DrawableToolId): void {

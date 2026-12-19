@@ -10,6 +10,7 @@ export interface RichSurfaceFrameProps {
   readonly className: string;
   readonly cardRef: RefObject<HTMLDivElement | null>;
   readonly onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  readonly onInspectCode?: () => void;
   readonly onSave?: () => void;
   readonly expanded?: boolean;
   readonly onToggleExpand?: () => void;
@@ -22,7 +23,7 @@ export interface RichSurfaceFrameProps {
 
 export function RichSurfaceFrame({
   drawKey, restored, streaming, className, cardRef, onContextMenu,
-  onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "fr", children,
+  onInspectCode, onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "en", children,
 }: RichSurfaceFrameProps) {
   const [drawState, setDrawState] = useState<DrawState>(() => (restored || prefersReduced() ? "drawn" : "pending"));
   const frameRef = useRef<HTMLDivElement>(null);
@@ -53,6 +54,10 @@ export function RichSurfaceFrame({
     return () => cancelOutilDraw("rich-surface");
   }, [drawKey, restored, streaming]);
 
+  const inspectCode = onInspectCode ?? (() => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } }));
+  });
+
   return (
     <div ref={frameRef} className="rich-draw-frame pointer-events-none relative" data-draw-state={drawState} data-closing={closing ? "true" : undefined}>
       <div ref={stageRef} className="outil-stage">
@@ -67,6 +72,7 @@ export function RichSurfaceFrame({
             lang={lang}
             expanded={expanded}
             closeLabel={closeLabel}
+            onInspectCode={inspectCode}
             onSave={onSave}
             onToggleExpand={onToggleExpand}
             onClose={onClose}

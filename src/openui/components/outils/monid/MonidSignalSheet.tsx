@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-monid.css";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
@@ -15,7 +16,7 @@ const schema = z.object({
   findings: z.array(z.string()).default([]),
   sourceNote: z.string().default(""),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 export const MonidSignalSheet = defineComponent({
@@ -24,7 +25,8 @@ export const MonidSignalSheet = defineComponent({
     'Airy editorial Monid press index card: one amber hero stat, a traced ink hairline and three single-line findings with inline source links. Pass title, domain, metrics ("Label|Value"), findings ("Headline|Detail|Source|https://…"), $state bound to "", and lang ("fr" | "en").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const lang: MonidLang = props.lang === "en" ? "en" : "fr";
+    const host = useFormaHost();
+    const lang: MonidLang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     void field;

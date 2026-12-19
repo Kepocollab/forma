@@ -16,7 +16,7 @@ import {
 
 export function validateEnvelopesState(raw: unknown): EnvelopesState | null {
   if (!raw || typeof raw !== "object") return null;
-  const obj = raw as { envelopes?: unknown; last?: unknown };
+  const obj = raw as { envelopes?: unknown; last?: unknown; period?: unknown };
   if (!Array.isArray(obj.envelopes) || obj.envelopes.length === 0) return null;
   const envelopes: EnvelopeEntry[] = [];
   for (const item of obj.envelopes) {
@@ -33,7 +33,8 @@ export function validateEnvelopesState(raw: unknown): EnvelopesState | null {
     typeof (obj.last as { amount?: unknown }).amount === "number"
       ? { idx: (obj.last as { idx: number }).idx, amount: (obj.last as { amount: number }).amount }
       : null;
-  return { envelopes, last };
+  const period = obj.period === "week" || obj.period === "month" ? obj.period : undefined;
+  return period ? { envelopes, last, period } : { envelopes, last };
 }
 
 export function validateBillState(raw: unknown, fallbackPeopleCount: number): BillSplitState | null {

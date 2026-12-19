@@ -184,7 +184,11 @@ export function WeightedAddCriterionForm() {
   };
   return (
     <div className="flex flex-col">
-      {!open ? <button ref={openerRef} type="button" onClick={() => setOpen(true)} className="matrix-add-crit-btn forma-press forma-focus-glow">{fr ? "+ Ajouter un critère" : "+ Add criterion"}</button> : null}
+      <div className="forma-liquid-expand" data-open={!open ? "true" : "false"} aria-hidden={open} inert={open}>
+        <div className="forma-liquid-inner">
+          <button ref={openerRef} type="button" onClick={() => setOpen(true)} className="matrix-add-crit-btn forma-press forma-focus-glow">{fr ? "+ Ajouter un critère" : "+ Add criterion"}</button>
+        </div>
+      </div>
       <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
         <div className="forma-liquid-inner">
           <form noValidate onSubmit={submit} aria-label={fr ? "Ajouter un critère" : "Add a criterion"}

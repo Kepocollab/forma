@@ -1,11 +1,12 @@
 /* Cartes OpenUI sobres (Clarifier, Plug-in manquant, Repli gracieux) — Warm Vellum/Charcoal. */
 import { useEffect, useState } from "react";
-import { HelpCircle, KeyRound, Plug, RotateCcw } from "lucide-react";
+import { HelpCircle, KeyRound, Laptop, Plug, RotateCcw } from "lucide-react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
 import { GitIcon, GitHubIcon, MonidIcon } from "@/components/studio/GitBrandIcons";
 import { configureMonidKey, fetchMonidStatus, MonidClientError, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils.css";
 
 function renderPluginBrand(plugin: string) {
@@ -98,10 +99,11 @@ export const OutilClarify = defineComponent({
   props: z.object({
     question: z.string(),
     choices: z.array(z.string()),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   component: ({ props, bindSource }) => {
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "en") === "fr";
     const choices = (props.choices ?? []).filter((c) => typeof c === "string" && c.trim().length > 0).slice(0, 6);
     return (
       <section
@@ -141,10 +143,11 @@ export const OutilPluginPrompt = defineComponent({
   props: z.object({
     plugin: z.string(),
     reason: z.string(),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   component: ({ props, bindSource }) => {
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "en") === "fr";
     const plugin = props.plugin.trim() || "Plug-in";
     const isMonid = plugin.toLowerCase().includes("monid");
     const cta = fr ? `Connecter ${plugin}` : `Connect ${plugin}`;
@@ -188,10 +191,11 @@ export const OutilFallback = defineComponent({
   props: z.object({
     title: z.string(),
     note: z.string(),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   component: ({ props, bindSource }) => {
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "en") === "fr";
     const title = props.title.trim() || (fr ? "Service momentanément indisponible" : "Temporarily unavailable");
     const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
     const note = props.note.trim();
@@ -216,6 +220,15 @@ export const OutilFallback = defineComponent({
             >
               <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{fr ? "Réessayer" : "Retry"}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="outil-fallback-local"
+              onClick={() => emitCustomEvent("forma:outil-local", { title })}
+              className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              <Laptop size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span>{fr ? "Mode local" : "Open locally"}</span>
             </button>
             <button
               type="button"

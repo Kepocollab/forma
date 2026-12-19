@@ -24,23 +24,23 @@ export const WeeklyEnvelopes = defineComponent({
   props: z.object({
     envelopes: z.array(z.string()).default([]),
     state: reactive(z.string()),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
     period: z.enum(["week", "month"]).optional(),
   }),
   component: ({ props }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const rawList = Array.isArray(props.envelopes) ? props.envelopes : [];
-    const period = detectEnvelopePeriod(props.period, host?.prompt, rawList);
+    const defaultPeriod = detectEnvelopePeriod(props.period, host?.prompt, rawList);
     const currency = host?.currency ?? detectCurrency(rawList.join(" "), lang);
     const sym = CURRENCY_SYMBOL[currency];
     const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
-    const propsSig = JSON.stringify({ envelopes: rawList, lang, period });
+    const propsSig = JSON.stringify({ envelopes: rawList, lang, period: defaultPeriod });
 
-    const fallback = useCallback(() => ({ envelopes: parseEnvelopes(rawList, lang), last: null }), [propsSig, lang]);
+    const fallback = useCallback(() => ({ envelopes: parseEnvelopes(rawList, lang), last: null, period: defaultPeriod }), [propsSig, lang, defaultPeriod]);
     const [model, commit] = useArgentToolState(TOOL_ID, propsSig, field, readOnly, validateEnvelopesState, fallback);
 
     const [openId, setOpenId] = useState<string | null>(null);
@@ -48,8 +48,8 @@ export const WeeklyEnvelopes = defineComponent({
     const [mode, setMode] = useState<"out" | "in">("out");
     const rowRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const period = model.period ?? defaultPeriod;
     const D = period === "month" ? monthDaysLeft() : daysLeft(dayIdx());
-    const periodLabel = period === "month" ? (fr ? "Mois" : "Month") : (fr ? "Semaine" : "Week");
     const frameTitle = period === "month"
       ? (fr ? "Enveloppes du mois" : "Monthly envelopes")
       : (fr ? "Enveloppes de la semaine" : "Weekly envelopes");
@@ -101,8 +101,8 @@ export const WeeklyEnvelopes = defineComponent({
       flyBills(idx, dir);
       const delta = dir === "in" ? amount : -amount;
       const nextEnvs = model.envelopes.map((env, i) => (i === idx ? { ...env, left: Math.round((env.left + delta) * 100) / 100 } : env));
-      commit({ envelopes: nextEnvs, last: { idx, amount: dir === "out" ? amount : -amount } });
-    }, [readOnly, model.envelopes, commit, flyBills]);
+      commit({ envelopes: nextEnvs, last: { idx, amount: dir === "out" ? amount : -amount }, period });
+    }, [readOnly, model.envelopes, commit, flyBills, period]);
 
     const submitAmount = useCallback(() => {
       const v = parseNum(draft);
@@ -119,8 +119,8 @@ export const WeeklyEnvelopes = defineComponent({
       const prev = model.last;
       if (!prev || readOnly) return;
       const nextEnvs = model.envelopes.map((env, i) => (i === prev.idx ? { ...env, left: Math.round((env.left + prev.amount) * 100) / 100 } : env));
-      commit({ envelopes: nextEnvs, last: null });
-    }, [model.last, model.envelopes, readOnly, commit]);
+      commit({ envelopes: nextEnvs, last: null, period });
+    }, [model.last, model.envelopes, readOnly, commit, period]);
 
     const onSignature = useCallback(() => {
       const nodes = rowRef.current?.querySelectorAll<HTMLElement>(".en-env") ?? [];
@@ -162,8 +162,8 @@ export const WeeklyEnvelopes = defineComponent({
       const nextEnvs = existingIdx >= 0
         ? model.envelopes.map((e, i) => (i === existingIdx ? { ...e, budget: parsed.budget, left: parsed.left } : e))
         : [...model.envelopes, { id: `env-${Date.now().toString(36)}`, name: parsed.name, budget: parsed.budget, left: parsed.left }];
-      commit({ envelopes: nextEnvs, last: model.last });
-    }, [readOnly, openIndex, model.envelopes, model.last, applyAmount, commit]);
+      commit({ envelopes: nextEnvs, last: model.last, period });
+    }, [readOnly, openIndex, model.envelopes, model.last, applyAmount, commit, period]);
 
     return (
       <OutilFrame
@@ -178,14 +178,24 @@ export const WeeklyEnvelopes = defineComponent({
       >
         <div className="obj paper en">
           <div className="en-head">
-            <div className="sec">{periodLabel} · <span className="en-days">{dayLabel}</span></div>
+            <div className="en-head-l">
+              <div className="en-period" role="group" aria-label={fr ? "Période" : "Period"} data-no-drag="">
+                {(["week", "month"] as const).map((p) => (
+                  <button key={p} type="button" className="en-period-b" aria-pressed={period === p} disabled={readOnly}
+                    onClick={() => { if (period !== p) commit({ envelopes: model.envelopes, last: model.last, period: p }); }}>
+                    {p === "week" ? (fr ? "Semaine" : "Week") : (fr ? "Mois" : "Month")}
+                  </button>
+                ))}
+              </div>
+              <span className="sec en-days">{dayLabel}</span>
+            </div>
             <div className="en-today">
               <span className="en-today-v num" data-ink=""><LiquidTime text={todayDisplay} running={false} done={false} /></span>
               <span className="en-today-l">{fr ? "à dépenser aujourd’hui" : "to spend today"}</span>
             </div>
           </div>
 
-          <div ref={rowRef} className="en-row" data-no-drag="">
+          <div ref={rowRef} className="en-row" data-no-drag="" data-count={model.envelopes.length}>
             {model.envelopes.map((env) => {
               const over = env.left < 0;
               const isOpen = env.id === openId;
@@ -227,7 +237,7 @@ export const WeeklyEnvelopes = defineComponent({
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => {
                         const name = e.target.value;
-                        commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name } : row)), last: model.last });
+                        commit({ envelopes: model.envelopes.map((row) => (row.id === env.id ? { ...row, name } : row)), last: model.last, period });
                       }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }

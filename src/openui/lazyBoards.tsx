@@ -29,7 +29,7 @@ export const NotebookBoard = defineLazy(
     paperStyle: z.enum(["lined", "grid", "dotted", "blank"]).default("lined"),
     lines: z.array(z.string()).default([]),
     state: reactive(z.string()),
-    lang: z.enum(["fr", "en"]).default("fr"),
+    lang: z.enum(["fr", "en"]).optional(),
   }),
   () => Promise.all([
     import("./components/notebook/NotebookBoard"),

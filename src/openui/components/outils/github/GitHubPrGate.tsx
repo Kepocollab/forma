@@ -22,7 +22,7 @@ const schema = z.object({
   title: z.string().default("PR #14 · Étude de cas Lumen"),
   route: z.string().default("etude-lumen → main"),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 interface PrState {
@@ -41,7 +41,7 @@ export const GitHubPrGate = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const demoTitle = props.title.trim() || (fr ? "PR #14 · Étude de cas Lumen" : "PR #14 · Lumen case study");

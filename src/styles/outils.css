@@ -270,6 +270,7 @@ input.ttl { display: block; width: 100%; height: 36px; min-height: 36px; padding
 }
 @media (pointer: coarse) {
   .outil-frame-btn, .outil-ctx-item { min-height: 36px; min-width: 36px; }
+  .outil-status-wrap .forma-close-x { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .outil-frame, .outil-frame *, .outil-vignette, .outil-ctx-menu, .outil-ctx-menu *, .outil-toast, .trait-draw-actor, .trait-draw-actor * {
@@ -294,6 +295,6 @@ input.ttl { display: block; width: 100%; height: 36px; min-height: 36px; padding
 @keyframes tm-liquid-out { 0% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); filter: blur(0); } 100% { opacity: 0; transform: translate3d(0, 82%, 0) scaleY(0.76); filter: blur(2.6px); } }
 @keyframes tm-sep-breathe { 0%, 100% { opacity: 0.92; } 50% { opacity: 0.34; } }
 @media (prefers-reduced-motion: reduce) { .tm-din, .tm-dout, .tm-liquid.is-running .tm-sep { animation: none !important; filter: none !important; } }
-
+.outil-frame.outil-status-card { cursor: default; }
 .outil-status-wrap, .rich-draw-frame { animation: outil-status-in 240ms var(--ease-morph) backwards; } .outil-status-wrap[data-closing="true"], .rich-draw-frame[data-closing="true"] { animation: outil-status-out 200ms var(--ease-tactile) forwards; pointer-events: none; }
 @keyframes outil-status-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.96); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } } @keyframes outil-status-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, 6px, 0) scale(.95); } } @media (prefers-reduced-motion: reduce) { .outil-status-wrap, .outil-status-wrap[data-closing="true"], .rich-draw-frame, .rich-draw-frame[data-closing="true"] { animation: none; } }

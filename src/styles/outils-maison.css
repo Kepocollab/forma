@@ -11,6 +11,7 @@
   background-image: linear-gradient(90deg, transparent 35px, var(--paper-margin) 35px 36px, transparent 36px); background-position: 0 0;
 }
 .cl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; height: 32px; margin: 0 -14px 0 -44px; padding: 0 14px 5px 44px; border-bottom: 1px solid var(--paper-line); box-sizing: border-box; }
+.cl-head .ttl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-count { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .cl-add { position: relative; margin: 0 -14px 0 -44px; padding: 0 14px 0 44px; height: 32px; box-sizing: border-box; }
 .cl-add::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; border-radius: 1px; background: color-mix(in srgb, var(--line-strong) 72%, transparent); transform-origin: left center; animation: maison-rule-draw 420ms var(--ease-settle) both; pointer-events: none; }

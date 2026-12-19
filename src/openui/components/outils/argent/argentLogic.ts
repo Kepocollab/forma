@@ -15,6 +15,7 @@ export interface EnvelopeEntry {
 export interface EnvelopesState {
   readonly envelopes: readonly EnvelopeEntry[];
   readonly last: { readonly idx: number; readonly amount: number } | null;
+  readonly period?: EnvelopePeriod;
 }
 
 export interface BillItemData {

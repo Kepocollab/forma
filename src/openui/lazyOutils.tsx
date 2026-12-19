@@ -23,8 +23,8 @@ function defineLazyOutil<T extends z.ZodObject<z.ZodRawShape>>(
   });
 }
 
-const langSchema = z.enum(["fr", "en"]).default("fr");
-const optionalLangSchema = z.enum(["fr", "en"]).optional();
+const langSchema = z.enum(["fr", "en"]).optional();
+const optionalLangSchema = langSchema;
 const stateSchema = reactive(z.string());
 
 /* ── Temps (5) ── */

@@ -4,6 +4,7 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-workspace.css";
 import { GoogleCalendarIcon } from "@/components/studio/GoogleBrandIcons";
+import { useFormaHost } from "@/openui/hostContext";
 import { fetchGoogleCalendar, subscribeGoogleScope } from "@/engine/googleBridgeClient";
 import { OutilFrame, clamp, emitOutilToast, loadLastToolState, prefersReduced, saveLastToolState } from "../cadre";
 import { CAL_DAYS, CAL_END_MIN, CAL_START_MIN, buildInitialCalendarEvents, buildLiveCalDays, calFreeBandCopy, computeCalGaps, fmtCalFree, fmtHm, formatCalendarCopy, hasEventConflict, mapLiveCalEvents, normalizeCalendarState, parseWorkspaceJson, type CalDayMeta, type CalEvent, type CalendarPersistedState } from "./workspaceLogic";
@@ -32,20 +33,20 @@ function trackVertical(e: ReactPointerEvent<HTMLElement>, handle: HTMLElement | 
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
 }
 type PopState = { readonly mode: "event"; readonly id: string } | { readonly mode: "add"; readonly start: number; readonly maxDur: number };
-const propsSchema = z.object({ day: z.string().default("2026-12-15"), state: reactive(z.string()), lang: z.enum(["fr", "en"]).default("fr") });
+const propsSchema = z.object({ day: z.string().default("2026-12-15"), state: reactive(z.string()), lang: z.enum(["fr", "en"]).optional() });
 
 export const CalendarPlanner = defineComponent({
   name: "CalendarPlanner",
   description: "Interactive Google Calendar day planner with 5-day liquid tabs, free-time bands, 15-minute dragged/resized events, inline block-slot popover and persisted state. Pass day, $state and lang.",
   props: propsSchema,
   component: ({ props, bindSource }) => {
-    const field = useStateField("state", props.state), fr = props.lang !== "en";
+    const field = useStateField("state", props.state), host = useFormaHost(), lang = props.lang ?? host?.lang ?? "en", fr = lang === "fr";
     const fieldRef = useRef(field); fieldRef.current = field;
     const [state, setState] = useState<CalendarPersistedState>(() => {
       const seeded = readState(field.value) ?? normalizeCalendarState(loadLastToolState<unknown>("calendar"));
       const wanted = CAL_DAYS.find((d) => d.iso === props.day);
       if (seeded) return wanted && props.day !== FALLBACK_DAY.iso ? { ...seeded, activeDay: wanted.iso } : seeded;
-      return { activeDay: (wanted ?? CAL_DAYS.find((d) => d.isToday) ?? FALLBACK_DAY).iso, events: buildInitialCalendarEvents(props.lang) };
+      return { activeDay: (wanted ?? CAL_DAYS.find((d) => d.isToday) ?? FALLBACK_DAY).iso, events: buildInitialCalendarEvents(lang) };
     });
     const stateRef = useRef(state); stateRef.current = state;
     const lastWrittenRef = useRef<string | null>(null);

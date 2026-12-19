@@ -14,7 +14,7 @@ const schema = z.object({
   ahead: z.number().default(2),
   behind: z.number().default(1),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 export const GitSyncBridge = defineComponent({
@@ -25,7 +25,7 @@ export const GitSyncBridge = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     useStateField("state", props.state);
     const repo = props.repo.trim() || "portfolio-site";

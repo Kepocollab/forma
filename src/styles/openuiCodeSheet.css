@@ -1,13 +1,13 @@
 /* Live OpenUI Lang 1.0 inspector sheet — Warm Vellum / Watchmaker Charcoal, zero neon/dots. */
 .oui-sheet {
-  position: fixed; left: 24px; bottom: 68px; z-index: 76;
-  width: min(416px, calc(100vw - 48px)); max-height: min(310px, 44vh);
+  position: fixed; right: 20px; bottom: 66px; z-index: 76;
+  width: min(416px, calc(100vw - 40px)); max-height: min(320px, 46vh);
   display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
   border-radius: 16px; border: 1px solid var(--line-strong);
   background: var(--glass-modal, var(--surface));
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   box-shadow: var(--shadow-z3); color: var(--fg); font-family: var(--font-sans);
-  transform-origin: 0% 100%; will-change: transform, opacity;
+  transform-origin: 100% 100%; will-change: transform, opacity;
   animation: oui-sheet-in 240ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1)) both;
 }
 .oui-sheet[data-closing="true"] {
@@ -27,8 +27,13 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 9px 10px 8px 14px; border-bottom: 1px solid var(--line); flex: none;
 }
+.oui-sheet-lead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .oui-sheet-title {
-  font: 600 12px/1 var(--font-sans); letter-spacing: 0.01em; color: var(--fg);
+  font: 600 12px/1 var(--font-sans); letter-spacing: 0.01em; color: var(--fg); white-space: nowrap;
+}
+.oui-sheet-meta {
+  font: 500 11px/1 var(--font-mono); color: var(--fg-muted); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .oui-sheet-actions { display: inline-flex; align-items: center; gap: 2px; }
 .oui-sheet-btn {
@@ -69,11 +74,17 @@
 
 .oui-sheet-state {
   display: flex; flex-direction: column; gap: 3px; padding: 7px 14px 9px; flex: none;
+  max-height: 92px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   border-top: 1px solid var(--line); background: var(--surface-alt);
   font: 500 12px/1.35 var(--font-mono);
 }
+.oui-sheet-state::-webkit-scrollbar { display: none; }
 .oui-state-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.oui-state-val { color: var(--fg); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.oui-state-val { color: var(--fg); font-family: var(--font-sans); font-variant-numeric: tabular-nums; text-align: right; }
+
+@media (max-width: 639px) {
+  .oui-sheet { right: 12px; left: 12px; bottom: 72px; width: auto; max-height: 40dvh; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .oui-sheet, .oui-line, .oui-caret { animation: none !important; transition: none !important; }

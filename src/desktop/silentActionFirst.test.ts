@@ -7,6 +7,7 @@ import { HOME_STARTER_PROMPTS } from "@/components/HomeHeroStarters";
 import { parseCompanionAction } from "./companionAction";
 import { executeDesktopPrompt, type CompanionRunnerEnv } from "./companionRunner";
 import { classifyDesktopPrompt, fetchCompanionReply, offlineFallbackDesktopIntent } from "./companionSpeech";
+import { LIVE_ERROR_EVENT } from "./liveErrorNotice";
 import { consumeOfflinePromptHint } from "./desktopOverlayPlacement";
 
 function createTestEnv(overrides: Partial<CompanionRunnerEnv> = {}) {
@@ -214,20 +215,21 @@ describe("Silent Action-First Trait companion (costumes, custom SVGs, rich visua
     }
   });
 
-  it("never retries HTTP 429, 401, or 403 on ambiguous prompts or companion replies", async () => {
+  it("never retries HTTP 429, 401, or 403 on ambiguous prompts or companion replies and emits toast without duplicate bubble", async () => {
     for (const status of [429, 401, 403] as const) {
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("err", { status }));
+      const fakeWindow = new EventTarget(); const toasts: string[] = [];
+      vi.stubGlobal("window", fakeWindow);
+      fakeWindow.addEventListener(LIVE_ERROR_EVENT, (e) => { toasts.push((e as CustomEvent<{ message: string }>).detail.message); });
       try {
         const { env, calls } = createTestEnv({ lang: "fr" });
         executeDesktopPrompt("Aide-moi à y voir plus clair sur mes priorités", "", env);
-        await vi.waitFor(() => expect(calls.cannot).toHaveLength(1));
+        await vi.waitFor(() => expect(toasts).toHaveLength(1));
+        expect(calls.cannot).toHaveLength(0);
         expect(fetchSpy, `status ${status}`).toHaveBeenCalledTimes(1);
-        const reply = await fetchCompanionReply("Aide-moi à y voir plus clair sur mes priorités", "fr");
-        expect(reply).toMatch(/^\[CANNOT\]/);
+        expect(await fetchCompanionReply("Aide-moi à y voir plus clair sur mes priorités", "fr")).toMatch(/^\[CANNOT\]/);
         expect(fetchSpy, `reply status ${status}`).toHaveBeenCalledTimes(2);
-      } finally {
-        fetchSpy.mockRestore();
-      }
+      } finally { vi.unstubAllGlobals(); fetchSpy.mockRestore(); }
     }
   });
 

@@ -32,7 +32,7 @@ export const NotebookBoard = defineComponent({
     const field = useStateField("state", props.state);
     const host = useContext(FormaHostContext);
     const wireUid = useId().replace(/:/g, "");
-    const lang: "fr" | "en" = props.lang ?? host?.lang ?? "fr";
+    const lang: "fr" | "en" = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const reduced = prefersReduced();
     const lastSerializedRef = useRef<string>("");
@@ -214,7 +214,7 @@ export const NotebookBoard = defineComponent({
                     }}>{PAPER_LABELS[lang][currentPaper]}</button>
                     <WidgetActionBar variant="inline" lang={lang} expanded={saveMenu.expanded}
                       closeLabel={fr ? "Fermer le carnet" : "Close notebook"} closeButtonClassName="notebook-close-btn"
-                      onSave={saveMenu.save} onToggleExpand={saveMenu.toggleExpand} onClose={closeNotebook} />
+                      onInspectCode={saveMenu.inspectCode} onSave={saveMenu.save} onToggleExpand={saveMenu.toggleExpand} onClose={closeNotebook} />
                   </div>
                 </div>
                 <div ref={bodyRef} className="notebook-sheet-body">

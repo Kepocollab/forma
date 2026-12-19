@@ -12,7 +12,7 @@ import { preloadWorkspaceChunks } from "@/openui/lazyWorkspaceOutils";
 import { assignFreshNotebookIds, componentNameForToolId, isDeskWidgetProgram, mergeDesktopOutilPrograms, openToolsInCode, preloadSavedCreationChunks, prepareRestoredCreation, saveOverlayRichCreation } from "./creationsBridge";
 import { redrawOutil } from "@/openui/components/outils/cadre/traitDrawEngine";
 import { OutilContextMenu } from "@/openui/components/outils/cadre/OutilContextMenu";
-import { prefersReduced } from "@/openui/components/outils/cadre/outilKit";
+import { detectCurrency, prefersReduced } from "@/openui/components/outils/cadre/outilKit";
 import type { SavedCreation } from "@/storage/savedCreations";
 import { buildFallbackProgram, buildPluginProgram } from "@/engine/outilsCatalog";
 import { containsSecretLeak, sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
@@ -23,7 +23,7 @@ import { useLinks, type ConnectorId } from "@/connectors/demo/links";
 import { FormaHostContext, type FormaHost } from "@/openui/hostContext";
 import { MAX_EXPANDED_OUTILS, saveLastToolState, setOutilBudgetLimit } from "@/openui/components/outils/cadre/outilBudgetStore";
 import { usePanelPresence } from "@/components/studio/Popup";
-import { detectCurrency } from "@/openui/components/outils/cadre/outilKit";
+import { applyStateOverridesToCode } from "@/hooks/sessionHelpers";
 import { DesktopGenerationSkeleton } from "./DesktopGenerationSkeleton";
 import type { DrawableToolId } from "@/engine/toolCatalog";
 import { preloadToolChunk } from "@/openui/toolStrictPrompts";
@@ -34,15 +34,9 @@ import { useDesktopCanvasLayout } from "./desktopCanvasLayout";
 import { OPENUI_CODE_EVENT, OpenUiCodeSheet } from "./OpenUiCodeSheet";
 import { buildOverlaySystemAddendum, isActiveOverlaySurface, snapshotActiveSurface, useDesktopOpenUiActions } from "./desktopOpenUiActions";
 import { reconcileFollowUpState } from "./desktopFollowUpState";
-import {
-  buildLocalFallback, detectOutilLang, finalizeCandidate, formatLiveErrorFallback, hasTopLevelComponent, matchesTargetTool, notifyLiveError,
-  reconcileFollowUpProgram, sanitizeAndRepair, unwrapContextBlocks, unwrapContextForLocal, useDesktopOverlayEvents,
-  useRichScale, type OverlayReplayReq,
-} from "./desktopOpenUiHelpers";
-import {
-  consumeOfflinePromptHint, extractSurfaceKind, hasFallbackCard, hasHigherPriorityEscapeTarget,
-  hasProgramComponent, useCardPlacement, useOverlayBoundsReporter, type DesktopRect,
-} from "./desktopOverlayPlacement";
+import { useReopenedCreationAutosave } from "./savedCreationSync";
+import { buildLocalFallback, detectOutilLang, finalizeCandidate, formatLiveErrorFallback, hasTopLevelComponent, matchesTargetTool, notifyLiveError, reconcileFollowUpProgram, sanitizeAndRepair, unwrapContextBlocks, unwrapContextForLocal, useDesktopOverlayEvents, useRichScale, type OverlayReplayReq } from "./desktopOpenUiHelpers";
+import { consumeOfflinePromptHint, extractSurfaceKind, hasFallbackCard, hasHigherPriorityEscapeTarget, hasProgramComponent, useCardPlacement, useOverlayBoundsReporter, type DesktopRect } from "./desktopOverlayPlacement";
 
 export type DesktopOverlayBounds = DesktopRect;
 export interface DesktopOpenUiTask { id: number; prompt: string; extraContext?: string; mode?: DesktopOpenUiMode; targetToolId?: DrawableToolId; savedCreation?: SavedCreation; attachments?: readonly LiveAttachmentPart[]; liveError?: LiveErrorInfo; }
@@ -125,6 +119,7 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     if (!task || !activePrompt.trim()) return;
     cancelPatch(); lastPromptRef.current = activePrompt; lastModeRef.current = activeMode; lastTargetToolRef.current = activeTargetTool;
     if (task.liveError && !activeReplay) {
+      if (preserveBaseRef.current || isActiveOverlaySurface(codeRef.current)) { notifyLiveError(task.liveError, lang, false); cbRef.current.onStatus?.("error"); return; }
       const fb = formatLiveErrorFallback(task.liveError, lang);
       if (fb) { preserveBaseRef.current = ""; applyProgram(fb, false); return; }
     }
@@ -185,7 +180,15 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
       if (streamRaf) { window.cancelAnimationFrame(streamRaf); streamRaf = 0; }
       if (ac.signal.aborted) return;
       const statusFallback = error ? formatLiveErrorFallback(error, lang) : null;
-      if (statusFallback) { notifyLiveError(error, lang, false); preserveBaseRef.current = ""; applyProgram(statusFallback, false); return; }
+      if (statusFallback) {
+        notifyLiveError(error, lang, false);
+        if (preserveBaseRef.current) {
+          const kept = preserveBaseRef.current; preserveBaseRef.current = "";
+          codeRef.current = kept; setCode(kept); setStreamCode(kept); setStreaming(false); setStreamHasChunks(false);
+          cbRef.current.onStatus?.("error"); return;
+        }
+        applyProgram(statusFallback, false); return;
+      }
       const baseSnap = preserveBaseRef.current, reconciled = candidate.trim() && baseSnap ? reconcileFollowUpProgram(baseSnap, candidate) : candidate;
       const usable = clarifyOnly ? hasProgramComponent(reconciled, "OutilClarify") && hasRenderableSurface(reconciled)
         : notebookOnly ? hasProgramComponent(reconciled, "NotebookBoard") && hasRenderableSurface(reconciled)
@@ -248,21 +251,18 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.key !== "Escape" || hasHigherPriorityEscapeTarget(isNotebook)) return;
       e.preventDefault(); e.stopPropagation();
-      if (isNotebook) {
-        const btn = cardRef.current?.querySelector<HTMLButtonElement>(".notebook-close-btn");
-        if (btn) btn.click(); else handleClose();
-        return;
-      }
+      if (isNotebook) { const btn = cardRef.current?.querySelector<HTMLButtonElement>(".notebook-close-btn"); if (btn) btn.click(); else handleClose(); return; }
       dismissStatus();
     };
     window.addEventListener("keydown", onKey, true); return () => window.removeEventListener("keydown", onKey, true);
   }, [present, isOutil, isNotebook, richMenu.open, dismissStatus, handleClose]);
 
+  useReopenedCreationAutosave({ creation: activeReplay ? undefined : task?.savedCreation, code, state, streaming, codeRef, stateRef });
   const activeCodeText = streaming && streamCode.trim() ? streamCode : code;
+  const inspectedCode = useMemo(() => (streaming ? activeCodeText : applyStateOverridesToCode(activeCodeText, state)), [streaming, activeCodeText, state]);
   const showSkeleton = !burning && (Boolean(routingPrompt) || Boolean(task && streaming && (!visible || (!streamHasChunks && Boolean(preserveBaseRef.current)))));
   const skeletonPresent = usePanelPresence(showSkeleton, 220);
-  const skeletonPhase = routingPrompt ? "routing" : streamHasChunks ? "wiring" : "designing";
-  const skeletonPrompt = routingPrompt || activePrompt;
+  const skeletonPhase = routingPrompt ? "routing" : streamHasChunks ? "wiring" : "designing", skeletonPrompt = routingPrompt || activePrompt;
   const showSheetOnly = !burning && !visible && codeOpen && Boolean(task && (streaming || streamCode.trim()));
   if (!present && !showSheetOnly && !skeletonPresent) return null;
   const wrapClass = isNotebook ? "pointer-events-auto relative max-h-full max-w-full" : isOutil ? "pointer-events-none fixed inset-0 overflow-visible"
@@ -277,22 +277,18 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
             <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
           </RichSurfaceFrame></div>
         ) : (
-          <div ref={cardRef} style={offsetStyle} className={wrapClass} data-closing={closingStatus ? "true" : undefined}>
-            {!isNotebook && !isOutil && (<button type="button" onClick={isStatusCard ? dismissStatus : handleClose} aria-label={lang === "fr" ? "Fermer" : "Close"} className={`forma-press forma-focus-glow absolute ${isStatusCard ? "right-5 top-5" : "right-3.5 top-3.5"} z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]`}><X size={14} strokeWidth={2} aria-hidden="true" /></button>)}
-            <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
+          <div style={isOutil ? undefined : offsetStyle} className={isOutil ? "contents" : "pointer-events-none"}>
+            <div ref={cardRef} className={wrapClass} data-closing={closingStatus ? "true" : undefined}>
+              {!isNotebook && !isOutil && (<button type="button" onClick={isStatusCard ? dismissStatus : handleClose} aria-label={lang === "fr" ? "Fermer" : "Close"} className={`forma-close-x forma-press forma-focus-glow absolute ${isStatusCard ? "right-5 top-5" : "right-3.5 top-3.5"} z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]`}><X size={14} strokeWidth={2} aria-hidden="true" /></button>)}
+              <Renderer key={renderKey} response={code} library={formaLibrary} isStreaming={streaming} initialState={initialStateRef.current} publishObservability={false} onAction={handleAction} onStateUpdate={(next) => { stateRef.current = next; setState(next); }} />
+            </div>
           </div>
         )}</FormaHostContext.Provider>
       ) : null}
-      {skeletonPresent && (
-        <div className="pointer-events-none fixed inset-0 z-[74] flex items-center justify-center p-4 pb-16">
-          <DesktopGenerationSkeleton active={showSkeleton} phase={skeletonPhase} prompt={skeletonPrompt} lang={lang} onCancel={handleCancel} onBounds={!present ? reportBounds : undefined} />
-        </div>
-      )}
+      {skeletonPresent && <div className="pointer-events-none fixed inset-0 z-[74] flex items-center justify-center p-4 pb-16"><DesktopGenerationSkeleton active={showSkeleton} phase={skeletonPhase} prompt={skeletonPrompt} lang={lang} onCancel={handleCancel} onBounds={!present ? reportBounds : undefined} /></div>}
       <OutilContextMenu open={richMenu.open} x={richMenu.x} y={richMenu.y} scale={rich.scale} lang={lang} hasSelection canPaste={false} label={lang === "fr" ? "Actions de la vue" : "View actions"} onGrow={rich.grow} onShrink={rich.shrink} onCopy={rich.copy}
-        onInspectCode={() => setCodeOpen((v) => !v)}
-        onSave={saveRich}
-        onCloseWidget={dismissStatus} onClose={() => setRichMenu((p) => ({ ...p, open: false }))} />
-      <OpenUiCodeSheet open={codeOpen} code={activeCodeText} streaming={streaming} state={state} lang={lang} onClose={() => setCodeOpen(false)} />
+        onInspectCode={() => setCodeOpen((v) => !v)} onSave={saveRich} onCloseWidget={dismissStatus} onClose={() => setRichMenu((p) => ({ ...p, open: false }))} />
+      <OpenUiCodeSheet open={codeOpen} code={inspectedCode} streaming={streaming} state={state} lang={lang} onClose={() => setCodeOpen(false)} />
     </div>
   );
 }

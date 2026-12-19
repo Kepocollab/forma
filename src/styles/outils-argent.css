@@ -36,11 +36,16 @@
 /* ───────── 06 · Enveloppes ───────── */
 .en { width: 504px; max-width: 100%; padding: 12px 16px 10px; }
 .en-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.en-head-l { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.en-period { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--chip); }
+.en-period-b { height: 24px; min-height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background-color 180ms var(--ease-settle), color 160ms var(--ease-settle); }
+.en-period-b[aria-pressed="true"] { background: var(--paper); color: var(--fg); box-shadow: 0 1px 2px rgba(24, 22, 19, .12); }
 .en-today { display: flex; flex-direction: column; align-items: flex-end; }
 .en-today-v { font-size: 26px; font-weight: 640; line-height: 1.02; letter-spacing: -.04em; color: var(--ink); }
 .en-today-l { font-size: 12px; line-height: 1.25; color: var(--fg-muted); }
-/* Erreur #18 : marge haute >= hauteur du rabat ouvert pour ne jamais toucher l'en-tête. */
-.en-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 48px; }
+/* Erreur #18 : marge haute & row-gap >= hauteur du rabat 3D ouvert (zéro collision inter-rangées). */
+.en-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 48px; column-gap: 10px; margin-top: 48px; }
+.en-row[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .en-env { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 4px 4px; border-radius: 10px; text-align: center; min-height: 24px; cursor: pointer; }
 .en-pocket {
   position: relative; display: block; width: 100%; max-width: 106px; aspect-ratio: 112 / 74; perspective: 400px; overflow: visible;
@@ -131,7 +136,7 @@
 .rc-tip .chip { height: 32px; min-height: 32px; padding: 0 9px; background: transparent; box-shadow: none; }
 @media (hover: hover) { .obj .rc-tip .chip:hover { background: transparent; color: var(--fg); } }
 .obj .rc-tip .chip[aria-checked="true"] { background: var(--ink); color: var(--paper); box-shadow: none; font-weight: 650; }
-.outil-frame .obj .rc-tip .chip:focus-visible { border-radius: 8px; box-shadow: 0 0 0 2px var(--ink); } .outil-frame .obj .rc-person:focus-visible { border-radius: 9px; box-shadow: 0 0 0 2px var(--ink); }
+.outil-frame .obj .rc-tip .chip:focus-visible { border-radius: 8px; box-shadow: 0 0 0 2px var(--focus-ring-edge); } .outil-frame .obj .rc-person:focus-visible { border-radius: 9px; box-shadow: 0 0 0 2px var(--focus-ring-edge); }
 .rc-total { margin-left: auto; font-size: 14px; font-weight: 650; }
 .rc-tot { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin-top: 6px; }
 .rc-tot .forma-roving-pill { border-radius: 9px; background: var(--chip); }
@@ -268,30 +273,12 @@
 /* Erreur #5 : adaptation fluide mobile (320 / 390 px), zéro débordement horizontal. */
 @media (max-width: 520px) {
   .en, .rc, .sb, .jr, .bl { width: 100%; }
-  .en { padding: 10px 12px; }
-  .en-row { gap: 8px; margin-top: 40px; }
-  .en-mode-b { padding: 0 7px; }
-  .rc-paper { margin: 0 4px; padding: 8px 10px; }
-  .rc-tip .chip { padding: 0 7px; }
-  .sb { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: 8px 12px; }
-  .sb-ring-wrap { width: 132px; height: 132px; }
-  .sb-month { font-size: 15.5px; }
-  .sb-side { width: 100%; }
-  .sb-next { padding-bottom: 6px; }
-  .sb-list-wrap { width: 100%; }
-  .sb-list { margin-top: 4px; gap: 0; }
-  .sb-list li { gap: 6px; padding: 1px 4px; }
-  .sb-save { margin-top: 6px; }
-  .jr { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; padding: 10px 12px; }
-  .jr-jar { width: 96px; height: 128px; }
-  .jr-side { width: 100%; gap: 5px; }
-  .jr-saved { font-size: 26px; }
-  .bl { padding: 8px 12px 10px; }
-  .bl-svg { max-width: 260px; }
-  .bl-tags { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .bl-tag { padding: 7px 9px; }
-  .bl-fields { margin: 4px 0; }
-  .bl-verdict { margin-top: 6px; }
+  .en { padding: 10px 12px; } .en-row { row-gap: 42px; column-gap: 8px; margin-top: 40px; } .en-mode-b { padding: 0 7px; }
+  .rc-paper { margin: 0 4px; padding: 8px 10px; } .rc-tip .chip { padding: 0 7px; }
+  .sb { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: 8px 12px; } .sb-ring-wrap { width: 132px; height: 132px; } .sb-month { font-size: 15.5px; }
+  .sb-side, .sb-list-wrap { width: 100%; } .sb-next { padding-bottom: 6px; } .sb-list { margin-top: 4px; gap: 0; } .sb-list li { gap: 6px; padding: 1px 4px; } .sb-save { margin-top: 6px; }
+  .jr { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; padding: 10px 12px; } .jr-jar { width: 96px; height: 128px; } .jr-side { width: 100%; gap: 5px; } .jr-saved { font-size: 26px; }
+  .bl { padding: 8px 12px 10px; } .bl-svg { max-width: 260px; } .bl-tags { grid-template-columns: minmax(0, 1fr); gap: 6px; } .bl-tag { padding: 7px 9px; } .bl-fields { margin: 4px 0; } .bl-verdict { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .en *, .rc *, .sb *, .jr *, .bl * { animation-duration: 1ms !important; transition-duration: 1ms !important; }

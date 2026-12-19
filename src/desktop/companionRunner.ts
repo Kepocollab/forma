@@ -21,9 +21,10 @@ import { runDesktopAccessoryAction } from "./companionAccessory";
 import { COMPANION_ACTION_PROMPT, dispatchCompanionAiAction, parseCompanionAction, type DesktopOpenUiMode } from "./companionAction";
 import { cannotReply, classifyDesktopPrompt, cleanBubbleReply, fallbackCompanionReply, fetchCompanionRawWithStatus, offlineFallbackDesktopIntent, type OfflineDesktopFallback } from "./companionSpeech";
 import { markOfflinePromptHint } from "./desktopOverlayPlacement";
-import { classifyLiveError, liveErrorToastMessage, notifyLiveError } from "./liveErrorNotice";
+import { classifyLiveError, notifyLiveError } from "./liveErrorNotice";
 
 const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
+const MULTI_BLOCK_OR_COMPARE_RE = /\b(?:dashboard|tableau de bord|breakdown|r[ée]partition|multi[- ]?(?:bloc|block|panel|section|view|widget)|overview|vue d['’]ensemble|compar(?:e|er|atif|aison|ison)|vs\.?|versus|contre)\b/i;
 const normStarter = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, " ");
 const STARTER_ROUTE_BY_INDEX: ReadonlyArray<{ mode: DesktopOpenUiMode; toolId?: DrawableToolId }> = [
   { mode: "auto", toolId: "addition" },
@@ -113,7 +114,8 @@ function handleStyleAction(action: AccessoryAction, env: CompanionRunnerEnv): vo
 }
 
 export function executeDesktopPrompt(text: string, extraContext: string, env: CompanionRunnerEnv): void {
-  const intent = classifyDesktopPrompt(text, env.lang);
+  const surfaceActive = Boolean(env.hasActiveSurface || env.activeSurfaceCode?.trim());
+  const intent = classifyDesktopPrompt(text, env.lang, { hasActiveSurface: surfaceActive });
 
   const att = env.attachments?.length ? env.attachments : undefined;
   const hasAtt = Boolean(extraContext.trim() || att);
@@ -173,7 +175,7 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   }
   // Active OpenUI surface on Desktop: send follow-ups straight to the live OpenUI model
   // with currentCode + full componentGroups, bypassing the single-tag action router.
-  if (intent.kind === "chat" && (env.hasActiveSurface || Boolean(env.activeSurfaceCode?.trim()))) {
+  if (intent.kind === "chat" && surfaceActive) {
     if (env.offline) markOfflinePromptHint(text);
     env.setBase("idle");
     env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att);
@@ -189,16 +191,14 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
       return;
     }
     const explicitTool = fb?.kind === "tool" && (!isMonidToolId(fb.toolId) || routeMonidPrompt(text)?.confidence === "explicit") ? fb.toolId : undefined;
-    const isWsLoose = explicitTool === "gmail" || explicitTool === "drive" || explicitTool === "calendar";
-    const isCompare = buildDesktopCompareFallback(text, env.lang) !== null
-      && (!explicitTool || (isWsLoose && /\b(?:vs\.?|versus|contre)\b/i.test(text) && !/\b(?:mail|e-?mail|gmail|drive|calendar|agenda)\b/i.test(text)));
+    const isCompare = buildDesktopCompareFallback(text, env.lang) !== null;
     if (isCompare) {
       if (env.offline) markOfflinePromptHint(text);
       env.setBase("idle");
       env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich", undefined, att);
       return;
     }
-    if (explicitTool) {
+    if (explicitTool && (env.offline || !MULTI_BLOCK_OR_COMPARE_RE.test(text))) {
       if (env.offline) markOfflinePromptHint(text);
       env.setBase("idle");
       env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", explicitTool, att);
@@ -238,15 +238,11 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
     if (res.text === null) {
       const liveErr = res.error && classifyLiveError(res.error) ? res.error : null;
       if (liveErr) {
-        notifyLiveError(liveErr, env.lang, false);
         env.setBase("idle");
         if (fb?.kind === "cannot") { env.showCannot(fb.reply, "cannot"); env.fireCue("oops"); return; }
-        if (!fb && !hasAtt) {
-          env.showCannot(liveErrorToastMessage(liveErr, env.lang, false) ?? fallbackCompanionReply(env.lang), "cannot");
-          env.fireCue("oops");
-          return;
-        }
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att, liveErr);
+        notifyLiveError(liveErr, env.lang, false);
+        if (surfaceActive || (!fb && !hasAtt)) { env.fireCue("oops"); return; }
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", fb?.kind === "tool" ? fb.toolId : undefined, att, liveErr);
         return;
       }
       dispatchOfflineFallback(text, extraContext, hasAtt, att, env, fb);

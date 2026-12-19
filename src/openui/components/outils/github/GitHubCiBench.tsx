@@ -19,7 +19,7 @@ const schema = z.object({
   repo: z.string().default("budget-cli"),
   failingStep: z.string().default("csv::parses_french_amounts"),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 type StationStatus = "ok" | "err" | "run" | "wait";
@@ -55,7 +55,7 @@ export const GitHubCiBench = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const repoProp = props.repo.trim() || "budget-cli";

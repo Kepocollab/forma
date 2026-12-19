@@ -18,7 +18,7 @@ import type { ContextLang } from "@/context/types";
 import type { SourceComposerBarProps } from "@/components/context";
 import { useIntroReplay } from "./companion/intro/introReplay";
 import { SavedFolderButton } from "./creations/SavedFolderIcon";
-import { HomeHeroHeader, HomeStarterChips } from "./HomeHeroStarters";
+import { HomeHeroHeader, HomeRecentCreations, HomeStarterChips } from "./HomeHeroStarters";
 
 export interface HomeSourceProps {
   issue?: string;
@@ -255,6 +255,7 @@ export function HomeCanvas({
             sourceSlot={sourceSlot} showApiPrompt={showApiOnboarding}
             onOpenConnectModal={() => onOpenConnect?.()} />
           {!intro && <HomeStarterChips lang={lang} disabled={isStreaming} onSelect={launchPrompt} />}
+          {!intro && <HomeRecentCreations lang={lang} disabled={isStreaming} />}
           {sourceSlot?.issue && <p role="status" data-testid="source-issue" className="fs-issue fm-companion-issue">{sourceSlot.issue}</p>}
         </div>
       </div>

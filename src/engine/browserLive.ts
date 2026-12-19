@@ -65,6 +65,7 @@ export interface BrowserStreamOptions {
   currentCode?: string;
   attachments?: readonly LiveAttachmentPart[];
   systemAddendum?: string;
+  rawText?: boolean;
   signal: AbortSignal;
   onCode: (code: string, ttfcMs: number | null) => void;
 }
@@ -146,12 +147,13 @@ export async function streamBrowserCompletion(
         if (frame.event === "ping") return;
         const payload = readOpenAiFrame(frame);
         if (payload.error) {
-          if (!options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
+          if (!options.rawText && !options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
           throw new LiveStreamError(payload.error);
         }
         if (payload.done) { complete=true; return false; }
         if (payload.delta.length === 0) return;
         raw += payload.delta;
+        if (options.rawText) { flush(raw, startedAt, false); return; }
         cleaned = normalizeOpenUiSyntax(raw);
         if (!hasUsableProgram(cleaned)) return;
         flush(cleaned, startedAt, false);
@@ -160,13 +162,19 @@ export async function streamBrowserCompletion(
     );
   } catch (error) {
     if (options.signal.aborted) throw abortError();
-    if (!options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
+    if (!options.rawText && !options.approved && hasUsableProgram(cleaned)) flush(cleaned, startedAt, true);
     if (error instanceof LiveStreamError) throw error;
     if (error instanceof SseIdleTimeout) throw new LiveStreamError({ type: "timeout", message: "The live stream stopped sending data." });
     throw new LiveStreamError({ type: "stream_error", message: "The live stream failed." });
   }
 
   if (options.approved && !complete) throw new LiveStreamError({type:"stream_error",message:"Incomplete response."});
+  if (options.rawText) {
+    const text = raw.trim();
+    if (!text) throw new LiveStreamError({ type: "empty_stream", message: "The live model returned an empty reply." });
+    flush(text, startedAt, true);
+    return { code: text, ttfcMs };
+  }
   if (!hasUsableProgram(cleaned)) {
     throw new LiveStreamError({ type: "empty_stream", message: "The live model returned no usable OpenUI program." });
   }

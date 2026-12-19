@@ -120,6 +120,7 @@ export async function readSseStream(
 
   let timedOut = false;
   let finished = false;
+  let eof = false;
   let timer: ReturnType<typeof setTimeout>;
   const cancel = (): void => { void reader.cancel().catch(() => undefined); };
   const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => { timedOut = true; cancel(); }, idleMs);
@@ -161,7 +162,8 @@ export async function readSseStream(
   try {
     while (!finished && !signal?.aborted) {
       const { value, done } = await reader.read();
-      if (done || timedOut) break;
+      if (done) { eof = true; break; }
+      if (timedOut) break;
       bytes += value.byteLength;
       if (limit && bytes > limit.bytes) throw tooLarge();
       buffer += decoder.decode(value, { stream: true });
@@ -181,7 +183,18 @@ export async function readSseStream(
       if (buffer.length > 0) consume(buffer.replace(/\r$/, ""));
       flush();
     }
-    if (finished) cancel();
+    if (finished && !eof && !signal?.aborted) {
+      let drainTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        drainTimer = setTimeout(cancel, 150);
+        while (!eof && !signal?.aborted) {
+          const tail = await reader.read();
+          if (tail.done) { eof = true; break; }
+        }
+      } catch { /* stream closed or cancelled by safeguard */ }
+      finally { if (drainTimer !== undefined) clearTimeout(drainTimer); }
+      if (!eof) cancel();
+    }
   } catch (error) {
     await reader.cancel().catch(() => undefined);
     throw error;

@@ -15,7 +15,7 @@ const schema = z.object({
   title: z.string().default("Ce qui a changé"),
   mode: z.enum(["curtain", "summary", "lines"]).default("curtain"),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 interface DiffState {
@@ -35,7 +35,7 @@ export const GitHubDiffLens = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const title = props.title.trim() || (fr ? "Ce qui a changé" : "What changed");

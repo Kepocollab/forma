@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-monid.css";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
@@ -17,7 +18,7 @@ const schema = z.object({
   cons: z.array(z.string()).default([]),
   sourceNote: z.string().default(""),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
   imageUrl: z.string().default(""),
   offers: z.array(z.string()).default([]),
 });
@@ -36,7 +37,8 @@ export const MonidReviewGauge = defineComponent({
     'Editorial product review card: studio product photo on the left, score and key pro/con stats on the right, and the 3 cheapest direct store links underneath. Pass subject, score (0-100), reviewCount, pros/cons ("Text|Source|https://…"), sourceNote, $state bound to "", lang ("fr" | "en"), optional imageUrl and offers ("Store|Price|https://…").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const lang: MonidLang = props.lang === "en" ? "en" : "fr";
+    const host = useFormaHost();
+    const lang: MonidLang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     useStateField("state", props.state);
     const subject = props.subject.trim() || "Sony WH-1000XM5";

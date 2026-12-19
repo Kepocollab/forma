@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import { createPortal, flushSync } from "react-dom";
 import { z } from "zod";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
@@ -17,7 +18,7 @@ import {
 } from "./tempsLogic";
 import { LiquidTime } from "./LiquidTime";
 
-const schema = z.object({ events: z.array(z.string()).default([]), state: reactive(z.string()), lang: z.enum(["fr", "en"]).default("fr") });
+const schema = z.object({ events: z.array(z.string()).default([]), state: reactive(z.string()), lang: z.enum(["fr", "en"]).optional() });
 export const TEAR_DISTANCE = 18;
 export interface TearGesture { x: number; y: number; dx: number; dy: number; t: number; id: number; }
 export const tearPull = (dx: number, dy: number): number => Math.hypot(dx * 0.75, Math.max(0, dy));
@@ -65,9 +66,8 @@ export const CountdownBlock = defineComponent({
   description: 'Tear-off desk countdown calendar with ring binding and animated sheet drop. Pass events (["Name:YYYY-MM-DD"]), $state bound to "", and lang ("fr" | "en").',
   props: schema,
   component: ({ props, bindSource }) => {
-    const field = useStateField("state", props.state);
-    const lang: TempsLang = props.lang;
-    const fr = lang === "fr";
+    const field = useStateField("state", props.state), host = useFormaHost();
+    const lang: TempsLang = props.lang ?? host?.lang ?? "en", fr = lang === "fr";
     const [model, setModel] = useState<CountdownPersistedState>(() => buildInitialState(typeof field.value === "string" ? field.value : undefined, props.events, lang));
     const [adding, setAdding] = useState(false); const [dateOpen, setDateOpen] = useState(false);
     const addPresent = usePanelPresence(adding, 170);

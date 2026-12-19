@@ -111,23 +111,44 @@ const ENV_LEAD_STOP_RE = /^(?:(?:monthly|weekly|budget|envelopes?|enveloppes?|me
 const ENV_AMT_FIRST_RE = /^(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp))\s*(?:(?:for|pour|en|in|de|d'|[:\-])\s*)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24})$/i;
 const ENV_NAME_FIRST_RE = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24}?)\s*[:\-]?\s*(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp)?)$/i;
 
+const CSV_SPENT_COL_RE = /\b(?:actual|spent|used|expended|d[ée]pens[ée]s?|r[ée]el|consomm[ée]s?|sorties?)\b/i;
+
+function extractCsvEnvelopes(fileContext: string): string[] {
+  const lines = parseLines(fileContext);
+  let thirdIsSpent = false;
+  for (const line of lines) {
+    if (line.startsWith("[")) continue;
+    const sep = line.includes(";") ? ";" : line.includes(",") ? "," : "";
+    if (!sep) continue;
+    const cols = line.split(sep).map((s) => s.trim());
+    if (cols.length >= 2 && !/\d/.test(cols[1] ?? "")) {
+      thirdIsSpent = CSV_SPENT_COL_RE.test(cols[2] ?? "");
+      break;
+    }
+  }
+  return lines.map((l) => {
+    const sep = l.includes(";") ? ";" : ",";
+    const p = l.split(sep).map((s) => s.trim());
+    const name = p[0] ?? "";
+    if (p.length >= 2 && name && !SUMMARY_ROW_RE.test(name) && /\d/.test(p[1] ?? "")) {
+      const planned = Number.parseFloat(p[1]!.replace(/[^\d.,]/g, "").replace(",", "."));
+      const col2 = p[2] ? Number.parseFloat(p[2].replace(/[^\d.,]/g, "").replace(",", ".")) : Number.NaN;
+      if (Number.isFinite(planned) && planned > 0) {
+        const left = Number.isFinite(col2)
+          ? (thirdIsSpent ? Math.max(0, Math.round((planned - col2) * 100) / 100) : col2)
+          : planned;
+        return `${name}:${planned}:${left}`;
+      }
+    }
+    return "";
+  }).filter(Boolean).slice(0, 6);
+}
+
 function extractEnvelopeArgs(prompt: string, fileContext?: string): OutilCustomArgs {
   const isMonth = /\b(?:month(?:ly)?|per\s+month|mensuel(?:le)?s?|par\s+mois|du\s+mois|ce\s+mois|pour\s+le\s+mois)\b/i.test(prompt)
     && !/\b(?:week(?:ly)?|per\s+week|semaine|hebdo)\b/i.test(prompt);
   const period: "month" | "week" | undefined = isMonth ? "month" : undefined;
-  const fromFile = fileContext
-    ? parseLines(fileContext).map((l) => {
-        const sep = l.includes(";") ? ";" : ",";
-        const p = l.split(sep).map((s) => s.trim());
-        const name = p[0] ?? "";
-        if (p.length >= 2 && name && !SUMMARY_ROW_RE.test(name) && /\d/.test(p[1] ?? "")) {
-          const b = Number.parseFloat(p[1]!.replace(/[^\d.,]/g, "").replace(",", "."));
-          const leftRaw = p[2] ? Number.parseFloat(p[2].replace(/[^\d.,]/g, "").replace(",", ".")) : b;
-          if (Number.isFinite(b) && b > 0) return `${name}:${b}:${Number.isFinite(leftRaw) ? leftRaw : b}`;
-        }
-        return "";
-      }).filter(Boolean).slice(0, 6)
-    : [];
+  const fromFile = fileContext ? extractCsvEnvelopes(fileContext) : [];
   const body = ENV_HEADER_RE.exec(prompt.trim())?.[1] ?? prompt;
   const chunks = body.split(/[,;\n]+|\s+\b(?:and|et)\b\s+/i).map((s) => s.replace(/[.!?]+$/, "").trim()).filter(Boolean);
   const fromPrompt: string[] = [];

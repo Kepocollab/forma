@@ -2,6 +2,7 @@
 import { Check, Copy, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { usePanelPresence } from "@/components/studio/Popup";
+import { estimateTokenSavings } from "@/engine/metrics";
 import "@/styles/openuiCodeSheet.css";
 
 export const OPENUI_CODE_EVENT = "forma:openui-code";
@@ -35,27 +36,70 @@ function tokenizeLine(line: string): Token[] {
   return out.length ? out : [{ kind: "plain", text: " " }];
 }
 
-function summarizeStateValue(raw: unknown, fr: boolean): string | null {
-  const val = typeof raw === "object" && raw !== null && "value" in raw ? (raw as { value: unknown }).value : raw;
-  if (typeof val !== "string" || !val.trim()) return null;
-  if (val.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(val) as Record<string, unknown>;
-      if (Array.isArray(parsed.pages)) {
-        const idx = typeof parsed.activeIdx === "number" ? parsed.activeIdx : 0;
-        const page = (parsed.pages[idx] ?? parsed.pages[0]) as { rows?: Array<{ kind?: string; done?: boolean }> } | undefined;
-        const tasks = (page?.rows ?? []).filter((r) => r.kind === "task");
-        if (tasks.length > 0) {
-          const done = tasks.filter((r) => r.done).length;
-          return `${done}/${tasks.length} ${fr ? "cochées" : "checked"}`;
-        }
-      }
-      if (typeof parsed.servings === "number") return `${parsed.servings} ${fr ? "pers." : "servings"}`;
-      const keys = Object.keys(parsed).slice(0, 3);
-      return keys.length ? `{ ${keys.join(", ")} }` : null;
-    } catch { return null; }
+function summarizeObject(parsed: Record<string, unknown>, fr: boolean): string | null {
+  if (Array.isArray(parsed.pages)) {
+    const idx = typeof parsed.activeIdx === "number" ? parsed.activeIdx : 0;
+    const page = (parsed.pages[idx] ?? parsed.pages[0]) as { rows?: Array<{ kind?: string; done?: boolean }> } | undefined;
+    const tasks = (page?.rows ?? []).filter((r) => r.kind === "task");
+    if (tasks.length > 0) {
+      const done = tasks.filter((r) => r.done).length;
+      return `${done}/${tasks.length} ${fr ? "cochées" : "checked"}`;
+    }
   }
-  return val.length > 36 ? `${val.slice(0, 35)}…` : val;
+  if (typeof parsed.servings === "number") return `${parsed.servings} ${fr ? "pers." : "servings"}`;
+  if (Array.isArray(parsed.items)) {
+    const base = `${parsed.items.length} ${fr ? "art." : "items"}`;
+    if (typeof parsed.tip === "number") {
+      const people = Array.isArray(parsed.people) ? `${parsed.people.length}p · ` : "";
+      return `${people}${base} · ${parsed.tip}%`;
+    }
+    return base;
+  }
+  if (Array.isArray(parsed.envelopes)) return `${parsed.envelopes.length} ${fr ? "env." : "envelopes"}`;
+  const keys = Object.keys(parsed);
+  if (keys.length === 0) return null;
+  const shown = keys.slice(0, 3).join(", ");
+  return keys.length > 3 ? `{ ${shown}, +${keys.length - 3} }` : `{ ${shown} }`;
+}
+
+function summarizeArray(items: readonly unknown[], fr: boolean): string | null {
+  if (items.length === 0) return null;
+  const labels = items.slice(0, 2).flatMap((entry) => {
+    if (typeof entry === "string" && entry.trim()) return [entry.trim()];
+    if (typeof entry === "number" && Number.isFinite(entry)) return [String(entry)];
+    if (entry && typeof entry === "object") {
+      const rec = entry as { label?: unknown; name?: unknown; title?: unknown };
+      const txt = typeof rec.label === "string" ? rec.label : typeof rec.name === "string" ? rec.name : typeof rec.title === "string" ? rec.title : "";
+      if (txt.trim()) return [txt.trim()];
+    }
+    return [];
+  });
+  const count = `${items.length} ${fr ? "élém." : "items"}`;
+  if (labels.length === 0) return count;
+  const joined = `${items.length} · ${labels.join(", ")}${items.length > labels.length ? "…" : ""}`;
+  return joined.length > 38 ? `${joined.slice(0, 37)}…` : joined;
+}
+
+export function summarizeStateValue(raw: unknown, fr: boolean): string | null {
+  const val = typeof raw === "object" && raw !== null && !Array.isArray(raw) && "value" in raw
+    ? (raw as { value: unknown }).value
+    : raw;
+  if (val === null || val === undefined) return null;
+  if (typeof val === "number") return Number.isFinite(val) ? String(val) : null;
+  if (typeof val === "boolean") return val ? "true" : "false";
+  if (Array.isArray(val)) return summarizeArray(val, fr);
+  if (typeof val === "object") return summarizeObject(val as Record<string, unknown>, fr);
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return summarizeArray(parsed, fr);
+      if (parsed && typeof parsed === "object") return summarizeObject(parsed as Record<string, unknown>, fr);
+    } catch { /* fall through to plain string */ }
+  }
+  return trimmed.length > 36 ? `${trimmed.slice(0, 35)}…` : trimmed;
 }
 
 /** Calm, hairline-framed sheet showing the live OpenUI Lang 1.0 stream and reactive $state updates. */
@@ -69,16 +113,19 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose }:
 
   const lines = useMemo(() => {
     const trimmed = code.replace(/\r\n/g, "\n").trimEnd();
-    return trimmed ? trimmed.split("\n").slice(0, 28) : [];
+    return trimmed ? trimmed.split("\n") : [];
   }, [code]);
+
+  const tokenSavingsPct = useMemo(() => estimateTokenSavings(code.trim()), [code]);
 
   const stateEntries = useMemo(() => {
     const rows: Array<{ key: string; summary: string }> = [];
     for (const [k, raw] of Object.entries(state)) {
+      if (k === "$quoteReply" || k === "quoteReply" || k.startsWith("$ledger") || k.startsWith("ledger")) continue;
       const summary = summarizeStateValue(raw, fr);
-      if (summary) rows.push({ key: k.startsWith("$") ? k : `$${k}`, summary });
+      if (summary) rows.push({ key: k.includes(".") ? k : (k.startsWith("$") ? k : `$${k}`), summary });
     }
-    return rows.slice(0, 3);
+    return rows;
   }, [state, fr]);
 
   useEffect(() => {
@@ -119,7 +166,14 @@ export function OpenUiCodeSheet({ open, code, streaming, state, lang, onClose }:
       aria-label="OpenUI Lang"
     >
       <div className="oui-sheet-head">
-        <span className="oui-sheet-title">OpenUI Lang</span>
+        <div className="oui-sheet-lead">
+          <span className="oui-sheet-title">OpenUI Lang</span>
+          {lines.length > 0 ? (
+            <span className="oui-sheet-meta" data-testid="openui-code-metrics">
+              {`${lines.length} ${fr ? (lines.length > 1 ? "lignes" : "ligne") : (lines.length > 1 ? "lines" : "line")}${tokenSavingsPct > 0 ? ` · −${tokenSavingsPct}% vs JSON` : ""}`}
+            </span>
+          ) : null}
+        </div>
         <div className="oui-sheet-actions">
           <button type="button" className="oui-sheet-btn" onClick={handleCopy} disabled={!code.trim()}
             aria-label={copied ? (fr ? "Copié" : "Copied") : (fr ? "Copier OpenUI Lang" : "Copy OpenUI Lang")}>

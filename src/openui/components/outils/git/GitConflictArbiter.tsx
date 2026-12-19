@@ -13,7 +13,7 @@ import { buildDefaultConflicts, copyGitCommand, copyGitSnippet, useLiveGit, type
 const schema = z.object({
   branch: z.string().default("etude-lumen"),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 type Choice = "mine" | "theirs" | "both";
@@ -26,7 +26,7 @@ export const GitConflictArbiter = defineComponent({
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     useStateField("state", props.state);
     const branch = props.branch.trim() || "etude-lumen";

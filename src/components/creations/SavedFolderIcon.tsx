@@ -185,6 +185,9 @@ export function SavedFolderButton({
       onClick={(e) => openCreationsFolder(e.currentTarget.getBoundingClientRect())}
     >
       <SavedFolderIcon items={items} size={62} />
+      <span className="sf-home-label" data-testid="home-saved-folder-label">
+        {lang === "fr" ? "Créations" : "Saved"}
+      </span>
     </button>
   );
 }

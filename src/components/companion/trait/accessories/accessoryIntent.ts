@@ -32,7 +32,11 @@ const FOLLOWUP_CHANGE_RE = /^(?:(?:change|rechange|encore|un autre|une autre|aut
 
 const SWAP_RE = /\b(?:change(?:r)? (?:de |ton |ta |tes |le |la )?|rechange(?:r)? (?:de |ton |ta |tes )?|un(?:e)? autre|autre paire|autre |nouveau |nouvelle |switch|different |another )\b/i;
 
-const WEAR_CUE_RE = /\b(?:mets|met|mettre|porte|porter|dessine|dessiner|ajoute|ajouter|prends|prendre|tiens|tenir|enfile|enfiler|coiffe|coiffer|equipe|equiper|passe|mode|look|style|wear|put on|draw|grab|hold|equip|rock|give yourself|try on|essaye|essaie)\b/i;
+const WEAR_CUE_RE = /\b(?:mets|met|mettre|porte|porter|dessine|dessiner|prends|prendre|tiens|tenir|enfile|enfiler|coiffe|coiffer|equipe|equiper|passe|mode|look|style|wear|put on|draw|grab|hold|equip|rock|give yourself|try on|essaye|essaie)\b/i;
+
+const SURFACE_EDIT_VERB_RE = /^(?:ajoute(?:r|z)?|rajoute(?:r|z)?|add|include|append|insert|remove|retire(?:r|z)?|enleve(?:r|z)?|delete|supprime(?:r|z)?|drop|set|passe(?:r)?|change(?:r)?)\b/i;
+const TRAIT_REMOVE_TARGET_RE = /\b(?:ton|ta|tes|your|de toi|sur toi|accessoires?|accessories|look|style|tenue|au naturel|normal|comme avant|tout nu|a poil|naked)\b/i;
+const SURFACE_REMOVE_SCOPE_RE = /\b(?:de la liste|from the list|du panier|from (?:the )?cart|de l'addition|from (?:the )?bill|de la note|du tableau|from (?:the )?table|du budget|from (?:the )?budget)\b/i;
 
 const CAT_PATTERNS: readonly { cat: AccessoryCategory; re: RegExp }[] = [
   { cat: "eyes", re: /\b(?:yeux|oeil|lunettes?|lunetes?|solaires?|verres?|monocle|masque|viseur|cache[- ]?oeil|cils|eyes?|glasses|shades|eyewear|goggles|eyepatch|lashes)\b/i },
@@ -139,15 +143,24 @@ function pickSelfChoice(clean: string, outfit: AccessoryOutfit): AccessoryAction
   return { kind: "equip", items: CURATED_LOOKS[0] ?? ["crown-goal"], selfChosen: true };
 }
 
+export interface AccessoryIntentOptions {
+  readonly hasActiveSurface?: boolean;
+}
+
 /**
  * Classifies whether a user prompt is asking Trait to draw, swap, choose, or remove
  * accessories on himself. Returns `null` for all non-avatar prompts (zero hallucination).
  */
-export function classifyAccessoryIntent(raw: string, outfit: AccessoryOutfit): AccessoryAction | null {
+export function classifyAccessoryIntent(
+  raw: string,
+  outfit: AccessoryOutfit,
+  opts?: AccessoryIntentOptions,
+): AccessoryAction | null {
   const clean = normalize(raw);
   if (!clean) return null;
 
   const isSelfReflexive = SELF_REFLEXIVE_RE.test(clean);
+  const hasActiveSurface = Boolean(opts?.hasActiveSurface);
 
   // 1. Explicit negation ("ne te dessine rien", "ne mets pas de chapeau", "don't wear a hat")
   if (NEGATION_NO_EQUIP_RE.test(clean) && !REMOVE_VERB_RE.test(clean)) return null;
@@ -159,11 +172,20 @@ export function classifyAccessoryIntent(raw: string, outfit: AccessoryOutfit): A
   // 3. Explicit removal ("enlève ton chapeau", "retire tout", "reviens au naturel", "take off your glasses")
   if (REMOVE_VERB_RE.test(clean)) {
     const cats = CAT_PATTERNS.filter((c) => c.re.test(clean)).map((c) => c.cat);
+    const addressesTrait = isSelfReflexive || TRAIT_REMOVE_TARGET_RE.test(clean);
+    const equippedMatch = cats.length > 0 && cats.some((c) => Boolean(outfit[c]));
+    if (hasActiveSurface && !addressesTrait && (!equippedMatch || SURFACE_REMOVE_SCOPE_RE.test(clean))) {
+      return null;
+    }
     if (cats.length > 0 && !REMOVE_ALL_RE.test(clean)) return { kind: "remove", categories: cats };
-    if (REMOVE_ALL_RE.test(clean) || isSelfReflexive || /\b(?:ton|ta|tes|your|de toi)\b/i.test(clean)) {
+    if (REMOVE_ALL_RE.test(clean) || addressesTrait) {
       return { kind: "remove", categories: ["eyes", "head", "hand"] };
     }
   }
+
+  // When an OpenUI surface is already open, non-reflexive follow-ups (e.g. "add coffee", "ajoute une baguette")
+  // must edit the open surface rather than dressing Trait.
+  if (hasActiveSurface && !isSelfReflexive) return null;
 
   // 4. Explicit accessory items mentioned
   const matchedItems: AccessoryId[] = [];
@@ -194,7 +216,7 @@ export function classifyAccessoryIntent(raw: string, outfit: AccessoryOutfit): A
   if (matchedItems.length > 0) {
     const wordCount = clean.split(" ").length;
     const looksLikeQuestion = /\?$/.test(raw.trim()) && !/^(?:peux[- ]?tu|tu peux|pourrais[- ]?tu|can you|could you|would you)\b/i.test(clean);
-    if (isSelfReflexive || WEAR_CUE_RE.test(clean) || (wordCount <= 6 && !looksLikeQuestion)) {
+    if (isSelfReflexive || WEAR_CUE_RE.test(clean) || (wordCount <= 6 && !looksLikeQuestion && !SURFACE_EDIT_VERB_RE.test(clean))) {
       return { kind: "equip", items: matchedItems, selfChosen: false };
     }
     return null;

@@ -29,12 +29,14 @@
   .wd-start-grid { padding: 6px 10px 12px; }
   .wd-start-foot { padding: 10px 16px; }
 }
-.wd-icons { transition: opacity 220ms var(--wd-ease-std); }
+.wd-icons { transition: opacity 220ms var(--wd-ease-std), visibility 0ms linear 0ms; }
 
 @media (max-width: 639px) {
   .wd-stage[data-openui-open="true"] .wd-icons {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+    transition: opacity 220ms var(--wd-ease-std), visibility 0ms linear 220ms;
   }
 }
 

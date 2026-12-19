@@ -19,16 +19,19 @@ function makeCreation(id: string, kind: SavedCreation["kind"], ink: SavedCreatio
 }
 
 describe("SavedFolderIcon (Verre Optique Dépoli)", () => {
-  it("renders bare button without Créations label or legacy folder front", () => {
+  it("renders optical folder button with discreet Créations / Saved label and without legacy folder front", () => {
     const html = renderToStaticMarkup(<SavedFolderButton lang="fr" />);
     expect(html).toContain('data-testid="home-saved-folder"');
     expect(html).toContain('data-creations-target="active"');
     expect(html).toContain('aria-label="Ouvrir mes créations enregistrées (0)"');
     expect(html).toContain("sf-glass-pane");
-    expect(html).not.toContain("sf-home-label");
+    expect(html).toContain('class="sf-home-label"');
     expect(html).not.toContain("sf-folder-front");
     const visibleText = html.replace(/<[^>]+>/g, "").trim();
-    expect(visibleText).toBe("");
+    expect(visibleText).toBe("Créations");
+
+    const enHtml = renderToStaticMarkup(<SavedFolderButton lang="en" />);
+    expect(enHtml.replace(/<[^>]+>/g, "").trim()).toBe("Saved");
   });
 
   it("renders 0, 1, 2, or 3 sheets and accurate badge count", () => {

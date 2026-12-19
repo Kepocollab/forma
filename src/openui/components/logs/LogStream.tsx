@@ -8,7 +8,7 @@ import { useLogFeed } from "./useLogFeed";
 
 export interface LogStreamProps { title: string; sources?: string[]; level?: "all" | "err"; lang?: LogLang }
 
-export function LogStream({ title, sources, level = "all", lang = "fr" }: LogStreamProps): JSX.Element {
+export function LogStream({ title, sources, level = "all", lang = "en" }: LogStreamProps): JSX.Element {
   const t = LOG_COPY[lang];
   const feed = useLogFeed(sources, lang);
   const notice = feed.locked.map((id) => {

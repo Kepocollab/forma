@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import type { ContextLang } from "@/context/types";
+import { dispatchOpenCreation, useSavedCreations } from "@/storage/savedCreations";
 
 export const HOME_STARTER_PROMPTS: Readonly<Record<ContextLang, readonly string[]>> = {
   en: [
@@ -58,6 +59,38 @@ export function HomeStarterChips({ lang, disabled = false, onSelect }: HomeStart
           {prompt}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function HomeRecentCreations({ lang, disabled = false }: { lang: ContextLang; disabled?: boolean }): JSX.Element | null {
+  const items = useSavedCreations();
+  if (items.length === 0) return null;
+  const fr = lang === "fr";
+  const recent = items.slice(0, 3);
+  return (
+    <div
+      className="fm-home-recent"
+      role="group"
+      aria-label={fr ? "Créations récentes" : "Recent creations"}
+      data-testid="forma-home-recent"
+    >
+      <span className="fm-recent-label">{fr ? "Récents" : "Recent"}</span>
+      <div className="fm-recent-list">
+        {recent.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="fm-recent-pill"
+            data-testid="forma-recent-item"
+            disabled={disabled}
+            title={item.title}
+            onClick={(e) => dispatchOpenCreation(item, e.currentTarget.getBoundingClientRect())}
+          >
+            <span className="fm-recent-title">{item.title}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

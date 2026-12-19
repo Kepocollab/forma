@@ -1,5 +1,5 @@
 /* Subtle optical-glass top action bar shared by OutilFrame, RichSurfaceFrame, and NotebookBoard. */
-import { Bookmark, Check, Maximize2, Minimize2, X } from "lucide-react";
+import { Bookmark, Check, Code2, Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useRef, useState, type JSX } from "react";
 import "@/styles/outilActionBar.css";
 
@@ -15,14 +15,15 @@ export interface WidgetActionBarProps {
   readonly label?: string;
   readonly closeLabel?: string;
   readonly closeButtonClassName?: string;
+  readonly onInspectCode?: () => void;
   readonly onSave?: () => void;
   readonly onToggleExpand?: () => void;
   readonly onClose?: () => void;
 }
 
 const COPY = {
-  fr: { bar: "Actions du widget", save: "Enregistrer dans Créations", saved: "Enregistré", expand: "Agrandir", restore: "Réduire", close: "Fermer" },
-  en: { bar: "Widget actions", save: "Save to Saved", saved: "Saved", expand: "Expand", restore: "Restore size", close: "Close" },
+  fr: { bar: "Actions du widget", code: "OpenUI Lang", save: "Enregistrer dans Créations", saved: "Enregistré", expand: "Agrandir", restore: "Réduire", close: "Fermer" },
+  en: { bar: "Widget actions", code: "OpenUI Lang", save: "Save to Saved", saved: "Saved", expand: "Expand", restore: "Restore size", close: "Close" },
 } as const;
 
 /** Invokes onSave and shows the saved checkmark state for WIDGET_SAVED_RESET_MS (1600ms). */
@@ -39,13 +40,13 @@ export function triggerWidgetSaveFlash(
 
 /** Shared Save / Expand / Close optical-glass toolbar for floating tools, rich surfaces, and notebooks. */
 export function WidgetActionBar({
-  variant = "floating", lang = "fr", expanded = false, label, closeLabel, closeButtonClassName, onSave, onToggleExpand, onClose,
+  variant = "floating", lang = "fr", expanded = false, label, closeLabel, closeButtonClassName, onInspectCode, onSave, onToggleExpand, onClose,
 }: WidgetActionBarProps): JSX.Element | null {
   const [saved, setSaved] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (timerRef.current !== null) globalThis.clearTimeout(timerRef.current); }, []);
-  if (!onSave && !onToggleExpand && !onClose) return null;
+  if (!onInspectCode && !onSave && !onToggleExpand && !onClose) return null;
 
   const copy = COPY[lang === "en" ? "en" : "fr"];
   const saveLabel = saved ? copy.saved : copy.save;
@@ -56,6 +57,12 @@ export function WidgetActionBar({
   return (
     <div role="toolbar" aria-label={label ?? copy.bar} data-testid="widget-action-bar" data-variant={variant}
       data-saved={saved ? "true" : undefined} data-no-drag="" className="outil-action-bar">
+      {onInspectCode ? (
+        <button type="button" data-testid="widget-action-code"
+          aria-label={copy.code} title={copy.code} className="outil-action-btn" onClick={onInspectCode}>
+          <Code2 size={14} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      ) : null}
       {onSave ? (
         <button type="button" data-testid="widget-action-save" data-saved={saved ? "true" : undefined}
           aria-label={saveLabel} title={saveLabel} className="outil-action-btn"

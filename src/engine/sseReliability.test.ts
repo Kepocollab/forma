@@ -8,7 +8,8 @@ function feed() {
     start: controller => { stream = controller; }, cancel,
   });
   const put = (text: string) => stream.enqueue(new TextEncoder().encode(text));
-  return { body, put, cancel };
+  const close = () => stream.close();
+  return { body, put, close, cancel };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -40,9 +41,26 @@ describe("SSE idle and completion", () => {
     f.put("data: live\n\n");
     await vi.advanceTimersByTimeAsync(42);
     f.put("data: [DONE]\n\ndata: too late\n\n");
+    await vi.advanceTimersByTimeAsync(150);
     await done;
     expect(received).toEqual(["live"]);
     expect(f.cancel).toHaveBeenCalledOnce();
+    expect(f.body.locked).toBe(false);
+  });
+
+  it("drains cleanly to EOF on [DONE] without brutal reader.cancel() when server closes normally", async () => {
+    const f = feed();
+    const received: string[] = [];
+    const done = readSseStream(f.body, frame => {
+      if (frame.data === "[DONE]") return false;
+      received.push(frame.data);
+    });
+    f.put("data: live\n\ndata: [DONE]\n\n");
+    f.close();
+    await done;
+    expect(received).toEqual(["live"]);
+    expect(f.cancel).not.toHaveBeenCalled();
+    expect(f.body.locked).toBe(false);
   });
 
   it("keeps a user cancellation distinct from a timeout", async () => {

@@ -4,7 +4,7 @@ import type { EngineSource, StreamMetrics } from "./types";
 const JSON_VERBOSITY_FACTOR = 2.4;
 const JSON_OVERHEAD_PER_STATEMENT = 18;
 
-function estimateTokenSavings(code: string): number {
+export function estimateTokenSavings(code: string): number {
   if (code.length === 0) return 0;
   const statements = code.split("\n").filter((line) => line.includes("=")).length;
   const estimatedJson = Math.round(code.length * JSON_VERBOSITY_FACTOR + statements * JSON_OVERHEAD_PER_STATEMENT);

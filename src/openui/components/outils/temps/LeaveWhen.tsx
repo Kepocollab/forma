@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { z } from "zod";
+import { useFormaHost } from "@/openui/hostContext";
 import "@/styles/outils-temps.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -20,7 +21,7 @@ const schema = z.object({
   mode: z.enum(["walk", "bike", "bus", "car"]).default("bus"),
   margin: z.number().default(10),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 function buildInitialState(
@@ -54,7 +55,8 @@ export const LeaveWhen = defineComponent({
   props: schema,
   component: ({ props, bindSource }) => {
     const field = useStateField("state", props.state);
-    const lang: TempsLang = props.lang;
+    const host = useFormaHost();
+    const lang: TempsLang = props.lang ?? host?.lang ?? "en";
     const fr = lang === "fr";
     const [ticket, setTicket] = useState<LeavePersistedState>(() =>
       buildInitialState(typeof field.value === "string" ? field.value : undefined, props.event, props.at, props.mode, props.margin, lang),

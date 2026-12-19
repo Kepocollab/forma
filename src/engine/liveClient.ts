@@ -17,6 +17,7 @@ const MAX_LIVE_STATE_CHARS = 6000;
 /** One-click BYOK key for the static web demo. Kept strictly in page RAM. */
 let browserSessionKey: LiveKeyConfig | null = null;
 export function hasSessionLiveKey(): boolean { return browserSessionKey !== null; }
+export function getSessionLiveKey(): LiveKeyConfig | null { return browserSessionKey; }
 let nextLiveAttachments: LiveAttachmentPart[] | null = null;
 /** One-shot handoff: attaches files/images to the very next live stream request. */
 export function setNextLiveAttachments(parts: readonly LiveAttachmentPart[] | null): void { nextLiveAttachments = parts && parts.length > 0 ? parts.map((part) => ({ ...part })) : null; }
