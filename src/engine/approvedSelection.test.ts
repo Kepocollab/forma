@@ -5,7 +5,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("one approval is one explicit transmission", () => {
   it("neither attaches hidden state nor resends an approved selection after a malformed response", async () => {
-    const code = 'root = Surface([head, panel])\nhead = SurfaceHeader("Secret", "Plan")\npanel = ControlPanel("Tune", [sl])\nsl = SliderControl("burn")';
+    const code = 'root = Surface([head, nb])\nhead = SurfaceHeader("Secret", "Plan")\nnb = NotebookBoard("Only")';
     const body = "event: delta\ndata: " + JSON.stringify({ delta: code + "\n" }) + '\n\nevent: done\ndata: {"ok":true}\n\n';
     const fetchMock = vi.fn((_url: RequestInfo | URL, _init?: RequestInit) =>
       Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } })));

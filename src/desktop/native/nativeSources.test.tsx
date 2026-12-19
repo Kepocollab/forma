@@ -58,29 +58,31 @@ describe("native overlay source collections", () => {
 });
 
 describe("native pasted sources", () => {
-  it("creates a local pasted-text source with localized fallback titles and author context", () => {
-    const fr = createNativePastedText("Bonjour l'équipe", undefined, "fr");
+  it("creates a local pasted-text source with localized fallback titles and author context", async () => {
+    const fr = await createNativePastedText("Bonjour l'équipe", undefined, "fr");
     expect(fr.source.ownerWorkspaceId).toBe(NATIVE_SOURCE_OWNER);
     expect(fr.source.title).toBe("Texte collé");
     expect(fr.source.retention).toBe("memory");
     expect(fr.source.availability).toBe("ready");
     expect(fr.excerpts[0]?.text).toContain("Bonjour l'équipe");
 
-    const en = createNativePastedText("Hello team", undefined, "en");
+    const en = await createNativePastedText("Hello team", undefined, "en");
     expect(en.source.title).toBe("Pasted text");
 
-    const titled = createNativePastedText("Message", { title: "Camille · Slack", author: "Camille · Slack" }, "fr");
+    const titled = await createNativePastedText("Message", { title: "Camille · Slack", author: "Camille · Slack" }, "fr");
     expect(titled.source.title).toBe("Camille · Slack");
     expect(titled.excerpts[0]?.text).toContain("Camille · Slack");
     expect(titled.excerpts[0]?.text).toContain("Message");
   });
 
-  it("builds the sample brief in the active language and turns it into prompt context", () => {
-    const fr = createNativeSampleBrief("fr");
+  it("builds the sample brief in the active language and turns it into prompt context", async () => {
+    const fr = await createNativeSampleBrief("fr");
     expect(fr.source.title).toBe("Brief lancement (exemple)");
     expect(fr.excerpts[0]?.text).toContain("Lancement de la bêta");
-    const en = createNativeSampleBrief("en");
+    const en = await createNativeSampleBrief("en");
     expect(en.source.title).toBe("Launch brief (sample)");
+    expect(en.excerpts[0]?.text).toContain("Beta launch");
+    expect(en.excerpts[0]?.text).not.toContain("Lancement de la bêta");
 
     const collections = appendNativeSource({ sources: [], excerpts: [] }, fr);
     const context = buildAttachedSourceContext(collections.sources, collections.excerpts);
@@ -88,8 +90,8 @@ describe("native pasted sources", () => {
     expect(context).toContain("Lancement de la bêta");
   });
 
-  it("turns pasted image bytes into a ready local image source", () => {
-    const result = createNativePastedImage(pngBytes(2, 3), "image/png", "Capture");
+  it("turns pasted image bytes into a ready local image source", async () => {
+    const result = await createNativePastedImage(pngBytes(2, 3), "image/png", "Capture");
     expect(result.source.ownerWorkspaceId).toBe(NATIVE_SOURCE_OWNER);
     expect(result.source.kind).toBe("image");
     expect(result.source.availability).toBe("ready");

@@ -45,7 +45,7 @@ export const CalendarPlanner = defineComponent({
       const seeded = readState(field.value) ?? normalizeCalendarState(loadLastToolState<unknown>("calendar"));
       const wanted = CAL_DAYS.find((d) => d.iso === props.day);
       if (seeded) return wanted && props.day !== FALLBACK_DAY.iso ? { ...seeded, activeDay: wanted.iso } : seeded;
-      return { activeDay: (wanted ?? CAL_DAYS.find((d) => d.isToday) ?? FALLBACK_DAY).iso, events: buildInitialCalendarEvents() };
+      return { activeDay: (wanted ?? CAL_DAYS.find((d) => d.isToday) ?? FALLBACK_DAY).iso, events: buildInitialCalendarEvents(props.lang) };
     });
     const stateRef = useRef(state); stateRef.current = state;
     const lastWrittenRef = useRef<string | null>(null);
@@ -195,7 +195,7 @@ export const CalendarPlanner = defineComponent({
     const openMeet = (ev: CalEvent, msg: string) => { if (ev.htmlLink) window.open(ev.htmlLink, "_blank", "noopener,noreferrer"); emitOutilToast(msg); };
 
     return (
-      <OutilFrame toolId="calendar" title="Google Calendar" ink="amber" collapsedLabel={collapsedLabel} selectedText={formatCalendarCopy(dayLabel, dayEvents)}>
+      <OutilFrame toolId="calendar" title="Google Calendar" ink="amber" collapsedLabel={collapsedLabel} selectedText={formatCalendarCopy(dayLabel, dayEvents, fr ? "fr" : "en")}>
         <div className="obj ws-cal-card" data-testid="outil-calendar-planner" {...(bindSource ? bindSource() : {})}>
           <header className="ws-cal-head" data-sk="struct" data-sk-shape="bottom">
             <div className="ws-cal-head-top">

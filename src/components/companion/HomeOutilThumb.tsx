@@ -86,7 +86,7 @@ function renderArt(id: OutilId, ink: string, soft: string, fr: boolean): JSX.Ele
             <g key={x} transform={`translate(${x}, ${i === 1 ? 14 : 24})`}>
               <rect x="0" y="0" width="32" height="58" rx="5" fill={i === 1 ? soft : "#FAF7F2"} stroke={i === 1 ? ink : "#181613"} strokeWidth="1.2" />
               <path d="M1 3 L16 18 L31 3" fill="none" stroke={i === 1 ? ink : "rgba(24,22,19,0.35)"} strokeWidth="1.1" />
-              <text x="16" y="42" textAnchor="middle" fontSize="8.5" fontWeight="700" fill={ink}>{[46, 30, 20][i]}€</text>
+              <text x="16" y="42" textAnchor="middle" fontSize="8.5" fontWeight="700" fill={ink}>{fr ? `${[46, 30, 20][i]}€` : `$${[46, 30, 20][i]}`}</text>
             </g>
           ))}
         </svg>
@@ -99,7 +99,7 @@ function renderArt(id: OutilId, ink: string, soft: string, fr: boolean): JSX.Ele
           <line x1="26" y1="36" x2="66" y2="36" stroke="rgba(24,22,19,0.45)" strokeWidth="1.6" strokeLinecap="round" />
           <line x1="26" y1="48" x2="70" y2="48" stroke="rgba(24,22,19,0.45)" strokeWidth="1.6" strokeLinecap="round" />
           <circle cx="88" cy="24" r="5" fill={ink} /><circle cx="88" cy="36" r="5" fill={soft} />
-          <text x="94" y="72" textAnchor="end" fontSize="13" fontWeight="750" fill={ink}>78,10€</text>
+          <text x="94" y="72" textAnchor="end" fontSize="13" fontWeight="750" fill={ink}>{fr ? "78,10€" : "$78.10"}</text>
         </svg>
       );
     case "abonnements":
@@ -108,7 +108,7 @@ function renderArt(id: OutilId, ink: string, soft: string, fr: boolean): JSX.Ele
           <circle cx="38" cy="48" r="28" fill="none" stroke="#181613" strokeWidth="1.4" />
           <circle cx="38" cy="20" r="3.5" fill={ink} /><circle cx="64" cy="38" r="3.5" fill={ink} />
           <circle cx="52" cy="72" r="3.5" fill={ink} /><circle cx="14" cy="56" r="3.5" fill="#FFFDF9" stroke={ink} strokeWidth="1.4" />
-          <text x="38" y="51" textAnchor="middle" fontSize="10" fontWeight="750" fill={ink}>65 €</text>
+          <text x="38" y="51" textAnchor="middle" fontSize="10" fontWeight="750" fill={ink}>{fr ? "65 €" : "$65"}</text>
           {[26, 44, 62].map((y, i) => (
             <g key={y}>
               <rect x="76" y={y} width="20" height="10" rx="5" fill={i < 2 ? ink : "rgba(24,22,19,0.16)"} />
@@ -161,7 +161,7 @@ function renderArt(id: OutilId, ink: string, soft: string, fr: boolean): JSX.Ele
             <g key={y}>
               <rect x="26" y={y} width="40" height="11" rx="3" fill={i === 1 ? soft : "rgba(24,22,19,0.05)"} stroke={i === 1 ? ink : "none"} strokeWidth="0.8" />
               <rect x="70" y={y} width="40" height="11" rx="3" fill={i === 2 ? soft : "rgba(24,22,19,0.05)"} />
-              <text x="10" y={y + 8} fontSize="7" fontWeight="600" fill="#6B655D">{["L", "M", "M", "J", "V"][i]}</text>
+              <text x="10" y={y + 8} fontSize="7" fontWeight="600" fill="#6B655D">{(fr ? ["L", "M", "M", "J", "V"] : ["M", "T", "W", "T", "F"])[i]}</text>
             </g>
           ))}
         </svg>
@@ -219,7 +219,7 @@ function renderArt(id: OutilId, ink: string, soft: string, fr: boolean): JSX.Ele
         <svg viewBox="0 0 120 96" width="100%" height="100%" aria-hidden="true">
           <path d="M20 14 L26 82 Q27 86 31 86 H57 Q61 86 62 82 L68 14" fill="none" stroke="#181613" strokeWidth="1.6" />
           <path d="M24 44 Q35 39 44 44 T64 44 L61 82 Q60 85 57 85 H31 Q28 85 27 82 Z" fill={soft} />
-          <text x="96" y="44" textAnchor="middle" fontSize="14" fontWeight="750" fill={ink}>1,75 L</text>
+          <text x="96" y="44" textAnchor="middle" fontSize="14" fontWeight="750" fill={ink}>{fr ? "1,75 L" : "1.75 L"}</text>
           <rect x="78" y="56" width="34" height="14" rx="5" fill={ink} />
         </svg>
       );
@@ -265,7 +265,7 @@ export const HomeOutilThumb = memo(function HomeOutilThumb({ toolId, title, lang
   return (
     <div className="fm-bg-page" inert style={CARD_STYLE}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 4 }}>
-        <span style={{ fontSize: 10.5, fontWeight: 650, color: "#181613", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span style={{ fontSize: 12, fontWeight: 650, color: "#181613", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {title}
         </span>
       </div>

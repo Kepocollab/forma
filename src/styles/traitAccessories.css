@@ -31,13 +31,25 @@
 .trait-stage[data-eye-acc="loupe-watchmaker"] .e-r { scale: 1.14; }
 
 /* Live amber self-drawing nib */
-.draw-nib { opacity: 0; pointer-events: none; transition: opacity 150ms var(--trait-ease); }
-.draw-nib[data-active="true"] { opacity: 1; }
+.draw-nib {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 150ms var(--trait-ease), visibility 0s linear 150ms;
+}
+.draw-nib[data-active="true"] {
+  opacity: 1; visibility: visible;
+  transition: opacity 150ms var(--trait-ease), visibility 0s;
+}
 .draw-nib-ring {
   fill: none; stroke: var(--ink-amber); stroke-width: 1.8; opacity: 0.45;
   transform-box: fill-box; transform-origin: center;
-  animation: trait-nib-halo 0.55s ease-out infinite;
 }
+.draw-nib[data-active="true"] .draw-nib-ring { animation: trait-nib-halo 0.55s ease-out infinite; }
+[data-prewarm="true"] .draw-nib-ring,
+[data-prewarm="true"] .acc-group,
+[data-prewarm="true"] .acc-group *,
+[aria-hidden="true"] .draw-nib-ring,
+[aria-hidden="true"] .acc-group,
+[aria-hidden="true"] .acc-group * { animation-play-state: paused; }
 
 .acc-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .acc-fill { stroke: none; transition: opacity 240ms var(--trait-ease); }

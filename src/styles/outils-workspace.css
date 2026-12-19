@@ -32,7 +32,7 @@
 .ws-filter-chip { max-width: 170px; color: var(--ws-gmail); font-weight: 620; }
 
 /* ── 01 · Gmail envelope stack ── */
-.ws-env-stage { position: relative; width: 376px; height: 262px; margin-top: 40px; user-select: none; -webkit-user-select: none; }
+.ws-env-stage { position: relative; width: 428px; height: 262px; margin-top: 40px; user-select: none; -webkit-user-select: none; }
 .ws-env-back { position: absolute; inset: 0; border-radius: 15px; background: var(--ws-kraft); box-shadow: 0 0 0 1px var(--line), var(--ws-shadow-sm); pointer-events: none; will-change: transform, opacity; transition: transform 380ms var(--ease-settle), opacity 260ms var(--ease-settle); }
 .ws-env-back.b2 { z-index: 1; transform: translate3d(-10px, 12px, 0) rotate(-3.4deg); opacity: 0.76; }
 .ws-env-back.b1 { z-index: 2; transform: translate3d(8px, 6px, 0) rotate(2.3deg); opacity: 0.92; }
@@ -80,27 +80,27 @@
 .ws-env-stage[data-empty="true"] .ws-env-front, .ws-env-stage[data-empty="true"] .ws-env-dock { opacity: 0; pointer-events: none; }
 
 /* ── 02 · Google Drive tray ── */
-.ws-drv-stage { position: relative; width: 454px; height: 306px; user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.ws-drv-stage { position: relative; width: 496px; height: 306px; user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; justify-content: flex-end; }
 .ws-drv-sheets { position: relative; width: 100%; height: 248px; }
 .ws-drv-sheet { position: absolute; left: 0; bottom: 0; width: 156px; height: 218px; border-radius: 13px; background: var(--ws-paper); box-shadow: 0 0 0 1px var(--line-strong), var(--ws-shadow); padding: 13px 13px 11px; cursor: pointer; transform-origin: 50% 90%; display: flex; flex-direction: column; overflow: hidden; will-change: transform, opacity; transition: transform 380ms var(--ease-settle), opacity 260ms var(--ease-settle), box-shadow 220ms; }
-.ws-drv-sheet[data-idx="0"] { transform: translate3d(8px, 10px, 0) rotate(-5.5deg); z-index: 1; }
-.ws-drv-sheet[data-idx="1"] { transform: translate3d(102px, 2px, 0) rotate(-1.8deg); z-index: 2; }
-.ws-drv-sheet[data-idx="2"] { transform: translate3d(196px, 2px, 0) rotate(2deg); z-index: 3; }
-.ws-drv-sheet[data-idx="3"] { transform: translate3d(290px, 10px, 0) rotate(5.8deg); z-index: 4; }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="0"]:hover { transform: translate3d(8px, -24px, 0) rotate(0deg) scale(1.05); z-index: 12; }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="1"]:hover { transform: translate3d(102px, -28px, 0) rotate(0deg) scale(1.05); z-index: 12; }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="2"]:hover { transform: translate3d(196px, -28px, 0) rotate(0deg) scale(1.05); z-index: 12; }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="3"]:hover { transform: translate3d(290px, -24px, 0) rotate(0deg) scale(1.05); z-index: 12; }
+.ws-drv-sheet[data-idx="0"] { transform: translate3d(29px, 10px, 0) rotate(-5.5deg); z-index: 1; }
+.ws-drv-sheet[data-idx="1"] { transform: translate3d(123px, 2px, 0) rotate(-1.8deg); z-index: 2; }
+.ws-drv-sheet[data-idx="2"] { transform: translate3d(217px, 2px, 0) rotate(2deg); z-index: 3; }
+.ws-drv-sheet[data-idx="3"] { transform: translate3d(311px, 10px, 0) rotate(5.8deg); z-index: 4; }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="0"]:hover { transform: translate3d(29px, -24px, 0) rotate(0deg) scale(1.05); z-index: 12; }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="1"]:hover { transform: translate3d(123px, -28px, 0) rotate(0deg) scale(1.05); z-index: 12; }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="2"]:hover { transform: translate3d(217px, -28px, 0) rotate(0deg) scale(1.05); z-index: 12; }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="3"]:hover { transform: translate3d(311px, -24px, 0) rotate(0deg) scale(1.05); z-index: 12; }
 .ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet:hover { box-shadow: 0 0 0 1.4px color-mix(in srgb, var(--ws-drive) 55%, transparent), 0 24px 48px -16px rgba(24, 22, 19, 0.34); }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="0"]:hover ~ .ws-drv-sheet[data-idx="1"] { transform: translate3d(122px, 6px, 0) rotate(1deg); }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="1"]:hover ~ .ws-drv-sheet[data-idx="2"] { transform: translate3d(218px, 6px, 0) rotate(4deg); }
-.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="2"]:hover ~ .ws-drv-sheet[data-idx="3"] { transform: translate3d(312px, 14px, 0) rotate(7deg); }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="0"]:hover ~ .ws-drv-sheet[data-idx="1"] { transform: translate3d(143px, 6px, 0) rotate(1deg); }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="1"]:hover ~ .ws-drv-sheet[data-idx="2"] { transform: translate3d(239px, 6px, 0) rotate(4deg); }
+.ws-drv-sheets:not([data-focus="true"]) .ws-drv-sheet[data-idx="2"]:hover ~ .ws-drv-sheet[data-idx="3"] { transform: translate3d(333px, 14px, 0) rotate(7deg); }
 .ws-drv-sheets[data-focus="true"] .ws-drv-sheet:not([data-active="true"]) { opacity: 0.34; }
-.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="0"]:not([data-active="true"]) { transform: translate3d(4px, 28px, 0) rotate(-7deg) scale(0.92); }
-.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="1"]:not([data-active="true"]) { transform: translate3d(100px, 28px, 0) rotate(-2deg) scale(0.92); }
-.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="2"]:not([data-active="true"]) { transform: translate3d(198px, 28px, 0) rotate(2deg) scale(0.92); }
-.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="3"]:not([data-active="true"]) { transform: translate3d(294px, 28px, 0) rotate(7deg) scale(0.92); }
-.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-active="true"] { width: 298px; height: 266px; transform: translate3d(78px, -28px, 0) rotate(0deg); z-index: 16; opacity: 1; box-shadow: 0 0 0 1.4px color-mix(in srgb, var(--ws-drive) 55%, transparent), 0 30px 62px -18px rgba(24, 22, 19, 0.38); }
+.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="0"]:not([data-active="true"]) { transform: translate3d(25px, 28px, 0) rotate(-7deg) scale(0.92); }
+.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="1"]:not([data-active="true"]) { transform: translate3d(121px, 28px, 0) rotate(-2deg) scale(0.92); }
+.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="2"]:not([data-active="true"]) { transform: translate3d(219px, 28px, 0) rotate(2deg) scale(0.92); }
+.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-idx="3"]:not([data-active="true"]) { transform: translate3d(315px, 28px, 0) rotate(7deg) scale(0.92); }
+.ws-drv-sheets[data-focus="true"] .ws-drv-sheet[data-active="true"] { width: 298px; height: 266px; transform: translate3d(99px, -28px, 0) rotate(0deg); z-index: 16; opacity: 1; box-shadow: 0 0 0 1.4px color-mix(in srgb, var(--ws-drive) 55%, transparent), 0 30px 62px -18px rgba(24, 22, 19, 0.38); }
 .ws-pg-bar { height: 5px; border-radius: 99px; margin-bottom: 8px; width: 40%; flex-shrink: 0; }
 .ws-pg-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.86; line-height: 1.1; }
 .ws-pg-h1 { font-family: var(--ws-serif); font-size: 16px; font-weight: 500; line-height: 1.15; margin-top: 3px; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -129,7 +129,7 @@
 .ws-drv-count { font-size: 12px; color: var(--fg-muted); flex-shrink: 0; white-space: nowrap; }
 
 /* ── 03 · Google Calendar planner ── */
-.ws-cal-card { position: relative; width: 416px; max-width: 100%; border-radius: 20px; background: var(--ws-paper); box-shadow: 0 0 0 1px var(--line-strong), var(--ws-shadow); user-select: none; -webkit-user-select: none; overflow: visible; display: flex; flex-direction: column; }
+.ws-cal-card { position: relative; width: 464px; max-width: 100%; border-radius: 20px; background: var(--ws-paper); box-shadow: 0 0 0 1px var(--line-strong), var(--ws-shadow); user-select: none; -webkit-user-select: none; overflow: visible; display: flex; flex-direction: column; }
 .ws-cal-head { padding: 13px 15px 9px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
 .ws-cal-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ws-cal-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }

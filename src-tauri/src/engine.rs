@@ -138,6 +138,23 @@ impl Drop for EngineState {
     }
 }
 
+fn resolve_env_dir(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join(".env").is_file() { return Some(cwd); }
+    }
+    if let Ok(cfg) = app.path().app_config_dir() {
+        if cfg.join(".env").is_file() { return Some(cfg); }
+    }
+    let exe = std::env::current_exe().ok()?;
+    let mut dir = exe.parent();
+    for _ in 0..12 {
+        let cur = dir?;
+        if cur.join(".env").is_file() { return Some(cur.to_path_buf()); }
+        dir = cur.parent();
+    }
+    None
+}
+
 pub fn start(app: &AppHandle) {
     #[cfg(unix)]
     signals::install();
@@ -148,12 +165,16 @@ pub fn start(app: &AppHandle) {
         return;
     }
 
+    let env_dir = resolve_env_dir(app);
     let mut spawned = None;
     for path in candidate_paths() {
         if !path.is_file() {
             continue;
         }
         let mut command = Command::new(&path);
+        if let Some(ref dir) = env_dir {
+            command.current_dir(dir);
+        }
         command
             .env("FORMA_PARENT_PID", std::process::id().to_string())
             .stdin(Stdio::null())

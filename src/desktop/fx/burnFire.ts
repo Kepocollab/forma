@@ -7,13 +7,13 @@ import { VERTEX_SRC } from "./shaderSource";
 import { FIRE_FRAGMENT } from "./fireSource";
 import { igniteGlow, type BurnPlan } from "./burnPlan";
 import { activeTheme, paperColor } from "./burnCover";
-import { bindCoverTexture, quadFailed, quadReady, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
+import { bindCoverTexture, quadFailed, quadReady, releaseCoverTexture, takeQuad, warmQuad, type PooledQuad, type QuadSpec } from "./glPool";
 
 const FIRE: QuadSpec = { vertex: VERTEX_SRC, fragment: FIRE_FRAGMENT, extensions: ["OES_standard_derivatives"] };
 export const FIRE_MAX_PIXELS = 260_000;
-export const NATIVE_MAX_PIXELS = 180_000;
+export const NATIVE_MAX_PIXELS = 400_000;
 export const MAX_HOLD_MS = 1500;
-const FADE_TAIL = 0.1;
+const FADE_TAIL = 0.14;
 
 /** Snapshot of the app window burned as the native paper sheet (rect in top-left CSS px). */
 export interface CoverShot {
@@ -48,6 +48,7 @@ export interface PreparedFireSize {
 let fire: PooledQuad | null = null;
 let host: HTMLElement | null = null;
 let parkTimer = 0;
+let shrinkTimer = 0;
 let prepared: PreparedFireSize | null = null;
 
 /**
@@ -98,8 +99,16 @@ function fireCanvas(): PooledQuad | null {
   return fire;
 }
 
+function cancelShrink(): void {
+  if (shrinkTimer) {
+    window.clearTimeout(shrinkTimer);
+    shrinkTimer = 0;
+  }
+}
+
 /** Compiles the fire program and parks a hidden canvas, pre-sized when a viewport is given. */
 export function warmFire(size?: PreparedFireSize): void {
+  cancelShrink();
   if (size) prepared = size;
   if (!fire || fire.quad.lost()) warmQuad("fire", FIRE);
   const live = fire && !fire.quad.lost();
@@ -130,14 +139,51 @@ export function warmCoverTexture(image: TexImageSource | null): void {
   if (q && image) bindCoverTexture(q, image);
 }
 
+/** Waits for the pooled WebGL fire program to finish compiling so frame 0 never falls back to CPU clip. */
+export function waitFireReady(timeoutMs = 700, image?: TexImageSource | null): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  warmFire();
+  const finish = (): boolean => {
+    const q = fireCanvas();
+    if (!q) return false;
+    if (prepared) sizePrepared(q);
+    if (image) bindCoverTexture(q, image);
+    return true;
+  };
+  if (fire && !fire.quad.lost()) return Promise.resolve(finish());
+  if (quadFailed("fire")) return Promise.resolve(false);
+  if (quadReady("fire")) return Promise.resolve(finish());
+  return new Promise<boolean>((resolve) => {
+    const deadline = performance.now() + timeoutMs;
+    const step = () => {
+      if (fire && !fire.quad.lost()) { resolve(finish()); return; }
+      if (quadFailed("fire")) { resolve(false); return; }
+      if (quadReady("fire") || performance.now() >= deadline) { resolve(finish()); return; }
+      if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(step);
+      else window.setTimeout(step, 16);
+    };
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(step);
+    else window.setTimeout(step, 16);
+  });
+}
+
+export function releaseFireCover(): void {
+  releaseCoverTexture();
+}
+
 export function hideFire(): void {
   if (fire) fire.canvas.style.display = "none";
 }
 
-/** Frees the big buffer later (web only); resizing right at the end would stall the frame. */
+/** Frees the big framebuffer and cover texture later; resizing right at the end would stall the frame. */
 export function shrinkWebFireLater(idle: () => boolean): void {
-  window.setTimeout(() => {
-    if (idle() && fire) {
+  cancelShrink();
+  shrinkTimer = window.setTimeout(() => {
+    shrinkTimer = 0;
+    if (!idle()) return;
+    releaseCoverTexture();
+    if (fire) {
+      fire.canvas.style.display = "none";
       fire.canvas.width = 1;
       fire.canvas.height = 1;
     }
@@ -146,6 +192,7 @@ export function shrinkWebFireLater(idle: () => boolean): void {
 
 /** Web path: lights the canvas once its program is compiled; false while still waiting. */
 export function litWebFire(r: FireFrame): boolean {
+  cancelShrink();
   if (fire && !fire.quad.lost() && fire.canvas.style.display === "block") return true;
   if ((!fire || fire.quad.lost()) && !quadReady("fire") && r.held < MAX_HOLD_MS) return false;
   const gl = fireCanvas();
@@ -158,6 +205,7 @@ export function litWebFire(r: FireFrame): boolean {
 
 /** Native path: never blocks on driver compilation; null means "not ready, use fallback". */
 export function ensureNativeFire(r: FireFrame): PooledQuad | null {
+  cancelShrink();
   if (!(fire && !fire.quad.lost())) {
     if (r.fireDead || !quadReady("fire")) return null;
     if (!fireCanvas()) {

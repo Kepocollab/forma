@@ -5,6 +5,7 @@
  */
 import { useEffect } from "react";
 import { PasteExcerptModal, SourceHoverPreview } from "@/components/context";
+import { usePanelPresence } from "@/components/studio/Popup";
 import type { ContextLang, SourceExcerpt } from "@/context/types";
 import type { NativePasteMeta, NativeSourcePreview } from "./useNativeSources";
 
@@ -22,6 +23,7 @@ export function NativeSourceOverlays({
   lang, pasteOpen, onClosePaste, onPasteText, preview, excerpts, onClosePreview,
 }: NativeSourceOverlaysProps) {
   const previewOpen = Boolean(preview);
+  const pastePresent = usePanelPresence(pasteOpen, 220);
   useEffect(() => {
     if (!previewOpen) return;
     const dismiss = () => onClosePreview();
@@ -38,9 +40,9 @@ export function NativeSourceOverlays({
         lang={lang}
         onClose={onClosePreview}
       />
-      {pasteOpen ? (
-        <div data-testid="native-paste-layer" style={{ position: "fixed", inset: 0, zIndex: 95 }}>
-          <PasteExcerptModal open lang={lang} onClose={onClosePaste} onSubmit={onPasteText} />
+      {pastePresent ? (
+        <div data-testid="native-paste-layer" style={{ position: "fixed", inset: 0, zIndex: 95, pointerEvents: pasteOpen ? "auto" : "none" }}>
+          <PasteExcerptModal open={pasteOpen} lang={lang} onClose={onClosePaste} onSubmit={onPasteText} />
         </div>
       ) : null}
     </>

@@ -7,7 +7,7 @@ const route={ origin:"https://api.thesys.dev", provider:"openui-gateway", model:
 const base={ available:true, provider:route.provider, model:route.model, models:[route.model], source:route.source,
   reviewedRoute:route, supportsApprovedVariant:true, supportsApprovedField:true } satisfies LiveStatus;
 const excerpt="  Lin : 14 mm, 2 rouleaux.\n\n";
-const sample='root = Surface([deck])\n$cards = ""\ndeck = ReviewDeck("Tissus", [{question:"Étoffe",answer:"Lin"}], $cards, "fr")';
+const sample='root = Surface([nb])\n$notes = ""\nnb = NotebookBoard("Tissus", "lined", ["Lin · 14 mm"], $notes, "fr")';
 const delta="event: delta\ndata: "+JSON.stringify({delta:sample})+"\n\n";
 const done='event: done\ndata: {"ok":true}\n\n';
 const sse=(text:string)=>new Response(text,{headers:{"Content-Type":"text/event-stream"}});

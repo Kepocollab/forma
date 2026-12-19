@@ -12,7 +12,7 @@ const status={
   reviewedRoute:target,supportsApprovedEdit:true,
 };
 const prompt="Liste de fournitures du tissage.";
-const code='root = Surface([head,board])\nhead = SurfaceHeader("Tissage")\nboard = ChecklistBoard("Fils", [cotton])\ncotton = CheckItem("cotton", "Coton", $done)\n$done = false';
+const code='root = Surface([head, board])\nhead = SurfaceHeader("Tissage")\nboard = NotebookBoard("Fils", "lined", ["[ ] Coton"], $nb, "fr")\n$nb = ""';
 const done='event: done\ndata: {"ok":true}\n\n';
 function result({program=code,mime="text/event-stream; charset=utf-8",revision=target.revision,end=done}={}) {
   return new Response("event: delta\ndata: "+JSON.stringify({delta:program})+"\n\n"+end,{

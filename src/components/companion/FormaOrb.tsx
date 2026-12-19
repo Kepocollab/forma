@@ -18,7 +18,8 @@ export interface FormaOrbProps {
   onIntroEnd?: () => void;
 }
 
-const WINK_AFTER_MS = 1080;
+const WINK_AFTER_MS = 1140;
+const SETTLE_AFTER_WINK_MS = 980;
 
 const OPEN_LABEL: Record<CompanionMood, { fr: string; en: string }> = {
   entering: { fr: "Forma arrive. Ouvrir l’invite", en: "Forma is arriving. Open the prompt" },
@@ -37,18 +38,34 @@ const OPEN_LABEL: Record<CompanionMood, { fr: string; en: string }> = {
 export const FormaOrb = memo(function FormaOrb({ mood, open, lang, onClick, intro = false, onIntroEnd }: FormaOrbProps): JSX.Element {
   const [cue, setCue] = useState<TraitCue | null>(null);
   const anchor = useRef<HTMLSpanElement | null>(null);
-  const [waiting, setWaiting] = useState(mood === "entering");
+  const doneRef = useRef(onIntroEnd);
+  doneRef.current = onIntroEnd;
+  const moodRef = useRef(mood);
+  moodRef.current = mood;
+  const [waiting, setWaiting] = useState(() => mood === "entering" && !intro);
   useEffect(() => {
-    if (!waiting) return;
-    let live = true, wink = 0;
+    if (intro || mood !== "entering") { setWaiting(false); return; }
+    let live = true, wink = 0, settle = 0;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setWaiting(false);
+      doneRef.current?.();
+      return;
+    }
     void galleryCalm().then(() => {
       if (!live) return;
       setWaiting(false);
       setCue((prev) => ({ kind: "enter", key: (prev?.key ?? 0) + 1 }));
-      wink = window.setTimeout(() => setCue((prev) => ({ kind: "wink", key: (prev?.key ?? 0) + 1 })), WINK_AFTER_MS);
+      wink = window.setTimeout(() => {
+        if (!live || moodRef.current !== "entering") return;
+        setCue((prev) => ({ kind: "wink", key: (prev?.key ?? 0) + 1 }));
+        settle = window.setTimeout(() => {
+          if (live && moodRef.current === "entering") doneRef.current?.();
+        }, SETTLE_AFTER_WINK_MS);
+      }, WINK_AFTER_MS);
     });
-    return () => { live = false; window.clearTimeout(wink); };
-  }, [waiting]);
+    return () => { live = false; window.clearTimeout(wink); window.clearTimeout(settle); };
+  }, [intro, mood]);
   const [seenMood, setSeenMood] = useState(mood);
   if (mood !== seenMood) {
     setSeenMood(mood);

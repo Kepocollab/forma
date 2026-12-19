@@ -11,6 +11,7 @@ let sparkElTwin: HTMLElement | null = null;
 function createSpark(host: HTMLElement): HTMLElement {
   const el = document.createElement("div");
   el.setAttribute("aria-hidden", "true");
+  el.dataset.burnSpark = "true";
   Object.assign(el.style, {
     position: "fixed",
     left: "0",

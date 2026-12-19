@@ -16,6 +16,7 @@ export function pointAt(el: SVGGeometryElement, len: number): Point {
 /** Hides a stroke behind its own dash, ready to be drawn. Returns its length. */
 export function hideStroke(el: SVGGeometryElement): number {
   const len = el.getTotalLength();
+  el.style.opacity = "0";
   el.style.strokeDasharray = `${len} ${len + 10}`;
   el.style.strokeDashoffset = `${len}`;
   return len;

@@ -57,4 +57,28 @@ describe("matrix layout contract", () => {
     expect(explainerCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(explainerCss).toContain(".matrix-why-body,");
   });
+
+  it("keeps matrix text/number inputs flat (no focus glow) and enforces >= 12px floor across outils styles", () => {
+    const customRow = readFileSync(new URL("./MatrixCustomRow.tsx", import.meta.url), "utf8");
+    const addForm = readFileSync(new URL("./WeightedAddForm.tsx", import.meta.url), "utf8");
+    expect(customRow).toContain('const fieldCls = "forma-field-flat ');
+    expect(addForm).toContain('"forma-field-flat w-full');
+    expect(addForm).toContain('className="forma-field-flat min-h-11 w-[4.5rem]');
+    expect(addForm).not.toMatch(/<input\b(?:(?!\/>)[\s\S])*?forma-focus-glow/);
+    expect(customRow).not.toMatch(/<input\b(?:(?!\/>)[\s\S])*?forma-focus-glow/);
+
+    const sub12Css = /(?:font-size:\s*|font:[^;\n]*?\s)(?:[0-9]|1[01])(?:\.[0-9]+)?px/;
+    for (const rel of [
+      "../../../styles/outils-monid.css",
+      "../../../styles/outils-git.css",
+      "../../../styles/outils-maison.css",
+      "../../../styles/outils-controls.css",
+    ]) {
+      expect(readFileSync(new URL(rel, import.meta.url), "utf8")).not.toMatch(sub12Css);
+    }
+    const sub12Tw = /text-\[(?:[0-9]|1[01])(?:\.[0-9]+)?px\]/;
+    for (const rel of ["../outils/github/GitHubRepoShelf.tsx", "../outils/github/GitHubDiffLens.tsx"]) {
+      expect(readFileSync(new URL(rel, import.meta.url), "utf8")).not.toMatch(sub12Tw);
+    }
+  });
 });

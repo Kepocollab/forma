@@ -17,6 +17,7 @@ __pycache__/
 .tmp/
 tmp/
 .btc-artifacts/
+.impeccable/
 .playwright-tmp/
 .forma-data/
 *.tsbuildinfo

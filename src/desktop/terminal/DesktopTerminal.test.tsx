@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BANNER,
+  bootLines,
   executeTerminalInput,
   formatTerminalRead,
   linesFromRawOutput,
@@ -143,5 +144,13 @@ describe("DesktopTerminal component & CSS invariants", () => {
     expect(lineCount(tsx)).toBeLessThanOrEqual(260);
     expect(lineCount(feed)).toBeLessThanOrEqual(200);
     expect(lineCount(css)).toBeLessThanOrEqual(180);
+  });
+
+  it("boots with healthy English dev-server logs without SMTP_HOST errors or French text", () => {
+    const rows = bootLines(1700000000000, "en");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.level !== "err")).toBe(true);
+    expect(rows.some((r) => /SMTP_HOST|ENOTFOUND|manquant|Astuce|projets/i.test(r.text))).toBe(false);
+    expect(TERMINAL_CWD).toBe("~/projects/portfolio-site");
   });
 });

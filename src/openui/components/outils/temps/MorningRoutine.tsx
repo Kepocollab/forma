@@ -4,10 +4,12 @@ import { defineComponent, reactive, useStateField } from "@openuidev/react-lang"
 import { z } from "zod";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
+import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
 import { loadLastToolState, saveLastToolState } from "../cadre/outilBudgetStore";
-import { anim, clamp, EASE, hm } from "../cadre/outilKit";
+import { anim, clamp, EASE, emitOutilToast, hm } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "./LiquidTime";
+import { RoutineFooter } from "./RoutineFooter";
 import {
   adjustRoutineWindow, buildRoutineInitialState, computeRoutineOffsets, enforceRoutineMinDur, formatRoutineCopy,
   parseRoutinePaste, parseToolJson, ROUTINE_MAX_SPAN, ROUTINE_MIN_DUR, wakeOf,
@@ -132,11 +134,7 @@ export const MorningRoutine = defineComponent({
       return () => { window.removeEventListener("pointerdown", onWinDown, true); window.removeEventListener("pointerup", onWinUp, true); window.removeEventListener("blur", onWinUp); };
     }, [clearSelection]);
 
-    const axisTicks = useMemo(() => {
-      const start = routine.dep - totalSpan;
-      return [0, 0.333, 0.667, 1].map((frac) => ({ pct: frac * 100, label: hm(Math.round(start + frac * totalSpan)) }));
-    }, [routine.dep, totalSpan]);
-
+    const axisTicks = useMemo(() => [0, 0.333, 0.667, 1].map((frac) => ({ pct: frac * 100, label: hm(Math.round(routine.dep - totalSpan + frac * totalSpan)) })), [routine.dep, totalSpan]);
     const adjustWake = (deltaSteps: number) => commit(adjustRoutineWindow(routineRef.current, "wake", deltaSteps));
     const adjustDep = (deltaSteps: number) => commit(adjustRoutineWindow(routineRef.current, "dep", deltaSteps));
 
@@ -185,14 +183,7 @@ export const MorningRoutine = defineComponent({
     };
 
     return (
-      <OutilFrame
-        toolId="routine" title={fr ? "Routine du matin" : "Morning routine"} ink="amber"
-        collapsedLabel={`${fr ? "Réveil" : "Wake"} ${hm(wakeMin)} → ${hm(routine.dep)}`}
-        selectedText={formatRoutineCopy(routine.steps, selection.selectedIds)}
-        canPaste={(txt) => parseRoutinePaste(txt).length > 0}
-        onPasteText={handlePaste}
-        onSignature={onSignature}
-      >
+      <OutilFrame toolId="routine" title={fr ? "Routine du matin" : "Morning routine"} ink="amber" collapsedLabel={`${fr ? "Réveil" : "Wake"} ${hm(wakeMin)} → ${hm(routine.dep)}`} selectedText={formatRoutineCopy(routine.steps, selection.selectedIds)} canPaste={(txt) => parseRoutinePaste(txt).length > 0} onPasteText={handlePaste} onSignature={onSignature}>
         <div {...(bindSource ? bindSource() : {})} className={`obj paper rt${dragId ? " is-dragging" : ""}`} data-testid="outil-routine">
           <div className="rt-head">
             <div className="rt-clock">
@@ -215,70 +206,31 @@ export const MorningRoutine = defineComponent({
           <div ref={rowsRef} className="rt-rows">
             {routine.steps.map((s, idx) => {
               const geom = barsGeometry.get(s.id) ?? { wPct: 14, leftPct: 86, compact: false, tight: false };
-              const isDragged = dragId === s.id;
               return (
-                <div
-                  key={s.id}
-                  className={`rt-row${s.on ? "" : " is-off"}${geom.compact ? " is-compact" : ""}${geom.tight ? " is-tight" : ""}`}
-                  data-selected={selection.isSelected(s.id) ? "true" : undefined}
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest(".rt-tog") || suppressClickRef.current) { suppressClickRef.current = false; return; }
-                    selection.toggleSelect(s.id, e);
-                  }}
-                  onContextMenu={() => { if (!selection.isSelected(s.id)) selection.toggleSelect(s.id); }}
-                >
-                  <button
-                    type="button" className="rt-tog" role="checkbox" aria-checked={s.on}
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey) { selection.toggleSelect(s.id, e); return; }
-                      commit({ ...routineRef.current, steps: routineRef.current.steps.map((item) => (item.id === s.id ? { ...item, on: !item.on } : item)) });
-                    }}
-                  >
+                <div key={s.id} className={`rt-row${s.on ? "" : " is-off"}${geom.compact ? " is-compact" : ""}${geom.tight ? " is-tight" : ""}`} data-selected={selection.isSelected(s.id) ? "true" : undefined} onClick={(e) => { if ((e.target as HTMLElement).closest(".rt-tog") || suppressClickRef.current) { suppressClickRef.current = false; return; } selection.toggleSelect(s.id, e); }} onContextMenu={() => { if (!selection.isSelected(s.id)) selection.toggleSelect(s.id); }}>
+                  <button type="button" className="rt-tog" role="checkbox" aria-checked={s.on} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) { selection.toggleSelect(s.id, e); return; } commit({ ...routineRef.current, steps: routineRef.current.steps.map((item) => (item.id === s.id ? { ...item, on: !item.on } : item)) }); }}>
                     <span className="rt-tog-lbl">{s.name}</span>
                   </button>
                   <div ref={idx === 0 ? laneRef : undefined} className="rt-lane">
-                    <div
-                      ref={(el) => { if (el) barRefs.current.set(s.id, el); else barRefs.current.delete(s.id); }}
-                      className={`rt-bar${isDragged ? " is-active-drag" : ""}`}
-                      data-no-drag=""
-                      style={{ width: `${geom.wPct.toFixed(2)}%`, left: `${geom.leftPct.toFixed(2)}%` }}
-                      onPointerDown={(e) => startDrag(s.id, "move", e)}
-                      onPointerMove={moveDrag}
-                      onPointerUp={endDrag}
-                      onPointerCancel={endDrag}
-                    >
-                      <span
-                        className="rt-grip" role="slider" tabIndex={0} aria-label={`${fr ? "Durée" : "Duration"} ${s.name}`}
-                        aria-valuemin={ROUTINE_MIN_DUR} aria-valuemax={90} aria-valuenow={s.dur}
-                        onPointerDown={(e) => startDrag(s.id, "resize", e)}
-                        onPointerMove={moveDrag}
-                        onPointerUp={endDrag}
-                        onPointerCancel={endDrag}
-                        onKeyDown={(e) => {
-                          const delta = ({ ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 } as Record<string, number>)[e.key];
-                          if (delta !== undefined) {
-                            e.preventDefault();
-                            const cur = routineRef.current;
-                            const nextDur = clamp(s.dur + delta, ROUTINE_MIN_DUR, 90);
-                            commit({ ...cur, steps: cur.steps.map((it) => (it.id === s.id ? { ...it, dur: nextDur } : it)) });
-                          }
-                        }}
-                      />
+                    <div ref={(el) => { if (el) barRefs.current.set(s.id, el); else barRefs.current.delete(s.id); }} className={`rt-bar${dragId === s.id ? " is-active-drag" : ""}`} data-no-drag="" style={{ width: `${geom.wPct.toFixed(2)}%`, left: `${geom.leftPct.toFixed(2)}%` }} onPointerDown={(e) => startDrag(s.id, "move", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+                      <span className="rt-grip" role="slider" tabIndex={0} aria-label={`${fr ? "Durée" : "Duration"} ${s.name}`} aria-valuemin={ROUTINE_MIN_DUR} aria-valuemax={90} aria-valuenow={s.dur} onPointerDown={(e) => startDrag(s.id, "resize", e)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={(e) => { const delta = ({ ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 } as Record<string, number>)[e.key]; if (delta !== undefined) { e.preventDefault(); const cur = routineRef.current; commit({ ...cur, steps: cur.steps.map((it) => (it.id === s.id ? { ...it, dur: clamp(s.dur + delta, ROUTINE_MIN_DUR, 90) } : it)) }); } }} />
                       <span className="rt-min num">{s.dur}</span>
                     </div>
                   </div>
+                  {routine.steps.length > 1 ? (
+                    <button type="button" className="outil-row-x rt-x" data-no-drag="" aria-label={fr ? `Retirer ${s.name}` : `Remove ${s.name}`} onClick={(e) => { e.stopPropagation(); commit({ ...routineRef.current, steps: routineRef.current.steps.filter((it) => it.id !== s.id) }); }}>×</button>
+                  ) : <span aria-hidden="true" />}
                 </div>
               );
             })}
           </div>
-          <div className="rt-axis" aria-hidden="true">
-            <span />
-            <div className="rt-axis-track">
-              {axisTicks.map((t, i) => (
-                <span key={i} className="rt-tick num" style={{ left: `${t.pct.toFixed(1)}%` }}>{t.label}</span>
-              ))}
-            </div>
-          </div>
+          <div className="rt-axis" aria-hidden="true"><span /><div className="rt-axis-track">{axisTicks.map((t, i) => <span key={i} className="rt-tick num" style={{ left: `${t.pct.toFixed(1)}%` }}>{t.label}</span>)}</div><span /></div>
+          <RoutineFooter
+            fr={fr}
+            onAdd={(name, dur) => commit({ ...routineRef.current, steps: [...routineRef.current.steps, { id: `step-${Date.now().toString(36)}-${routineRef.current.steps.length}`, name, dur, on: true }] })}
+            onCopy={() => { void writeClipboardSafe([`${fr ? "Réveil" : "Wake"} ${hm(wakeMin)} → ${hm(routine.dep)}`, ...routine.steps.filter((s) => s.on).map((s) => `- ${s.name}: ${s.dur} min`)].join("\n")); emitOutilToast(fr ? "Résumé copié" : "Summary copied"); }}
+            onReset={() => commit(buildRoutineInitialState(undefined, props.departure, props.steps, lang, null, false))}
+          />
         </div>
       </OutilFrame>
     );

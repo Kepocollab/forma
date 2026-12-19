@@ -11,6 +11,15 @@ export const SAMPLE_LAUNCH_BRIEF =
   "Publication le lendemain de la fin de la préparation. Objectif de sortie le 25 mai 2027. " +
   "La publication doit attendre la fin des tests et de la préparation.";
 
+export const SAMPLE_LAUNCH_BRIEF_EN =
+  "Beta launch\n" +
+  "Testing runs May 15 through May 22, 2027. Allow two days afterward to prepare the launch. " +
+  "Publish the day after preparation finishes. Target release date: May 25, 2027. " +
+  "Publishing must wait until both testing and preparation are complete.";
+
+export const getSampleLaunchBrief = (lang: "fr" | "en"): string =>
+  lang === "fr" ? SAMPLE_LAUNCH_BRIEF : SAMPLE_LAUNCH_BRIEF_EN;
+
 export const SAMPLE_LAUNCH_MESSAGE =
   "Équipe QA · 09:42\n" +
   "On a trouvé un bug sur mobile. Il nous faut deux jours de tests en plus. On tient toujours le 25 ?";

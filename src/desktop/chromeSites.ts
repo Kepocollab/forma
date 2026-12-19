@@ -168,9 +168,10 @@ function normalizeHttpUrl(input: string): string | null {
   }
 }
 
-function directShortcutUrl(input: string): string | null {
+function directShortcutUrl(input: string, lang: Lang): string | null {
   const key = input.toLowerCase().replace(/\/+$/, "");
-  return Object.hasOwn(DIRECT_SHORTCUTS, key) ? DIRECT_SHORTCUTS[key] ?? null : null;
+  const hit = Object.hasOwn(DIRECT_SHORTCUTS, key) ? DIRECT_SHORTCUTS[key] ?? null : null;
+  return hit === "https://fr.wikipedia.org" && lang === "en" ? "https://en.wikipedia.org" : hit;
 }
 
 export function wikipediaSearchUrl(query: string, lang: Lang): string {
@@ -235,7 +236,7 @@ export function resolveOmniboxInput(raw: string, lang: Lang): { url: string; tit
     return { url: CHROME_NEWTAB_URL, title: deriveTabTitle(CHROME_NEWTAB_URL, lang), faviconKind: "newtab" };
   }
   const direct = !UNSAFE_PATTERN.test(input) && looksLikeAddress(input) ? normalizeHttpUrl(input) : null;
-  const shortcut = direct ? null : directShortcutUrl(input);
+  const shortcut = direct ? null : directShortcutUrl(input, lang);
   const url = direct ?? shortcut ?? `${WEB_SEARCH_URL}${encodeURIComponent(input)}`;
   return { url, title: deriveTabTitle(url, lang), faviconKind: detectFaviconKind(url) };
 }

@@ -18,14 +18,22 @@ export interface NativeLaunchPayload {
   source?: string;
   /** Rust capture sequence for the main-app snapshot cover (internal handshake). */
   coverSeq?: number;
+  /** Home Trait center + clicked burn origin inside the main window (CSS px). */
+  traitX?: number;
+  traitY?: number;
+  burnX?: number;
+  burnY?: number;
 }
 
 export interface NativeMainCover {
   png: string;
+  mime?: "image/png" | "image/jpeg";
   x: number;
   y: number;
   w: number;
   h: number;
+  traitX?: number;
+  traitY?: number;
 }
 
 export type NativeHitRect = readonly [number, number, number, number];
@@ -137,6 +145,10 @@ function sanitizeLaunch(raw: unknown): NativeLaunchPayload {
   if (typeof data.prompt === "string" && data.prompt.trim()) out.prompt = data.prompt.trim().slice(0, 4000);
   if (typeof data.source === "string") out.source = data.source.slice(0, 32);
   if (typeof data.coverSeq === "number" && Number.isInteger(data.coverSeq) && data.coverSeq > 0) out.coverSeq = data.coverSeq;
+  if (typeof data.traitX === "number" && Number.isFinite(data.traitX)) out.traitX = data.traitX;
+  if (typeof data.traitY === "number" && Number.isFinite(data.traitY)) out.traitY = data.traitY;
+  if (typeof data.burnX === "number" && Number.isFinite(data.burnX)) out.burnX = data.burnX;
+  if (typeof data.burnY === "number" && Number.isFinite(data.burnY)) out.burnY = data.burnY;
   return out;
 }
 
@@ -170,7 +182,13 @@ export async function claimMainCover(seq?: number): Promise<NativeMainCover | nu
     if (typeof png !== "string" || png.length < 16) return null;
     if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number") return null;
     if (![x, y, w, h].every(Number.isFinite) || w < 8 || h < 8) return null;
-    return { png, x, y, w, h };
+    const out: NativeMainCover = { png, x, y, w, h };
+    if (data.mime === "image/png" || data.mime === "image/jpeg") out.mime = data.mime;
+    if (typeof data.traitX === "number" && Number.isFinite(data.traitX) && typeof data.traitY === "number" && Number.isFinite(data.traitY)) {
+      out.traitX = data.traitX;
+      out.traitY = data.traitY;
+    }
+    return out;
   } catch {
     return null;
   }
@@ -229,14 +247,33 @@ export async function focusOverlay(): Promise<void> {
  * Asks the native shell to show the real-desktop overlay window (normal app window → overlay).
  * Guarded no-op returning false outside Tauri; never throws.
  */
+export async function notifyMainHandoff(seq: number, traitX?: number | null, traitY?: number | null): Promise<void> {
+  const api = getInternals();
+  if (!api || !Number.isInteger(seq) || seq <= 0) return;
+  try {
+    await api.invoke<void>("main_handoff", { seq, traitX: traitX ?? null, traitY: traitY ?? null });
+  } catch { /* Bounded shell wait continues if ack is lost. */ }
+}
+
 export async function enterRealDesktop(payload?: {
   lang?: "fr" | "en";
   theme?: "light" | "dark";
+  traitX?: number;
+  traitY?: number;
+  burnX?: number;
+  burnY?: number;
+  handoff?: boolean;
 }): Promise<boolean> {
   const api = getInternals();
   if (!api) return false;
   try {
-    await api.invoke<void>("enter_real_desktop", { lang: payload?.lang, theme: payload?.theme });
+    const args: Record<string, unknown> = { lang: payload?.lang, theme: payload?.theme };
+    if (payload?.traitX !== undefined) args.traitX = payload.traitX;
+    if (payload?.traitY !== undefined) args.traitY = payload.traitY;
+    if (payload?.burnX !== undefined) args.burnX = payload.burnX;
+    if (payload?.burnY !== undefined) args.burnY = payload.burnY;
+    if (payload?.handoff === true) args.handoff = true;
+    await api.invoke<void>("enter_real_desktop", args);
     return true;
   } catch {
     return false;

@@ -37,12 +37,24 @@ const bridge = (): TauriInvokeWindow["__TAURI_INTERNALS__"] | undefined => (
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const posInt = (v: unknown): number => {
+  const n = typeof v === "number" ? v : NaN;
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+
+function activeLinkedWindowId(): number | null {
+  if (typeof document === "undefined") return null;
+  const raw = document.documentElement.dataset.linkTarget ?? "";
+  if (!raw.startsWith("real-")) return null;
+  return posInt(Number.parseInt(raw.slice(5), 10)) || null;
+}
 
 export async function fetchRealWindows(): Promise<RealWindowsPayload | null> {
   const api = bridge();
   if (!api) return null;
   try {
-    const raw = await api.invoke<unknown>("real_windows");
+    const linkedId = activeLinkedWindowId();
+    const raw = await api.invoke<unknown>("real_windows", linkedId !== null ? { linkedId } : undefined);
     if (!raw || typeof raw !== "object") return null;
     const data = raw as { windows?: unknown; trusted?: unknown };
     if (!Array.isArray(data.windows)) return null;
@@ -50,8 +62,8 @@ export async function fetchRealWindows(): Promise<RealWindowsPayload | null> {
     for (const item of data.windows) {
       if (!item || typeof item !== "object") continue;
       const w = item as Record<string, unknown>;
-      const id = str(w.id), app = str(w.app), title = str(w.title);
-      const pid = num(w.pid), windowId = num(w.windowId);
+      const id = str(w.id).trim(), app = str(w.app).trim(), title = str(w.title);
+      const pid = posInt(w.pid), windowId = posInt(w.windowId);
       const x = num(w.x), y = num(w.y), width = num(w.w), height = num(w.h);
       if (!id || !app || !pid || !windowId || width < 80 || height < 60) continue;
       windows.push({ id, app, title, pid, windowId, x, y, w: width, h: height });
@@ -65,6 +77,7 @@ export async function fetchRealWindows(): Promise<RealWindowsPayload | null> {
 export async function readRealWindow(pid: number, windowId: number): Promise<RealReadResult> {
   const api = bridge();
   if (!api) return { trusted: false, reason: "no_native_bridge", blocks: [] };
+  if (!posInt(pid) || !posInt(windowId)) return { trusted: false, reason: "invalid_window", blocks: [] };
   try {
     const raw = await api.invoke<unknown>("real_window_read", { pid, windowId });
     if (!raw || typeof raw !== "object") return { trusted: false, reason: "bad_response", blocks: [] };
@@ -76,7 +89,8 @@ export async function readRealWindow(pid: number, windowId: number): Promise<Rea
         const b = item as Record<string, unknown>;
         const text = str(b.text).trim();
         if (!text) continue;
-        blocks.push({ id: str(b.id), text, x: num(b.x), y: num(b.y), w: num(b.w), h: num(b.h), role: str(b.role) });
+        const bw = Math.max(0, num(b.w)), bh = Math.max(0, num(b.h));
+        blocks.push({ id: str(b.id), text, x: num(b.x), y: num(b.y), w: bw, h: bh, role: str(b.role) });
       }
     }
     return { trusted: data.trusted === true, reason: str(data.reason), title: str(data.title), blocks };
@@ -85,33 +99,112 @@ export async function readRealWindow(pid: number, windowId: number): Promise<Rea
   }
 }
 
+/** Grace polls after WindowServer stops reporting a window (tight when idle to avoid ghosts). */
+const ACTIVE_GRACE_POLLS = 3;
+const IDLE_GRACE_POLLS = 1;
+const ACTIVE_POLL_MS = 420;
+const IDLE_POLL_MS = 1200;
+const ACTIVE_WINDOW_MS = 1800;
+const BACKOFF_BASE_MS = 1200;
+const BACKOFF_MAX_MS = 5000;
+
+function isLinkInteractionActive(lastPointerAt: number): boolean {
+  if (typeof document === "undefined") return false;
+  if (activeLinkedWindowId() !== null) return true;
+  const ds = document.documentElement.dataset;
+  if (ds.linkActive === "true" || ds.linkPhase === "dragging" || ds.linkPhase === "hover" || ds.linkPhase === "linked") return true;
+  if (document.querySelector("[data-dragging-companion]") !== null) return true;
+  return performance.now() - lastPointerAt < ACTIVE_WINDOW_MS;
+}
+
 /** Keeps the real-window target registry fresh while the real desktop is shown. */
 export function useNativeRealWindows(enabled: boolean): void {
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !bridge()) {
       setRealWindows([]);
+      delete document.documentElement.dataset.realAx;
+      delete document.documentElement.dataset.realCount;
       return undefined;
     }
-    let stopped = false, timer = 0, misses = 0;
+    let stopped = false, timer = 0, misses = 0, pollEpoch = 0;
+    let lastPointerAt = -Infinity, lastPollAt = -Infinity, inFlight = false, repollPending = false;
+    const retained = new Map<string, { info: RealWindowInfo; gone: number; index: number }>();
+    const schedule = (delay: number) => {
+      if (stopped || document.hidden) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { timer = 0; void poll(); }, delay);
+    };
+    const nextDelay = (ok: boolean): number => {
+      if (!ok) return Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * (2 ** Math.min(Math.max(0, misses - 1), 3)));
+      return isLinkInteractionActive(lastPointerAt) ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+    };
     const poll = async () => {
+      if (stopped || document.hidden || inFlight) return;
+      const myEpoch = pollEpoch;
+      inFlight = true;
       const res = await fetchRealWindows();
-      if (stopped) return;
+      inFlight = false;
+      lastPollAt = performance.now();
+      if (stopped || document.hidden) return;
+      if (myEpoch !== pollEpoch) { repollPending = false; schedule(0); return; }
       if (res) {
         misses = 0;
-        setRealWindows(res.windows);
+        const active = isLinkInteractionActive(lastPointerAt);
+        const graceLimit = active ? ACTIVE_GRACE_POLLS : IDLE_GRACE_POLLS;
+        const linkedId = activeLinkedWindowId();
+        const linkedKey = linkedId !== null ? `real-${linkedId}` : null;
+        const seen = new Set<string>();
+        res.windows.forEach((w, index) => { seen.add(w.id); retained.set(w.id, { info: w, gone: 0, index }); });
+        const merged = [...res.windows];
+        const kept: Array<{ info: RealWindowInfo; index: number }> = [];
+        for (const [id, entry] of retained) {
+          if (seen.has(id)) continue;
+          entry.gone += 1;
+          const limit = id === linkedKey ? ACTIVE_GRACE_POLLS : graceLimit;
+          if (entry.gone <= limit) kept.push({ info: entry.info, index: entry.index });
+          else retained.delete(id);
+        }
+        kept.sort((a, b) => a.index - b.index);
+        for (const item of kept) merged.splice(Math.min(item.index, merged.length), 0, item.info);
+        setRealWindows(merged);
         const root = document.documentElement;
-        const ax = res.trusted ? "1" : "0", count = String(res.windows.length);
+        const ax = res.trusted ? "1" : "0", count = String(merged.length);
         if (root.dataset.realAx !== ax) root.dataset.realAx = ax;
         if (root.dataset.realCount !== count) root.dataset.realCount = count;
-      } else if (++misses >= 4) {
-        return; // No native command (browser stub): stop polling.
+      } else {
+        misses += 1;
       }
-      timer = window.setTimeout(poll, 420);
+      if (repollPending) { repollPending = false; schedule(0); return; }
+      schedule(nextDelay(res !== null));
     };
-    void poll();
+    const onPointerDown = () => {
+      lastPointerAt = performance.now();
+      misses = 0;
+      if (stopped || document.hidden) return;
+      if (inFlight) { repollPending = true; return; }
+      const elapsed = lastPointerAt - lastPollAt;
+      schedule(elapsed >= ACTIVE_POLL_MS ? 0 : ACTIVE_POLL_MS - elapsed);
+    };
+    const onVisibility = () => {
+      pollEpoch += 1;
+      if (document.hidden) {
+        repollPending = false;
+        if (timer) { window.clearTimeout(timer); timer = 0; }
+        return;
+      }
+      misses = 0;
+      if (stopped) return;
+      if (inFlight) { repollPending = true; return; }
+      schedule(0);
+    };
+    schedule(180);
+    window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      document.removeEventListener("visibilitychange", onVisibility);
       setRealWindows([]);
       delete document.documentElement.dataset.realAx;
       delete document.documentElement.dataset.realCount;

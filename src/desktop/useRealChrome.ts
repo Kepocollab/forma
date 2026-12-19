@@ -28,6 +28,7 @@ export type RealChromeClientMessage =
 
 export interface RealChromeBridge {
   status: RealChromeStatus; tabs: RealChromeTab[]; activeTabId: string; viewport: RealChromeViewport; hasFrame: boolean;
+  frameSize: RealChromeViewport | null; awaitingTabFrame: boolean;
   send: (payload: RealChromeClientMessage) => boolean; attachCanvas: (canvas: HTMLCanvasElement | null) => void;
   openUrl: (url: string) => void; navigate: (url: string) => void; newTab: (url?: string) => void;
   selectTab: (id: string) => void; closeTab: (id: string) => void; back: () => void; forward: () => void; reload: () => void;
@@ -93,11 +94,16 @@ export function keyText(event: KeyboardEvent): string | undefined {
 }
 export function mouseButton(button: number): RealChromeButton { return button === 1 ? "middle" : button === 2 ? "right" : "left"; }
 
+function isLocalChromeHost(): boolean {
+  const cfg: unknown = import.meta.env.VITE_REAL_CHROME_WS_URL;
+  if ((typeof cfg === "string" && cfg.trim().length > 0) || isNativeWebview()) return true;
+  if (typeof window === "undefined") return false;
+  return /^(?:localhost|127\.0\.0\.1|::1|\[::1\])$/i.test(window.location.hostname);
+}
 function resolveWsUrl(): string {
-  const configured: unknown = import.meta.env.VITE_REAL_CHROME_WS_URL;
-  if (typeof configured === "string" && configured.trim().length > 0) return configured.trim();
-  if (isNativeWebview()) return "ws://127.0.0.1:4321/ws-chrome";
-  return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws-chrome`;
+  const cfg: unknown = import.meta.env.VITE_REAL_CHROME_WS_URL;
+  if (typeof cfg === "string" && cfg.trim().length > 0) return cfg.trim();
+  return isNativeWebview() ? "ws://127.0.0.1:4321/ws-chrome" : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws-chrome`;
 }
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
@@ -139,40 +145,48 @@ function parseStateMessage(value: unknown): { activeTabId: string; viewport: Rea
   return { activeTabId: message.activeTabId, viewport: { width: roundedWidth, height: roundedHeight }, tabs: parseTabs(message.tabs) };
 }
 
-export function useRealChrome(enabled: boolean, onWindowClosed?: () => void): RealChromeBridge {
+export function useRealChrome(enabled: boolean, onWindowClosed?: () => void, onDisconnectUrl?: (url: string, title?: string) => void): RealChromeBridge {
   const [status, setStatus] = useState<RealChromeStatus>("connecting");
   const [tabs, setTabs] = useState<RealChromeTab[]>([]);
   const [activeTabId, setActiveTabId] = useState("");
   const [viewport, setViewport] = useState<RealChromeViewport>(EMPTY_VIEWPORT);
   const [hasFrame, setHasFrame] = useState(false);
+  const [frameSize, setFrameSize] = useState<RealChromeViewport | null>(null);
+  const [awaitingTabFrame, setAwaitingTabFrame] = useState(false);
   const statusRef = useRef<RealChromeStatus>("connecting"), socketRef = useRef<WebSocket | null>(null);
   const pendingUrlRef = useRef<string | null>(null), canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const frameSeqRef = useRef(0), hasFrameRef = useRef(false);
-  const onWindowClosedRef = useRef(onWindowClosed);
+  const frameSeqRef = useRef(0), hasFrameRef = useRef(false), frameSizeRef = useRef<RealChromeViewport | null>(null);
+  const awaitingRef = useRef(false), tabFrameTimerRef = useRef(0), prevTabRef = useRef(""), lastLiveRef = useRef<{ url: string; title?: string } | null>(null);
+  const onWindowClosedRef = useRef(onWindowClosed), onDisconnectRef = useRef(onDisconnectUrl);
   useEffect(() => { onWindowClosedRef.current = onWindowClosed; }, [onWindowClosed]);
+  useEffect(() => { onDisconnectRef.current = onDisconnectUrl; }, [onDisconnectUrl]);
+  const clearTabWait = useCallback(() => { window.clearTimeout(tabFrameTimerRef.current); tabFrameTimerRef.current = 0; if (awaitingRef.current) { awaitingRef.current = false; setAwaitingTabFrame(false); } }, []);
   const updateStatus = useCallback((next: RealChromeStatus) => { statusRef.current = next; setStatus(next); }, []);
-  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
-    canvasRef.current = canvas;
-    if (!canvas) frameSeqRef.current += 1;
-  }, []);
+  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => { canvasRef.current = canvas; if (!canvas) frameSeqRef.current += 1; }, []);
   const paintFrame = useCallback(async (jpeg: Blob) => {
     const seq = ++frameSeqRef.current;
     try {
-      const bitmap = await createImageBitmap(jpeg);
-      const canvas = canvasRef.current;
+      const bitmap = await createImageBitmap(jpeg), canvas = canvasRef.current;
       if (seq !== frameSeqRef.current || !canvas) { bitmap.close(); return; }
       if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) { canvas.width = bitmap.width; canvas.height = bitmap.height; }
       const context = canvas.getContext("2d");
       if (!context) { bitmap.close(); return; }
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const bw = bitmap.width, bh = bitmap.height;
       bitmap.close();
+      if (!frameSizeRef.current || frameSizeRef.current.width !== bw || frameSizeRef.current.height !== bh) {
+        frameSizeRef.current = { width: bw, height: bh }; setFrameSize({ width: bw, height: bh });
+      }
       if (!hasFrameRef.current) { hasFrameRef.current = true; setHasFrame(true); }
+      clearTabWait();
     } catch { /* drop corrupt or superseded frame */ }
-  }, []);
+  }, [clearTabWait]);
 
   useEffect(() => {
-    frameSeqRef.current += 1; hasFrameRef.current = false; setHasFrame(false); setTabs([]); setActiveTabId("");
+    frameSeqRef.current += 1; hasFrameRef.current = false; frameSizeRef.current = null; prevTabRef.current = ""; lastLiveRef.current = null;
+    clearTabWait(); setHasFrame(false); setFrameSize(null); setTabs([]); setActiveTabId("");
     if (!enabled) { pendingUrlRef.current = null; updateStatus("connecting"); return; }
+    if (!isLocalChromeHost()) { pendingUrlRef.current = null; updateStatus("offline"); return; }
     let disposed = false, opened = false, timer = 0;
     let socket: WebSocket | null = null;
     updateStatus("connecting");
@@ -202,7 +216,17 @@ export function useRealChrome(enabled: boolean, onWindowClosed?: () => void): Re
         try { message = JSON.parse(data); } catch { return; }
         if (asRecord(message)?.type === "windowClosed") { onWindowClosedRef.current?.(); return; }
         const parsed = parseStateMessage(message);
-        if (parsed) { setTabs(parsed.tabs); setActiveTabId(parsed.activeTabId); setViewport(parsed.viewport); }
+        if (parsed) {
+          const active = parsed.tabs.find((t) => t.id === parsed.activeTabId);
+          if (active && /^https?:\/\//i.test(active.url)) lastLiveRef.current = { url: active.url, title: active.title };
+          if (prevTabRef.current && prevTabRef.current !== parsed.activeTabId) {
+            window.clearTimeout(tabFrameTimerRef.current);
+            awaitingRef.current = true; setAwaitingTabFrame(true);
+            tabFrameTimerRef.current = window.setTimeout(() => { tabFrameTimerRef.current = 0; awaitingRef.current = false; setAwaitingTabFrame(false); }, 350);
+          }
+          prevTabRef.current = parsed.activeTabId;
+          setTabs(parsed.tabs); setActiveTabId(parsed.activeTabId); setViewport(parsed.viewport);
+        }
         return;
       }
       if (data instanceof ArrayBuffer) {
@@ -225,18 +249,24 @@ export function useRealChrome(enabled: boolean, onWindowClosed?: () => void): Re
       if (disposed) return;
       const wasOpen = opened && socketRef.current === socket;
       socketRef.current = null;
-      if (wasOpen) { frameSeqRef.current += 1; hasFrameRef.current = false; pendingUrlRef.current = null; setHasFrame(false); updateStatus("offline"); }
+      if (wasOpen) {
+        const saved = lastLiveRef.current;
+        frameSeqRef.current += 1; hasFrameRef.current = false; frameSizeRef.current = null; pendingUrlRef.current = null;
+        clearTabWait(); setHasFrame(false); setFrameSize(null);
+        if (saved) onDisconnectRef.current?.(saved.url, saved.title);
+        updateStatus("offline");
+      }
       else if (!opened) fail();
     };
     return () => {
-      disposed = true; frameSeqRef.current += 1; window.clearTimeout(timer);
+      disposed = true; frameSeqRef.current += 1; window.clearTimeout(timer); clearTabWait();
       if (socket) {
         socket.onopen = null; socket.onmessage = null; socket.onerror = null; socket.onclose = null;
         try { socket.close(); } catch { /* already closed */ }
       }
       if (socketRef.current === socket) socketRef.current = null;
     };
-  }, [enabled, paintFrame, updateStatus]);
+  }, [enabled, paintFrame, updateStatus, clearTabWait]);
 
   const send = useCallback((payload: RealChromeClientMessage): boolean => {
     const socket = socketRef.current;
@@ -245,26 +275,21 @@ export function useRealChrome(enabled: boolean, onWindowClosed?: () => void): Re
   }, []);
 
   const navigate = useCallback((url: string) => { send({ type: "navigate", url }); }, [send]);
-  const openUrl = useCallback((url: string) => {
-    if (send({ type: "navigate", url })) return;
-    if (statusRef.current !== "offline") pendingUrlRef.current = url;
-  }, [send]);
+  const openUrl = useCallback((url: string) => { if (!send({ type: "navigate", url }) && statusRef.current !== "offline") pendingUrlRef.current = url; }, [send]);
   const newTab = useCallback((url?: string) => { send(url ? { type: "newTab", url } : { type: "newTab" }); }, [send]);
   const selectTab = useCallback((id: string) => { send({ type: "selectTab", id }); }, [send]);
   const closeTab = useCallback((id: string) => { send({ type: "closeTab", id }); }, [send]);
   const back = useCallback(() => { send({ type: "back" }); }, [send]);
   const forward = useCallback(() => { send({ type: "forward" }); }, [send]);
   const reload = useCallback(() => { send({ type: "reload" }); }, [send]);
-  const resize = useCallback((width: number, height: number) => {
-    send({ type: "resize", width, height, dpr: Math.min(2, Math.max(1, window.devicePixelRatio || 1)) });
-  }, [send]);
+  const resize = useCallback((width: number, height: number) => { send({ type: "resize", width, height, dpr: Math.min(2, Math.max(1, window.devicePixelRatio || 1)) }); }, [send]);
   const mouse = useCallback((input: RealChromeMouseInput) => { send({ type: "mouse", ...input }); }, [send]);
   const wheel = useCallback((input: RealChromeWheelInput) => { send({ type: "wheel", ...input }); }, [send]);
   const key = useCallback((input: RealChromeKeyInput) => { send({ type: "key", ...input }); }, [send]);
   const paste = useCallback((text: string) => { send({ type: "paste", text }); }, [send]);
 
   return {
-    status, tabs, activeTabId, viewport, hasFrame, send, attachCanvas,
+    status, tabs, activeTabId, viewport, hasFrame, frameSize, awaitingTabFrame, send, attachCanvas,
     openUrl, navigate, newTab, selectTab, closeTab, back, forward, reload,
     resize, mouse, wheel, key, paste,
   };

@@ -106,14 +106,14 @@ export function parseBillData(
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(0, 6);
-  const effectivePeople = people.length > 0 ? people : DEFAULT_PEOPLE_FR;
+  const effectivePeople = people.length > 0 ? people : (lang === "en" ? DEFAULT_PEOPLE_EN : DEFAULT_PEOPLE_FR);
   const source = rawItems.length > 0 ? rawItems : lang === "en" ? DEFAULT_BILL_ITEMS_EN : DEFAULT_BILL_ITEMS_FR;
   const items: BillItemData[] = [];
   source.forEach((line, idx) => {
     const parts = line.split(/[:;|]/).map((p) => p.trim());
-    let name = parts[0] ?? "", price = parseNum(parts[1] ?? ""), maskRaw = parts[2] ?? "";
+    let name = parts[0] ?? "", price = parseNum((parts[1] ?? "").replace(/[€$£]/g, "")), maskRaw = parts[2] ?? "";
     if (!name || !(price > 0)) {
-      const m = /^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*€?$/.exec(line.trim());
+      const m = /^(.+?)\s+[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?$/.exec(line.trim());
       if (m) { name = m[1]?.trim() ?? ""; price = parseNum(m[2] ?? ""); maskRaw = ""; }
     }
     if (!name || !(price > 0)) return;
@@ -128,7 +128,8 @@ export function parseBillData(
       }
     }
     if (!who.some(Boolean)) who = effectivePeople.map(() => true);
-    items.push({ id: cleanId("item", idx), name: name.slice(0, 40), price, who });
+    const displayName = lang === "en" && /^addition$/i.test(name.trim()) ? "Bill" : name;
+    items.push({ id: cleanId("item", idx), name: displayName.slice(0, 40), price, who });
   });
   return { people: effectivePeople, items };
 }
@@ -137,7 +138,7 @@ export function parseBillPaste(text: string, peopleCount: number): BillItemData[
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const out: BillItemData[] = [];
   lines.forEach((line, idx) => {
-    const match = /^(.+?)(?:[:;\t]\s*|\s+)(\d+(?:[.,]\d{1,2})?)\s*€?$/.exec(line);
+    const match = /^(.+?)(?:[:;\t]\s*|\s+)[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?$/.exec(line);
     if (!match) return;
     const name = match[1]?.trim();
     const price = parseNum(match[2] ?? "");
@@ -202,7 +203,7 @@ export function parseSubPaste(text: string, defaultDay: number): SubEntry[] {
       }
       return;
     }
-    const match = /^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*€?$/.exec(line);
+    const match = /^(.+?)\s+[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?$/.exec(line);
     if (!match) return;
     const name = match[1]?.trim();
     const price = parseNum(match[2] ?? "");
@@ -246,7 +247,7 @@ export function parseScalePaste(text: string): Partial<ScaleItemData> | null {
       if (price > 0 && qty > 0 && unit) return { name: parts[0]?.slice(0, 22) || undefined, price, qty, unit };
     }
   }
-  const match = /^(\d+(?:[.,]\d{1,2})?)\s*€?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
+  const match = /^[$€£]?(\d+(?:[.,]\d{1,2})?)\s*[$€£]?\s*(?:pour|for|\/)?\s*(\d+(?:[.,]\d{1,3})?)\s*(kg|gr|g|cl|lt|l|pièces?|pieces?|unit|u)\b/i.exec(trimmed);
   if (!match) return null;
   const price = parseNum(match[1] ?? "");
   const qty = parseNum(match[2] ?? "");
@@ -262,7 +263,7 @@ export function isDefaultArgentProps(toolId: string, propsSig: string): boolean 
     const p = JSON.parse(propsSig) as Record<string, unknown>;
     if (toolId === "enveloppes") return Array.isArray(p.envelopes) && p.envelopes.length === 0;
     if (toolId === "abonnements") return Array.isArray(p.subs) && p.subs.length === 0;
-    if (toolId === "addition") return (p.place === "Addition" || p.place === "Bill" || p.place === "Chez Paulette") && Array.isArray(p.people) && p.people.length === 0 && Array.isArray(p.items) && p.items.length === 0 && p.tip === 0;
+    if (toolId === "addition") return (p.place === "" || p.place === "Addition" || p.place === "Bill" || p.place === "Chez Paulette") && Array.isArray(p.people) && p.people.length === 0 && Array.isArray(p.items) && p.items.length === 0 && p.tip === 0;
     if (toolId === "tirelire") return (p.goal === "Objectif" || p.goal === "Goal") && p.target === 500 && p.saved === 0 && p.weekly === 25;
     if (toolId === "kilo") return (p.itemA === "Produit A:1:1:kg" || p.itemA === "Item A:1:1:kg") && (p.itemB === "Produit B:1:1:kg" || p.itemB === "Item B:1:1:kg");
   } catch { /* ignore non-JSON signature */ }

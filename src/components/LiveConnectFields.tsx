@@ -7,7 +7,7 @@ import { PROVIDER_PRESETS, type ProviderPreset } from "@/engine/providerCatalog"
 import { ProviderBrandIcon } from "./studio/AiBrandIcons";
 
 export const KEY_COMMAND = "npx @openuidev/cli@latest generate-api-key";
-export const LIVE_FIELD_CLASS = "forma-focus-glow h-11 min-h-11 w-full scroll-my-4 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] focus-visible:border-[var(--focus-ring-edge)]";
+export const LIVE_FIELD_CLASS = "forma-field-flat h-11 min-h-11 w-full scroll-my-4 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3 text-[13px] max-sm:text-[16px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)] transition-colors duration-150";
 export const LIVE_LABEL_CLASS = "mb-1.5 block text-[12px] leading-[18px] font-medium text-[var(--fg-muted)]";
 
 const PILL = "forma-press relative z-10 inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[12px] font-medium sm:px-2.5";

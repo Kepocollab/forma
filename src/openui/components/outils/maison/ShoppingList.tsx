@@ -2,15 +2,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
+import "@/styles/outils-bill-edit.css";
 import {
   EASE, OutilFrame, anim, appendSharedShoppingItems, clamp, emitOutilToast, flip,
   getSharedShoppingItems, pop, prefersReduced, setSharedShoppingItems, shake,
   useOutilSelection, useSharedShoppingItems,
 } from "../cadre";
+import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
 import {
-  CAT_ORDER, buildInitialShopping, catOf, mergeSharedIntoShopping, normText,
+  CAT_ORDER, aisleLabel, buildInitialShopping, catOf, mergeSharedIntoShopping, normText,
   parseShoppingItem, parseShoppingPaste, type ShoppingState,
 } from "./maisonShoppingLogic";
 import { LiquidTime } from "../temps/LiquidTime";
@@ -20,7 +23,7 @@ const propsSchema = z.object({
   title: z.string().default("Courses"),
   items: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 export const ShoppingList = defineComponent({
@@ -30,17 +33,19 @@ export const ShoppingList = defineComponent({
   props: propsSchema,
   component: ({ props }) => {
     const field = useStateField("state", props.state);
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const lang = props.lang ?? host?.lang ?? "fr";
+    const fr = lang === "fr";
     const defaultTitle = fr ? "Courses" : "Groceries";
     const title = props.title?.trim() || defaultTitle;
     const showTitle = title.toLowerCase() !== defaultTitle.toLowerCase();
     const rawItems = Array.isArray(props.items) ? props.items.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
     const rawKey = rawItems.join("|");
     const buildFromProps = useCallback(() => {
-      const base = buildInitialShopping(rawItems);
+      const base = buildInitialShopping(rawItems, lang);
       const merged = mergeSharedIntoShopping(base, getSharedShoppingItems());
       return merged ? merged.next : base;
-    }, [rawKey]);
+    }, [rawKey, lang]);
 
     const [state, commit] = useMaisonState<ShoppingState>({
       toolId: "courses",
@@ -179,16 +184,18 @@ export const ShoppingList = defineComponent({
       pop(qtyEl, 0.8);
     };
 
+    const removeItem = (id: string, e: MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      const target = state.items.find((i) => i.id === id);
+      if (!target) return;
+      flip(getFlipEls, () => flushSync(() => commit({ ...state, items: state.items.filter((i) => i.id !== id) })));
+      if (target.sharedId && sharedItems.length > 0) setSharedShoppingItems(sharedItems.filter((s) => s.id !== target.sharedId));
+    };
     const clearDone = () => {
       const removedShared = new Set(state.items.filter((i) => i.done && i.sharedId).map((i) => i.sharedId!));
       const removedNames = new Set(state.items.filter((i) => i.done).map((i) => normText(i.name)));
-      flip(getFlipEls, () => flushSync(() => {
-        setFrozenSort({});
-        commit({ ...state, items: state.items.filter((i) => !i.done) });
-      }));
-      if (sharedItems.length > 0) {
-        setSharedShoppingItems(sharedItems.filter((s) => !removedShared.has(s.id) && !removedNames.has(normText(s.label))));
-      }
+      flip(getFlipEls, () => flushSync(() => { setFrozenSort({}); commit({ ...state, items: state.items.filter((i) => !i.done) }); }));
+      if (sharedItems.length > 0) setSharedShoppingItems(sharedItems.filter((s) => !removedShared.has(s.id) && !removedNames.has(normText(s.label))));
     };
 
     const selectedText = useMemo(
@@ -242,7 +249,7 @@ export const ShoppingList = defineComponent({
             <div ref={bodyRef} className="cl-body" data-ink>
               {grouped.map((g) => (
                 <div key={g.cat}>
-                  <div className="cl-sec" data-flip-id={`sec:${g.cat}`} data-c={g.cat}>{g.cat}</div>
+                  <div className="cl-sec" data-flip-id={`sec:${g.cat}`} data-c={g.cat}>{aisleLabel(g.cat, lang)}</div>
                   {g.rows.map((it) => (
                     <div
                       key={it.id} data-item-id={it.id} data-flip-id={`it:${it.id}`}
@@ -269,14 +276,16 @@ export const ShoppingList = defineComponent({
                         <button type="button" className="cl-b" aria-label={fr ? "Un de moins" : "One less"} onClick={(e) => stepQty(it.id, -1, e)}>−</button>
                         <b className="num">{`×${it.q}`}</b>
                         <button type="button" className="cl-b" aria-label={fr ? "Un de plus" : "One more"} onClick={(e) => stepQty(it.id, 1, e)}>+</button>
+                        <button type="button" className="cl-b cl-x" aria-label={fr ? `Retirer ${it.name}` : `Remove ${it.name}`} onClick={(e) => removeItem(it.id, e)}>×</button>
                       </span>
                     </div>
                   ))}
                 </div>
               ))}
             </div>
-            <div className="cl-foot">
+            <div className="cl-foot" data-no-drag="">
               {doneCount > 0 ? <button type="button" className="link cl-clear" onClick={clearDone}>{fr ? `Retirer les cochés (${doneCount})` : `Clear checked (${doneCount})`}</button> : null}
+              <button type="button" className="outil-util-btn" data-testid="shopping-copy-summary" onClick={() => { void writeClipboardSafe(state.items.map((i) => `${i.done ? "[x]" : "[ ]"} ${i.q > 1 ? `${i.q} ` : ""}${i.name}`).join("\n")); emitOutilToast(fr ? "Liste copiée" : "List copied"); }}>{fr ? "Copier" : "Copy"}</button>
             </div>
           </div>
         </div>

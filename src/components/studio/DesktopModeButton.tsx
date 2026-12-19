@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { MonitorPlay } from "lucide-react";
 import type { ContextLang } from "@/context/types";
 import { enterRealDesktop } from "@/desktop/native/tauriBridge";
+import { prepareMainCoverHandoff } from "@/desktop/native/mainHandshake";
 import {
   detectDesktopTargetOs,
   isTauriRuntime,
@@ -9,7 +11,7 @@ import {
   type DesktopTargetOs,
 } from "@/utils/osPlatform";
 import "@/styles/desktopButton.css";
-import { PlatformOsIcon, WindowsIcon } from "./OsBrandIcons";
+import { PlatformOsIcon } from "./OsBrandIcons";
 import { RealDesktopPopup, type RealDesktopBridgeState } from "./RealDesktopPopup";
 
 export interface DesktopModeButtonProps {
@@ -91,7 +93,7 @@ export function DesktopModeButton({ lang = "en", active = false, onClick }: Desk
       onPointerDown={prefetchDesktop}
       onFocus={prefetchDesktop}
     >
-      <WindowsIcon size={15} className="dm-win-icon" />
+      <MonitorPlay size={16} strokeWidth={1.85} className="dm-preview-icon" aria-hidden="true" />
       <span className="dm-label">{label}</span>
     </button>
   );
@@ -159,24 +161,24 @@ export function RealDesktopButton({
   const handleTriggerClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     onBeforeOpen?.();
     if (isTauriRuntime()) {
-      void enterRealDesktop({ lang: fr ? "fr" : "en", theme });
+      const r = event.currentTarget.getBoundingClientRect();
+      const burnX = Math.round(r.left + r.width / 2);
+      const burnY = Math.round(r.top + r.height / 2);
+      const handoff = prepareMainCoverHandoff();
+      let launched = false;
+      const launch = () => {
+        if (launched) return;
+        launched = true;
+        window.clearTimeout(guard);
+        void enterRealDesktop({ lang: fr ? "fr" : "en", theme, ...handoff, burnX, burnY, handoff: true });
+      };
+      const guard = window.setTimeout(launch, 70);
+      if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(() => window.requestAnimationFrame(launch));
+      else launch();
       return;
     }
     warmBurnOnly();
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    const anchor = event.currentTarget;
-    // Open the launcher popup right away; if the native app is already live, launch it directly.
-    setOpen(true);
-    void checkBridge(false, false).then(async (running) => {
-      if (!running) return;
-      fireTwinBurnAt(anchor);
-      const launched = await launchRealDesktopBridge({ lang: fr ? "fr" : "en", theme });
-      setBridgeState(launched ? "launched" : "ready");
-      if (launched) setOpen(false);
-    });
+    setOpen((prev) => !prev);
   };
 
   const handleLaunchFromPopup = async (buttonEl: HTMLElement | null): Promise<boolean> => {

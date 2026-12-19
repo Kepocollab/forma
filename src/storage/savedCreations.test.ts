@@ -4,6 +4,7 @@ import { buildCreationPreview, buildNotebookPreview, extractSingleToolProgram, f
 import {
   CREATIONS_STORAGE_KEY, cleanCreationTitle, deleteCreation, getSavedCreationById,
   getSavedCreations, renameCreation, resetSavedCreationsForTests, restoreCreation, saveCreation,
+  syncSavedCreationsFromStorage,
 } from "./savedCreations";
 const store = new Map<string, string>();
 const storage: Storage = {
@@ -102,6 +103,19 @@ describe("saved creations store", () => {
     expect(list[0]?.title).toBe("Création 64");
     expect(list[59]?.title).toBe("Création 5");
     expect(list.some((c) => c.title === "Création 0")).toBe(false);
+  });
+  it("syncs external localStorage writes before mutating so windows never overwrite each other", () => {
+    const first = saveCreation({ kind: "notebook", title: "Accueil", code: 'n = NotebookBoard("A", "lined", [], $n, "fr")' });
+    const external = {
+      v: 1, id: "cr-overlay-ext", kind: "outil", toolId: "minuteur", title: "Bureau", ink: "amber",
+      code: 't = KitchenTimer("Bureau", 10, $t, "fr")', state: {}, preview: { kind: "outil", lines: ["10:00"] },
+      createdAt: Date.now() + 1000, updatedAt: Date.now() + 1000,
+    };
+    store.set(CREATIONS_STORAGE_KEY, JSON.stringify([external, first.item]));
+    expect(syncSavedCreationsFromStorage().map((c) => c.id)).toEqual(["cr-overlay-ext", first.item.id]);
+    vi.setSystemTime(Date.now() + 2000);
+    const third = saveCreation({ kind: "rich", title: "Nouveau", code: 'r = RichCard("x")' });
+    expect(getSavedCreations().map((c) => c.id)).toEqual([third.item.id, "cr-overlay-ext", first.item.id]);
   });
 });
 describe("creation previews", () => {

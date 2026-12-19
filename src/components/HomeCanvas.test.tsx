@@ -27,41 +27,46 @@ const home = (extra: Partial<ComponentProps<typeof HomeCanvas>> = {}) =>
   renderToStaticMarkup(<HomeCanvas {...extra} />);
 
 describe("The companion home is one quiet stage for the person's real work", () => {
-  it("renders the orb on a living field with no headline wall, chips, or ready-made tools", () => {
-    const html = home({ lang: "en", onCompareManual: noop });
+  it("shows the hero headline, subheadline, visible prompt input, and 3 starter chips", () => {
+    const html = home({ lang: "en" });
     expect(html).toContain('data-testid="forma-home-canvas"');
     expect(html).toContain("fm-companion-stage");
     expect(html).toContain("fm-companion-center");
     expect(html).toContain('data-testid="forma-companion-orb"');
-    expect(html).not.toMatch(/What are you working out\?|takes shape|Outils prêts|home-dial-chip|open-blank-tools|Voir un exemple/);
+    expect(html).toContain('data-testid="forma-home-hero"');
+    expect(html).toContain("Ask once, get a live micro-app you can click and keep — not a wall of chat text.");
+    expect(html).toContain('data-testid="forma-home-input"');
+    expect(html).toContain('data-persistent="true"');
+    expect(html).toContain('data-testid="forma-starter-chips"');
+    expect(html).toContain("Split a $78.10 dinner between 4 friends with editable names");
+    expect(html).toContain("Daily focus &amp; habit dashboard for this week");
+    expect(html).toContain("Plan my 3 priorities for tomorrow with time blocks");
+    expect(html).not.toMatch(/Outils prêts|home-dial-chip|open-blank-tools|Voir un exemple/);
   });
 
-  it("keeps the French companion equally silent about templates and recipes", () => {
-    const html = home({ lang: "fr", onCompareManual: noop });
-    expect(html).not.toMatch(/Qu’est-ce que tu cherches|prend forme|Outils prêts|Créer sans écrire|Sur cet appareil|Hors ligne/);
+  it("keeps the French home clean with localized hero and zero template clutter", () => {
+    const html = home({ lang: "fr" });
+    expect(html).not.toMatch(/Outils prêts|Créer sans écrire|Sur cet appareil|Hors ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
+    expect(html).toContain('data-testid="forma-home-hero"');
+    expect(html).toContain('data-testid="forma-home-input"');
   });
 
   it("draws the person's real workspaces as the living field behind the orb", () => {
     const empty = home({ lang: "fr" });
     expect(empty).toContain('data-returning="false"');
+    expect(empty).not.toContain("fm-bg-title");
     const living = home({ lang: "fr", workspaces: [space("forma-sample-today", "Ma journée"), space("forma-sample-ledger", "Dépenses du mois")] });
     expect(living).toContain('data-returning="true"');
     expect(living).toContain("fm-bg-field");
     expect(living).toContain("fm-bg-tile");
+    expect(living).not.toContain("fm-bg-title");
   });
 
   it("opens the prompt surface as soon as a source is attached", () => {
     const html = home({ lang: "fr", sourceSlot: source() });
     expect(html).toContain('data-has-sources="true"');
     expect(html).not.toContain("Outils prêts");
-  });
-
-  it("keeps the quote comparison reachable without a text wall around it", () => {
-    const html = renderToStaticMarkup(<HomeCanvas lang="fr" onCompareManual={noop} openQuotesKey={1} />);
-    expect(html).toContain('data-testid="forma-home-canvas"');
-    expect(html).toContain("Comparer des devis");
-    expect(html).toContain('data-testid="manual-quotes"');
   });
 
   it("surfaces a source problem on the stage instead of hiding it", () => {

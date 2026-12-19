@@ -210,10 +210,10 @@ describe("OutilContextMenu & OutilFrame budget", () => {
     expect(buildOutilMenuItems(hideTransform).map((a) => a.id)).toEqual(["save", "close"]);
   });
 
-  it("caps OutilFrame size within 480x360 at 1440px, collapses 4th to vignette, and tracks scenario", () => {
+  it("caps OutilFrame size within 580x540 at 1440px, collapses 4th to vignette, and tracks scenario", () => {
     resetOutilBudgetForTests();
-    expect(computeOutilBudgetBox(1440, 900, 1)).toEqual({ maxWidth: 480, maxHeight: 360 });
-    expect(computeOutilBudgetBox(1024, 768, 1)).toEqual({ maxWidth: 460, maxHeight: 360 });
+    expect(computeOutilBudgetBox(1440, 900, 1)).toEqual({ maxWidth: 580, maxHeight: 540 });
+    expect(computeOutilBudgetBox(1024, 768, 1)).toEqual({ maxWidth: 491, maxHeight: 540 });
     expect(computeOutilBudgetBox(390, 844, 1).maxWidth).toBeLessThanOrEqual(374);
     expect(computeOutilBudgetBox(320, 568, 1).maxWidth).toBeLessThanOrEqual(304);
 
@@ -247,13 +247,13 @@ describe("OutilContextMenu & OutilFrame budget", () => {
     setDrawScenario("normal");
   });
 
-  it("keeps Trait perch >= 96px clear of top-right actions and enforces pointer-events: none in outils.css (fixes Error #21)", () => {
+  it("keeps Trait perch >= 108px clear of top-right actions and enforces pointer-events: none in outils.css (fixes Error #21)", () => {
     const desk = computeSafeTraitPerch({ left: 480, top: 120, right: 960, width: 480 }, { width: 1440, height: 900 }, { left: 882, width: 64 });
-    expect(960 - desk.x).toBeGreaterThanOrEqual(96);
+    expect(960 - desk.x).toBeGreaterThanOrEqual(108);
     expect(desk.x + 36).toBeLessThanOrEqual(882);
 
     const mob = computeSafeTraitPerch({ left: 8, top: 60, right: 312, width: 304 }, { width: 320, height: 568 }, { left: 234, width: 68 });
-    expect(312 - mob.x).toBeGreaterThanOrEqual(96);
+    expect(312 - mob.x).toBeGreaterThanOrEqual(108);
     expect(mob.x + 36).toBeLessThanOrEqual(234);
 
     const css = readFileSync(path.resolve(process.cwd(), "src/styles/outils.css"), "utf8");

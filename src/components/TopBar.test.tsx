@@ -2,16 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TopBar, type TopBarProps } from "@/components/TopBar";
 import { KbdHint } from "@/components/studio/KbdHint";
+import { ReplayIntroButton } from "@/components/studio/ReplayIntroButton";
 import { WorkspaceMenu } from "@/components/studio/WorkspaceMenu";
 
 const baseProps: TopBarProps = {
   theme: "light",
   onToggleTheme: () => undefined,
-  inspectorOpen: false,
-  onToggleInspector: () => undefined,
   isStreaming: false,
-  onReset: () => undefined,
-  canReset: false,
   mode: "live",
   liveAvailable: false,
   onOpenConnectLive: () => undefined,
@@ -40,14 +37,19 @@ describe("TopBar chrome purity (LOT 27)", () => {
   }
 
   it("keeps all secondary actions behind a single button at rest", () => {
-    const full = renderTopBar({ canCompare: true, onOpenCompare: () => undefined, onExport: () => undefined, canReset: true });
+    const full = renderTopBar({ onOpenConnectLive: () => undefined });
     expect(full).toContain('data-testid="space-more"');
     expect(full).toContain('aria-expanded="false"');
     expect(full).not.toContain('data-testid="forma-connection-settings"');
     for (const copy of ["Compare", "Reset workspace", "&lt;/&gt;", "Export", "Plan B"]) {
       expect(full).not.toContain(copy);
-      expect(renderTopBar({ showHome: true })).not.toContain(copy);
     }
+  });
+
+  it("renders ReplayIntroButton with the matched circular header control class", () => {
+    const markup = renderToStaticMarkup(<ReplayIntroButton lang="en" />);
+    expect(markup).toContain('data-testid="replay-intro"');
+    expect(markup).toContain("fs-replay-btn");
   });
 
   it("uses a single branded return button and no persistent tabs", () => {
@@ -58,14 +60,16 @@ describe("TopBar chrome purity (LOT 27)", () => {
   });
 
   it("keeps WorkspaceMenu settings focused without offline toggle or bottom status line", () => {
-    const session = {
-      workspaces: [],
-      activeWorkspaceId: "",
-      liveStatus: { models: ["google/gemini-4-hydrogen-free"], provider: "openui-gateway", model: "google/gemini-4-hydrogen-free" },
-    } as unknown as NonNullable<TopBarProps["session"]>;
+    const liveStatus: NonNullable<TopBarProps["liveStatus"]> = {
+      available: true,
+      source: "browser",
+      models: ["google/gemini-4-hydrogen-free"],
+      provider: "openui-gateway",
+      model: "google/gemini-4-hydrogen-free",
+    };
     for (const lang of ["en", "fr"] as const) {
       const html = renderToStaticMarkup(
-        <WorkspaceMenu header={{ ...baseProps, lang, showHome: true, onLanguage: () => undefined, session }} page="settings" go={() => undefined} close={() => undefined} status="saved" />,
+        <WorkspaceMenu header={{ ...baseProps, lang, onLanguage: () => undefined, liveStatus, onSelectModel: () => undefined }} page="main" go={() => undefined} close={() => undefined} />,
       );
       expect(html).toContain('data-testid="toggle-theme"');
       expect(html).toContain('data-testid="toggle-language"');

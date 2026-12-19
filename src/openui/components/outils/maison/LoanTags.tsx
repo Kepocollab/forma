@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { EASE, OutilFrame, anim, emitOutilToast, flip, prefersReduced, shake, useOutilSelection } from "../cadre";
 import {
-  DEFAULT_LOANS, OVERDUE_DAYS, computeLoanTagTransform, formatLoanReminder,
+  DEFAULT_LOANS, DEFAULT_LOANS_EN, OVERDUE_DAYS, computeLoanTagTransform, formatLoanReminder,
   parseLoanEntry, type LoanEntry,
 } from "./maisonHomeLogic";
 import { LiquidTime } from "../temps/LiquidTime";
@@ -21,12 +22,12 @@ interface LoanState {
 const propsSchema = z.object({
   loans: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
-function buildInitialLoans(rawLoans: readonly string[]): LoanState {
+function buildInitialLoans(rawLoans: readonly string[], fr: boolean): LoanState {
   const parsed = rawLoans.map(parseLoanEntry).filter((x): x is Omit<LoanEntry, "id"> => x !== null);
-  const src = parsed.length > 0 ? parsed : DEFAULT_LOANS;
+  const src = parsed.length > 0 ? parsed : (fr ? DEFAULT_LOANS : DEFAULT_LOANS_EN);
   return { items: src.map((entry, idx) => ({ ...entry, id: `ln-${idx + 1}` })), seq: src.length };
 }
 
@@ -37,10 +38,11 @@ export const LoanTags = defineComponent({
   props: propsSchema,
   component: ({ props }) => {
     const field = useStateField("state", props.state);
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "fr") !== "en";
     const rawLoans = Array.isArray(props.loans) ? props.loans.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
     const seedKey = rawLoans.join("|");
-    const buildFromProps = useCallback(() => buildInitialLoans(rawLoans), [seedKey]);
+    const buildFromProps = useCallback(() => buildInitialLoans(rawLoans, fr), [seedKey, fr]);
 
     const [state, commit] = useMaisonState<LoanState>({
       toolId: "prets",

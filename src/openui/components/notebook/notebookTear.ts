@@ -83,7 +83,8 @@ function resetTearPose(refs: TearRefs): void {
 }
 
 /** Spawns a draggable loose paper sheet after the 11th spiral loop pops free. */
-export function spawnLooseNotebookSheet(title: string, previewLines: string[], clientX: number, clientY: number, initDx: number): void {
+export function spawnLooseNotebookSheet(title: string, previewLines: string[], clientX: number, clientY: number, initDx: number, lang: "fr" | "en" = "fr"): void {
+  const fr = lang !== "en";
   const sheet = document.createElement("div");
   sheet.className = "nb-torn-sheet";
   const head = document.createElement("div");
@@ -95,7 +96,7 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "notebook-close-btn";
-  closeBtn.setAttribute("aria-label", "Fermer la feuille");
+  closeBtn.setAttribute("aria-label", fr ? "Fermer la feuille" : "Close sheet");
   closeBtn.textContent = "×";
   head.append(label, closeBtn);
   const body = document.createElement("div");
@@ -132,15 +133,15 @@ export function spawnLooseNotebookSheet(title: string, previewLines: string[], c
     const menu = document.createElement("div");
     menu.className = "outil-ctx-menu";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "Actions de la feuille");
+    menu.setAttribute("aria-label", fr ? "Actions de la feuille" : "Sheet actions");
     const makeItem = (label: string, onClick: () => void) => {
       const btn = document.createElement("button");
       btn.type = "button"; btn.setAttribute("role", "menuitem"); btn.className = "outil-ctx-item"; btn.textContent = label;
       btn.addEventListener("click", onClick);
       return btn;
     };
-    const saveItem = makeItem("Sauvegarder", () => { saveLooseSheetCreation(title, previewLines, sheet); closeMenu(); });
-    const closeItem = makeItem("Fermer", () => { closeMenu(); closeBtn.click(); });
+    const saveItem = makeItem(fr ? "Sauvegarder" : "Save", () => { saveLooseSheetCreation(title, previewLines, sheet, lang); closeMenu(); });
+    const closeItem = makeItem(fr ? "Fermer" : "Close", () => { closeMenu(); closeBtn.click(); });
     menu.append(saveItem, closeItem);
     document.body.appendChild(menu);
     activeMenu = menu;

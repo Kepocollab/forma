@@ -1,6 +1,7 @@
 /* 13 · Fiche recette — bristol réglé, portions 1..12, arrondis culinaires, minuteur réel. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
@@ -8,7 +9,7 @@ import {
   EASE, OutilFrame, addSharedTimer, anim, clamp, emitOutilToast, fly, pop, shake, useOutilSelection,
 } from "../cadre";
 import {
-  DEFAULT_RECIPE_INGREDIENTS, DEFAULT_RECIPE_STEPS, extractStepTimerMinutes,
+  DEFAULT_RECIPE_INGREDIENTS, DEFAULT_RECIPE_INGREDIENTS_EN, DEFAULT_RECIPE_STEPS, DEFAULT_RECIPE_STEPS_EN, extractStepTimerMinutes,
   fmtRecipeQty, parseRecipeIngredient, parseRecipePaste, scaleRecipeQty, type RecipeIngredient,
 } from "./maisonLogic";
 import { LiquidTime } from "../temps/LiquidTime";
@@ -30,7 +31,7 @@ const propsSchema = z.object({
   ingredients: z.array(z.string()).default([]),
   steps: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 export const RecipeCard = defineComponent({
@@ -40,7 +41,8 @@ export const RecipeCard = defineComponent({
   props: propsSchema,
   component: ({ props }) => {
     const field = useStateField("state", props.state);
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "fr") !== "en";
     const initTitle = props.title?.trim() || (fr ? "Crêpes" : "Crepes");
     const initServings = clamp(Math.round(Number.isFinite(props.servings) ? props.servings : 4), 1, 12);
     const rawIng = Array.isArray(props.ingredients) ? props.ingredients.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
@@ -58,12 +60,12 @@ export const RecipeCard = defineComponent({
         title: initTitle,
         servings: initServings,
         baseServings: parsedIng.length > 0 ? initServings : 4,
-        ingredients: parsedIng.length > 0 ? parsedIng : DEFAULT_RECIPE_INGREDIENTS,
-        steps: rawSteps.length > 0 ? rawSteps : DEFAULT_RECIPE_STEPS,
+        ingredients: parsedIng.length > 0 ? parsedIng : (fr ? DEFAULT_RECIPE_INGREDIENTS : DEFAULT_RECIPE_INGREDIENTS_EN),
+        steps: rawSteps.length > 0 ? rawSteps : (fr ? DEFAULT_RECIPE_STEPS : DEFAULT_RECIPE_STEPS_EN),
         doneSteps: [],
         isDefaultSteps: rawSteps.length === 0,
       };
-    }, [initTitle, initServings, rawIng.join("|"), rawSteps.join("|")]);
+    }, [initTitle, initServings, rawIng.join("|"), rawSteps.join("|"), fr]);
 
     const [state, commit] = useMaisonState<RecipeState>({
       toolId: "recette",

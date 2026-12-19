@@ -3,7 +3,7 @@ import { useWeightedMatrix } from "./weightedContext";
 import { matrixLabels } from "./matrixLabels";
 
 const inputClass =
-  "forma-focus-glow w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none";
+  "forma-field-flat w-full min-h-11 min-w-0 rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-3 py-2 text-base leading-snug text-[var(--fg)] placeholder:text-[var(--fg-muted)] outline-none";
 
 export function validateOptionInput(
   rawName: string,
@@ -168,7 +168,7 @@ export function WeightedAddForm() {
                     }}
                     placeholder="—"
                     aria-label={labels.note(criterion.label)}
-                    className="forma-focus-glow min-h-11 w-[4.5rem] max-w-full rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-base font-medium leading-snug tabular-nums text-[var(--fg)] outline-none"
+                    className="forma-field-flat min-h-11 w-[4.5rem] max-w-full rounded-lg border border-[color:var(--control-edge)] bg-[var(--surface)] px-2 text-right text-base font-medium leading-snug tabular-nums text-[var(--fg)] outline-none"
                   />
                 </label>
               ))}

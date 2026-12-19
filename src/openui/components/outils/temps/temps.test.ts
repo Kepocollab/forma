@@ -266,8 +266,19 @@ describe("CountdownBlock short tear gesture", () => {
 
   it("keeps the CSS tear-ready tension cue, reduced-motion override and <= 300 lines", () => {
     const css = readFileSync(path.resolve(process.cwd(), "src/styles/outils-temps.css"), "utf8");
+    const tsx = readFileSync(path.resolve(process.cwd(), "src/openui/components/outils/temps/CountdownBlock.tsx"), "utf8");
     expect(css).toContain('.ep-sheet[data-tear-ready="true"]');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.ep-sheet\s*\{\s*transition: none !important;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.ep-add-pop\[data-closing\][^\n]*\.ep-sheet\s*\{\s*transition: none !important;/);
+    expect(css).toContain(".ep-add-pop[data-closing]");
+    expect(css).toContain("@keyframes ep-pop-out");
+    expect(css).toContain(".ep-add-pop button:focus-visible");
+    expect(css).not.toContain(".ep-add-pop :is(button, input):focus-visible");
+    expect(css).toContain(".ep-add-pop .ep-in:is(:focus, :focus-visible) { outline: none; box-shadow: none; border-color: var(--control-edge); }");
+    expect(tsx).toContain("usePanelPresence(adding, 170)");
+    expect(tsx).toContain("data-closing={!adding || undefined}");
+    expect(tsx).toContain("inert={!adding || undefined}");
+    expect(tsx).toContain('className="ep-in forma-field-flat"');
     expect(css.trimEnd().split("\n").length).toBeLessThanOrEqual(300);
+    expect(tsx.trimEnd().split("\n").length).toBeLessThanOrEqual(300);
   });
 });

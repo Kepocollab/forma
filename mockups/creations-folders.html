@@ -1,0 +1,1955 @@
+<!doctype html>
+<html lang="fr" data-ui-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='19' rx='4' fill='%23181613'/%3E%3Cpath d='M3 10a3 3 0 0 1 3-3h6l2.5 3H26a3 3 0 0 1 3 3v1H3z' fill='%23C89D50'/%3E%3C/svg%3E" />
+<title>Forma — Dossiers (10 propositions)</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ui-bg: #F4EFE6;
+    --ui-surface: #FFFDF9;
+    --ui-surface-alt: #EAE3D7;
+    --ui-fg: #181613;
+    --ui-muted: #5C554C;
+    --ui-line: rgba(24, 22, 19, 0.10);
+    --ui-line-strong: rgba(24, 22, 19, 0.17);
+    --focus-edge: rgba(24, 22, 19, 0.38);
+    --focus-glow: 0 0 0 3px rgba(24, 22, 19, 0.10);
+
+    --vellum-bg: #FAF7F2;
+    --vellum-dot: rgba(24, 22, 19, 0.10);
+    --charcoal-bg: #12110F;
+    --charcoal-dot: rgba(245, 241, 233, 0.105);
+
+    --ink-amber-l: #B45309; --ink-amber-d: #E9A84C;
+    --ink-steel-l: #1E5A78; --ink-steel-d: #6CB4D9;
+    --ink-terra-l: #B84A27; --ink-terra-d: #E2825E;
+    --ink-forest-l: #1D6B52; --ink-forest-d: #57B894;
+
+    --font-sans: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-editorial: "Newsreader Variable", "Newsreader", "Iowan Old Style", Georgia, serif;
+    --ease-morph: cubic-bezier(0.45, 0, 0.15, 1);
+    --ease-tactile: cubic-bezier(0.22, 0.61, 0.36, 1);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-hover: cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    overflow-x: clip;
+    background: var(--ui-bg);
+    color: var(--ui-fg);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-glow), 0 0 0 1.5px var(--focus-edge);
+  }
+
+  /* ---- Sticky minimal top toolbar ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    padding: 12px clamp(16px, 3vw, 32px);
+    background: rgba(244, 239, 230, 0.86);
+    border-bottom: 1px solid var(--ui-line);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+  }
+  .topbar-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+  }
+  .topbar-title {
+    margin: 0;
+    font: 500 24px/1.1 var(--font-editorial);
+    letter-spacing: -0.024em;
+    color: var(--ui-fg);
+  }
+  .topbar-count {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ui-muted);
+    white-space: nowrap;
+  }
+  .topbar-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--ui-surface-alt);
+    border: 1px solid var(--ui-line);
+  }
+  .seg-btn {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 520;
+    line-height: 1.2;
+    color: var(--ui-muted);
+    white-space: nowrap;
+    transition: background-color 180ms var(--ease-tactile), color 180ms var(--ease-tactile), box-shadow 180ms var(--ease-tactile);
+  }
+  .seg-btn:hover { color: var(--ui-fg); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--ui-surface);
+    color: var(--ui-fg);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(24, 22, 19, 0.10), 0 0 0 1px rgba(24, 22, 19, 0.06);
+  }
+
+  /* ---- Balanced 2-column gallery ---- */
+  .main {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 26px clamp(16px, 3vw, 32px) 64px;
+  }
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  @media (max-width: 999px) {
+    .gallery { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .proposal-card {
+    border-radius: 20px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line-strong);
+    overflow: hidden;
+    box-shadow: 0 10px 30px -16px rgba(24, 22, 19, 0.14), 0 2px 6px rgba(24, 22, 19, 0.04);
+  }
+
+  /* ---- Dual Light / Dark stage ---- */
+  .stage-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+  }
+  body[data-display="light"] .stage-split,
+  body[data-display="dark"] .stage-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-display="light"] .stage-pane[data-stage-theme="dark"],
+  body[data-display="dark"] .stage-pane[data-stage-theme="light"] {
+    display: none;
+  }
+  .stage-pane {
+    position: relative;
+    height: 224px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .stage-pane[data-stage-theme="light"] {
+    background-color: var(--vellum-bg);
+    background-image: radial-gradient(circle, var(--vellum-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    background-position: 9px 9px;
+    color: #181613;
+  }
+  .stage-pane[data-stage-theme="dark"] {
+    background-color: var(--charcoal-bg);
+    background-image: radial-gradient(circle, var(--charcoal-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    background-position: 9px 9px;
+    color: #F5F1E9;
+  }
+  body[data-display="split"] .stage-pane[data-stage-theme="dark"] {
+    border-left: 1px solid rgba(24, 22, 19, 0.12);
+  }
+  .pane-tag {
+    position: absolute;
+    top: 11px;
+    right: 13px;
+    font-size: 10.5px;
+    font-weight: 520;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    opacity: 0.42;
+    user-select: none;
+  }
+
+  /* ---- Real bottom-left corner context view ---- */
+  body[data-view="corner"] .stage-pane {
+    display: block;
+    background-image: none;
+  }
+  body[data-view="corner"] .stage-pane[data-stage-theme="light"] {
+    background: linear-gradient(155deg, #DDE3CF 0%, #BCC9A5 46%, #8FA373 100%);
+  }
+  body[data-view="corner"] .stage-pane[data-stage-theme="dark"] {
+    background: linear-gradient(155deg, #5F8A0D 0%, #446908 55%, #2B4505 100%);
+  }
+  .corner-window {
+    position: absolute;
+    left: 22px;
+    right: -1px;
+    top: -1px;
+    bottom: 18px;
+    border-bottom-left-radius: 26px;
+    overflow: hidden;
+    display: none;
+    pointer-events: none;
+  }
+  body[data-view="corner"] .corner-window { display: block; }
+  .stage-pane[data-stage-theme="light"] .corner-window {
+    background-color: var(--vellum-bg);
+    background-image: radial-gradient(circle, var(--vellum-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    background-position: 8px 6px;
+    border-left: 1px solid rgba(24, 22, 19, 0.14);
+    border-bottom: 1px solid rgba(24, 22, 19, 0.14);
+    box-shadow: -8px 10px 28px rgba(24, 22, 19, 0.14);
+  }
+  .stage-pane[data-stage-theme="dark"] .corner-window {
+    background-color: var(--charcoal-bg);
+    background-image: radial-gradient(circle, var(--charcoal-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    background-position: 8px 6px;
+    border-left: 1px solid rgba(245, 241, 233, 0.12);
+    border-bottom: 1px solid rgba(245, 241, 233, 0.12);
+    box-shadow: -10px 14px 36px rgba(0, 0, 0, 0.42);
+  }
+  body[data-view="corner"] .folder-trigger {
+    position: absolute;
+    left: 48px;
+    bottom: 42px;
+    --fw: 58px;
+  }
+  body[data-view="corner"] .pane-tag {
+    top: 12px;
+    right: 14px;
+    z-index: 4;
+  }
+
+  /* ---- Bare folder button: ZERO frame, ZERO card, ZERO title ---- */
+  .folder-trigger {
+    --fw: 124px;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+    outline: none;
+    z-index: 2;
+    cursor: pointer;
+    overflow: visible;
+    transition: transform 200ms var(--ease-tactile);
+  }
+  .folder-trigger:focus-visible {
+    box-shadow: 0 0 0 2px rgba(24, 22, 19, 0.18), 0 0 0 5px rgba(24, 22, 19, 0.08);
+  }
+  .stage-pane[data-stage-theme="dark"] .folder-trigger:focus-visible {
+    box-shadow: 0 0 0 2px rgba(245, 241, 233, 0.28), 0 0 0 5px rgba(245, 241, 233, 0.10);
+  }
+  .folder-trigger:active .folder-art {
+    transform: scale(0.965);
+    transition-duration: 90ms;
+  }
+
+  /* ---- Card footer (single quiet line) ---- */
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--ui-line);
+    background: var(--ui-surface);
+  }
+  .card-id-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+  .card-num {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--ui-muted);
+    letter-spacing: 0.02em;
+    flex: none;
+  }
+  .card-name {
+    font-size: 13.5px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+    color: var(--ui-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inspect-btn {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 520;
+    color: var(--ui-muted);
+    border: 1px solid var(--ui-line-strong);
+    background: transparent;
+    transition: background-color 160ms var(--ease-tactile), color 160ms var(--ease-tactile), border-color 160ms var(--ease-tactile);
+    flex: none;
+  }
+  .inspect-btn:hover {
+    background: var(--ui-surface-alt);
+    color: var(--ui-fg);
+    border-color: rgba(24, 22, 19, 0.28);
+  }
+
+  /* ---- Shared folder anatomy (all 10 use 120×96 coordinate space) ---- */
+  .folder-art {
+    position: relative;
+    display: block;
+    width: var(--fw, 124px);
+    aspect-ratio: 5 / 4;
+    overflow: visible;
+    transform-style: flat;
+    transition: transform 240ms var(--ease-out);
+  }
+  .f-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .f-layer svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+  .f-shadow-cast {
+    position: absolute;
+    left: 11%;
+    right: 11%;
+    bottom: 6%;
+    height: 14%;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(7px);
+    transition: transform 260ms var(--ease-out), opacity 260ms var(--ease-out);
+  }
+  [data-stage-theme="light"] .f-shadow-cast {
+    background: radial-gradient(ellipse at center, rgba(36, 28, 18, 0.26) 0%, rgba(36, 28, 18, 0.08) 54%, transparent 78%);
+  }
+  [data-stage-theme="dark"] .f-shadow-cast {
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.28) 56%, transparent 80%);
+  }
+
+  /* Shared sheets */
+  .f-sheet {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    transform-origin: 50% 80%;
+    transition: transform 320ms var(--ease-hover), opacity 220ms var(--ease-tactile);
+    will-change: transform, opacity;
+  }
+  .f-sheet svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  body[data-state="empty"] .f-sheets,
+  body[data-state="empty"] .f-card-stack,
+  body[data-state="empty"] .f-ribbon-wrap {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.95);
+    transition: opacity 200ms var(--ease-tactile), transform 240ms var(--ease-tactile);
+  }
+  .f-sheets, .f-card-stack, .f-ribbon-wrap {
+    transition: opacity 240ms var(--ease-tactile), transform 280ms var(--ease-out);
+  }
+
+  /* Receiving pulse */
+  .folder-trigger.is-receiving .f-shadow-cast {
+    transform: scaleX(1.06) translate3d(0, 1px, 0);
+    opacity: 0.92;
+  }
+  .drop-ghost {
+    position: fixed;
+    z-index: 2000;
+    width: 44px;
+    height: 52px;
+    border-radius: 5px;
+    pointer-events: none;
+    border: 1px solid rgba(24, 22, 19, 0.16);
+    border-top: 4px solid var(--drop-ink, #B45309);
+    background: var(--drop-bg, #FFFDF9);
+    box-shadow: 0 12px 26px rgba(24, 22, 19, 0.24);
+    will-change: transform, opacity;
+  }
+  .drop-ghost i {
+    display: block;
+    height: 2px;
+    margin: 7px 6px 0;
+    border-radius: 1px;
+    background: var(--drop-line, rgba(24, 22, 19, 0.16));
+  }
+  .drop-ghost i:last-child { width: 55%; }
+
+  /* ---- 01 · Vélin & Laiton ---- */
+  .folder-01 .f-front { transform-origin: 50% 88%; transition: transform 300ms var(--ease-hover); }
+  .folder-01 .f-s1 { transform: translate3d(-2%, 2%, 0) rotate(-3.5deg); }
+  .folder-01 .f-s2 { transform: translate3d(0%, 0%, 0) rotate(0.6deg); transition-delay: 25ms; }
+  .folder-01 .f-s3 { transform: translate3d(2.5%, 2.2%, 0) rotate(3.8deg); transition-delay: 45ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-01 .f-front {
+    transform: perspective(360px) rotateX(-24deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-01 .f-s1 {
+    transform: translate3d(-8%, -10%, 0) rotate(-10deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-01 .f-s2 {
+    transform: translate3d(0%, -14%, 0) rotate(1.2deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-01 .f-s3 {
+    transform: translate3d(8.5%, -9%, 0) rotate(9.5deg);
+  }
+  .folder-trigger.is-receiving .folder-01 .f-front { transform: perspective(360px) rotateX(-30deg); }
+
+  /* ---- 02 · Verre Optique Dépoli (REAL backdrop-filter over sheets!) ---- */
+  .folder-02 .f-s1 { transform: translate3d(-2.5%, 3%, 0) rotate(-4deg); }
+  .folder-02 .f-s2 { transform: translate3d(0.5%, 0.5%, 0) rotate(0.4deg); transition-delay: 25ms; }
+  .folder-02 .f-s3 { transform: translate3d(3%, 3%, 0) rotate(4.2deg); transition-delay: 45ms; }
+  .folder-02 .glass-pane {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    top: 31.25%;
+    bottom: 13.5%;
+    border-radius: 10% 10% 12% 12% / 14% 14% 16% 16%;
+    transform-origin: 50% 94%;
+    overflow: hidden;
+    -webkit-backdrop-filter: blur(2.8px) saturate(1.32);
+    backdrop-filter: blur(2.8px) saturate(1.32);
+    transition: transform 320ms var(--ease-hover), box-shadow 300ms var(--ease-out);
+  }
+  [data-stage-theme="light"] .folder-02 .glass-pane {
+    background: linear-gradient(155deg, rgba(255, 253, 249, 0.56) 0%, rgba(236, 229, 217, 0.34) 55%, rgba(220, 211, 196, 0.48) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1.2px 0 rgba(255, 255, 255, 0.96),
+      inset 0 -1px 0 rgba(24, 22, 19, 0.14),
+      0 7px 16px -4px rgba(36, 28, 18, 0.18),
+      0 0 0 0.85px rgba(24, 22, 19, 0.18);
+  }
+  [data-stage-theme="dark"] .folder-02 .glass-pane {
+    background: linear-gradient(155deg, rgba(245, 241, 233, 0.18) 0%, rgba(245, 241, 233, 0.065) 56%, rgba(24, 22, 19, 0.30) 100%);
+    border: 1px solid rgba(245, 241, 233, 0.32);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 252, 244, 0.48),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.48),
+      0 10px 22px -6px rgba(0, 0, 0, 0.62),
+      0 0 0 0.8px rgba(0, 0, 0, 0.46);
+  }
+  .folder-02 .glass-sheen {
+    position: absolute;
+    inset: -20%;
+    background: linear-gradient(118deg, transparent 28%, rgba(255, 255, 255, 0.46) 44%, rgba(255, 255, 255, 0.08) 54%, transparent 68%);
+    transform: translate3d(-16%, 0, 0);
+    transition: transform 420ms var(--ease-out);
+    pointer-events: none;
+  }
+  [data-stage-theme="dark"] .folder-02 .glass-sheen {
+    background: linear-gradient(118deg, transparent 30%, rgba(255, 250, 240, 0.18) 44%, rgba(255, 250, 240, 0.04) 55%, transparent 68%);
+  }
+  .folder-02 .glass-lip {
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    top: 8%;
+    height: 1.5px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.72);
+    opacity: 0.72;
+  }
+  [data-stage-theme="dark"] .folder-02 .glass-lip {
+    background: rgba(255, 252, 244, 0.34);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-02 .glass-pane {
+    transform: perspective(360px) rotateX(-19deg) translate3d(0, 2%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-02 .glass-sheen {
+    transform: translate3d(18%, 0, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-02 .f-s1 {
+    transform: translate3d(-7%, -11%, 0) rotate(-8deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-02 .f-s2 {
+    transform: translate3d(0%, -15%, 0) rotate(0.5deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-02 .f-s3 {
+    transform: translate3d(7.5%, -10%, 0) rotate(8.5deg);
+  }
+  .folder-trigger.is-receiving .folder-02 .glass-pane { transform: perspective(360px) rotateX(-26deg) translate3d(0, 3%, 0); }
+
+  /* ---- 03 · Pochette Élastique ---- */
+  .folder-03 .f-front { transform-origin: 50% 88%; transition: transform 310ms var(--ease-hover); }
+  .folder-03 .f-elastic { transform-origin: 73% 56%; transition: transform 310ms var(--ease-hover); }
+  .folder-03 .f-s1 { transform: translate3d(-2%, 4%, 0) rotate(-2.5deg); }
+  .folder-03 .f-s2 { transform: translate3d(1%, 2%, 0) rotate(1.5deg); transition-delay: 25ms; }
+  .folder-03 .f-s3 { transform: translate3d(3%, 4%, 0) rotate(4deg); transition-delay: 45ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-03 .f-elastic {
+    transform: translate3d(3.5%, 0, 0) scaleY(0.985) rotate(2.5deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-03 .f-front {
+    transform: perspective(360px) rotateX(-20deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-03 .f-s1 {
+    transform: translate3d(-6%, -10%, 0) rotate(-8deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-03 .f-s2 {
+    transform: translate3d(1%, -13%, 0) rotate(1deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-03 .f-s3 {
+    transform: translate3d(8%, -8%, 0) rotate(7.5deg);
+  }
+  .folder-trigger.is-receiving .folder-03 .f-elastic { transform: translate3d(6%, 0, 0) rotate(4deg); }
+  .folder-trigger.is-receiving .folder-03 .f-front { transform: perspective(360px) rotateX(-26deg); }
+
+  /* ---- 04 · Enveloppe Japonaise (top-hinged V-flap) ---- */
+  .folder-04 .f-flap { transform-origin: 50% 21.875%; transition: transform 340ms var(--ease-hover); }
+  .folder-04 .f-cord { transform-origin: 50% 42%; transition: transform 280ms var(--ease-out), opacity 220ms var(--ease-tactile); }
+  .folder-04 .f-s1 { transform: translate3d(-1%, 6%, 0) rotate(-2deg); opacity: 0.92; }
+  .folder-04 .f-s2 { transform: translate3d(1%, 5%, 0) rotate(1.8deg); opacity: 0.96; transition-delay: 25ms; }
+  .folder-04 .f-s3 { transform: translate3d(0%, 7%, 0) rotate(-0.5deg); opacity: 0; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-04 .f-flap {
+    transform: perspective(360px) rotateX(36deg) translate3d(0, -1.5%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-04 .f-cord {
+    transform: translate3d(0, -4%, 0) scale(0.96);
+    opacity: 0.24;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-04 .f-s1 {
+    transform: translate3d(-5%, -9%, 0) rotate(-6.5deg);
+    opacity: 1;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-04 .f-s2 {
+    transform: translate3d(4.5%, -11%, 0) rotate(5deg);
+    opacity: 1;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-04 .f-s3 {
+    transform: translate3d(0%, -14%, 0) rotate(-0.6deg);
+    opacity: 1;
+  }
+  .folder-trigger.is-receiving .folder-04 .f-flap { transform: perspective(360px) rotateX(44deg) translate3d(0, -2%, 0); }
+
+  /* ---- 05 · Boîte d'Archive Reliée ---- */
+  .folder-05 .f-lid { transform-origin: 18% 72%; transition: transform 330ms var(--ease-hover); }
+  .folder-05 .f-s1 { transform: translate3d(0, 2%, 0); opacity: 0; transition: transform 320ms var(--ease-hover), opacity 220ms var(--ease-tactile); }
+  .folder-05 .f-s2 { transform: translate3d(0, 2%, 0); opacity: 0; transition: transform 320ms var(--ease-hover) 30ms, opacity 220ms var(--ease-tactile) 30ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-05 .f-lid {
+    transform: perspective(420px) rotateX(-16deg) translate3d(-0.8%, -5.5%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-05 .f-s1 {
+    transform: translate3d(2%, -10%, 0) rotate(2deg);
+    opacity: 1;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-05 .f-s2 {
+    transform: translate3d(-2%, -13%, 0) rotate(-2.4deg);
+    opacity: 1;
+  }
+  .folder-trigger.is-receiving .folder-05 .f-lid { transform: perspective(420px) rotateX(-24deg) translate3d(-1%, -7%, 0); }
+
+  /* ---- 06 · Aluminium Horloger ---- */
+  .folder-06 .f-front { transform-origin: 50% 88%; transition: transform 300ms var(--ease-hover); }
+  .folder-06 .metal-sweep-clip {
+    position: absolute;
+    left: 8.75%;
+    right: 8.75%;
+    top: 32.8%;
+    bottom: 13%;
+    border-radius: 6% / 9%;
+    overflow: hidden;
+    pointer-events: none;
+    transform-origin: 50% 100%;
+    transition: transform 300ms var(--ease-hover);
+  }
+  .folder-06 .metal-sweep {
+    position: absolute;
+    inset: -25%;
+    background: linear-gradient(115deg, transparent 34%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.05) 56%, transparent 70%);
+    transform: translate3d(-24%, 0, 0);
+    transition: transform 480ms var(--ease-out);
+  }
+  [data-stage-theme="dark"] .folder-06 .metal-sweep {
+    background: linear-gradient(115deg, transparent 34%, rgba(255, 250, 240, 0.16) 48%, transparent 62%);
+  }
+  .folder-06 .f-s1 { transform: translate3d(-1.5%, 3%, 0) rotate(-2.5deg); }
+  .folder-06 .f-s2 { transform: translate3d(0.5%, 1.5%, 0) rotate(0.4deg); transition-delay: 25ms; }
+  .folder-06 .f-s3 { transform: translate3d(2%, 3%, 0) rotate(2.8deg); transition-delay: 45ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-06 :is(.f-front, .metal-sweep-clip) {
+    transform: perspective(380px) rotateX(-19deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-06 .metal-sweep {
+    transform: translate3d(26%, 0, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-06 .f-s1 {
+    transform: translate3d(-6.5%, -10%, 0) rotate(-8deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-06 .f-s2 {
+    transform: translate3d(0%, -13.5%, 0) rotate(0.6deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-06 .f-s3 {
+    transform: translate3d(7%, -9%, 0) rotate(7.5deg);
+  }
+  .folder-trigger.is-receiving .folder-06 :is(.f-front, .metal-sweep-clip) { transform: perspective(380px) rotateX(-25deg); }
+
+  /* ---- 07 · Cuir Sellier ---- */
+  .folder-07 .f-flap { transform-origin: 50% 21%; transition: transform 330ms var(--ease-hover); }
+  .folder-07 .f-s1 { transform: translate3d(-1.5%, 5%, 0) rotate(-2deg); opacity: 0.9; }
+  .folder-07 .f-s2 { transform: translate3d(1%, 4%, 0) rotate(1.5deg); opacity: 0.95; transition-delay: 25ms; }
+  .folder-07 .f-s3 { transform: translate3d(0%, 6%, 0); opacity: 0; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-07 .f-flap {
+    transform: perspective(360px) rotateX(34deg) translate3d(0, -1.5%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-07 .f-s1 {
+    transform: translate3d(-5%, -9.5%, 0) rotate(-6.5deg);
+    opacity: 1;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-07 .f-s2 {
+    transform: translate3d(4%, -12%, 0) rotate(5deg);
+    opacity: 1;
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-07 .f-s3 {
+    transform: translate3d(0%, -14%, 0);
+    opacity: 1;
+  }
+  .folder-trigger.is-receiving .folder-07 .f-flap { transform: perspective(360px) rotateX(42deg) translate3d(0, -2%, 0); }
+
+  /* ---- 08 · Trieur Accordéon 4 Encres ---- */
+  .folder-08 .acc-tab { transform-origin: 50% 85%; transition: transform 300ms var(--ease-hover); }
+  .folder-08 .acc-t1 { transition-delay: 0ms; }
+  .folder-08 .acc-t2 { transition-delay: 35ms; }
+  .folder-08 .acc-t3 { transition-delay: 70ms; }
+  .folder-08 .acc-t4 { transition-delay: 105ms; }
+  .folder-08 .f-front { transform-origin: 50% 90%; transition: transform 300ms var(--ease-hover); }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-08 .acc-t1 {
+    transform: translate3d(0, -10%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-08 .acc-t2 {
+    transform: translate3d(0, -8%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-08 .acc-t3 {
+    transform: translate3d(0, -6%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-08 .acc-t4 {
+    transform: translate3d(0, -4%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-08 .f-front {
+    transform: perspective(360px) rotateX(-16deg);
+  }
+  .folder-trigger.is-receiving .folder-08 .f-front { transform: perspective(360px) rotateX(-24deg); }
+  body[data-state="empty"] .folder-08 .acc-sheets-hint { opacity: 0.25; }
+
+  /* ---- 09 · Carton à Dessin Prusse ---- */
+  .folder-09 .f-front { transform-origin: 50% 88%; transition: transform 310ms var(--ease-hover); }
+  .folder-09 .f-ribbon-wrap { transform-origin: 90% 52%; transition: transform 320ms var(--ease-hover), opacity 220ms var(--ease-tactile); }
+  .folder-09 .f-s1 { transform: translate3d(-2%, 2.5%, 0) rotate(-3deg); }
+  .folder-09 .f-s2 { transform: translate3d(0%, 1%, 0) rotate(0.5deg); transition-delay: 25ms; }
+  .folder-09 .f-s3 { transform: translate3d(2%, 2.8%, 0) rotate(3.2deg); transition-delay: 45ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-09 .f-front {
+    transform: perspective(360px) rotateX(-22deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-09 .f-ribbon-wrap {
+    transform: translate3d(2.5%, 0, 0) rotate(4deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-09 .f-s1 {
+    transform: translate3d(-7%, -10%, 0) rotate(-8.5deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-09 .f-s2 {
+    transform: translate3d(0%, -14%, 0) rotate(1deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-09 .f-s3 {
+    transform: translate3d(7%, -9.5%, 0) rotate(8deg);
+  }
+  .folder-trigger.is-receiving .folder-09 .f-front { transform: perspective(360px) rotateX(-28deg); }
+
+  /* ---- 10 · Tiroir de Fichier ---- */
+  .folder-10 .f-drawer-front { transition: transform 310ms var(--ease-hover); }
+  .folder-10 .idx-card { transition: transform 320ms var(--ease-hover); }
+  .folder-10 .idx-c1 { transition-delay: 0ms; }
+  .folder-10 .idx-c2 { transition-delay: 30ms; }
+  .folder-10 .idx-c3 { transition-delay: 60ms; }
+  .folder-10 .idx-c4 { transition-delay: 90ms; }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-10 .f-drawer-front {
+    transform: translate3d(0, 4.5%, 0);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-10 .idx-c1 {
+    transform: translate3d(0, -10%, 0) rotate(-1.5deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-10 .idx-c2 {
+    transform: translate3d(0, -8%, 0) rotate(1.2deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-10 .idx-c3 {
+    transform: translate3d(0, -5.5%, 0) rotate(-0.8deg);
+  }
+  :is(.folder-trigger:hover, .folder-trigger:focus-visible, body[data-state="open"] .folder-trigger, .folder-trigger[data-force-open="true"]) .folder-10 .idx-c4 {
+    transform: translate3d(0, -3%, 0);
+  }
+  .folder-trigger.is-receiving .folder-10 .f-drawer-front { transform: translate3d(0, 7.5%, 0); }
+
+  /* ---- Inspector lightbox with smooth GPU enter & exit ---- */
+  .lightbox-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(18, 16, 13, 0.56);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity 220ms var(--ease-tactile);
+  }
+  .lightbox-backdrop[hidden] { display: none; }
+  .lightbox-backdrop[data-open="true"] { opacity: 1; }
+  .lightbox-backdrop[data-closing="true"] { opacity: 0; pointer-events: none; }
+
+  .lightbox-panel {
+    width: min(860px, 100%);
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line-strong);
+    box-shadow: 0 30px 72px -18px rgba(18, 16, 13, 0.42), 0 6px 18px rgba(18, 16, 13, 0.14);
+    transform: translate3d(0, 12px, 0) scale(0.96);
+    opacity: 0;
+    transition: transform 260ms var(--ease-hover), opacity 220ms var(--ease-tactile);
+    outline: none;
+  }
+  .lightbox-backdrop[data-open="true"] .lightbox-panel {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  .lightbox-backdrop[data-closing="true"] .lightbox-panel {
+    transform: translate3d(0, 10px, 0) scale(0.96);
+    opacity: 0;
+    transition-duration: 210ms;
+  }
+
+  .lb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .lb-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+  .lb-num { font-size: 12.5px; font-weight: 560; color: var(--ui-muted); }
+  .lb-title {
+    margin: 0;
+    font: 500 22px/1.15 var(--font-editorial);
+    letter-spacing: -0.02em;
+    color: var(--ui-fg);
+  }
+  .lb-actions { display: flex; align-items: center; gap: 6px; }
+  .lb-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    display: inline-grid;
+    place-items: center;
+    color: var(--ui-muted);
+    border: 1px solid transparent;
+    transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), border-color 150ms var(--ease-tactile);
+  }
+  .lb-icon-btn:hover { background: var(--ui-surface-alt); color: var(--ui-fg); border-color: var(--ui-line); }
+  .lb-drop-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 560;
+    background: var(--ui-fg);
+    color: var(--ui-bg);
+    margin-right: 4px;
+    transition: opacity 150ms var(--ease-tactile), transform 140ms var(--ease-tactile);
+  }
+  .lb-drop-btn:hover { opacity: 0.9; }
+  .lb-drop-btn:active { transform: scale(0.96); }
+
+  .lb-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 720px) {
+    .lb-split { grid-template-columns: minmax(0, 1fr); }
+  }
+  .lb-pane {
+    padding: 28px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .lb-pane[data-stage-theme="light"] {
+    background-color: var(--vellum-bg);
+    background-image: radial-gradient(circle, var(--vellum-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    color: #181613;
+  }
+  .lb-pane[data-stage-theme="dark"] {
+    background-color: var(--charcoal-bg);
+    background-image: radial-gradient(circle, var(--charcoal-dot) 1.05px, transparent 1.05px);
+    background-size: 18px 18px;
+    color: #F5F1E9;
+    border-left: 1px solid var(--ui-line);
+  }
+  .lb-scale-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 26px;
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid rgba(24, 22, 19, 0.08);
+  }
+  .lb-pane[data-stage-theme="dark"] .lb-scale-row {
+    border-top-color: rgba(245, 241, 233, 0.09);
+  }
+  .lb-scale-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-scale-label {
+    font-size: 11px;
+    font-weight: 500;
+    opacity: 0.56;
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 640px) {
+    .stage-split { grid-template-columns: minmax(0, 1fr); }
+    body[data-display="split"] .stage-pane[data-stage-theme="dark"] { border-left: 0; border-top: 1px solid rgba(24, 22, 19, 0.12); }
+    .stage-pane { height: 200px; }
+    .topbar { padding: 10px 14px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body data-display="split" data-view="atelier" data-state="full">
+
+<header class="topbar">
+  <div class="topbar-brand">
+    <h1 class="topbar-title">Dossiers</h1>
+    <span class="topbar-count">10 propositions</span>
+  </div>
+  <div class="topbar-controls">
+    <div class="seg-group" role="group" aria-label="Affichage">
+      <button type="button" class="seg-btn" data-set-display="split" aria-pressed="true">Clair + Sombre</button>
+      <button type="button" class="seg-btn" data-set-display="light" aria-pressed="false">Clair</button>
+      <button type="button" class="seg-btn" data-set-display="dark" aria-pressed="false">Sombre</button>
+    </div>
+    <div class="seg-group" role="group" aria-label="Vue">
+      <button type="button" class="seg-btn" data-set-view="atelier" aria-pressed="true">Atelier</button>
+      <button type="button" class="seg-btn" data-set-view="corner" aria-pressed="false">Coin réel</button>
+    </div>
+    <div class="seg-group" role="group" aria-label="État">
+      <button type="button" class="seg-btn" data-set-state="full" aria-pressed="true">Garni</button>
+      <button type="button" class="seg-btn" data-set-state="empty" aria-pressed="false">Vide</button>
+      <button type="button" class="seg-btn" data-set-state="open" aria-pressed="false">Ouvert</button>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <section class="gallery" id="gallery" aria-label="Propositions de dossiers"></section>
+</main>
+
+<div class="lightbox-backdrop" id="lightbox" hidden aria-modal="true" role="dialog" aria-labelledby="lb-title">
+  <div class="lightbox-panel" id="lb-panel" tabindex="-1">
+    <div class="lb-head">
+      <div class="lb-title-row">
+        <span class="lb-num" id="lb-num">01</span>
+        <h2 class="lb-title" id="lb-title">Vélin &amp; Laiton</h2>
+      </div>
+      <div class="lb-actions">
+        <button type="button" class="lb-drop-btn" id="lb-drop">Simuler un dépôt</button>
+        <button type="button" class="lb-icon-btn" id="lb-prev" aria-label="Précédent">←</button>
+        <button type="button" class="lb-icon-btn" id="lb-next" aria-label="Suivant">→</button>
+        <button type="button" class="lb-icon-btn" id="lb-close" aria-label="Fermer">×</button>
+      </div>
+    </div>
+    <div class="lb-split" id="lb-body"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const INKS = {
+    light: { amber: "#B45309", steel: "#1E5A78", terra: "#B84A27", forest: "#1D6B52" },
+    dark:  { amber: "#E9A84C", steel: "#6CB4D9", terra: "#E2825E", forest: "#57B894" }
+  };
+
+  function paperGrainPattern(id, dark) {
+    const c1 = dark ? "rgba(255,248,236,0.032)" : "rgba(42,32,20,0.028)";
+    const c2 = dark ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.28)";
+    return `<pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.8" r="0.55" fill="${c1}"/>
+      <circle cx="5.7" cy="4.2" r="0.45" fill="${c2}"/>
+      <circle cx="3.8" cy="6.8" r="0.5" fill="${c1}"/>
+      <circle cx="6.9" cy="1.2" r="0.4" fill="${c1}"/>
+    </pattern>`;
+  }
+
+  function linenWeavePattern(id, dark) {
+    const a = dark ? "rgba(245,241,233,0.048)" : "rgba(52,38,24,0.042)";
+    const b = dark ? "rgba(0,0,0,0.10)" : "rgba(255,252,244,0.24)";
+    return `<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+      <path d="M0 1.5h6M0 4.5h6" stroke="${a}" stroke-width="0.65"/>
+      <path d="M1.5 0v6M4.5 0v6" stroke="${b}" stroke-width="0.5"/>
+    </pattern>`;
+  }
+
+  function brushedMetalPattern(id, dark) {
+    const a = dark ? "rgba(255,250,242,0.038)" : "rgba(255,255,255,0.26)";
+    const b = dark ? "rgba(0,0,0,0.11)" : "rgba(38,32,24,0.042)";
+    return `<pattern id="${id}" width="24" height="5" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0.8" x2="24" y2="0.8" stroke="${a}" stroke-width="0.55"/>
+      <line x1="0" y1="2.3" x2="24" y2="2.3" stroke="${b}" stroke-width="0.5"/>
+      <line x1="0" y1="3.9" x2="24" y2="3.9" stroke="${a}" stroke-width="0.4"/>
+    </pattern>`;
+  }
+
+  function pebbleLeatherPattern(id, dark) {
+    const hi = dark ? "rgba(255,232,202,0.055)" : "rgba(255,242,222,0.18)";
+    const lo = dark ? "rgba(0,0,0,0.22)" : "rgba(56,28,12,0.11)";
+    return `<pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2.2" r="1.1" fill="${lo}"/><circle cx="1.7" cy="1.8" r="0.6" fill="${hi}"/>
+      <circle cx="6.5" cy="2.9" r="1.0" fill="${lo}"/><circle cx="6.2" cy="2.5" r="0.55" fill="${hi}"/>
+      <circle cx="4.2" cy="6.6" r="1.15" fill="${lo}"/><circle cx="3.9" cy="6.2" r="0.6" fill="${hi}"/>
+      <circle cx="8.2" cy="7.5" r="0.85" fill="${lo}"/><circle cx="7.9" cy="7.2" r="0.45" fill="${hi}"/>
+    </pattern>`;
+  }
+
+  function washiFiberPattern(id, dark) {
+    const f1 = dark ? "rgba(245,238,224,0.048)" : "rgba(92,68,38,0.068)";
+    const f2 = dark ? "rgba(245,238,224,0.025)" : "rgba(255,250,238,0.32)";
+    return `<pattern id="${id}" width="22" height="14" patternUnits="userSpaceOnUse">
+      <path d="M1 3c4 0.8 7-0.6 11 0.2" stroke="${f1}" stroke-width="0.6" fill="none" stroke-linecap="round"/>
+      <path d="M12 8c3-0.7 6 0.8 9 0" stroke="${f2}" stroke-width="0.65" fill="none" stroke-linecap="round"/>
+      <path d="M2 11c5-0.6 8 0.9 13-0.1" stroke="${f1}" stroke-width="0.45" fill="none" stroke-linecap="round"/>
+    </pattern>`;
+  }
+
+  function woodGrainPattern(id, dark) {
+    const g1 = dark ? "rgba(220,185,140,0.065)" : "rgba(96,64,34,0.095)";
+    const g2 = dark ? "rgba(0,0,0,0.20)" : "rgba(255,244,224,0.24)";
+    return `<pattern id="${id}" width="40" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 2c10-1 20 1.4 40 0" stroke="${g1}" stroke-width="0.8" fill="none"/>
+      <path d="M0 5.5c12 1.1 24-1.2 40 0.2" stroke="${g2}" stroke-width="0.7" fill="none"/>
+      <path d="M0 9.2c14-0.8 24 0.9 40-0.3" stroke="${g1}" stroke-width="0.65" fill="none"/>
+    </pattern>`;
+  }
+
+  function renderMiniSheets(theme, uid, opts = {}) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const pBg = d ? "#2D2822" : "#FFFDF9";
+    const pBg2 = d ? "#332E27" : "#FAF7F2";
+    const pStroke = d ? "rgba(245,241,233,0.18)" : "rgba(24,22,19,0.14)";
+    const line = d ? "rgba(245,241,233,0.20)" : "rgba(24,22,19,0.15)";
+    const rule = d ? "rgba(245,241,233,0.08)" : "rgba(24,22,19,0.07)";
+    const yOff = opts.yOff || 0;
+    const cls = opts.cls || "";
+    const sh = d ? "rgba(0,0,0,0.45)" : "rgba(38,28,16,0.14)";
+    const s1 = `<g class="f-sheet f-s1">
+      <defs><filter id="${uid}-ms1" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.4" flood-color="${sh}"/></filter></defs>
+      <g filter="url(#${uid}-ms1)">
+        <rect x="24" y="${22 + yOff}" width="44" height="44" rx="3.2" fill="${pBg2}" stroke="${pStroke}" stroke-width="0.8"/>
+        <rect x="24" y="${22 + yOff}" width="44" height="3.2" rx="1.6" fill="${ik.amber}"/>
+        <line x1="30" y1="${25.5 + yOff}" x2="30" y2="${56 + yOff}" stroke="${ik.terra}" stroke-opacity="0.34" stroke-width="0.65"/>
+        <path d="M33 ${31 + yOff}h27M33 ${36.5 + yOff}h22M33 ${42 + yOff}h25M33 ${47.5 + yOff}h18" stroke="${rule}" stroke-width="0.8" stroke-linecap="round"/>
+        <path d="M33 ${30 + yOff}h17M33 ${35.5 + yOff}h21M33 ${41 + yOff}h12" stroke="${line}" stroke-width="1.35" stroke-linecap="round"/>
+      </g>
+    </g>`;
+    const s2 = `<g class="f-sheet f-s2">
+      <rect x="38" y="${17 + yOff}" width="46" height="48" rx="3.4" fill="${pBg}" stroke="${pStroke}" stroke-width="0.85"/>
+      <rect x="38" y="${17 + yOff}" width="46" height="3.4" rx="1.7" fill="${ik.steel}"/>
+      <path d="M44 ${27 + yOff}h18" stroke="${line}" stroke-width="1.6" stroke-linecap="round"/>
+      <rect x="44" y="${37 + yOff}" width="6" height="10" rx="1.3" fill="${ik.steel}" fill-opacity="0.58"/>
+      <rect x="52.5" y="${32 + yOff}" width="6" height="15" rx="1.3" fill="${ik.steel}" fill-opacity="0.86"/>
+      <rect x="61" y="${35 + yOff}" width="6" height="12" rx="1.3" fill="${ik.steel}" fill-opacity="0.68"/>
+      <rect x="69.5" y="${29.5 + yOff}" width="6" height="17.5" rx="1.3" fill="${ik.steel}"/>
+    </g>`;
+    const s3 = `<g class="f-sheet f-s3">
+      <rect x="54" y="${22 + yOff}" width="42" height="44" rx="3.2" fill="${pBg2}" stroke="${pStroke}" stroke-width="0.8"/>
+      <rect x="54" y="${22 + yOff}" width="42" height="3.2" rx="1.6" fill="${ik.forest}"/>
+      <circle cx="62" cy="${31.5 + yOff}" r="1.5" fill="${ik.forest}"/>
+      <circle cx="62" cy="${37.5 + yOff}" r="1.5" fill="none" stroke="${ik.forest}" stroke-width="0.9"/>
+      <circle cx="62" cy="${43.5 + yOff}" r="1.5" fill="none" stroke="${ik.forest}" stroke-width="0.9"/>
+      <path d="M66.5 ${31.5 + yOff}h19M66.5 ${37.5 + yOff}h22M66.5 ${43.5 + yOff}h15" stroke="${line}" stroke-width="1.35" stroke-linecap="round"/>
+    </g>`;
+    if (opts.onlyTwo) {
+      return `<div class="f-layer f-sheets ${cls}"><svg viewBox="0 0 120 96">${s1}${s2}</svg></div>`;
+    }
+    return `<div class="f-layer f-sheets ${cls}"><svg viewBox="0 0 120 96">${s1}${s3}${s2}</svg></div>`;
+  }
+
+  /* =========================================================
+     10 MUSEUM-GRADE FOLDER RENDERERS (Zero ID collisions)
+     ========================================================= */
+
+  function render01VellumBrass(theme, uid) {
+    const d = theme === "dark";
+    return `<div class="folder-art folder-01" data-folder-id="01">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-bk" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "#3C352D" : "#E5D8C2"}"/>
+            <stop offset="100%" stop-color="${d ? "#24201B" : "#C9B99F"}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-well" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "#14110E" : "#8F7C61"}" stop-opacity="${d ? "0.65" : "0.26"}"/>
+            <stop offset="100%" stop-color="transparent"/>
+          </linearGradient>
+          <radialGradient id="${uid}-br" cx="35%" cy="30%" r="72%">
+            <stop offset="0%" stop-color="${d ? "#F8DCA0" : "#F3DC9F"}"/>
+            <stop offset="48%" stop-color="${d ? "#C79A4A" : "#C89D50"}"/>
+            <stop offset="100%" stop-color="${d ? "#7A5922" : "#7F5D24"}"/>
+          </radialGradient>
+          ${paperGrainPattern(`${uid}-gr`, d)}
+        </defs>
+        <path d="M12 24.5C12 20.4 15.4 17 19.5 17H40.5C43.2 17 45.7 18.4 47.2 20.6L50.8 26.2C52.1 28.2 54.3 29.4 56.7 29.4H100.5C104.6 29.4 108 32.8 108 36.9V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-bk)" stroke="${d ? "rgba(245,241,233,0.18)" : "rgba(42,32,20,0.20)"}" stroke-width="0.9"/>
+        <path d="M12 24.5C12 20.4 15.4 17 19.5 17H40.5C43.2 17 45.7 18.4 47.2 20.6L50.8 26.2C52.1 28.2 54.3 29.4 56.7 29.4H100.5C104.6 29.4 108 32.8 108 36.9V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-gr)"/>
+        <path d="M19.5 17.8H40.3C42.8 17.8 45.1 19 46.5 21.1L50.1 26.7C51.6 29 54 30.2 56.8 30.2H100.2"
+          fill="none" stroke="${d ? "rgba(255,248,232,0.28)" : "rgba(255,253,248,0.72)"}" stroke-width="0.95" stroke-linecap="round"/>
+        <rect x="14" y="30" width="92" height="18" rx="4" fill="url(#${uid}-well)"/>
+        <!-- Machined brass tab eyelet -->
+        <circle cx="24" cy="24.2" r="4.3" fill="${d ? "rgba(0,0,0,0.42)" : "rgba(62,44,18,0.20)"}" transform="translate(0 0.7)"/>
+        <circle cx="24" cy="24.2" r="4.2" fill="url(#${uid}-br)" stroke="${d ? "#634618" : "#6F501C"}" stroke-width="0.55"/>
+        <circle cx="24" cy="24.2" r="1.95" fill="${d ? "#171411" : "#6E5E49"}"/>
+        <path d="M21.4 22.1A3.4 3.4 0 0 1 25.4 21.3" fill="none" stroke="#FFF9E6" stroke-opacity="0.72" stroke-width="0.75" stroke-linecap="round"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 0 })}
+      <div class="f-layer f-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-fr" x1="0" y1="0" x2="0.15" y2="1">
+            <stop offset="0%" stop-color="${d ? "#443C33" : "#FCF8F0"}"/>
+            <stop offset="52%" stop-color="${d ? "#322C25" : "#F3EADB"}"/>
+            <stop offset="100%" stop-color="${d ? "#25201B" : "#E4D7C1"}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-rim" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="${d ? "rgba(255,248,232,0.12)" : "rgba(255,255,255,0.6)"}"/>
+            <stop offset="50%" stop-color="${d ? "rgba(255,248,232,0.34)" : "rgba(255,255,255,0.96)"}"/>
+            <stop offset="100%" stop-color="${d ? "rgba(255,248,232,0.10)" : "rgba(255,255,255,0.5)"}"/>
+          </linearGradient>
+          ${paperGrainPattern(`${uid}-fgr`, d)}
+        </defs>
+        <path d="M10.5 40.5C10.5 36.1 14.1 32.5 18.5 32.5H101.5C105.9 32.5 109.5 36.1 109.5 40.5L108.4 75.8C108.3 80.1 104.8 83.5 100.5 83.5H19.5C15.2 83.5 11.7 80.1 11.6 75.8Z"
+          fill="url(#${uid}-fr)" stroke="${d ? "rgba(245,241,233,0.20)" : "rgba(42,32,20,0.18)"}" stroke-width="0.9"/>
+        <path d="M10.5 40.5C10.5 36.1 14.1 32.5 18.5 32.5H101.5C105.9 32.5 109.5 36.1 109.5 40.5L108.4 75.8C108.3 80.1 104.8 83.5 100.5 83.5H19.5C15.2 83.5 11.7 80.1 11.6 75.8Z"
+          fill="url(#${uid}-fgr)"/>
+        <path d="M18.2 33.4H101.8" stroke="url(#${uid}-rim)" stroke-width="1.15" stroke-linecap="round"/>
+        <!-- Subtle twin blind-embossed bottom fold creases -->
+        <line x1="17" y1="73.2" x2="103" y2="73.2" stroke="${d ? "rgba(0,0,0,0.34)" : "rgba(48,36,20,0.10)"}" stroke-width="0.75"/>
+        <line x1="17" y1="74.1" x2="103" y2="74.1" stroke="${d ? "rgba(255,248,236,0.11)" : "rgba(255,255,255,0.68)"}" stroke-width="0.75"/>
+        <line x1="17" y1="77.2" x2="103" y2="77.2" stroke="${d ? "rgba(0,0,0,0.28)" : "rgba(48,36,20,0.08)"}" stroke-width="0.7"/>
+        <line x1="17" y1="78.1" x2="103" y2="78.1" stroke="${d ? "rgba(255,248,236,0.08)" : "rgba(255,255,255,0.58)"}" stroke-width="0.7"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render02FrostedGlass(theme, uid) {
+    const d = theme === "dark";
+    return `<div class="folder-art folder-02" data-folder-id="02">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-gbk" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${d ? "#302D28" : "#DCD4C7"}"/>
+            <stop offset="100%" stop-color="${d ? "#1B1916" : "#BFB5A5"}"/>
+          </linearGradient>
+        </defs>
+        <path d="M13 24C13 19.6 16.6 16 21 16H42C44.7 16 47.2 17.3 48.7 19.5L51.8 24.1C53.2 26.2 55.6 27.5 58.1 27.5H99C103.4 27.5 107 31.1 107 35.5V75C107 79.4 103.4 83 99 83H21C16.6 83 13 79.4 13 75Z"
+          fill="url(#${uid}-gbk)" stroke="${d ? "rgba(245,241,233,0.18)" : "rgba(24,22,19,0.16)"}" stroke-width="0.85"/>
+        <path d="M21 16.9H41.6C44.1 16.9 46.3 18.1 47.8 20.1L50.8 24.6C52.4 26.9 55 28.3 57.9 28.3H98.6"
+          fill="none" stroke="${d ? "rgba(255,250,242,0.22)" : "rgba(255,255,255,0.62)"}" stroke-width="0.85" stroke-linecap="round"/>
+        <!-- Tiny architectural registration ticks -->
+        <path d="M19 22h5M21.5 19.5v5" stroke="${d ? "rgba(245,241,233,0.34)" : "rgba(24,22,19,0.26)"}" stroke-width="0.7" stroke-linecap="round"/>
+        <circle cx="99.5" cy="34.5" r="1.2" fill="${d ? "rgba(245,241,233,0.22)" : "rgba(24,22,19,0.18)"}"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 6 })}
+      <div class="glass-pane" aria-hidden="true">
+        <span class="glass-sheen"></span>
+        <span class="glass-lip"></span>
+      </div>
+    </div>`;
+  }
+
+  function render03LinenElastic(theme, uid) {
+    const d = theme === "dark";
+    const bandTop = d ? "#D97552" : "#C65A35";
+    const bandMid = d ? "#BD5736" : "#A6401F";
+    const bandBot = d ? "#8A3A20" : "#7B2D14";
+    return `<div class="folder-art folder-03" data-folder-id="03">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-lbk" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "#3D372F" : "#DFD1BA"}"/>
+            <stop offset="100%" stop-color="${d ? "#24201B" : "#C4B196"}"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-lw`, d)}
+        </defs>
+        <path d="M12 24C12 19.6 15.6 16 20 16H43C45.8 16 48.3 17.5 49.7 19.9L52.6 25C53.9 27.2 56.2 28.5 58.7 28.5H100C104.4 28.5 108 32.1 108 36.5V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-lbk)" stroke="${d ? "rgba(245,241,233,0.18)" : "rgba(44,32,20,0.20)"}" stroke-width="0.9"/>
+        <path d="M12 24C12 19.6 15.6 16 20 16H43C45.8 16 48.3 17.5 49.7 19.9L52.6 25C53.9 27.2 56.2 28.5 58.7 28.5H100C104.4 28.5 108 32.1 108 36.5V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-lw)"/>
+        <rect x="15" y="29" width="90" height="14" rx="3" fill="${d ? "rgba(0,0,0,0.34)" : "rgba(62,42,22,0.16)"}"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 0 })}
+      <div class="f-layer f-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-lfr" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${d ? "#463F36" : "#F3EBDC"}"/>
+            <stop offset="56%" stop-color="${d ? "#322C25" : "#E5D8C2"}"/>
+            <stop offset="100%" stop-color="${d ? "#231F1A" : "#D3C2A6"}"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-lwf`, d)}
+        </defs>
+        <rect x="10.5" y="30" width="99" height="53.5" rx="7.5" fill="url(#${uid}-lfr)" stroke="${d ? "rgba(245,241,233,0.20)" : "rgba(44,32,20,0.20)"}" stroke-width="0.9"/>
+        <rect x="10.5" y="30" width="99" height="53.5" rx="7.5" fill="url(#${uid}-lwf)"/>
+        <!-- Top highlight bevel -->
+        <line x1="17.5" y1="31" x2="102.5" y2="31" stroke="${d ? "rgba(255,248,236,0.24)" : "rgba(255,253,248,0.72)"}" stroke-width="0.95" stroke-linecap="round"/>
+        <!-- Scored left bookbinder spine groove -->
+        <line x1="21.5" y1="31" x2="21.5" y2="82.5" stroke="${d ? "rgba(0,0,0,0.40)" : "rgba(52,36,18,0.16)"}" stroke-width="1"/>
+        <line x1="22.6" y1="31" x2="22.6" y2="82.5" stroke="${d ? "rgba(255,248,236,0.14)" : "rgba(255,253,248,0.68)"}" stroke-width="0.8"/>
+        <!-- Blind-debossed corner frame -->
+        <rect x="27" y="37" width="75" height="39.5" rx="3.5" fill="none" stroke="${d ? "rgba(0,0,0,0.28)" : "rgba(52,36,18,0.11)"}" stroke-width="0.8"/>
+        <rect x="27.5" y="37.6" width="75" height="39.5" rx="3.5" fill="none" stroke="${d ? "rgba(255,248,236,0.08)" : "rgba(255,255,255,0.48)"}" stroke-width="0.6"/>
+      </svg></div>
+      <div class="f-layer f-elastic"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-el" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${bandTop}"/>
+            <stop offset="12%" stop-color="${bandMid}"/>
+            <stop offset="88%" stop-color="${bandMid}"/>
+            <stop offset="100%" stop-color="${bandBot}"/>
+          </linearGradient>
+          <pattern id="${uid}-rib" width="4" height="2.4" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="1.2" x2="4" y2="1.2" stroke="rgba(255,238,224,0.20)" stroke-width="0.6"/>
+          </pattern>
+        </defs>
+        <!-- Cast shadow under elastic -->
+        <rect x="86.2" y="29.5" width="7.2" height="55" rx="2.5" fill="${d ? "rgba(0,0,0,0.52)" : "rgba(38,24,14,0.22)"}"/>
+        <!-- Wrap lips over top & bottom edges -->
+        <path d="M84.4 29.8C84.4 28.6 85.4 27.9 87.5 27.9C89.6 27.9 90.6 28.6 90.6 29.8V83.7C90.6 84.9 89.6 85.6 87.5 85.6C85.4 85.6 84.4 84.9 84.4 83.7Z"
+          fill="url(#${uid}-el)" stroke="${d ? "rgba(0,0,0,0.34)" : "rgba(86,28,12,0.30)"}" stroke-width="0.55"/>
+        <path d="M84.4 29.8V83.7H90.6V29.8Z" fill="url(#${uid}-rib)"/>
+        <line x1="85.8" y1="29.5" x2="85.8" y2="83.8" stroke="rgba(255,236,216,0.30)" stroke-width="0.7"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render04JapaneseEnvelope(theme, uid) {
+    const d = theme === "dark";
+    const body1 = d ? "#3A342D" : "#EBD9BC";
+    const body2 = d ? "#27231E" : "#CEB58E";
+    const flap1 = d ? "#463F36" : "#F3E4CB";
+    const flap2 = d ? "#312C26" : "#D6BF99";
+    const disc1 = d ? "#A47B46" : "#C5945A";
+    const disc2 = d ? "#6F512B" : "#8F6538";
+    const twine = d ? "#DFCFAF" : "#5D462F";
+    const twineHi = d ? "#FFF5E0" : "#8E6F4E";
+    return `<div class="folder-art folder-04" data-folder-id="04">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-jpb" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "#24201B" : "#C4AA82"}"/>
+            <stop offset="100%" stop-color="${d ? "#1B1814" : "#AE9268"}"/>
+          </linearGradient>
+        </defs>
+        <rect x="10" y="21" width="100" height="62" rx="6" fill="url(#${uid}-jpb)" stroke="${d ? "rgba(245,241,233,0.16)" : "rgba(62,42,20,0.22)"}" stroke-width="0.85"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 4 })}
+      <div class="f-layer f-body"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-jpbo" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${body1}"/>
+            <stop offset="100%" stop-color="${body2}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-fsh" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "rgba(0,0,0,0.52)" : "rgba(68,46,20,0.22)"}"/>
+            <stop offset="100%" stop-color="transparent"/>
+          </linearGradient>
+          <radialGradient id="${uid}-wd" cx="38%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="${disc1}"/>
+            <stop offset="100%" stop-color="${disc2}"/>
+          </radialGradient>
+          ${washiFiberPattern(`${uid}-wf`, d)}
+        </defs>
+        <rect x="10" y="21" width="100" height="62" rx="6" fill="url(#${uid}-jpbo)" stroke="${d ? "rgba(245,241,233,0.20)" : "rgba(62,42,20,0.24)"}" stroke-width="0.9"/>
+        <rect x="10" y="21" width="100" height="62" rx="6" fill="url(#${uid}-wf)"/>
+        <!-- Folded side gusset seams -->
+        <path d="M18 22V82M102 22V82" stroke="${d ? "rgba(0,0,0,0.28)" : "rgba(72,48,22,0.12)"}" stroke-width="0.7" stroke-dasharray="2.4 2.2"/>
+        <!-- Inner top envelope lip shadow cast by V-flap -->
+        <path d="M11 22H109L93 52C91 55.6 87.2 57.5 83.2 57.5H36.8C32.8 57.5 29 55.6 27 52Z" fill="url(#${uid}-fsh)" transform="translate(0 3)"/>
+        <!-- Lower circular washer button -->
+        <circle cx="60" cy="65.5" r="5.9" fill="${d ? "rgba(0,0,0,0.45)" : "rgba(56,36,16,0.24)"}" transform="translate(0 1)"/>
+        <circle cx="60" cy="65.5" r="5.8" fill="url(#${uid}-wd)" stroke="${d ? "rgba(245,232,208,0.24)" : "rgba(72,46,20,0.34)"}" stroke-width="0.65"/>
+        <circle cx="60" cy="65.5" r="2.0" fill="${d ? "#E8C57B" : "#E8C57B"}" stroke="${d ? "#4A3614" : "#6D4F1E"}" stroke-width="0.5"/>
+        <circle cx="60" cy="65.5" r="0.9" fill="${d ? "#231E18" : "#634625"}"/>
+      </svg></div>
+      <div class="f-layer f-flap"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-jpfl" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${flap1}"/>
+            <stop offset="100%" stop-color="${flap2}"/>
+          </linearGradient>
+          <radialGradient id="${uid}-wd2" cx="38%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="${disc1}"/>
+            <stop offset="100%" stop-color="${disc2}"/>
+          </radialGradient>
+          ${washiFiberPattern(`${uid}-wf2`, d)}
+        </defs>
+        <path d="M10.4 26.8C10.4 23.6 13 21 16.2 21H103.8C107 21 109.6 23.6 109.6 26.8L93.5 51.4C91.5 54.4 88.2 56.2 84.6 56.2H35.4C31.8 56.2 28.5 54.4 26.5 51.4Z"
+          fill="url(#${uid}-jpfl)" stroke="${d ? "rgba(245,241,233,0.22)" : "rgba(62,42,20,0.24)"}" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M10.4 26.8C10.4 23.6 13 21 16.2 21H103.8C107 21 109.6 23.6 109.6 26.8L93.5 51.4C91.5 54.4 88.2 56.2 84.6 56.2H35.4C31.8 56.2 28.5 54.4 26.5 51.4Z"
+          fill="url(#${uid}-wf2)"/>
+        <line x1="15.5" y1="22" x2="104.5" y2="22" stroke="${d ? "rgba(255,248,236,0.26)" : "rgba(255,253,248,0.72)"}" stroke-width="0.95" stroke-linecap="round"/>
+        <path d="M27.6 50.8C29.4 53.5 32.3 55.1 35.6 55.1H84.4C87.7 55.1 90.6 53.5 92.4 50.8" fill="none" stroke="${d ? "rgba(255,248,236,0.16)" : "rgba(255,253,248,0.52)"}" stroke-width="0.7"/>
+        <!-- Upper circular washer button -->
+        <circle cx="60" cy="44.2" r="5.9" fill="${d ? "rgba(0,0,0,0.44)" : "rgba(56,36,16,0.22)"}" transform="translate(0 0.9)"/>
+        <circle cx="60" cy="44.2" r="5.8" fill="url(#${uid}-wd2)" stroke="${d ? "rgba(245,232,208,0.26)" : "rgba(72,46,20,0.34)"}" stroke-width="0.65"/>
+        <circle cx="60" cy="44.2" r="2.0" fill="${d ? "#E8C57B" : "#E8C57B"}" stroke="${d ? "#4A3614" : "#6D4F1E"}" stroke-width="0.5"/>
+        <circle cx="60" cy="44.2" r="0.9" fill="${d ? "#231E18" : "#634625"}"/>
+      </svg></div>
+      <!-- Waxed twine figure-8 cord -->
+      <div class="f-layer f-cord"><svg viewBox="0 0 120 96">
+        <path d="M55.2 44.5C51.8 49 68.2 60 64.8 65.5C61.8 70.2 53.2 69.2 55.2 64.2C57.6 58.6 69.2 49.4 64.8 44.2C61.4 40.2 57.6 41.2 55.2 44.5Z"
+          fill="none" stroke="${d ? "rgba(0,0,0,0.55)" : "rgba(48,30,12,0.25)"}" stroke-width="2.1" transform="translate(0 1.2)" stroke-linecap="round"/>
+        <path d="M55.2 44.5C51.8 49 68.2 60 64.8 65.5C61.8 70.2 53.2 69.2 55.2 64.2C57.6 58.6 69.2 49.4 64.8 44.2C61.4 40.2 57.6 41.2 55.2 44.5Z"
+          fill="none" stroke="${twine}" stroke-width="1.65" stroke-linecap="round"/>
+        <path d="M55.6 44.8C53.2 48.2 65.2 57.4 65 62.6"
+          fill="none" stroke="${twineHi}" stroke-width="0.6" stroke-opacity="0.7" stroke-linecap="round"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render05ClamshellBox(theme, uid) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const top1 = d ? "#3F3830" : "#EFE6D6";
+    const top2 = d ? "#2D2822" : "#DDD0BA";
+    const frontWall = d ? "#221E1A" : "#BEB09A";
+    const sideWall = d ? "#1A1714" : "#A7977F";
+    const tray = d ? "#14120F" : "#7E6E58";
+    const paperEdge = d ? "#5E554B" : "#FAF7F2";
+    return `<div class="folder-art folder-05" data-folder-id="05">
+      <span class="f-shadow-cast" aria-hidden="true" style="left:9%;right:9%;bottom:5%;"></span>
+      <!-- Recessed clamshell box base + stacked sheets inside -->
+      <div class="f-layer f-box-base"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-fw" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${frontWall}"/>
+            <stop offset="100%" stop-color="${d ? "#181512" : "#AA9A82"}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-sw" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${sideWall}"/>
+            <stop offset="100%" stop-color="${d ? "#12100E" : "#8F7F67"}"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-bxw`, d)}
+        </defs>
+        <!-- Left shaded spine plane -->
+        <path d="M11 32L21 20L21 71L11 82Z" fill="url(#${uid}-sw)" stroke="${d ? "rgba(245,241,233,0.12)" : "rgba(42,30,16,0.22)"}" stroke-width="0.7" stroke-linejoin="round"/>
+        <!-- Inner dark cavity wall -->
+        <path d="M21 20H102L108 71H21Z" fill="${tray}"/>
+        <!-- Front vertical clamshell wall -->
+        <path d="M11 71H101L108 71V79.5C108 81.8 106.2 83.5 104 83.5H15C12.8 83.5 11 81.8 11 79.5Z" fill="url(#${uid}-fw)" stroke="${d ? "rgba(245,241,233,0.15)" : "rgba(42,30,16,0.24)"}" stroke-width="0.8"/>
+        <!-- Visible stacked sheet strata neatly recessed inside clamshell front gap -->
+        <g class="f-card-stack">
+          <rect x="17" y="65.2" width="86" height="6.2" rx="1" fill="${paperEdge}" stroke="${d ? "rgba(245,241,233,0.14)" : "rgba(42,30,16,0.14)"}" stroke-width="0.5"/>
+          <line x1="18" y1="67.1" x2="102" y2="67.1" stroke="${d ? "rgba(0,0,0,0.28)" : "rgba(24,22,19,0.12)"}" stroke-width="0.5"/>
+          <line x1="18" y1="68.8" x2="102" y2="68.8" stroke="${ik.amber}" stroke-opacity="0.78" stroke-width="0.9"/>
+          <line x1="18" y1="70.3" x2="102" y2="70.3" stroke="${ik.steel}" stroke-opacity="0.58" stroke-width="0.7"/>
+          <rect x="17" y="65.2" width="86" height="2" fill="${d ? "rgba(0,0,0,0.42)" : "rgba(42,30,16,0.16)"}"/>
+        </g>
+        <!-- Bottom front rail lip -->
+        <path d="M11 71H108V79.5C108 81.7 106.2 83.5 104 83.5H15C12.8 83.5 11 81.7 11 79.5Z" fill="url(#${uid}-fw)" fill-opacity="0.98"/>
+        <path d="M11 71H108V79.5C108 81.7 106.2 83.5 104 83.5H15C12.8 83.5 11 81.7 11 79.5Z" fill="url(#${uid}-bxw)"/>
+        <line x1="12" y1="71.6" x2="107" y2="71.6" stroke="${d ? "rgba(255,248,236,0.20)" : "rgba(255,253,248,0.55)"}" stroke-width="0.8"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 3, onlyTwo: true })}
+      <!-- Overhanging beveled hinged lid with semi-circular thumb notch & blank brass nameplate -->
+      <div class="f-layer f-lid"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-lt" x1="0" y1="0" x2="0.1" y2="1">
+            <stop offset="0%" stop-color="${top1}"/>
+            <stop offset="100%" stop-color="${top2}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-np" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${d ? "#F2D595" : "#EED597"}"/>
+            <stop offset="50%" stop-color="${d ? "#C39543" : "#C69A4B"}"/>
+            <stop offset="100%" stop-color="${d ? "#846125" : "#8A6628"}"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-ltw`, d)}
+        </defs>
+        <!-- Soft lid overhang shadow onto sheets -->
+        <path d="M18 19.5H101C104.2 19.5 106.8 22 107.1 25.2L109.8 66H11.5L13 25.2C13.3 22 15.6 19.5 18 19.5Z"
+          fill="${d ? "rgba(0,0,0,0.48)" : "rgba(38,26,14,0.20)"}" transform="translate(0 2.6)"/>
+        <!-- Notched lid silhouette (clean right-edge thumb notch) -->
+        <path d="M19.5 18.5H100.5C103.8 18.5 106.5 21.1 106.8 24.4L108 38.2A6.5 6.5 0 0 0 108 50.6L109.2 61.5C109.4 64.2 107.2 66.5 104.5 66.5H15.5C12.8 66.5 10.6 64.2 10.8 61.5L13.2 24.4C13.5 21.1 16.2 18.5 19.5 18.5Z"
+          fill="url(#${uid}-lt)" stroke="${d ? "rgba(245,241,233,0.22)" : "rgba(44,32,18,0.22)"}" stroke-width="0.9"/>
+        <path d="M19.5 18.5H100.5C103.8 18.5 106.5 21.1 106.8 24.4L108 38.2A6.5 6.5 0 0 0 108 50.6L109.2 61.5C109.4 64.2 107.2 66.5 104.5 66.5H15.5C12.8 66.5 10.6 64.2 10.8 61.5L13.2 24.4C13.5 21.1 16.2 18.5 19.5 18.5Z"
+          fill="url(#${uid}-ltw)"/>
+        <!-- Clear outer lid specular lip -->
+        <line x1="20" y1="19.6" x2="100" y2="19.6" stroke="${d ? "rgba(255,248,236,0.28)" : "rgba(255,253,248,0.80)"}" stroke-width="1" stroke-linecap="round"/>
+        <!-- Recessed spine hinge ridge -->
+        <line x1="22.5" y1="19.2" x2="19.2" y2="65.8" stroke="${d ? "rgba(0,0,0,0.40)" : "rgba(48,34,18,0.16)"}" stroke-width="0.9"/>
+        <line x1="23.6" y1="19.2" x2="20.3" y2="65.8" stroke="${d ? "rgba(255,248,236,0.12)" : "rgba(255,253,248,0.60)"}" stroke-width="0.7"/>
+        <!-- Blank recessed brushed-brass nameplate -->
+        <rect x="42" y="34" width="36" height="12.5" rx="1.8" fill="${d ? "rgba(0,0,0,0.42)" : "rgba(48,34,18,0.18)"}" transform="translate(0 0.8)"/>
+        <rect x="42" y="34" width="36" height="12.5" rx="1.8" fill="url(#${uid}-np)" stroke="${d ? "#614518" : "#7A5922"}" stroke-width="0.6"/>
+        <rect x="44.2" y="36.2" width="31.6" height="8.1" rx="0.9" fill="${d ? "#2A241E" : "#FAF5EA"}" stroke="${d ? "rgba(255,232,184,0.22)" : "rgba(110,78,28,0.34)"}" stroke-width="0.5"/>
+        <circle cx="43.1" cy="40.25" r="0.6" fill="${d ? "#5E4315" : "#6D4F1E"}"/>
+        <circle cx="76.9" cy="40.25" r="0.6" fill="${d ? "#5E4315" : "#6D4F1E"}"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render06Aluminum(theme, uid) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const bk1 = d ? "#2D3033" : "#CFCBC3";
+    const bk2 = d ? "#1A1C1F" : "#A9A59B";
+    const fr1 = d ? "#42464A" : "#F5F3EE";
+    const fr2 = d ? "#282B2F" : "#CFCCC4";
+    const fr3 = d ? "#1D1F22" : "#B3AFA5";
+    const edge = d ? "rgba(245,241,233,0.24)" : "rgba(38,36,32,0.22)";
+    const rim = d ? "rgba(255,252,246,0.42)" : "rgba(255,255,255,0.92)";
+    const groove = d ? "#121315" : "#9E9A90";
+    const screwBg = d ? "#222427" : "#C9C5BC";
+    return `<div class="folder-art folder-06" data-folder-id="06">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-abk" x1="0" y1="0" x2="0.15" y2="1">
+            <stop offset="0%" stop-color="${bk1}"/>
+            <stop offset="100%" stop-color="${bk2}"/>
+          </linearGradient>
+          ${brushedMetalPattern(`${uid}-bm`, d)}
+        </defs>
+        <path d="M12 22.5C12 19.2 14.7 16.5 18 16.5H42.5C44.8 16.5 47 17.6 48.3 19.5L52.6 25.5C53.9 27.3 56 28.4 58.3 28.4H102C105.3 28.4 108 31.1 108 34.4V77C108 80.3 105.3 83 102 83H18C14.7 83 12 80.3 12 77Z"
+          fill="url(#${uid}-abk)" stroke="${edge}" stroke-width="0.9"/>
+        <path d="M12 22.5C12 19.2 14.7 16.5 18 16.5H42.5C44.8 16.5 47 17.6 48.3 19.5L52.6 25.5C53.9 27.3 56 28.4 58.3 28.4H102C105.3 28.4 108 31.1 108 34.4V77C108 80.3 105.3 83 102 83H18C14.7 83 12 80.3 12 77Z"
+          fill="url(#${uid}-bm)"/>
+        <!-- Chamfered top highlight -->
+        <path d="M18 17.4H42.2C44.3 17.4 46.2 18.4 47.4 20.1L51.7 26.1C53.1 28 55.3 29.2 57.8 29.2H101.8"
+          fill="none" stroke="${rim}" stroke-opacity="0.72" stroke-width="0.9" stroke-linecap="round"/>
+        <!-- Inlaid anodized warm amber notch strip -->
+        <rect x="20" y="21.5" width="16" height="3" rx="1.2" fill="${ik.amber}"/>
+        <rect x="20" y="21.5" width="16" height="1" rx="0.5" fill="rgba(255,244,218,0.48)"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 0 })}
+      <div class="f-layer f-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-afr" x1="0" y1="0" x2="0.2" y2="1">
+            <stop offset="0%" stop-color="${fr1}"/>
+            <stop offset="46%" stop-color="${fr2}"/>
+            <stop offset="100%" stop-color="${fr3}"/>
+          </linearGradient>
+          ${brushedMetalPattern(`${uid}-bmf`, d)}
+        </defs>
+        <rect x="10.5" y="31.5" width="99" height="52" rx="6" fill="url(#${uid}-afr)" stroke="${edge}" stroke-width="0.9"/>
+        <rect x="10.5" y="31.5" width="99" height="52" rx="6" fill="url(#${uid}-bmf)"/>
+        <!-- Razor-sharp 45° CNC chamfer specular highlight -->
+        <line x1="15.5" y1="32.5" x2="104.5" y2="32.5" stroke="${rim}" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="11.6" y1="37" x2="11.6" y2="78" stroke="${rim}" stroke-opacity="0.34" stroke-width="0.8"/>
+        <line x1="15.5" y1="82.4" x2="104.5" y2="82.4" stroke="${d ? "rgba(0,0,0,0.55)" : "rgba(42,38,30,0.18)"}" stroke-width="0.85"/>
+        <!-- Milled horizontal recessed groove -->
+        <rect x="19" y="42" width="82" height="2.4" rx="1.2" fill="${groove}" fill-opacity="${d ? "0.85" : "0.34"}"/>
+        <line x1="19.5" y1="44.8" x2="100.5" y2="44.8" stroke="${rim}" stroke-opacity="${d ? "0.24" : "0.78"}" stroke-width="0.75"/>
+        <!-- Dual flush micro-fasteners (watchmaker bezel screws) -->
+        ${[[19, 75.5], [101, 75.5]].map(([cx, cy]) => `
+          <circle cx="${cx}" cy="${cy}" r="2.7" fill="${screwBg}" stroke="${edge}" stroke-width="0.65"/>
+          <circle cx="${cx}" cy="${cy}" r="1.4" fill="none" stroke="${d ? "rgba(255,250,242,0.22)" : "rgba(24,22,19,0.24)"}" stroke-width="0.5"/>
+          <line x1="${cx - 1.5}" y1="${cy - 0.7}" x2="${cx + 1.5}" y2="${cy + 0.7}" stroke="${d ? "rgba(0,0,0,0.72)" : "rgba(24,22,19,0.34)"}" stroke-width="0.65" stroke-linecap="round"/>
+        `).join("")}
+      </svg></div>
+      <div class="metal-sweep-clip" aria-hidden="true"><span class="metal-sweep"></span></div>
+    </div>`;
+  }
+
+  function render07SaddleLeather(theme, uid) {
+    const d = theme === "dark";
+    const body1 = d ? "#4E301F" : "#C47542";
+    const body2 = d ? "#2E1B11" : "#8D4C24";
+    const flap1 = d ? "#5E3B26" : "#D3844E";
+    const flap2 = d ? "#382115" : "#9E572A";
+    const stitch = d ? "rgba(236,204,162,0.52)" : "rgba(252,239,218,0.78)";
+    const burnish = d ? "rgba(18,10,6,0.78)" : "rgba(74,34,12,0.48)";
+    const suede = d ? "#21140C" : "#6B3A1D";
+    return `<div class="folder-art folder-07" data-folder-id="07">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-cbk" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${suede}"/>
+            <stop offset="100%" stop-color="${d ? "#160D08" : "#4E2914"}"/>
+          </linearGradient>
+        </defs>
+        <rect x="11" y="20" width="98" height="63" rx="9" fill="url(#${uid}-cbk)" stroke="${burnish}" stroke-width="1"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 5 })}
+      <div class="f-layer f-body"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-lb" x1="0" y1="0" x2="0.1" y2="1">
+            <stop offset="0%" stop-color="${body1}"/>
+            <stop offset="100%" stop-color="${body2}"/>
+          </linearGradient>
+          <radialGradient id="${uid}-dom" cx="50%" cy="28%" r="72%">
+            <stop offset="0%" stop-color="rgba(255,232,202,${d ? "0.14" : "0.24"})"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+          </radialGradient>
+          ${pebbleLeatherPattern(`${uid}-pl`, d)}
+        </defs>
+        <rect x="11" y="20" width="98" height="63" rx="9" fill="url(#${uid}-lb)" stroke="${burnish}" stroke-width="1.15"/>
+        <rect x="11" y="20" width="98" height="63" rx="9" fill="url(#${uid}-pl)"/>
+        <rect x="11" y="20" width="98" height="63" rx="9" fill="url(#${uid}-dom)"/>
+        <!-- Subtle top specular rim on burnished leather -->
+        <rect x="12" y="21" width="96" height="61" rx="8.2" fill="none" stroke="${d ? "rgba(255,214,174,0.18)" : "rgba(255,244,224,0.34)"}" stroke-width="0.7"/>
+        <!-- Curved perimeter saddle stitching -->
+        <rect x="15.2" y="24.2" width="89.6" height="54.6" rx="6.2" fill="none" stroke="${stitch}" stroke-width="0.95" stroke-dasharray="3.2 2.4" stroke-linecap="round"/>
+        <!-- Flap cast shadow across leather body -->
+        <path d="M11 32C11 32 18 54 60 54C102 54 109 32 109 32V42C109 42 98 61 60 61C22 61 11 42 11 42Z" fill="${d ? "rgba(0,0,0,0.48)" : "rgba(52,22,8,0.28)"}"/>
+      </svg></div>
+      <div class="f-layer f-flap"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-lf" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${flap1}"/>
+            <stop offset="100%" stop-color="${flap2}"/>
+          </linearGradient>
+          <radialGradient id="${uid}-sn" cx="38%" cy="30%" r="72%">
+            <stop offset="0%" stop-color="#FFF0C4"/>
+            <stop offset="45%" stop-color="#D4A44D"/>
+            <stop offset="100%" stop-color="#7B561B"/>
+          </radialGradient>
+          ${pebbleLeatherPattern(`${uid}-plf`, d)}
+        </defs>
+        <path d="M11 29C11 24 15 20 20 20H100C105 20 109 24 109 29V36C109 48.5 92 56.5 60 56.5C28 56.5 11 48.5 11 36Z"
+          fill="url(#${uid}-lf)" stroke="${burnish}" stroke-width="1.05"/>
+        <path d="M11 29C11 24 15 20 20 20H100C105 20 109 24 109 29V36C109 48.5 92 56.5 60 56.5C28 56.5 11 48.5 11 36Z"
+          fill="url(#${uid}-plf)"/>
+        <!-- Top leather highlight crease -->
+        <path d="M19 21.3H101" stroke="${d ? "rgba(255,222,188,0.28)" : "rgba(255,244,224,0.48)"}" stroke-width="1.0" stroke-linecap="round"/>
+        <!-- Flap inner curved saddle stitching -->
+        <path d="M15.4 29.2C15.4 26.5 17.6 24.4 20.4 24.4H99.6C102.4 24.4 104.6 26.5 104.6 29.2V35.2C104.6 44.8 89 52.2 60 52.2C31 52.2 15.4 44.8 15.4 35.2Z"
+          fill="none" stroke="${stitch}" stroke-width="0.95" stroke-dasharray="3.2 2.4" stroke-linecap="round"/>
+        <!-- Sculpted domed brass snap button -->
+        <circle cx="60" cy="48.5" r="6.4" fill="${d ? "rgba(0,0,0,0.52)" : "rgba(56,24,8,0.34)"}" transform="translate(0 1.3)"/>
+        <circle cx="60" cy="48.5" r="5.9" fill="url(#${uid}-sn)" stroke="${d ? "#4D3310" : "#6B4A18"}" stroke-width="0.7"/>
+        <circle cx="60" cy="48.5" r="4.1" fill="none" stroke="rgba(255,248,224,0.34)" stroke-width="0.55"/>
+        <ellipse cx="58.2" cy="46.2" rx="1.8" ry="1.05" fill="#FFF9E6" fill-opacity="0.78" transform="rotate(-24 58.2 46.2)"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render08Accordion4Inks(theme, uid) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const divCols = d
+      ? ["#38322B", "#312C26", "#2B2722", "#26221D"]
+      : ["#FAF5EB", "#F4EDE0", "#ECE3D3", "#E4D9C6"];
+    const inkList = [ik.amber, ik.steel, ik.terra, ik.forest];
+    const tabs = [
+      { x: 14, y: 14, tx: 14, tw: 24 },
+      { x: 14, y: 20.5, tx: 37, tw: 24 },
+      { x: 14, y: 27, tx: 60, tw: 24 },
+      { x: 14, y: 33.5, tx: 82, tw: 24 },
+    ];
+    const edge = d ? "rgba(245,241,233,0.19)" : "rgba(42,32,20,0.18)";
+    const divLayers = tabs.map((t, i) => `
+      <div class="f-layer acc-tab acc-t${i + 1}"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-ad${i}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${divCols[i]}"/>
+            <stop offset="100%" stop-color="${d ? "#1B1814" : "#D3C5AF"}"/>
+          </linearGradient>
+        </defs>
+        <!-- Cast shadow onto lower divider -->
+        <path d="M${t.tx} ${t.y + 1.2}H${t.tx + t.tw - 3}L${t.tx + t.tw + 1} ${t.y + 6.5}H105.5V79H14.5V${t.y + 6.5}H${t.tx - 1}Z"
+          fill="${d ? "rgba(0,0,0,0.34)" : "rgba(38,26,14,0.09)"}" transform="translate(0 1.4)"/>
+        <path d="M14 ${t.y + 11}C14 ${t.y + 7.8} 16.5 ${t.y + 5.5} 19.6 ${t.y + 5.5}H${t.tx - 1.5}L${t.tx + 1.6} ${t.y + 1.3}C${t.tx + 2.4} ${t.y + 0.4} ${t.tx + 3.5} ${t.y} ${t.tx + 4.8} ${t.y}H${t.tx + t.tw - 4.8}C${t.tx + t.tw - 3.5} ${t.y} ${t.tx + t.tw - 2.4} ${t.y + 0.4} ${t.tx + t.tw - 1.6} ${t.y + 1.3}L${t.tx + t.tw + 1.5} ${t.y + 5.5}H100.4C103.5 ${t.y + 5.5} 106 ${t.y + 7.8} 106 ${t.y + 11}V80H14Z"
+          fill="url(#${uid}-ad${i})" stroke="${edge}" stroke-width="0.8"/>
+        <!-- Forma workspace ink top tip on each stepped tab -->
+        <rect x="${t.tx + 3.2}" y="${t.y + 1.8}" width="${t.tw - 6.4}" height="3" rx="1.4" fill="${inkList[i]}"/>
+        <line x1="17" y1="${t.y + 6.4}" x2="103" y2="${t.y + 6.4}" stroke="${d ? "rgba(255,248,236,0.12)" : "rgba(255,255,255,0.62)"}" stroke-width="0.65"/>
+      </svg></div>
+    `).join("");
+
+    return `<div class="folder-art folder-08" data-folder-id="08">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <!-- Pleated side accordion gussets -->
+      <div class="f-layer f-gussets"><svg viewBox="0 0 120 96">
+        <path d="M12.5 34L8.5 39L12.5 46L8.5 52L12.5 60L9 66L13 78H16V34Z" fill="${d ? "#2E2923" : "#D4C6AF"}" stroke="${edge}" stroke-width="0.75" stroke-linejoin="round"/>
+        <path d="M107.5 34L111.5 39L107.5 46L111.5 52L107.5 60L111 66L107 78H104V34Z" fill="${d ? "#2E2923" : "#D4C6AF"}" stroke="${edge}" stroke-width="0.75" stroke-linejoin="round"/>
+      </svg></div>
+      <div class="f-layer acc-sheets-hint">${divLayers}</div>
+      <!-- Low scalloped front pocket -->
+      <div class="f-layer f-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-afp" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${d ? "#3D362E" : "#FCF8F0"}"/>
+            <stop offset="100%" stop-color="${d ? "#24201B" : "#E3D6C0"}"/>
+          </linearGradient>
+          ${paperGrainPattern(`${uid}-apg`, d)}
+        </defs>
+        <path d="M11 49.5C11 46.2 13.7 43.5 17 43.5H42C44.8 43.5 46.8 46.2 49.5 48.2C52.5 50.4 56 51.6 60 51.6C64 51.6 67.5 50.4 70.5 48.2C73.2 46.2 75.2 43.5 78 43.5H103C106.3 43.5 109 46.2 109 49.5L108 75.5C107.9 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12.1 79.9 12 75.5Z"
+          fill="url(#${uid}-afp)" stroke="${d ? "rgba(245,241,233,0.22)" : "rgba(42,32,20,0.20)"}" stroke-width="0.9"/>
+        <path d="M11 49.5C11 46.2 13.7 43.5 17 43.5H42C44.8 43.5 46.8 46.2 49.5 48.2C52.5 50.4 56 51.6 60 51.6C64 51.6 67.5 50.4 70.5 48.2C73.2 46.2 75.2 43.5 78 43.5H103C106.3 43.5 109 46.2 109 49.5L108 75.5C107.9 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12.1 79.9 12 75.5Z"
+          fill="url(#${uid}-apg)"/>
+        <path d="M17 44.5H41.8C44.3 44.5 46.5 47.1 49.2 49C52.3 51.3 56 52.5 60 52.5C64 52.5 67.7 51.3 70.8 49C73.5 47.1 75.7 44.5 78.2 44.5H103"
+          fill="none" stroke="${d ? "rgba(255,248,236,0.28)" : "rgba(255,253,248,0.88)"}" stroke-width="1" stroke-linecap="round"/>
+        <line x1="17" y1="76.5" x2="103" y2="76.5" stroke="${d ? "rgba(0,0,0,0.34)" : "rgba(42,32,20,0.09)"}" stroke-width="0.75"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render09PrussianPortfolio(theme, uid) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const bk1 = d ? "#1A3544" : "#224F67";
+    const bk2 = d ? "#10222C" : "#183B4E";
+    const fr1 = d ? "#28536B" : "#357393";
+    const fr2 = d ? "#1D3E51" : "#245670";
+    const fr3 = d ? "#142B39" : "#1B4257";
+    const edge = d ? "rgba(210,232,245,0.22)" : "rgba(18,42,58,0.30)";
+    const cross = d ? "rgba(220,238,248,0.22)" : "rgba(232,244,250,0.28)";
+    return `<div class="folder-art folder-09" data-folder-id="09">
+      <span class="f-shadow-cast" aria-hidden="true"></span>
+      <div class="f-layer f-back"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-pbk" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${bk1}"/>
+            <stop offset="100%" stop-color="${bk2}"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-plw`, d)}
+        </defs>
+        <path d="M12 24.5C12 20.4 15.4 17 19.5 17H41C43.7 17 46.2 18.4 47.6 20.7L50.8 25.8C52.1 27.9 54.4 29.2 56.9 29.2H100.5C104.6 29.2 108 32.6 108 36.7V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-pbk)" stroke="${edge}" stroke-width="0.9"/>
+        <path d="M12 24.5C12 20.4 15.4 17 19.5 17H41C43.7 17 46.2 18.4 47.6 20.7L50.8 25.8C52.1 27.9 54.4 29.2 56.9 29.2H100.5C104.6 29.2 108 32.6 108 36.7V75.5C108 79.9 104.4 83.5 100 83.5H20C15.6 83.5 12 79.9 12 75.5Z"
+          fill="url(#${uid}-plw)"/>
+      </svg></div>
+      <!-- Woven amber silk bookmark ribbon peeking out right edge -->
+      <div class="f-layer f-ribbon-wrap"><svg viewBox="0 0 120 96">
+        <path d="M104 49H114.5L111.5 53L114.5 57H104Z" fill="${ik.amber}" stroke="${d ? "rgba(0,0,0,0.45)" : "rgba(92,42,6,0.34)"}" stroke-width="0.55" stroke-linejoin="round"/>
+        <line x1="104" y1="50.7" x2="112.5" y2="50.7" stroke="rgba(255,244,218,0.38)" stroke-width="0.55"/>
+      </svg></div>
+      ${renderMiniSheets(theme, uid, { yOff: 0 })}
+      <div class="f-layer f-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-pfr" x1="0" y1="0" x2="0.15" y2="1">
+            <stop offset="0%" stop-color="${fr1}"/>
+            <stop offset="56%" stop-color="${fr2}"/>
+            <stop offset="100%" stop-color="${fr3}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-pbr" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#F6DC9D"/>
+            <stop offset="50%" stop-color="#C89C4E"/>
+            <stop offset="100%" stop-color="#7D5B22"/>
+          </linearGradient>
+          ${linenWeavePattern(`${uid}-plwf`, d)}
+        </defs>
+        <rect x="10.5" y="31.5" width="99" height="52" rx="6.5" fill="url(#${uid}-pfr)" stroke="${edge}" stroke-width="0.9"/>
+        <rect x="10.5" y="31.5" width="99" height="52" rx="6.5" fill="url(#${uid}-plwf)"/>
+        <line x1="17" y1="32.6" x2="103" y2="32.6" stroke="rgba(220,240,250,0.38)" stroke-width="0.95" stroke-linecap="round"/>
+        <!-- Blind-stamped drafting registration crosshair (zero text) -->
+        <g stroke="${cross}" stroke-width="0.8" fill="none" stroke-linecap="round">
+          <circle cx="60" cy="57.5" r="9.5"/>
+          <circle cx="60" cy="57.5" r="2.1"/>
+          <line x1="46.5" y1="57.5" x2="54.2" y2="57.5"/>
+          <line x1="65.8" y1="57.5" x2="73.5" y2="57.5"/>
+          <line x1="60" y1="44" x2="60" y2="51.7"/>
+          <line x1="60" y1="63.3" x2="60" y2="71"/>
+        </g>
+        <!-- Left cloth-bound spine crease -->
+        <line x1="20.5" y1="32.5" x2="20.5" y2="82.5" stroke="rgba(0,0,0,0.28)" stroke-width="0.9"/>
+        <line x1="21.5" y1="32.5" x2="21.5" y2="82.5" stroke="rgba(220,240,250,0.16)" stroke-width="0.65"/>
+        <!-- Chamfered satin-brass triangular bottom corner protectors -->
+        <path d="M10.5 67.5V77C10.5 80.6 13.4 83.5 17 83.5H26.5Z" fill="url(#${uid}-pbr)" stroke="#684A19" stroke-width="0.55" stroke-linejoin="round"/>
+        <circle cx="14.6" cy="79.2" r="0.95" fill="#5D4116"/>
+        <path d="M109.5 67.5V77C109.5 80.6 106.6 83.5 103 83.5H93.5Z" fill="url(#${uid}-pbr)" stroke="#684A19" stroke-width="0.55" stroke-linejoin="round"/>
+        <circle cx="105.4" cy="79.2" r="0.95" fill="#5D4116"/>
+      </svg></div>
+    </div>`;
+  }
+
+  function render10CatalogDrawer(theme, uid) {
+    const d = theme === "dark";
+    const ik = INKS[theme];
+    const cab1 = d ? "#4E3A28" : "#DEC59D";
+    const cab2 = d ? "#2D2116" : "#B99768";
+    const front1 = d ? "#5A4430" : "#E6CEAA";
+    const front2 = d ? "#34261A" : "#C4A273";
+    const well = d ? "#16110C" : "#5D452A";
+    const cardBg = d ? "#2D2822" : "#FFFDF8";
+    const cardEdge = d ? "rgba(245,241,233,0.16)" : "rgba(42,30,16,0.16)";
+    const woodEdge = d ? "rgba(245,222,190,0.22)" : "rgba(76,48,20,0.28)";
+    const cards = [
+      { x: 20, y: 20, w: 72, ink: ik.forest, cls: "idx-c1" },
+      { x: 22, y: 25, w: 76, ink: ik.terra, cls: "idx-c2" },
+      { x: 19, y: 30, w: 78, ink: ik.steel, cls: "idx-c3" },
+      { x: 23, y: 35, w: 74, ink: ik.amber, cls: "idx-c4" },
+    ];
+    return `<div class="folder-art folder-10" data-folder-id="10">
+      <span class="f-shadow-cast" aria-hidden="true" style="left:8%;right:8%;bottom:5%;"></span>
+      <!-- Outer wooden cabinet shell & deep recessed card well -->
+      <div class="f-layer f-cab"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-wc" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${cab1}"/>
+            <stop offset="100%" stop-color="${cab2}"/>
+          </linearGradient>
+          ${woodGrainPattern(`${uid}-wg`, d)}
+        </defs>
+        <path d="M16 20.5C16 17.5 18.5 15 21.5 15H98.5C101.5 15 104 17.5 104 20.5L109 42V77C109 80.5 106.2 83.5 102.5 83.5H17.5C13.8 83.5 11 80.5 11 77V42Z"
+          fill="url(#${uid}-wc)" stroke="${woodEdge}" stroke-width="0.95"/>
+        <path d="M16 20.5C16 17.5 18.5 15 21.5 15H98.5C101.5 15 104 17.5 104 20.5L109 42V77C109 80.5 106.2 83.5 102.5 83.5H17.5C13.8 83.5 11 80.5 11 77V42Z"
+          fill="url(#${uid}-wg)"/>
+        <!-- Beveled top cabinet rim -->
+        <line x1="21" y1="16" x2="99" y2="16" stroke="${d ? "rgba(255,232,198,0.28)" : "rgba(255,248,232,0.72)"}" stroke-width="0.9" stroke-linecap="round"/>
+        <!-- Deep recessed dark card well -->
+        <path d="M19.5 21H100.5L104 42H16Z" fill="${well}" stroke="${d ? "rgba(0,0,0,0.65)" : "rgba(56,36,16,0.42)"}" stroke-width="0.8"/>
+      </svg></div>
+      <!-- Vertical ink-tipped indexed creation cards inside well -->
+      <div class="f-layer f-card-stack">${cards.map((c) => `
+        <svg class="idx-card ${c.cls}" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;" viewBox="0 0 120 96">
+          <rect x="${c.x}" y="${c.y}" width="${c.w}" height="24" rx="2.4" fill="${cardBg}" stroke="${cardEdge}" stroke-width="0.7"/>
+          <rect x="${c.x}" y="${c.y}" width="${c.w}" height="3" rx="1.4" fill="${c.ink}"/>
+          <line x1="${c.x + 6}" y1="${c.y + 7.5}" x2="${c.x + 28}" y2="${c.y + 7.5}" stroke="${d ? "rgba(245,241,233,0.16)" : "rgba(24,22,19,0.13)"}" stroke-width="1" stroke-linecap="round"/>
+        </svg>
+      `).join("")}</div>
+      <!-- Sliding drawer front with sculpted concave brushed-brass cup-pull handle -->
+      <div class="f-layer f-drawer-front"><svg viewBox="0 0 120 96">
+        <defs>
+          <linearGradient id="${uid}-df" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${front1}"/>
+            <stop offset="100%" stop-color="${front2}"/>
+          </linearGradient>
+          <linearGradient id="${uid}-cp" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#F7DF9E"/>
+            <stop offset="46%" stop-color="#C99C4A"/>
+            <stop offset="100%" stop-color="#7E5C21"/>
+          </linearGradient>
+          <linearGradient id="${uid}-cpi" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3E2A0E"/>
+            <stop offset="65%" stop-color="#8A6525"/>
+            <stop offset="100%" stop-color="#D4AE5E"/>
+          </linearGradient>
+          ${woodGrainPattern(`${uid}-wgf`, d)}
+        </defs>
+        <!-- Drawer front shadow cast onto box rim -->
+        <rect x="11" y="42.5" width="98" height="41" rx="4.5" fill="${d ? "rgba(0,0,0,0.45)" : "rgba(56,34,12,0.22)"}" transform="translate(0 1.4)"/>
+        <rect x="11" y="42" width="98" height="41.5" rx="4.5" fill="url(#${uid}-df)" stroke="${woodEdge}" stroke-width="0.95"/>
+        <rect x="11" y="42" width="98" height="41.5" rx="4.5" fill="url(#${uid}-wgf)"/>
+        <!-- Chamfered top front edge -->
+        <line x1="15.5" y1="43.2" x2="104.5" y2="43.2" stroke="${d ? "rgba(255,232,198,0.34)" : "rgba(255,248,232,0.78)"}" stroke-width="1" stroke-linecap="round"/>
+        <!-- Inset blind-routed drawer perimeter groove -->
+        <rect x="15.5" y="46.5" width="89" height="32.5" rx="2.5" fill="none" stroke="${d ? "rgba(0,0,0,0.36)" : "rgba(74,46,18,0.18)"}" stroke-width="0.75"/>
+        <!-- Cup-pull handle cast shadow -->
+        <path d="M40.5 60C40.5 55.8 49.2 53.6 60 53.6C70.8 53.6 79.5 55.8 79.5 60V64.5C79.5 68.5 70.8 71.2 60 71.2C49.2 71.2 40.5 68.5 40.5 64.5Z"
+          fill="${d ? "rgba(0,0,0,0.58)" : "rgba(56,32,10,0.34)"}" transform="translate(0 2.0)"/>
+        <!-- Sculpted brushed-brass cup-pull shell -->
+        <path d="M41.5 60.5C41.5 56.2 49.6 53.8 60 53.8C70.4 53.8 78.5 56.2 78.5 60.5C78.5 62.6 76.2 63.8 74 63.8C72.2 68 66.8 70.4 60 70.4C53.2 70.4 47.8 68 46 63.8C43.8 63.8 41.5 62.6 41.5 60.5Z"
+          fill="url(#${uid}-cp)" stroke="${d ? "#5B3F14" : "#704F1B"}" stroke-width="0.65"/>
+        <!-- Concave inner grip shadow cavity -->
+        <path d="M47.8 62.4C49.4 66.2 54.1 68.4 60 68.4C65.9 68.4 70.6 66.2 72.2 62.4C69.4 60.2 65.1 59.3 60 59.3C54.9 59.3 50.6 60.2 47.8 62.4Z"
+          fill="url(#${uid}-cpi)"/>
+        <!-- Specular lip highlight across top dome of cup-pull -->
+        <path d="M47.5 57.5C50.8 55.6 55.2 54.8 60 54.8C64.8 54.8 69.2 55.6 72.5 57.5"
+          fill="none" stroke="#FFF9E6" stroke-opacity="0.72" stroke-width="0.85" stroke-linecap="round"/>
+        <!-- Twin brass side mounting screws -->
+        <circle cx="44.2" cy="60.4" r="1.1" fill="#634517"/>
+        <circle cx="43.9" cy="60.1" r="0.35" fill="#FFF4D6" fill-opacity="0.8"/>
+        <circle cx="75.8" cy="60.4" r="1.1" fill="#634517"/>
+        <circle cx="75.5" cy="60.1" r="0.35" fill="#FFF4D6" fill-opacity="0.8"/>
+      </svg></div>
+    </div>`;
+  }
+
+  const PROPOSALS = [
+    { id: "01", name: "Vélin & Laiton", render: render01VellumBrass },
+    { id: "02", name: "Verre Optique Dépoli", render: render02FrostedGlass },
+    { id: "03", name: "Pochette Élastique", render: render03LinenElastic },
+    { id: "04", name: "Enveloppe Japonaise", render: render04JapaneseEnvelope },
+    { id: "05", name: "Boîte d’Archive Reliée", render: render05ClamshellBox },
+    { id: "06", name: "Aluminium Horloger", render: render06Aluminum },
+    { id: "07", name: "Cuir Sellier", render: render07SaddleLeather },
+    { id: "08", name: "Trieur Accordéon 4 Encres", render: render08Accordion4Inks },
+    { id: "09", name: "Carton à Dessin Prusse", render: render09PrussianPortfolio },
+    { id: "10", name: "Tiroir de Fichier", render: render10CatalogDrawer },
+  ];
+
+  const INK_CYCLE = ["amber", "steel", "terra", "forest"];
+  let dropCounter = 0;
+  let lbSeq = 0;
+  let activeLbIndex = -1;
+  let lbCloseTimer = 0;
+  let lastTriggerEl = null;
+
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function renderGallery() {
+    const host = document.getElementById("gallery");
+    host.innerHTML = PROPOSALS.map((p, idx) => `
+      <article class="proposal-card" data-proposal="${p.id}">
+        <div class="stage-split">
+          <div class="stage-pane" data-stage-theme="light">
+            <span class="corner-window" aria-hidden="true"></span>
+            <span class="pane-tag">Clair</span>
+            <button type="button" class="folder-trigger" data-drop-theme="light" data-idx="${idx}" aria-label="${p.id} ${p.name} — mode clair">
+              ${p.render("light", `g-${p.id}-l`)}
+            </button>
+          </div>
+          <div class="stage-pane" data-stage-theme="dark">
+            <span class="corner-window" aria-hidden="true"></span>
+            <span class="pane-tag">Sombre</span>
+            <button type="button" class="folder-trigger" data-drop-theme="dark" data-idx="${idx}" aria-label="${p.id} ${p.name} — mode sombre">
+              ${p.render("dark", `g-${p.id}-d`)}
+            </button>
+          </div>
+        </div>
+        <footer class="card-foot">
+          <div class="card-id-wrap">
+            <span class="card-num">${p.id}</span>
+            <span class="card-name">${p.name}</span>
+          </div>
+          <button type="button" class="inspect-btn" data-inspect="${idx}">Inspecter</button>
+        </footer>
+      </article>
+    `).join("");
+
+    host.querySelectorAll(".folder-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => triggerDrop(btn, btn.dataset.dropTheme || "light"));
+    });
+    host.querySelectorAll("[data-inspect]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        lastTriggerEl = btn;
+        openLightbox(Number(btn.dataset.inspect));
+      });
+    });
+  }
+
+  function triggerDrop(targetBtn, theme) {
+    if (!targetBtn) return;
+    targetBtn.classList.remove("is-receiving");
+    void targetBtn.offsetWidth;
+    targetBtn.classList.add("is-receiving");
+    window.setTimeout(() => targetBtn.classList.remove("is-receiving"), 620);
+
+    if (reduceMotion()) return;
+    const rect = targetBtn.getBoundingClientRect();
+    const inkKey = INK_CYCLE[dropCounter++ % INK_CYCLE.length];
+    const inkVal = INKS[theme === "dark" ? "dark" : "light"][inkKey];
+    const isSmall = rect.width < 80;
+    const gw = isSmall ? 26 : 42;
+    const gh = isSmall ? 32 : 50;
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.42;
+
+    const ghost = document.createElement("div");
+    ghost.className = "drop-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.width = `${gw}px`;
+    ghost.style.height = `${gh}px`;
+    ghost.style.left = `${cx - gw * 0.5}px`;
+    ghost.style.top = `${cy - gh * 0.5}px`;
+    ghost.style.setProperty("--drop-ink", inkVal);
+    ghost.style.setProperty("--drop-bg", theme === "dark" ? "#2E2923" : "#FFFDF9");
+    ghost.style.setProperty("--drop-line", theme === "dark" ? "rgba(245,241,233,0.22)" : "rgba(24,22,19,0.16)");
+    ghost.innerHTML = "<i></i><i></i><i></i>";
+    document.body.appendChild(ghost);
+
+    const startY = -(isSmall ? 54 : 84);
+    const anim = ghost.animate([
+      { opacity: 0, transform: `translate3d(-12px, ${startY}px, 0) rotate(-14deg) scale(1.06)` },
+      { opacity: 1, transform: `translate3d(-4px, ${startY * 0.48}px, 0) rotate(-6deg) scale(1)`, offset: 0.28 },
+      { opacity: 1, transform: `translate3d(0px, -6px, 0) rotate(1.5deg) scale(0.84)`, offset: 0.72 },
+      { opacity: 0, transform: `translate3d(0px, 12px, 0) rotate(0deg) scale(0.56)` }
+    ], {
+      duration: 540,
+      easing: "cubic-bezier(0.22, 0.85, 0.32, 1)",
+      fill: "forwards"
+    });
+    anim.onfinish = () => ghost.remove();
+    anim.oncancel = () => ghost.remove();
+  }
+
+  function renderLightboxContent(index) {
+    const p = PROPOSALS[index];
+    if (!p) return;
+    activeLbIndex = index;
+    lbSeq += 1;
+    document.getElementById("lb-num").textContent = p.id;
+    document.getElementById("lb-title").textContent = p.name;
+
+    const body = document.getElementById("lb-body");
+    body.innerHTML = ["light", "dark"].map((theme) => {
+      const uidBase = `lb-${lbSeq}-${p.id}-${theme}`;
+      return `<div class="lb-pane" data-stage-theme="${theme}">
+        <button type="button" class="folder-trigger lb-hero-trigger" style="--fw:156px;" data-drop-theme="${theme}" aria-label="${p.id} ${p.name} — ${theme === "light" ? "clair" : "sombre"}">
+          ${p.render(theme, `${uidBase}-156`)}
+        </button>
+        <div class="lb-scale-row">
+          <div class="lb-scale-slot">
+            <button type="button" class="folder-trigger" style="--fw:62px;" data-drop-theme="${theme}" aria-label="${p.name} 62 pixels">
+              ${p.render(theme, `${uidBase}-62`)}
+            </button>
+            <span class="lb-scale-label">62 px</span>
+          </div>
+          <div class="lb-scale-slot">
+            <button type="button" class="folder-trigger" style="--fw:48px;" data-drop-theme="${theme}" aria-label="${p.name} 48 pixels">
+              ${p.render(theme, `${uidBase}-48`)}
+            </button>
+            <span class="lb-scale-label">48 px</span>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+
+    body.querySelectorAll(".folder-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => triggerDrop(btn, btn.dataset.dropTheme || "light"));
+    });
+  }
+
+  function openLightbox(index) {
+    const lb = document.getElementById("lightbox");
+    const panel = document.getElementById("lb-panel");
+    window.clearTimeout(lbCloseTimer);
+    renderLightboxContent(index);
+    lb.hidden = false;
+    delete lb.dataset.closing;
+    requestAnimationFrame(() => {
+      lb.dataset.open = "true";
+      panel.focus({ preventScroll: true });
+    });
+  }
+
+  function closeLightbox() {
+    const lb = document.getElementById("lightbox");
+    if (lb.hidden || lb.dataset.closing === "true") return;
+    lb.dataset.closing = "true";
+    delete lb.dataset.open;
+    const delay = reduceMotion() ? 0 : 220;
+    lbCloseTimer = window.setTimeout(() => {
+      lb.hidden = true;
+      delete lb.dataset.closing;
+      if (lastTriggerEl && typeof lastTriggerEl.focus === "function") {
+        lastTriggerEl.focus({ preventScroll: true });
+      }
+    }, delay);
+  }
+
+  function bindToolbar() {
+    const bindGroup = (attr, datasetKey) => {
+      const buttons = Array.from(document.querySelectorAll(`[${attr}]`));
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const val = btn.getAttribute(attr);
+          document.body.dataset[datasetKey] = val;
+          buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        });
+      });
+    };
+    bindGroup("data-set-display", "display");
+    bindGroup("data-set-view", "view");
+    bindGroup("data-set-state", "state");
+
+    const lb = document.getElementById("lightbox");
+    document.getElementById("lb-close").addEventListener("click", closeLightbox);
+    lb.addEventListener("click", (e) => { if (e.target === lb) closeLightbox(); });
+    document.getElementById("lb-prev").addEventListener("click", () => {
+      if (activeLbIndex < 0) return;
+      renderLightboxContent((activeLbIndex + PROPOSALS.length - 1) % PROPOSALS.length);
+    });
+    document.getElementById("lb-next").addEventListener("click", () => {
+      if (activeLbIndex < 0) return;
+      renderLightboxContent((activeLbIndex + 1) % PROPOSALS.length);
+    });
+    document.getElementById("lb-drop").addEventListener("click", () => {
+      document.querySelectorAll("#lb-body .lb-hero-trigger").forEach((btn) => {
+        triggerDrop(btn, btn.dataset.dropTheme || "light");
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (lb.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); closeLightbox(); }
+      else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        renderLightboxContent((activeLbIndex + PROPOSALS.length - 1) % PROPOSALS.length);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        renderLightboxContent((activeLbIndex + 1) % PROPOSALS.length);
+      }
+    });
+  }
+
+  renderGallery();
+  bindToolbar();
+})();
+</script>
+</body>
+</html>

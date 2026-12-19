@@ -104,7 +104,7 @@ export function buildTrendSeries(entries: readonly string[], lang: MonidLang): R
 
 const REVIEW_SEEDS: Record<MonidLang, Record<"pro" | "con", readonly string[]>> = {
   fr: { pro: ["Réduction de bruit de référence|Les Numériques|https://www.lesnumeriques.com/", "Autonomie 30 h réelles|01net|https://www.01net.com/", "Confort léger 250 g|Trusted Reviews|https://www.trustedreviews.com/"], con: ["Prix élevé à 399 €|Que Choisir|https://www.quechoisir.org/", "Microphone perfectible en appel|Numerama|https://www.numerama.com/", "Pas de charge rapide|The Verge|https://www.theverge.com/"] },
-  en: { pro: ["Reference noise cancelling|The Verge|https://www.theverge.com/", "Real 30-hour battery|01net|https://www.01net.com/", "Light 250 g comfort|Trusted Reviews|https://www.trustedreviews.com/"], con: ["Steep €399 price|Which?|https://www.which.co.uk/", "Middling call microphone|Wired|https://www.wired.com/", "No fast charging|Engadget|https://www.engadget.com/"] },
+  en: { pro: ["Reference noise cancelling|The Verge|https://www.theverge.com/", "Real 30-hour battery|01net|https://www.01net.com/", "Light 250 g comfort|Trusted Reviews|https://www.trustedreviews.com/"], con: ["Steep $399 price|Which?|https://www.which.co.uk/", "Middling call microphone|Wired|https://www.wired.com/", "No fast charging|Engadget|https://www.engadget.com/"] },
 };
 
 export function buildReviewPoints(raw: readonly string[], kind: "pro" | "con", lang: MonidLang): readonly ReviewPoint[] {

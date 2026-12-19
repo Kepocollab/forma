@@ -3,8 +3,7 @@ import { POST, buildLiveStatus, isPublicHttpsBaseUrl } from "../../api/live";
 import { DEFAULT_LIVE_STATUS, LiveStreamError, clearLiveKey, configureLiveKey, extractTitleFromOpenUi, fetchLiveStatus, hasSessionLiveKey, streamLiveOpenUi, streamLivePatch } from "./liveClient";
 import { OPENAI_DEFAULT_MODEL } from "./liveShared";
 import { validateOpenUiProgram } from "./liveRepair";
-import { backendProbeKnownUnavailable } from "./transport";
-import { loadWorkspaces, saveWorkspace } from "./workspaceStore";
+import { backendProbeKnownUnavailable, isServerWorkspacesDisabledForSession } from "./transport";
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const GATEWAY_STATUS = { available: true, provider: "openui-gateway", model: "openai/gpt-4.1-mini", models: ["openai/gpt-4.1-mini", "openai/gpt-4.1"], source: "session" };
@@ -103,8 +102,8 @@ describe("configureLiveKey", () => {
 
 describe("streamLiveOpenUi", () => {
   it("streams delta frames, strips a markdown fence and extracts the title", async () => {
-    const program = 'root = Surface([head])\nhead = SurfaceHeader("Runway", "Plan")\nmetric = MetricTile("Cash", @FormatCurrency(1))';
-    stubFetch(() => Promise.resolve(sseResponse([deltaFrame("```openui\nroot = Surface([head])\n"), deltaFrame('head = SurfaceHeader("Runway", "Plan")\n'), deltaFrame('metric = MetricTile("Cash", @FormatCurrency(1))\n```'), 'event: done\ndata: {"ok":true}\n\n'])));
+    const program = 'root = Surface([head, nb])\nhead = SurfaceHeader("Runway", "Plan")\n$n = ""\nnb = NotebookBoard("Cash", "lined", ["• Reserve"], $n, "en")';
+    stubFetch(() => Promise.resolve(sseResponse([deltaFrame("```openui\nroot = Surface([head, nb])\n"), deltaFrame('head = SurfaceHeader("Runway", "Plan")\n$n = ""\n'), deltaFrame('nb = NotebookBoard("Cash", "lined", ["• Reserve"], $n, "en")\n```'), 'event: done\ndata: {"ok":true}\n\n'])));
     const chunks: string[] = [];
     const lines: number[] = [];
     const titles: string[] = [];
@@ -115,7 +114,7 @@ describe("streamLiveOpenUi", () => {
       onMeta: (meta) => titles.push(meta.title),
     });
     expect(result.code).toBe(program); expect(chunks.at(-1)).toBe(program); expect(chunks[0]?.startsWith("```")).toBe(false);
-    expect(lines.at(-1)).toBe(3); expect(result.title).toBe("Runway"); expect(titles.at(-1)).toBe("Runway");
+    expect(lines.at(-1)).toBe(4); expect(result.title).toBe("Runway"); expect(titles.at(-1)).toBe("Runway");
     expect(result.metrics.engine).toBe("live-gateway"); expect(result.scenarioId).toBe("live"); expect(result.metrics.ttfcMs).not.toBeNull();
   });
 
@@ -183,17 +182,17 @@ describe("streamLiveOpenUi", () => {
 
 describe("streamLiveOpenUi repair buffering", () => {
   it("buffers repair silently and delivers only the valid repaired program once", async () => {
-    const broken = 'root = Surface([head, panel])\nhead = SurfaceHeader("Broken surface", "Plan")\npanel = ControlPanel("Tune", [sl])\nsl = SliderControl("burn")';
-    const fixed = 'root = Surface([head, panel])\nhead = SurfaceHeader("Fixed surface", "Plan")\npanel = ControlPanel("Tune", [sl])\nsl = SliderControl("burn", "Monthly burn", 9800, 6000, 16000, 100, "$", "/ mo")';
+    const broken = 'root = Surface([head, nb])\nhead = SurfaceHeader("Broken surface", "Plan")\nnb = NotebookBoard("Burn")';
+    const fixed = 'root = Surface([head, nb])\nhead = SurfaceHeader("Fixed surface", "Plan")\n$n = ""\nnb = NotebookBoard("Burn", "lined", ["• Tune"], $n, "en")';
     let calls = 0;
-    stubFetch(() => Promise.resolve(calls++ === 0 ? sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n']) : sseResponse([deltaFrame("root = Surface([head, panel])\nhead = SurfaceHeader(\"Fixed surface\", \"Plan\")\npanel = ControlPanel(\"Tune\", [sl])\n"), deltaFrame('sl = SliderControl("burn", "Monthly burn", 9800, 6000, 16000, 100, "$", "/ mo")'), 'event: done\ndata: {"ok":true}\n\n'])));
+    stubFetch(() => Promise.resolve(calls++ === 0 ? sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n']) : sseResponse([deltaFrame('root = Surface([head, nb])\nhead = SurfaceHeader("Fixed surface", "Plan")\n$n = ""\n'), deltaFrame('nb = NotebookBoard("Burn", "lined", ["• Tune"], $n, "en")'), 'event: done\ndata: {"ok":true}\n\n'])));
     const chunks: string[] = [];
     const result = await streamLiveOpenUi({ prompt: "Build it", signal: new AbortController().signal, onChunk: (code) => chunks.push(code) });
-    expect(result.code).toBe(fixed); expect(chunks.filter((chunk) => chunk.includes("Fixed surface"))).toHaveLength(1); expect(chunks.at(-1)).toBe(fixed); expect(chunks.some((chunk) => chunk === "root = Surface([head, panel])\nhead = SurfaceHeader(\"Fixed surface\", \"Plan\")\npanel = ControlPanel(\"Tune\", [sl])")).toBe(false);
+    expect(result.code).toBe(fixed); expect(chunks.filter((chunk) => chunk.includes("Fixed surface"))).toHaveLength(1); expect(chunks.at(-1)).toBe(fixed); expect(chunks.some((chunk) => chunk === 'root = Surface([head, nb])\nhead = SurfaceHeader("Fixed surface", "Plan")\n$n = ""')).toBe(false);
   });
 
   it("does not launch repair for an orphaned-only program", async () => {
-    const code = 'root = Surface([head])\nhead = SurfaceHeader("Tidy", "Plan")\norphan = MetricTile("Extra", "1")';
+    const code = 'root = Surface([head])\nhead = SurfaceHeader("Tidy", "Plan")\norphan = SurfaceHeader("Extra", "Unused")';
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${code}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
     const result = await stream({ prompt: "Build tidy" });
     expect(result.code).toBe(code); expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -260,22 +259,21 @@ describe("streamLivePatch (Gateway envelope, recorded shape)", () => {
     expect(live.mergedCode).toContain('mAmsterdam = MatrixCandidate("amsterdam", "Amsterdam"'); expect(live.mergedCode).toContain("Cities: +Amsterdam");
   });
 
-  // Prod replay (LOT 24A): destructive Refine redefines root = Surface([head, actions]).
-  const RECURRING = `$monthly = 2450\n$subsAmt = 620\n$pSubs = 25\n$pFood = 35\n$pOther = 40\n$doneStream = false\n$doneGym = true\nroot = Surface([head, grid, panel, board, actions])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Subscriptions and fixed costs")\ngrid = SectionGrid("2", [metrics, split])\nmetrics = MetricStrip([mBurn, mSubs])\nmBurn = MetricTile("Monthly burn", @FormatCurrency($monthly), "Drag to test", "neutral")\nmSubs = MetricTile("Subscriptions", @FormatCurrency($subsAmt), "6 active", "signal")\nsplit = BudgetSplit("Where the money goes", 2450, " / mo", [sliceSubs, sliceFood, sliceOther], "$")\nsliceSubs = BudgetSlice("subs", "Subscriptions", $pSubs, 25, "signal")\nsliceFood = BudgetSlice("food", "Food and essentials", $pFood, 35, "warning")\nsliceOther = BudgetSlice("other", "Everything else", $pOther, 40, "positive")\npanel = ControlPanel("Tune the burn", [slBurn, slSubs])\nslBurn = SliderControl("monthly", "Monthly burn", $monthly, 1200, 3600, 10, "$", "/ mo")\nslSubs = SliderControl("subsAmt", "Subscription spend", $subsAmt, 200, 1200, 5, "$", "/ mo")\nboard = ChecklistBoard("Cancel-anytime list", [cStream, cGym])\ncStream = CheckItem("stream", "Cancel the streaming trial", $doneStream, "due Fri")\ncGym = CheckItem("gym", "Pause the gym membership", $doneGym, "due Sat")\nactions = ActionStrip([aCopy])\naCopy = ActionButton("Copy audit", "primary", @CopySummary("Recurring Burn audit", "Burn at $2,450 per month."))`;
-  const DESTRUCTIVE = 'root = Surface([head, actions])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")\nactions = ActionStrip([aTrim])\naTrim = ActionButton("Apply 30% trim", "primary", @PatchSurface("trim-30", "Trim the burn by 30%"))';
+  const RECURRING = `$n1 = ""\n$n2 = ""\n$t1 = ""\nroot = Surface([head, notes, grid, timer])\nhead = SurfaceHeader("Weekly Studio Notes", "Plan and timers")\nnotes = NotebookBoard("Errands", "lined", ["[ ] Order paper"], $n1, "en")\ngrid = NotebookBoard("Layout", "grid", ["• Desk 140 cm"], $n2, "en")\ntimer = KitchenTimer("Tea", 5, $t1, "en")`;
+  const DESTRUCTIVE = 'root = Surface([head, timer])\nhead = SurfaceHeader("Weekly Studio Notes", "Trimmed 30%")';
 
   it("deterministically repairs a destructive Refine patch without a second network turn", async () => {
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${DESTRUCTIVE}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
-    const live = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal });
-    expect(fetchMock).toHaveBeenCalledTimes(1); expect(live.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
-    expect(live.mergedCode).toContain("grid = SectionGrid"); expect(live.mergedCode).toContain("slBurn = SliderControl"); expect(live.mergedCode).toContain("board = ChecklistBoard");
-    expect(live.mergedCode).toContain("Trimmed 30%"); expect(live.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"'); expect(validateOpenUiProgram(live.mergedCode)).toEqual({ ok: true, errors: [] });
+    const live = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my notes by 30%", currentCode: RECURRING, signal: new AbortController().signal });
+    expect(fetchMock).toHaveBeenCalledTimes(1); expect(live.patchCode).toContain("root = Surface([head, notes, grid, timer])");
+    expect(live.mergedCode).toContain("notes = NotebookBoard"); expect(live.mergedCode).toContain("grid = NotebookBoard");
+    expect(live.mergedCode).toContain("Trimmed 30%"); expect(validateOpenUiProgram(live.mergedCode)).toEqual({ ok: true, errors: [] });
   });
 
   it("forces one repair turn carrying the CRITICAL message when fusion cannot validate", async () => {
-    const broken = `${DESTRUCTIVE}\nslBurn = SliderControl("monthly", "Monthly burn")`;
+    const broken = `${DESTRUCTIVE}\ntimer = KitchenTimer("Tea")`;
     const fetchMock = stubFetch(() => Promise.resolve(sseResponse([deltaFrame(`${broken}\n`), 'event: done\ndata: {"ok":true}\n\n'])));
-    const failure = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my recurring burn by 30%", currentCode: RECURRING, signal: new AbortController().signal }).catch((error: unknown) => error);
+    const failure = await streamLivePatch({ patchId: "trim-30", instruction: "Trim my notes by 30%", currentCode: RECURRING, signal: new AbortController().signal }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(LiveStreamError); expect((failure as LiveStreamError).info.type).toBe("parse_error"); expect(fetchMock).toHaveBeenCalledTimes(2);
     const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as { prompt: string };
     expect(secondBody.prompt).toContain("CRITICAL: Your patch dropped existing sections from root. Keep ALL existing root children intact and only update/add the requested blocks.");
@@ -290,11 +288,11 @@ describe("statelessProxy separation (zero /api/workspaces on Vercel)", () => {
       if (url === "/api/live") return Promise.resolve(sseResponse([deltaFrame('root = Surface([head])\nhead = SurfaceHeader("Stateless", "Plan")\n'), 'event: done\ndata: {"ok":true}\n\n']));
       return Promise.resolve(new Response("not found", { status: 404 }));
     });
-    await expect(fetchLiveStatus()).resolves.toMatchObject({ statelessProxy: true }); expect(backendProbeKnownUnavailable()).toBe(true);
-    await stream({ prompt: "Build stateless" }); expect(backendProbeKnownUnavailable()).toBe(true);
-    urls.length = 0;
-    const loaded = await loadWorkspaces();
-    await saveWorkspace({ id: "ws-x", scenarioId: "live", title: "X", code: "root = Surface([])", state: {}, patchCount: 0, updatedAt: 1 });
-    expect(loaded.source).toBe("local-fallback"); expect(urls).toEqual([]);
+    await expect(fetchLiveStatus()).resolves.toMatchObject({ statelessProxy: true });
+    expect(backendProbeKnownUnavailable()).toBe(true);
+    expect(isServerWorkspacesDisabledForSession()).toBe(true);
+    await stream({ prompt: "Build stateless" });
+    expect(backendProbeKnownUnavailable()).toBe(true);
+    expect(urls).toEqual(["/api/live/status", "/api/live"]);
   });
 });

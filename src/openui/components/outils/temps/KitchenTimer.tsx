@@ -1,6 +1,7 @@
 /* 01 · KitchenTimer — Cadran mécanique, multi-minuteurs (max 4), synchro RecipeCard. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-temps.css";
 import { OutilFrame } from "../cadre/OutilFrame";
@@ -21,7 +22,7 @@ const schema = z.object({
   title: z.string().default("Pâtes"),
   minutes: z.number().default(11),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 const DIAL_LABEL_RADIUS = 54;
@@ -55,8 +56,9 @@ export const KitchenTimer = defineComponent({
   props: schema,
   component: ({ props, bindSource }) => {
     const field = useStateField("state", props.state);
+    const host = useFormaHost();
     const sharedTimers = useSharedTimers();
-    const lang: TempsLang = props.lang;
+    const lang: TempsLang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const [model, setModel] = useState<TimerPersistedState>(() =>
       buildKitchenTimerInitial(typeof field.value === "string" ? field.value : undefined, props.title, props.minutes, lang, sharedTimers, true),

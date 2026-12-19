@@ -6,7 +6,7 @@
  */
 export type Rgb = readonly [number, number, number];
 
-export const AURORA_MS = 1500;
+export const AURORA_MS = 1050;
 export const SKY_TAIL_MS = 2300;
 export const NIGHT_RIBBONS: readonly Rgb[] = [[87, 184, 148], [108, 180, 217], [232, 116, 120]];
 export const DAWN_RIBBONS: readonly Rgb[] = [[233, 168, 76], [232, 116, 120], [226, 130, 94]];
@@ -54,8 +54,8 @@ export function startSky(sky: AuroraSky): void {
 }
 
 const OVERSHOOT = 160;
-const CLIP_STEP = 24;
-const CLIP_FRAMES = 48;
+const CLIP_STEP = 48;
+const CLIP_FRAMES = 32;
 
 export const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const easeInOutCubic = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);

@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { clamp, formatNumber } from "../../format";
+import { clamp } from "../../format";
 
 export type BudgetTone = "neutral" | "positive" | "signal" | "warning";
 
@@ -14,6 +14,7 @@ export interface BudgetState {
   total: number;
   unit: string;
   symbol: string;
+  lang: "fr" | "en";
   readOnly: boolean;
   domIdFor: (id: string) => string;
   registerSlice: (entry: BudgetSliceEntry, animate?: boolean) => void;
@@ -45,13 +46,7 @@ export interface SliceStore {
   rebalancePair: (leftId: string, rightId: string, leftPct: number, rightPct: number, animate?: boolean) => void;
 }
 
-/**
- * Warm atelier inks, in architectural order: steel, teal, amber, terracotta, slate.
- * Each semantic token resolves to the very same hue as its ink alias, so the sculpted
- * bar and the slices stay warm in both themes:
- * `--signal` ≡ `--ink-steel`, `--positive` ≡ `--ink-teal`, `--warning` ≡ `--ink-amber`,
- * `--prism-warm` ≡ `--ink-coral`. Never violet, never neon, never `--ink-iris`.
- */
+/** Warm atelier inks, in architectural order: steel, teal, amber, terracotta, slate. */
 export const SLICE_PALETTE = [
   "var(--signal)",
   "var(--positive)",
@@ -72,10 +67,84 @@ export function useBudget(): BudgetState | null {
   return useContext(BudgetContext);
 }
 
-/** Symbol-prefixed share when a symbol exists, otherwise amount plus unit. */
-export function formatShare(amount: number, symbol: string, unit: string): string {
-  const value = formatNumber(amount);
-  return symbol ? `${symbol}${value}` : `${value}${unit}`;
+const RATE_UNIT_RE = /^\/\s*(?:mo|mois|month|yr|year|an|wk|week|sem|day|jour)s?$/i;
+
+function formatDecimalNumber(value: number, lang: "fr" | "en", forceDecimals: boolean): string {
+  if (!Number.isFinite(value)) return forceDecimals ? (lang === "fr" ? "0,00" : "0.00") : "0";
+  const cents = Math.round(value * 100);
+  const useDecimals = forceDecimals || cents % 100 !== 0;
+  const sign = cents < 0 ? "-" : "";
+  const absCents = Math.abs(cents);
+  const intStr = String(Math.floor(absCents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === "fr" ? "\u202f" : ",");
+  if (!useDecimals) return `${sign}${intStr}`;
+  const fracStr = String(absCents % 100).padStart(2, "0");
+  return `${sign}${intStr}${lang === "fr" ? "," : "."}${fracStr}`;
+}
+
+/** Locale-accurate exact currency/unit formatter keeping 2 decimals on fractional totals or line items. */
+export function formatExactAmount(
+  amount: number,
+  symbol: string,
+  unit: string,
+  lang: "fr" | "en",
+  forceDecimals = false,
+): string {
+  const sym = symbol.trim();
+  const u = unit.trim();
+  const num = formatDecimalNumber(amount, lang, forceDecimals);
+  const isEuro = sym === "€" || (!sym && /^eur$/i.test(u));
+  if (isEuro) {
+    if (lang === "fr") return `${num}\u202f€`;
+    return sym ? `${sym}${num}` : `${num} ${u}`;
+  }
+  if (sym) return `${sym}${num}`;
+  if (!u) return num;
+  return /^[A-Za-z/]/.test(u) ? `${num} ${u}` : `${num}${u}`;
+}
+
+/** Formats a BudgetSlice share, suppressing rate suffixes like "/ mo" when a currency symbol leads. */
+export function formatSliceShare(
+  amount: number,
+  symbol: string,
+  unit: string,
+  lang: "fr" | "en",
+  forceDecimals = false,
+): string {
+  const sym = symbol.trim();
+  const u = unit.trim();
+  const effectiveUnit = sym && RATE_UNIT_RE.test(u) ? "" : u;
+  return formatExactAmount(amount, sym, effectiveUnit, lang, forceDecimals);
+}
+
+const LABEL_AMOUNT_RE =
+  /(?:([€$£])\s*(\d{1,3}(?:[ \u00a0\u202f.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)|(\d{1,3}(?:[ \u00a0\u202f.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|\$|£|\bEUR\b|\bUSD\b|\bGBP\b))/gi;
+
+function parseLocaleAmount(raw: string): number | null {
+  const cleaned = raw.replace(/[ \u00a0\u202f]/g, "");
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  let normalized = cleaned;
+  if (lastComma > lastDot) normalized = cleaned.replace(/\./g, "").replace(",", ".");
+  else if (lastDot > lastComma) normalized = cleaned.replace(/,/g, "");
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/** Recovers an exact line amount explicitly written inside a slice label when `props.amount` is omitted. */
+export function extractCurrencyAmountFromLabel(label: string, total: number, pct: number): number | null {
+  if (!label || !Number.isFinite(total) || total <= 0) return null;
+  LABEL_AMOUNT_RE.lastIndex = 0;
+  let best: { value: number; diff: number } | null = null;
+  for (let m = LABEL_AMOUNT_RE.exec(label); m; m = LABEL_AMOUNT_RE.exec(label)) {
+    const rawNum = m[2] ?? m[3];
+    if (!rawNum) continue;
+    const value = parseLocaleAmount(rawNum);
+    if (value === null || value > total * 1.05) continue;
+    const impliedPct = (value / total) * 100;
+    const diff = Math.abs(impliedPct - pct);
+    if (diff <= 1.5 && (!best || diff < best.diff)) best = { value, diff };
+  }
+  return best ? best.value : null;
 }
 
 const EMPTY_SLICES: BudgetSliceEntry[] = [];
@@ -181,10 +250,7 @@ export function createSliceStore(prefix = "budget-slice"): SliceStore {
     },
     applyPreset: (kind) => {
       if (readOnly || slices.length === 0) return;
-      if (kind === "50-30-20" && slices.length === 3) {
-        applyValues([50, 30, 20], true);
-        return;
-      }
+      if (kind === "50-30-20" && slices.length === 3) { applyValues([50, 30, 20], true); return; }
       const base = Math.floor(100 / slices.length);
       const rem = 100 - base * slices.length;
       applyValues(slices.map((_, idx) => base + (idx < rem ? 1 : 0)), true);
@@ -198,11 +264,7 @@ export function createSliceStore(prefix = "budget-slice"): SliceStore {
         if (slice.id === rightId && slice.pct !== nextRight) { changed = true; return { ...slice, pct: nextRight }; }
         return slice;
       });
-      if (changed) {
-        animateBar = animate;
-        slices = nextSlices;
-        notify();
-      }
+      if (changed) { animateBar = animate; slices = nextSlices; notify(); }
       setters.get(leftId)?.(nextLeft);
       setters.get(rightId)?.(nextRight);
     },

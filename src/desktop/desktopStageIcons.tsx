@@ -2,9 +2,10 @@ import { FileText, Image, Link2 } from "lucide-react";
 import type { DragEvent as ReactDragEvent } from "react";
 import type { DesktopAppId, DesktopFileNode } from "./desktopTypes";
 import type { DesktopIconItem } from "./DesktopIcons";
-import type { ExplorerController } from "./WindowsExplorerApp";
+import type { ExplorerController } from "./useExplorerController";
 import { ChromeLogoIcon, WinExplorerIcon, WinFolderIcon, WinPcIcon, WinTrashIcon } from "./WinIcons";
 import { DESKTOP_FILE_MIME, desktopFileNodeToFile } from "./desktopTools";
+import { isInsideStageZone, STAGE_INTERACTIVE_ZONES } from "./useMarquee";
 import type { HomeSourceProps } from "@/components/HomeCanvas";
 import { DesktopCreationsIcon } from "@/components/creations/SavedFolderIcon";
 import { openCreationsFolder } from "@/storage/savedCreations";
@@ -32,7 +33,7 @@ export function buildDesktopIcons(
     { id: "chrome", label: "Google Chrome", icon: <ChromeLogoIcon size={40} />, run: (from) => openApp("chrome", from) },
     { id: "explorer", label: fr ? "Explorateur" : "File Explorer", icon: <WinExplorerIcon size={44} />, run: (from) => openExplorerFolder("home", from) },
     { id: "documents", label: "Documents", icon: <WinFolderIcon size={44} badge="doc" />, run: (from) => openExplorerFolder("documents", from) },
-    { id: "creations", label: fr ? "Créations" : "Saved", icon: <DesktopCreationsIcon />, run: (from) => openCreationsFolder(from) },
+    { id: "creations", label: fr ? "Créations" : "Saved", singleClick: true, icon: <DesktopCreationsIcon />, run: (from) => openCreationsFolder(from) },
     { id: "trash", label: fr ? "Corbeille" : "Recycle Bin", icon: <WinTrashIcon size={44} />, run: (from) => openApp("trash", from) },
   ];
   const userItems: DesktopIconItem[] = nodes
@@ -57,9 +58,10 @@ export function hasDesktopStageDrag(data: DataTransfer | null): boolean {
   return types.includes(DESKTOP_FILE_MIME) || types.includes("Files");
 }
 
+export const STAGE_DROP_BLOCKERS = `${STAGE_INTERACTIVE_ZONES}, [data-testid="desktop-icon-trash"], [data-testid="desktop-companion-orb"]`;
+
 export function handleDesktopStageDrop(event: ReactDragEvent<HTMLDivElement>, explorer: ExplorerController): void {
-  const target = event.target as Element | null;
-  if (target?.closest('.wd-win, .wd-taskbar, [data-testid="desktop-icon-trash"], [data-testid="desktop-companion-orb"]')) return;
+  if (isInsideStageZone(event.target, STAGE_DROP_BLOCKERS)) return;
   const data = event.dataTransfer;
   const nodeId = typeof data.getData === "function" ? data.getData(DESKTOP_FILE_MIME) : "";
   const files = Array.from(data.files ?? []);

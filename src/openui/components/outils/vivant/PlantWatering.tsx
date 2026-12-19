@@ -17,7 +17,7 @@ import { DROP_PATH, PLANT_GEOMETRY, POT_BODY_PATH, POT_RIM_PATH } from "./vivant
 const schema = z.object({
   plants: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 function chunkPlants(items: readonly PlantItem[], size = 4): readonly (readonly PlantItem[])[] {
@@ -36,7 +36,7 @@ export const PlantWatering = defineComponent({
     const host = useFormaHost();
     const streaming = useIsStreaming();
     const readOnly = Boolean(host?.readOnly);
-    const lang = props.lang === "en" ? "en" : "fr";
+    const lang = props.lang ?? host?.lang ?? "fr";
     const fr = lang === "fr";
     const uid = useId().replace(/:/g, "");
     const rawPlants = Array.isArray(props.plants) ? props.plants.filter((p): p is string => typeof p === "string") : [];
@@ -47,7 +47,7 @@ export const PlantWatering = defineComponent({
       return raw.startsWith("{") ? null : readToolFallback<PlantState>("arrosage", propsSig);
     });
 
-    const plantState = hydratePlantState(field.value, rawPlants, fallback);
+    const plantState = hydratePlantState(field.value, rawPlants, fallback, lang);
     const selection = useOutilSelection(plantState.plants.map((p) => p.id));
     const plantRoving = useRovingHighlight(".pt-plant:not(:disabled)");
     const clearSelection = selection.clearSelection;

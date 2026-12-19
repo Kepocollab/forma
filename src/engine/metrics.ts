@@ -1,6 +1,15 @@
-import { estimateTokenSavings } from "./scenarios";
 import { countLines, now } from "./transport";
 import type { EngineSource, StreamMetrics } from "./types";
+
+const JSON_VERBOSITY_FACTOR = 2.4;
+const JSON_OVERHEAD_PER_STATEMENT = 18;
+
+function estimateTokenSavings(code: string): number {
+  if (code.length === 0) return 0;
+  const statements = code.split("\n").filter((line) => line.includes("=")).length;
+  const estimatedJson = Math.round(code.length * JSON_VERBOSITY_FACTOR + statements * JSON_OVERHEAD_PER_STATEMENT);
+  return Math.max(0, Math.min(100, Math.round((1 - code.length / estimatedJson) * 100)));
+}
 
 /** Builds the inspector metrics for a finished stream. */
 export function buildMetrics(

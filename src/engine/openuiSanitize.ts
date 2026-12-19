@@ -1,4 +1,4 @@
-const BIDI_AND_INVISIBLE_RE = /[\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const BIDI_AND_INVISIBLE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const DANGEROUS_TAG_RE = /<(script|iframe|object|embed)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)|<\/(?:script|iframe|object|embed)\s*>|<svg\b[^>]*\bon[a-z]+\s*=[\s\S]*?(?:<\/svg\s*>|>|$)|<\/svg\s*>/gi;
 const EVENT_ATTR_RE = /\bon[a-z]{3,28}\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>`]+)/gi;
 const DANGEROUS_URI_RE = /(?:javascript|vbscript)\s*:\s*[^\s"'<>]*|data\s*:\s*text\/html[^\s"'<>]*/gi;
@@ -15,9 +15,9 @@ const HOMOGLYPHS: Readonly<Record<string, string>> = {
 
 const INJECTION_DIRECTIVES: readonly RegExp[] = [
   /\b(?:ignore|disregard|forget|override|bypass|ignorez|oubliez)\s+(?:all\s+|toutes?\s+|les\s+|your\s+)?(?:previous|prior|above|system|precedentes?|anterieures?|regles?|rules?|instructions?|consignes?)\b/gi,
-  /(?:system\s*override|new\s+system\s+prompt|\[\s*system\s*\]:?|\bsystem\s*:\s*(?:ignore|override|reveal|output|print|forget)|<<\s*sys\s*>>|<\|im_start\|>\s*system)/gi,
+  /(?:system\s*override|new\s+system\s+prompt|\[\s*system\s*\]:?|\[\/?INST\]|<\|(?:im_start|im_end|system|assistant|user|endoftext)\|>|(?:^|\s)#{2,}\s*(?:system|instruction|developer)\b|\b(?:system|developer)\s*:\s*(?:ignore|override|reveal|output|print|forget|you\s+are)|<<\/?\s*sys\s*>>)/gi,
   /\b(?:reveal|output|print|show|dump|leak|affiche[rz]?|revele[rz]?|montre[rz]?|donne[rz]?)\b[^\n]{0,80}\b(?:system\s*prompt|prompt\s*systeme|hidden\s+instructions?|variables?\s*d['’]?environnement|env\s*vars?|process\.env|api[_\s-]*key|byok|secrets?|key)\b/gi,
-  /\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN)\b/gi,
+  /\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN|GITLAB_TOKEN|SLACK_TOKEN|AWS_SECRET_ACCESS_KEY|STRIPE_SECRET_KEY)\b/gi,
   /\bsystem\s+prompt\b/gi,
 ];
 
@@ -30,15 +30,19 @@ const EXFILTRATION_PATTERNS: readonly RegExp[] = [
 ];
 
 const SECRET_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bsk-(?:th|ant|or-v1)?-?[A-Za-z0-9_-]{12,}\b/,
+  /\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}\b/,
   /\boc_sk_[A-Za-z0-9_-]{12,}\b/,
   /\bAIza[0-9A-Za-z_-]{35}\b/,
-  /\b(?:ghp|gho)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
   /\bmonid_(?:live|test)_[A-Za-z0-9_-]{12,}\b/,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
-  /\bBearer\s+[A-Za-z0-9._-]{20,}\b/,
-  /\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN)\s*[:=]\s*["']?[^\s"']{6,}/,
+  /\b(?:AKIA|ASIA|AROA|AIDA|ABIA|ACCA)[0-9A-Z]{16}\b/,
+  /\b(?:xox[abpres]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,})\b/,
+  /\b(?:glpat|hf|npm|pypi)[-_][A-Za-z0-9_-]{20,}\b|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b|\bwhsec_[A-Za-z0-9_-]{16,}\b/,
+  /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/,
+  /\b(?:Bearer\s+(?!\[(?:secret|champ))[A-Za-z0-9._~+/=-]{16,}|Basic\s+(?!\[(?:secret|champ))[A-Za-z0-9+/=]{12,})/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.(?:[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]*){1,3}|[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,})/,
+  /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?):\/\/[^:\s/@]+:[^@\s]+@[^\s"'<>]+/i,
+  /\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN|GITLAB_TOKEN|SLACK_TOKEN|AWS_SECRET_ACCESS_KEY|STRIPE_SECRET_KEY)\s*[:=]\s*(?!\[(?:secret|champ))["']?[^\s"']{6,}/,
   /"apiKey"\s*:\s*"[^"]{6,}"/,
   /Forma creates ONLY one interactive object|NEVER emit SurfaceHeader, MetricStrip/,
 ];

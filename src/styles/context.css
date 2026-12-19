@@ -1,5 +1,4 @@
 @import "./workspaceMention.css";
-@import "./draftFacts.css";
 
 /* ============================================================
    Forma — Local Context, Impact Simulation & Provenance UI
@@ -64,7 +63,7 @@
 .fc-mention-row[data-active="true"] { background: var(--surface-hover); }
 .fc-input, .fc-textarea { width: 100%; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface-alt); padding: 9px 12px; font-size: 13px; color: var(--fg); outline: none; }
 .fc-textarea { resize: vertical; line-height: 1.45; }
-.fc-input:focus-visible, .fc-textarea:focus-visible { border-color: var(--focus-ring-edge); box-shadow: var(--focus-ring-glow), 0 0 0 1px var(--focus-ring-edge); }
+.fc-input:focus-visible, .fc-textarea:focus-visible { border-color: var(--control-edge); box-shadow: none; }
 .fc-btn-primary, .fc-btn-secondary, .fc-btn-revert { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap; transition: transform 140ms var(--ease-tactile), background-color 160ms var(--ease-morph), border-color 160ms var(--ease-morph); }
 .fc-btn-primary:enabled:active, .fc-btn-secondary:enabled:active, .fc-choice-chip:enabled:active { transform: scale(0.965); }
 .fc-btn-primary { background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent-edge); }

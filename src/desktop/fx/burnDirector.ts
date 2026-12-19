@@ -16,7 +16,7 @@ import { strikeSpark, warmSparkNodes } from "./burnSpark";
 import { quadFailed } from "./glPool";
 import {
   currentFire, desktopHost, drawFire, ensureNativeFire, FIRE_MAX_PIXELS, hideFire, litWebFire,
-  MAX_HOLD_MS, NATIVE_MAX_PIXELS, shrinkWebFireLater, warmFire, type CoverShot, type FireFrame,
+  MAX_HOLD_MS, NATIVE_MAX_PIXELS, releaseFireCover, shrinkWebFireLater, warmFire, type CoverShot, type FireFrame,
 } from "./burnFire";
 
 export { desktopHost } from "./burnFire";
@@ -72,6 +72,7 @@ let target: HTMLElement | null = null;
 let clip = "none";
 let raf = 0;
 let watchdog = 0;
+let releaseTimer = 0;
 const waits = new Set<Promise<unknown>>();
 
 const stillMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -158,10 +159,12 @@ export function igniteBurn(mode: BurnMode, x: number, y: number, options?: Ignit
   const promise = new Promise<void>((done) => { resolve = done; });
   const duration = options?.durationMs ?? (mode === "reveal" ? REVEAL_MS : CONSUME_MS);
   const start = performance.now();
-  const douseMain = strikeSpark(desktopHost, x, y, false);
-  const douseTwin = twin ? strikeSpark(desktopHost, plan.ig1[0] * width, (1 - plan.ig1[1]) * height, true) : null;
+  // Native GPU cover draws its own premultiplied WebGL ignition glow; DOM mix-blend-mode sparks
+  // leave pale orbs inside transparent burnt holes on WKWebView.
+  const douseMain = cover ? null : strikeSpark(desktopHost, x, y, false);
+  const douseTwin = !cover && twin ? strikeSpark(desktopHost, plan.ig1[0] * width, (1 - plan.ig1[1]) * height, true) : null;
   const douse = () => {
-    douseMain();
+    douseMain?.();
     douseTwin?.();
   };
   run = {
@@ -173,6 +176,7 @@ export function igniteBurn(mode: BurnMode, x: number, y: number, options?: Ignit
     theme: "", fireDead: false, promise, resolve,
   };
   if (target) target.dataset.burning = "true";
+  if (releaseTimer) { window.clearTimeout(releaseTimer); releaseTimer = 0; }
   if (watchdog) window.clearTimeout(watchdog);
   watchdog = window.setTimeout(() => {
     watchdog = 0;
@@ -199,14 +203,17 @@ function finish(r: Run, finalClip: string): void {
   r.douse();
   setClip(finalClip);
   hideFire();
+  if (r.cover) releaseFireCover();
   // Release data-burning slightly after the final flame frame so backdrop-filter re-hydration never stalls the end.
   const releaseTarget = target;
   if (releaseTarget) {
-    window.setTimeout(() => {
+    if (releaseTimer) window.clearTimeout(releaseTimer);
+    releaseTimer = window.setTimeout(() => {
+      releaseTimer = 0;
       if (!run && releaseTarget.isConnected) delete releaseTarget.dataset.burning;
     }, 90);
   }
-  if (!r.native) shrinkWebFireLater(() => !run);
+  shrinkWebFireLater(() => !run);
   r.resolve();
 }
 

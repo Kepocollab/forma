@@ -1,4 +1,5 @@
 export interface StreamMeta { scenarioId: string; title: string; engine: "live-gateway"; totalLines: number }
+export interface StreamHooks { onClose?: () => void; isTimedOut?: () => boolean }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function chunkContent(record: Record<string, unknown>): string {
@@ -17,7 +18,7 @@ function hasReasoningDelta(record: Record<string, unknown>): boolean {
 function frameText(event: string, data: unknown): string { return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; }
 
 /** Re-emits upstream OpenAI SSE deltas as Forma meta/ping/delta/error/done frames. */
-export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta, maxApprovedBytes?: number, strictField = false): ReadableStream<Uint8Array> {
+export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMeta, maxApprovedBytes?: number, strictField = false, hooks?: StreamHooks): ReadableStream<Uint8Array> {
   const reviewed = maxApprovedBytes !== undefined;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -28,7 +29,7 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
   return new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (text: string): void => { if (!finished) controller.enqueue(encoder.encode(text)); };
-      const finish = (): void => { if (finished) return; finished = true; stopTimer(); controller.close(); };
+      const finish = (): void => { if (finished) return; finished = true; stopTimer(); hooks?.onClose?.(); controller.close(); };
       const fail = (type: string, message: string): void => { send(frameText("error", { error: { type, message } })); finish(); };
       send(frameText("meta", meta));
       pingTimer = setInterval(() => { send(frameText("ping", {})); }, 4000);
@@ -41,7 +42,7 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
           const trimmed = data.trim();
           if (trimmed.length === 0 || finished) return;
           if (trimmed === "[DONE]") {
-            if (reviewed && !hasContent) fail("empty_stream", "The AI returned no text.");
+            if (!hasContent) fail("empty_stream", "The AI returned no text.");
             else { send(frameText("done", { ok: true })); finish(); }
             return;
           }
@@ -65,11 +66,9 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
           } else if (hasReasoningDelta(parsed)) {
             send(frameText("ping", {}));
           }
-          if (reviewed && typeof reason === "string" && reason && reason !== "stop") {
-            if (strictField || reason !== "length" || !hasContent) {
-              fail("stream_interrupted", "The AI did not finish the text suggestion.");
-              return;
-            }
+          if (typeof reason === "string" && reason && reason !== "stop") {
+            const bad = reviewed ? (strictField || reason !== "length" || !hasContent) : (reason === "content_filter" || (reason === "length" && !hasContent));
+            if (bad) { fail("stream_interrupted", reviewed ? "The AI did not finish the text suggestion." : "The AI did not finish the response."); return; }
           }
         };
         try {
@@ -96,14 +95,19 @@ export function streamUpstream(body: ReadableStream<Uint8Array>, meta: StreamMet
             if (dataLines.length > 0) emit(dataLines.join("\n"));
             if (!finished) {
               if (strictField && !hasContent) fail("stream_interrupted", "The AI stream closed before confirming completion.");
-              else if (hasContent || !reviewed) { send(frameText("done", { ok: true })); finish(); }
+              else if (hasContent) { send(frameText("done", { ok: true })); finish(); }
               else fail("empty_stream", "The AI returned no text.");
             }
           }
-        } catch { if (!finished) fail("stream_error", "The live stream failed."); }
+        } catch {
+          if (!finished) {
+            if (hooks?.isTimedOut?.()) fail("upstream_timeout", "Upstream provider timed out.");
+            else fail("stream_error", "The live stream failed.");
+          }
+        }
         finally { stopTimer(); if (reader) { await reader.cancel().catch(() => undefined); reader.releaseLock(); } }
       })();
     },
-    cancel() { finished = true; stopTimer(); void reader?.cancel().catch(() => undefined); },
+    cancel() { finished = true; stopTimer(); hooks?.onClose?.(); void reader?.cancel().catch(() => undefined); },
   });
 }

@@ -115,9 +115,9 @@ export const NEVER = 1e6;
 export function sampleFieldMax(plan: BurnPlan, width: number, height: number): number {
   const asp = width / Math.max(1, height);
   let max = -Infinity;
-  for (let j = 0; j <= 8; j += 1) {
-    for (let i = 0; i <= 12; i += 1) {
-      max = Math.max(max, fieldAt(plan, i / 12, 1 - j / 8, asp));
+  for (let j = 0; j <= 12; j += 1) {
+    for (let i = 0; i <= 16; i += 1) {
+      max = Math.max(max, fieldAt(plan, i / 16, 1 - j / 12, asp));
     }
   }
   return max;

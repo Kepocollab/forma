@@ -4,6 +4,17 @@
  * and broadcasts `forma:google-status-changed` across open widgets.
  */
 import { isLinked, link, unlink } from "@/connectors/demo/links";
+import { openExternalUrl } from "./externalUrl";
+import { isNativeWebview, NATIVE_ENGINE_BASE } from "@/utils/nativeFetch";
+import {
+  clearBrowserGoogleSession,
+  fetchBrowserCalendar,
+  fetchBrowserDrive,
+  fetchBrowserGmail,
+  getBrowserGoogleStatus,
+  getSavedGoogleClientId,
+  isValidGoogleClientId,
+} from "./googleBrowserAuth";
 
 export type GoogleService = "gmail" | "drive" | "calendar";
 export const ALL_GOOGLE_SERVICES: readonly GoogleService[] = ["gmail", "drive", "calendar"];
@@ -114,10 +125,16 @@ async function fetchCached<T extends { readonly ok: true; readonly readOnly: tru
 }
 
 export async function fetchGoogleStatus(signal?: AbortSignal, force = false): Promise<GoogleStatusPayload | null> {
+  const browser = getBrowserGoogleStatus();
+  if (browser) { statusCache = { at: Date.now(), value: browser }; syncGoogleLinks(browser); return browser; }
   if (!force && statusCache && Date.now() - statusCache.at < CACHE_TTL_MS) return statusCache.value;
   if (!force && signal === undefined && statusInFlight) return statusInFlight;
   const load = (async (): Promise<GoogleStatusPayload | null> => {
-    const status = toStatus(await fetchJson("/api/google/status", { method: "GET", ...(signal ? { signal } : {}) }));
+    const raw = toStatus(await fetchJson("/api/google/status", { method: "GET", ...(signal ? { signal } : {}) }));
+    const savedCid = getSavedGoogleClientId();
+    const status: GoogleStatusPayload | null = raw
+      ? (savedCid && !raw.configured ? { ...raw, configured: true } : raw)
+      : (savedCid ? { ok: true, readOnly: true, configured: true, connected: false, email: "", name: "", picture: "", scopes: [] } : null);
     if (status) { statusCache = { at: Date.now(), value: status }; syncGoogleLinks(status); }
     return status;
   })();
@@ -140,10 +157,21 @@ export function subscribeGoogleScope(svc: GoogleService, onChange: (connected: b
   return () => { alive = false; ac.abort(); window.removeEventListener(GOOGLE_STATUS_EVENT, onSt); };
 }
 
-export async function startGoogleAuth(services: readonly GoogleService[] = ALL_GOOGLE_SERVICES): Promise<GoogleAuthStartPayload | null> {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+export async function startGoogleAuth(
+  services: readonly GoogleService[] = ALL_GOOGLE_SERVICES,
+  opts?: { readonly clientId?: string; readonly mode?: "code" | "token" },
+): Promise<GoogleAuthStartPayload | null> {
+  const native = isNativeWebview();
+  const origin = native ? NATIVE_ENGINE_BASE : (typeof window !== "undefined" ? window.location.origin : "");
   const raw = await fetchJson("/api/google/auth/start", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ services, origin }),
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      services,
+      origin,
+      ...(opts?.clientId ? { clientId: opts.clientId } : {}),
+      ...(opts?.mode ? { mode: opts.mode } : {}),
+    }),
   });
   if (!isRecord(raw) || raw.ok !== true || raw.readOnly !== true) return null;
   return {
@@ -153,7 +181,42 @@ export async function startGoogleAuth(services: readonly GoogleService[] = ALL_G
   };
 }
 
+/**
+ * Native Tauri OAuth handoff: launches the user's real OS browser via `open_external_url`
+ * with loopback callback `http://127.0.0.1:4319/api/google/auth/callback` (RAM-only token in engine-rs).
+ */
+export async function startNativeGoogleAuth(
+  clientId: string,
+  services: readonly GoogleService[] = ALL_GOOGLE_SERVICES,
+  signal?: AbortSignal,
+): Promise<{ readonly ok: boolean; readonly status?: GoogleStatusPayload; readonly error?: string }> {
+  const cid = clientId.trim();
+  if (!isValidGoogleClientId(cid)) return { ok: false, error: "invalid_client_id" };
+  const started = await startGoogleAuth(services, { clientId: cid, mode: "token" });
+  const authUrl = started?.configured ? safeGoogleUrl(started.authUrl) : null;
+  if (!authUrl) return { ok: false, error: started?.error ?? "engine_unavailable" };
+  const opened = await openExternalUrl(authUrl);
+  if (!opened) return { ok: false, error: "popup_blocked" };
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    if (signal?.aborted) return { ok: false, error: "cancelled" };
+    await new Promise<void>((resolve) => {
+      const t = window.setTimeout(resolve, 1100);
+      signal?.addEventListener("abort", () => { window.clearTimeout(t); resolve(); }, { once: true });
+    });
+    if (signal?.aborted) return { ok: false, error: "cancelled" };
+    const st = await fetchGoogleStatus(signal, true);
+    if (st?.connected) return { ok: true, status: st };
+  }
+  return { ok: false, error: "timeout" };
+}
+
 export async function disconnectGoogle(): Promise<GoogleStatusPayload | null> {
+  if (getBrowserGoogleStatus()) {
+    clearBrowserGoogleSession();
+    const off: GoogleStatusPayload = { ok: true, readOnly: true, configured: getSavedGoogleClientId().length > 0, connected: false, email: "", name: "", picture: "", scopes: [] };
+    return announceGoogleStatus(off);
+  }
   return announceGoogleStatus(toStatus(await fetchJson("/api/google/disconnect", { method: "POST" })));
 }
 
@@ -184,14 +247,17 @@ export function openGoogleAuthPopup(authUrl: string): Promise<{ readonly ok: boo
 }
 
 export async function fetchGoogleGmail(query = "", signal?: AbortSignal): Promise<GoogleGmailPayload | null> {
+  if (getBrowserGoogleStatus()) return fetchBrowserGmail(query, signal);
   const q = query.trim();
   return fetchCached<GoogleGmailPayload>(q ? `/api/google/gmail?q=${encodeURIComponent(q)}` : "/api/google/gmail", signal);
 }
 export async function fetchGoogleDrive(query = "", signal?: AbortSignal): Promise<GoogleDrivePayload | null> {
+  if (getBrowserGoogleStatus()) return fetchBrowserDrive(query, signal);
   const q = query.trim();
   return fetchCached<GoogleDrivePayload>(q ? `/api/google/drive?q=${encodeURIComponent(q)}` : "/api/google/drive", signal);
 }
 export async function fetchGoogleCalendar(day?: string, signal?: AbortSignal): Promise<GoogleCalendarPayload | null> {
+  if (getBrowserGoogleStatus()) return fetchBrowserCalendar(day, signal);
   const d = day?.trim() ?? "";
   return fetchCached<GoogleCalendarPayload>(d ? `/api/google/calendar?day=${encodeURIComponent(d)}` : "/api/google/calendar", signal);
 }

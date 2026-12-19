@@ -9,7 +9,7 @@ import { classifyDesktopPrompt, offlineFallbackDesktopIntent } from "./companion
 
 function createTestEnv(overrides: Partial<CompanionRunnerEnv> = {}) {
   const calls = {
-    openUi: [] as Array<{ prompt: string; ctx?: string; mode?: string }>,
+    openUi: [] as Array<{ prompt: string; ctx?: string; mode?: string; targetToolId?: string }>,
     chrome: [] as string[],
     explorer: 0,
     cannot: [] as Array<{ text: string; tone?: string }>,
@@ -27,7 +27,7 @@ function createTestEnv(overrides: Partial<CompanionRunnerEnv> = {}) {
     ops: {
       onOpenChromeSearch: (q) => { calls.chrome.push(q); },
       onOpenExplorer: () => { calls.explorer += 1; },
-      onRunOpenUiPrompt: (prompt, ctx, mode) => { calls.openUi.push({ prompt, ctx, mode }); },
+      onRunOpenUiPrompt: (prompt, ctx, mode, targetToolId) => { calls.openUi.push({ prompt, ctx, mode, targetToolId }); },
     },
     ...overrides,
   };
@@ -171,12 +171,56 @@ describe("Silent Action-First Trait companion (costumes, custom SVGs, rich visua
     expect(rescuedViz.action).toEqual({ kind: "draw", prompt: "Visualise-moi ça en tableau" });
   });
 
+  it("routes 'Kitchen timer for pasta 10 minutes' through live AI router and rescues offline without equipping stopwatch", async () => {
+    const liveSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("[OPEN:minuteur]", { status: 200, headers: { "Content-Type": "text/plain" } }),
+    );
+    try {
+      const { env, calls } = createTestEnv({ lang: "en" });
+      executeDesktopPrompt("Kitchen timer for pasta 10 minutes", "", env);
+      await vi.waitFor(() => expect(calls.openUi).toHaveLength(1));
+      expect(calls.openUi).toEqual([{ prompt: "Kitchen timer for pasta 10 minutes", ctx: undefined, mode: "auto", targetToolId: "minuteur" }]);
+      expect(getTraitOutfit().hand).toBeNull();
+      expect(calls.cannot).toHaveLength(0);
+      expect(liveSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      liveSpy.mockRestore();
+    }
+
+    const offlineSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    try {
+      const { env, calls } = createTestEnv({ lang: "en" });
+      executeDesktopPrompt("Kitchen timer for pasta 10 minutes", "", env);
+      await vi.waitFor(() => expect(calls.openUi).toHaveLength(1), { timeout: 2000 });
+      expect(calls.openUi).toEqual([{ prompt: "Kitchen timer for pasta 10 minutes", ctx: undefined, mode: "auto", targetToolId: "minuteur" }]);
+      expect(calls.cannot).toHaveLength(0);
+    } finally {
+      offlineSpy.mockRestore();
+    }
+  });
+
+  it("sends follow-ups straight to live OpenUI when hasActiveSurface is true without misrouting to calendar", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const { env, calls } = createTestEnv({ lang: "fr", hasActiveSurface: true });
+      executeDesktopPrompt("Ajoute aussi mon boss et décale à 22h30", "", env);
+      expect(calls.openUi).toEqual([
+        { prompt: "Ajoute aussi mon boss et décale à 22h30", ctx: undefined, mode: "auto", targetToolId: undefined },
+      ]);
+      expect(calls.openUi[0]?.targetToolId).toBeUndefined();
+      expect(calls.cannot).toHaveLength(0);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("routes explicit notebook / meeting-prep asks locally without a flaky AI router round-trip", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
       const { env, calls } = createTestEnv();
       executeDesktopPrompt("Prépare mes notes de réunion", "", env);
-      expect(calls.openUi).toEqual([{ prompt: "Prépare mes notes de réunion", ctx: undefined, mode: "notebook" }]);
+      expect(calls.openUi).toEqual([{ prompt: "Prépare mes notes de réunion", ctx: undefined, mode: "notebook", targetToolId: undefined }]);
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();

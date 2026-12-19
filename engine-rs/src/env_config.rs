@@ -2,28 +2,15 @@
 
 use std::env;
 use std::fs;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 use crate::json::Json;
 use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
+use crate::provider_models::{curated_models_for_base, DEFAULT_MODELS, DIRECT_MODEL, ENV_FALLBACKS, GATEWAY_BASE, GATEWAY_MODEL, OPENAI_BASE};
 
-const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
-const OPENAI_BASE: &str = "https://api.openai.com/v1";
-const GATEWAY_MODEL: &str = "google/gemini-4-hydrogen-free";
-const DIRECT_MODEL: &str = "gpt-6.2-sol";
 const DOTENV: &str = ".env";
-/// Same six direct-provider fallbacks as the TypeScript `/api/live` bridge.
-const ENV_FALLBACKS: [(&str, &str, &str); 6] = [
-    ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "google/gemini-4-neon"),
-    ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
-    ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon"),
-    ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-5-5"),
-    ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-    ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"),
-];
-const DEFAULT_MODELS: [&str; 2] = [
-    "google/gemini-4-hydrogen-free",
-    "google/gemini-3.1-flash-lite-free",
-];
 
 /// Credentials, provider and model allowlist for the `/api/live` bridge.
 pub struct LiveConfig {
@@ -48,7 +35,7 @@ impl LiveConfig {
 
     /// Process environment wins over `.env`; a missing `.env` is not an error.
     pub fn from_env() -> LiveConfig {
-        let dotenv = fs::read_to_string(DOTENV).map(|text| parse_dotenv(&text)).unwrap_or_default();
+        let dotenv = cached_dotenv();
         Self::from_sources(&dotenv, &|key| env::var(key).ok())
     }
 
@@ -74,18 +61,12 @@ impl LiveConfig {
             .filter(|name| !name.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| model.to_string());
-        let mut models = default_models();
+        let mut models = curated_models_for_base(&base_url);
+        if models.is_empty() && gateway { models = default_models(); }
         if !models.iter().any(|allowed| allowed == &default_model) {
-            models.push(default_model.clone());
+            models.insert(0, default_model.clone());
         }
-        LiveConfig {
-            api_key: Some(runtime.api_key.clone()),
-            provider,
-            base_url,
-            default_model,
-            models,
-            source: "session",
-        }
+        LiveConfig { api_key: Some(runtime.api_key.clone()), provider, base_url, default_model, models, source: "session" }
     }
 
     /// Deterministic variant used by unit tests.
@@ -129,11 +110,14 @@ impl LiveConfig {
                 }
             }
         };
-        let mut models: Vec<String> = get("OPENUI_ALLOWED_MODELS")
+        let mut models: Vec<String> = get("FORMA_LIVE_MODELS").or_else(|| get("OPENUI_ALLOWED_MODELS"))
             .map(|list| list.split(',').map(str::trim).filter(|model| !model.is_empty()).map(str::to_string).collect())
-            .unwrap_or_else(default_models);
+            .unwrap_or_else(|| {
+                let curated = curated_models_for_base(&base_url);
+                if !curated.is_empty() { curated } else if default_model.is_empty() { default_models() } else { Vec::new() }
+            });
         if !default_model.is_empty() && !models.iter().any(|model| model == &default_model) {
-            models.push(default_model.clone());
+            models.insert(0, default_model.clone());
         }
         let source = if api_key.is_some() { "env" } else { "none" };
         LiveConfig { api_key, provider, base_url, default_model, models, source }
@@ -173,6 +157,41 @@ fn default_models() -> Vec<String> {
 /// the gateway accepts `reasoning_effort: "low"` for them (HTTP 200, TTFC ~11 s).
 pub fn wants_low_reasoning(model: &str) -> bool {
     model.ends_with("-free")
+        || model.ends_with(":free")
+        || model == "deepseek-flash"
+        || model.starts_with("deepseek-v4.1-flash")
+        || model.contains("/deepseek-v4.1-flash")
+}
+
+#[derive(Default)]
+struct DotenvCache {
+    sig: Option<(Option<SystemTime>, u64)>,
+    entries: Vec<(String, String)>,
+}
+
+impl DotenvCache {
+    fn load(&mut self, path: &Path) -> Vec<(String, String)> {
+        let Ok(meta) = fs::metadata(path) else { self.sig = None; self.entries.clear(); return Vec::new(); };
+        let sig = (meta.modified().ok(), meta.len());
+        if self.sig == Some(sig) { return self.entries.clone(); }
+        let entries = fs::read_to_string(path).map(|text| parse_dotenv(&text)).unwrap_or_default();
+        self.sig = Some(sig);
+        self.entries = entries.clone();
+        entries
+    }
+}
+
+/// Returns parsed `.env` entries cached by `(mtime, len)` to avoid redundant disk reads.
+pub fn cached_dotenv() -> Vec<(String, String)> {
+    static CACHE: OnceLock<Mutex<DotenvCache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(DotenvCache::default()));
+    cache.lock().unwrap_or_else(|p| p.into_inner()).load(Path::new(DOTENV))
+}
+
+/// Looks up one non-empty key from the cached `.env` entries (last entry wins).
+pub fn dotenv_get(key: &str) -> Option<String> {
+    cached_dotenv().into_iter().rev().find(|(name, _)| name == key)
+        .map(|(_, value)| value.trim().to_string()).filter(|value| !value.is_empty())
 }
 
 /// Parse `.env` text: blank lines and `#` comments ignored, quotes trimmed.
@@ -212,10 +231,13 @@ mod tests {
     }
 
     #[test]
-    fn low_reasoning_only_for_free_models() {
+    fn low_reasoning_only_for_free_and_deepseek_flash_models() {
         assert!(wants_low_reasoning("google/gemini-4-neon-free"));
-        assert!(!wants_low_reasoning("gpt-4.1-mini"));
-        assert!(!wants_low_reasoning("openai/gpt-5"));
+        assert!(wants_low_reasoning("nvidia/nemotron-3.5-lightning:free"));
+        assert!(wants_low_reasoning("deepseek-flash"));
+        assert!(wants_low_reasoning("deepseek/deepseek-v4.1-flash-1214"));
+        assert!(!wants_low_reasoning("gpt-6-luna"));
+        assert!(!wants_low_reasoning("claude-haiku-5-5"));
     }
 
     #[test]
@@ -244,6 +266,20 @@ mod tests {
         ]));
         assert_eq!(direct.provider, "openai-compatible");
         assert_eq!(direct.base_url, "https://api.openai.com/v1");
-        assert_eq!(direct.default_model, "gpt-6.2-sol");
+        assert_eq!(direct.default_model, "gpt-6-luna");
+        assert_eq!(direct.models, vec!["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]);
+    }
+
+    #[test]
+    fn dotenv_cache_reuses_entries_and_reloads_on_edit() {
+        let path = std::env::temp_dir().join(format!("forma-dotenv-cache-{}.env", std::process::id()));
+        let mut cache = super::DotenvCache::default();
+        std::fs::write(&path, "FOO=first\n").unwrap();
+        assert_eq!(cache.load(&path), vec![("FOO".into(), "first".into())]);
+        assert_eq!(cache.load(&path), vec![("FOO".into(), "first".into())]);
+        std::fs::write(&path, "FOO=second-longer\n").unwrap();
+        assert_eq!(cache.load(&path), vec![("FOO".into(), "second-longer".into())]);
+        let _ = std::fs::remove_file(&path);
+        assert!(cache.load(&path).is_empty());
     }
 }

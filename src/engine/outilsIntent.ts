@@ -1,4 +1,4 @@
-/* Routeur déterministe des 20 outils OpenUI, patchs mergeStatements et réparation/repli. */
+/* Offline-fallback deterministic router for the 20 Outils, mergeStatements patches, and OpenUI repair. */
 import { split, tokenize, parseExpression, type ASTNode } from "@openuidev/lang-core";
 import { mergeStatements } from "@openuidev/react-lang";
 import { formaLibrary } from "@/openui/library";
@@ -15,6 +15,8 @@ export { ALL_OUTIL_IDS, OUTIL_META, buildOutilProgram, buildMultiOutilProgram };
 export type { OutilCustomArgs, OutilId, OutilLang, OutilMeta };
 
 export interface RouteOutilOptions {
+  /** `"offline"` (default) runs regex fallback; `"live"` bypasses regex routing for the OpenUI model. */
+  readonly mode?: "live" | "offline";
   readonly lang?: OutilLang;
   readonly openToolIds?: readonly OutilId[];
   readonly currentCode?: string;
@@ -31,9 +33,14 @@ export type OutilRouteResult =
   | { readonly kind: "none" };
 
 const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-const EN_HINT = /\b(?:timer|kitchen|morning routine|when (?:to|should i) leave|sleep cycles?|countdown|envelopes?|split (?:the )?bill|subscriptions?|savings jar|unit price|shopping list|groceries|weekly menu|meal plan|recipe|chore wheel|chores|loan tags?|pill ?box|water glass|drink water|hydration|habit grid|plant watering|fridge|help me|manage my|organize my|capital of|write a poem|lent|holidays?)\b/;
+const EN_HINT = /\b(?:timer|kitchen|morning routine|when (?:to|should i) leave|sleep cycles?|countdown|envelopes?|split (?:the |this |a )?(?:bill|dinner|lunch|check)|split|bill|subscriptions?|savings jar|unit price|shopping list|grocer(?:y|ies)|weekly menu|meal plan|meals?|recipe|chore wheel|chores|loan tags?|pill ?box|pills?|water glass|drink water|hydration|habit|dashboard|plant watering|fridge|help me|manage my|organize my|capital of|write a poem|lent|holidays?|friends?|priorities|time blocks?|tomorrow|between|minutes?|pasta|stopwatch|notebook|lined|grid|for|with|my|the|this|people)\b|\$/;
 const FR_HINT = /\b(?:je|mon|ma|mes|un|une|des|pour|avec|ce soir|demain|matin|courses|minuteur|minutuer|routine|partir|sommeil|rebours|enveloppes|addition|abonnements|tirelire|kilo|menu|recette|corvees|prets|pilulier|eau|habitudes|arrosage|frigo|vacs)\b/;
-const detectLang = (clean: string, explicit?: OutilLang): OutilLang => explicit ?? (EN_HINT.test(clean) && !FR_HINT.test(clean) ? "en" : "fr");
+const detectLang = (clean: string, explicit?: OutilLang): OutilLang => {
+  const en = EN_HINT.test(clean), fr = FR_HINT.test(clean);
+  if (en && !fr) return "en";
+  if (fr && !en) return "fr";
+  return explicit ?? "fr";
+};
 
 const PLUGIN_RULES: ReadonlyArray<readonly [string, string, RegExp]> = [
   ["gmail", "Gmail", /\b(?:gmail|boite mail|mes e-?mails?|mes mails?|courriels? recus?|inbox)\b/],
@@ -41,35 +48,39 @@ const PLUGIN_RULES: ReadonlyArray<readonly [string, string, RegExp]> = [
   ["calendar", "Google Calendar", /\b(?:google calendar|google agenda|mon agenda google|mon calendrier google)\b/],
 ];
 
+/** Offline-fallback refusal patterns (`mode: "offline"` only; never used in live mode). */
 const OUT_OF_SCOPE_RE = /\b(?:capitale (?:du|de|des|d')|capital of|qui a ecrit|who wrote|combien font|president (?:du|de|des|d')|write a poem|ecris un poeme|tell a joke|raconte une blague|fais un virement|wire money|transfer money|envoie un (?:mail|email|message)|send an? (?:email|message)|supprime mes fichiers|delete my files|eteins l'ordinateur)\b/;
 const HANDOFF_RE = /\b(?:carnet|cahier|notebook|scratchpad|notepad|brain ?dump|notes de cours|page blanche|blank page|rent vs buy|louer ou acheter|spatialboard|floor ?plan|m[2²]|projectplan|gantt)\b/;
 const REOPEN_RE = /\b(?:rouvre|reouvre|reviens|reopen|restore|reafficher|revenir sur)\b/;
 const REFINE_RE = /\b(?:ajoute|rajoute|passe(?:\s+\S+){0,3}\s+a|mets|coupe|retire|enleve|change|modifie|add|remove|set|update|\+\s*\d+|\d+\s*(?:min|ml|cl|%|pers|personnes?|euros?|€)|(?:[01]?\d|2[0-3])\s*[:h]\s*[0-5]\d)\b/;
 
+/** Offline-fallback keyword patterns (`mode: "offline"` only; never used as a live-mode router). */
 const OUTIL_PATTERNS: ReadonlyArray<readonly [OutilId, RegExp]> = [
-  ["minuteur", /\b(?:minut(?:eur|uer|er)|pomodoro|timer|chrono(?:metre)?|sablier|cuisson\s+\d+|sonnerie dans \d+|previens[- ]?moi dans \d+\s*min|brule(?:r|nt)?\s+dans\s+\d+\s*min|au four\b.*\d+\s*min|oeufs?\s+\d+\s*min|pates?\b[^.!?]{0,20}\d+\s*min)\b/],
+  ["minuteur", /\b(?:minut(?:eur|uer|er)|pomodoro|t(?:i)?mer|chrono(?:metre)?|stopwatch|sablier|cuisson\s+\d+|sonnerie dans \d+|previens[- ]?moi dans \d+\s*min|brule(?:r|nt)?\s+dans\s+\d+\s*min|au four\b.*\d+\s*min|oeufs?\s+\d+\s*min|pates?\b[^.!?]{0,20}\d+\s*min)\b/],
   ["routine", /\b(?:routin(?:e)?|rutin(?:e)?|morning routine|reveil.*matin|heure de lever|wake up time|preparer (?:le matin|demain matin|demain entre \d{1,2}h)|douche\b.*\b(?:petit[- ]?dej|partir))\b/],
   ["partir", /\b(?:quand partir|heure de depart|leave when|when (?:to|should i) leave|partir pour|partir\s+a\s+kel\s+heur|decoll(?:e|er)\s+a\s+quelle\s+heure|pars\s+a\s+quelle\s+heure|depart\s+(?:pour|gare|train|aero(?:port)?|rdv|medecin)\b|trajet\b.*\b(?:rdv|rendez[- ]?vous|medecin|dentiste|gare|train)|train\s+a\s+\d{1,2}h|marge trajet)\b/],
   ["sommeil", /\b(?:sommeil|cycles? de sommeil|sleep cycles?|heure de coucher|quand (?:me )?coucher|quand dormir|me couche maintenant|aller au lit\b|bien dormir\b|me lever frais\b|bedtime|dodo|endormissement)\b/],
   ["rebours", /\b(?:(?:compte|cpte)\s*a\s*rebours|ephemeride|countdown|combien de jours|combien de temps avant|dans longtemps\b|j-\d+|c'est quand les vacs|vacances dans|dans combien de jours|jours restants)\b/],
-  ["enveloppes", /\b(?:enveloppes?|cash envelopes?|budget semaine|reste par jour|argent de la semaine|tenir jusqu'a dimanche|gerer mes sous cette semaine|ce qu'il me reste cette semaine)\b/],
-  ["addition", /\b(?:addition|split l'addition|partager l'addition|partager la note|diviser la note|bill split|split the bill|qui doit combien|ki\s+doi(?:t)?\s+cb|pourboire|note du resto|au resto\b.*\d+\s*(?:€|eur|euros?)|partage(?:r)?\s+\d+\s*(?:€|eur|euros?)\s+a\s+\d)\b/],
+  ["enveloppes", /(?<!\b(?:ouvre|ouvrir)\s+l')\benvelopp?es?\b|\b(?:cash envelopes?|budget (?:de la )?semaine|budget mensuel|budget du mois|monthly budget|monthly envelopes?|reste par jour|argent de la semaine|tenir jusqu'a dimanche|gerer mes sous cette semaine|ce qu'il me reste cette semaine)\b/],
+  ["addition", /\b(?:addition|split l'addition|partager l'addition|partager la note|diviser la note|bill split|split (?:the|this) bill|split\b[^.!?]{0,28}\b(?:bill|dinner|lunch|check|tab|receipt|meal|brunch)\b|split\s+(?:a\s+)?[$€£]?\d|qui doit combien|ki\s+doi(?:t)?\s+cb|pourboire|note du resto|au resto\b.*\d+\s*(?:€|eur|euros?|e\b)|partage(?:r)?\s+\d+\s*(?:€|eur|euros?|e\b)\s+a\s+\d)/],
   ["abonnements", /\b(?:abonnements?|abos?|subscriptions?|prelevements?|resilier|mensualites|sub ?dial|paye(?:r)?\b[^.!?]{0,24}tous les mois|chaque mois\b[^.!?]{0,24}(?:netflix|spotify|salle|streaming)|(?:netflix|spotify)\b[^.!?]{0,24}(?:spotify|netflix|mois|cher))\b/],
   ["tirelire", /\b(?:tirelire|savings jar|epargner? pour|economiz(?:er|e)|economis(?:er|e)\s+(?:pour|pr|mon|ma|mes|un|une|\d)|mettre\b[^.!?]{0,16}de cote|objectif d'epargne|cagnotte)\b/],
   ["kilo", /\b(?:(?:prix|pri)\s+(?:au|o)\s+(?:kilo|litre)|au kilo|au litre|compare(?:r)?\s+les\s+prix|unit price|balance prix|moins cher entre|lequel est moins cher|\d+\s*(?:g|kg|ml|cl|l)\b[^.!?]{0,24}\d+(?:[.,]\d+)?\s*(?:€|eur|euros?)[^.!?]{0,24}\d+\s*(?:g|kg|ml|cl|l))\b/],
   ["courses", /\b(?:liste de courses|mes courses|courses|shopping list|grocer(?:y|ies)|supermarche|il me manque\b[^.!?]{0,30}(?:tomates?|lait|pain|oeufs?|beurre|avocats?|pates?)|n'oublie pas d'acheter)\b/],
-  ["menu", /\b(?:menu de la semaine|menu semaine|weekly menu|meal plan|repas de la semaine|planning des repas|qu'est[- ]ce qu'on mange|idees? de diners?|menus?)\b/],
+  ["menu", /\b(?:menu de la semaine|menu semaine|weekly menu|meal plan|repas de la semaine|planning des repas|qu'est[- ]ce qu'on mange|idees? de diners?)\b|(?<!\b(?:ouvre|ouvrir|ou est|est)\s+le\s+)\bmenus?\b/],
   ["recette", /\b(?:recet(?:te|e)s?|recipes?|proportions? cuisine|adapter\s+pour\s+\d+\s+pers(?:onnes?)?|(?:faire des )?crepes?\b[^.!?]{0,20}\bpour\s+\d|cuisiner\b[^.!?]{0,24}pour\s+\d)\b/],
   ["corvees", /\b(?:corvee?s?|roue des corvees|chore wheel|chores|taches menageres|qui fait la vaisselle|qui sort les poubelles|qui passe l'aspirateur|tour de role menage|repartir le menage|(?:colloc|coloc)\b.*\bmenage|menage\b.*\b(?:colloc|coloc))\b/],
-  ["prets", /\b(?:prets?|emprunts?|loan tags?|j'ai prete|on m'a prete|objets? pretes?|laisse\b[^.!?]{0,24}chez\s+\w+|doit me rendre|m'a emprunte)\b/],
+  ["prets", /(?<!\b(?:suis|es|est|sont|sommes|etes|etre|sois|soit|pas|deja|tout|presque|bientot|encore)\s+)\bprets?\b|\b(?:emprunts?|loan tags?|j'ai prete|on m'a prete|objets? pretes?|laisse\b[^.!?]{0,24}chez\s+\w+|doit me rendre|m'a emprunte)\b/],
   ["pilulier", /\b(?:pill?ulier|pill ?box|medocs?|medicaments?|comprimes?|prises? de medicaments?|cachets?|gelules?|pilules?|traitement matin)\b/],
   ["eau", /\b(?:hydratation|combien d'eau|boire de l'eau|verre d'eau|water glass|drink water|litres? d'eau|bouteilles? d'eau|presque rien bu|pas assez bu|pense a boire|combien j'ai bu)\b/],
-  ["habitudes", /\b(?:habitudes?|habit grid|habit tracker|suivi d'habitudes|streaks?|casser ma serie|tous les jours\b[^.!?]{0,24}(?:serie|rythme|courir|lire|sport))\b/],
-  ["arrosage", /\b(?:arros(?:age|aj|er)|plantes?|plant watering|monstera|basilic|cactus|pothos|ficus|feuilles qui tombent|terre seche)\b/],
+  ["habitudes", /\b(?:habitudes?|habit(?:s|\s+(?:grid|tracker|dashboard|log|board))|suivi d'habitudes|streaks?|casser ma serie|tous les jours\b[^.!?]{0,24}(?:serie|rythme|courir|lire|sport))\b/],
+  ["arrosage", /\b(?:arros(?:age|aj|er)|plant watering|monstera|basilic|cactus|pothos|ficus|feuilles qui tombent|terre seche)\b|(?<!\b(?:ca|qui|il|elle|tout|app|site|code|serveur|build|test|script|page|truc)\s+)\bplantes?\b/],
   ["frigo", /\b(?:frigo|frigidaire|fridge|quoi cuisiner.*frigo|reste dans le frigo|anti[- ]?gaspi|peremption|periment?|bientot perime|date limite|bac a legumes)\b/],
 ];
 
+/** Offline-fallback ambiguity prompts (`mode: "offline"` only; never used in live mode). */
 const CLARIFY_RULES: ReadonlyArray<{ test: RegExp; qFr: string; qEn: string; cFr: string[]; cEn: string[] }> = [
+  { test: /\b(?:organise ma semaine|organize my week|planifie ma semaine|plan my week|gere ma semaine|manage my week)\b/, qFr: "Pour organiser ta semaine, par quoi veux-tu commencer ?", qEn: "To organize your week, where would you like to start?", cFr: ["Tâches & planning", "Repas de la semaine", "Budget de la semaine", "Agenda Google Calendar"], cEn: ["Tasks & weekly plan", "Weekly meal plan", "Weekly budget envelopes", "Google Calendar schedule"] },
   { test: /\b(?:aide-moi pour ce soir|help me for tonight|quoi faire ce soir|organise ma soiree|pour ce soir)\b/, qFr: "Pour ce soir, tu préfères ouvrir quoi ?", qEn: "What would help for tonight?", cFr: ["Menu de la semaine", "Recette du soir", "Contenu du frigo"], cEn: ["Weekly menu", "Evening recipe", "Fridge check"] },
   { test: /\b(?:organise ma journee|organize my day|planifie ma journee|aide-moi a m'organiser)\b/, qFr: "Quel outil veux-tu pour ta journée ?", qEn: "Which daily tool should I open?", cFr: ["Routine du matin", "Quand partir", "Grille d'habitudes"], cEn: ["Morning routine", "When to leave", "Habit grid"] },
   { test: /\b(?:gere mon budget|manage my budget|gere mon argent|suivre mes depenses)\b/, qFr: "Par quel outil budget veux-tu commencer ?", qEn: "Which budget tool do you need?", cFr: ["Enveloppes semaine", "Mes abonnements", "Ma tirelire"], cEn: ["Weekly envelopes", "Subscriptions", "Savings jar"] },
@@ -99,16 +110,14 @@ const arrNumLit = (n?: ASTNode): number[] | undefined => (n?.k === "Arr" ? n.els
 /** Updates an already-open Outil in place via `mergeStatements` without duplicating the component. */
 export function patchOpenOutilProgram(currentCode: string, toolId: OutilId, prompt: string, lang: OutilLang = "fr"): string {
   const meta = OUTIL_META[toolId];
-  const extracted = extractOutilArgs(toolId, prompt);
-  let stmtId = meta.stmtId;
-  let stateVar = meta.stateVar;
+  const extracted = extractOutilArgs(toolId, prompt, undefined, lang);
+  let stmtId = meta.stmtId, stateVar = meta.stateVar;
   let prevArgs: readonly ASTNode[] = [];
   try {
     for (const stmt of split(tokenize(currentCode))) {
       const expr = parseExpression(stmt.tokens);
       if (expr?.k === "Comp" && expr.name === meta.component) {
-        stmtId = stmt.id;
-        prevArgs = expr.args;
+        stmtId = stmt.id; prevArgs = expr.args;
         const foundState = expr.args.find((a) => a.k === "StateRef");
         if (foundState?.k === "StateRef") stateVar = foundState.n;
         break;
@@ -119,8 +128,7 @@ export function patchOpenOutilProgram(currentCode: string, toolId: OutilId, prom
   const callLine = `${stmtId} = ${buildOutilCall(toolId, lang, stateVar, merged)}`;
   const hasStateDecl = new RegExp(`^\\s*${stateVar.replace("$", "\\$")}\\s*=`, "m").test(currentCode);
   const patchCode = hasStateDecl ? callLine : `${stateVar} = ""\n${callLine}`;
-  const hasExisting = prevArgs.length > 0;
-  if (hasExisting) {
+  if (prevArgs.length > 0) {
     try { return mergeStatements(currentCode, patchCode, "root"); } catch { /* fall through */ }
   }
   const base = currentCode.trim() ? currentCode : `root = Surface([${stmtId}])`;
@@ -148,14 +156,14 @@ function mergeExtractedArgs(toolId: OutilId, prev: readonly ASTNode[], next: Out
     return { title: next.title ?? strLit(prev[0]), items: next.items ? (addMode ? Array.from(new Set([...old, ...next.items])) : next.items) : old };
   }
   if (toolId === "recette") return { title: next.title ?? strLit(prev[0]), servings: next.servings ?? numLit(prev[1]), ingredients: next.ingredients ?? arrStrLit(prev[2]), steps: next.steps ?? arrStrLit(prev[3]) };
-  if (toolId === "eau") {
-    const oldDrinks = arrNumLit(prev[1]) ?? [];
-    return { goalMl: next.goalMl ?? numLit(prev[0]), drinks: next.drinks ? [...oldDrinks, ...next.drinks] : oldDrinks };
-  }
+  if (toolId === "eau") return { goalMl: next.goalMl ?? numLit(prev[0]), drinks: next.drinks ? [...(arrNumLit(prev[1]) ?? []), ...next.drinks] : (arrNumLit(prev[1]) ?? []) };
   return next;
 }
 
-/** Deterministic router covering all 20 Outils and the 18 contract edge cases. */
+/**
+ * Offline-fallback deterministic router for the 20 Outils (`mode: "offline"`, default).
+ * In `"live"` mode, bypasses all regex routing (returns `{ kind: "none" }`) except hard local `fileError`.
+ */
 export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): OutilRouteResult {
   const clean = plain(prompt);
   const lang = detectLang(clean, opts.lang);
@@ -167,7 +175,7 @@ export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): 
     const title = fr ? "Lecture impossible" : "File unreadable";
     return { kind: "tool", toolIds: [], code: buildFallbackProgram(title, note, lang), title, mode: "create", reply: note };
   }
-  if (clean.length < 2) return { kind: "none" };
+  if (opts.mode === "live" || clean.length < 2) return { kind: "none" };
   const connected = new Set((opts.connectedPlugins ?? []).map((p) => p.toLowerCase()));
   for (const [id, label, rx] of PLUGIN_RULES) {
     if (rx.test(clean) && !connected.has(id) && !connected.has(label.toLowerCase())) {
@@ -181,9 +189,7 @@ export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): 
   }
   if (toolIds.length === 0 && HANDOFF_RE.test(clean)) return { kind: "none" };
   const openSet = new Set([...(opts.openToolIds ?? []), ...findOpenOutilsInCode(opts.currentCode)]);
-  if (toolIds.length === 0 && openSet.size > 0 && REFINE_RE.test(clean)) {
-    toolIds = [Array.from(openSet)[0]!];
-  }
+  if (toolIds.length === 0 && openSet.size > 0 && REFINE_RE.test(clean)) toolIds = [Array.from(openSet)[0]!];
   if (toolIds.length > 0) {
     const first = toolIds[0]!;
     if (toolIds.length === 1 && openSet.has(first) && opts.currentCode) {
@@ -191,7 +197,7 @@ export function routeOutilPrompt(prompt: string, opts: RouteOutilOptions = {}): 
       const title = fr ? OUTIL_META[first].titleFr : OUTIL_META[first].titleEn;
       return { kind: "tool", toolIds, code, title, mode: "patch", reply: fr ? `${title} mis à jour sur place.` : `${title} updated in place.` };
     }
-    const argsByTool = Object.fromEntries(toolIds.map((id) => [id, extractOutilArgs(id, prompt, opts.fileContext)])) as Partial<Record<OutilId, OutilCustomArgs>>;
+    const argsByTool = Object.fromEntries(toolIds.map((id) => [id, extractOutilArgs(id, prompt, opts.fileContext, lang)])) as Partial<Record<OutilId, OutilCustomArgs>>;
     const code = buildMultiOutilProgram(toolIds, lang, argsByTool);
     const mode = toolIds.length === 1 && !openSet.has(first) && REOPEN_RE.test(clean) ? "reopen" : "create";
     const title = toolIds.map((id) => (fr ? OUTIL_META[id].titleFr : OUTIL_META[id].titleEn)).join(" · ");
@@ -250,9 +256,7 @@ export function repairOrFallbackOpenUi(raw: string, lang: OutilLang = "fr"): { o
   if (initial.meta.errors.length === 0 && initial.meta.unresolved.length === 0 && hasRenderableSurface(cleaned) && hasValidSurfaceProgram(cleaned, known)) {
     return { ok: true, repaired: false, usedFallback: false, code: cleaned };
   }
-  const kept = new Set<string>();
-  const compIds = new Set<string>();
-  const lines: string[] = [];
+  const kept = new Set<string>(), compIds = new Set<string>(), lines: string[] = [];
   const tryCollect = (src: string) => {
     for (const stmt of split(tokenize(src))) {
       const expr = parseExpression(stmt.tokens);
@@ -265,9 +269,7 @@ export function repairOrFallbackOpenUi(raw: string, lang: OutilLang = "fr"): { o
       }
     }
   };
-  try {
-    tryCollect(cleaned);
-  } catch {
+  try { tryCollect(cleaned); } catch {
     const trimmed = cleaned.split("\n").slice(0, -1).join("\n");
     if (trimmed) { try { tryCollect(trimmed); } catch { /* fallback below */ } }
   }

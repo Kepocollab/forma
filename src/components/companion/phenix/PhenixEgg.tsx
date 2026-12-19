@@ -7,6 +7,8 @@ import { readTraitColors, type TraitColors } from "./phenixRaster";
 import { runPhenix } from "./phenixScript";
 import { PhenixStage } from "./phenixStage";
 import { onPhenix } from "./phenixTrigger";
+import { readZoom } from "../trait/avatarZoom";
+import { traitActorOf } from "../trait/traitSendActor";
 
 interface Run { box: PhenixBox; colors: TraitColors; }
 
@@ -27,11 +29,13 @@ export function PhenixEgg({ anchor, lang }: { anchor: RefObject<HTMLElement | nu
     if (running.current) return true;
     const host = anchor.current, ground = host?.querySelector(".trait-ground-svg"), slot = host?.querySelector(".trait-slot");
     if (!host || !ground || !slot) return false;
-    const r = ground.getBoundingClientRect();
-    if (r.width < 8) return false;
+    const sr = slot.getBoundingClientRect(), gr = ground.getBoundingClientRect();
+    if (gr.width < 8 || sr.width < 8) return false;
+    const size = gr.width * readZoom(), cx = sr.left + sr.width / 2, cy = sr.top + sr.height / 2;
     running.current = true;
     host.dataset.phenix = "";
-    setRun({ box: { left: r.left, top: r.top, size: r.width }, colors: readTraitColors(slot) });
+    traitActorOf(slot)?.snapTo(cx, cy);
+    setRun({ box: { left: cx - size / 2, top: cy - size / 2, size }, colors: readTraitColors(slot) });
     return true;
   }), [anchor]);
 

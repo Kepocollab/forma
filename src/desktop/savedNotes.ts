@@ -129,10 +129,19 @@ export function syncSavedDownloadNodes(nodes: DesktopFileNode[]): void {
   }
 }
 
+const explorerOrDockTarget = (): HTMLElement | null =>
+  typeof document === "undefined"
+    ? null
+    : document.querySelector<HTMLElement>('[data-tb-app="explorer"] .wd-tb-icon')
+      ?? document.querySelector<HTMLElement>('[data-testid="native-dock-handle"]');
+
 export function pulseExplorerTaskbarIcon(): void {
   if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-  const icon = document.querySelector<HTMLElement>('[data-tb-app="explorer"] .wd-tb-icon');
-  icon?.animate(
+  const icon = explorerOrDockTarget();
+  if (!icon) return;
+  icon.classList.add("is-receiving");
+  window.setTimeout(() => icon.classList.remove("is-receiving"), 440);
+  icon.animate(
     [
       { transform: "translate3d(0, 0, 0) scale(1)" },
       { transform: "translate3d(0, -5px, 0) scale(1.14)", offset: 0.35 },
@@ -143,14 +152,14 @@ export function pulseExplorerTaskbarIcon(): void {
   );
 }
 
-/** Flies a closing notebook or torn sheet smoothly into the taskbar Explorer icon. */
+/** Flies a closing notebook or torn sheet smoothly into the taskbar Explorer icon (or native Forma dock). */
 export function animateFlyToExplorer(el: HTMLElement | null, reduced: boolean): number {
   if (!el || reduced || typeof el.animate !== "function") {
     pulseExplorerTaskbarIcon();
     return 0;
   }
   const rect = el.getBoundingClientRect();
-  const target = document.querySelector<HTMLElement>('[data-tb-app="explorer"] .wd-tb-icon')?.getBoundingClientRect();
+  const target = explorerOrDockTarget()?.getBoundingClientRect();
   const tx = target ? target.left + target.width / 2 : window.innerWidth * 0.5;
   const ty = target ? target.top + target.height / 2 : window.innerHeight - 24;
   const dx = tx - (rect.left + rect.width / 2);

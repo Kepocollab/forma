@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { runAuroraWave } from "./aurora/auroraWave";
+import { AURORA_START_EVENT, runAuroraWave } from "./aurora/auroraWave";
 
 interface ClickPoint {
   x: number;
@@ -94,6 +94,7 @@ export function runThemeWave(nextTheme: "dark" | "light", applyReactState: () =>
   const auroraStarted = runAuroraWave(nextTheme, x, () => {
     applyDomTheme(nextTheme);
     flushSync(() => {
+      window.dispatchEvent(new CustomEvent(AURORA_START_EVENT));
       applyReactState();
       window.dispatchEvent(new CustomEvent("forma:theme-sync", { detail: nextTheme }));
     });

@@ -24,6 +24,11 @@ export interface LatticeGrid {
 }
 
 const PRISM_VARS = ["--warning", "--ink-iris", "--signal", "--ink-teal"] as const;
+/** Dark-mode lattice palette kept intact while the dark sky retreats during Dawn. */
+export const DARK_LATTICE_PALETTE: { readonly prism: readonly RgbTuple[]; readonly dotFill: string } = {
+  prism: [[233, 168, 76], [226, 130, 94], [108, 180, 217], [87, 184, 148]],
+  dotFill: "rgba(245, 241, 233, 0.09)",
+};
 const SPREAD = 210;
 const RESTORE = 2.8;
 const DAMP = 5.2;
@@ -137,6 +142,34 @@ export function stepWaveGrid(g: LatticeGrid, dt: number): boolean {
     }
   }
   return maxEnergy >= 0.005;
+}
+
+export const GLOW_CELL = 24;
+
+/** Pre-renders tinted soft radial glow sprites once per theme so frames blit via drawImage (zero arc() tessellation). */
+export function buildGlowAtlas(lut: PrismLut): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const atlas = document.createElement("canvas");
+  atlas.width = lut.size * GLOW_CELL;
+  atlas.height = GLOW_CELL * 2;
+  const actx = atlas.getContext?.("2d");
+  if (!actx || typeof actx.createRadialGradient !== "function") return null;
+  const half = GLOW_CELL * 0.5;
+  for (let row = 0; row < 2; row++) {
+    const palette = row === 0 ? lut.base : lut.hot;
+    const cy = row * GLOW_CELL + half;
+    for (let i = 0; i < lut.size; i++) {
+      const cx = i * GLOW_CELL + half;
+      const g = actx.createRadialGradient(cx, cy, 0, cx, cy, half);
+      const rgb = palette[i]!;
+      g.addColorStop(0, rgb);
+      g.addColorStop(0.45, rgb.replace("rgb(", "rgba(").replace(")", ",0.48)"));
+      g.addColorStop(1, rgb.replace("rgb(", "rgba(").replace(")", ",0)"));
+      actx.fillStyle = g;
+      actx.fillRect(i * GLOW_CELL, row * GLOW_CELL, GLOW_CELL, GLOW_CELL);
+    }
+  }
+  return atlas;
 }
 
 export function fillPixel(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {

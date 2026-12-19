@@ -15,11 +15,7 @@ import { GoogleWorkspaceMenu } from "./GoogleWorkspaceMenu";
 const baseTopBar: TopBarProps = {
   theme: "light",
   onToggleTheme: () => undefined,
-  inspectorOpen: false,
-  onToggleInspector: () => undefined,
   isStreaming: false,
-  onReset: () => undefined,
-  canReset: false,
   mode: "live",
   liveAvailable: true,
 };
@@ -57,7 +53,7 @@ describe("GoogleWorkspaceMenu", () => {
   });
 
   it("positions immediately left of the Settings button in TopBar without breaking existing props", () => {
-    const html = renderToStaticMarkup(<TopBar {...baseTopBar} showHome />);
+    const html = renderToStaticMarkup(<TopBar {...baseTopBar} />);
     const triggerIdx = html.indexOf('data-testid="google-workspace-trigger"');
     const settingsIdx = html.indexOf('data-testid="space-more"');
     expect(triggerIdx).toBeGreaterThan(-1);
@@ -70,10 +66,19 @@ describe("GoogleWorkspaceMenu", () => {
     expect(tsx).not.toContain("ConnectCard");
     expect(tsx).not.toContain("Alex Martin");
     expect(tsx).toContain("startGoogleAuth");
+    expect(tsx).toContain("startBrowserGoogleAuth");
+    expect(tsx).toContain("saveGoogleClientId");
     expect(tsx).toContain("disconnectGoogle");
     expect(tsx).toContain("openGoogleAuthPopup");
-    expect(tsx).toContain("FORMA_GOOGLE_CLIENT_ID");
+    expect(tsx).not.toContain("Vercel");
+    expect(tsx).not.toContain(".env");
+    expect(tsx).not.toContain("FORMA_GOOGLE_CLIENT_ID");
+    expect(tsx).toContain('data-testid="google-demo-btn"');
+    expect(tsx).toContain('data-testid="google-demo-open"');
+    expect(tsx).toContain('data-testid="google-demo-exit"');
     expect(tsx).toContain("https://console.cloud.google.com/apis/credentials");
+    expect(tsx).toContain('data-testid="google-client-id-input"');
+    expect(tsx).toContain('data-testid="google-copy-redirect"');
     expect(tsx).toContain("gw-account-section");
     expect(tsx).toContain("gw-view-swap");
     expect(tsx).toContain("gw-sub-drawer");
@@ -84,14 +89,19 @@ describe("GoogleWorkspaceMenu", () => {
 
   it("keeps googleMenu.css GPU-only, caret-free, zero status dots, and honors reduced motion", () => {
     const css = readFileSync(new URL("../../styles/googleMenu.css", import.meta.url), "utf8");
+    const tsx = readFileSync(new URL("./GoogleWorkspaceMenu.tsx", import.meta.url), "utf8");
     expect(css).not.toContain("gw-caret");
     expect(css).not.toMatch(/transition:[^;{}]*\b(?:left|top)\s+\d/);
     expect(css).toContain("prefers-reduced-motion: reduce");
     expect(css).toContain("min-height: 44px");
+    expect(css).toMatch(/\.gw-account-section\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1;/);
+    expect(css).not.toMatch(/font-size:\s*11(?:\.\d+)?px/);
     expect(css).toMatch(/\.gw-sub-drawer\s*\{[^}]*grid-template-rows:\s*0fr/);
     expect(css).toMatch(/\.gw-sub-drawer\[data-open="true"\]\s*\{[^}]*grid-template-rows:\s*1fr/);
     expect(css).toContain(".gw-view-swap");
     expect(css).toContain(".gw-item .gw-item-sub[data-on]::before { display: none; }");
+    expect(tsx).toContain('.closest(".gw-account-section")');
+    expect(tsx).toContain("useLayoutEffect(() => { clearRoving(); }, [viewKey, showSetup, error, clearRoving]);");
   });
 
   it("maps live Gmail, Drive, and Calendar payloads cleanly without leaking demo data", () => {
@@ -124,5 +134,12 @@ describe("GoogleWorkspaceMenu", () => {
       },
     ], "2026-12-17", "en");
     expect(events[0]).toMatchObject({ id: "e1", title: "Design Sync", visio: true, htmlLink: "https://calendar.google.com/event?eid=1" });
+  });
+
+  it("returns realistic English demo Gmail, Drive, and Calendar items when lang is en", async () => {
+    const { buildDriveDocs, buildGmailItems, buildInitialCalendarEvents } = await import("@/openui/components/outils/workspace/workspaceLogic");
+    expect(buildGmailItems("inbox", "", "en")[0]?.subject).toContain("Invoice #2026-1142");
+    expect(buildDriveDocs("", "en")[0]?.folder).toBe("Finance");
+    expect(buildInitialCalendarEvents("en")[0]?.title).toContain("Pixelle team stand-up");
   });
 });

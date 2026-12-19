@@ -12,7 +12,11 @@ const normalize = (raw: string): string =>
 
 const SELF_REFLEXIVE_RE = /\b(?:dessine[- ]?toi|redessine[- ]?toi|mets[- ]?toi|met[- ]?toi|fais[- ]?toi|donne[- ]?toi|trouve[- ]?toi|cree[- ]?toi|invente[- ]?toi|choisis[- ]?toi|compose[- ]?toi|offre[- ]?toi|stylise[- ]?(?:toi|doit|toit)|relook(?:e|er)?[- ]?(?:toi|doit)?|habille[- ]?toi|deguise[- ]?toi|transforme[- ]?toi|change[- ]?toi|accessoirise[- ]?toi|personnalise[- ]?toi|customise[- ]?toi|pimp(?:e)?[- ]?toi|ajoute[- ]?toi|coiffe[- ]?toi|enfile[- ]?toi|te donner|se donner|sur toi|sur ta tete|sur tes yeux|dans ta main|dans tes mains|pour toi|ton avatar|ton design|ton apparence|ta tete|draw yourself|draw on yourself|style yourself|dress yourself|turn yourself|pimp yourself|put on yourself|on your head|on your eyes|in your hand|give yourself|your design|your appearance|your avatar)\b/i;
 
-const EXTERNAL_TOOL_RE = /\b(?:carnet|notebook|bloc[- ]?notes?|planning|agenda|calendrier|calendar|budget|depenses?|devis|factures?|tableau|tableur|excel|powerpoint|spreadsheet|liste|checklist|to-?do|taches?|recettes?|itineraire|cv|lettre|rapport|resume|synthese|pdf|csv|fichiers?|files?|dossiers?|folders?|explorateur|explorer|chrome|google|youtube|wikipedia|internet|navigateur|browser|site|url|e-?mail|mail|courriel|sms|texto|whatsapp|message|musique|spotify|playlist)\b/i;
+const EXTERNAL_TOOL_RE = /\b(?:carnet|notebook|bloc[- ]?notes?|planning|agenda|calendrier|calendar|budget|depenses?|devis|factures?|tableau|tableur|excel|powerpoint|spreadsheet|liste|checklist|to-?do|taches?|recettes?|itineraire|cv|lettre|rapport|resume|synthese|pdf|csv|fichiers?|files?|dossiers?|folders?|explorateur|explorer|chrome|google|youtube|wikipedia|internet|navigateur|browser|site|url|e-?mail|mail|courriel|sms|texto|whatsapp|message|musique|spotify|playlist|minuteur|minutuer|minuter|timer|pomodoro|countdown|rebours|cuisson|kitchen)\b/i;
+
+const TIMER_DURATION_RE = /\b\d+\s*(?:min(?:utes?)?|mn|m|sec(?:ondes?|onds?)?|s|h(?:eures?|ours?)?)\b|\b\d+[- ]minute\b/i;
+const STOPWATCH_HOLD_RE = /\b(?:tiens|tenir|prends|prendre|equipe|equiper|porte|porter|enfile|enfiler|hold|grab|equip|wear)\b/i;
+const STOPWATCH_ACTION_RE = /\b(?:ouvre|open|lance|launch|demarre|start|set|regle|mets un|met un|fais[- ]?moi|donne[- ]?moi|create|make|show|pour|for)\b/i;
 
 const NON_AVATAR_QUERY_RE = /\b(?:combien coute|prix d|ou acheter|achete[- ]?moi|acheter|buy me|where to buy|how much|order me|commande[- ]?moi|recette d|recipe for|histoire d|history of|definition d|c'est quoi|what is a|what are|quelle heure|what time|quel temps|meteo|weather|couronne dentaire|couronne des rois|galette|lunettes de toilette|blague|joke)\b/i;
 
@@ -76,7 +80,7 @@ const ITEM_RULES: readonly { id: AccessoryId; re: RegExp }[] = [
   { id: "tool-mic", re: /\b(?:micro(?:phone)?|mic)\b/i },
   { id: "tool-pencil", re: /\b(?:crayon|stylo|plume|pencil|pen)\b/i },
   { id: "tool-coffee", re: /\b(?:tasse(?: de (?:cafe|the))?|cafe|caffee|mug|(?:un|du) the|coffee|tea)\b/i },
-  { id: "tool-stopwatch", re: /\b(?:chronometre|chrono|sablier|montre de poche|stopwatch|timer)\b/i },
+  { id: "tool-stopwatch", re: /\b(?:chronometre|chrono|sablier|montre de poche|stopwatch)\b/i },
   { id: "tool-compass", re: /\b(?:boussole|compass)\b/i },
   { id: "tool-magnifier", re: /\b(?:loupe(?: a main)?|magnifying glass|magnifier)\b/i },
   { id: "tool-calculator", re: /\b(?:calculette|calculatrice|boulier|calculator)\b/i },
@@ -148,8 +152,9 @@ export function classifyAccessoryIntent(raw: string, outfit: AccessoryOutfit): A
   // 1. Explicit negation ("ne te dessine rien", "ne mets pas de chapeau", "don't wear a hat")
   if (NEGATION_NO_EQUIP_RE.test(clean) && !REMOVE_VERB_RE.test(clean)) return null;
 
-  // 2. Anti-hallucination shield: never hijack notebook/planning/budget/web/file/buying prompts
+  // 2. Anti-hallucination shield: never hijack notebook/planning/budget/web/file/timer/buying prompts
   if (!isSelfReflexive && (EXTERNAL_TOOL_RE.test(clean) || NON_AVATAR_QUERY_RE.test(clean))) return null;
+  if (!isSelfReflexive && TIMER_DURATION_RE.test(clean) && /\b(?:chronometre|chrono|sablier|stopwatch)\b/i.test(clean)) return null;
 
   // 3. Explicit removal ("enlève ton chapeau", "retire tout", "reviens au naturel", "take off your glasses")
   if (REMOVE_VERB_RE.test(clean)) {
@@ -165,6 +170,7 @@ export function classifyAccessoryIntent(raw: string, outfit: AccessoryOutfit): A
   const usedCats = new Set<AccessoryCategory>();
   for (const rule of ITEM_RULES) {
     if (!rule.re.test(clean)) continue;
+    if (rule.id === "tool-stopwatch" && !isSelfReflexive && (!STOPWATCH_HOLD_RE.test(clean) || STOPWATCH_ACTION_RE.test(clean))) continue;
     const cat = ACCESSORY_BY_ID.get(rule.id)?.cat;
     if (cat && !usedCats.has(cat)) {
       usedCats.add(cat);

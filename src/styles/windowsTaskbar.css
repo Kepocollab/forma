@@ -107,11 +107,11 @@
 .wd-tray { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 7px; border-radius: 8px; color: var(--wd-fg); }
 .wd-tray svg { display: block; flex: none; }
 .wd-clock {
-  display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px;
-  padding: 2px 6px 2px 7px; font: 400 11px/1.15 var(--wd-font); font-variant-numeric: tabular-nums;
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px;
+  padding: 1px 6px 1px 7px; font: 400 12px/1.1 var(--wd-font); font-variant-numeric: tabular-nums;
 }
 .wd-clock-time { font-size: 12px; font-weight: 600; letter-spacing: -0.01em; }
-.wd-clock-date { font-size: 10.5px; color: var(--wd-fg-2); }
+.wd-clock-date { font-size: 12px; color: var(--wd-fg-2); }
 .wd-taskbar button:focus-visible, .wd-start button:focus-visible {
   outline: 2px solid var(--wd-accent); outline-offset: 2px;
 }
@@ -174,7 +174,7 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 14px -6px color-mix(in srgb, var(--wd-accent) 80%, transparent);
 }
 .wd-start-empty { grid-column: 1 / -1; margin: 0; padding: 26px 0; text-align: center; font: 400 12px/1.6 var(--wd-font); color: var(--wd-fg-2); }
-.wd-start-empty span { display: block; font-size: 11px; opacity: 0.85; }
+.wd-start-empty span { display: block; font-size: 12px; opacity: 0.85; }
 .wd-start-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 28px;
   border-top: 1px solid var(--wd-line); background: color-mix(in srgb, var(--wd-fg) 3%, transparent);
@@ -187,7 +187,7 @@
 }
 .wd-start-user-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wd-start-user-text strong { font: 560 12.5px/1.2 var(--wd-font); }
-.wd-start-user-text small { font: 400 11px/1.2 var(--wd-font); color: var(--wd-fg-2); }
+.wd-start-user-text small { font: 400 12px/1.2 var(--wd-font); color: var(--wd-fg-2); }
 .wd-start-power {
   display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px;
   border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--wd-fg);
@@ -207,9 +207,9 @@
   .wd-taskbar { gap: 4px; padding: 0 8px; }
   .wd-taskbar .wd-tb-center { gap: 1px; padding: 2px; border-radius: 13px; }
   .wd-taskbar .wd-tb-btn { width: 32px; height: 32px; border-radius: 9px; }
-  .wd-taskbar .wd-tb-right { height: 32px; padding: 0 4px 0 1px; gap: 0; border-radius: 11px; }
+  .wd-taskbar .wd-tb-right { height: 34px; padding: 0 4px 0 1px; gap: 0; border-radius: 11px; }
   .wd-taskbar .wd-tb-theme { width: 26px; height: 26px; }
-  .wd-taskbar .wd-clock { padding: 1px 3px 1px 2px; }
+  .wd-taskbar .wd-clock { padding: 1px 3px 1px 2px; line-height: 1.05; gap: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

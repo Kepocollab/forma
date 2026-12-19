@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode, type RefObject } from "react";
-import { X } from "lucide-react";
 import { cancelOutilDraw, enqueueOutilDraw, type DrawState } from "@/openui/components/outils/cadre/traitDrawEngine";
 import { prefersReduced } from "@/openui/components/outils/cadre/outilKit";
+import { WidgetActionBar } from "@/openui/components/outils/cadre/WidgetActionBar";
 
 export interface RichSurfaceFrameProps {
   readonly drawKey: string;
@@ -10,13 +10,20 @@ export interface RichSurfaceFrameProps {
   readonly className: string;
   readonly cardRef: RefObject<HTMLDivElement | null>;
   readonly onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  readonly onSave?: () => void;
+  readonly expanded?: boolean;
+  readonly onToggleExpand?: () => void;
   readonly onClose: () => void;
   readonly closing?: boolean;
   readonly closeLabel: string;
+  readonly lang?: "fr" | "en";
   readonly children: ReactNode;
 }
 
-export function RichSurfaceFrame({ drawKey, restored, streaming, className, cardRef, onContextMenu, onClose, closing = false, closeLabel, children }: RichSurfaceFrameProps) {
+export function RichSurfaceFrame({
+  drawKey, restored, streaming, className, cardRef, onContextMenu,
+  onSave, expanded = false, onToggleExpand, onClose, closing = false, closeLabel, lang = "fr", children,
+}: RichSurfaceFrameProps) {
   const [drawState, setDrawState] = useState<DrawState>(() => (restored || prefersReduced() ? "drawn" : "pending"));
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -55,14 +62,15 @@ export function RichSurfaceFrame({ drawKey, restored, streaming, className, card
           className={`rich-draw-card ${className}`}
           onContextMenu={onContextMenu}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={closeLabel}
-            className="forma-press forma-focus-glow absolute right-3.5 top-3.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-          >
-            <X size={14} strokeWidth={2} aria-hidden="true" />
-          </button>
+          <WidgetActionBar
+            variant="inset"
+            lang={lang}
+            expanded={expanded}
+            closeLabel={closeLabel}
+            onSave={onSave}
+            onToggleExpand={onToggleExpand}
+            onClose={onClose}
+          />
           {children}
         </div>
       </div>

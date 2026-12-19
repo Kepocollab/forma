@@ -9,14 +9,19 @@ interface Drag {
   pointer: number;
 }
 
-const BLOCKERS = ".wd-icon, .wd-win, .wd-taskbar, .wd-start, .wd-start-scrim, .wd-menu";
+export const STAGE_INTERACTIVE_ZONES =
+  ".wd-icon, .wd-win, .ft-win, .rp-card, .rp-dock, .rp-pin, .wd-taskbar, .wd-start, .wd-start-scrim, .wd-menu, .forma-toast-anchor, .sf-modal-panel, .outil-ctx-menu, .outil-dp, .ep-add-pop, .fs-popup, .oui-sheet, [data-forma-portal]";
+
+export function isInsideStageZone(target: EventTarget | null, selector = STAGE_INTERACTIVE_ZONES): boolean {
+  return target instanceof Element && Boolean(target.closest(selector));
+}
 
 export function useMarquee(onSelect: (ids: string[]) => void) {
   const boxRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
 
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest(BLOCKERS)) return;
+    if (e.button !== 0 || isInsideStageZone(e.target)) return;
     const host = e.currentTarget;
     const rects = Array.from(host.querySelectorAll<HTMLElement>(".wd-icon[data-id]"), (el) => ({
       id: el.dataset.id ?? "",

@@ -27,7 +27,7 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   },
   routine: {
     sig: "MorningRoutine(departure, steps, $state, lang)",
-    note: 'departure: "HH:MM"; steps: array of "Label:minutes" (each 1..90 min).',
+    note: 'departure: "HH:MM"; steps: concrete array of "Label:minutes" (each 10..90 min, e.g. ["Shower:12", "Breakfast:15"], never "Task 1").',
     call: (l, s) => `MorningRoutine("08:15", [${J(l === "fr" ? "Douche:8" : "Shower:8")}, ${J(l === "fr" ? "Petit-déj:10" : "Breakfast:10")}], ${s}, ${J(l)})`,
   },
   partir: {
@@ -47,18 +47,18 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   },
   /* ── Argent (5) ── */
   enveloppes: {
-    sig: "WeeklyEnvelopes(envelopes, $state, lang)",
-    note: 'envelopes: array of "Name:budget:left" (numbers, no currency symbol).',
-    call: (l, s) => `WeeklyEnvelopes([${J(`${l === "fr" ? "Courses" : "Groceries"}:90:55`)}, ${J(`${l === "fr" ? "Sorties" : "Fun"}:40:18`)}], ${s}, ${J(l)})`,
+    sig: "WeeklyEnvelopes(envelopes, $state, lang, period)",
+    note: 'envelopes: concrete array of "Name:budget:left" (numbers, no currency symbol; e.g. ["Groceries:90:55", "Dining:40:18"], never "Item 1"); period: "month" for monthly budgets, "week" for weekly.',
+    call: (l, s) => `WeeklyEnvelopes([${J(`${l === "fr" ? "Courses" : "Groceries"}:90:55`)}, ${J(`${l === "fr" ? "Sorties" : "Fun"}:40:18`)}], ${s}, ${J(l)}, "week")`,
   },
   addition: {
     sig: "BillSplit(place, people, items, tip, $state, lang)",
-    note: 'place: string; people: names[]; items: "Dish:price:mask" where mask "1,0,1" matches people order (if user gives only a total like 84€ for 3, emit ["Addition:84:1,1,1"] — NEVER []); tip: number 0..25.',
-    call: (l, s) => `BillSplit(${J(l === "fr" ? "Bistrot" : "Bistro")}, ["Alex", "Sam"], ["Pizza:14:1,1", "Salade:9:0,1"], 10, ${s}, ${J(l)})`,
+    note: 'place: short venue string; people: natural short names[] (e.g. ["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"] — NEVER "Friend 1".."Friend 4" or "Person 1"); items: concrete "Dish:price:mask" where mask "1,0,1" matches people order (if user gives only a total like $78.10 for 4, emit ["Dinner:78.10:1,1,1,1"] — NEVER []); tip: number 0..25.',
+    call: (l, s) => `BillSplit(${J(l === "fr" ? "Bistrot" : "Dinner")}, ["You", "Alex", "Sam", "Maya"], [${J(l === "fr" ? "Salade:9:0,1,0,0" : "Salad:9:0,1,0,0")}, ${J("Pizza:14:1,1,1,1")}], 0, ${s}, ${J(l)})`,
   },
   abonnements: {
     sig: "SubDial(subs, $state, lang)",
-    note: 'subs: array of "Name:day:price" (day 1..31).',
+    note: 'subs: concrete array of "Name:day:price" (day 1..31; e.g. ["Music:12:10.99", "Gym:1:29.90"], never "Item 1").',
     call: (l, s) => `SubDial([${J(`${l === "fr" ? "Musique" : "Music"}:12:10.99`)}, ${J(`${l === "fr" ? "Salle" : "Gym"}:1:29.90`)}], ${s}, ${J(l)})`,
   },
   tirelire: {
@@ -69,27 +69,27 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   kilo: {
     sig: "UnitPriceScale(itemA, itemB, $state, lang)",
     note: 'each item: "Name:price:qty:unit" with unit g|kg|cl|l|pièce.',
-    call: (l, s) => `UnitPriceScale("Café 250g:4.20:250:g", "Café 1kg:13.90:1:kg", ${s}, ${J(l)})`,
+    call: (l, s) => `UnitPriceScale(${J(l === "fr" ? "Café 250g:4.20:250:g" : "Coffee 250g:4.20:250:g")}, ${J(l === "fr" ? "Café 1kg:13.90:1:kg" : "Coffee 1kg:13.90:1:kg")}, ${s}, ${J(l)})`,
   },
   /* ── Maison (5) ── */
   courses: {
     sig: "ShoppingList(title, items, $state, lang)",
-    note: "title: string; items: array of item strings.",
+    note: 'title: string; items: concrete array of item strings (e.g. ["Sourdough bread", "Milk"], never "Item 1").',
     call: (l, s) => `ShoppingList(${J(l === "fr" ? "Courses" : "Groceries")}, [${J(l === "fr" ? "Pain" : "Bread")}, ${J(l === "fr" ? "Lait" : "Milk")}], ${s}, ${J(l)})`,
   },
   menu: {
     sig: "WeeklyMenu(meals, $state, lang)",
-    note: 'meals: array of "Day meal: Dish" with French day prefixes (e.g. "Lun. soir: ...", "Mar. midi: ..."). If user asks for meal ideas/a weekly menu, fill 5-7 balanced meals.',
-    call: (l, s) => `WeeklyMenu([${J(`${l === "fr" ? "Lun. soir" : "Lun. dinner"}: ${l === "fr" ? "Curry lentilles" : "Lentil curry"}`)}, ${J(`${l === "fr" ? "Mar. midi" : "Mar. lunch"}: ${l === "fr" ? "Salade" : "Salad"}`)}], ${s}, ${J(l)})`,
+    note: 'meals: array of "Day meal: Dish" (e.g. "Mon. dinner: Lentil curry" or "Lun. soir: ..."). If user asks for meal ideas/a weekly menu, fill 5-7 balanced meals.',
+    call: (l, s) => `WeeklyMenu([${J(`${l === "fr" ? "Lun. soir" : "Mon. dinner"}: ${l === "fr" ? "Curry lentilles" : "Lentil curry"}`)}, ${J(`${l === "fr" ? "Mar. midi" : "Tue. lunch"}: ${l === "fr" ? "Salade" : "Salad"}`)}], ${s}, ${J(l)})`,
   },
   recette: {
     sig: "RecipeCard(title, servings, ingredients, steps, $state, lang)",
     note: "title: string; servings: integer 1..12; ingredients[]: strings; steps[]: strings. If user names a dish (e.g. crêpes pour 6), fill real concise ingredients scaled to servings and 3-5 short steps.",
-    call: (l, s) => `RecipeCard(${J(l === "fr" ? "Crêpes" : "Pancakes")}, 4, ["250 g farine", "50 cl lait", "3 œufs"], ["Mélanger", "Cuire 2 min"], ${s}, ${J(l)})`,
+    call: (l, s) => `RecipeCard(${J(l === "fr" ? "Crêpes" : "Pancakes")}, 4, ${l === "fr" ? '["250 g farine", "50 cl lait", "3 œufs"]' : '["250 g flour", "500 ml milk", "3 eggs"]'}, ${l === "fr" ? '["Mélanger", "Cuire 2 min"]' : '["Whisk", "Cook 2 min"]'}, ${s}, ${J(l)})`,
   },
   corvees: {
     sig: "ChoreWheel(people, chores, $state, lang)",
-    note: "people: names[]; chores: task strings[].",
+    note: 'people: natural short names[] (e.g. ["You", "Maya", "Sam", "Leo"] — NEVER "Person 1" or "Friend 1"); chores: concrete task strings[] (never "Task 1").',
     call: (l, s) => `ChoreWheel(["Alex", "Sam"], [${J(l === "fr" ? "Vaisselle" : "Dishes")}, ${J(l === "fr" ? "Poubelles" : "Trash")}], ${s}, ${J(l)})`,
   },
   prets: {
@@ -127,22 +127,22 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   "git-commit": {
     sig: "GitCommitBox(repo, branch, files, $state, lang)",
     note: "repo, branch: strings; files: array of file path strings ([] if none).",
-    call: (l, s) => `GitCommitBox("mon-projet", "main", ["README.md", "app.ts"], ${s}, ${J(l)})`,
+    call: (l, s) => `GitCommitBox(${J(l === "fr" ? "mon-projet" : "my-project")}, "main", ["README.md", "app.ts"], ${s}, ${J(l)})`,
   },
   "git-temps": {
     sig: "GitTimeMachine(repo, $state, lang)",
     note: "repo: string.",
-    call: (l, s) => `GitTimeMachine("mon-projet", ${s}, ${J(l)})`,
+    call: (l, s) => `GitTimeMachine(${J(l === "fr" ? "mon-projet" : "my-project")}, ${s}, ${J(l)})`,
   },
   "git-branches": {
     sig: "GitBranchSwitch(repo, activeBranch, $state, lang)",
     note: "repo, activeBranch: strings.",
-    call: (l, s) => `GitBranchSwitch("mon-projet", "main", ${s}, ${J(l)})`,
+    call: (l, s) => `GitBranchSwitch(${J(l === "fr" ? "mon-projet" : "my-project")}, "main", ${s}, ${J(l)})`,
   },
   "git-pont": {
     sig: "GitSyncBridge(repo, ahead, behind, $state, lang)",
     note: "repo: string; ahead, behind: integers >= 0.",
-    call: (l, s) => `GitSyncBridge("mon-projet", 2, 1, ${s}, ${J(l)})`,
+    call: (l, s) => `GitSyncBridge(${J(l === "fr" ? "mon-projet" : "my-project")}, 2, 1, ${s}, ${J(l)})`,
   },
   "git-conflit": {
     sig: "GitConflictArbiter(branch, $state, lang)",
@@ -162,17 +162,17 @@ const TOOL_SPECS: Readonly<Record<DrawableToolId, ToolPromptSpec>> = {
   "gh-issues": {
     sig: "GitHubIssuesBoard(title, items, $state, lang)",
     note: 'title: string; items: array of "Title|repo" strings ([] if none).',
-    call: (l, s) => `GitHubIssuesBoard(${J(l === "fr" ? "Tickets ouverts" : "Open issues")}, [${J(`${l === "fr" ? "Bug connexion" : "Login bug"}|mon-projet`)}], ${s}, ${J(l)})`,
+    call: (l, s) => `GitHubIssuesBoard(${J(l === "fr" ? "Tickets ouverts" : "Open issues")}, [${J(`${l === "fr" ? "Bug connexion" : "Login bug"}|${l === "fr" ? "mon-projet" : "my-project"}`)}], ${s}, ${J(l)})`,
   },
   "gh-ci": {
     sig: "GitHubCiBench(repo, failingStep, $state, lang)",
     note: 'repo: string; failingStep: "workflow::job" string.',
-    call: (l, s) => `GitHubCiBench("mon-projet", "tests::unit", ${s}, ${J(l)})`,
+    call: (l, s) => `GitHubCiBench(${J(l === "fr" ? "mon-projet" : "my-project")}, "tests::unit", ${s}, ${J(l)})`,
   },
   "gh-depot": {
     sig: "GitHubRepoShelf(repo, $state, lang)",
     note: "repo: string.",
-    call: (l, s) => `GitHubRepoShelf("mon-projet", ${s}, ${J(l)})`,
+    call: (l, s) => `GitHubRepoShelf(${J(l === "fr" ? "mon-projet" : "my-project")}, ${s}, ${J(l)})`,
   },
   /* ── Workspace (3) ── */
   gmail: {
@@ -237,13 +237,14 @@ export function buildToolStrictPrompt(toolId: DrawableToolId, lang: "fr" | "en")
     "Rules:",
     "- Extract the user's EXACT items, numbers, prices, quantities, names, times, dates, and titles from their message.",
     "- Keep strings concise (<= 44 chars) and valid JSON double-quoted strings.",
+    '- NEVER use generic numbered placeholders ("Friend 1", "Friend 2", "Friend 3", "Friend 4", "Person 1", "Item 1", "Option 1", "Task 1"). When the user mentions a count (e.g. "4 friends"), emit natural short editable names (["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"]) and concrete domain items ready for inline editing.',
     '- NEVER invent unrequested filler items if the user didn\'t mention them; pass [] or "" for unmentioned optional arrays/strings (or keep defaults only when required, like minutes 1..60).',
     "- Respect exact numeric bounds (KitchenTimer minutes 1..60, BillSplit tip 0..25, SavingsJar weekly 5..100, RecipeCard servings 1..12, WaterGlass goalMl 500..5000).",
-    `- Use ${J(lang)} for the final lang argument.`,
+    `- Match the user's language and currency symbol (${J(lang)} for the final lang argument; never emit French text or € for an English/$ prompt).`,
   ].join("\n");
 }
 
-/** Builds a populated, directly manipulable WeightedMatrix fallback for `A vs B` desktop comparisons. */
+/** Builds an honest, blank offline WeightedMatrix fallback for `A vs B` desktop comparisons (zero fabricated criteria or scores). */
 export function buildDesktopCompareFallback(prompt: string, lang: Lang): string | null {
   const cleaned = prompt.trim().replace(/^(?:compare(?:r|-moi)?|choisi[rs]?|j['’]h[ée]site\s+entre|which\s+is\s+better|between|entre)\s+/i, "").replace(/\s+(?:pour|for)\s+[^?!.]+$/i, "").replace(/[?!.]+$/, "");
   let parts = cleaned.split(/\s+(?:vs\.?|versus|contre)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 48);
@@ -254,24 +255,15 @@ export function buildDesktopCompareFallback(prompt: string, lang: Lang): string 
   const opts = parts.slice(0, 4);
   const fr = lang !== "en";
   const title = opts.join(" vs ");
-  const crits = fr
-    ? [["c0", "perf", "Performance", 40], ["c1", "auto", "Autonomie & mobilité", 35], ["c2", "prix", "Rapport qualité-prix", 25]] as const
-    : [["c0", "perf", "Performance", 40], ["c1", "auto", "Battery & mobility", 35], ["c2", "prix", "Value", 25]] as const;
-  const presets = [[85, 88, 79], [82, 78, 76], [79, 82, 84], [76, 80, 80]];
   const rows = opts.map((name, i) => {
-    const id = `opt${i}`, sc = presets[i % presets.length]!;
-    const sub = fr ? `Option ${String.fromCharCode(65 + i)}` : `Option ${String.fromCharCode(65 + i)}`;
-    const pro = fr ? "Pondère chaque critère selon ton usage" : "Weight each criterion to match your priority";
-    const con = fr ? "Ajuste les curseurs pour départager" : "Tune weights to compare trade-offs";
-    return `o${i} = MatrixCandidate(${J(id)}, ${J(name)}, ${J(sub)}, [${sc.join(", ")}], ${J(pro)}, ${J(con)}, ${J(sub)}, @Set($pick, ${J(id)}))`;
+    const id = `opt${i}`;
+    return `o${i} = MatrixCandidate(${J(id)}, ${J(name)}, "", [], "", "", "", @Set($pick, ${J(id)}))`;
   });
   return [
     "root = Surface([head, board])",
-    '$pick = "opt0"',
-    ...crits.map(([, , , w], i) => `$w${i} = ${w}`),
-    `head = SurfaceHeader(${J(title)}, ${J(fr ? "Pondération interactive" : "Interactive weighting")})`,
-    `board = WeightedMatrix(${J(fr ? "Critères de décision" : "Decision criteria")}, $pick, [${crits.map(([id]) => id).join(", ")}], [${opts.map((_, i) => `o${i}`).join(", ")}])`,
-    ...crits.map(([id, key, label], i) => `${id} = MatrixCriterion(${J(key)}, ${J(label)}, $w${i})`),
+    '$pick = ""',
+    `head = SurfaceHeader(${J(title)}, ${J(fr ? "Hors-ligne · critères à préciser" : "Offline · add criteria")})`,
+    `board = WeightedMatrix(${J(fr ? "Options à comparer" : "Options to compare")}, $pick, [], [${opts.map((_, i) => `o${i}`).join(", ")}])`,
     ...rows,
   ].join("\n");
 }

@@ -13,6 +13,7 @@ export interface LivePreviewFieldProps {
   lang: "fr" | "en";
   dimmed?: boolean;
   hidden?: boolean;
+  skipReveal?: boolean;
 }
 
 const COLUMN_TRACKS = [
@@ -79,7 +80,6 @@ const GalleryTile = memo(function GalleryTile({ card, copyIndex, delayMs, lang }
     return (
       <div className="fm-bg-tile fs-work-item-mini" style={style} data-opens={card.workspaceId ?? card.key} aria-hidden={isDuplicate ? "true" : undefined}>
         <HomeOutilThumb toolId={card.toolId} title={card.title} lang={lang} />
-        {!isDuplicate && <span className="fm-bg-title">{card.title}</span>}
       </div>
     );
   }
@@ -99,8 +99,8 @@ const GalleryTile = memo(function GalleryTile({ card, copyIndex, delayMs, lang }
         <div style={{ flex: 1, minWidth: 0, background: "#FAF7F2", borderRadius: "3px 8px 8px 3px", padding: "9px 10px 10px 15px", position: "relative", overflow: "hidden", ...paperStyle }}>
           {!isGrid && <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 0, bottom: 0, width: 1, background: "rgba(180,83,9,0.22)" }} />}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 7 }}>
-            <span style={{ fontSize: 10.5, fontWeight: 650, color: "#181613", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{card.title}</span>
-            <span style={{ fontSize: 7.5, fontWeight: 600, color: "#6B655D", background: "rgba(24,22,19,0.06)", borderRadius: 99, padding: "1.5px 5px", flex: "none" }}>{isGrid ? "Grille" : "Ligné"}</span>
+            <span style={{ fontSize: 12, fontWeight: 650, color: "#181613", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{card.title}</span>
+            <span style={{ fontSize: 7.5, fontWeight: 600, color: "#6B655D", background: "rgba(24,22,19,0.06)", borderRadius: 99, padding: "1.5px 5px", flex: "none" }}>{isGrid ? (lang === "fr" ? "Grille" : "Grid") : (lang === "fr" ? "Ligné" : "Lined")}</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             {rows.map((raw, idx) => {
@@ -124,7 +124,6 @@ const GalleryTile = memo(function GalleryTile({ card, copyIndex, delayMs, lang }
           </div>
         </div>
       </div>
-      {!isDuplicate && <span className="fm-bg-title">{card.title}</span>}
     </div>
   );
 });
@@ -138,19 +137,20 @@ export const LivePreviewField = memo(function LivePreviewField({
   lang,
   dimmed,
   hidden = false,
+  skipReveal = false,
 }: LivePreviewFieldProps): JSX.Element {
   const [seed] = useState(getGallerySessionSeed);
   const ready = true;
-  const [revealPhase, setRevealPhase] = useState<"a" | "b">("a");
+  const [revealPhase, setRevealPhase] = useState<"none" | "a" | "b">("a");
   const prevHiddenRef = useRef(hidden);
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (prevHiddenRef.current && !hidden) {
-      setRevealPhase((prev) => (prev === "a" ? "b" : "a"));
+      setRevealPhase((prev) => (skipReveal ? "none" : prev === "a" ? "b" : "a"));
     }
     prevHiddenRef.current = hidden;
-  }, [hidden]);
+  }, [hidden, skipReveal]);
 
   useEffect(() => {
     const replay = () => { if (!prevHiddenRef.current) setRevealPhase((prev) => (prev === "a" ? "b" : "a")); };

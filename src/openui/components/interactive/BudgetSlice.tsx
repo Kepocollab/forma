@@ -1,10 +1,16 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { defineComponent, reactive, useStateField, type SourceBinding } from "@openuidev/react-lang";
 import { z } from "zod";
-import { formatCentsValue } from "../../contextFunctions";
-import { clamp } from "../../format";
+import { clamp, formatNumber } from "../../format";
 import { useFormaHost } from "../../hostContext";
-import { BudgetControlContext, formatShare, sliceColorForIndex, useBudget, type BudgetTone } from "./budgetContext";
+import {
+  BudgetControlContext,
+  extractCurrencyAmountFromLabel,
+  formatSliceShare,
+  sliceColorForIndex,
+  useBudget,
+  type BudgetTone,
+} from "./budgetContext";
 import { FormaRange } from "./FormaRange";
 
 interface BudgetSliceRowProps {
@@ -12,12 +18,13 @@ interface BudgetSliceRowProps {
   domId: string;
   label: string;
   pct: number;
+  displayAmount: number;
+  showDecimals: boolean;
   target: number | null;
-  total: number;
   unit: string;
   symbol: string;
   readOnly: boolean;
-  fr: boolean;
+  lang: "fr" | "en";
   sliceColor: string;
   hoverState: 0 | 1 | 2;
   origin: number | undefined;
@@ -29,9 +36,10 @@ interface BudgetSliceRowProps {
 }
 
 const BudgetSliceRow = memo(function BudgetSliceRow({
-  id, domId, label, pct, target, total, unit, symbol, readOnly, fr,
+  id, domId, label, pct, displayAmount, showDecimals, target, unit, symbol, readOnly, lang,
   sliceColor, hoverState, origin, bindAttrs, onRangeChange, onCommitPct, onHoverEnter, onHoverLeave,
 }: BudgetSliceRowProps) {
+  const fr = lang === "fr";
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState("");
   const cancelRef = useRef(false), doneRef = useRef(false), restoreFocusRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -47,7 +55,7 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
     if (readOnly) return;
     cancelRef.current = false;
     doneRef.current = false;
-    setDraft(String(Math.round(pct)));
+    setDraft(String(Math.round(pct * 10) / 10));
     setEditing(true);
   };
   const commitEdit = () => {
@@ -55,20 +63,18 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
     doneRef.current = true;
     setEditing(false);
     if (cancelRef.current) { cancelRef.current = false; return; }
-    const parsed = Number.parseFloat(draft);
+    const parsed = Number.parseFloat(draft.replace(",", "."));
     if (draft.trim().length > 0 && Number.isFinite(parsed)) onCommitPct(clamp(parsed, 0, 100), true);
   };
 
-  const amount = (total * pct) / 100;
-  const unitTrimmed = unit.trim();
-  const share = symbol && (unitTrimmed === "/ mo" || unitTrimmed === "/ mois") && !Number.isInteger(amount)
-    ? formatCentsValue(Math.round(Math.round(total * 100) * pct / 100), symbol)
-    : formatShare(amount, symbol, unit);
+  const share = formatSliceShare(displayAmount, symbol, unit, lang, showDecimals);
   const targetMarks = useMemo(() => (target !== null ? [{ value: target, kind: "target" as const }] : undefined), [target]);
   const isHighlighted = hoverState === 1;
   const isDimmed = hoverState === 2;
   const editLabel = fr ? `Modifier le pourcentage de ${label}` : `Edit ${label} percentage`;
-  const pctText = fr ? `${Math.round(pct)}\u202f%` : `${Math.round(pct)}%`;
+  const pctDecimals = Math.abs(pct - Math.round(pct)) < 0.05 ? 0 : 1;
+  const pctStr = formatNumber(pct, pctDecimals);
+  const pctText = fr ? `${pctStr.replace(".", ",")}\u202f%` : `${pctStr}%`;
 
   return (
     <div
@@ -82,17 +88,17 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="h-3.5 w-1.5 shrink-0 rounded-full"
           style={{ backgroundColor: sliceColor, boxShadow: isHighlighted ? `0 0 10px ${sliceColor}` : undefined, transform: isHighlighted ? "scaleY(1.18)" : undefined }} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--fg)]">{label}</span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[13px] leading-5 tabular-nums">
-          <span className="font-medium text-[var(--fg-muted)]">{share}</span>
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-[13px] font-medium leading-5 text-[var(--fg)]">{label}</span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums">
+          <span data-testid={`budget-slice-amount-${id}`} className="font-medium text-[var(--fg-muted)]">{share}</span>
           {editing ? (
-            <input type="number" inputMode="decimal" min={0} max={100} step={1} value={draft} autoFocus aria-label={editLabel}
+            <input type="number" inputMode="decimal" min={0} max={100} step="any" value={draft} autoFocus aria-label={editLabel}
               onFocus={(event) => event.currentTarget.select()} onChange={(event) => setDraft(event.currentTarget.value)} onBlur={commitEdit}
               onKeyDown={(event) => {
                 if (event.key === "Enter") { event.preventDefault(); restoreFocusRef.current = true; commitEdit(); }
                 else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; restoreFocusRef.current = true; setEditing(false); }
               }}
-              className="forma-focus-glow min-h-[44px] w-[4rem] shrink-0 rounded-[8px] border border-[color:var(--signal)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] max-sm:text-[16px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none" />
+              className="forma-field-flat min-h-[44px] w-[4.25rem] shrink-0 rounded-[8px] border border-[color:var(--control-edge)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[13px] max-sm:text-[16px] font-semibold leading-5 tabular-nums text-[var(--fg)] outline-none" />
           ) : (
             <button ref={triggerRef} type="button" disabled={readOnly} onClick={beginEdit}
               title={readOnly ? undefined : (fr ? "Cliquer pour saisir un pourcentage exact" : "Click to type exact percentage")}
@@ -112,18 +118,44 @@ const BudgetSliceRow = memo(function BudgetSliceRow({
 
 export const BudgetSlice = defineComponent({
   name: "BudgetSlice",
-  description: 'One allocation inside BudgetSplit: a label, a 0–100 percentage $variable slider, an optional targetPct and a tone for its dot and bar segment. Its amount recalculates from the split total as the slider moves. Do not use outside BudgetSplit.',
-  props: z.object({ id: z.string(), label: z.string(), pct: reactive(z.number()), targetPct: z.number().optional(), tone: z.enum(["neutral", "positive", "signal", "warning"]).optional() }),
+  description:
+    'One allocation inside BudgetSplit: id, label, 0–100 percentage $variable slider, optional targetPct, optional tone, and optional exact line amount (pass exact invoice/CSV line price as the 6th argument so exact amounts like 49.00 or 18.50 display verbatim without percentage rounding error). Do not use outside BudgetSplit.',
+  props: z.object({
+    id: z.string(),
+    label: z.string(),
+    pct: reactive(z.number()),
+    targetPct: z.number().nullable().optional(),
+    tone: z.enum(["neutral", "positive", "signal", "warning"]).nullable().optional(),
+    amount: z.number().nullable().optional(),
+  }),
   component: ({ props, bindSource }) => {
     const host = useFormaHost();
-    const fr = (host?.lang ?? "en") === "fr", id = props.id;
-    const field = useStateField(id, props.pct), ctx = useBudget(), control = useContext(BudgetControlContext);
+    const ctx = useBudget();
+    const lang = ctx?.lang ?? host?.lang ?? "en";
+    const id = props.id;
+    const field = useStateField(id, props.pct);
+    const control = useContext(BudgetControlContext);
     const readOnly = Boolean(ctx?.readOnly ?? host?.readOnly);
     const hoverState = useSyncExternalStore(control ? control.subscribeHover : () => () => undefined, control ? () => control.getHoverState(id) : () => 0 as const, () => 0 as const);
     const sliceColor = useSyncExternalStore(control ? control.subscribeOrder : () => () => undefined, control ? () => control.colorForId(id) : () => sliceColorForIndex(0), () => sliceColorForIndex(0));
-    const pct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
+    const total = ctx?.total ?? 0;
+    const rawPct = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
+    const [manualPct, setManualPct] = useState(false);
+
+    const explicitAmount = typeof props.amount === "number" && Number.isFinite(props.amount) && props.amount >= 0 ? props.amount : null;
+    useEffect(() => { setManualPct(false); }, [explicitAmount]);
+
+    const exactAmount = !manualPct
+      ? (explicitAmount ?? extractCurrencyAmountFromLabel(props.label, total, rawPct))
+      : null;
+    const effectivePct = exactAmount !== null && total > 0 ? clamp((exactAmount / total) * 100, 0, 100) : rawPct;
+    const displayAmount = exactAmount !== null ? exactAmount : Math.round(total * rawPct) / 100;
+    const totalHasCents = Math.round(total * 100) % 100 !== 0;
+    const amountHasCents = Math.round(displayAmount * 100) % 100 !== 0;
+    const showDecimals = totalHasCents || amountHasCents;
+
     const originRef = useRef<number | null>(null);
-    if (originRef.current === null && Number.isFinite(field.value)) originRef.current = pct;
+    if (originRef.current === null && Number.isFinite(effectivePct)) originRef.current = effectivePct;
     const tone: BudgetTone = props.tone ?? "neutral";
     const register = ctx?.registerSlice, remove = ctx?.removeSlice;
     const setValueRef = useRef(field.setValue); setValueRef.current = field.setValue;
@@ -133,6 +165,7 @@ export const BudgetSlice = defineComponent({
     const commitPct = useCallback((next: number, animate = false) => {
       const m = entryMetaRef.current;
       if (m.readOnly) return;
+      setManualPct(true);
       m.register?.({ id: m.id, label: m.label, pct: next, tone: m.tone }, animate);
       setValueRef.current(next);
     }, []);
@@ -141,9 +174,12 @@ export const BudgetSlice = defineComponent({
     const handleHoverLeave = useCallback((sliceId: string) => { if (control?.getHovered() === sliceId) control.setHovered(null); }, [control]);
 
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
-    useLayoutEffect(() => { register?.({ id, label: props.label, pct, tone }, false); }, [register, id, props.label, pct, tone]);
+    useLayoutEffect(() => { register?.({ id, label: props.label, pct: effectivePct, tone }, false); }, [register, id, props.label, effectivePct, tone]);
     useLayoutEffect(() => {
-      const syncValue = (next: number) => setValueRef.current(next);
+      const syncValue = (next: number) => {
+        setManualPct(true);
+        setValueRef.current(next);
+      };
       control?.registerSetter(id, syncValue);
       return () => control?.removeSetter(id);
     }, [control, id]);
@@ -156,13 +192,14 @@ export const BudgetSlice = defineComponent({
         id={id}
         domId={ctx?.domIdFor(id) ?? `budget-slice-${id}`}
         label={props.label}
-        pct={pct}
+        pct={effectivePct}
+        displayAmount={displayAmount}
+        showDecimals={showDecimals}
         target={target}
-        total={ctx?.total ?? 0}
         unit={ctx?.unit ?? ""}
         symbol={ctx?.symbol ?? ""}
         readOnly={readOnly}
-        fr={fr}
+        lang={lang}
         sliceColor={sliceColor}
         hoverState={hoverState}
         origin={originRef.current ?? undefined}

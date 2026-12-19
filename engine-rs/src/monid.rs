@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use crate::env_config::parse_dotenv;
+use crate::env_config::dotenv_get;
 use crate::http;
 use crate::json::{quote, Json};
 
@@ -65,9 +65,7 @@ fn cache_put(key: &str, body: &str) {
 
 fn env_value(key: &str) -> Option<String> {
     if let Ok(raw) = std::env::var(key) { let trimmed = raw.trim(); if !trimmed.is_empty() { return Some(trimmed.to_string()); } }
-    let contents = std::fs::read_to_string(".env").ok()?;
-    parse_dotenv(&contents).into_iter().rev().find(|(name, _)| name == key)
-        .map(|(_, value)| value.trim().to_string()).filter(|value| !value.is_empty())
+    dotenv_get(key)
 }
 
 fn api_key() -> Option<String> {

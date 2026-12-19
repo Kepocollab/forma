@@ -1,0 +1,247 @@
+/* Animated Warm Atelier skeleton card shown during routing & OpenUI streaming. */
+
+.dg-skeleton {
+  position: relative;
+  width: min(92vw, 440px);
+  padding: 18px 20px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-z3);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transform-origin: 50% 50%;
+  animation: dg-skel-in 240ms var(--ease-settle) both;
+}
+
+.dg-skeleton[data-closing="true"] {
+  pointer-events: none;
+  animation: dg-skel-out 210ms var(--ease-tactile) both;
+}
+
+.dg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dg-prompt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--fg-muted);
+  letter-spacing: -0.01em;
+}
+
+.dg-cancel {
+  flex: none;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-alt);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-tactile), border-color 160ms var(--ease-morph), background-color 160ms var(--ease-morph);
+}
+
+@media (hover: hover) {
+  .dg-cancel:hover {
+    border-color: var(--control-edge);
+    background: var(--surface-hover);
+  }
+}
+
+.dg-cancel:active {
+  transform: scale(0.95);
+}
+
+.dg-cancel:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-glow), 0 0 0 1.5px var(--focus-ring-edge);
+}
+
+.dg-status-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dg-step {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+  animation: dg-step-in 260ms var(--ease-settle) both;
+}
+
+.dg-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.dg-bar {
+  position: relative;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dg-bar[data-state="done"] {
+  background: var(--fg);
+  opacity: 0.55;
+}
+
+.dg-bar[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--fg);
+  transform-origin: 0 50%;
+  animation: dg-bar-pulse 1.5s var(--ease-morph) infinite;
+}
+
+.dg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.dg-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.dg-tile {
+  height: 46px;
+  border-radius: 12px;
+}
+
+.dg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dg-row,
+.dg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dg-footer {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.dg-line {
+  display: block;
+  height: 11px;
+  border-radius: 99px;
+}
+
+.dg-title {
+  width: 52%;
+  height: 15px;
+}
+
+.dg-pill {
+  flex: none;
+  width: 54px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.dg-cta {
+  flex: none;
+  width: 84px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+.dg-w-60 { width: 60%; }
+.dg-w-72 { width: 72%; }
+.dg-w-48 { width: 48%; }
+.dg-w-36 { width: 36%; }
+
+.dg-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-alt);
+}
+
+.dg-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  animation: dg-shimmer-slide 1.45s linear infinite;
+}
+
+:root.dark .dg-shimmer::after,
+[data-theme="dark"] .dg-shimmer::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.11) 50%, transparent 100%);
+}
+
+@keyframes dg-skel-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dg-skel-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.97); }
+}
+
+@keyframes dg-step-in {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes dg-bar-pulse {
+  0% { transform: scaleX(0.18); opacity: 0.45; }
+  55% { transform: scaleX(0.95); opacity: 0.92; }
+  100% { transform: scaleX(0.18); opacity: 0.45; }
+}
+
+@keyframes dg-shimmer-slide {
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-skeleton,
+  .dg-skeleton[data-closing="true"],
+  .dg-step,
+  .dg-bar[data-state="active"]::after,
+  .dg-shimmer::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .dg-shimmer::after {
+    display: none;
+  }
+
+  .dg-bar[data-state="active"]::after {
+    transform: scaleX(0.75);
+    opacity: 0.85;
+  }
+}

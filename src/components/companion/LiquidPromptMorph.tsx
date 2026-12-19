@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import type { FormEvent, ClipboardEvent as ReactClipboardEvent, RefObject } from "react";
 import { ArrowUp } from "lucide-react";
 import type { HomeSourceProps } from "@/components/HomeCanvas";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
+import { ApiKeyOnboarding } from "./ApiKeyOnboarding";
 import "@/styles/companion.css";
 
 export interface LiquidPromptMorphProps {
@@ -19,8 +20,8 @@ export interface LiquidPromptMorphProps {
   sourceSlot?: HomeSourceProps;
   showApiPrompt: boolean;
   onOpenConnectModal: () => void;
-  onDismissApiPrompt: () => void;
-  onQuickApiKey?: (apiKey: string) => Promise<void> | void;
+  persistent?: boolean;
+  placeholder?: string;
 }
 
 type MorphPhase = "closed" | "opening" | "open" | "closing";
@@ -47,24 +48,18 @@ export function LiquidPromptMorph({
   sourceSlot,
   showApiPrompt,
   onOpenConnectModal,
-  onDismissApiPrompt,
-  onQuickApiKey,
+  persistent = false,
+  placeholder,
 }: LiquidPromptMorphProps): JSX.Element {
   const fr = lang === "fr";
   const [phase, setPhase] = useState<MorphPhase>(open ? "open" : "closed");
   const [multiline, setMultiline] = useState(false);
-  const [bubbleReady, setBubbleReady] = useState(false);
-  const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const bubbleTitle = useId();
-  const keyInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || persistent) return;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -72,9 +67,18 @@ export function LiquidPromptMorph({
       if (target.closest('[data-testid="forma-companion-orb"], [data-testid="desktop-companion-orb"], [data-testid="source-attach-menu"], [data-testid="source-bubble-preview"], [data-testid="native-paste-layer"]')) return;
       closeRef.current();
     };
+    const onBlur = () => {
+      if (isStreaming || prompt.trim()) return;
+      if (document.querySelector('[data-testid="source-attach-menu"], [data-testid="native-paste-layer"]')) return;
+      closeRef.current();
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [open]);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [open, persistent, isStreaming, prompt]);
 
   // Keep the bar mounted through the closing fade, then unmount/inert.
   useEffect(() => {
@@ -97,16 +101,7 @@ export function LiquidPromptMorph({
     return () => window.clearTimeout(closeTimer);
   }, [open, inputRef]);
 
-  // The onboarding droplet waits for the orb's entrance spin + wink to land.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setBubbleReady(true), reducedMotion() ? 0 : 760);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!error) return;
-    keyInputRef.current?.focus({ preventScroll: true });
-  }, [error]);
+  const onboardingWanted = showApiPrompt && !open && phase === "closed";
 
   useEffect(() => {
     if (!open || !prompt) {
@@ -131,25 +126,7 @@ export function LiquidPromptMorph({
   );
   const active = open || phase !== "closed";
   const visualPhase = open && phase === "closed" ? "opening" : phase;
-  const bubble = showApiPrompt && !open && phase === "closed" && bubbleReady;
   const sending = isStreaming || !canSend;
-
-  async function submitApiKey(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!onQuickApiKey || busy) return;
-    const value = apiKey.trim();
-    if (!value) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onQuickApiKey(value);
-      setApiKey("");
-    } catch {
-      setError(fr ? "Clé refusée. Vérifie-la et réessaie." : "Key rejected. Check it and try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div
@@ -188,10 +165,10 @@ export function LiquidPromptMorph({
               <textarea
                 ref={inputRef} data-testid="forma-home-input" className="forma-lq-input" rows={1} maxLength={2000}
                 value={prompt} disabled={isStreaming} enterKeyHint="send" autoComplete="off" spellCheck={false}
-                placeholder={fr ? "Demander…" : "Ask…"} aria-label={fr ? "Demander à Forma" : "Ask Forma"}
+                placeholder={placeholder ?? (fr ? "Demander…" : "Ask…")} aria-label={fr ? "Demander à Forma" : "Ask Forma"}
                 onChange={(event) => onPromptChange(event.target.value)} onPaste={onPaste}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+                  if (event.key === "Escape") { event.preventDefault(); if (persistent) event.currentTarget.blur(); else onClose(); return; }
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
@@ -210,54 +187,7 @@ export function LiquidPromptMorph({
         </div>
       )}
 
-      {bubble && (
-        <form
-          className="forma-lq-bubble"
-          data-testid="forma-api-bubble"
-          onSubmit={onQuickApiKey ? submitApiKey : (event) => event.preventDefault()}
-          aria-labelledby={bubbleTitle}
-        >
-          <p className="forma-lq-bubble-line" id={bubbleTitle}>
-            {fr ? "Ajoute une clé API pour activer Forma." : "Add an API key to turn Forma on."}
-          </p>
-          {onQuickApiKey ? (
-            <div className="forma-lq-bubble-row">
-              <input
-                ref={keyInputRef} className="forma-lq-key" data-testid="forma-api-key-input" type="password"
-                value={apiKey} placeholder={fr ? "Clé API" : "API key"} aria-label={fr ? "Clé API" : "API key"}
-                autoComplete="off" autoCapitalize="none" spellCheck={false}
-                onChange={(event) => {
-                  setApiKey(event.target.value);
-                  if (error) setError(null);
-                }}
-              />
-              <button
-                type="submit" className="forma-lq-provider" data-testid="forma-api-key-submit"
-                data-busy={busy ? "true" : "false"} disabled={busy || apiKey.trim().length === 0}
-              >
-                {fr ? "Activer" : "Wake"}
-              </button>
-            </div>
-          ) : (
-            <div className="forma-lq-bubble-row">
-              <button type="button" className="forma-lq-provider" data-testid="forma-api-provider" onClick={onOpenConnectModal}>
-                {fr ? "Choisir un fournisseur" : "Choose provider"}
-              </button>
-            </div>
-          )}
-          <div className="forma-lq-bubble-links">
-            {onQuickApiKey && (
-              <button type="button" className="forma-lq-ghost" onClick={onOpenConnectModal}>
-                {fr ? "Choisir un fournisseur" : "Choose provider"}
-              </button>
-            )}
-            <button type="button" className="forma-lq-ghost" data-testid="forma-api-local" onClick={onDismissApiPrompt}>
-              {fr ? "Continuer sans clé" : "Continue without a key"}
-            </button>
-          </div>
-          {error && <p className="forma-lq-error" role="alert">{error}</p>}
-        </form>
-      )}
+      <ApiKeyOnboarding visible={onboardingWanted} lang={lang} onOpenConnect={onOpenConnectModal} />
     </div>
   );
 }

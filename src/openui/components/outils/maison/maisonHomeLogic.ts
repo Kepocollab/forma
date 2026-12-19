@@ -20,6 +20,22 @@ export const DEFAULT_RECIPE_INGREDIENTS: readonly RecipeIngredient[] = [
   { baseQty: 1, unit: "pincée", name: "de sel", kind: "const" },
 ];
 
+export const DEFAULT_RECIPE_INGREDIENTS_EN: readonly RecipeIngredient[] = [
+  { baseQty: 250, unit: "g", name: "flour", kind: "g" },
+  { baseQty: 4, unit: "", name: "eggs", kind: "int" },
+  { baseQty: 50, unit: "cl", name: "milk", kind: "cl" },
+  { baseQty: 30, unit: "g", name: "melted butter", kind: "g" },
+  { baseQty: 1, unit: "tbsp", name: "sugar", kind: "half" },
+  { baseQty: 1, unit: "pinch", name: "salt", kind: "const" },
+];
+
+export const DEFAULT_RECIPE_STEPS_EN: readonly string[] = [
+  "Whisk flour, salt, and sugar together.",
+  "Add eggs, then stream in the milk gradually.",
+  "Let the batter rest.",
+  "Cook 1 min per side.",
+];
+
 export const DEFAULT_RECIPE_STEPS: readonly string[] = [
   "Mélanger farine, sel et sucre.",
   "Ajouter les œufs, puis le lait petit à petit.",
@@ -98,6 +114,8 @@ export function extractStepTimerMinutes(stepText: string, index: number, isDefau
 /* ── ChoreWheel ── */
 export const DEFAULT_PEOPLE: readonly string[] = ["Toi", "Léa", "Sam", "Noé"];
 export const DEFAULT_CHORES: readonly string[] = ["Vaisselle", "Linge", "Poubelles", "Ménage"];
+export const DEFAULT_PEOPLE_EN: readonly string[] = ["You", "Lea", "Sam", "Noah"];
+export const DEFAULT_CHORES_EN: readonly string[] = ["Dishes", "Laundry", "Trash", "Cleaning"];
 
 export function assignChores(
   steps: number,
@@ -147,6 +165,12 @@ export const DEFAULT_LOANS: readonly Omit<LoanEntry, "id">[] = [
   { item: "Le Comte de Monte-Cristo", person: "Léa", days: 9, dir: "out" },
   { item: "Tente 2 places", person: "Noé", days: 4, dir: "in" },
   { item: "Câble HDMI", person: "Inès", days: 41, dir: "out" },
+];
+export const DEFAULT_LOANS_EN: readonly Omit<LoanEntry, "id">[] = [
+  { item: "Cordless drill", person: "Sam", days: 23, dir: "out" },
+  { item: "Paperback novel", person: "Lea", days: 9, dir: "out" },
+  { item: "2-person tent", person: "Noah", days: 4, dir: "in" },
+  { item: "HDMI cable", person: "Maya", days: 41, dir: "out" },
 ];
 
 export function parseLoanEntry(raw: string): Omit<LoanEntry, "id"> | null {

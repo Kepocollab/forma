@@ -11,6 +11,8 @@ export const CAT_ORDER = [
 ] as const;
 
 export type ShoppingCategory = (typeof CAT_ORDER)[number];
+const CAT_LABELS_EN: Record<ShoppingCategory, string> = { "Fruits & légumes": "Produce", Frais: "Fresh", Boulangerie: "Bakery", "Épicerie": "Pantry", Maison: "Home", Divers: "Other" };
+export const aisleLabel = (cat: ShoppingCategory, lang: "fr" | "en" = "fr"): string => (lang === "en" ? CAT_LABELS_EN[cat] : cat);
 
 export interface ShoppingItem {
   readonly id: string;
@@ -37,23 +39,29 @@ export const DEFAULT_SHOPPING_SEED: readonly (readonly [string, number])[] = [
   ["Café", 1],
   ["Lessive", 1],
 ];
+const DEFAULT_SHOPPING_SEED_EN: readonly (readonly [string, number])[] = [
+  ["Apples", 6], ["Avocados", 2], ["Milk", 1], ["Plain yogurt", 4], ["Pasta", 1], ["Coffee", 1], ["Laundry soap", 1],
+];
 
 const KEYWORD_MAP: Readonly<Record<Exclude<ShoppingCategory, "Divers">, readonly string[]>> = {
   "Fruits & légumes": [
     "pomme de terre", "pommes de terre", "pomme", "poire", "banane", "avocat", "tomate",
     "salade", "carotte", "oignon", "ail", "citron", "epinard", "courgette", "poivron",
     "champignon", "poireau", "basilic", "fruit", "legume", "orange", "fraise", "persil", "concombre",
+    "apple", "pear", "banana", "avocado", "tomato", "lettuce", "salad", "carrot", "onion", "garlic", "lemon", "spinach", "zucchini", "pepper", "mushroom", "leek", "basil", "potato", "cucumber",
   ],
   Frais: [
     "lait", "yaourt", "beurre", "creme", "fromage", "comte", "parmesan", "oeuf",
     "jambon", "poulet", "viande", "poisson", "mozzarella", "saumon",
+    "milk", "yogurt", "butter", "cream", "cheese", "egg", "ham", "chicken", "beef", "fish", "salmon",
   ],
-  Boulangerie: ["pain", "baguette", "croissant", "brioche"],
+  Boulangerie: ["pain", "baguette", "croissant", "brioche", "bread", "bun", "loaf"],
   "Épicerie": [
     "lait de coco", "pignon", "pate", "riz", "farine", "sucre", "huile", "cafe", "the",
     "lentille", "sel", "conserve", "sauce", "chocolat", "cereale", "curry", "tortilla", "miel", "biscuit",
+    "coconut milk", "pine nut", "pasta", "rice", "flour", "sugar", "oil", "coffee", "tea", "lentil", "salt", "chocolate", "cereal", "honey",
   ],
-  Maison: ["lessive", "eponge", "papier", "savon", "liquide vaisselle", "sac poubelle", "dentifrice"],
+  Maison: ["lessive", "eponge", "papier", "savon", "liquide vaisselle", "sac poubelle", "dentifrice", "laundry", "sponge", "soap", "dish", "trash bag", "toothpaste"],
 };
 
 const SORTED_KEYWORDS: readonly (readonly [string, ShoppingCategory])[] = Object.entries(KEYWORD_MAP)
@@ -94,8 +102,9 @@ export function parseShoppingPaste(raw: string): Array<{ q: number; name: string
     .filter((item) => item.name.length > 0);
 }
 
-export function buildInitialShopping(rawItems: readonly string[]): ShoppingState {
-  const source = rawItems.length > 0 ? rawItems.map(parseShoppingItem) : DEFAULT_SHOPPING_SEED.map(([name, q]) => ({ name, q }));
+export function buildInitialShopping(rawItems: readonly string[], lang: "fr" | "en" = "fr"): ShoppingState {
+  const seed = lang === "en" ? DEFAULT_SHOPPING_SEED_EN : DEFAULT_SHOPPING_SEED;
+  const source = rawItems.length > 0 ? rawItems.map(parseShoppingItem) : seed.map(([name, q]) => ({ name, q }));
   let seq = 0;
   const items: ShoppingItem[] = [];
   for (const entry of source) {
@@ -165,6 +174,17 @@ export const DISHES = {
   restes: ["Restes", []],
 } as const satisfies Record<string, readonly [string, readonly string[]]>;
 
+export const DISHES_EN: Readonly<Record<DishKey, readonly [string, readonly string[]]>> = {
+  pesto: ["Pesto pasta", ["Pasta", "Basil", "Parmesan", "Pine nuts"]],
+  omelette: ["Omelet & salad", ["Eggs", "Salad", "Tomatoes"]],
+  soupe: ["Vegetable soup", ["Carrots", "Leeks", "Potatoes"]],
+  curry: ["Lentil curry", ["Red lentils", "Coconut milk", "Curry", "Onion"]],
+  poulet: ["Roast chicken", ["Chicken", "Potatoes", "Lemon"]],
+  gratin: ["Zucchini gratin", ["Zucchini", "Cream", "Cheese"]],
+  tacos: ["Homemade tacos", ["Tortillas", "Ground beef", "Tomatoes", "Salad"]],
+  restes: ["Leftovers", []],
+};
+
 export type DishKey = keyof typeof DISHES;
 export type MenuCellEntry = DishKey | (string & {}) | null;
 export type MenuGrid = [MenuCellEntry, MenuCellEntry][];
@@ -177,26 +197,28 @@ export function matchDishKey(raw: string): DishKey | null {
   const n = normText(raw);
   if (!n) return null;
   for (const [key, [label]] of Object.entries(DISHES)) {
-    if (normText(key) === n || normText(label) === n) return key as DishKey;
+    const enLabel = DISHES_EN[key as DishKey][0];
+    if (normText(key) === n || normText(label) === n || normText(enLabel) === n) return key as DishKey;
   }
   for (const [key, [label]] of Object.entries(DISHES)) {
-    if (normText(label).includes(n) || n.includes(normText(label))) return key as DishKey;
+    const enLabel = DISHES_EN[key as DishKey][0];
+    if (normText(label).includes(n) || n.includes(normText(label)) || normText(enLabel).includes(n) || n.includes(normText(enLabel))) return key as DishKey;
   }
   return null;
 }
 
-export function dishLabelOf(val: MenuCellEntry): string {
+export function dishLabelOf(val: MenuCellEntry, lang: "fr" | "en" = "fr"): string {
   if (!val) return "";
-  return isDishKey(val) ? DISHES[val][0] : val;
+  return isDishKey(val) ? (lang === "en" ? DISHES_EN[val][0] : DISHES[val][0]) : val;
 }
 
-export function ingredientsOf(cells: readonly (readonly (string | null)[])[], fromDay: number): string[] {
+export function ingredientsOf(cells: readonly (readonly (string | null)[])[], fromDay: number, lang: "fr" | "en" = "fr"): string[] {
   const out: string[] = [];
   cells.forEach((row, day) => {
     if (day < fromDay) return;
     row.forEach((val) => {
       if (!val || !isDishKey(val)) return;
-      DISHES[val][1].forEach((ing) => { if (!out.includes(ing)) out.push(ing); });
+      (lang === "en" ? DISHES_EN[val][1] : DISHES[val][1]).forEach((ing) => { if (!out.includes(ing)) out.push(ing); });
     });
   });
   return out;
@@ -220,6 +242,7 @@ export function defaultMenu(todayIndex: number): MenuGrid {
 }
 
 const DAY_PREFIXES = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"] as const;
+const DAY_PREFIXES_EN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export function parseMenuMeals(meals: readonly string[], todayIndex: number): MenuGrid {
   const grid: MenuGrid = Array.from({ length: 7 }, () => [null, null]);
@@ -238,7 +261,7 @@ export function parseMenuMeals(meals: readonly string[], todayIndex: number): Me
         if (row) row[Number(numPair[2]) as 0 | 1] = val;
         continue;
       }
-      const dIdx = DAY_PREFIXES.findIndex((p) => head.startsWith(p));
+      const dIdx = DAY_PREFIXES.findIndex((p, i) => head.startsWith(p) || head.startsWith(DAY_PREFIXES_EN[i]!));
       if (dIdx >= 0) {
         const row = grid[dIdx];
         if (row) row[/\b(soir|diner|dinner|evening)\b/.test(head) ? 1 : 0] = val;

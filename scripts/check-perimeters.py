@@ -99,17 +99,12 @@ def check_native_select() -> None:
             add("NO_NATIVE_SELECT", p, line_of(code, m.start()), "native <select> forbidden; use a custom picker")
 
 DATE_INPUT_RE = re.compile(r"<input\b(?:=>|[^>])*?\btype\s*=\s*(?:\"date\"|'date')")
-LEGACY_DATE = {"src/day/DayConstraints.tsx", "src/ledger/ExpenseForm.tsx", "src/openui/components/plan/ProjectStart.tsx"}
 def check_date_input() -> None:
-    used = set()
     for p in files_under("src", {".tsx"}):
-        _, cf, code = js_texts(p); rp = rel(p)
+        _, cf, code = js_texts(p)
         for m in DATE_INPUT_RE.finditer(cf):
-            if code[m.start()] != "<": continue
-            if rp in LEGACY_DATE: used.add(rp)
-            else: add("NO_NEW_DATE_INPUT", p, line_of(cf, m.start()), 'native <input type="date"> forbidden; use OutilDatePicker')
-    stale = sorted(LEGACY_DATE - used)
-    if stale: INFOS.append(f"INFO NO_NEW_DATE_INPUT allowlist shrunk ({len(used)}/3 used; stale: {', '.join(stale)})")
+            if code[m.start()] == "<":
+                add("NO_NEW_DATE_INPUT", p, line_of(cf, m.start()), 'native <input type="date"> forbidden; use OutilDatePicker')
 def check_direct_monid() -> None:
     rx = re.compile(r"api\.monid\.ai|mcp\.monid\.ai|monid_live_|monid_test_")
     for p in files_under("src", {".ts", ".tsx"}):

@@ -150,7 +150,7 @@ export const GitHubDiffLens = defineComponent({
                 {files.map((f, i) => (
                   <button key={f.id} type="button" className="gt-tab" title={f.fullPath ?? f.label} aria-pressed={i === activeIdx} onClick={() => commit({ ...model, fileIdx: i })}>
                     <span>{f.label}</span>
-                    {f.plus !== undefined ? <span className="num text-[11px] opacity-75">+{f.plus} −{f.minus ?? 0}</span> : null}
+                    {f.plus !== undefined ? <span className="num text-[12px] opacity-75">+{f.plus} −{f.minus ?? 0}</span> : null}
                   </button>
                 ))}
               </div>

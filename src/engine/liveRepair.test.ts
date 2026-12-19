@@ -66,9 +66,9 @@ describe("hasRenderableSurface (LOT 26 empty-box gate)", () => {
     expect(hasRenderableSurface("")).toBe(false);
   });
 
-  it("accepts root Surface with a header or metric child, spacing tolerant", () => {
+  it("accepts root Surface with a header or board child, spacing tolerant", () => {
     expect(hasRenderableSurface(BASE_SURFACE)).toBe(true);
-    expect(hasRenderableSurface('root=Surface([m])\nm = MetricStrip([t])')).toBe(true);
+    expect(hasRenderableSurface('root=Surface([m])\nm = NotebookBoard("Notes", "lined", [], $n, "en")')).toBe(true);
   });
 
   it("keeps hasUsableProgram semantics for transport callers", () => {
@@ -105,96 +105,75 @@ describe("recorded Gateway New payload", () => {
   });
 });
 
-// Prod replay (LOT 24A): a Live Refine patch redefined root = Surface([head, actions]),
-// collapsing the surface to header + one button and GC-ing every section below.
-const RECURRING_SURFACE = `$monthly = 2450
-$subsAmt = 620
-$pSubs = 25
-$pFood = 35
-$pOther = 40
-$doneStream = false
-$doneGym = true
-root = Surface([head, grid, panel, board, actions])
-head = SurfaceHeader("Recurring Burn & Subscription Audit", "Subscriptions and fixed costs")
-grid = SectionGrid("2", [metrics, split])
-metrics = MetricStrip([mBurn, mSubs])
-mBurn = MetricTile("Monthly burn", @FormatCurrency($monthly), "Drag to test", "neutral")
-mSubs = MetricTile("Subscriptions", @FormatCurrency($subsAmt), "6 active", "signal")
-split = BudgetSplit("Where the money goes", 2450, " / mo", [sliceSubs, sliceFood, sliceOther], "$")
-sliceSubs = BudgetSlice("subs", "Subscriptions", $pSubs, 25, "signal")
-sliceFood = BudgetSlice("food", "Food and essentials", $pFood, 35, "warning")
-sliceOther = BudgetSlice("other", "Everything else", $pOther, 40, "positive")
-panel = ControlPanel("Tune the burn", [slBurn, slSubs])
-slBurn = SliderControl("monthly", "Monthly burn", $monthly, 1200, 3600, 10, "$", "/ mo")
-slSubs = SliderControl("subsAmt", "Subscription spend", $subsAmt, 200, 1200, 5, "$", "/ mo")
-board = ChecklistBoard("Cancel-anytime list", [cStream, cGym])
-cStream = CheckItem("stream", "Cancel the streaming trial", $doneStream, "due Fri")
-cGym = CheckItem("gym", "Pause the gym membership", $doneGym, "due Sat")
-actions = ActionStrip([aCopy])
-aCopy = ActionButton("Copy audit", "primary", @CopySummary("Recurring Burn audit", "Burn at $2,450 per month."))`;
+const RECURRING_SURFACE = `$n1 = ""
+$n2 = ""
+$t1 = ""
+root = Surface([head, notes, grid, timer, logs])
+head = SurfaceHeader("Weekly Studio Notes", "Plan and timers")
+notes = NotebookBoard("Errands", "lined", ["[ ] Order paper"], $n1, "en")
+grid = NotebookBoard("Layout", "grid", ["• Desk 140 cm"], $n2, "en")
+timer = KitchenTimer("Tea", 5, $t1, "en")
+logs = LogStream("Logs", ["forma"], "all", "en")`;
 
-const DESTRUCTIVE_REFINE_PATCH = `root = Surface([head, actions])
-head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")
-actions = ActionStrip([aTrim])
-aTrim = ActionButton("Apply 30% trim", "primary", @PatchSurface("trim-30", "Trim the burn by 30%"))`;
+const DESTRUCTIVE_REFINE_PATCH = `root = Surface([head, logs])
+head = SurfaceHeader("Weekly Studio Notes", "Trimmed 30%")`;
 
 describe("guardDestructivePatch (anti-effacement Live Refine)", () => {
   it("fixture surface is itself valid and exposes every root child", () => {
     expect(validateOpenUiProgram(RECURRING_SURFACE)).toEqual({ ok: true, errors: [] });
-    expect(extractRootChildren(RECURRING_SURFACE)).toEqual(["head", "grid", "panel", "board", "actions"]);
+    expect(extractRootChildren(RECURRING_SURFACE)).toEqual(["head", "notes", "grid", "timer", "logs"]);
     expect(countStatements(`\n${RECURRING_SURFACE}\n\n`)).toBe(countStatements(RECURRING_SURFACE));
   });
 
   it("extracts root children despite brackets/commas inside quoted strings", () => {
-    const code = 'head = SurfaceHeader("Costs [rent, food], utilities", "Plan")\nroot = Surface([head, grid])\ngrid = SectionGrid("2", [metrics, split])';
-    expect(extractRootChildren(code)).toEqual(["head", "grid"]);
+    const code = 'head = SurfaceHeader("Costs [rent, food], utilities", "Plan")\nroot = Surface([head, notes])\nnotes = NotebookBoard("Notes", "lined", [], $n, "en")';
+    expect(extractRootChildren(code)).toEqual(["head", "notes"]);
   });
 
   it("replays the prod collapse: unguarded merge drops sections, guard fuses and repairs", () => {
     const unguarded = mergeStatements(RECURRING_SURFACE, DESTRUCTIVE_REFINE_PATCH, "root");
-    expect(extractRootChildren(unguarded)).toEqual(["head", "actions"]);
-    expect(unguarded).not.toContain("grid = SectionGrid");
-    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: DESTRUCTIVE_REFINE_PATCH, instruction: "Trim my recurring burn by 30%" });
+    expect(extractRootChildren(unguarded)).toEqual(["head", "logs"]);
+    expect(unguarded).not.toContain("notes = NotebookBoard");
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: DESTRUCTIVE_REFINE_PATCH, instruction: "Trim my notes by 30%" });
     expect(guard.destructive).toBe(true);
     expect(guard.repaired).toBe(true);
     expect(guard.shouldRepair).toBe(false);
-    expect(guard.droppedChildren).toEqual(["grid", "panel", "board"]);
-    expect(guard.patchCode).toContain("root = Surface([head, grid, panel, board, actions])");
-    expect(extractRootChildren(guard.mergedCode)).toEqual(["head", "grid", "panel", "board", "actions"]);
+    expect(guard.droppedChildren).toEqual(["notes", "grid", "timer"]);
+    expect(guard.patchCode).toContain("root = Surface([head, notes, grid, timer, logs])");
+    expect(extractRootChildren(guard.mergedCode)).toEqual(["head", "notes", "grid", "timer", "logs"]);
     expect(guard.mergedCode).toContain("Trimmed 30%");
-    expect(guard.mergedCode).toContain('aTrim = ActionButton("Apply 30% trim"');
-    const preserved = RECURRING_SURFACE.split("\n").filter((line) => !line.startsWith("root =") && !line.startsWith("head =") && !line.startsWith("actions =") && !line.startsWith("aCopy ="));
+    const preserved = RECURRING_SURFACE.split("\n").filter((line) => !line.startsWith("root =") && !line.startsWith("head ="));
     for (const line of preserved) expect(guard.mergedCode).toContain(line);
     expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
   });
 
   it("does not block an explicit removal instruction", () => {
-    const patch = "root = Surface([head, grid, panel, actions])";
-    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "remove the checklist" });
+    const patch = "root = Surface([head, notes, grid, logs])";
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "remove the timer" });
     expect(guard.explicitRemoval).toBe(true);
     expect(guard.destructive).toBe(false);
     expect(guard.repaired).toBe(false);
     expect(guard.shouldRepair).toBe(false);
     expect(guard.patchCode).toBe(patch);
-    expect(guard.mergedCode).not.toContain("board = ChecklistBoard");
+    expect(guard.mergedCode).not.toContain("timer = KitchenTimer");
     expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
   });
 
   it("passes a non-destructive normal patch through unchanged", () => {
-    const patch = 'head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed 30%")';
-    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "Trim my recurring burn by 30%" });
+    const patch = 'head = SurfaceHeader("Weekly Studio Notes", "Trimmed 30%")';
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: patch, instruction: "Trim my notes by 30%" });
     expect(guard.destructive).toBe(false);
     expect(guard.repaired).toBe(false);
     expect(guard.shouldRepair).toBe(false);
     expect(guard.patchCode).toBe(patch);
     expect(guard.mergedCode).toContain("Trimmed 30%");
-    expect(guard.mergedCode).toContain("grid = SectionGrid");
+    expect(guard.mergedCode).toContain("notes = NotebookBoard");
     expect(validateOpenUiProgram(guard.mergedCode)).toEqual({ ok: true, errors: [] });
   });
 
   it("flags shouldRepair with the CRITICAL message when fusion cannot validate", () => {
-    const broken = `${DESTRUCTIVE_REFINE_PATCH}\nslBurn = SliderControl("monthly", "Monthly burn")`;
-    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: broken, instruction: "Trim my recurring burn by 30%" });
+    const broken = `${DESTRUCTIVE_REFINE_PATCH}\ntimer = KitchenTimer("Tea")`;
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: broken, instruction: "Trim my notes by 30%" });
     expect(guard.destructive).toBe(true);
     expect(guard.repaired).toBe(false);
     expect(guard.shouldRepair).toBe(true);
@@ -206,8 +185,8 @@ describe("guardDestructivePatch (anti-effacement Live Refine)", () => {
   });
 
   it("flags >40% statement loss from the merged candidate even without a root patch line", () => {
-    const tinyMerged = 'root = Surface([head])\nhead = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed")';
-    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: 'head = SurfaceHeader("Recurring Burn & Subscription Audit", "Trimmed")', mergedCode: tinyMerged, instruction: "Update the subtitle" });
+    const tinyMerged = 'root = Surface([head])\nhead = SurfaceHeader("Weekly Studio Notes", "Trimmed")';
+    const guard = guardDestructivePatch({ currentCode: RECURRING_SURFACE, patchCode: 'head = SurfaceHeader("Weekly Studio Notes", "Trimmed")', mergedCode: tinyMerged, instruction: "Update the subtitle" });
     expect(guard.lossRatio).toBeGreaterThan(0.4);
     expect(guard.destructive).toBe(true);
     expect(guard.repaired).toBe(false);
@@ -215,8 +194,13 @@ describe("guardDestructivePatch (anti-effacement Live Refine)", () => {
     expect(guard.message).toBe(DESTRUCTIVE_PATCH_MESSAGE);
   });
 
-  it("hardens PATCH_MODE_ADDENDUM against dropping root/SectionGrid children", () => {
-    expect(PATCH_MODE_ADDENDUM).toContain("NEVER drop existing children from `root` or `SectionGrid`");
-    expect(PATCH_MODE_ADDENDUM).toContain("patch the existing variable names in place and keep every untouched panel, slider, KPI, chart, and list intact");
+  it("hardens PATCH_MODE_ADDENDUM against dropping Surface children and retired components", () => {
+    expect(PATCH_MODE_ADDENDUM).toContain("NEVER drop untouched children from `root = Surface([...])`");
+    expect(PATCH_MODE_ADDENDUM).toContain("preserve existing `$state` variable names across all 36 Outils");
+    expect(PATCH_MODE_ADDENDUM).toContain("WeightedMatrix");
+    expect(PATCH_MODE_ADDENDUM).toContain("BudgetSplit");
+    expect(PATCH_MODE_ADDENDUM).toContain("NotebookBoard");
+    expect(PATCH_MODE_ADDENDUM).not.toContain("SectionGrid");
+    expect(PATCH_MODE_ADDENDUM).not.toContain("SpatialBoard");
   });
 });

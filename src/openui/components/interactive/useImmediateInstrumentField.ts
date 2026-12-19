@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useGetFieldValue, useSetFieldValue } from "@openuidev/react-lang";
-import { chooseBoardField, type StatefulBoardType } from "@/engine/boardFields";
+import { chooseBoardField, type StatefulBoardType } from "../../boardFieldTypes";
 import { useFormaHost } from "../../hostContext";
 
 type Owner = {

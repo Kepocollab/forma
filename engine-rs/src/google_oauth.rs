@@ -8,11 +8,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::env_config::parse_dotenv;
+use crate::env_config::dotenv_get;
 use crate::google_api::{curl_get, curl_post_form, query_param, url_encode};
 use crate::json::{quote, Json};
 
 const DEFAULT_ORIGIN: &str = "http://127.0.0.1:5179";
+const ENGINE_ORIGIN: &str = "http://127.0.0.1:4319";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -32,11 +33,15 @@ pub fn now_secs() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| 
 
 fn env_var(key: &str) -> Option<String> {
     if let Ok(raw) = std::env::var(key) { if !raw.trim().is_empty() { return Some(raw.trim().to_string()); } }
-    let contents = std::fs::read_to_string(".env").ok()?;
-    parse_dotenv(&contents).into_iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty())
+    dotenv_get(key)
 }
 pub fn client_id() -> Option<String> { env_var("FORMA_GOOGLE_CLIENT_ID") }
 fn client_secret() -> Option<String> { env_var("FORMA_GOOGLE_CLIENT_SECRET") }
+pub fn is_valid_client_id(raw: &str) -> bool {
+    let s = raw.trim();
+    s.len() >= 37 && s.len() <= 180 && s.ends_with(".apps.googleusercontent.com")
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+}
 
 pub fn normalize_services(raw: &[String]) -> Vec<String> {
     let out: Vec<String> = SERVICES.iter().filter(|s| raw.iter().any(|r| r == *s)).map(|s| s.to_string()).collect();
@@ -145,18 +150,58 @@ pub fn status_json() -> String {
 }
 
 pub fn handle_auth_start(body: &str) -> Result<String, (u16, &'static str)> {
-    let Some(cid) = client_id() else { return Ok(r#"{"ok":true,"readOnly":true,"configured":false,"error":"missing_client_id"}"#.into()); };
     let payload = if body.trim().is_empty() { Json::Obj(vec![]) } else { Json::parse(body).unwrap_or(Json::Obj(vec![])) };
+    let body_cid = payload.get("clientId").and_then(Json::as_str).filter(|s| is_valid_client_id(s)).map(|s| s.trim().to_string());
+    let token_mode = payload.get("mode").and_then(Json::as_str) == Some("token") || (body_cid.is_some() && client_secret().is_none());
+    let Some(cid) = body_cid.or_else(client_id) else { return Ok(r#"{"ok":true,"readOnly":true,"configured":false,"error":"missing_client_id"}"#.into()); };
     let req_sv: Vec<String> = match payload.get("services") { Some(Json::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(), _ => vec![] };
     let services = normalize_services(&req_sv);
-    let origin = payload.get("origin").and_then(Json::as_str).and_then(validate_origin).unwrap_or_else(|| DEFAULT_ORIGIN.into());
+    let fallback_origin = if token_mode { ENGINE_ORIGIN } else { DEFAULT_ORIGIN };
+    let origin = payload.get("origin").and_then(Json::as_str).and_then(validate_origin).unwrap_or_else(|| fallback_origin.into());
     let (redirect_uri, state, code_verifier) = (format!("{origin}/api/google/auth/callback"), random_b64url(24), random_b64url(36));
-    let auth_url = format!(
-        "{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}&code_challenge={}&code_challenge_method=S256&access_type=offline&prompt={}",
-        url_encode(&cid), url_encode(&redirect_uri), url_encode(&services_to_scope_string(&services)), url_encode(&state), url_encode(&pkce_challenge(&code_verifier)), url_encode("select_account consent")
-    );
+    let auth_url = if token_mode {
+        format!("{AUTH_URL}?client_id={}&redirect_uri={}&response_type=token&scope={}&state={}&include_granted_scopes=true&prompt={}",
+            url_encode(&cid), url_encode(&redirect_uri), url_encode(&services_to_scope_string(&services)), url_encode(&state), url_encode("select_account consent"))
+    } else {
+        format!("{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}&code_challenge={}&code_challenge_method=S256&access_type=offline&prompt={}",
+            url_encode(&cid), url_encode(&redirect_uri), url_encode(&services_to_scope_string(&services)), url_encode(&state), url_encode(&pkce_challenge(&code_verifier)), url_encode("select_account consent"))
+    };
     *pending_store().lock().unwrap_or_else(|p| p.into_inner()) = Some(PendingOAuth { state, code_verifier, redirect_uri, services, created_at: now_secs() });
     Ok(Json::Obj(vec![("ok".into(), Json::Bool(true)), ("readOnly".into(), Json::Bool(true)), ("configured".into(), Json::Bool(true)), ("authUrl".into(), Json::Str(auth_url))]).to_json_string())
+}
+
+pub fn token_callback_html() -> String {
+    concat!(
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><title>Forma · Google</title>",
+        "<body style=\"font-family:system-ui,-apple-system,sans-serif;padding:32px;color:#181613;background:#FAF8F4\"><p id=\"m\">Connexion à Forma…</p><script>",
+        "(async()=>{const m=document.getElementById('m');const h=location.hash.startsWith('#')?location.hash.slice(1):'';",
+        "try{history.replaceState(null,'',location.pathname);}catch{}",
+        "const p=new URLSearchParams(h),t=(p.get('access_token')||'').trim(),s=(p.get('state')||'').trim(),e=(p.get('error')||'').trim();",
+        "if(!t&&!e){m.textContent='Jeton absent. Tu peux fermer cet onglet.';return;}",
+        "try{const r=await fetch('/api/google/auth/complete',{method:'POST',headers:{'Content-Type':'application/json'},",
+        "body:JSON.stringify({state:s,accessToken:t,expiresIn:Number(p.get('expires_in')||'3600')||3600,scope:p.get('scope')||'',error:e})});",
+        "if(r.ok){m.textContent='Compte Google connecté. Tu peux fermer cet onglet et revenir sur Forma.';try{window.close();}catch{}}",
+        "else{m.textContent='Connexion refusée ou expirée. Relance depuis Forma.';}}",
+        "catch{m.textContent='Impossible de joindre Forma en local.';}})();</script></body>"
+    ).to_string()
+}
+
+pub fn handle_auth_complete(body: &str) -> Result<String, (u16, &'static str)> {
+    let payload = Json::parse(body).map_err(|_| (400, "invalid_json"))?;
+    let state = payload.get("state").and_then(Json::as_str).unwrap_or("").trim();
+    let err = payload.get("error").and_then(Json::as_str).unwrap_or("").trim();
+    let Some(p) = pending_store().lock().unwrap_or_else(|x| x.into_inner()).take() else { return Err((400, "invalid_state")); };
+    if !err.is_empty() { return Err((400, "oauth_denied")); }
+    if !const_eq(&p.state, state) || now_secs().saturating_sub(p.created_at) > PENDING_TTL_SECS { return Err((400, "invalid_state")); }
+    let access_token = payload.get("accessToken").and_then(Json::as_str).unwrap_or("").trim().to_string();
+    if access_token.is_empty() || access_token.len() > 4096 || access_token.bytes().any(|b| b <= 0x1f || b == 0x7f) { return Err((400, "invalid_token")); }
+    let expires_in = payload.get("expiresIn").and_then(Json::as_f64).unwrap_or(3600.0).clamp(60.0, 86_400.0) as u64;
+    let scopes = parse_granted_scopes(payload.get("scope").and_then(Json::as_str).unwrap_or(""), &p.services);
+    let Ok((200, raw_u)) = curl_get(USERINFO_URL, &access_token) else { return Err((401, "userinfo_failed")); };
+    let Ok(u) = Json::parse(&raw_u) else { return Err((502, "userinfo_failed")); };
+    let sget = |k: &str| u.get(k).and_then(Json::as_str).unwrap_or("").trim().to_string();
+    *session_store().lock().unwrap_or_else(|x| x.into_inner()) = Some(GoogleSession { access_token, refresh_token: None, expires_at: now_secs() + expires_in, email: sget("email"), name: sget("name"), picture: sget("picture"), scopes });
+    Ok(r#"{"ok":true,"readOnly":true,"connected":true}"#.into())
 }
 
 pub fn callback_html(ok: bool, err: Option<&str>) -> String {
@@ -169,6 +214,7 @@ pub fn callback_html(ok: bool, err: Option<&str>) -> String {
 
 pub fn handle_auth_callback(query: Option<&str>) -> String {
     if let Some(err) = query_param(query, "error") { *pending_store().lock().unwrap_or_else(|p| p.into_inner()) = None; return callback_html(false, Some(&err)); }
+    if query_param(query, "code").is_none() { return token_callback_html(); }
     let (Some(code), Some(state)) = (query_param(query, "code"), query_param(query, "state")) else { return callback_html(false, Some("missing_code_or_state")); };
     let Some(p) = pending_store().lock().unwrap_or_else(|p| p.into_inner()).take() else { return callback_html(false, Some("invalid_state")); };
     if !const_eq(&p.state, &state) || now_secs().saturating_sub(p.created_at) > PENDING_TTL_SECS { return callback_html(false, Some("invalid_state")); }
@@ -235,5 +281,11 @@ mod tests {
         assert_eq!(parse_granted_scopes("openid https://www.googleapis.com/auth/calendar.readonly", &["gmail".into()]), vec!["calendar"]);
         let html = callback_html(false, Some("</script><img src=x onerror=alert(1)>"));
         assert!(!html.contains("</script><img") && html.contains("&lt;/script&gt;") && html.contains("\\u003c\\/script\\u003e"));
+        assert!(is_valid_client_id("123456789012-forma.apps.googleusercontent.com"));
+        assert!(!is_valid_client_id("evil.com") && !is_valid_client_id("short.apps.googleusercontent.com"));
+        let started = handle_auth_start(r#"{"clientId":"123456789012-forma.apps.googleusercontent.com","origin":"tauri://localhost","mode":"token"}"#).unwrap();
+        assert!(started.contains("response_type=token") && started.contains("127.0.0.1%3A4319%2Fapi%2Fgoogle%2Fauth%2Fcallback"));
+        assert!(token_callback_html().contains("history.replaceState") && token_callback_html().contains("/api/google/auth/complete"));
+        assert_eq!(handle_auth_complete(r#"{"state":"wrong-state","accessToken":"tok"}"#), Err((400, "invalid_state")));
     }
 }

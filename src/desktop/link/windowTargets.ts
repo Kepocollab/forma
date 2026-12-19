@@ -45,27 +45,45 @@ const sameReal = (a: readonly LinkWindow[], b: readonly LinkWindow[]): boolean =
   for (let i = 0; i < a.length; i += 1) {
     const x = a[i]!, y = b[i]!;
     if (x.id !== y.id || x.title !== y.title || x.z !== y.z) return false;
+    if (x.app !== y.app || x.pid !== y.pid || x.windowId !== y.windowId) return false;
     if (Math.abs(x.rect.x - y.rect.x) > 0.4 || Math.abs(x.rect.y - y.rect.y) > 0.4
       || Math.abs(x.rect.w - y.rect.w) > 0.4 || Math.abs(x.rect.h - y.rect.h) > 0.4) return false;
   }
   return true;
 };
 
-/** Publishes the real OS windows (front-to-back from CoreGraphics). Real windows sit below
- * Forma's own in-overlay windows; the frontmost real window gets the highest real z. */
+const fallbackTitle = (): string => (
+  typeof document !== "undefined" && document.documentElement.lang?.toLowerCase().startsWith("en") ? "Window" : "Fenêtre"
+);
+
+/** Publishes the real OS windows (front-to-back from CoreGraphics). Real windows sit strictly
+ * below Forma's own in-overlay windows; descending `z` keeps exact front-to-back order even
+ * past 10 windows (never collapsing at `z = 1` and reversing `pickWindow`). */
 export function setRealWindows(list: readonly RealWindowInfo[]): void {
-  const next: LinkWindow[] = list.map((w, i) => ({
-    id: w.id,
-    el: null,
-    title: (w.title || w.app || "Fenêtre").trim(),
-    z: Math.max(1, 9 - i),
-    radius: 10,
-    rect: { x: w.x, y: w.y, w: w.w, h: w.h },
-    kind: "real",
-    app: w.app,
-    pid: w.pid,
-    windowId: w.windowId,
-  }));
+  const seen = new Set<string>();
+  const next: LinkWindow[] = [];
+  for (const w of list) {
+    const id = w.id.trim();
+    if (!id || seen.has(id)) continue;
+    if (!Number.isInteger(w.pid) || w.pid <= 0 || !Number.isInteger(w.windowId) || w.windowId <= 0) continue;
+    if (!Number.isFinite(w.x) || !Number.isFinite(w.y) || !Number.isFinite(w.w) || !Number.isFinite(w.h)) continue;
+    if (w.w < 80 || w.h < 60) continue;
+    seen.add(id);
+    const app = w.app.trim();
+    const title = w.title.trim() || app || fallbackTitle();
+    next.push({
+      id,
+      el: null,
+      title,
+      z: 9 - next.length,
+      radius: 10,
+      rect: { x: w.x, y: w.y, w: w.w, h: w.h },
+      kind: "real",
+      app: app || undefined,
+      pid: w.pid,
+      windowId: w.windowId,
+    });
+  }
   if (sameReal(real, next)) return;
   real = next;
   for (const fn of listeners) fn();
@@ -107,7 +125,7 @@ export function linkWindows(root: ParentNode | null = typeof document !== "undef
     });
   }
   const domSorted = dom.sort((a, b) => a.w.z - b.w.z || a.i - b.i).map(({ w }) => w);
-  return [...real, ...domSorted].sort((a, b) => a.z - b.z);
+  return [...real, ...domSorted].sort((a, b) => (a.kind === "real" ? 0 : 1) - (b.kind === "real" ? 0 : 1) || a.z - b.z);
 }
 
 const usable = (w: LinkWindow) => w.rect.w >= 40 && w.rect.h >= 40
@@ -115,11 +133,22 @@ const usable = (w: LinkWindow) => w.rect.w >= 40 && w.rect.h >= 40
 
 export function linkWindowById(id: string | null): LinkWindow | null {
   if (!id) return null;
+  if (id.startsWith("real-")) {
+    const rw = real.find((x) => x.id === id);
+    return rw && usable(rw) ? rw : null;
+  }
   const w = linkWindows().find((x) => x.id === id);
   return w && usable(w) ? w : null;
 }
 
 const inside = (p: Point, r: WinBox) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+function coveredAbove(p: Point, open: readonly LinkWindow[], from: number): boolean {
+  for (let j = from; j < open.length; j += 1) {
+    const o = open[j];
+    if (o && inside(p, o.rect)) return true;
+  }
+  return false;
+}
 
 /**
  * The window whose top surface is under one of these points (avatar body, pointer), the
@@ -130,8 +159,7 @@ export function pickWindow(points: readonly Point[], holding: string | null, win
   for (let i = open.length - 1; i >= 0; i--) {
     const w = open[i];
     if (!w) continue;
-    const above = open.slice(i + 1);
-    const hit = points.some((p) => overSurface(p, w.rect, w.id === holding) && !above.some((o) => inside(p, o.rect)));
+    const hit = points.some((p) => overSurface(p, w.rect, w.id === holding) && !coveredAbove(p, open, i + 1));
     if (hit) return w;
   }
   return null;

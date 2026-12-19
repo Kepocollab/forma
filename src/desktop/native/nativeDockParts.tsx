@@ -5,6 +5,7 @@ import {
   useCallback, useEffect, useRef, type FocusEvent, type JSX, type PointerEvent, type ReactNode, type RefObject,
 } from "react";
 import { FolderOpen, Globe, Layers, Moon, SquareTerminal, Sun, Trash2, X } from "lucide-react";
+import { useSavedCreations } from "@/storage/savedCreations";
 import type { DesktopAppId } from "../desktopTypes";
 import type { NativeDockWindow } from "./NativeDock";
 
@@ -195,6 +196,7 @@ export function NativeDockPopover({
   onChoose, onOpenApp, onOpenTerminal, onOpenCreations, onToggleTheme, onHide,
 }: NativeDockPopoverProps): JSX.Element {
   const visibleWindows = windows.filter((w) => w.open);
+  const savedItems = useSavedCreations();
   const themeLabel = theme === "dark" ? (fr ? "Clair" : "Light") : (fr ? "Sombre" : "Dark");
   const choose = (action: () => void) => () => onChoose(action);
   return (
@@ -203,7 +205,13 @@ export function NativeDockPopover({
       <p id="ns-pop-title" className="ns-pop-title">Forma</p>
       <NativeRovingGroup className="ns-list" role="menu" ariaLabel={fr ? "Applications Forma" : "Forma apps"} itemsKey="apps">
         <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(onOpenCreations)}>
-          <Layers size={15} strokeWidth={1.8} aria-hidden="true" /><span>{fr ? "Créations" : "Creations"}</span>
+          <Layers size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span className="ns-item-label">{fr ? "Créations" : "Saved"}</span>
+          {savedItems.length > 0 && (
+            <span className="ns-item-meta" style={{ fontVariantNumeric: "tabular-nums" }}>
+              {savedItems.length > 99 ? "99+" : savedItems.length}
+            </span>
+          )}
         </button>
         <button type="button" role="menuitem" className="ns-item forma-press forma-focus-glow" onClick={choose(() => onOpenApp("explorer"))}>
           {APP_ICON.explorer}<span>{fr ? "Explorateur" : "Explorer"}</span>

@@ -1,6 +1,3 @@
-import { migrateLegacyRentWorkspace } from "./rentHorizonMigration";
-import { migrateLedgerPlans } from "@/ledger/plansMigration";
-
 export type WorkspaceStatus = "exploring" | "locked";
 export const MAX_DECISION_NOTE_CHARS = 240;
 
@@ -90,7 +87,7 @@ export function toSavedWorkspace(value: unknown): SavedWorkspace | null {
   if (!isPlainObject(state)) return null;
   if (typeof patchCount !== "number" || !Number.isFinite(patchCount)) return null;
   if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) return null;
-  return migrateLedgerPlans(migrateLegacyRentWorkspace({
+  return {
     id,
     scenarioId,
     title,
@@ -105,5 +102,5 @@ export function toSavedWorkspace(value: unknown): SavedWorkspace | null {
     ...(typeof prompt === "string" && prompt.length > 0 ? { prompt: prompt.slice(0, 2000) } : {}),
     ...(localOnly === true ? { localOnly: true } : {}),
     ...(ink === "amber" || ink === "steel" || ink === "iris" || ink === "teal" ? { ink } : {}),
-  }));
+  };
 }

@@ -10,11 +10,13 @@ import { parseCustomAccessoryJson } from "@/components/companion/trait/accessori
 import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import type { AccessoryAction, AccessoryCategory, AccessoryId } from "@/components/companion/trait/accessories/types";
 import { formatToolCatalogForPrompt, isDrawableToolId, TOOL_CATALOG_BY_ID, type DrawableToolId } from "@/engine/toolCatalog";
+import type { LiveAttachmentPart } from "@/engine/types";
 
-export type DesktopOpenUiMode = "auto" | "notebook" | "rich";
+export type DesktopOpenUiMode = "auto" | "notebook" | "rich" | "clarify";
 
 export type CompanionAiAction =
   | { readonly kind: "multi" }
+  | { readonly kind: "clarify"; readonly brief?: string }
   | { readonly kind: "notebook" }
   | { readonly kind: "logs" }
   | { readonly kind: "tool"; readonly toolId: DrawableToolId }
@@ -37,37 +39,40 @@ export const COMPANION_ACTION_PROMPT =
   `CORE LAW: Trait NEVER chats, roleplays, or narrates in text when it can ACT visually. ` +
   `Output ONLY ONE action tag (no extra prose), unless genuinely impossible/trivia -> [CANNOT] <short sentence, max 18 words>.\n` +
   `AVAILABLE ACTIONS:\n` +
-  `1. [OPEN:<toolId>] — PREFER THIS whenever ONE of the 36 tools in the catalog below fits, even from casual, messy, or indirect FR or EN phrasing ` +
+  `1. [OPEN:<toolId>] — PREFER THIS whenever ONE specific tool in the catalog below clearly fits, even from casual, messy, or indirect FR or EN phrasing ` +
   `(cooking countdown -> minuteur, grocery items -> courses, restaurant split -> addition, failing tests/red CI -> gh-ci, unread emails -> gmail, finding CV/doc -> drive, free slots/meetings -> calendar). ` +
+  `NEVER force one random tool (such as menu/WeeklyMenu) when a request is broad or multi-domain (e.g. "Organise ma semaine", "Organize my week", "Organise ma journée", "Aide-moi à m'organiser") — use [OPEN:clarify] instead. ` +
   `MONID ROUTING (strict — ONLY when the prompt names a concrete product, brand, platform, or topic AND asks for live web data): ` +
   `(live social trends/buzz/viral on TikTok/YouTube/X -> monid-trend, reviews/opinions/best prices of a NAMED product/brand -> monid-review, recent news/market watch on a NAMED topic -> monid-signal). ` +
   `NEVER trigger Monid when the user asks a vague/context-free question with NO named product or topic (e.g. "quel est le meilleur modèle ?", "lequel est le mieux ?", "c'est lequel le top ?" without specifying what or without a linked window) — instead emit [CANNOT] with a brief 1-line clarifying question asking what domain/product they mean or inviting them to link a window. ` +
   `When the user explicitly requests 2+ tools OR a tool + notebook at the same time (e.g. "un notebook et un minuteur", "un minuteur et ma liste de courses"), output [OPEN:multi] instead of picking only one tool.\n` +
-  `2. [DRAW:<concise brief>] — Draw a rich interactive OpenUI visualization for comparisons (A vs B), tables, charts, project roadmaps/Gantt, ` +
-  `multi-category budgets, dashboards, or multi-tool daily briefings ("fais le point sur ma journée"). Never use [DRAW] when the user asks for 2+ distinct tools or a tool + notebook: emit [OPEN:multi].\n` +
-  `3. [OPEN:notebook] — Draw an interactive spiral notebook ONLY for free-form writing, taking notes, a blank page, or brainstorming (NOT shopping lists or tasks that fit a dedicated tool).\n` +
-  `4. [OPEN:web:<query>] — ONLY for opening one specific URL or when the user EXPLICITLY asks to open Chrome/the browser. NEVER use [OPEN:web] for live web trends, product opinions/prices, or recent news — [OPEN:monid-trend], [OPEN:monid-review] or [OPEN:monid-signal] always fit better.\n` +
-  `5. [OPEN:files] — ONLY for local PC files/folders/downloads.\n` +
-  `6. [OPEN:logs] — Draw the live activity/Git/GitHub log stream.\n` +
-  `7. [STYLE:preset:<id1,id2>] — Equip built-in accessories/costumes on Trait. IDs: ${STYLE_LIST}. Use [STYLE:remove:all] (or head/eyes/hand) to remove, or [STYLE:random] for a surprise look.\n` +
-  `8. [STYLE_SVG:{"head":{...},"eyes":{...},"hand":{...},"face":{"eyes":"happy","mouth":"grin","brows":"none"}}] — Draw a brand-new custom costume/profession/item on Trait when NOT in the preset list (e.g. viking, vampire, scuba diver, mustache, bunny ears, santa). Body circle cx=50 cy=50 r=43 (head y=-32..16 x=10..90; eyes (41,45)&(59,45); hand x=94..140 y=18..76). Each slot has strokes:[{d,cls:"trait-ink|trait-amber|trait-steel|trait-sienna|trait-forest|trait-coral",w:2.2..3.1}] and optional fills:[{d,fill:"surface|amber|steel|forest|dark|coral|sienna"}].\n` +
-  `9. [CANNOT] <short sentence, max 18 words> — ONLY for real-world side effects (bank transfer, sending emails/SMS, deleting OS files, hardware/audio control), pure general-knowledge trivia ("capitale de la Mongolie"), or underspecified context-free questions that name no product/topic/tool ("quel est le meilleur modèle ?"). NEVER emit [CANNOT] when the user names a concrete product/topic for live web trends, buyer reviews/prices, or recent news — emit [OPEN:monid-trend], [OPEN:monid-review], or [OPEN:monid-signal] instead!\n` +
+  `2. [OPEN:clarify] — Route any ambiguous or multi-domain request that could fit 3+ different tools (e.g. "Organise ma semaine", "Organize my week", "Organise ma journée", "Aide-moi à m'organiser", "Gère mon budget", "Aide-moi pour ce soir") to OutilClarify with 3–4 concrete clickable choices (e.g. tâches/planning, repas, budget, agenda) instead of guessing one tool.\n` +
+  `3. [DRAW:<concise brief>] — Draw a rich interactive OpenUI visualization using formaLibrary components: comparisons (A vs B -> WeightedMatrix), ` +
+  `invoices/PDF summaries & multi-category cost breakdowns (MetricStrip + BudgetSplit), sortable CSV/tabular grids (DataTable), project roadmaps/schedules/ICS timelines (TimelineBoard), ` +
+  `operational checklists/procedures (ChecklistBoard), settings/rules/simulation panels (ToggleSwitch, SliderControl, ChoiceBar), or multi-tool daily briefings. ` +
+  `Never use [DRAW] when the user asks for 2+ distinct tools or a tool + notebook: emit [OPEN:multi].\n` +
+  `4. [OPEN:notebook] — Draw an interactive spiral notebook ONLY for free-form writing, taking notes, a blank page, or brainstorming (NOT shopping lists or tasks that fit a dedicated tool).\n` +
+  `5. [OPEN:web:<query>] — ONLY for opening one specific URL or when the user EXPLICITLY asks to open Chrome/the browser. NEVER use [OPEN:web] for live web trends, product opinions/prices, or recent news — [OPEN:monid-trend], [OPEN:monid-review] or [OPEN:monid-signal] always fit better.\n` +
+  `6. [OPEN:files] — ONLY for local PC files/folders/downloads.\n` +
+  `7. [OPEN:logs] — Draw the live activity/Git/GitHub log stream.\n` +
+  `8. [STYLE:preset:<id1,id2>] — Equip built-in accessories/costumes on Trait. IDs: ${STYLE_LIST}. Use [STYLE:remove:all] (or head/eyes/hand) to remove, or [STYLE:random] for a surprise look.\n` +
+  `9. [STYLE_SVG:{"head":{...},"eyes":{...},"hand":{...},"face":{"eyes":"happy","mouth":"grin","brows":"none"}}] — Draw a brand-new custom costume/profession/item on Trait when NOT in the preset list (e.g. viking, vampire, scuba diver, mustache, bunny ears, santa). Body circle cx=50 cy=50 r=43 (head y=-32..16 x=10..90; eyes (41,45)&(59,45); hand x=94..140 y=18..76). Each slot has strokes:[{d,cls:"trait-ink|trait-amber|trait-steel|trait-sienna|trait-forest|trait-coral",w:2.2..3.1}] and optional fills:[{d,fill:"surface|amber|steel|forest|dark|coral|sienna"}].\n` +
+  `10. [CANNOT] <short sentence, max 18 words> — ONLY for real-world side effects (bank transfer, sending emails/SMS, deleting OS files, hardware/audio control), pure general-knowledge trivia ("capitale de la Mongolie"), or underspecified context-free questions that name no product/topic/tool ("quel est le meilleur modèle ?"). NEVER emit [CANNOT] when the user names a concrete product/topic for live web trends, buyer reviews/prices, or recent news — emit [OPEN:monid-trend], [OPEN:monid-review], or [OPEN:monid-signal] instead!\n` +
   `FORBIDDEN: NEVER roleplay in text (NEVER reply "Je suis ta princesse" — emit [STYLE:...] or [STYLE_SVG:...]). NEVER promise to draw without emitting the tag. ` +
-  `If linked account data is provided below and the user asks to check/show/visualize it, emit [DRAW:...] or the matching [OPEN:<toolId>].\n` +
+  `If attached file or image data (images, .csv, .ics, .pdf, etc.) or linked account data is provided below, ALWAYS emit [DRAW:...] or the matching [OPEN:<toolId>] so the widget opens with the file's or image's data.\n` +
   `TOOL CATALOG (id: when to use — NOT when):\n${TOOL_CATALOG_PROMPT}`;
 
-const TAG_HEAD_LIMIT = 120;
-const OPEN_TAG_RE = /\[OPEN:([a-z0-9_-]+)(?::([^\]]*))?\]/i;
+const OPEN_TAG_RE = /\[OPEN:([a-z0-9_-]+)(?::([^\]]*))?(?:\]|$)/i;
 const OPEN_ALL_RE = /\[OPEN:([a-z0-9_-]+)(?::[^\]]*)?\]/gi;
-const DRAW_TAG_RE = /\[DRAW(?::([^\]]*))?\]/i;
-const STYLE_TAG_RE = /\[STYLE:([a-z]+)(?::([^\]]+))?\]/i;
+const DRAW_TAG_RE = /\[DRAW(?::((?:[^[\]]|\[[^\]]*\])*))?(?:\]|$)/i;
+const STYLE_TAG_RE = /\[STYLE:([a-z]+)(?::([^\]]+))?(?:\]|$)/i;
 const STYLE_SVG_RE = /^[\s>*•-]*\[STYLE_SVG:\s*(\{[\s\S]*\})\s*\]/i;
 const CANNOT_TAG_RE = /\[CANNOT\]/i;
 
 const PROMISE_DRAW_RE = /\b(?:je te dessine|je t'ouvre|je te prepare|je vais dessiner|je lance|voici ton|voici un tableau|voici une vue|i'll draw|i will draw|drawing you|opening a|here is a visual)\b/i;
 const ROLEPLAY_STYLE_RE = /\b(?:je suis (?:ta|ton|une|un|le|la)|me voila en|me voici en|je me mets en|je me deguise en|i am your|i'm your|i am a|now i'm a)\b/i;
 const WRITE_HINT_RE = /\b(?:ecri(?:re|s)|noter|notes?|carnet|feuille|brouillon|idees?|write|writing|jot|pad|notebook)\b/i;
-const VISUAL_RESCUE_RE = /\b(?:visualis(?:e|er|ation)|trace(?:r|-moi)?|dessine(?:r|-moi)?|tableau|tableur|dashboard|graphique|courbe|compar(?:e|er|atif|aison)|planning|budget|calendrier|agenda|organis(?:e|er)|planifi(?:e|er)|checklist|kanban|montre[- ]?moi en visuel|en visuel|resume visuel|show visually|visualize|chart|table|compare|roadmap|timeline)\b/i;
+const VISUAL_RESCUE_RE = /\b(?:visualis(?:e|er|ation)|trace(?:r|-moi)?|dessine(?:r|-moi)?|tableau|tableur|dashboard|graphique|courbe|compar(?:e|er|atif|aison)|vs\.?|versus|planning|budget|calendrier|agenda|organis(?:e|er)|planifi(?:e|er)|checklist|kanban|montre[- ]?moi en visuel|en visuel|resume visuel|show visually|visualize|chart|table|compare|roadmap|timeline)\b/i;
 
 const plain = (s: string): string => s.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -103,7 +108,7 @@ function parseStyleTag(mode: string, arg: string): AccessoryAction | null {
   return null;
 }
 
-export function parseCompanionAction(rawReply: string, userPrompt = ""): ParsedCompanionResult {
+export function parseCompanionAction(rawReply: string, userPrompt = "", hasAttachment = false): ParsedCompanionResult {
   const unwrapped = unwrapFences(rawReply);
 
   const svgMatch = STYLE_SVG_RE.exec(unwrapped);
@@ -112,11 +117,10 @@ export function parseCompanionAction(rawReply: string, userPrompt = ""): ParsedC
     if (defs.length > 0) return { action: { kind: "style", action: { kind: "custom", defs, clearOthers: true, label: userPrompt } }, cannot: false, text: "" };
   }
 
-  const head = unwrapped.slice(0, TAG_HEAD_LIMIT);
   let hasMultiTag = false;
   const openTargets = new Set<string>();
   OPEN_ALL_RE.lastIndex = 0;
-  for (let m = OPEN_ALL_RE.exec(head); m; m = OPEN_ALL_RE.exec(head)) {
+  for (let m = OPEN_ALL_RE.exec(unwrapped); m; m = OPEN_ALL_RE.exec(unwrapped)) {
     const key = (m[1] ?? "").toLowerCase();
     if (key === "multi") hasMultiTag = true;
     else if (key === "notebook" || key === "carnet") openTargets.add("notebook");
@@ -130,7 +134,7 @@ export function parseCompanionAction(rawReply: string, userPrompt = ""): ParsedC
     ["open", OPEN_TAG_RE],
     ["cannot", CANNOT_TAG_RE],
   ] as const) {
-    const match = rx.exec(head);
+    const match = rx.exec(unwrapped);
     if (match) candidates.push({ kind, match });
   }
   candidates.sort((a, b) => a.match.index - b.match.index);
@@ -149,6 +153,7 @@ export function parseCompanionAction(rawReply: string, userPrompt = ""): ParsedC
     if (kind === "open") {
       const key = (match[1] ?? "").toLowerCase();
       const arg = (match[2] ?? "").trim();
+      if (key === "clarify") return { action: { kind: "clarify", brief: arg || undefined }, cannot: false, text };
       if (key === "notebook" || key === "carnet") return { action: { kind: "notebook" }, cannot: false, text };
       if (key === "logs" || key === "log") return { action: { kind: "logs" }, cannot: false, text };
       if (key === "files" || key === "explorer") return { action: { kind: "files" }, cannot: false, text };
@@ -180,15 +185,17 @@ export function parseCompanionAction(rawReply: string, userPrompt = ""): ParsedC
     return { action: { kind: "draw", prompt: userPrompt }, cannot: false, text: unwrapped };
   }
 
-  if (VISUAL_RESCUE_RE.test(cleanPrompt) && !/\b(?:je ne peux pas|impossible|i can(?:'|no)?t)\b/i.test(cleanReply)) {
+  const refused = /\b(?:je ne peux pas|impossible|i can(?:'|no)?t)\b/i.test(cleanReply);
+  if ((VISUAL_RESCUE_RE.test(cleanPrompt) || hasAttachment) && !refused) {
     return { action: { kind: "draw", prompt: userPrompt }, cannot: false, text: "" };
   }
 
   return { action: null, cannot: true, text: unwrapped };
 }
 
-export function buildOpenUiPromptForAction(action: CompanionAiAction, userPrompt: string): { prompt: string; mode: DesktopOpenUiMode; targetToolId?: DrawableToolId } | null {
-  if (action.kind === "notebook") return { prompt: `Carnet — ${userPrompt}`, mode: "notebook" };
+export function buildOpenUiPromptForAction(action: CompanionAiAction, userPrompt: string, lang: "fr" | "en" = "en"): { prompt: string; mode: DesktopOpenUiMode; targetToolId?: DrawableToolId } | null {
+  if (action.kind === "clarify") return { prompt: userPrompt || action.brief || "", mode: "clarify" };
+  if (action.kind === "notebook") return { prompt: `${lang === "fr" ? "Carnet" : "Notebook"} — ${userPrompt}`, mode: "notebook" };
   if (action.kind === "logs") return { prompt: userPrompt, mode: "auto" };
   if (action.kind === "tool") return { prompt: userPrompt, mode: "auto", targetToolId: action.toolId };
   if (action.kind === "draw") return { prompt: userPrompt || action.prompt, mode: "rich" };
@@ -202,14 +209,17 @@ export function dispatchCompanionAiAction(
   ops: {
     onOpenExplorer: () => void;
     onOpenChromeSearch: (q: string) => void;
-    onRunOpenUiPrompt?: (p: string, ctx?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId) => void;
+    onRunOpenUiPrompt?: (p: string, ctx?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[]) => void;
     onStyleAction?: (a: AccessoryAction) => void;
   },
+  lang: "fr" | "en" = "en",
+  attachments?: readonly LiveAttachmentPart[],
 ): void {
-  if (action.kind === "multi") { ops.onRunOpenUiPrompt?.(userPrompt, extraContext || undefined, "auto"); return; }
+  const att = attachments?.length ? attachments : undefined;
+  if (action.kind === "multi") { ops.onRunOpenUiPrompt?.(userPrompt, extraContext || undefined, "auto", undefined, att); return; }
   if (action.kind === "files") { ops.onOpenExplorer(); return; }
   if (action.kind === "web") { ops.onOpenChromeSearch(action.query); return; }
   if (action.kind === "style") { ops.onStyleAction?.(action.action); return; }
-  const built = buildOpenUiPromptForAction(action, userPrompt);
-  if (built) ops.onRunOpenUiPrompt?.(built.prompt, extraContext || undefined, built.mode, built.targetToolId);
+  const built = buildOpenUiPromptForAction(action, userPrompt, lang);
+  if (built) ops.onRunOpenUiPrompt?.(built.prompt, extraContext || undefined, built.mode, built.targetToolId, att);
 }

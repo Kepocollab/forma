@@ -1,16 +1,22 @@
 import type { LatticeGrid } from "../rgbBackdropPalette";
 import {
+  AURORA_MS,
   DAWN_RIBBONS,
   NIGHT_RIBBONS,
   clamp01,
   curtainDepth,
+  depthToY,
   frontSpan,
   skyLifetime,
   type AuroraSky,
   type Rgb,
 } from "./auroraCurve";
+import { drawAuroraRibbons } from "./auroraRibbons";
 import { drawRingRibbons } from "./auroraRing";
 
+export const DARK_SKY_BG = "#12110F";
+const CURTAIN_STEP_PX = 16;
+const RIBBON_COL_PX = 10;
 const HEM_BAND = 72;
 const STAR_SHARE = 0.24;
 const LUT_SIZE = 32;
@@ -31,11 +37,65 @@ function buildLut(colors: readonly Rgb[]): string[] {
 const NIGHT_LUT = buildLut(NIGHT_RIBBONS);
 const DAWN_LUT = buildLut(DAWN_RIBBONS);
 let depthCache = new Float32Array(0);
+let ribbonDepths = new Float32Array(0);
+let hashCache = new Float32Array(0);
+let hashCols = 0;
+let hashRows = 0;
 
-const starHash = (c: number, r: number): number => {
-  const s = Math.sin(c * 127.1 + r * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
+function ensureStarHashes(cols: number, rows: number): Float32Array {
+  if (hashCols === cols && hashRows === rows && hashCache.length >= cols * rows) return hashCache;
+  hashCols = cols;
+  hashRows = rows;
+  hashCache = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    const rowOff = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const s = Math.sin(c * 127.1 + r * 311.7) * 43758.5453;
+      hashCache[rowOff + c] = s - Math.floor(s);
+    }
+  }
+  return hashCache;
+}
+
+/** True while a full-screen Dark/Light Aurora curtain sweep is actively crossing the viewport. */
+export function isCurtainActive(sky: AuroraSky | null, now: number): boolean {
+  if (!sky || sky.ring) return false;
+  const t = now - sky.born;
+  return t >= 0 && t < AURORA_MS;
+}
+
+/**
+ * Clips the canvas to the dark side of the moving curtain and fills the opaque dark
+ * sky background so the live light marquee remains visible underneath on the light side.
+ */
+export function beginCurtainClip(ctx: CanvasRenderingContext2D, sky: AuroraSky, now: number): boolean {
+  if (!isCurtainActive(sky, now) || typeof ctx.save !== "function" || typeof ctx.clip !== "function") return false;
+  const t = now - sky.born;
+  ctx.clearRect(0, 0, sky.w, sky.h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-8, -8);
+  const steps = Math.ceil((sky.w + 16) / CURTAIN_STEP_PX);
+  for (let i = 0; i <= steps; i++) {
+    const x = -8 + i * CURTAIN_STEP_PX;
+    ctx.lineTo(x, depthToY(sky, curtainDepth(sky, x, t)));
+  }
+  ctx.lineTo(-8 + steps * CURTAIN_STEP_PX, -8);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = DARK_SKY_BG;
+  ctx.fillRect(0, 0, sky.w, sky.h);
+  return true;
+}
+
+/** Restores the curtain clip and composites the unclipped glowing ribbons along the moving hem. */
+export function endCurtainOverlay(ctx: CanvasRenderingContext2D, sky: AuroraSky, now: number, clipped: boolean): void {
+  if (clipped && typeof ctx.restore === "function") ctx.restore();
+  if (!isCurtainActive(sky, now)) return;
+  const cols = Math.ceil(sky.w / RIBBON_COL_PX) + 1;
+  if (ribbonDepths.length < cols) ribbonDepths = new Float32Array(cols);
+  drawAuroraRibbons(ctx, sky, now - sky.born, ribbonDepths.subarray(0, cols), false);
+}
 
 /**
  * Lattice reaction to the Aurora switch: dots blaze in ribbon colours along the
@@ -57,16 +117,17 @@ export function drawAuroraSky(ctx: CanvasRenderingContext2D, grid: LatticeGrid, 
   if (ring) drawRingRibbons(ctx, sky, ring.x, ring.y, ringR, t, Math.sin(Math.PI * Math.min(1, p * 1.06)) ** 0.7);
   if (depthCache.length < cols) depthCache = new Float32Array(cols);
   if (!ring) for (let c = 0; c < cols; c++) depthCache[c] = curtainDepth(sky, ox + c * pitch, t);
+  const hashes = ensureStarHashes(cols, rows);
 
   let last = "";
   for (let r = 0; r < rows - 1; r++) {
-    const y = oy + r * pitch, sy = sky.toDark ? y : height - y;
+    const y = oy + r * pitch, sy = sky.toDark ? y : height - y, rowOff = r * cols;
     for (let c = 0; c < cols - 1; c++) {
       const x = ox + c * pitch;
       const behind = ring ? ringR - Math.hypot(x - ring.x, y - ring.y) : depthCache[c]! - sy;
       if (behind <= 0) continue;
       const hem = hemOn > 0.01 && behind < HEM_BAND * 2.2 ? Math.exp(-((behind / HEM_BAND) ** 2)) * hemOn : 0;
-      const hs = starHash(c, r);
+      const hs = hashes[rowOff + c]!;
       let star = 0;
       if (starEnv > 0 && hs < STAR_SHARE) {
         const tw = 0.5 + 0.5 * Math.sin(t * (0.0025 + hs * 0.02) + hs * 80);

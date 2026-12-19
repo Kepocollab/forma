@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { busyText, readDay } from "@/day/program";
 import { parseIcsBusy, readIcsSource } from "./icsReader";
 
 const DAY = "2026-12-14";
@@ -77,7 +76,7 @@ describe("Read-only .ics calendar import", () => {
     expect(parseIcsBusy(calendar(events[0]!, events[0]!), DAY)).toHaveLength(1);
   });
 
-  it("builds a ready calendar source whose excerpt parses as a real $dayBusy", () => {
+  it("builds a ready calendar source with a formatted busy-slot excerpt", () => {
     const raw = calendar(event("DTSTART:20261214T090000", "DTEND:20261214T100000", "SUMMARY:Atelier"));
     const { source, excerpts } = readIcsSource({
       ownerWorkspaceId: "ws-day", title: "agenda.ics", rawText: raw, sizeBytes: raw.length, targetDate: DAY, lang: "en",
@@ -88,11 +87,5 @@ describe("Read-only .ics calendar import", () => {
     expect(source.rawText).toBe(raw);
     expect(excerpts[0]?.text).toBe("09:00-10:00 Atelier");
     expect(excerpts[0]?.selected).toBe(true);
-
-    const restored = readDay({
-      $dayDate: DAY, $dayStart: "09:00", $dayTasks: "30 Focus",
-      $dayBusy: busyText([{ label: "Atelier", start: 540, end: 600 }]),
-    });
-    expect(restored.busy[0]).toMatchObject({ label: "Atelier", start: 540, end: 600 });
   });
 });

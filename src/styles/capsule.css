@@ -24,7 +24,7 @@
 .forma-dock.forma-glass-bar:has(input:focus-visible),
 .forma-dock.forma-glass-bar:has(input:focus) {
   border-color: var(--focus-ring-edge);
-  box-shadow: var(--capsule-shadow), var(--focus-ring-glow);
+  box-shadow: var(--capsule-shadow);
 }
 .forma-glass-bar:focus-visible,
 .forma-glass-bar button:focus-visible,

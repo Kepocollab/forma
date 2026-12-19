@@ -30,12 +30,12 @@ export function DesktopContextMenu({ at, items, label, onClose }: DesktopContext
   useEffect(() => {
     if (!at) return;
     listRef.current?.querySelector<HTMLButtonElement>(".wd-menu-item")?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (!e.isComposing && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
     const onDown = (e: PointerEvent) => { if (!(e.target as Element).closest(".wd-menu")) onClose(); };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onDown, true);
     };
   }, [at, onClose, listRef]);

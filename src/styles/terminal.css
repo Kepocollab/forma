@@ -23,7 +23,8 @@
 .ft-body { position: relative; flex: 1; min-height: 0; margin: 0 6px 6px; border-top: 1px solid var(--ft-line); overflow: hidden; }
 .ft-scroll { position: absolute; inset: 0; display: block; padding: 10px 10px 12px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(245, 241, 233, .22) transparent; }
 .ft-scroll:focus, .ft-scroll:focus-visible { outline: none; box-shadow: none; }
-.ft-win button:focus, .ft-win button:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px rgba(245, 241, 233, .28); }
+.ft-win button:focus { outline: none; box-shadow: none; }
+.ft-win button:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px rgba(245, 241, 233, .38); }
 .ft-ln { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 32px; }
 .ft-ln[data-new] { animation: ft-line 260ms 60ms cubic-bezier(.22, 1, .36, 1) backwards; }
 @keyframes ft-line { from { opacity: 0; } }
@@ -45,7 +46,7 @@
   flex: 1; min-width: 0; border: 0; margin: 0; padding: 0; background: transparent;
   color: var(--ft-fg); font: inherit; caret-color: var(--ft-ok);
 }
-.ft-input::placeholder { color: var(--ft-dim); opacity: .55; }
+.ft-input::placeholder { color: var(--ft-dim); opacity: .9; }
 .ft-input:focus, .ft-input:focus-visible { outline: none; box-shadow: none; }
 
 

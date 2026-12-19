@@ -203,6 +203,8 @@ fn reset_overlay_state(state: &OverlayState) {
     state.enter_seq.store(next, Ordering::SeqCst);
     state.launched.store(0, Ordering::SeqCst);
     state.capture_done.store(0, Ordering::SeqCst);
+    state.handoff_done.store(0, Ordering::SeqCst);
+    if let Ok(mut slot) = state.handoff_trait.lock() { *slot = None; }
     if let Ok(mut slot) = state.pending.lock() {
         *slot = None;
     }
@@ -217,28 +219,26 @@ fn reset_overlay_state(state: &OverlayState) {
 
 fn show_main(app: &AppHandle, focus: bool) {
     let Some(window) = main_window(app) else { return; };
-    if crate::env_flag("FORMA_NO_FOCUS") {
-        let win = window.clone();
-        let _ = app.run_on_main_thread(move || {
-            let _ = win.unminimize();
-            let _ = win.show();
-        });
-        return;
-    }
-    let _ = window.unminimize();
-    if focus {
+    let no_focus = crate::env_flag("FORMA_NO_FOCUS");
+    let app_h = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = window.unminimize();
         #[cfg(target_os = "macos")]
-        let _ = app.show();
-    }
-    if let Err(err) = window.show() {
-        eprintln!("[app] show failed: {err}");
-    }
-    if focus {
-        let _ = window.set_ignore_cursor_events(false);
-        if let Err(err) = window.set_focus() {
-            eprintln!("[app] focus failed: {err}");
+        if !focus {
+            if let Some(ov) = overlay_window(&app_h) {
+                if crate::overlay_macos::order_main_below(&window, &ov) { return; }
+            }
         }
-    }
+        if focus && !no_focus {
+            #[cfg(target_os = "macos")]
+            let _ = app_h.show();
+        }
+        if let Err(err) = window.show() { eprintln!("[app] show failed: {err}"); }
+        if focus && !no_focus {
+            let _ = window.set_ignore_cursor_events(false);
+            if let Err(err) = window.set_focus() { eprintln!("[app] focus failed: {err}"); }
+        }
+    });
 }
 
 fn clean_theme(value: Option<&str>) -> Option<&'static str> {

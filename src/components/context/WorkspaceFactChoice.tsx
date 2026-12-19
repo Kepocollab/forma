@@ -1,18 +1,20 @@
+import { Check } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { NumberTransfer } from "@/openui/hostContext";
 import { usePanelPresence } from "@/components/studio/Popup";
-import { CheckGlyph } from "@/openui/components/interactive/CheckGlyph";
 import type { WorkspaceFact } from "@/context/sources/visibleFacts";
+
+interface TransferEffect { id: string; label: string; before: string; after: string; }
+type NumberTransferPreview = (value: string) => readonly TransferEffect[];
 
 export type WorkspaceValuePickup = {
   anchor: HTMLElement;
-  preview?:NumberTransfer["preview"];
+  preview?: NumberTransferPreview;
   name: string;
   current: string;
   project: (fact: WorkspaceFact) => { value: string } | { problem: string };
 };
 export type PickupWitness = Pick<WorkspaceValuePickup,"anchor"|"name"|"current"> & {
-  value:string; key:string; effects?:ReturnType<NonNullable<NumberTransfer["preview"]>>;
+  value:string; key:string; effects?: readonly TransferEffect[];
 };
 
 export function pickupWitness(pickup: WorkspaceValuePickup, fact: WorkspaceFact): PickupWitness | null {
@@ -129,7 +131,14 @@ export function WorkspaceFactChoice({ fact, checked, stale, toggle, pickup, grou
         aria-describedby={problem ? problemId : undefined}
         disabled={stale || !!problem} onChange={toggle}
         style={{ ...tickInput, borderRadius: pickup ? 999 : 6 }} />
-      <CheckGlyph checked={checked} shape={pickup ? "circle" : "square"} className="pointer-events-none" />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none grid h-[16px] w-[16px] place-items-center border transition-colors ${
+          pickup ? "rounded-full" : "rounded-[5px]"
+        } ${checked ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg-canvas)]" : "border-[var(--control-edge)] bg-transparent"}`}
+      >
+        {checked ? <Check size={11} strokeWidth={2.8} /> : null}
+      </span>
     </span>
     <span className="fc-mention-fact-copy">
       <span className="fc-mention-fact-name">{fact.label}</span>

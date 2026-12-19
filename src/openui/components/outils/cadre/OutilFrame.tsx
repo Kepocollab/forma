@@ -1,4 +1,4 @@
-/* Enveloppe épurée des 20 outils : objet pur sans barre chrome ni double fond, zoom FLIP, Trait, menu clic droit. */
+/* Enveloppe épurée des outils dessinés : objet pur sans double fond, zoom FLIP, Trait, menu clic droit. */
 import {
   useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
   type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent,
@@ -10,57 +10,17 @@ import "@/styles/outils-controls.css";
 import { OUTIL_SCALE_STEPS, OutilContextMenu, type OutilScale } from "./OutilContextMenu";
 import { expandOutil, registerOutil, unregisterOutil, useOutilBudget } from "./outilBudgetStore";
 import { EASE, clamp, emitOutilToast, prefersReduced } from "./outilKit";
+import {
+  computeEffectiveOutilZoom, computeOutilBudgetBox, createFrameResizeScheduler,
+  dispatchOutilCloseEvent, dispatchOutilSaveEvent, getClipboardMirror, measureOutilFit,
+  readClipboardIfGranted, writeClipboardSafe, type OutilBudgetBox, type OutilInk,
+} from "./outilFrameHelpers";
 import { cancelOutilDraw, enqueueOutilDraw, type DrawScenario, type DrawState } from "./traitDrawEngine";
 import { clearOutilDragPosition, useOutilDrag } from "./useOutilDrag";
 import { playOutilExit } from "./outilExitMotion";
+import { WidgetActionBar } from "./WidgetActionBar";
 
-export type OutilInk = "amber" | "prussian" | "terra" | "forest" | "verm";
-export interface OutilBudgetBox { readonly maxWidth: number; readonly maxHeight: number; }
-
-export function createFrameResizeScheduler(measure: () => void): { readonly schedule: () => void; readonly cancel: () => void } {
-  let rafId = 0;
-  const cancel = () => {
-    if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
-    rafId = 0;
-  };
-  const schedule = () => {
-    if (typeof requestAnimationFrame !== "function") { measure(); return; }
-    cancel();
-    rafId = requestAnimationFrame(() => { rafId = 0; measure(); });
-  };
-  return { schedule, cancel };
-}
-
-/** Computes viewport-safe screen budget (<= 480x360 at 1440px, <= 45%W / <= 60%H desktop, 0 overflow mobile). */
-export function computeOutilBudgetBox(vw: number, vh: number, scale: number): OutilBudgetBox {
-  const safeW = Math.max(240, vw), safeH = Math.max(320, vh);
-  const baseW = safeW >= 768 ? Math.min(480, Math.floor(safeW * 0.45)) : Math.min(480, safeW - 16);
-  const baseH = Math.min(360, Math.floor(safeH * 0.6));
-  return {
-    maxWidth: Math.max(200, Math.min(safeW - 16, Math.round(baseW * Math.max(0.7, scale)))),
-    maxHeight: Math.max(180, Math.min(Math.floor(safeH * 0.82), Math.round(baseH * Math.max(0.7, scale)))),
-  };
-}
-
-let clipboardMirror = "";
-async function readClipboardIfGranted(): Promise<string> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.readText && navigator.permissions?.query) {
-    try {
-      const status = await navigator.permissions.query({ name: "clipboard-read" as PermissionName });
-      if (status.state === "granted") {
-        const txt = await navigator.clipboard.readText();
-        if (txt) return txt;
-      }
-    } catch { /* fallback to internal clipboard mirror */ }
-  }
-  return clipboardMirror;
-}
-async function writeClipboardSafe(text: string): Promise<void> {
-  clipboardMirror = text;
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try { await navigator.clipboard.writeText(text); } catch { /* mirror already updated */ }
-  }
-}
+export { computeOutilBudgetBox, createFrameResizeScheduler, type OutilBudgetBox, type OutilInk };
 
 export interface OutilFrameProps {
   readonly toolId: string;
@@ -76,13 +36,14 @@ export interface OutilFrameProps {
   readonly onPasteText?: (text: string) => void;
   readonly onScaleChange?: (scale: OutilScale) => void;
   readonly onSignature?: () => void;
+  readonly allowSave?: boolean;
   readonly onSave?: () => void;
   readonly onClose?: () => void;
 }
 
 export function OutilFrame({
   toolId, title, ink, children, className, activeDraw = true, drawScenario,
-  collapsedLabel, selectedText = "", canPaste, onPasteText, onScaleChange, onSignature, onSave, onClose,
+  collapsedLabel, selectedText = "", canPaste, onPasteText, onScaleChange, onSignature, allowSave = true, onSave, onClose,
 }: OutilFrameProps): JSX.Element {
   const host = useContext(FormaHostContext);
   const restored = Boolean(host?.workspaceId?.startsWith("creation-"));
@@ -101,14 +62,32 @@ export function OutilFrame({
   const objRef = useRef<HTMLDivElement | null>(null);
   const prevBoxRef = useRef<{ w: number; h: number } | null>(null);
   const flipAnimRef = useRef<Animation | null>(null);
-  const fitScaleRef = useRef(fitScale);
-  fitScaleRef.current = fitScale;
-  const drawStateRef = useRef(drawState);
-  drawStateRef.current = drawState;
-  const sigRef = useRef(onSignature);
-  sigRef.current = onSignature;
+  const exitCancelRef = useRef<(() => void) | null>(null);
+  const menuTriggerRef = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(true);
+  const fitScaleRef = useRef(fitScale); fitScaleRef.current = fitScale;
+  const drawStateRef = useRef(drawState); drawStateRef.current = drawState;
+  const sigRef = useRef(onSignature); sigRef.current = onSignature;
   const closingRef = useRef(false);
-  useEffect(() => { closingRef.current = false; }, [toolId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      exitCancelRef.current?.();
+      exitCancelRef.current = null;
+      flipAnimRef.current?.cancel();
+      flipAnimRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    exitCancelRef.current?.();
+    exitCancelRef.current = null;
+    closingRef.current = false;
+  }, [toolId]);
+
+  useEffect(() => { if (collapsed) setMenu((p) => (p.open ? { ...p, open: false } : p)); }, [collapsed]);
 
   useEffect(() => {
     registerOutil(toolId, { title, ink });
@@ -143,29 +122,12 @@ export function OutilFrame({
     const stageEl = stageRef.current, objEl = objRef.current;
     if (collapsed || !stageEl || !objEl) return;
     const measureFit = () => {
-      if (!stageEl.isConnected || !objEl.isConnected) return;
-      const cs = typeof getComputedStyle === "function" ? getComputedStyle(stageEl) : null;
-      const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
-      const padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
-      const sw = Math.max(120, Math.max(stageEl.clientWidth, budgetBox.maxWidth) - padX);
-      const frameCs = frameRef.current && typeof getComputedStyle === "function" ? getComputedStyle(frameRef.current) : null;
-      const cssMaxH = frameCs ? parseFloat(frameCs.maxHeight) : NaN;
-      const maxStageH = Math.max(180, budgetBox.maxHeight, Number.isFinite(cssMaxH) ? cssMaxH : 0);
-      const sh = Math.max(80, Math.max(stageEl.clientHeight, maxStageH) - padY);
-      const prevZoom = objEl.style.zoom;
-      objEl.style.zoom = "1";
-      const child = objEl.firstElementChild as HTMLElement | null;
-      const nw = Math.max(objEl.offsetWidth, objEl.scrollWidth, child?.scrollWidth ?? 0);
-      const nh = Math.max(objEl.offsetHeight, objEl.scrollHeight, child?.scrollHeight ?? 0);
-      objEl.style.zoom = prevZoom;
-      const wFits = nw * scale <= sw + 1;
-      const hFits = nh * scale <= sh + 1;
-      const nextFit = wFits && hFits ? 1 : clamp(Math.min(wFits ? 1 : sw / (nw * scale), hFits ? 1 : sh / (nh * scale), 1), 0.55, 1);
-      if (Math.abs(nextFit - fitScaleRef.current) > 0.008) {
+      if (!stageEl.isConnected || !objEl.isConnected || drawStateRef.current === "drawing") return;
+      const nextFit = measureOutilFit(frameRef.current, stageEl, objEl, budgetBox, viewport.w, scale);
+      const eps = drawStateRef.current === "drawn" ? 0.025 : 0.008;
+      if (Math.abs(nextFit - fitScaleRef.current) > eps) {
         const rect = frameRef.current?.getBoundingClientRect();
-        if (rect && rect.width > 0 && rect.height > 0 && drawStateRef.current === "drawn") {
-          prevBoxRef.current = { w: rect.width, h: rect.height };
-        }
+        if (rect && rect.width > 0 && rect.height > 0 && drawStateRef.current === "drawn") prevBoxRef.current = { w: rect.width, h: rect.height };
         setFitScale(nextFit);
       }
     };
@@ -173,10 +135,9 @@ export function OutilFrame({
     if (typeof ResizeObserver === "undefined") return;
     const scheduler = createFrameResizeScheduler(measureFit);
     const ro = new ResizeObserver(scheduler.schedule);
-    ro.observe(stageEl);
-    ro.observe(objEl);
+    ro.observe(stageEl); ro.observe(objEl);
     return () => { scheduler.cancel(); ro.disconnect(); };
-  }, [collapsed, viewport.w, viewport.h, scale, budgetBox.maxHeight]);
+  }, [collapsed, viewport.w, viewport.h, scale, budgetBox.maxWidth, budgetBox.maxHeight, drawState]);
 
   useLayoutEffect(() => {
     const frameEl = frameRef.current, prev = prevBoxRef.current;
@@ -193,17 +154,23 @@ export function OutilFrame({
 
   const applyScaleIdx = useCallback((nextIdx: number) => {
     const clamped = clamp(nextIdx, 0, OUTIL_SCALE_STEPS.length - 1);
-    if (clamped === scaleIdx) return;
+    if (clamped === scaleIdx || closingRef.current) return;
     const rect = frameRef.current?.getBoundingClientRect();
     if (rect && rect.width > 0 && rect.height > 0) prevBoxRef.current = { w: rect.width, h: rect.height };
     setScaleIdx(clamped);
     onScaleChange?.(OUTIL_SCALE_STEPS[clamped] ?? 1);
   }, [scaleIdx, onScaleChange]);
+  const expanded = scale > 1.05;
+  const toggleExpand = useCallback(() => applyScaleIdx(scaleIdx >= 3 ? 2 : 3), [applyScaleIdx, scaleIdx]);
 
   const openMenuAt = useCallback((x: number, y: number) => {
-    const syncPaste = Boolean(clipboardMirror.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(clipboardMirror) : true);
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    menuTriggerRef.current = activeEl instanceof HTMLElement && frameRef.current?.contains(activeEl) ? activeEl : frameRef.current;
+    const mirror = getClipboardMirror();
+    const syncPaste = Boolean(mirror.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(mirror) : true);
     setMenu({ open: true, x, y, canPaste: syncPaste });
     void readClipboardIfGranted().then((txt) => {
+      if (!mountedRef.current || closingRef.current) return;
       const nextPaste = Boolean(txt.trim()) && Boolean(onPasteText) && (canPaste ? canPaste(txt) : true);
       setMenu((prev) => (prev.open && prev.canPaste !== nextPaste ? { ...prev, canPaste: nextPaste } : prev));
     });
@@ -218,46 +185,57 @@ export function OutilFrame({
     }
   };
 
-  if (collapsed) {
-    return (
-      <button type="button" className={`outil-vignette ${className ?? ""}`.trim()}
-        data-outil-id={toolId} data-ink={ink} data-scale={String(scale)} data-collapsed="true" data-draw-state={drawState}
-        onClick={() => expandOutil(toolId)}>
-        <span className="outil-vignette-title">{title}</span>
-        {collapsedLabel ? <span className="outil-vignette-sub">{collapsedLabel}</span> : null}
-      </button>
-    );
-  }
-
   const handleCloseClick = () => {
     if (closingRef.current) return;
     closingRef.current = true;
     const el = frameRef.current;
-    playOutilExit(toolId, el, () => {
+    exitCancelRef.current?.();
+    exitCancelRef.current = playOutilExit(toolId, el, () => {
+      exitCancelRef.current = null;
+      if (!mountedRef.current) return;
       clearOutilDragPosition(toolId);
       if (onClose) { onClose(); return; }
-      if (typeof window !== "undefined") {
-        const ev = new CustomEvent("forma:outil-close", { detail: { toolId }, cancelable: true });
-        window.dispatchEvent(ev);
-        if (ev.defaultPrevented) return;
-      }
+      if (dispatchOutilCloseEvent(toolId, title)) return;
       if (host) { host.stop(); return; }
       closingRef.current = false;
-      if (el) { el.style.pointerEvents = ""; el.getAnimations?.().forEach((a) => a.cancel()); }
+      if (el) { delete el.dataset.closing; el.style.pointerEvents = ""; el.getAnimations?.().forEach((a) => a.cancel()); }
     });
   };
 
   const handleSaveClick = () => {
+    if (!allowSave || closingRef.current) return;
     if (onSave) { onSave(); return; }
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("forma:outil-save", {
-        detail: { toolId, title, ink, el: frameRef.current },
-        cancelable: true,
-      }));
-    }
+    dispatchOutilSaveEvent(toolId, title, ink, frameRef.current);
   };
 
   const hasSelection = Boolean(selectedText.trim());
+  const restoreTarget = menuTriggerRef.current?.isConnected ? menuTriggerRef.current : frameRef.current;
+  const menuNode = (
+    <OutilContextMenu open={menu.open} x={menu.x} y={menu.y} scale={scale} lang={host?.lang} hasSelection={hasSelection} canPaste={menu.canPaste}
+      restoreFocusTo={restoreTarget} onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
+      onCopy={() => { if (!hasSelection || closingRef.current) return; void writeClipboardSafe(selectedText.trim()); emitOutilToast(host?.lang === "en" ? "Copied." : "Copié."); }}
+      onPaste={() => void readClipboardIfGranted().then((txt) => { if (mountedRef.current && !closingRef.current && txt.trim() && (!canPaste || canPaste(txt))) onPasteText?.(txt); })}
+      onInspectCode={allowSave && host ? () => window.dispatchEvent(new CustomEvent("forma:openui-code", { detail: { toggle: true } })) : undefined}
+      onCloseWidget={onClose || host ? handleCloseClick : undefined}
+      onSave={allowSave && (onSave || host) ? handleSaveClick : undefined}
+      onClose={() => setMenu((prev) => ({ ...prev, open: false }))} />
+  );
+
+  if (collapsed) {
+    return (
+      <>
+        <button type="button" className={`outil-vignette ${className ?? ""}`.trim()}
+          data-outil-id={toolId} data-ink={ink} data-scale={String(scale)} data-collapsed="true" data-draw-state={drawState}
+          onClick={() => expandOutil(toolId)}>
+          <span className="outil-vignette-title">{title}</span>
+          {collapsedLabel ? <span className="outil-vignette-sub">{collapsedLabel}</span> : null}
+        </button>
+        {menuNode}
+      </>
+    );
+  }
+
+  const effectiveZoom = computeEffectiveOutilZoom(scale, fitScale);
   const frameStyle = {
     "--outil-scale": String(scale), "--outil-fit": String(fitScale),
     maxWidth: `${budgetBox.maxWidth}px`, maxHeight: `${budgetBox.maxHeight}px`,
@@ -268,22 +246,24 @@ export function OutilFrame({
   return (
     <div ref={frameRef} tabIndex={-1} className={`outil-frame ${className ?? ""}`.trim()}
       data-outil-id={toolId} data-ink={ink} data-scale={String(scale)} data-collapsed="false" data-draw-state={drawState}
-      data-restored={restored ? "true" : undefined}
-      data-dragging={drag.dragging ? "true" : undefined}
+      data-restored={restored ? "true" : undefined} data-dragging={drag.dragging ? "true" : undefined}
       data-draw-ms={drawMs !== null ? String(Math.round(drawMs)) : undefined} style={frameStyle}
-      onPointerDown={(e) => { drag.bringToFront(); drag.onHeaderPointerDown(e); }}
-      onPointerMove={drag.onHeaderPointerMove} onPointerUp={drag.onHeaderPointerUp} onPointerCancel={drag.onHeaderPointerCancel}
-      onDoubleClick={drag.onHeaderDoubleClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      onPointerDown={drag.onHeaderPointerDown} onPointerMove={drag.onHeaderPointerMove}
+      onPointerUp={drag.onHeaderPointerUp} onPointerCancel={drag.onHeaderPointerCancel}
+      onLostPointerCapture={drag.onHeaderLostPointerCapture} onDoubleClick={drag.onHeaderDoubleClick}
+      onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
       <div ref={stageRef} className="outil-stage">
-        <div ref={objRef} className="outil-obj-wrap" style={{ zoom: scale * fitScale }}>{children}</div>
+        <div ref={objRef} className="outil-obj-wrap" style={{ zoom: effectiveZoom }}>{children}</div>
       </div>
-      <OutilContextMenu open={menu.open} x={menu.x} y={menu.y} scale={scale} hasSelection={hasSelection} canPaste={menu.canPaste}
-        restoreFocusTo={frameRef.current} onGrow={() => applyScaleIdx(scaleIdx + 1)} onShrink={() => applyScaleIdx(scaleIdx - 1)}
-        onCopy={() => { if (!hasSelection) return; void writeClipboardSafe(selectedText.trim()); emitOutilToast("Copié."); }}
-        onPaste={() => void readClipboardIfGranted().then((txt) => { if (txt.trim() && (!canPaste || canPaste(txt))) onPasteText?.(txt); })}
-        onCloseWidget={onClose || host ? handleCloseClick : undefined}
-        onSave={onSave || host ? handleSaveClick : undefined}
-        onClose={() => setMenu((prev) => ({ ...prev, open: false }))} />
+      <WidgetActionBar
+        variant="floating"
+        lang={host?.lang ?? "fr"}
+        expanded={expanded}
+        onSave={allowSave && (onSave || host) ? handleSaveClick : undefined}
+        onToggleExpand={toggleExpand}
+        onClose={onClose || host ? handleCloseClick : undefined}
+      />
+      {menuNode}
     </div>
   );
 }

@@ -2,255 +2,260 @@
  * Acting on a mark reveals its place, asks a follow-up, draws an OpenUI tool, or applies a patch. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { traitActorOf } from "@/components/companion/trait/traitSendActor";
-import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
-import { checkPatch, parsePatches, type DiffLine, type PatchProposal } from "./aiPatch";
+import { checkPatch } from "./aiPatch";
 import { AgentUnavailable, askLinkAgent, type ChatTurn } from "./linkAgent";
-import { providerOf, type LinkFiles, type LinkProvider } from "./linkProviders";
-import { readRealWindow } from "../native/realWindows";
-import type { WinBox } from "./linkTypes";
-import { MAX_MARKS, parseReperes, replyForHistory, type Repere, type ReperesReply, type Verdict } from "./repereProtocol";
-import { anchorRatioOf, anchorRatioXOf, placeKey } from "./reperesScroll";
-import { collectBlocks, redactSecrets, reveal } from "./windowBlocks";
-import { linkWindowById, type LinkWindow } from "./windowTargets";
+import { detectUnambiguousLinkDraw, type LinkDrawDetail } from "./linkDrawIntent";
+import { providerOf } from "./linkProviders";
+import { MAX_MARKS, parseReperes, replyForHistory, type Verdict } from "./repereProtocol";
+import {
+  captureWindowSnapshot, drawContext, formatBlocksForPrompt, hashSnapshot,
+  liveMarksOf, markSignature, mergeStreamingMarks, patchMarks, verdictFallbackMark,
+  type LiveMark, type Snapshot,
+} from "./reperesCapture";
+import { matchLiveBlock, placeKey } from "./reperesScroll";
+import { reveal } from "./windowBlocks";
+import { isPrivateLinkPath } from "./windowPrivacy";
+import { linkWindowById } from "./windowTargets";
 
+export { hashSnapshot, type LiveMark, type MarkStatus } from "./reperesCapture";
 export { placeKey } from "./reperesScroll";
+export type { LinkDrawDetail } from "./linkDrawIntent";
 
-export type MarkStatus = "open" | "done";
-export interface LiveMark extends Repere {
-  readonly el: Element | null; readonly status: MarkStatus;
-  readonly anchorText?: string; readonly anchorRatioX?: number; readonly anchorRatioY?: number;
-  /** Real OS window block box, relative to the window's clipped top-left. */
-  readonly relBox?: WinBox;
-  readonly patch?: { readonly proposal: PatchProposal; readonly diff: readonly DiffLine[]; readonly before?: string };
-  readonly stale?: boolean;
-  readonly note?: { readonly tone: "ok" | "warn"; readonly text: string };
-}
 export type ReperesStatus = "idle" | "thinking" | "ready" | "error";
 export interface ReperesState {
-  readonly question: string; readonly status: ReperesStatus; readonly verdict: Verdict | null; readonly marks: readonly LiveMark[];
-  readonly sel: number; readonly seq: number; readonly pulse: number;
+  readonly question: string; readonly status: ReperesStatus; readonly verdict: Verdict | null;
+  readonly marks: readonly LiveMark[]; readonly sel: number; readonly seq: number; readonly pulse: number;
 }
-export interface LinkDrawDetail { readonly brief: string; readonly context: string }
 export const LINK_DRAW_EVENT = "forma:link-draw";
 const SLOT = '[data-testid="desktop-companion-orb"]';
 const actor = () => traitActorOf(document.querySelector(SLOT));
 const COPY = {
-  fr: { downT: "L'IA ne répond pas", downB: "Réessaie, ou ajoute ta clé dans Réglages.", quotaT: "Quota IA gratuit atteint", quotaB: "Reset à 00:00 UTC, ou ajoute ta clé dans Réglages.", retry: "Réessayer", fixed: "Vérifié : plus d'erreur.", still: "Toujours en erreur après le correctif.", gone: "Je ne vois plus cette fenêtre." },
-  en: { downT: "The AI isn't answering", downB: "Try again, or add your key in Settings.", quotaT: "Free AI quota reached", quotaB: "Resets at 00:00 UTC, or add your key in Settings.", retry: "Try again", fixed: "Checked: no more error.", still: "Still failing after the fix.", gone: "I can't see this window anymore." },
+  fr: {
+    downT: "L'IA ne répond pas", downB: "Réessaie, ou ajoute ta clé dans Réglages.",
+    quotaT: "Quota IA gratuit atteint", quotaB: "Reset à 00:00 UTC, ou ajoute ta clé dans Réglages.",
+    axT: "Autorisation Accessibilité requise", axB: "Active (ou décoche puis recoche) Forma dans Réglages Système › Confidentialité et sécurité › Accessibilité, puis réessaie.",
+    offT: "Fenêtre masquée", offB: "Ramène cette fenêtre à l'écran, puis réessaie.",
+    readT: "Lecture impossible", readB: "Le pont natif n'a pas pu lire cette fenêtre.",
+    retry: "Réessayer", fixed: "Vérifié : plus d'erreur.", still: "Toujours en erreur après le correctif.",
+    stale: "Le fichier a changé : patch périmé.", undoBlocked: "Modifié depuis : annulation impossible.",
+    gone: "Je ne vois plus cette fenêtre.",
+  },
+  en: {
+    downT: "The AI isn't answering", downB: "Try again, or add your key in Settings.",
+    quotaT: "Free AI quota reached", quotaB: "Resets at 00:00 UTC, or add your key in Settings.",
+    axT: "Accessibility permission required", axB: "Enable (or toggle off and back on) Forma in System Settings › Privacy & Security › Accessibility, then retry.",
+    offT: "Window hidden", offB: "Bring this window back on screen, then retry.",
+    readT: "Couldn't read window", readB: "The native bridge could not read this window.",
+    retry: "Retry", fixed: "Checked: no more error.", still: "Still failing after the fix.",
+    stale: "The file changed: patch is stale.", undoBlocked: "Changed since: cannot undo.",
+    gone: "I can't see this window anymore.",
+  },
 };
 const INITIAL: ReperesState = { question: "", status: "idle", verdict: null, marks: [], sel: 0, seq: 0, pulse: 0 };
-/** Fast deterministic 32-bit FNV-1a hash of a window snapshot. */
-export function hashSnapshot(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-interface SnapBlock { readonly id: string; readonly text: string; readonly el?: Element; readonly rel?: WinBox }
-interface Snapshot {
-  readonly win: LinkWindow; readonly blocks: readonly SnapBlock[]; readonly byId: ReadonlyMap<string, Element>;
-  readonly known: (id: string) => boolean; readonly provider: LinkProvider | undefined;
-  readonly extra: string | undefined; readonly files: LinkFiles | undefined; readonly hash: string;
-}
-function liveMarksOf(snap: Snapshot, r: ReperesReply): LiveMark[] {
-  const hasBlock = r.marks.some((m) => m.anchor !== "win" && snap.known(m.anchor));
-  const picked = hasBlock ? r.marks.filter((m) => m.anchor !== "win" && snap.known(m.anchor)) : r.marks;
-  return picked.map((m) => {
-    const block = m.anchor === "win" ? undefined : snap.blocks.find((b) => b.id === m.anchor);
-    const el = m.anchor === "win" ? snap.win.el : snap.byId.get(m.anchor) ?? snap.win.el;
-    const domWin = snap.win.el, domBlock = block?.el;
-    const ratioX = domBlock && domWin ? anchorRatioXOf(domBlock, domWin) : undefined;
-    const ratio = domBlock && domWin ? anchorRatioOf(domBlock, domWin) : undefined;
-    return { ...m, el, status: "open", ...(block ? { anchorText: block.text } : {}), ...(block?.rel ? { relBox: block.rel } : {}), ...(ratioX !== undefined ? { anchorRatioX: ratioX } : {}), ...(ratio !== undefined ? { anchorRatioY: ratio } : {}) };
-  });
-}
-function patchMarks(snap: Snapshot, r: ReperesReply, full: string): LiveMark[] {
-  const proposals = snap.files ? parsePatches(full) : [];
-  return liveMarksOf(snap, r).map((m) => {
-    if (m.action?.kind !== "fix") return m;
-    const path = m.action.path, files = snap.files;
-    const proposal = files && proposals.find((p) => p.path === path || p.path.endsWith(`/${path}`) || path.endsWith(`/${p.path}`));
-    const check = proposal && files ? checkPatch(proposal, files.read(proposal.path), files.privatePaths) : null;
-    if (proposal && check?.ok) return { ...m, patch: { proposal, diff: check.diff.filter((d) => d.kind !== "ctx").slice(0, 4) } };
-    const { action: _dropped, ...rest } = m;
-    void _dropped;
-    return rest;
-  });
-}
-function drawContext(windowId: string, title: string, mark: LiveMark): string {
-  const provider = providerOf(windowId), win = linkWindowById(windowId), parts = [title];
-  if (provider?.place) parts.push(provider.place);
-  if (win?.el) {
-    const blocks = collectBlocks(win.el).blocks, hit = blocks.find((b) => b.id === mark.anchor);
-    if (hit) parts.push(hit.text); else if (blocks.length) parts.push(blocks.slice(0, 4).map((b) => b.text).join(" "));
-  } else if (mark.anchorText) parts.push(mark.anchorText);
-  const note = [mark.title, mark.body].filter(Boolean).join(" — ");
-  if (note) parts.push(note);
-  return sanitizeUntrustedData(parts.join("\n"), title, 1200).text;
-}
+
 export function useReperes(windowId: string, title: string, lang: "fr" | "en", onApplied: () => void) {
   const t = COPY[lang];
   const [state, setState] = useState<ReperesState>(INITIAL);
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const stateRef = useRef(state); stateRef.current = state;
   const history = useRef<ChatTurn[]>([]), abort = useRef<AbortController | null>(null), timers = useRef<number[]>([]);
+  const genRef = useRef(0), busyRef = useRef(false), mountedRef = useRef(true);
 
   const clearTimers = useCallback(() => {
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current = [];
   }, []);
-  const reset = useCallback(() => { abort.current?.abort(); abort.current = null; actor()?.setBase("idle"); setState(INITIAL); }, []);
+  const reset = useCallback((clearHistory = false) => {
+    genRef.current += 1; busyRef.current = false;
+    abort.current?.abort(); abort.current = null;
+    clearTimers();
+    if (clearHistory) history.current = [];
+    const a = actor(); a?.setBase("idle"); a?.gaze(null);
+    setState(INITIAL);
+  }, [clearTimers]);
+
   useEffect(() => {
-    abort.current?.abort(); abort.current = null; clearTimers(); actor()?.setBase("idle"); setState(INITIAL);
-    history.current = [];
-    return () => { abort.current?.abort(); abort.current = null; clearTimers(); actor()?.setBase("idle"); };
+    mountedRef.current = true; genRef.current += 1; busyRef.current = false;
+    abort.current?.abort(); abort.current = null; clearTimers();
+    const a = actor(); a?.setBase("idle"); a?.gaze(null);
+    history.current = []; setState(INITIAL);
+    return () => {
+      mountedRef.current = false; genRef.current += 1; busyRef.current = false;
+      abort.current?.abort(); abort.current = null; clearTimers();
+      const end = actor(); end?.setBase("idle"); end?.gaze(null);
+    };
   }, [windowId, clearTimers]);
-  const patchMark = useCallback((i: number, fn: (m: LiveMark) => LiveMark) =>
-    setState((s) => ({ ...s, marks: s.marks.map((m, k) => (k === i ? fn(m) : m)) })), []);
-  const capture = useCallback(async (): Promise<Snapshot | null> => {
-    const win = linkWindowById(windowId);
-    if (!win) return null;
-    const provider = providerOf(windowId);
-    if (win.kind === "real" || !win.el) {
-      if (win.kind !== "real" || !win.pid || !win.windowId) return null;
-      const res = await readRealWindow(win.pid, win.windowId);
-      if (!linkWindowById(windowId)) return null;
-      let masked = 0, total = 0;
-      const blocks: SnapBlock[] = [];
-      for (const b of res.blocks.slice(0, 60)) {
-        const raw = b.text.replace(/\s+/g, " ").trim();
-        if (!raw) continue;
-        const redacted = redactSecrets(raw);
-        if (redacted !== raw) masked += 1;
-        let text = redacted;
-        if (text.length > 200) text = `${text.slice(0, 199)}…`;
-        if (total + text.length > 7000) continue;
-        total += text.length;
-        blocks.push({ id: `b${blocks.length + 1}`, text, rel: { x: b.x, y: b.y, w: Math.max(8, b.w), h: Math.max(12, b.h) } });
-      }
-      const meta = [`Fenêtre réelle : ${win.app ?? "application"} — ${win.title}`];
-      if (!res.trusted) meta.push("Contenu non lisible : autorisation Accessibilité non accordée à Forma.");
-      else if (!blocks.length) meta.push("Aucun texte accessible dans cette fenêtre.");
-      meta.push("Réponds uniquement à partir des blocs fournis ; s'ils sont absents, dis que le contenu n'est pas lisible.");
-      const extra = meta.join("\n");
-      const readText = blocks.map((b) => `[${b.id}] ${b.text}`).join("\n");
-      const hash = hashSnapshot(JSON.stringify([windowId, lang, title, readText, extra]));
-      const sample = blocks.slice(0, 4).map((b) => b.text.slice(0, 80));
-      window.dispatchEvent(new CustomEvent("forma:link-read", { detail: { windowId, kind: "real", blocks: blocks.length, trusted: res.trusted, masked, reason: res.reason, app: win.app ?? "", sample } }));
-      return { win, blocks, byId: new Map(), known: (id) => blocks.some((b) => b.id === id), provider: provider ?? { place: win.app }, extra, files: undefined, hash };
-    }
-    const read = collectBlocks(win.el), byId = new Map(read.blocks.map((b) => [b.id, b.el]));
-    const blocks: SnapBlock[] = read.blocks.map((b) => ({ id: b.id, text: b.text, el: b.el }));
-    const extra = provider?.read?.() || undefined;
-    const hash = hashSnapshot(JSON.stringify([windowId, lang, title, provider?.place ?? "", read.text, extra ?? ""]));
-    window.dispatchEvent(new CustomEvent("forma:link-read", { detail: { windowId, kind: "dom", blocks: blocks.length, trusted: true, masked: read.masked, reason: "dom" } }));
-    return { win, blocks, byId, known: (id) => byId.has(id), provider, extra, files: provider?.files, hash };
-  }, [windowId, title, lang]);
-  const runQuery = useCallback(async (question: string, snap: Snapshot) => {
-    if (!linkWindowById(windowId)) { reset(); return; }
-    const seq = stateRef.current.seq + 1, a = actor();
+
+  const patchMark = useCallback((i: number, seq: number, fn: (m: LiveMark) => LiveMark) => {
+    setState((s) => (s.seq !== seq ? s : { ...s, marks: s.marks.map((m, k) => (k === i ? fn(m) : m)) }));
+  }, []);
+  const errCard = useCallback((question: string, seq: number, heading: string, body: string, el: Element | null, retry = false) => {
+    setState({
+      ...INITIAL, question, status: "error", seq,
+      marks: [{ anchor: "win", form: "reponse", tone: "warn", title: heading, body, ...(retry ? { action: { kind: "ask" as const, label: t.retry } } : {}), el, status: "open", uid: `${seq}-0` }],
+    });
+  }, [t.retry]);
+
+  const runQuery = useCallback(async (question: string, snap: Snapshot, seq: number, gen: number) => {
+    if (!mountedRef.current || gen !== genRef.current || !linkWindowById(windowId)) { if (mountedRef.current) reset(); return; }
+    clearTimers();
     abort.current?.abort();
     const ac = new AbortController(); abort.current = ac;
-    setState((s) => ({ ...s, question, status: "thinking", verdict: null, marks: s.marks.map((m) => ({ ...m, stale: true })), sel: 0, seq }));
-    a?.setBase("think");
-    let started = false;
+    let started = false, lastSig = "";
     try {
       const full = await askLinkAgent(question, history.current, {
-        title, blocks: snap.blocks.map((b) => `[${b.id}] ${b.text}`).join("\n"), ...(snap.provider?.place ? { place: snap.provider.place } : {}),
-        ...(snap.extra ? { extra: snap.extra } : {}), ...(snap.files ? { files: snap.files } : {}),
+        title, blocks: formatBlocksForPrompt(snap.blocks, lang),
+        ...(snap.provider?.place ? { place: snap.provider.place } : {}),
+        ...(snap.extra ? { extra: snap.extra } : {}),
+        ...(snap.files ? { files: snap.files } : {}),
       }, lang, (text) => {
+        if (ac.signal.aborted || !mountedRef.current || gen !== genRef.current) return;
         if (!linkWindowById(windowId)) { ac.abort(); reset(); return; }
-        if (!started) { started = true; a?.setBase("work"); }
+        if (!started) { started = true; actor()?.setBase("work"); }
         const r = parseReperes(text, snap.known, false, MAX_MARKS);
-        setState((s) => (s.seq !== seq ? s : { ...s, verdict: r.verdict, marks: r.marks.length ? liveMarksOf(snap, r) : s.marks }));
+        const sig = markSignature(r);
+        if (sig === lastSig) return;
+        lastSig = sig;
+        if (!ac.signal.aborted) {
+          setState((s) => (s.seq !== seq ? s : { ...s, verdict: r.verdict, marks: r.marks.length ? mergeStreamingMarks(s.marks, liveMarksOf(snap, r, seq, false)) : s.marks }));
+        }
       }, ac.signal, "ask");
-      if (ac.signal.aborted || !linkWindowById(windowId)) { if (!ac.signal.aborted) reset(); return; }
-      const r = parseReperes(full, snap.known, true, MAX_MARKS);
-      const marks = patchMarks(snap, r, full);
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted || !mountedRef.current || gen !== genRef.current) return;
       if (!linkWindowById(windowId)) { reset(); return; }
-      setState((s) => (s.seq !== seq ? s : { ...s, question, status: "ready", verdict: r.verdict, marks }));
+      const r = parseReperes(full, snap.known, true, MAX_MARKS);
+      const bound = patchMarks(snap, r, full, seq);
+      const marks = bound.length ? bound : (r.verdict ? [verdictFallbackMark(r.verdict, snap.win.el, seq)] : []);
+      setState((s) => (s.seq !== seq ? s : { ...s, question, status: "ready", verdict: r.verdict, marks, sel: 0 }));
       history.current = [...history.current, { role: "user" as const, content: question }, { role: "assistant" as const, content: replyForHistory(r) }].slice(-6);
-      a?.setBase("idle"); a?.cue("wink");
+      const a = actor(); a?.setBase("idle"); a?.cue("wink");
     } catch (error) {
       if (ac.signal.aborted && (!(error instanceof AgentUnavailable) || abort.current !== ac)) return;
+      if (!mountedRef.current || gen !== genRef.current) return;
       if (!linkWindowById(windowId)) { reset(); return; }
       const isQuota = error instanceof AgentUnavailable && error.reason === "quota";
-      setState((s) => (s.seq !== seq ? s : { ...s, status: "error", verdict: null, marks: [{ anchor: "win", form: "reponse", tone: "warn", title: isQuota ? t.quotaT : t.downT, body: isQuota ? t.quotaB : t.downB, action: { kind: "ask", label: t.retry }, el: snap.win.el, status: "open" }] }));
-      a?.setBase("idle"); a?.cue("oops");
-    } finally { if (abort.current === ac) abort.current = null; }
-  }, [windowId, title, lang, reset, t]);
-  const ask = useCallback(async (raw: string) => {
-    const question = raw.trim();
-    if (!question || stateRef.current.status === "thinking") return;
-    const snap = await capture();
-    if (!snap) {
-      abort.current?.abort(); actor()?.setBase("idle");
-      setState({ ...INITIAL, question, status: "error", seq: stateRef.current.seq + 1, marks: [{ anchor: "win", form: "reponse", tone: "warn", title: t.gone, body: "", el: null, status: "open" }] });
-      return;
+      errCard(question, seq, isQuota ? t.quotaT : t.downT, isQuota ? t.quotaB : t.downB, snap.win.el, true);
+      const a = actor(); a?.setBase("idle"); a?.cue("oops");
+    } finally {
+      if (abort.current === ac) abort.current = null;
+      if (gen === genRef.current) busyRef.current = false;
     }
-    await runQuery(question, snap);
-  }, [capture, runQuery, t]);
-  // Clear stale marks only on a genuine page/folder navigation — never auto-scan on link, scroll, or navigation.
+  }, [clearTimers, errCard, lang, reset, t, title, windowId]);
+
+  const ask = useCallback(async (raw: string): Promise<boolean> => {
+    const question = raw.trim();
+    if (!question || busyRef.current || stateRef.current.status === "thinking") return false;
+    const gen = ++genRef.current;
+    const seq = stateRef.current.seq + 1;
+    busyRef.current = true;
+    clearTimers();
+    abort.current?.abort(); abort.current = null;
+    setState((s) => ({ ...s, question, status: "thinking", verdict: null, marks: s.marks.map((m) => ({ ...m, stale: true })), sel: 0, seq }));
+    actor()?.setBase("think");
+    const snap = await captureWindowSnapshot(windowId, title, lang);
+    if (!mountedRef.current || gen !== genRef.current) return false;
+    if (!snap) {
+      busyRef.current = false; actor()?.setBase("idle");
+      errCard(question, seq, t.gone, "", null, false);
+      return true;
+    }
+    if (snap.untrusted) {
+      busyRef.current = false; const a = actor(); a?.setBase("idle"); a?.cue("oops");
+      errCard(question, seq, t.axT, t.axB, snap.win.el, true);
+      return true;
+    }
+    if (snap.readReason !== "ok" && snap.readReason !== "dom" && snap.blocks.length === 0) {
+      busyRef.current = false; const a = actor(); a?.setBase("idle"); a?.cue("oops");
+      const off = snap.readReason === "window_offscreen" || snap.readReason === "ax_window_mismatch";
+      errCard(question, seq, off ? t.offT : t.readT, off ? t.offB : t.readB, snap.win.el, true);
+      return true;
+    }
+    const directDraw = detectUnambiguousLinkDraw(question, { title, app: snap.win.app, place: snap.provider?.place, extra: snap.extra, blocks: snap.blocks }, lang);
+    if (directDraw) {
+      reset(false);
+      window.dispatchEvent(new CustomEvent<LinkDrawDetail>(LINK_DRAW_EVENT, { detail: directDraw }));
+      return true;
+    }
+    await runQuery(question, snap, seq, gen);
+    return true;
+  }, [clearTimers, errCard, lang, reset, runQuery, t, title, windowId]);
+
+  // Clear stale marks and history only on a genuine page/folder navigation — never auto-scan.
   useEffect(() => {
+    if (windowId.startsWith("real-") || linkWindowById(windowId)?.kind === "real") return undefined;
     let place = placeKey(providerOf(windowId)?.place ?? "");
     const placeWatch = window.setInterval(() => {
+      if (document.hidden) return;
       const next = placeKey(providerOf(windowId)?.place ?? "");
-      if (next !== place) { place = next; reset(); }
+      if (next !== place) { place = next; reset(true); }
     }, 350);
     return () => { window.clearInterval(placeWatch); };
   }, [windowId, reset]);
+
   const select = useCallback((i: number) => {
-    const n = stateRef.current.marks.length;
-    if (!n) return;
-    const next = ((i % n) + n) % n, el = stateRef.current.marks[next]?.el, win = linkWindowById(windowId)?.el;
-    if (el && win && el !== win) reveal(el, win);
+    const marks = stateRef.current.marks;
+    if (!marks.length || marks.every((m) => m.stale)) return;
+    const next = ((i % marks.length) + marks.length) % marks.length;
+    const target = marks[next];
+    if (!target || target.stale) return;
+    const winEl = linkWindowById(windowId)?.el;
+    if (target.el && winEl && target.el !== winEl && target.el.isConnected) reveal(target.el, winEl);
     setState((s) => ({ ...s, sel: next }));
   }, [windowId]);
+
   const act = useCallback((i: number) => {
-    const s = stateRef.current, m = s.marks[i];
-    if (!m?.action) return;
+    const s = stateRef.current, m = s.marks[i], seq = s.seq;
+    if (!m?.action || m.stale) return;
     if (m.action.kind === "ask") { void ask(s.status === "error" ? s.question : `${m.action.label} — ${m.title}`); return; }
     if (m.action.kind === "go") {
       const win = linkWindowById(windowId)?.el;
-      if (m.el && win) reveal(m.el, win);
-      if (m.el instanceof HTMLElement && m.el.matches("input, textarea, select, button, [tabindex]")) m.el.focus({ preventScroll: true });
+      if (win) {
+        const live = m.el && m.el.isConnected ? m.el : (m.anchorText ? matchLiveBlock(Array.from(win.querySelectorAll("[data-link-block]")), m.anchorText, { hintX: m.anchorRatioX, hintY: m.anchorRatioY }) : null);
+        if (live) { reveal(live, win); if (live instanceof HTMLElement && live.matches("input, textarea, select, button, [tabindex]")) live.focus({ preventScroll: true }); }
+      }
       setState((cur) => ({ ...cur, pulse: cur.pulse + 1 }));
-      patchMark(i, (x) => ({ ...x, status: "done" }));
+      patchMark(i, seq, (x) => ({ ...x, status: "done" }));
       return;
     }
     if (m.action.kind === "draw") {
-      const context = drawContext(windowId, title, m);
-      window.dispatchEvent(new CustomEvent<LinkDrawDetail>(LINK_DRAW_EVENT, { detail: { brief: m.action.brief, context } }));
-      patchMark(i, (x) => ({ ...x, status: "done" }));
-      actor()?.cue("done");
+      window.dispatchEvent(new CustomEvent<LinkDrawDetail>(LINK_DRAW_EVENT, { detail: { brief: m.action.brief, context: drawContext(windowId, title, m) } }));
+      patchMark(i, seq, (x) => ({ ...x, status: "done" }));
       return;
     }
     const files = providerOf(windowId)?.files, p = m.patch;
-    if (!files || !p) return;
+    if (!files || !p || isPrivateLinkPath(p.proposal.path, files.privatePaths)) return;
     const current = files.read(p.proposal.path);
-    const check = checkPatch(p.proposal, current, files.privatePaths);
-    if (!check.ok || current === null) { patchMark(i, (x) => ({ ...x, note: { tone: "warn", text: lang === "fr" ? "Le fichier a changé : patch périmé." : "The file changed: patch is stale." } })); return; }
+    const baseOk = current !== null && (p.baseHash === undefined || hashSnapshot(current) === p.baseHash);
+    const check = baseOk ? checkPatch(p.proposal, current, files.privatePaths) : null;
+    if (!check?.ok || current === null) { patchMark(i, seq, (x) => ({ ...x, note: { tone: "warn", text: t.stale } })); return; }
     files.write(p.proposal.path, check.next);
-    patchMark(i, (x) => ({ ...x, status: "done", patch: { ...p, before: current }, note: undefined }));
-    onApplied();
-    actor()?.cue("done");
-    // The verdict comes from the app itself (a dev server reloads), a beat after the save.
+    patchMark(i, seq, (x) => ({ ...x, status: "done", patch: { ...p, before: current, afterHash: hashSnapshot(check.next) }, note: undefined }));
+    onApplied(); actor()?.cue("done"); clearTimers();
     timers.current.push(window.setTimeout(() => {
+      if (stateRef.current.seq !== seq) return;
       const ok = files.verify?.(p.proposal.path) ?? null;
-      if (ok !== null) patchMark(i, (x) => (x.status === "done" ? { ...x, note: { tone: ok ? "ok" : "warn", text: ok ? t.fixed : t.still } } : x));
+      if (ok !== null) patchMark(i, seq, (x) => (x.status === "done" ? { ...x, note: { tone: ok ? "ok" : "warn", text: ok ? t.fixed : t.still } } : x));
     }, 900));
-    // Then on to the next thing to do, if any.
     timers.current.push(window.setTimeout(() => {
-      const next = stateRef.current.marks.findIndex((x, k) => k !== i && x.action && x.status === "open");
+      if (stateRef.current.seq !== seq) return;
+      const next = stateRef.current.marks.findIndex((x, k) => k !== i && !x.stale && x.action && x.status === "open");
       if (next >= 0 && stateRef.current.sel === i) select(next);
     }, 1500));
-  }, [ask, lang, onApplied, patchMark, select, t, title, windowId]);
+  }, [ask, clearTimers, onApplied, patchMark, select, t, title, windowId]);
+
   const undo = useCallback((i: number) => {
-    const m = stateRef.current.marks[i], files = providerOf(windowId)?.files;
-    if (!m) return;
-    if (m.patch?.before !== undefined && files) files.write(m.patch.proposal.path, m.patch.before);
-    patchMark(i, (x) => ({ ...x, status: "open", note: undefined }));
-  }, [patchMark, windowId]);
-  const clear = useCallback(() => { reset(); }, [reset]);
+    const s = stateRef.current, m = s.marks[i], files = providerOf(windowId)?.files;
+    if (!m?.patch || !files || m.patch.before === undefined) return;
+    if (isPrivateLinkPath(m.patch.proposal.path, files.privatePaths)) return;
+    const current = files.read(m.patch.proposal.path);
+    if (current === null || (m.patch.afterHash !== undefined && hashSnapshot(current) !== m.patch.afterHash)) {
+      patchMark(i, s.seq, (x) => ({ ...x, note: { tone: "warn", text: t.undoBlocked } }));
+      return;
+    }
+    clearTimers();
+    files.write(m.patch.proposal.path, m.patch.before);
+    patchMark(i, s.seq, (x) => ({ ...x, status: "open", note: undefined }));
+    onApplied();
+  }, [clearTimers, onApplied, patchMark, t.undoBlocked, windowId]);
+
+  const clear = useCallback(() => { reset(false); }, [reset]);
   return { state, ask, act, undo, select, clear };
 }

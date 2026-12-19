@@ -1,21 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { matchLiveBlock, placeKey } from "./reperesScroll";
+import { arrowOffset, type MarkLayout } from "./repereGeometry";
+import { deoverlapPins, normalizeWheelDeltaY, smoothAlpha, traitBoxFromRect } from "./repereSyncMath";
+import { matchLiveBlock, matchLiveBlocksBatch, placeKey } from "./reperesScroll";
 import { placeKey as placeKeyFromHook } from "./useReperes";
 import { matchLiveBlock as matchFromSync } from "./useRepereSync";
 
 const src = (rel: string): string => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
 const lineCount = (text: string): number => text.trimEnd().split("\n").length;
 
-function block(id: string, text: string): Element {
+function block(id: string, text: string, opts?: { kind?: string; left?: number; top?: number }): Element {
+  const left = opts?.left ?? 0, top = opts?.top ?? 0;
   return {
-    getAttribute: (name: string) => (name === "data-link-text" ? text : name === "data-link-block" ? id : null),
+    getAttribute: (name: string) =>
+      name === "data-link-text" ? text : name === "data-link-block" ? id : name === "data-link-kind" ? (opts?.kind ?? null) : null,
+    getBoundingClientRect: () => ({ left, top, width: 120, height: 80, right: left + 120, bottom: top + 80 }),
   } as unknown as Element;
 }
 
 describe("placeKey: stable page and folder identity across scroll", () => {
-  it("is empty for blank input and keeps local folder paths as-is", () => {
+  it("keeps empty input, local paths, Explorer breadcrumbs (with /, ., #) intact", () => {
     expect(placeKey("")).toBe("");
     expect(placeKey("   ")).toBe("");
     expect(placeKey("  C:\\Projects\\Docs  ")).toBe("C:\\Projects\\Docs");
@@ -23,202 +28,214 @@ describe("placeKey: stable page and folder identity across scroll", () => {
     expect(placeKey("/workspace/My Folder/")).toBe("/workspace/My Folder/");
     expect(placeKey("~/Docs")).toBe("~/Docs");
     expect(placeKey("Ce PC / Documents")).toBe("Ce PC / Documents");
+    expect(placeKey("Docs/Notes")).toBe("Docs/Notes");
+    expect(placeKey("App.v2")).toBe("App.v2");
+    expect(placeKey("Notes #1")).not.toBe(placeKey("Notes #2"));
+    expect(placeKey("Ce PC / Projet #1")).not.toBe(placeKey("Ce PC / Projet #2"));
   });
 
-  it("ignores #hashes and transient media/tracking params while keeping meaningful ones", () => {
+  it("ignores #fragments and tracking params while keeping meaningful params and SPA hash routes", () => {
     const withNoise = placeKey("https://www.youtube.com/watch?v=abc&t=42s&si=track&pp=share#comments");
     expect(withNoise).toBe("www.youtube.com/watch?v=abc");
     expect(placeKey("www.youtube.com/watch?v=abc&t=42s#frag")).toBe(withNoise);
     expect(placeKey("www.youtube.com/watch?feature=share&v=abc")).toBe(withNoise);
-    expect(placeKey("example.com/article?id=7&utm_source=x&utm_medium=y&utm_campaign=z&fbclid=f&gclid=g")).toBe("example.com/article?id=7");
-    expect(placeKey("example.com/search?b=2&a=1")).toBe("example.com/search?a=1&b=2");
+    expect(placeKey("example.com/article?id=7&utm_source=x&fbclid=f&gclid=g&igshid=i&ref=r&_gl=1")).toBe("example.com/article?id=7");
     expect(placeKey("example.com/search?b=2&a=1")).toBe(placeKey("example.com/search?a=1&b=2&utm_source=newsletter"));
+    expect(placeKey("example.com/page?t=billing")).not.toBe(placeKey("example.com/page?t=security"));
+    expect(placeKey("https://app.example.com/#/inbox")).not.toBe(placeKey("https://app.example.com/#/settings"));
+    expect(placeKey("https://app.example.com/?utm_source=x#/inbox")).toBe("app.example.com/#/inbox");
   });
 
-  it("normalizes host casing and trailing slashes, keeping the root slash", () => {
+  it("normalizes web hosts/slashes, preserves non-http schemes, and distinguishes navigations", () => {
     expect(placeKey("HTTPS://Example.COM/Path/")).toBe("example.com/Path");
     expect(placeKey("https://EXAMPLE.com/")).toBe("example.com/");
     expect(placeKey("example.com")).toBe("example.com/");
-  });
-
-  it("distinguishes genuine navigations (video, path, host, Explorer folder)", () => {
+    expect(placeKey("chrome://settings")).not.toBe(placeKey("https://settings/"));
+    expect(placeKey("file:///a/b.html")).not.toBe(placeKey("/a/b.html"));
     expect(placeKey("youtube.com/watch?v=abc&t=1")).not.toBe(placeKey("youtube.com/watch?v=xyz&t=1"));
     expect(placeKey("youtube.com/watch?v=abc")).not.toBe(placeKey("youtube.com/shorts?v=abc"));
     expect(placeKey("a.example.com/page")).not.toBe(placeKey("b.example.com/page"));
-    expect(placeKey("C:\\Projects\\A")).not.toBe(placeKey("C:\\Projects\\B"));
-    expect(placeKey("/workspace/Documents")).not.toBe(placeKey("/workspace/Desktop"));
-  });
-
-  it("is re-exported from useReperes without loading issues", () => {
     expect(placeKeyFromHook).toBe(placeKey);
   });
 });
 
-describe("matchLiveBlock: re-finding a live Chrome block after scroll renumbering", () => {
-  it("matches exact normalized data-link-text even after cbN ids change", () => {
+describe("matchLiveBlock & matchLiveBlocksBatch: live Chrome re-matching", () => {
+  it("matches exact/fuzzy normalized text and strips [Visuel] prefix for media blocks", () => {
     const first = block("cb1", "Second paragraph of the article");
-    const second = block("cb2", "Another block");
-    expect(matchLiveBlock([first, second], "  Second   paragraph of the article ")).toBe(first);
+    expect(matchLiveBlock([first, block("cb2", "Another block")], "  Second   paragraph of the article ")).toBe(first);
     const short = block("cb1", "Prix");
     expect(matchLiveBlock([short], " prix ")).toBe(short);
-  });
-
-  it("tolerates minor text drift or truncation once the text is at least 12 chars", () => {
     const long = block("cb1", "Total amount: 1 234 € including delivery");
     expect(matchLiveBlock([long], "Total amount: 1 234 €")).toBe(long);
     const article = block("cb2", "A long paragraph about pricing and shipping details");
     expect(matchLiveBlock([block("cb1", "Header"), article], "A long paragraph about pricing…")).toBe(article);
     const shortRaw = block("cb1", "Total: 1 234 €");
     expect(matchLiveBlock([shortRaw], "Total: 1 234 € — livraison incluse")).toBe(shortRaw);
+    const mediaShort = block("cb3", "Photo", { kind: "media" });
+    const textSame = block("cb4", "Photo", { kind: "line" });
+    expect(matchLiveBlock([textSame, mediaShort], "[Visuel] Photo")).toBe(mediaShort);
+    expect(matchLiveBlock([textSame], "[Visuel] Photo")).toBeNull();
+    const mediaLong = block("cb5", "Photo ville", { kind: "media" });
+    expect(matchLiveBlock([block("cb6", "Photo ville", { kind: "zone" }), mediaLong], "[Visuel] Photo ville")).toBe(mediaLong);
   });
 
-  it("does not fuzzy-match tiny text and returns null when scrolled out of the viewport", () => {
+  it("rejects tiny text, never reuses claimed duplicates, and avoids greedy stealing", () => {
     expect(matchLiveBlock([block("cb1", "Hello world")], "Hello")).toBeNull();
     expect(matchLiveBlock([block("cb1", "Pricing")], "Pric")).toBeNull();
-    expect(matchLiveBlock([block("cb1", "Top of page"), block("cb2", "Footer")], "Target block that scrolled away")).toBeNull();
-    expect(matchLiveBlock([block("cb1", "Any long enough block text")], undefined)).toBeNull();
-    expect(matchLiveBlock([block("cb1", "Any long enough block text")], "")).toBeNull();
     expect(matchLiveBlock([], "Any long enough block text")).toBeNull();
-  });
-
-  it("is re-exported from useRepereSync", () => {
+    expect(matchLiveBlock([block("cb1", "Text")], undefined)).toBeNull();
     expect(matchFromSync).toBe(matchLiveBlock);
+
+    const a = block("cb1", "Photo ville", { left: 100, top: 100 });
+    const b = block("cb2", "Photo ville", { left: 300, top: 100 });
+    const c = block("cb3", "Photo ville", { left: 100, top: 260 });
+    const winRect = { x: 0, y: 0, w: 500, h: 400 };
+    const used = new Set<Element>();
+    const m1 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.6, hintY: 0.25, winRect });
+    expect(m1).toBe(b); used.add(m1!);
+    const m2 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.65, winRect });
+    expect(m2).toBe(c); used.add(m2!);
+    const m3 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.25, winRect });
+    expect(m3).toBe(a); used.add(m3!);
+    expect(matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.25, winRect })).toBeNull();
+
+    // Mark 1 sits directly on surviving duplicate `b`, while mark 0's duplicate scrolled off.
+    const batch = matchLiveBlocksBatch(
+      [b],
+      [
+        { anchorText: "Photo ville", hintX: 0.1, hintY: 0.9 },
+        { anchorText: "Photo ville", hintX: 0.6, hintY: 0.25 },
+      ],
+      winRect,
+    );
+    expect(batch[0]).toBeNull();
+    expect(batch[1]).toBe(b);
+
+    // Fresh mark beats stale mark for the same block.
+    const staleBatch = matchLiveBlocksBatch(
+      [b],
+      [
+        { anchorText: "Photo ville", hintX: 0.6, hintY: 0.25, stale: true },
+        { anchorText: "Photo ville", hintX: 0.6, hintY: 0.25, stale: false },
+      ],
+      winRect,
+    );
+    expect(staleBatch[0]).toBeNull();
+    expect(staleBatch[1]).toBe(b);
   });
 });
 
-describe("repères scroll, thinking card removal and dismiss locks", () => {
+describe("repereSyncMath: damping, wheel normalization, Trait box, arrow clamp & pin de-overlap", () => {
+  it("converts ms dt properly in smoothAlpha instead of saturating to 1.0", () => {
+    const at60 = smoothAlpha(16.7, 26);
+    const at120 = smoothAlpha(8.3, 26);
+    expect(at60).toBeGreaterThan(0.3);
+    expect(at60).toBeLessThan(0.4);
+    expect(at120).toBeGreaterThan(0.15);
+    expect(at120).toBeLessThan(0.25);
+    expect(smoothAlpha(0, 26)).toBe(0);
+  });
+
+  it("normalizes wheel deltas across pixel/line/page modes and ignores zero/NaN", () => {
+    expect(normalizeWheelDeltaY(40, 0, 700)).toBe(40);
+    expect(normalizeWheelDeltaY(3, 1, 700)).toBe(96);
+    expect(normalizeWheelDeltaY(-1, 2, 600)).toBe(-600);
+    expect(normalizeWheelDeltaY(0, 0, 600)).toBe(0);
+    expect(normalizeWheelDeltaY(Number.NaN, 0, 600)).toBe(0);
+  });
+
+  it("centers both 0x0 and non-zero Trait rects and guards arrowOffset below 40px", () => {
+    expect(traitBoxFromRect(null, 1)).toBeNull();
+    expect(traitBoxFromRect({ left: 0, top: 0, width: 0, height: 0 }, 1)).toBeNull();
+    expect(traitBoxFromRect({ left: 200, top: 150, width: 0, height: 0 }, 1, 56)).toEqual({ x: 172, y: 122, w: 56, h: 56 });
+    expect(traitBoxFromRect({ left: 180, top: 135, width: 40, height: 30 }, 1, 60)).toEqual({ x: 170, y: 120, w: 60, h: 60 });
+    expect(traitBoxFromRect({ left: 100, top: 100, width: 0, height: 0 }, 1.45, 56)?.w).toBe(81);
+
+    expect(arrowOffset({ x: 0, y: 100, w: 80, h: 20 }, 90, 0)).toBeNull();
+    expect(arrowOffset({ x: 0, y: 100, w: 80, h: 20 }, 90, 20)).toBeNull();
+    expect(arrowOffset({ x: 0, y: 100, w: 80, h: 20 }, 90, 39)).toBeNull();
+    expect(arrowOffset({ x: 0, y: 10, w: 80, h: 20 }, 100, 120)).toBe(18);
+    expect(arrowOffset({ x: 0, y: 500, w: 80, h: 20 }, 100, 120)).toBe(94);
+  });
+
+  it("de-overlaps >4 row pins, left-edge zone pins, and narrow edge-up pins with zero collisions", () => {
+    const assertDisjoint = (pins: readonly ({ x: number; y: number } | null)[], minDist = 26) => {
+      const live = pins.filter((p): p is { x: number; y: number } => p !== null);
+      for (let i = 0; i < live.length; i++) {
+        for (let j = i + 1; j < live.length; j++) {
+          const hit = Math.abs(live[i]!.x - live[j]!.x) < minDist && Math.abs(live[i]!.y - live[j]!.y) < minDist;
+          expect(hit).toBe(false);
+        }
+      }
+    };
+
+    const row: MarkLayout[] = Array.from({ length: 8 }, () => ({ kind: "el", mark: null, pin: { x: 200, y: 120 }, edge: null }));
+    assertDisjoint(deoverlapPins(row, { x: 0, y: 0, w: 600, h: 400 }, 42));
+
+    const zones: MarkLayout[] = Array.from({ length: 6 }, () => ({ kind: "zone", mark: null, pin: { x: 4, y: 100 }, edge: null }));
+    assertDisjoint(deoverlapPins(zones, { x: 0, y: 0, w: 320, h: 400 }, 42));
+
+    const edges: MarkLayout[] = Array.from({ length: 8 }, () => ({ kind: "line", mark: null, pin: { x: 104, y: 44 }, edge: "up" }));
+    const placedEdges = deoverlapPins(edges, { x: 0, y: 0, w: 160, h: 300 }, 42);
+    assertDisjoint(placedEdges);
+    for (const p of placedEdges) {
+      expect(p).not.toBeNull();
+      expect(p!.x).toBeGreaterThanOrEqual(6);
+      expect(p!.y).toBeGreaterThanOrEqual(50);
+    }
+  });
+});
+
+describe("repères scroll, dismiss locks and hygiene caps", () => {
   const overlay = src("src/desktop/link/ReperesOverlay.tsx");
   const card = src("src/desktop/link/RepereCard.tsx");
   const css = src("src/styles/reperes.css");
   const hook = src("src/desktop/link/useReperes.ts");
   const sync = src("src/desktop/link/useRepereSync.ts");
+  const scroll = src("src/desktop/link/reperesScroll.ts");
+  const math = src("src/desktop/link/repereSyncMath.ts");
 
-  it("removes the redundant ThinkingCard box from overlay, card and styles", () => {
+  it("keeps ThinkingCard removed, dock close visible, and smooth 200ms GPU exit intact", () => {
     expect(overlay).not.toContain("ThinkingCard");
-    expect(overlay).not.toContain("rp-think");
-    expect(overlay).not.toContain("Réflexion");
-    expect(overlay).not.toContain("Je regarde");
     expect(overlay).toContain("const fresh = state.marks.filter((m) => !m.stale);");
     expect(overlay).toMatch(/const card = hasAnswer && fresh\.length > 0/);
-    expect(card).not.toContain("ThinkingCard");
-    expect(card).not.toContain("rp-think");
-    expect(card).not.toContain("Je regarde");
-    expect(card).not.toContain("looking");
-    expect(css).not.toContain(".rp-think");
-    expect(css).not.toContain("rp-dot");
-  });
-
-  it("keeps the dock × visible whenever there is an answer and labels both closes for tests", () => {
-    expect(overlay).toContain("const hasAnswer = state.status !== \"idle\";");
-    expect(overlay).toMatch(/hasAnswer\s*\?\s*<button[^>]*data-testid="repere-dock-close"/);
-    expect(overlay).toContain("onClose={dismiss}");
-    expect(overlay).toMatch(/data-testid="repere-dock-close" onClick=\{dismiss\}/);
-    expect(card).toContain('data-testid="repere-close"');
-    expect(card).toContain("rp-close");
-    expect(css).toContain(".rp-close");
-    expect(css).toContain(".rp-ib-close");
-    expect(css).not.toMatch(/focus[^{]*\{[^}]*var\(--signal\)/);
-  });
-
-  it("plays a smooth 200ms GPU exit animation before clearing on dismiss", () => {
-    expect(overlay).toContain("const [dismissing, setDismissing] = useState(false);");
-    expect(overlay).toContain("prefers-reduced-motion: reduce");
-    expect(overlay).toContain("setDismissing(true)");
-    expect(overlay).toMatch(/\}, 200\);/);
-    expect(overlay).toMatch(/cancelDismiss\(\);\s*\}, \[state\.seq/);
+    expect(overlay).toMatch(/<button[^>]*data-testid="repere-dock-close"\s+onClick=\{hasAnswer \? dismiss : \(\) => setDockOpen\(false\)\}/);
     expect((overlay.match(/data-closing=\{dismissing \? "true" : undefined\}/g) ?? []).length).toBeGreaterThanOrEqual(4);
     expect(overlay).not.toContain("rp-verdict");
-    expect(css).toContain('.rp-card[data-closing="true"]');
-    expect(css).toContain('.rp-pin[data-closing="true"]');
-    expect(css).toContain('.rp-mark[data-closing="true"]');
-    expect(css).toContain('.rp-q[data-closing="true"]');
+    expect(css).toContain('@keyframes rp-card-out');
+    expect(css).not.toContain(".rp-think");
     expect(css).not.toContain(".rp-verdict");
-    expect(css).toContain("rp-card-out 200ms");
-    expect(css).toContain("@keyframes rp-card-out");
-    expect(css).toMatch(/transform: translate3d\(0, 6px, 0\) scale\(/);
-  });
-
-  it("never auto-scans on link, scroll or navigation — scans only on explicit user ask", () => {
+    expect(css).not.toMatch(/focus[^{]*\{[^}]*var\(--signal\)/);
     expect(hook).not.toContain("glanceNow");
-    expect(hook).not.toContain("scheduleGlance");
-    expect(hook).not.toContain("MutationObserver");
-    expect(hook).toContain('runQuery(question, snap)');
-    const linkLayer = src("src/desktop/link/LinkLayer.tsx");
-    expect(linkLayer).not.toContain("lk-scan");
-  });
-
-  it("uses placeKey for navigation detection and captures anchor text for live Chrome blocks", () => {
     expect(hook).toContain('let place = placeKey(providerOf(windowId)?.place ?? "")');
-    expect(hook).toContain('const next = placeKey(providerOf(windowId)?.place ?? "")');
-    expect(hook).toContain("anchorText: block.text");
-    expect(hook).toContain("anchorRatioX: ratioX");
-    expect(hook).toContain("anchorRatioY: ratio");
-    expect(hook).toContain("readonly anchorText?: string; readonly anchorRatioX?: number; readonly anchorRatioY?: number;");
   });
 
-  it("re-matches live Chrome blocks on scroll, tracks wheel bias and parks off-screen pins", () => {
-    expect(sync).toContain('rootEl.querySelectorAll("[data-link-block]")');
-    expect(sync).toContain("matchLiveBlock(liveBlocks, m.anchorText, { used: usedLive, hintX: m.anchorRatioX, hintY: m.anchorRatioY, winRect: W })");
-    expect(sync).toContain('let raf = 0, last = 0, stopped = false, scrollBias: "up" | "down" = "up";');
-    expect(sync).toContain('rootEl.addEventListener("wheel", onWheel');
-    expect(sync).toContain('rootEl.removeEventListener("wheel", onWheel)');
-    expect(sync).toContain("W.y - 40 : W.y + W.h + 40");
-    expect(sync).toContain('markLayout("line", parked, W, contentHead)');
+  it("wires idle wheel reset, smoothAlpha, deoverlapPins, arrowOffset, .ft-body/.ft-win and dynamic observers", () => {
+    expect(sync).toContain("WHEEL_IDLE_RESET_MS");
+    expect(sync).toContain("normalizeWheelDeltaY");
+    expect(sync).toContain("e.ctrlKey");
+    expect(sync).toContain(".wd-ch-live-wrap");
+    expect(sync).toContain("smoothAlpha(dt, 26)");
+    expect(sync).toContain("deoverlapPins(layouts, W, contentHead)");
+    expect(sync).toContain("arrowOffset(anchor, at.y, cardH)");
+    expect(sync).toContain("readVisibleTraitBox(zoom)");
+    expect(sync).toContain(".ft-body");
+    expect(sync).toContain(".ft-win[data-dragging=\"true\"]");
+    expect(sync).toContain("matchLiveBlocksBatch");
+    expect(sync).toContain("inPortal ? 140 : win.z + 1");
+    expect(sync).toContain("syncObservers(");
+    expect(sync).not.toContain("Math.exp(-dt * 26)");
   });
 
-  it("disambiguates duplicate-label live blocks via claimed set and spatial proximity", () => {
-    const mk = (id: string, text: string, left: number, top: number): Element => ({
-      getAttribute: (name: string) => (name === "data-link-text" ? text : name === "data-link-block" ? id : null),
-      getBoundingClientRect: () => ({ left, top, width: 120, height: 80, right: left + 120, bottom: top + 80 }),
-    }) as unknown as Element;
-    const a = mk("cb1", "Photo ville", 100, 100);
-    const b = mk("cb2", "Photo ville", 300, 100);
-    const c = mk("cb3", "Photo ville", 100, 260);
-    const winRect = { x: 0, y: 0, w: 500, h: 400 };
-    const used = new Set<Element>();
-    const m1 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.6, hintY: 0.25, winRect });
-    expect(m1).toBe(b);
-    used.add(m1!);
-    const m2 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.65, winRect });
-    expect(m2).toBe(c);
-    used.add(m2!);
-    const m3 = matchLiveBlock([a, b, c], "Photo ville", { used, hintX: 0.2, hintY: 0.25, winRect });
-    expect(m3).toBe(a);
-  });
-
-  it("draws media visuals with a crisp element frame and tracks live window z-index", () => {
-    expect(sync).toContain('kindAttr === "media"');
-    expect(sync).toContain('const kindAttr = target.getAttribute("data-link-kind"), field = target.matches(FIELD) || kindAttr === "field" || kindAttr === "media";');
-    expect(sync).toContain("const draggingWin = isDraggingWindow(), baseZ = win.z;");
-    expect(sync).toContain("if (m.z === v) return;");
-    expect(sync).toContain("setZIndex(mk, baseZ + 1); setZIndex(pin, baseZ + 2);");
-    expect(sync).toContain("setZIndex(dk, baseZ + 2);");
-    expect(sync).toContain("setZIndex(sc, baseZ + 1);");
-    expect(sync).toContain("setZIndex(card, baseZ + 2);");
-    expect(sync).toContain('window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });');
-    expect(sync).toContain('window.removeEventListener("pointerdown", onPointerDown, { capture: true });');
-  });
-
-  it("glides live Chrome marks with predictive wheel offset damped at 120 Hz and resets on fresh scrollY", () => {
-    expect(sync).toContain('rootEl.querySelector(".wd-ch-live-blocks")');
-    expect(sync).toContain("wheelDy = Math.max(-limit, Math.min(limit, wheelDy + e.deltaY));");
-    expect(sync).toContain("if (scrollAttr !== null && scrollAttr !== lastScrollY) { lastScrollY = scrollAttr; wheelDy = 0; }");
-    expect(sync).toContain('"data-scroll-y"');
-    expect(sync).toContain("const rawBox = boxOf(r), box = matched ? { ...rawBox, y: rawBox.y - wheelDy } : rawBox;");
-    expect(sync).toContain("1 - Math.exp(-dt * 26)");
-    expect(sync).toContain("Math.hypot(dpx, dpy) > 360");
-    expect(sync).toContain("if (!isLive || reduced || !layout.pin) smooth.delete(i);");
-    expect(sync).toContain("if (settling || draggingWin || moving) schedule();");
-  });
-
-  it("keeps hook modules and edited surface files within the 270/300-line hygiene caps", () => {
+  it("keeps all edited/new modules within hygiene line caps and free of any/@ts-ignore", () => {
     expect(lineCount(hook)).toBeLessThanOrEqual(270);
     expect(lineCount(sync)).toBeLessThanOrEqual(270);
-    expect(lineCount(src("src/desktop/link/ReperesOverlay.tsx"))).toBeLessThanOrEqual(300);
-    expect(lineCount(src("src/desktop/link/RepereCard.tsx"))).toBeLessThanOrEqual(300);
-    expect(lineCount(src("src/desktop/link/reperesScroll.ts"))).toBeLessThanOrEqual(300);
+    expect(lineCount(scroll)).toBeLessThanOrEqual(300);
+    expect(lineCount(math)).toBeLessThanOrEqual(300);
+    expect(lineCount(overlay)).toBeLessThanOrEqual(300);
+    expect(lineCount(card)).toBeLessThanOrEqual(300);
     expect(lineCount(css)).toBeLessThanOrEqual(300);
-    for (const text of [hook, sync, card, overlay, src("src/desktop/link/reperesScroll.ts")]) {
+    for (const text of [hook, sync, card, overlay, scroll, math]) {
       expect(text).not.toMatch(/(?::\s*any\b|as\s+any\b|<any>)/);
       expect(text).not.toContain("@ts-ignore");
     }

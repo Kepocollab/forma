@@ -1,6 +1,6 @@
 /* Right-click size pill for the avatar: grows from the pointer, folds back, every tap answers. */
 /* The anchor rides the avatar (transform written each frame); the pill inside owns the animations. */
-.av-size-anchor { position: fixed; left: 0; top: 0; z-index: 80; will-change: transform; pointer-events: none; }
+.av-size-anchor { position: fixed; left: 0; top: 0; z-index: 150; will-change: transform; pointer-events: none; }
 .av-size {
   position: relative; pointer-events: auto; display: flex; align-items: center; gap: 2px; padding: 4px;
   border-radius: 999px; border: 1px solid var(--line-strong);

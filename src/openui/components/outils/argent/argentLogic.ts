@@ -1,8 +1,9 @@
 /* Pure domain math & geometry for the 5 Argent tools (Prussian ink). */
-import { clamp, dayIdx, fmtDate, num, today } from "../cadre/outilKit";
+import { clamp, dayIdx, fmtDate, formatMoney, today, type CurrencyCode } from "../cadre/outilKit";
 export * from "./argentParsers";
 
 export type Lang = "fr" | "en";
+export type EnvelopePeriod = "week" | "month";
 
 export interface EnvelopeEntry {
   readonly id: string;
@@ -24,6 +25,8 @@ export interface BillItemData {
 }
 
 export interface BillSplitState {
+  readonly place?: string;
+  readonly people?: readonly string[];
   readonly items: readonly BillItemData[];
   readonly tip: number;
   readonly payer: number;
@@ -78,6 +81,22 @@ const UNIT_FACTORS: Record<UnitKind, readonly [string, number]> = {
 /** Remaining days in the ISO week (Monday=0 -> 7, Tuesday=1 -> 6, Sunday=6 -> 1). */
 export function daysLeft(idx: number = dayIdx()): number {
   return clamp(7 - Math.trunc(idx), 1, 7);
+}
+
+/** Remaining calendar days in the current month, inclusive of today (1..31). */
+export function monthDaysLeft(ref: Date = today()): number {
+  const total = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+  return clamp(total - ref.getDate() + 1, 1, total);
+}
+
+const MONTH_PERIOD_RE = /\b(?:month(?:ly)?|per\s+month|mensuel(?:le)?s?|par\s+mois|du\s+mois|ce\s+mois|pour\s+le\s+mois)\b/i;
+const WEEK_PERIOD_RE = /\b(?:week(?:ly)?|per\s+week|semaine|hebdo(?:madaire)?)\b/i;
+
+/** Resolves envelope cadence from explicit prop or user prompt ("month" vs default "week"). */
+export function detectEnvelopePeriod(explicit?: string, prompt?: string, rawEnvelopes?: readonly string[]): EnvelopePeriod {
+  if (explicit === "month" || explicit === "week") return explicit;
+  const text = `${prompt ?? ""} ${(rawEnvelopes ?? []).join(" ")}`;
+  return MONTH_PERIOD_RE.test(text) && !WEEK_PERIOD_RE.test(text) ? "month" : "week";
 }
 
 /** Daily allowance from remaining envelope balance, clamped at 0 when overspent. */
@@ -224,7 +243,42 @@ export function computeScaleVerdict(
   return { pa, pb, verdict: { theta, winner: aWin ? "a" : "b", diffPct, text } };
 }
 
-/** Formats concise unit-price label (`"4,98 €/kg"`). */
-export function formatPerUnit(val: { readonly v: number; readonly base: string } | null): string {
-  return val ? `${num(val.v)} €/${val.base}` : "—";
+/** Formats concise unit-price label (`"4,98 €/kg"` FR / `"$4.98/kg"` EN). */
+export function formatPerUnit(val: { readonly v: number; readonly base: string } | null, currency: CurrencyCode = "EUR", lang: Lang = "fr"): string {
+  if (!val) return "—";
+  const unit = val.base === "pièce" && lang === "en" ? "unit" : val.base;
+  return `${formatMoney(val.v, currency, lang)}/${unit}`;
+}
+
+export interface BillSummaryInput {
+  readonly place: string;
+  readonly people: readonly string[];
+  readonly items: readonly BillItemData[];
+  readonly tip: number;
+  readonly payer: number;
+  readonly share: readonly number[];
+  readonly total: number;
+  readonly lang: Lang;
+  readonly currency?: CurrencyCode;
+}
+
+/** Formats a clean plain-text receipt summary for clipboard export. */
+export function formatBillSummary({ place, people, items, tip, payer, share, total, lang, currency }: BillSummaryInput): string {
+  const fr = lang === "fr";
+  const fmt = (n: number) => formatMoney(n, currency ?? (fr ? "EUR" : "USD"), lang);
+  const tipSuffix = tip > 0 ? ` (${fr ? "pourboire" : "tip"} ${tip}%)` : "";
+  const lines: string[] = [`${place} — ${fmt(total)}${tipSuffix}`];
+  for (const it of items) {
+    const who = people.filter((_, i) => it.who[i]).join(", ");
+    lines.push(`- ${it.name}: ${fmt(it.price)}${who ? ` (${who})` : ""}`);
+  }
+  const payerIdx = clamp(Math.trunc(payer), 0, Math.max(0, people.length - 1));
+  const payerName = people[payerIdx] ?? people[0] ?? "";
+  lines.push("");
+  people.forEach((p, i) => lines.push(`${p}: ${fmt(share[i] ?? 0)}${i === payerIdx ? (fr ? " (a payé)" : " (paid)") : ""}`));
+  const owes = people.map((p, i) => (i === payerIdx ? null : fr
+    ? `${p} ${payerIdx === 0 ? "te doit" : `doit à ${payerName}`} ${fmt(share[i] ?? 0)}`
+    : `${p} owes ${payerIdx === 0 ? "you" : payerName} ${fmt(share[i] ?? 0)}`)).filter(Boolean).join(" · ");
+  if (owes) lines.push(owes);
+  return lines.join("\n");
 }

@@ -1,41 +1,21 @@
-/* Aurora theme switch: the new theme is clipped live by WAAPI curtain paths
-   (see src/components/studio/aurora/auroraWave.ts); no cross-fade, no blending. */
-html[data-forma-aurora]::view-transition-group(*),
-html[data-forma-aurora]::view-transition-image-pair(*),
-html[data-forma-aurora]::view-transition-old(*),
-html[data-forma-aurora]::view-transition-new(*) {
-  animation: none;
-  mix-blend-mode: normal;
+/* Live zero-freeze Aurora theme transition: canvas curtain + calm targeted chrome morph. */
+.forma-arrive-top { position: relative; z-index: 10; background: var(--bg-canvas); }
+.fs-home > [data-testid="rgb-pixel-backdrop"] { z-index: 1; }
+.fs-home > [data-testid="rgb-pixel-backdrop"][data-hidden="true"] { visibility: hidden; opacity: 0; }
+
+html[data-forma-aurora] :is(
+  .forma-app-shell, .forma-arrive-top, .fs-header, .fs-header button,
+  .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
+) {
+  transition:
+    background-color 360ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)),
+    color 320ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 360ms var(--ease-morph, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-/* Living layers: captured apart from the frozen page so they keep moving.
-   Only their live (new) image is shown; the card wall and lattice are clipped
-   to their own side of the curtain, the companion stays whole on top. */
-html[data-forma-aurora] .fs-home > .fm-bg-field { view-transition-name: forma-vt-field; }
-html[data-forma-aurora] .fs-home > [data-testid="rgb-pixel-backdrop"] { view-transition-name: forma-vt-sky; }
-html[data-forma-aurora] .fs-home > .fm-companion-center { view-transition-name: forma-vt-stage; }
-/* Hide closing popups before old & new View Transition captures so their backdrop-filter never
-   leaves a blurry rectangular patch in the top-right corner during the Aurora sweep. */
-html[data-forma-aurora] [data-aurora-hidden] {
-  display: none !important;
-}
-
-html[data-forma-aurora]::view-transition-old(forma-vt-field),
-html[data-forma-aurora]::view-transition-old(forma-vt-stage) { opacity: 0; }
-html[data-forma-aurora="night"]::view-transition-old(forma-vt-sky) { opacity: 0; }
-
-/* The ribbon canvas is appended last, so by paint order its blurred glow would
-   veil the companion while the hem crosses it: keep the avatar above. */
-html[data-forma-aurora]::view-transition-group(forma-aurora) { z-index: 1; }
-html[data-forma-aurora]::view-transition-group(forma-vt-stage) { z-index: 2; }
-
-.forma-aurora-ribbons {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 9999;
-  view-transition-name: forma-aurora;
-  contain: strict;
+@media (prefers-reduced-motion: reduce) {
+  html[data-forma-aurora] :is(
+    .forma-app-shell, .forma-arrive-top, .fs-header, .fs-header button,
+    .sf-glass-pane, .forma-lq-bar, .forma-lq-bubble, .forma-api-cta, .forma-api-mark
+  ) { transition: none; }
 }

@@ -11,22 +11,27 @@ import type { AccessoryAction } from "@/components/companion/trait/accessories/t
 import type { TraitActor } from "@/components/companion/trait/traitActor";
 import type { TraitBase, TraitCueKind } from "@/components/companion/trait/traitCues";
 import type { DrawableToolId } from "@/engine/toolCatalog";
+import type { LiveAttachmentPart } from "@/engine/types";
 import type { CompanionSpeechTone } from "./CompanionReplyBubble";
 import { runDesktopAccessoryAction } from "./companionAccessory";
 import { COMPANION_ACTION_PROMPT, dispatchCompanionAiAction, parseCompanionAction, type DesktopOpenUiMode } from "./companionAction";
 import { cannotReply, classifyDesktopPrompt, cleanBubbleReply, fallbackCompanionReply, fetchCompanionRaw, offlineFallbackDesktopIntent } from "./companionSpeech";
 import { isNotebookIntent } from "@/engine/notebookIntent";
+import { markOfflinePromptHint } from "./desktopOverlayPlacement";
 
 const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
 
 export interface CompanionRunOps {
   onOpenChromeSearch: (query: string) => void;
   onOpenExplorer: () => void;
-  onRunOpenUiPrompt?: (prompt: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId) => void;
+  onRunOpenUiPrompt?: (prompt: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[]) => void;
 }
 
 export interface CompanionRunnerEnv {
   lang: "fr" | "en";
+  hasActiveSurface?: boolean;
+  activeSurfaceCode?: string;
+  attachments?: readonly LiveAttachmentPart[];
   isCurrent: () => boolean;
   after: (ms: number, fn: () => void) => void;
   setBase: (base: TraitBase) => void;
@@ -34,6 +39,7 @@ export interface CompanionRunnerEnv {
   pulseActor: () => void;
   showCannot: (text: string, tone?: CompanionSpeechTone) => void;
   setAbort: (ac: AbortController | null) => void;
+  onRoutingChange?: (prompt: string | null) => void;
   ops: CompanionRunOps;
 }
 
@@ -70,9 +76,9 @@ function handleStyleAction(action: AccessoryAction, env: CompanionRunnerEnv): vo
 export function executeDesktopPrompt(text: string, extraContext: string, env: CompanionRunnerEnv): void {
   const intent = classifyDesktopPrompt(text, env.lang);
 
-  if (intent.kind === "logs") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto"); return; }
-  if (intent.kind === "notebook") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook"); return; }
-  if (intent.kind === "draw") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich"); return; }
+  const att = env.attachments?.length ? env.attachments : undefined;
+  const hasAtt = Boolean(extraContext.trim() || att);
+  if (intent.kind === "logs") { env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att); return; }
   if (intent.kind === "accessory") { handleStyleAction(intent.action, env); return; }
 
   const openExplorer = /\b(?:ouvre|open|lance|launch|affiche)\b[^.!?]{0,24}\b(?:explorateur|explorer|dossier|folder|documents?|telechargements?|downloads?)\b/i.test(text);
@@ -95,6 +101,7 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   }
 
   if (intent.kind === "greeting") {
+    if (intent.quiet) { env.setBase("idle"); return; }
     if (intent.silent || !intent.reply) {
       env.setBase("idle");
       env.fireCue("wink");
@@ -118,42 +125,79 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
   }
 
   // Explicit notebook / meeting-prep / brain-dump asks open the notebook locally first:
-  // the model router is not needed and the overlay still streams the real OpenUI board.
-  if (intent.kind === "chat" && isNotebookIntent(text)) {
-    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook");
+  // unless another tool is also requested in the same sentence ("carnet et minuteur").
+  if (intent.kind === "chat" && isNotebookIntent(text) && offlineFallbackDesktopIntent(text, env.lang)?.kind !== "multi") {
+    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook", undefined, att);
+    return;
+  }
+  // Active OpenUI surface on Desktop: send follow-ups straight to the live OpenUI model
+  // with currentCode + full componentGroups, bypassing the single-tag action router.
+  if (intent.kind === "chat" && (env.hasActiveSurface || Boolean(env.activeSurfaceCode?.trim()))) {
+    env.setBase("idle");
+    env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att);
     return;
   }
 
   // Broad / ambiguous prompt: think SILENTLY (native thought dots only, ZERO speech bubble!),
   // then execute the visual action directly. Speak ONLY if [CANNOT] / truly impossible.
   env.setBase("think");
+  env.onRoutingChange?.(text);
   const ac = new AbortController();
   env.setAbort(ac);
   void (async () => {
     const replyPrompt = extraContext ? `${text}\n\n${extraContext}` : text;
-    const raw = await fetchCompanionRaw(replyPrompt, COMPANION_ACTION_PROMPT, ac.signal, true);
-    if (!env.isCurrent() || ac.signal.aborted) return;
+    const rawExtra = att || env.activeSurfaceCode ? { currentCode: env.activeSurfaceCode, attachments: att } : undefined;
+    let raw = await fetchCompanionRaw(replyPrompt, COMPANION_ACTION_PROMPT, ac.signal, true, rawExtra);
+    if (raw === null && env.isCurrent() && !ac.signal.aborted) {
+      await new Promise<void>((resolve) => {
+        const id = globalThis.setTimeout(resolve, 350);
+        ac.signal.addEventListener("abort", () => { globalThis.clearTimeout(id); resolve(); }, { once: true });
+      });
+      if (env.isCurrent() && !ac.signal.aborted) {
+        raw = await fetchCompanionRaw(replyPrompt, COMPANION_ACTION_PROMPT, ac.signal, true, rawExtra);
+      }
+    }
+    if (!env.isCurrent() || ac.signal.aborted) {
+      if (env.isCurrent()) env.onRoutingChange?.(null);
+      return;
+    }
     env.setAbort(null);
+    env.onRoutingChange?.(null);
     if (raw === null) {
-      const fb = offlineFallbackDesktopIntent(text, env.lang);
+      const fb = offlineFallbackDesktopIntent(text, env.lang)
+        ?? (hasAtt
+          ? (/\b(?:compar|visualis|tableau|chart|graph|budget|plan|resume|analy[sz]|dashboard|schema|table|matrix|matrice)\b/i.test(text)
+            ? { kind: "draw" as const }
+            : { kind: "notebook" as const })
+          : null);
       if (fb?.kind === "tool") {
+        markOfflinePromptHint(text);
         env.setBase("idle");
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", fb.toolId);
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", fb.toolId, att);
         return;
       }
       if (fb?.kind === "multi") {
+        markOfflinePromptHint(text);
         env.setBase("idle");
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto");
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att);
+        return;
+      }
+      if (fb?.kind === "clarify") {
+        markOfflinePromptHint(text);
+        env.setBase("idle");
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "clarify", undefined, att);
         return;
       }
       if (fb?.kind === "notebook") {
+        markOfflinePromptHint(text);
         env.setBase("idle");
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook");
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "notebook", undefined, att);
         return;
       }
       if (fb?.kind === "draw") {
+        markOfflinePromptHint(text);
         env.setBase("idle");
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich");
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich", undefined, att);
         return;
       }
       if (fb?.kind === "cannot") {
@@ -166,13 +210,13 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
       env.showCannot(fallbackCompanionReply(env.lang), "reply");
       return;
     }
-    const parsed = parseCompanionAction(raw, text);
+    const parsed = parseCompanionAction(raw, text, hasAtt);
     if (parsed.action) {
       env.setBase("idle");
       dispatchCompanionAiAction(parsed.action, text, extraContext, {
         ...env.ops,
         onStyleAction: (a) => handleStyleAction(a, env),
-      });
+      }, env.lang, att);
       return;
     }
     const cleanText = cleanBubbleReply(parsed.text) || cannotReply(env.lang);

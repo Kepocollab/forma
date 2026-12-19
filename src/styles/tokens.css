@@ -88,6 +88,7 @@
   --capsule-orb-shadow: 0 8px 20px rgba(30, 90, 120, 0.24), inset 0 1px 0 rgba(255, 253, 248, 0.5);
   --focus-ring-glow: 0 0 0 3px rgba(24, 22, 19, 0.11);
   --focus-ring-edge: rgba(24, 22, 19, 0.36);
+  --monid-mark: #0016D7;
 
   --font-display: var(--font-sans);
   --font-sans: "Geist Variable", system-ui, sans-serif;
@@ -174,6 +175,7 @@
   --capsule-orb-shadow: 0 8px 24px rgba(108, 180, 217, 0.28), inset 0 1px 0 rgba(255, 253, 248, 0.28);
   --focus-ring-glow: 0 0 0 3px rgba(245, 241, 233, 0.16);
   --focus-ring-edge: rgba(245, 241, 233, 0.42);
+  --monid-mark: #6B97FF;
 }
 
 @media (min-width: 640px) {

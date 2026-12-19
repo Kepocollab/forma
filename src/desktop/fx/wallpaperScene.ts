@@ -1,124 +1,296 @@
 /**
- * Drives the wallpaper shader: 30 fps while idle, full rate while something
- * moves (look change, light following the pointer). Stops entirely when
- * paused or still, leaving the last frame on screen.
+ * Drives the hybrid WebGL 1 + Canvas 2D Retina desktop wallpaper:
+ * 30 fps calm ambient drift, 60 fps during transitions/pointer/done,
+ * 0 rAF when paused, hidden, or under prefers-reduced-motion.
+ * Cross-fades look/theme swaps via a GPU-composited snapshot layer (540ms).
  */
-import type { GlQuad } from "./glQuad";
-import { mixGrade, type WallGrade } from "./palettes";
+import type { Rgb, WallLookId, WallpaperState, WallTheme } from "./palettes";
+import { clampNum, mixNum, smoothNum, type ArtFrame, type WallpaperMote } from "./wallpaperArtShared";
+import { drawLightArt, drawLightFallback } from "./wallpaperArtLight";
+import { drawDarkArt, drawDarkFallback } from "./wallpaperArtDark";
+import { returnWallpaperGl, takeWallpaperGl, type WallpaperGl } from "./wallpaperGl";
 
-const MAX_PIXELS = 320_000;
+const MAX_PIXELS = 380_000;
+const IDLE_FRAME_MS = 33;
+const FADE_MS = 540;
+const DONE_SEC = 1.65;
 
 export class WallpaperScene {
+  private readonly gl: WallpaperGl | null;
+  private readonly c2d: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly fadeCanvas: HTMLCanvasElement;
+  private readonly fadeCtx: CanvasRenderingContext2D | null;
+  private fadeAnim: Animation | null = null;
   private raf = 0;
   private last = 0;
-  private time = 8;
+  private lastDraw = 0;
+  private time = 6;
   private paused = false;
-  private readonly light: [number, number] = [0.3, 0.74];
-  private target: [number, number] = [0.3, 0.74];
-  private grade: WallGrade;
-  private fromGrade: WallGrade;
-  private toGrade: WallGrade;
-  private gradeAt = -1;
+  private disposed = false;
+
+  private lookId: WallLookId;
+  private theme: WallTheme;
+  private state: WallpaperState = "idle";
+  private inkMix: [number, number, number];
+  private inkTarget: [number, number, number];
+  private focus: [number, number] = [0.60, 0.48];
+  private focusTarget: [number, number] = [0.60, 0.48];
+  private wThink = 0;
+  private wWork = 0;
+  private wLinked = 0;
+  private donePulse = 0;
+  private doneActive = false;
+  private doneElapsed = 0;
+
   private cssWidth = 1;
   private cssHeight = 1;
-  private width = 1;
-  private height = 1;
+  private glWidth = 1;
+  private glHeight = 1;
+  private readonly motes: WallpaperMote[];
 
   constructor(
-    private readonly quad: GlQuad,
-    private readonly canvas: HTMLCanvasElement,
-    grade: WallGrade,
+    private readonly host: HTMLElement,
+    lookId: WallLookId,
+    theme: WallTheme,
+    inkRgb: Rgb,
     private readonly still: boolean,
   ) {
-    this.grade = grade;
-    this.fromGrade = grade;
-    this.toGrade = grade;
+    this.lookId = lookId;
+    this.theme = theme;
+    this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
+    this.inkTarget = [inkRgb[0], inkRgb[1], inkRgb[2]];
+    this.motes = Array.from({ length: 6 }, (_, i) => ({
+      x: 0.56 + ((i * 0.137) % 0.36),
+      y: 0.20 + ((i * 0.213) % 0.65),
+      v: 0.018 + (i % 3) * 0.008,
+      drift: (i % 2 === 0 ? 1 : -1) * (0.008 + (i % 3) * 0.003),
+      phase: i * 1.37,
+    }));
+
+    this.gl = takeWallpaperGl();
+    if (this.gl) {
+      Object.assign(this.gl.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block", pointerEvents: "none", zIndex: "0" });
+      this.host.appendChild(this.gl.canvas);
+    }
+
+    this.c2d = document.createElement("canvas");
+    Object.assign(this.c2d.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block", pointerEvents: "none", zIndex: "1" });
+    this.host.appendChild(this.c2d);
+    this.ctx = this.c2d.getContext("2d");
+
+    this.fadeCanvas = document.createElement("canvas");
+    this.fadeCanvas.className = "wd-wp-fade";
+    this.fadeCanvas.style.opacity = "0";
+    this.host.appendChild(this.fadeCanvas);
+    this.fadeCtx = this.fadeCanvas.getContext("2d");
   }
 
   resize(cssWidth: number, cssHeight: number): void {
-    this.cssWidth = Math.max(1, cssWidth);
-    this.cssHeight = Math.max(1, cssHeight);
-    const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (this.cssWidth * this.cssHeight)));
-    this.width = Math.max(1, Math.round(this.cssWidth * scale));
-    this.height = Math.max(1, Math.round(this.cssHeight * scale));
-    this.canvas.width = this.width;
-    this.canvas.height = this.height;
-    this.render(performance.now(), 0);
+    const w = Math.max(1, Math.round(cssWidth));
+    const h = Math.max(1, Math.round(cssHeight));
+    this.cssWidth = w;
+    this.cssHeight = h;
+    const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
+    this.glWidth = Math.max(1, Math.round(w * scale));
+    this.glHeight = Math.max(1, Math.round(h * scale));
+    this.gl?.resize(this.glWidth, this.glHeight);
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.c2d.width = Math.round(w * dpr);
+    this.c2d.height = Math.round(h * dpr);
+    this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.fadeCanvas.width = this.glWidth;
+    this.fadeCanvas.height = this.glHeight;
+    this.render();
   }
 
-  setGrade(next: WallGrade, animate: boolean): void {
-    this.fromGrade = this.grade;
-    this.toGrade = next;
-    if (!animate || this.still) {
-      this.grade = next;
-      this.gradeAt = -1;
-      this.render(performance.now(), 0);
+  setScene(lookId: WallLookId, theme: WallTheme, inkRgb: Rgb, animate: boolean): void {
+    const changed = lookId !== this.lookId || theme !== this.theme;
+    this.inkTarget = [inkRgb[0], inkRgb[1], inkRgb[2]];
+    if (!changed) {
+      if (this.still) {
+        this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
+        this.render();
+      } else {
+        this.kick();
+      }
       return;
     }
-    this.gradeAt = performance.now();
+
+    if (animate && !this.still && this.cssWidth > 1 && this.cssHeight > 1 && this.fadeCtx) {
+      this.render();
+      this.fadeCtx.clearRect(0, 0, this.fadeCanvas.width, this.fadeCanvas.height);
+      if (this.gl && !this.gl.lost()) this.fadeCtx.drawImage(this.gl.canvas, 0, 0, this.fadeCanvas.width, this.fadeCanvas.height);
+      this.fadeCtx.drawImage(this.c2d, 0, 0, this.fadeCanvas.width, this.fadeCanvas.height);
+      this.fadeAnim?.cancel();
+      this.fadeCanvas.style.opacity = "1";
+      this.lookId = lookId;
+      this.theme = theme;
+      this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
+      this.render();
+      const anim = this.fadeCanvas.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        { duration: FADE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+      );
+      this.fadeAnim = anim;
+      void anim.finished.then(() => {
+        if (this.fadeAnim === anim) {
+          this.fadeAnim = null;
+          this.fadeCanvas.style.opacity = "0";
+          anim.cancel();
+        }
+      }).catch(() => { /* cancelled by a newer swap */ });
+      this.kick();
+      return;
+    }
+
+    this.lookId = lookId;
+    this.theme = theme;
+    this.inkMix = [inkRgb[0], inkRgb[1], inkRgb[2]];
+    this.render();
+    if (!this.still) this.kick();
+  }
+
+  setState(next: WallpaperState): void {
+    if (this.state === next && next !== "done") return;
+    this.state = next;
+    if (next === "done") {
+      this.doneActive = true;
+      this.doneElapsed = 0;
+    }
+    if (this.still) {
+      this.wThink = next === "think" ? 1 : 0;
+      this.wWork = next === "work" ? 1 : 0;
+      this.wLinked = next === "linked" ? 1 : 0;
+      this.donePulse = next === "done" ? 0.8 : 0;
+      this.render();
+      return;
+    }
     this.kick();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (!paused) this.kick();
+    if (paused) {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.last = 0;
+    } else if (!this.still) {
+      this.kick();
+    }
   }
 
   pointer(u: number, v: number): void {
     if (this.still) return;
-    this.target = [u, v];
+    this.focusTarget = [clampNum(u, 0.08, 0.92), clampNum(v, 0.08, 0.92)];
     this.kick();
   }
 
-  /** Stops drawing; the canvas and its program go back to the pool. */
   dispose(): void {
-    if (this.raf) cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    this.disposed = true;
+    this.setPaused(true);
+    this.fadeAnim?.cancel();
+    this.fadeAnim = null;
+    this.c2d.remove();
+    this.fadeCanvas.remove();
+    returnWallpaperGl(this.gl);
   }
 
-  private busy(): boolean {
-    const moving = Math.abs(this.target[0] - this.light[0]) + Math.abs(this.target[1] - this.light[1]) > 0.002;
-    return this.gradeAt >= 0 || moving;
+  private fastMotion(): boolean {
+    const movingFocus = Math.abs(this.focusTarget[0] - this.focus[0]) + Math.abs(this.focusTarget[1] - this.focus[1]) > 0.002;
+    const settlingState =
+      Math.abs((this.state === "think" ? 1 : 0) - this.wThink) > 0.01
+      || Math.abs((this.state === "work" ? 1 : 0) - this.wWork) > 0.01
+      || Math.abs((this.state === "linked" ? 1 : 0) - this.wLinked) > 0.01;
+    const movingInk =
+      Math.abs(this.inkTarget[0] - this.inkMix[0])
+      + Math.abs(this.inkTarget[1] - this.inkMix[1])
+      + Math.abs(this.inkTarget[2] - this.inkMix[2]) > 0.005;
+    return this.doneActive || movingFocus || settlingState || movingInk || this.fadeAnim !== null;
   }
 
   private kick(): void {
-    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+    if (!this.disposed && !this.paused && !this.still && !this.raf && !(typeof document !== "undefined" && document.hidden)) {
+      this.raf = requestAnimationFrame(this.frame);
+    }
   }
 
   private readonly frame = (now: number): void => {
     this.raf = 0;
-    if (this.quad.lost() || this.paused || (typeof document !== "undefined" && document.hidden)) return;
-    const busy = this.busy();
-    if (!busy) return;
-    const dt = this.last ? Math.min(64, now - this.last) : 16;
+    if (this.disposed || this.paused || this.still || (typeof document !== "undefined" && document.hidden)) return;
+    if (!this.fastMotion() && now - this.lastDraw < IDLE_FRAME_MS) {
+      this.kick();
+      return;
+    }
+    const dt = this.last ? Math.min(0.064, (now - this.last) / 1000) : 0.016;
     this.last = now;
-    if (!this.still) this.time += dt / 1000;
-    this.render(now, dt);
-    if (this.busy()) this.kick();
+    this.lastDraw = now;
+    this.step(dt);
+    this.render();
+    this.kick();
   };
 
-  private render(now: number, dt: number): void {
-    const q = this.quad;
-    const k = 1 - Math.exp((-dt / 1000) * 3.2);
-    this.light[0] += (this.target[0] - this.light[0]) * k;
-    this.light[1] += (this.target[1] - this.light[1]) * k;
-    if (this.gradeAt >= 0) {
-      const t = Math.min(1, (now - this.gradeAt) / 900);
-      this.grade = mixGrade(this.fromGrade, this.toGrade, t * t * (3 - 2 * t));
-      if (t >= 1) this.gradeAt = -1;
+  private step(dt: number): void {
+    this.time += dt;
+    const kState = 1 - Math.exp(-dt * 3.8);
+    const kFocus = 1 - Math.exp(-dt * 3.5);
+    const kInk = 1 - Math.exp(-dt * 4.2);
+    this.focus[0] = mixNum(this.focus[0], this.focusTarget[0], kFocus);
+    this.focus[1] = mixNum(this.focus[1], this.focusTarget[1], kFocus);
+    this.inkMix[0] = mixNum(this.inkMix[0], this.inkTarget[0], kInk);
+    this.inkMix[1] = mixNum(this.inkMix[1], this.inkTarget[1], kInk);
+    this.inkMix[2] = mixNum(this.inkMix[2], this.inkTarget[2], kInk);
+    this.wThink = mixNum(this.wThink, this.state === "think" ? 1 : 0, kState);
+    this.wWork = mixNum(this.wWork, this.state === "work" ? 1 : 0, kState);
+    this.wLinked = mixNum(this.wLinked, this.state === "linked" ? 1 : 0, kState);
+
+    if (this.doneActive) {
+      this.doneElapsed += dt;
+      if (this.doneElapsed >= DONE_SEC) {
+        this.doneActive = false;
+        this.donePulse = 0;
+      } else {
+        this.donePulse = this.doneElapsed < 0.26
+          ? smoothNum(0, 0.26, this.doneElapsed)
+          : 1 - smoothNum(0.26, DONE_SEC, this.doneElapsed);
+      }
+    } else {
+      this.donePulse = mixNum(this.donePulse, 0, kState);
     }
-    const g = this.grade;
-    q.set("uRes", [this.width, this.height]);
-    q.set("uTime", this.time);
-    q.set("uLight", this.light);
-    q.set("uBg", g.bg);
-    q.set("uC0", g.c0);
-    q.set("uC1", g.c1);
-    q.set("uC2", g.c2);
-    q.set("uC3", g.c3);
-    q.set("uAmbient", g.ambient);
-    q.set("uGloss", g.gloss);
-    q.set("uLift", g.lift);
-    q.draw(this.width, this.height);
+
+    if (this.lookId === "braise") {
+      for (const m of this.motes) {
+        m.y -= m.v * dt;
+        if (m.y < 0.08) m.y = 0.88;
+      }
+    }
+  }
+
+  private render(): void {
+    const doneProg = this.doneActive ? clampNum(this.doneElapsed / DONE_SEC, 0, 1) : (this.state === "done" && this.still ? 0.5 : 0);
+    const glDrawn = this.gl?.draw(this.lookId, this.theme, {
+      res: [this.glWidth, this.glHeight],
+      time: this.time,
+      focus: [this.focus[0], 1 - this.focus[1]],
+      ink: this.inkMix,
+      wThink: this.wThink,
+      wWork: this.wWork,
+      wLinked: this.wLinked,
+      done: this.donePulse,
+      doneProg,
+    }) === true;
+
+    if (!this.ctx) return;
+    if (glDrawn) this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+    else if (this.theme === "dark") drawDarkFallback(this.lookId, this.ctx, this.cssWidth, this.cssHeight);
+    else drawLightFallback(this.lookId, this.ctx, this.cssWidth, this.cssHeight);
+
+    const frame: ArtFrame = {
+      w: this.cssWidth, h: this.cssHeight, time: this.time, focus: this.focus, inkRgb: this.inkMix,
+      wThink: this.wThink, wWork: this.wWork, wLinked: this.wLinked, donePulse: this.donePulse, doneProg, motes: this.motes,
+    };
+    if (this.theme === "dark") drawDarkArt(this.lookId, this.ctx, frame);
+    else drawLightArt(this.lookId, this.ctx, frame);
   }
 }

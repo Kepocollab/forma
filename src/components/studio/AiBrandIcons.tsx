@@ -11,8 +11,10 @@ import {
   OPENAI_PATH,
   OPENROUTER_PATH,
   QWEN_PATH,
+  XAI_PATH,
   ZAI_PATH,
 } from "./aiBrandPaths";
+import { OpenUiMark } from "./OpenUiMark";
 
 interface BrandIconProps {
   size?: number;
@@ -110,12 +112,10 @@ function OpenRouterMark({ size = 15, className }: BrandIconProps): JSX.Element {
   );
 }
 
-function OpenUiGatewayMark({ size = 15, className }: BrandIconProps): JSX.Element {
+function XaiMark({ size = 15, className }: BrandIconProps): JSX.Element {
   return (
-    <svg {...svgBase(size, className)}>
-      <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5.2" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8.5 9.2h7M8.5 14.8h4.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-      <circle cx="15.4" cy="14.8" r="1.4" fill="currentColor" />
+    <svg {...svgBase(size, className)} fill="currentColor" fillRule="evenodd">
+      <path d={XAI_PATH} />
     </svg>
   );
 }
@@ -207,7 +207,7 @@ function CustomHttpsMark({ size = 15, className }: BrandIconProps): JSX.Element 
 /** Crisp official API-key provider brand mark for the provider selector & header. */
 export function ProviderBrandIcon({ id, size = 15, className }: BrandIconProps & { id: string }): JSX.Element {
   switch (id) {
-    case "openui-gateway": return <OpenUiGatewayMark size={size} className={className} />;
+    case "openui-gateway": return <OpenUiMark size={size} className={className} />;
     case "openai": return <OpenAiMark size={size} className={className} />;
     case "anthropic": return <ClaudeMark size={size} className={className} />;
     case "gemini": return <GeminiMark size={size} className={className} />;
@@ -228,13 +228,14 @@ export function ModelBrandIcon({ modelId, size = 15, className }: BrandIconProps
   if (id.includes("gpt") || id.startsWith("openai/") || /^o[134](?:-|$)/.test(id)) return <OpenAiMark size={size} className={className} />;
   if (id.includes("nemotron") || id.startsWith("nvidia/")) return <NvidiaMark size={size} className={className} />;
   if (id.includes("glm") || id.startsWith("z-ai/")) return <ZaiMark size={size} className={className} />;
-  if (id.includes("llama") || id.startsWith("meta/")) return <MetaMark size={size} className={className} />;
+  if (id.includes("llama") || id.includes("muse-") || id.startsWith("meta/") || id.startsWith("meta-llama/")) return <MetaMark size={size} className={className} />;
   if (id.startsWith("liquid/") || id.includes("lfm-")) return <LiquidMark size={size} className={className} />;
   if (id.startsWith("recursive/")) return <RecursiveMark size={size} className={className} />;
   if (id.startsWith("scaledown/")) return <ScaleDownMark size={size} className={className} />;
   if (id.includes("deepseek")) return <DeepSeekMark size={size} className={className} />;
-  if (id.includes("mistral") || id.includes("mixtral")) return <MistralMark size={size} className={className} />;
-  if (id.includes("qwen")) return <QwenMark size={size} className={className} />;
+  if (id.includes("mistral") || id.includes("ministral") || id.includes("magistral") || id.includes("devstral") || id.includes("codestral") || id.includes("pixtral") || id.includes("voxtral") || id.includes("mixtral") || id.startsWith("mistralai/")) return <MistralMark size={size} className={className} />;
+  if (id.includes("qwen") || id.includes("qwq")) return <QwenMark size={size} className={className} />;
+  if (id.includes("grok") || id.startsWith("x-ai/") || id.startsWith("xai/")) return <XaiMark size={size} className={className} />;
   if (id.includes("groq")) return <GroqMark size={size} className={className} />;
   return <CustomHttpsMark size={size} className={className} />;
 }

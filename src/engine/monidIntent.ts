@@ -42,15 +42,15 @@ const LOCAL_TOOL_RE = /\b(?:minuteur|timer|chronometre|pomodoro|liste de courses
 const WORK_BLOCKED_RE = /\b(?:git|github|gitlab|commit|branch|branche|merge|rebase|pull request|pr|ci|issues?|tickets?|gmail|mails?|e-?mails?|courriels?|drive|google docs?|calendar|calendrier|agenda|reunions?)\b/;
 const NOTES_BLOCKED_RE = /\bnote\b(?!\s*\d)|\b(?:notes|carnet|notebook|memo|journal|pour et contre)\b/;
 const GREETING_PREFIX_RE = /^(?:bonjour|salut|hello|coucou|hey|hi|bonsoir)[\s,!:;.–—-]*/i;
-const EXCLUDED_RE = /\b(?:a mon avis|avis d'imposition|code review|pull request review|review my resume|deal with|en mode veille)\b|\bc'est bien(?:\s*,)?\s+merci\b|\bfais(?:-|\s+)(?:moi\s+)?un point sur (?:mes taches|ma journee)\b/;
-const EXPLICIT_BYPASS_RE = /\b(?:meilleur prix|best price|tendances?|trending|news|actualites?|actu|avis|reviews?|comparatif|veille|monid)\b/;
-const PLACE_BLOCKED_RE = /\b(?:compare|comparer|comparaison)\b[^.!?]{0,40}\b(?:appart|appartement|logement|studio|maison|ville|quartier|demenager|demenagement)\b|\b(?:acheter|achat|louer)\b[^.!?]{0,20}\b(?:maison|appartement|appart|logement|terrain)\b/;
+const EXCLUDED_RE = /\b(?:a mon avis|(?:ton|votre|mon|son)\s+avis|un avis (?:honnete|objectif|rapide|juridique|medical)|avis d'(?:imposition|echeance|expiration|passage|recherche|confidentialite|expulsion|non[- ]imposition)|avis (?:de|du)\s+(?:confidentialite|recherche|passage|echeance|expiration|expulsion|imposition|loyer|medecin)|avis (?:sur|de)\s+(?:ma|la|cette|mon|ce|le)\s+(?:pr|pull request|doc|mail|email|texte|contrat|paragraphe|cv)|code review|pull request review|review comments?|reviews?\s+(?:on|of)\s+(?:my|the|this)\s+(?:pr|pull request|code|doc|resume|cv)|review my resume|deal with|en mode veille)\b|\bc'est bien(?:\s*,)?\s+merci\b|\bfais(?:-|\s+)(?:moi\s+)?un point sur (?:mes taches|ma journee)\b/;
+const EXPLICIT_BYPASS_RE = /\b(?:meilleur prix|best price|tendances?|trends?|trending|news|actualites?|actu|avis|reviews?|comparatif|veille|monid)\b/;
+const PLACE_BLOCKED_RE = /\b(?:compare|comparer|comparaison)\b[^.!?]{0,40}\b(?:appart|appartement|logement|studio|maison|ville|quartier|demenager|demenagement)\b|\b(?:acheter|achat|louer)\b[^.!?]{0,20}\b(?:maison|appartement|appart|logement|terrain)\b|\b(?:rent or buy|buy or rent)\b[^.!?]{0,24}\b(?:place|apartment|house|flat|condo|home|property)\b|\b(?:should i buy|buy)\b[^.!?]{0,20}\b(?:apartment|house|flat|condo|property)\b/;
 
 /* ── Intentions ── */
 const TREND_RE = /\b(?:ca buzz|ca cartonne|qui cartonne|truc qui buzz|ce qui marche sur|buzz|tendances?|trending|viral|top tiktok|top youtube|top x|tourne sur|fait parler|hype|reseaux sociaux|social media|les reseaux|tiktok|youtube|twitter|sur x)\b|\b(?:tendances?|buzz|hype|posts?|tweets?)\s+x\b|\bx\s+(?:trends?|trending)\b|\bon\s+x\b/;
-const REVIEW_RE = /\b(?:avis\s+(?:sur|de|du|des|d'|[a-z0-9]{2,})|scrap\w*[^.!?]{0,24}(?:avis|prix|produit)|reviews?|comparatif|ca vaut le coup|ca vaut|vaut le coup|vaut son prix|worth buying|worth it|should i buy|t'en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses|les gens pensent quoi|des retours sur|retours sur|j'hesite\s+(?:sur|entre|a acheter)|(?:je veux|j'aimerais|je compte|ou)\s+acheter|meilleur prix|moins cher|best price|cheapest|bon plan|promo|deal|c'est bien|combien coute|quel prix|(?:prix|price)\s+[a-z0-9]{2,}|recommande[- ]moi\s+(?:un |une |des |le |la |les )?(?:bon )?(?:casque|telephone|smartphone|pc|ordinateur|laptop|ecran|clavier|souris|aspirateur|produit|modele|appareil|ecouteurs?|montre|tablette|tv|tele)|quel (?:casque|telephone|portable|pc|ecran|clavier|aspirateur|produit))\b/;
+const REVIEW_RE = /\b(?:avis\s+(?:sur|de|du|des|d'|[a-z0-9]{2,})|monid\b[^.!?]{0,28}\b(?:avis|reviews?|prix|price|achat|acheter)|(?:avis|reviews?|prix|price)\b[^.!?]{0,28}\bmonid|compare(?:r)?\s+les\s+prix\s+(?:de|du|des|d'|sur|pour)|scrap\w*[^.!?]{0,24}(?:avis|prix|produit)|reviews?|comparatif|ca vaut le coup|ca vaut|vaut le coup|vaut son prix|worth buying|worth it|should i buy|t'en penses quoi|tu penses quoi|qu'est[- ]ce que tu penses|les gens pensent quoi|des retours sur|retours sur|j'hesite\s+(?:sur|entre|a acheter)|(?:je veux|j'aimerais|je compte|ou)\s+acheter|meilleur prix|moins cher|best price|cheapest|bon plan|promo|deal|c'est bien|combien coute|quel prix|(?:prix|price)\s+[a-z0-9]{2,}|recommande[- ]moi\s+(?:un |une |des |le |la |les )?(?:bon )?(?:casque|telephone|smartphone|pc|ordinateur|laptop|ecran|clavier|souris|aspirateur|produit|modele|appareil|ecouteurs?|montre|tablette|tv|tele)|quel (?:casque|telephone|portable|pc|ecran|clavier|aspirateur|produit))\b/;
 const SIGNAL_RE = /\b(?:fais(?:-| )moi un point|fais un point|point sur le marche|point sur|quoi de neuf (?:sur|dans) \S+|des nouvelles de \S+|les gens disent quoi sur|actualites?|actu|news|dernieres? infos|infos recentes|veille|cherche des infos|que disent les medias|medias sur|sur le marche|marche des|scrap\w*|monid)\b/;
-const EXPLICIT_RE = /\b(?:monid|avis|reviews?|meilleur prix|best price|tendances?|trending|veille|actualites?|actu|scrap|comparatif)\b/;
+const EXPLICIT_RE = /\b(?:monid|avis|reviews?|meilleur prix|best price|moins cher|cheapest|bon plan|tendances?|trends?|trending|buzz|top (?:tiktok|youtube|x)|tiktok|youtube|veille|actualites?|actu|latest news|dernieres? (?:news|infos)|scrap\w*|comparatif)\b/;
 
 export interface MonidRouteHit {
   readonly toolId: MonidToolId;
@@ -146,13 +146,19 @@ export function routeMonidPrompt(prompt: string): MonidRouteHit | null {
   const explicitBypass = EXPLICIT_BYPASS_RE.test(clean);
   if (!explicitBypass && (LOCAL_TOOL_RE.test(clean) || WORK_BLOCKED_RE.test(clean) || NOTES_BLOCKED_RE.test(clean))) return null;
   const explicit = /\bmonid\b/.test(clean);
-  const toolId: MonidToolId | null = TREND_RE.test(clean)
-    ? "monid-trend"
-    : REVIEW_RE.test(clean)
-      ? "monid-review"
-      : SIGNAL_RE.test(clean) || explicit
-        ? "monid-signal"
-        : null;
+  const hasTrend = TREND_RE.test(clean);
+  const hasReview = REVIEW_RE.test(clean);
+  const strongTrend = /\b(?:ca buzz|ca cartonne|qui cartonne|buzz|tendances?|trends?|trending|viral|top tiktok|top youtube|top x|hype|fait parler|tourne sur)\b/.test(clean);
+  const explicitReview = /\b(?:avis|reviews?|meilleur prix|best price|moins cher|cheapest|bon plan|promo|deal|compare(?:r)?\s+les\s+prix|worth (?:buying|it)|vaut (?:le coup|son prix))\b/.test(clean);
+  const toolId: MonidToolId | null = hasReview && explicitReview && !strongTrend
+    ? "monid-review"
+    : hasTrend
+      ? "monid-trend"
+      : hasReview
+        ? "monid-review"
+        : SIGNAL_RE.test(clean) || explicit
+          ? "monid-signal"
+          : null;
   if (!toolId) return null;
   const platform = toolId === "monid-trend" ? extractMonidPlatform(prompt) : undefined;
   return {

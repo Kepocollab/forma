@@ -14,7 +14,7 @@ export interface ReplayIntroButtonProps {
 export function ReplayIntroButton({ lang = "en", onHome = false, goHome }: ReplayIntroButtonProps): JSX.Element {
   const label = lang === "fr" ? "Rejouer l'intro" : "Replay intro";
   return (
-    <button type="button" className="fs-icon forma-press forma-focus-glow" data-testid="replay-intro"
+    <button type="button" className="fs-icon fs-replay-btn forma-press forma-focus-glow" data-testid="replay-intro"
       aria-label={label} title={label} onClick={() => requestIntroReplay(onHome, goHome)}>
       <Clapperboard size={17} aria-hidden="true" />
     </button>

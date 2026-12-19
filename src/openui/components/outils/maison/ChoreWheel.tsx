@@ -1,15 +1,15 @@
 /* 14 · Roue des corvées — disque intérieur tournant au pointeur, aimantation quart de tour, hachures SVG. */
-import {
-  useCallback, useEffect, useId, useMemo, useRef, useState,
-  type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { defineComponent, reactive, useStateField } from "@openuidev/react-lang";
+import { useFormaHost } from "@/openui/hostContext";
 import { z } from "zod";
 import "@/styles/outils-maison.css";
+import "@/styles/outils-bill-edit.css";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import { OutilFrame, emitOutilToast, pop, prefersReduced, useOutilSelection } from "../cadre";
+import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
 import {
-  DEFAULT_CHORES, DEFAULT_PEOPLE, assignChores, isCleanOutilPaste, wheelArcPath, wheelSectorPath, wheelSpokesPath,
+  DEFAULT_CHORES, DEFAULT_CHORES_EN, DEFAULT_PEOPLE, DEFAULT_PEOPLE_EN, assignChores, isCleanOutilPaste, wheelArcPath, wheelSectorPath, wheelSpokesPath,
 } from "./maisonHomeLogic";
 import { useMaisonState } from "./maisonState";
 
@@ -25,7 +25,7 @@ const propsSchema = z.object({
   people: z.array(z.string()).default([]),
   chores: z.array(z.string()).default([]),
   state: reactive(z.string()),
-  lang: z.enum(["fr", "en"]).default("fr"),
+  lang: z.enum(["fr", "en"]).optional(),
 });
 
 function isFocusVisible(el: Element | null): boolean {
@@ -40,7 +40,8 @@ export const ChoreWheel = defineComponent({
   props: propsSchema,
   component: ({ props }) => {
     const field = useStateField("state", props.state);
-    const fr = props.lang !== "en";
+    const host = useFormaHost();
+    const fr = (props.lang ?? host?.lang ?? "fr") !== "en";
     const uid = useId().replace(/:/g, "");
 
     const rawPeople = Array.isArray(props.people) ? props.people.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
@@ -48,11 +49,11 @@ export const ChoreWheel = defineComponent({
     const seedKey = `${rawPeople.join("|")}::${rawChores.join("|")}`;
 
     const buildFromProps = useCallback((): ChoreState => {
-      const pList = rawPeople.length > 0 ? rawPeople : DEFAULT_PEOPLE;
-      const cList = rawChores.length > 0 ? rawChores : DEFAULT_CHORES;
+      const pList = rawPeople.length > 0 ? rawPeople : (fr ? DEFAULT_PEOPLE : DEFAULT_PEOPLE_EN);
+      const cList = rawChores.length > 0 ? rawChores : (fr ? DEFAULT_CHORES : DEFAULT_CHORES_EN);
       const count = Math.max(2, Math.min(6, Math.min(pList.length, cList.length)));
       return { people: pList.slice(0, count), chores: cList.slice(0, count), rot: 0, steps: 0, doneKeys: [] };
-    }, [seedKey]);
+    }, [seedKey, fr]);
 
     const [state, commit] = useMaisonState<ChoreState>({
       toolId: "corvees",
@@ -63,6 +64,7 @@ export const ChoreWheel = defineComponent({
     });
 
     const [dragRot, setDragRot] = useState<number | null>(null);
+    const [edit, setEdit] = useState<{ k: string; v: string } | null>(null);
     const [animMode, setAnimMode] = useState<"none" | "smooth" | "spin">("none");
     const dragRef = useRef<{ cx: number; cy: number; angle: number; rot: number } | null>(null);
     const spinTimerRef = useRef<number>(0);
@@ -89,15 +91,17 @@ export const ChoreWheel = defineComponent({
     const clearSelection = selection.clearSelection;
     useEffect(() => {
       if (typeof window === "undefined") return;
-      const onWinDown = (e: PointerEvent) => {
-        const target = e.target as HTMLElement | null;
-        if (target?.closest(".wh-list li, .outil-ctx-menu")) return;
-        clearSelection();
-      };
+      const onWinDown = (e: PointerEvent) => { if (!(e.target as HTMLElement | null)?.closest(".wh-list li, .outil-ctx-menu")) clearSelection(); };
       window.addEventListener("pointerdown", onWinDown, true);
       return () => window.removeEventListener("pointerdown", onWinDown, true);
     }, [clearSelection]);
     const doneSet = useMemo(() => new Set(state.doneKeys), [state.doneKeys]);
+    const renamePerson = (idx: number, next: string) => commit({ ...state, people: state.people.map((p, i) => (i === idx ? next : p)) });
+    const renameChore = (choreIdx: number, prev: string, next: string) => {
+      const suffix = `:${prev}`;
+      const doneKeys = state.doneKeys.map((k) => (k.endsWith(suffix) ? `${k.slice(0, -suffix.length)}:${next}` : k));
+      commit({ ...state, chores: state.chores.map((c, i) => (i === choreIdx ? next : c)), doneKeys });
+    };
 
     const onSvgPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -226,19 +230,19 @@ export const ChoreWheel = defineComponent({
                 })}
               </defs>
               {state.chores.map((chore, i) => (
-                <path key={chore + i} className={`wh-done ${doneSet.has(`${state.steps}:${chore}`) ? "is-on" : ""}`} d={wheelSectorPath(i * stepDeg, stepDeg / 2)} fill={`url(#wh-h-${uid})`} />
+                <path key={`s-${i}`} className={`wh-done ${doneSet.has(`${state.steps}:${chore}`) ? "is-on" : ""}`} d={wheelSectorPath(i * stepDeg, stepDeg / 2)} fill={`url(#wh-h-${uid})`} />
               ))}
               <circle className="wh-outer" cx="110" cy="110" r="104" data-sk />
               <path className="wh-spokes" data-sk d={wheelSpokesPath(count, stepDeg, 70, 104, 0.5)} />
               {state.chores.map((chore, i) => (
-                <text key={chore + i} className="wh-chore"><textPath href={`#wh-a-${uid}-${i}`} startOffset="50%">{chore}</textPath></text>
+                <text key={`c-${i}`} className="wh-chore"><textPath href={`#wh-a-${uid}-${i}`} startOffset="50%">{chore}</textPath></text>
               ))}
               <g className="wh-inner" tabIndex={0} role="slider" aria-label={fr ? "Rotation des corvées" : "Rotate chores"} aria-valuemin={0} aria-valuemax={count - 1} aria-valuenow={state.steps} aria-valuetext={whenLabel} style={{ transform: `rotate(${activeRot}deg)` }} onKeyDown={onInnerKeyDown}>
                 <circle cx="110" cy="110" r="68" className="wh-disc" data-sk />
                 <path className="wh-ispokes" d={wheelSpokesPath(count, stepDeg, 46, 64, 0)} />
                 {state.people.map((person, i) => {
                   const rad = (i * stepDeg * Math.PI) / 180;
-                  return <text key={person + i} className="wh-name" x={(110 + Math.sin(rad) * 42).toFixed(1)} y={(110 - Math.cos(rad) * 42).toFixed(1)} style={{ transform: `rotate(${-activeRot}deg)` }}>{person}</text>;
+                  return <text key={`p-${i}`} className="wh-name" x={(110 + Math.sin(rad) * 42).toFixed(1)} y={(110 - Math.cos(rad) * 42).toFixed(1)} style={{ transform: `rotate(${-activeRot}deg)` }}>{person}</text>;
                 })}
               </g>
               <circle className="wh-hub" cx="110" cy="110" r="9" />
@@ -252,27 +256,39 @@ export const ChoreWheel = defineComponent({
               onFocusCapture={onListFocus} onBlurCapture={listRoving.onBlurCapture}
             >
             <RovingPill style={listRoving.pillStyle} />
-            <ul className="wh-list" data-ink>
-              {assignments.map(([person, chore]) => {
-                const rowId = `p:${person}`;
-                const done = doneSet.has(`${state.steps}:${chore}`);
+            <ul className="wh-list" data-ink data-no-drag="">
+              {assignments.map(([person, chore], i) => {
+                const rowId = `p:${person}`, done = doneSet.has(`${state.steps}:${chore}`);
+                const choreIdx = (((i + state.steps) % count) + count) % count;
+                const pKey = `p-${i}`, cKey = `c-${i}`;
                 return (
                   <li
-                    key={rowId} className={done ? "is-done" : ""} data-selected={selection.isSelected(rowId) ? "true" : undefined}
+                    key={`row-${i}`} className={done ? "is-done" : ""} data-selected={selection.isSelected(rowId) ? "true" : undefined}
                     onMouseDown={(e) => { if (e.button === 2 && !selection.isSelected(rowId)) selection.toggleSelect(rowId); }}
                     onClick={(e) => {
                       if (e.metaKey || e.ctrlKey || e.shiftKey) { e.preventDefault(); selection.toggleSelect(rowId, e); return; }
-                      if (!(e.target as HTMLElement).closest(".wh-chk")) selection.toggleSelect(rowId, e);
+                      if (!(e.target as HTMLElement).closest(".wh-chk, input")) selection.toggleSelect(rowId, e);
                     }}
                   >
                     <button type="button" className="wh-chk" role="checkbox" aria-checked={done} aria-label={fr ? `${chore} faite` : `${chore} done`} onClick={(e) => { e.stopPropagation(); toggleChoreDone(chore, e.currentTarget); }} />
-                    <b>{person}</b><span>{chore}</span>
+                    <span className="wh-edit-wrap" onClick={(e) => e.stopPropagation()}>
+                      <input type="text" className="wh-edit-in wh-edit-p" maxLength={20} aria-label={fr ? `Personne ${i + 1}` : `Person ${i + 1}`} value={edit?.k === pKey ? edit.v : person} onFocus={() => setEdit({ k: pKey, v: person })} onChange={(e) => { const v = e.target.value; setEdit({ k: pKey, v }); if (v.trim()) renamePerson(i, v.trim().slice(0, 20)); }} onBlur={() => setEdit(null)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+                    </span>
+                    <span className="wh-edit-wrap" onClick={(e) => e.stopPropagation()}>
+                      <input type="text" className="wh-edit-in wh-edit-c" maxLength={24} aria-label={fr ? `Corvée de ${person}` : `${person}'s chore`} value={edit?.k === cKey ? edit.v : chore} onFocus={() => setEdit({ k: cKey, v: chore })} onChange={(e) => { const v = e.target.value; setEdit({ k: cKey, v }); if (v.trim()) renameChore(choreIdx, chore, v.trim().slice(0, 24)); }} onBlur={() => setEdit(null)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+                    </span>
                   </li>
                 );
               })}
             </ul>
             </div>
-            <button type="button" className="btn-primary wh-next" onClick={() => advanceWeek(1)}>{fr ? "Semaine suivante" : "Next week"}</button>
+            <div className="wh-actions" data-no-drag="">
+              <button type="button" className="btn-primary wh-next" onClick={() => advanceWeek(1)}>{fr ? "Semaine suivante" : "Next week"}</button>
+              <div className="outil-util-foot">
+                <button type="button" className="outil-util-btn" data-testid="chore-copy-summary" onClick={() => { void writeClipboardSafe(assignments.map(([p, c]) => `${p} : ${c}`).join("\n")); emitOutilToast(fr ? "Résumé copié" : "Summary copied"); }}>{fr ? "Copier" : "Copy"}</button>
+                <button type="button" className="outil-util-btn" data-testid="chore-reset" onClick={() => { setEdit(null); commit(buildFromProps()); }}>{fr ? "Réinitialiser" : "Reset"}</button>
+              </div>
+            </div>
           </div>
         </div>
       </OutilFrame>

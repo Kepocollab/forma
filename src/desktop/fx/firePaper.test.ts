@@ -8,9 +8,10 @@ describe("native GPU paper cover shader contract", () => {
     expect(FIRE_FRAGMENT).toContain("uniform float uPaper;");
     expect(FIRE_FRAGMENT).toContain("uniform vec3 uPaperCol;");
     expect(FIRE_FRAGMENT).toContain("float paperOn = step(0.5, uPaper);");
-    // uPaper = 0 must reduce the composite to the original col * uFade output.
-    expect(FIRE_FRAGMENT).toContain("vec4 fire = col * mix(uFade, 1.0, paperOn);");
-    expect(FIRE_FRAGMENT).toContain("gl_FragColor = over(fire, paperBase);");
+    // uPaper = 0 and uPaper = 1 both fade embers cleanly and clamp premultiplied alpha.
+    expect(FIRE_FRAGMENT).toContain("vec4 premulClamp(vec4 c)");
+    expect(FIRE_FRAGMENT).toContain("vec4 fire = col * uFade;");
+    expect(FIRE_FRAGMENT).toContain("gl_FragColor = premulClamp(over(fire, paperBase));");
     // Standing sheet is opaque, burnt hole stays transparent (paperCover = 0).
     expect(FIRE_FRAGMENT).toContain("vec4(uPaperCol * coverOut, coverOut)");
     expect(FIRE_FRAGMENT).toContain("float paperCover = paperOn * edgeIn;");
@@ -29,10 +30,10 @@ describe("native GPU paper cover shader contract", () => {
     expect(FIRE_FRAGMENT).toContain("vec4(sheet.rgb * shotOut, shotOut)");
     expect(FIRE_FRAGMENT).toContain("float shotCover = paperOn * edgeIn * sheet.a;");
     expect(FIRE_FRAGMENT).toContain("vec4 shotBase = vec4(sheet.rgb * shotCover, shotCover);");
-    expect(FIRE_FRAGMENT).toContain("gl_FragColor = over(col, shotBase);");
-    // Opaque char/crust is masked to the sheet; flames/embers stay additive across the viewport.
+    expect(FIRE_FRAGMENT).toContain("gl_FragColor = premulClamp(over(fire, shotBase));");
+    // Opaque char/crust is masked to the sheet; flames/embers stay additive and premultiplied-safe across the viewport.
     expect(FIRE_FRAGMENT).toContain("vec4 col = matte * sheetA;");
-    expect(FIRE_FRAGMENT).toContain("col.rgb += blackbody(temp * 1.15)");
+    expect(FIRE_FRAGMENT).toContain("vec4 ember = vec4(blackbody(temp) * emberI");
     expect(FIRE_FRAGMENT).toContain("float sp = (sparks(css, t, 0.0)");
     // The flat paper fallback branch is still the non-shot path.
     expect(FIRE_FRAGMENT).toContain("float coverOut = paperOn * step(0.0, df);");

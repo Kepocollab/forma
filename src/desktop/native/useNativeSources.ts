@@ -7,10 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HomeSourceProps } from "@/components/HomeCanvas";
 import type { SourceComposerBarProps } from "@/components/context";
 import type { ContextLang, LocalSource, SourceExcerpt } from "@/context/types";
-import {
-  SAMPLE_LAUNCH_BRIEF, createPastedImageSource, createPastedTextSource, importLocalFile,
-  revokeTrackedObjectUrl, type ImportedSourceResult,
-} from "@/context/sources";
+import type { ImportedSourceResult } from "@/context/sources";
+
+let sourcesModPromise: Promise<typeof import("@/context/sources")> | null = null;
+const loadSourcesModule = (): Promise<typeof import("@/context/sources")> =>
+  (sourcesModPromise ??= import("@/context/sources"));
 
 export const NATIVE_SOURCE_OWNER = "native-desktop";
 
@@ -69,11 +70,12 @@ export function removeNativeSource(
   };
 }
 
-export function createNativePastedText(
+export async function createNativePastedText(
   rawText: string,
   meta: NativePasteMeta | undefined,
   lang: ContextLang,
-): ImportedSourceResult {
+): Promise<ImportedSourceResult> {
+  const { createPastedTextSource } = await loadSourcesModule();
   const fr = lang === "fr";
   return createPastedTextSource({
     ownerWorkspaceId: NATIVE_SOURCE_OWNER,
@@ -83,20 +85,22 @@ export function createNativePastedText(
   });
 }
 
-export function createNativeSampleBrief(lang: ContextLang): ImportedSourceResult {
+export async function createNativeSampleBrief(lang: ContextLang): Promise<ImportedSourceResult> {
+  const { getSampleLaunchBrief, createPastedTextSource } = await loadSourcesModule();
   return createPastedTextSource({
     ownerWorkspaceId: NATIVE_SOURCE_OWNER,
     title: lang === "fr" ? "Brief lancement (exemple)" : "Launch brief (sample)",
-    rawText: SAMPLE_LAUNCH_BRIEF,
+    rawText: getSampleLaunchBrief(lang),
     retention: "memory",
   });
 }
 
-export function createNativePastedImage(
+export async function createNativePastedImage(
   bytes: Uint8Array,
   mimeType?: string,
   title?: string,
-): ImportedSourceResult {
+): Promise<ImportedSourceResult> {
+  const { createPastedImageSource } = await loadSourcesModule();
   return createPastedImageSource({
     ownerWorkspaceId: NATIVE_SOURCE_OWNER, bytes, mimeType, title, retention: "memory",
   });
@@ -117,7 +121,11 @@ export function useNativeSources(lang: ContextLang): NativeSources {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
-      for (const source of collectionsRef.current.sources) revokeTrackedObjectUrl(source.objectUrl);
+      const urls = collectionsRef.current.sources.map((source) => source.objectUrl).filter((url): url is string => Boolean(url));
+      if (urls.length === 0) return;
+      void loadSourcesModule().then((mod) => {
+        for (const url of urls) mod.revokeTrackedObjectUrl(url);
+      });
     };
   }, []);
 
@@ -131,6 +139,7 @@ export function useNativeSources(lang: ContextLang): NativeSources {
     const list = Array.from(files as ArrayLike<File>);
     if (list.length === 0) return;
     setIssue(undefined);
+    const { importLocalFile } = await loadSourcesModule();
     for (const file of list) {
       try {
         const result = await importLocalFile(file, NATIVE_SOURCE_OWNER, "memory", langRef.current);
@@ -144,17 +153,17 @@ export function useNativeSources(lang: ContextLang): NativeSources {
   }, [appendResult]);
 
   const onPasteTextAsSource = useCallback((text: string, meta?: NativePasteMeta) => {
-    appendResult(createNativePastedText(text, meta, langRef.current));
+    void createNativePastedText(text, meta, langRef.current).then(appendResult);
   }, [appendResult]);
 
   const onTrySampleBrief = useCallback(() => {
-    appendResult(createNativeSampleBrief(langRef.current));
+    void createNativeSampleBrief(langRef.current).then(appendResult);
   }, [appendResult]);
 
   const onOpenPasteModal = useCallback(() => setPasteOpen(true), []);
   const closePaste = useCallback(() => setPasteOpen(false), []);
   const onPasteImageBytes = useCallback((bytes: Uint8Array, mimeType?: string, title?: string) => {
-    appendResult(createNativePastedImage(bytes, mimeType, title));
+    void createNativePastedImage(bytes, mimeType, title).then(appendResult);
   }, [appendResult]);
   const onRemoveSource = useCallback((id: string) => {
     setCollections((previous) => removeNativeSource(previous, id));

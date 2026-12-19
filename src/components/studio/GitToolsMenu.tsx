@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
 import "@/styles/gitMenu.css";
-import { GitIcon, GitHubIcon } from "./GitBrandIcons";
+import { GitIcon, GitHubIcon, MonidIcon } from "./GitBrandIcons";
 import { Popup } from "./Popup";
 import { link, unlink, useLinks } from "@/connectors/demo/links";
 import { configureMonidKey, fetchMonidStatus, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
@@ -13,9 +13,11 @@ import {
   discoverLocalGitRepos, pollGitHubOAuth, selectLocalGitRepo, startGitHubOAuth, type LocalGitRepo,
 } from "@/engine/gitDiscoveryClient";
 import { GitHubDrawer, GitLocalDrawer, type DeviceFlowState } from "./GitToolsDrawers";
+import { markOfflinePromptHint } from "@/desktop/desktopOverlayPlacement";
 
 export interface GitToolsMenuProps {
   onBeforeOpen?: () => void;
+  onLaunchDemo?: (prompt: string, origin: { x: number; y: number }) => void;
   lang?: "fr" | "en";
 }
 
@@ -23,14 +25,14 @@ const GIT_TOOLS = [
   { id: "github", label: "GitHub", Icon: GitHubIcon, ink: true },
   { id: "git", label: "Git", Icon: GitIcon, ink: false },
 ] as const;
-const SOFT = "forma-press forma-focus-glow shrink-0 cursor-pointer rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--fg)] disabled:opacity-40";
-const PRIMARY = "forma-press forma-focus-glow h-8 shrink-0 cursor-pointer rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40";
-const PANEL = "mx-2 mb-1.5 flex flex-col gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-2.5";
-const ROW = "forma-focus-glow flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5";
+const SOFT = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--fg)] transition-colors duration-150 hover:bg-[var(--surface-hover)] disabled:opacity-40";
+const PRIMARY = "forma-press forma-focus-glow inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-40";
+const PANEL = "mx-1.5 mt-2 mb-2.5 flex flex-col gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] p-3";
+const ROW = "forma-field-flat flex h-8 min-w-0 flex-1 items-center rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 transition-colors duration-150";
 const INPUT = "w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--fg)] outline-none placeholder:text-[var(--fg-muted)]";
-const NOTE = "min-w-0 text-[11.5px] leading-snug text-[var(--fg-muted)]";
+const NOTE = "min-w-0 text-[12px] leading-snug text-[var(--fg-muted)]";
 
-export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
+export function GitToolsMenu({ onBeforeOpen, onLaunchDemo, lang = "en" }: GitToolsMenuProps) {
   const [open, setOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<"monid" | "github" | "git" | null>(null);
   const [monid, setMonid] = useState<MonidStatus | "offline" | null>(null);
@@ -116,7 +118,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
   };
   const monidAction = monidReady
     ? { label: fr ? "Désactiver" : "Disable", run: () => void runMonid(() => setMonidEnabled(false)) }
-    : monidStatus?.hasEnvKey ? { label: fr ? "Réactiver .env" : "Use .env key", run: () => void runMonid(() => setMonidEnabled(true)) } : null;
+    : monidStatus?.hasEnvKey ? { label: fr ? "Réactiver" : "Reconnect", run: () => void runMonid(() => setMonidEnabled(true)) } : null;
 
   const oneClickGitHub = async (preferBrowser = false) => {
     if (ghBusy) return;
@@ -194,10 +196,18 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
     refreshLocalGit();
   };
 
+  const launchDemo = (prompt: string, el?: HTMLElement | null) => {
+    const r = (el ?? triggerRef.current)?.getBoundingClientRect();
+    markOfflinePromptHint(prompt);
+    closeMenu();
+    onLaunchDemo?.(prompt, r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : { x: 640, y: 120 });
+  };
   const closeMenu = () => { stopPoll(); setOpen(false); setActivePanel(null); setMonidKey(""); setMonidError(false); setGhError(null); setGhDevice(null); };
   const togglePanel = (id: "monid" | "github" | "git") => setActivePanel((prev) => (prev === id ? null : id));
   const toggle = () => { if (!open) { onBeforeOpen?.(); setOpen(true); } else closeMenu(); };
   const activeLocal = localRepos.find((r) => r.active) ?? localRepos[0];
+  const ghDemo = !gh?.connected && links.has("github");
+  const gitDemo = gitUnavailable && links.has("git");
 
   return (
     <div className="gt-menu-wrap">
@@ -205,7 +215,7 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
         aria-label="Git & GitHub" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle}
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); onBeforeOpen?.(); setOpen(true); } }}>
         <span className="gt-cluster" aria-hidden="true">
-          <img src="/monid-logo.png" alt="" width={18} height={18} className="gt-icon-monid" />
+          <MonidIcon size={18} className="gt-icon-monid gt-monid-mark" />
           <GitHubIcon size={19} className="gt-icon-github" />
           <GitIcon size={19} className="gt-icon-git" />
         </span>
@@ -213,58 +223,68 @@ export function GitToolsMenu({ onBeforeOpen, lang = "fr" }: GitToolsMenuProps) {
 
       <Popup open={open} anchor={triggerRef} close={closeMenu} align="end" kind="menu" label="Git & GitHub" id={menuId} testId="git-tools-popover">
         <div className="fs-menu forma-roving-host gt-menu-list" role="menu" aria-label="Git & GitHub" ref={roving.containerRef}
-          onPointerMove={roving.onPointerMove} onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
+          onPointerMove={(e) => { if ((e.target as Element | null)?.closest(".gt-drawer-wrap")) { roving.onPointerLeave(e); return; } roving.onPointerMove(e); }}
+          onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
           <RovingPill style={roving.pillStyle} />
           <div className="fs-menu-page">
-            <button type="button" role="menuitem" className="fs-item gt-item forma-press text-[14px]" data-testid="git-tools-monid" aria-expanded={activePanel === "monid"} onClick={() => togglePanel("monid")}>
-              <span className="gt-item-icon"><img src="/monid-logo.png" alt="Monid" width={20} height={20} className="gt-item-monid-logo block h-5 w-5 rounded-[4px] object-contain" /></span>
-              <span>Monid</span>
-              <span className="cc-item-sub gt-monid-status" data-on={monidReady ? "" : undefined}>{monidLabel}</span>
-            </button>
-            <div className="gt-drawer-wrap" data-open={activePanel === "monid" ? "true" : "false"} aria-hidden={activePanel !== "monid"} inert={activePanel !== "monid" ? true : undefined}>
-              <div className="gt-drawer-inner">
-                <div className={`${PANEL} gt-monid-drawer`} data-testid={activePanel === "monid" ? "git-tools-monid-drawer" : undefined}>
-                  <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (monidKey.trim().length >= 8) void runMonid(() => configureMonidKey(monidKey)); }}>
-                    <label className={ROW}>
-                      <input type="password" autoComplete="off" spellCheck={false} disabled={activePanel !== "monid"} value={monidKey} onChange={(e) => { setMonidKey(e.target.value); setMonidError(false); }} placeholder={monidReady ? (fr ? "Nouvelle clé…" : "New key…") : (fr ? "Clé API Monid…" : "Monid API key…")} aria-label={fr ? "Clé API Monid" : "Monid API key"} className={INPUT} />
-                    </label>
-                    {monidKey.trim().length === 0 && monidAction ? (
-                      <button type="button" disabled={activePanel !== "monid" || monidBusy} onClick={monidAction.run} className={SOFT}>{monidAction.label}</button>
-                    ) : (
-                      <button type="submit" disabled={activePanel !== "monid" || monidBusy || monidKey.trim().length < 8} className={PRIMARY}>{fr ? "Valider" : "Save"}</button>
-                    )}
-                  </form>
-                  {monidError && <span role="alert" className={NOTE}>{fr ? "Clé refusée ou serveur injoignable." : "Key rejected or server offline."}</span>}
+            {monidReady && (
+              <>
+                <button type="button" role="menuitem" className="fs-item gt-item forma-press text-[14px]" data-testid="git-tools-monid" aria-expanded={activePanel === "monid"} onClick={() => togglePanel("monid")}>
+                  <span className="gt-item-icon"><MonidIcon size={19} className="gt-item-monid-logo gt-monid-mark" /></span>
+                  <span className="gt-item-label">Monid</span>
+                  <span className="gt-item-sub gt-monid-status" data-on="">{monidLabel}</span>
+                </button>
+                <div className="gt-drawer-wrap" data-open={activePanel === "monid" ? "true" : "false"} aria-hidden={activePanel !== "monid"} inert={activePanel !== "monid" ? true : undefined}>
+                  <div className="gt-drawer-inner">
+                    <div className={`${PANEL} gt-monid-drawer`} data-testid={activePanel === "monid" ? "git-tools-monid-drawer" : undefined}>
+                      <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (monidKey.trim().length >= 8) void runMonid(() => configureMonidKey(monidKey)); }}>
+                        <label className={ROW}>
+                          <input type="password" autoComplete="off" spellCheck={false} disabled={activePanel !== "monid"} value={monidKey} onChange={(e) => { setMonidKey(e.target.value); setMonidError(false); }} placeholder={monidReady ? (fr ? "Nouvelle clé…" : "New key…") : (fr ? "Clé API Monid…" : "Monid API key…")} aria-label={fr ? "Clé API Monid" : "Monid API key"} className={INPUT} />
+                        </label>
+                        {monidKey.trim().length === 0 && monidAction ? (
+                          <button type="button" disabled={activePanel !== "monid" || monidBusy} onClick={monidAction.run} className={SOFT}>{monidAction.label}</button>
+                        ) : (
+                          <button type="submit" disabled={activePanel !== "monid" || monidBusy || monidKey.trim().length < 8} className={PRIMARY}>{fr ? "Valider" : "Save"}</button>
+                        )}
+                      </form>
+                      {monidError && <span role="alert" className={NOTE}>{fr ? "Clé refusée ou serveur injoignable." : "Key rejected or server offline."}</span>}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
 
             {GIT_TOOLS.map(({ id, label, Icon, ink }) => {
-              const on = id === "github" ? gh?.connected === true : links.has("git");
+              const on = id === "github" ? (gh?.connected === true || ghDemo) : links.has("git");
               const isActive = activePanel === id;
               const sub = id === "github"
-                ? (gh?.connected ? (gh.username ? `@${gh.username}` : gh.defaultRepo) : (fr ? "Connecter" : "Connect"))
-                : (gitUnavailable ? (fr ? "Local" : "Local") : activeLocal ? activeLocal.name : (fr ? "Détecter" : "Detect"));
+                ? (gh?.connected ? (gh.username ? `@${gh.username}` : gh.defaultRepo) : ghDemo ? (fr ? "Démo" : "Demo") : (fr ? "Essayer" : "Try"))
+                : (gitUnavailable ? (gitDemo ? (fr ? "Démo" : "Demo") : (fr ? "Essayer" : "Try")) : activeLocal ? activeLocal.name : (fr ? "Détecter" : "Detect"));
               return (
                 <Fragment key={id}>
                   <button type="button" role="menuitem" className="fs-item gt-item forma-press text-[14px]" data-testid={`git-tools-${id}`} aria-expanded={isActive} onClick={() => togglePanel(id)}>
-                    <span className="gt-item-icon"><Icon size={20} className={ink ? "gt-icon-github" : undefined} /></span>
-                    <span>{label}</span>
-                    <span className="cc-item-sub" data-on={on ? "" : undefined}>{sub}</span>
+                    <span className="gt-item-icon"><Icon size={19} className={ink ? "gt-icon-github" : undefined} /></span>
+                    <span className="gt-item-label">{label}</span>
+                    <span className="gt-item-sub" data-on={on ? "" : undefined}>{sub}</span>
                   </button>
                   <div className="gt-drawer-wrap" data-open={isActive ? "true" : "false"} aria-hidden={!isActive} inert={!isActive ? true : undefined}>
                     <div className="gt-drawer-inner">
                       {id === "github" ? (
-                        <GitHubDrawer active={isActive} fr={fr} gh={gh} repos={ghRepos} busy={ghBusy} error={ghError} device={ghDevice}
+                        <GitHubDrawer active={isActive} fr={fr} gh={gh} demoActive={ghDemo} repos={ghRepos} busy={ghBusy} error={ghError} device={ghDevice}
                           showManual={ghManual} manualName={ghName} onManualChange={(v) => { setGhName(v); setGhError(null); }}
                           onToggleManual={() => setGhManual(true)} onOneClickConnect={() => void oneClickGitHub(false)}
                           onSwitchAccount={() => void switchGitHubAccount()}
                           onManualSubmit={() => void connectGitHubManual()} onDisconnect={() => void disconnectGitHub()}
-                          onPickRepo={(r) => void pickGitHubRepo(r)} />
+                          onPickRepo={(r) => void pickGitHubRepo(r)}
+                          onTryDemo={(el) => { link("github"); launchDemo(fr ? "pull requests github" : "Show my GitHub repo and pull requests", el); }}
+                          onOpenDemoRepo={(repoName, el) => launchDemo(fr ? `pull requests github ${repoName}` : `pull requests github ${repoName}`, el)}
+                          onExitDemo={() => unlink("github")} />
                       ) : (
                         <GitLocalDrawer active={isActive} fr={fr} connected={links.has("git")} unavailable={gitUnavailable} repos={localRepos} loading={gitLoading}
                           error={gitError} onRefresh={() => refreshLocalGit()} onSelectRepo={(r) => void selectLocalRepo(r)}
-                          onSelectCustomPath={(p) => void selectCustomLocalPath(p)} onDisconnect={() => unlink("git")} />
+                          onSelectCustomPath={(p) => void selectCustomLocalPath(p)} onDisconnect={() => unlink("git")}
+                          onTryDemo={(el) => { link("git"); launchDemo(fr ? "préparer un commit" : "git commit", el); }}
+                          onOpenDemoGit={(el) => launchDemo(fr ? "préparer un commit" : "git commit", el)} />
                       )}
                     </div>
                   </div>

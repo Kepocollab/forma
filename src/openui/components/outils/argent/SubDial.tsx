@@ -16,10 +16,12 @@ import {
 import { useArgentToolState } from "./argentShared";
 import { validateSubState } from "./argentState";
 import { OutilFrame } from "../cadre/OutilFrame";
-import { EASE, anim, clamp, eur, num, prefersReduced, today } from "../cadre/outilKit";
+import { writeClipboardSafe } from "../cadre/outilFrameHelpers";
+import { EASE, anim, clamp, detectCurrency, emitOutilToast, formatMoney, prefersReduced, today } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { SubDialFooter } from "./SubDialFooter";
 
 const TOOL_ID = "abonnements";
 const DIAL_TICKS = Array.from({ length: 31 }, (_, i) => {
@@ -46,6 +48,8 @@ export const SubDial = defineComponent({
     const fr = lang === "fr";
     const field = useStateField("state", props.state);
     const rawList = Array.isArray(props.subs) ? props.subs : [];
+    const currency = host?.currency ?? detectCurrency(rawList.join(" "), lang);
+    const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
     const propsSig = JSON.stringify({ subs: rawList, lang });
 
     const fallback = useCallback(() => ({ subs: parseSubs(rawList, lang) }), [propsSig, lang]);
@@ -59,8 +63,8 @@ export const SubDial = defineComponent({
     useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
     const mTotal = monthlyTotal(model.subs);
-    const monthDisplay = eur(mTotal);
-    const yearDisplay = `${num(Math.round(mTotal * 12))} ${fr ? "€/an" : "€/yr"}`;
+    const monthDisplay = fmt(mTotal);
+    const yearDisplay = `${formatMoney(Math.round(mTotal * 12), currency, lang)}${fr ? "/an" : "/yr"}`;
 
     const nx = nextDebit(model.subs, currentDay);
     const annualSaved = model.subs.filter((s) => !s.on).reduce((acc, s) => acc + s.price, 0) * 12;
@@ -109,11 +113,11 @@ export const SubDial = defineComponent({
         .filter((s) => selection.isSelected(s.id))
         .map((s) =>
           fr
-            ? `${s.name} · le ${s.day} · ${eur(s.price)}/mois${s.on ? "" : " (coupé)"}`
-            : `${s.name} · day ${s.day} · ${eur(s.price)}/mo${s.on ? "" : " (paused)"}`,
+            ? `${s.name} · le ${s.day} · ${fmt(s.price)}/mois${s.on ? "" : " (coupé)"}`
+            : `${s.name} · day ${s.day} · ${fmt(s.price)}/mo${s.on ? "" : " (paused)"}`,
         )
         .join("\n");
-    }, [selection, model.subs, fr]);
+    }, [selection, model.subs, fr, fmt]);
 
     const canPaste = useCallback(
       (text: string) => !readOnly && parseSubPaste(text, currentDay).length > 0,
@@ -187,7 +191,7 @@ export const SubDial = defineComponent({
                 <>
                   <span className="sec">{fr ? "Prochain" : "Next"}</span>
                   <span>
-                    {nx.name} · {formatNextDebitDate(nx.day, currentDay, lang)} · <b className="num"><LiquidTime text={eur(nx.price)} running={false} done={false} /></b>
+                    {nx.name} · {formatNextDebitDate(nx.day, currentDay, lang)} · <b className="num"><LiquidTime text={fmt(nx.price)} running={false} done={false} /></b>
                   </span>
                 </>
               ) : (
@@ -239,7 +243,20 @@ export const SubDial = defineComponent({
                     </button>
                     <span className="sb-n">{s.name}</span>
                     <span className="sb-d">{fr ? `le ${s.day}` : `d.${s.day}`}</span>
-                    <span className="num sb-p">{eur(s.price)}</span>
+                    <span className="num sb-p">{fmt(s.price)}</span>
+                    {model.subs.length > 1 && !readOnly ? (
+                      <button
+                        type="button"
+                        className="outil-row-x"
+                        aria-label={fr ? `Retirer ${s.name}` : `Remove ${s.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          commit({ subs: model.subs.filter((row) => row.id !== s.id) });
+                        }}
+                      >
+                        ×
+                      </button>
+                    ) : <span aria-hidden="true" />}
                   </li>
                 ))}
               </ul>
@@ -252,8 +269,20 @@ export const SubDial = defineComponent({
               data-visible={annualSaved > 0.004 ? "true" : "false"}
             >
               {fr ? "Économie : " : "Savings: "}
-              <LiquidTime text={`${eur(Math.round(annualSaved * 100) / 100)} ${fr ? "par an" : "per year"}`} running={false} done={false} />
+              <LiquidTime text={`${fmt(Math.round(annualSaved * 100) / 100)} ${fr ? "par an" : "per year"}`} running={false} done={false} />
             </div>
+            <SubDialFooter
+              fr={fr}
+              readOnly={readOnly}
+              onAdd={(name, price) => commit({ subs: [...model.subs, { id: `sub-${Date.now().toString(36)}-${model.subs.length}`, name, day: currentDay, price, on: true }] })}
+              onCopy={() => {
+                const lines = model.subs.map((s) => `${s.name}: ${fmt(s.price)}/${fr ? "mois" : "mo"} (${fr ? `le ${s.day}` : `d.${s.day}`}${s.on ? "" : fr ? ", coupé" : ", paused"})`);
+                lines.push(`${fr ? "Total" : "Total"}: ${monthDisplay}/${fr ? "mois" : "mo"} (${yearDisplay})`);
+                void writeClipboardSafe(lines.join("\n"));
+                emitOutilToast(fr ? "Résumé copié" : "Summary copied");
+              }}
+              onReset={() => commit(fallback())}
+            />
           </div>
         </div>
       </OutilFrame>

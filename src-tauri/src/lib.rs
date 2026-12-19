@@ -1,6 +1,7 @@
 mod bridge;
 mod deeplink;
 mod engine;
+mod external_url;
 mod input;
 mod overlay;
 mod return_app;
@@ -13,6 +14,8 @@ mod ax_ffi;
 mod ax_read;
 #[cfg(target_os = "macos")]
 mod macos_cf;
+#[cfg(target_os = "macos")]
+mod overlay_macos;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::OnceLock;
@@ -74,6 +77,8 @@ pub struct OverlayState {
     enter_seq: AtomicU64,
     launched: AtomicU64,
     capture_done: AtomicU64,
+    handoff_done: AtomicU64,
+    handoff_trait: Mutex<Option<(u64, f64, f64)>>,
     pub ret: return_app::ReturnState,
     pub hit: input::HitState,
 }
@@ -111,8 +116,13 @@ fn show_overlay(app: AppHandle) {
 
 /// Native app button "Tester en réel": enter the real-desktop overlay directly.
 #[tauri::command]
-fn enter_real_desktop(app: AppHandle, lang: Option<String>, theme: Option<String>) {
-    overlay::enter_overlay(&app, overlay::launch_payload_from(lang, theme));
+fn enter_real_desktop(app: AppHandle, lang: Option<String>, theme: Option<String>, trait_x: Option<f64>, trait_y: Option<f64>, burn_x: Option<f64>, burn_y: Option<f64>, handoff: Option<bool>) {
+    overlay::enter_overlay(&app, overlay::launch_payload_from(lang, theme, trait_x, trait_y, burn_x, burn_y, handoff));
+}
+
+#[tauri::command]
+fn main_handoff(app: AppHandle, seq: u64, trait_x: Option<f64>, trait_y: Option<f64>) {
+    overlay::main_handoff(&app, seq, trait_x, trait_y);
 }
 
 #[tauri::command]
@@ -163,8 +173,8 @@ async fn diag_snapshot(app: AppHandle, path: String) -> Result<(), String> {
 /// Real macOS windows on screen (overlay CSS coordinates, front-to-back) + AX trust state.
 /// Async + blocking pool: CoreGraphics polling never stalls the Tauri main thread / webview.
 #[tauri::command]
-async fn real_windows(app: AppHandle) -> Value {
-    tauri::async_runtime::spawn_blocking(move || windows::list(&app))
+async fn real_windows(app: AppHandle, linked_id: Option<i64>) -> Value {
+    tauri::async_runtime::spawn_blocking(move || windows::list(&app, linked_id))
         .await
         .unwrap_or_else(|_| json!({ "windows": [], "trusted": false }))
 }
@@ -199,9 +209,7 @@ fn diag_report(line: String) {
 
 #[tauri::command]
 fn focus_overlay(app: AppHandle) {
-    if let Some(window) = overlay::overlay_window(&app) {
-        let _ = window.set_focus();
-    }
+    windows::focus_overlay(&app);
 }
 
 fn launch_from_args(app: &AppHandle, args: &[String]) {
@@ -226,34 +234,12 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
-            set_click_through,
-            desktop_info,
-            return_app::hide_overlay,
-            return_app::main_painted,
-            return_app::return_revealed,
-            show_overlay,
-            enter_real_desktop,
-            overlay_ready,
-            set_hit_regions,
-            focus_overlay,
-            report_phase,
-            real_windows,
-            real_window_read,
-            diag_report,
-            diag_snapshot,
-            main_cover,
-            cover_preloaded,
-            cover_painted
+            set_click_through, desktop_info, return_app::hide_overlay, return_app::main_painted, return_app::return_revealed,
+            show_overlay, enter_real_desktop, overlay_ready, set_hit_regions, focus_overlay, report_phase,
+            real_windows, real_window_read, diag_report, diag_snapshot, main_cover, cover_preloaded, cover_painted, main_handoff,
+            external_url::open_external_url
         ])
-        .on_window_event(|window, event| {
-            // Closing the normal app window keeps Forma alive in the Dock/tray.
-            if window.label() == overlay::MAIN_LABEL {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-        })
+        .on_window_event(windows::on_window_event)
         .setup(|app| {
             #[cfg(target_os = "macos")]
             if env_flag("FORMA_NO_FOCUS") {
@@ -288,9 +274,9 @@ pub fn run() {
 
     app.run(|app_handle, event| match event {
         tauri::RunEvent::Exit => engine::stop(app_handle),
-        // Clicking the Dock icon brings back the normal Forma app window.
+        // Keep an active overlay frontmost on Dock reopen; otherwise surface the main window.
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { .. } => overlay::show_app(app_handle),
+        tauri::RunEvent::Reopen { .. } => windows::on_reopen(app_handle),
         _ => {}
     });
 }

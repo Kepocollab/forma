@@ -237,6 +237,8 @@ const EXIT_SPECS: Record<string, OutExitSpec> = {
   "monid-trend": { duration: 320, keyframes: [{ transform: "translate3d(0,0,0) skewX(0deg) scale(1)", opacity: 1 }, { transform: "translate3d(48px,-7px,0) skewX(-7deg) scale(0.94)", opacity: 0 }] },
   "monid-review": { duration: 300, keyframes: [{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-5deg) scale(1.02)", opacity: 0.78, offset: 0.3 }, { transform: "rotate(10deg) translate3d(10px,28px,0) scale(0.9)", opacity: 0 }] },
   "monid-signal": { duration: 310, keyframes: [{ transform: "perspective(800px) rotateY(0deg) translate3d(0,0,0)", opacity: 1 }, { transform: "perspective(800px) rotateY(-20deg) translate3d(-24px,9px,0) scale(0.93)", opacity: 0 }] },
+  // Studio guide sheet
+  "google-cloud-checklist": { duration: 260, keyframes: [{ transform: "translate3d(0,0,0) scale(1)", opacity: 1 }, { transform: "translate3d(18px,6px,0) scale(0.96)", opacity: 0 }] },
 };
 
 const DEFAULT_EXIT: OutExitSpec = {
@@ -251,19 +253,44 @@ export function getOutilExitSpec(toolId: string): OutExitSpec {
   return EXIT_SPECS[toolId] ?? DEFAULT_EXIT;
 }
 
-/** Plays the tool's bespoke GPU exit animation before invoking onDone (instant under reduced-motion). */
-export function playOutilExit(toolId: string, el: HTMLElement | null, onDone: () => void): void {
-  if (!el || prefersReduced() || typeof el.animate !== "function") { onDone(); return; }
-  const spec = getOutilExitSpec(toolId);
+/** Plays the tool's bespoke GPU exit animation, sets data-closing immediately for native hit regions, and returns a cancel fn. */
+export function playOutilExit(toolId: string, el: HTMLElement | null, onDone: () => void): () => void {
+  const noop = () => undefined;
+  if (!el) { onDone(); return noop; }
+  el.dataset.closing = "true";
   el.style.pointerEvents = "none";
-  try {
-    const a = el.animate(spec.keyframes, { duration: spec.duration, easing: spec.easing ?? EASE.morph, fill: "forwards" });
-    let finished = false;
-    const finish = () => { if (finished) return; finished = true; onDone(); };
-    a.onfinish = finish;
-    a.oncancel = finish;
-    window.setTimeout(finish, spec.duration + 60);
-  } catch {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:hit-regions-dirty"));
+  if (prefersReduced() || typeof el.animate !== "function") { onDone(); return noop; }
+  const spec = getOutilExitSpec(toolId);
+  let finished = false;
+  let timer = 0;
+  let anim: Animation | null = null;
+  const clear = () => {
+    if (timer) { window.clearTimeout(timer); timer = 0; }
+    if (anim) { anim.onfinish = null; anim.oncancel = null; }
+  };
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clear();
     onDone();
+  };
+  try {
+    anim = el.animate(spec.keyframes, { duration: spec.duration, easing: spec.easing ?? EASE.morph, fill: "forwards" });
+    anim.onfinish = finish;
+    anim.oncancel = finish;
+    timer = window.setTimeout(finish, spec.duration + 60);
+  } catch {
+    finish();
+    return noop;
   }
+  return () => {
+    if (finished) return;
+    finished = true;
+    clear();
+    try { anim?.cancel(); } catch { /* noop */ }
+    delete el.dataset.closing;
+    el.style.pointerEvents = "";
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:hit-regions-dirty"));
+  };
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { GitIcon, GitHubIcon } from "./GitBrandIcons";
+import { GitIcon, GitHubIcon, MonidIcon } from "./GitBrandIcons";
 import { GitToolsMenu } from "./GitToolsMenu";
 
 describe("GitBrandIcons", () => {
@@ -20,6 +20,14 @@ describe("GitBrandIcons", () => {
     expect(html).toContain('width="20"');
     expect(html).toContain("gt-icon-github");
   });
+
+  it("renders the Monid 6-spoked asterisk as a crisp theme-aware vector SVG", () => {
+    const html = renderToStaticMarkup(<MonidIcon size={20} className="gt-icon-monid" />);
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('fill="var(--monid-mark, #0016D7)"');
+    expect(html).toContain('shape-rendering="geometricPrecision"');
+    expect((html.match(/<path/g) ?? []).length).toBe(3);
+  });
 });
 
 describe("GitToolsMenu", () => {
@@ -37,6 +45,7 @@ describe("GitToolsMenu", () => {
     expect(html).not.toContain('data-testid="git-tools-popover"');
     expect(html).not.toContain("<select");
     expect(html).not.toContain('type="file"');
+    expect(html).not.toContain("monid-logo.png");
   });
 
   it("keeps gitMenu.css GPU-only, caret-free, dark-ink aware, and honors reduced motion", () => {
@@ -63,6 +72,21 @@ describe("GitToolsMenu", () => {
     expect(css).toContain(".gt-git-repo");
     expect(css).toContain(".gt-git-branch");
     expect(css).toContain("min-width: 248px");
+    const itemSub = css.match(/\.gt-item-sub\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(itemSub).toContain("margin-left: auto");
+    expect(itemSub).toContain("font-size: 12px");
+    expect(itemSub).toContain("white-space: nowrap");
+    expect(css).toContain(".gt-item-sub[data-on]");
+    expect(css).toContain("#0016D7");
+    expect(css).toContain("#6B97FF");
+    expect(css).not.toContain("#F4F7FC");
+    expect(css).toContain(".gt-roving-pill");
+    expect(css).not.toMatch(/\.gt-action-btn:hover[^{]*\{[^}]*background:/);
+    const drawers = readFileSync(new URL("./GitToolsDrawers.tsx", import.meta.url), "utf8");
+    expect(drawers).toContain("useRovingHighlight");
+    expect(drawers).toContain("gt-roving-pill");
+    const repoRow = drawers.slice(drawers.indexOf("const REPO_ROW"), drawers.indexOf("function RovingGroup"));
+    expect(repoRow).not.toContain("hover:bg-[var(--surface-hover)]");
   });
 
   it("uses a calm neutral warm-ink focus ring in tokens and motion", () => {
@@ -85,6 +109,25 @@ describe("GitToolsMenu", () => {
     const glowRule = motion.slice(motion.indexOf(".forma-focus-glow:focus-visible"), motion.indexOf(".forma-focus-glow:has(:focus-visible) :is"));
     expect(glowRule).toContain("var(--focus-ring-edge)");
     expect(glowRule).not.toContain("var(--signal)");
+    expect(motion).toContain(":is(input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"]), textarea):is(:focus, :focus-visible)");
+    expect(motion.slice(motion.indexOf(":is(input:not("))).toContain("box-shadow: none");
+    const studio = readFileSync(new URL("../../styles/studio.css", import.meta.url), "utf8");
+    expect(studio).toContain(".forma-field-flat:has(:focus, :focus-visible)");
+    expect(studio).toContain("box-shadow: none");
+    const drawers = readFileSync(new URL("./GitToolsDrawers.tsx", import.meta.url), "utf8");
+    const menu = readFileSync(new URL("./GitToolsMenu.tsx", import.meta.url), "utf8");
+    const gwMenu = readFileSync(new URL("./GoogleWorkspaceMenu.tsx", import.meta.url), "utf8");
+    const drawersRow = drawers.slice(drawers.indexOf("const ROW"), drawers.indexOf("const INPUT"));
+    const menuRow = menu.slice(menu.indexOf("const ROW"), menu.indexOf("const INPUT"));
+    expect(drawersRow).toContain("forma-field-flat");
+    expect(drawersRow).not.toContain("forma-focus-glow");
+    expect(menuRow).toContain("forma-field-flat");
+    expect(menuRow).not.toContain("forma-focus-glow");
+    expect(gwMenu).toContain("gw-cid-input forma-field-flat");
+    expect(gwMenu).not.toContain("gw-cid-input forma-focus-glow");
+    const liveFields = readFileSync(new URL("../LiveConnectFields.tsx", import.meta.url), "utf8");
+    expect(liveFields).toContain("forma-field-flat");
+    expect(liveFields).not.toContain("forma-focus-glow");
   });
 
   it("keeps the Git tools menu free of token and status-note bloat", () => {
@@ -95,6 +138,13 @@ describe("GitToolsMenu", () => {
     expect(tsx).toContain('data-open={activePanel === "monid"');
     expect(tsx).toContain('aria-hidden={activePanel !== "monid"}');
     expect(tsx).toContain('inert={activePanel !== "monid" ? true : undefined}');
+    expect(tsx).toContain("{monidReady && (");
+    expect(tsx).not.toContain(".env");
+    const drawers = readFileSync(new URL("./GitToolsDrawers.tsx", import.meta.url), "utf8");
+    expect(drawers).toContain('data-testid="github-demo-btn"');
+    expect(drawers).toContain('data-testid="git-demo-btn"');
+    const discovery = readFileSync(new URL("../../engine/gitDiscoveryClient.ts", import.meta.url), "utf8");
+    expect(discovery).toContain("isLocalGitHost");
   });
 
   it("keeps the Monid drawer on a single aligned row with no orphan action row", () => {

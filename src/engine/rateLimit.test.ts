@@ -54,7 +54,13 @@ describe("api/live free gateway default", () => {
     const gateway = buildLiveStatus({ THESYS_API_KEY: "demo-thesys-token" });
     expect(gateway).toMatchObject({ available: true, provider: "openui-gateway", model: "google/gemini-4-hydrogen-free", source: "env", statelessProxy: true });
     expect(gateway.models[0]).toBe("google/gemini-4-hydrogen-free");
-    expect(gateway.models).toEqual(["google/gemini-4-hydrogen-free", "google/gemini-3.1-flash-lite-free"]);
+    expect(gateway.models).toEqual([
+      "google/gemini-4-hydrogen-free",
+      "google/gemini-4-neon-free",
+      "nvidia/nemotron-3.5-lightning:free",
+      "z-ai/glm-5.3:free",
+      "liquid/lfm-3-1.7b:free",
+    ]);
     expect(JSON.stringify(gateway)).not.toContain("demo-thesys-token");
   });
 });

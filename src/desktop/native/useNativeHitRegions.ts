@@ -1,100 +1,77 @@
 /**
- * Publishes the native overlay's interactive rectangles to the Rust shell. The OS window is
- * click-through everywhere else, so only these regions receive the cursor. Boxes are read in
- * one batch before any style check (no interleaved layout/style thrash), visibility uses
- * `checkVisibility` when available and styles are memoized between DOM mutations, and
- * publishing stays throttled (≥120 ms + rAF) so streaming never causes layout storms.
- * Per-frame `style` attributes are never observed (drags are covered by pointerup + interval).
+ * Publishes the native overlay's interactive rectangles to the Rust shell (click-through outside).
+ * Batches layout reads before style checks, tracks inline visibility/pointerEvents/display
+ * signatures so style toggles never stall behind TTL, and throttles mutation bursts.
  */
 import { useEffect } from "react";
 import type { NativeHitRect } from "./tauriBridge";
 import { setHitRegions } from "./tauriBridge";
 
+export const HIT_REGIONS_DIRTY_EVENT = "forma:hit-regions-dirty";
+
 export const NATIVE_HIT_SELECTOR = [
-  "[data-native-hit]",
-  ".ns-root",
-  ".ns-pop",
-  ".wd-win",
-  ".ft-win",
-  "[data-testid='desktop-companion-orb'] .trait-hit",
-  ".av-size",
-  ".wd-desktop-chat-slot",
-  ".wd-sp-surface",
-  ".rich-draw-card",
-  ".outil-frame",
-  ".outil-status-card",
-  ".outil-status-wrap",
-  ".nb-board-box",
-  ".outil-ctx-menu",
-  ".outil-dp",
-  ".ep-add-pop",
-  ".rp-card",
-  ".rp-dock",
-  ".rp-pin",
-  ".lk-card",
-  ".forma-toast",
-  ".sf-modal-panel",
-  ".fs-popup",
-  ".fc-attach-menu-list",
-  ".fcb-surface",
-  ".wd-menu",
+  "[data-native-hit]", ".ns-root", ".ns-pop", ".wd-win", ".ft-win",
+  "[data-testid='desktop-companion-orb'] .trait-hit", ".av-size", ".wd-desktop-chat-slot",
+  ".wd-sp-surface", ".rich-draw-card", ".outil-frame", ".outil-vignette", ".outil-status-card",
+  ".outil-status-wrap", ".nb-board-box", ".nb-torn-sheet", ".outil-ctx-menu",
+  ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".rp-card", ".rp-dock", ".rp-pin",
+  ".forma-toast", ".sf-modal-backdrop", ".sf-modal-panel", ".fs-popup",
+  ".fc-attach-menu-list", ".fcb-surface", ".wd-menu",
 ].join(", ");
 
-const PRIORITY_SELECTOR = [
-  ".ns-pop",
-  "[data-native-hit]",
-  "[data-testid='desktop-companion-orb'] .trait-hit",
-  ".av-size",
-  ".wd-desktop-chat-slot",
-  ".sf-modal-panel",
-  ".forma-toast",
-  ".fs-popup",
-  ".fc-attach-menu-list",
-  ".outil-ctx-menu",
-  ".outil-dp",
-  ".ep-add-pop",
-  ".wd-menu",
+export const PRIORITY_SELECTOR = [
+  ".ns-pop", "[data-native-hit]", "[data-testid='desktop-companion-orb'] .trait-hit",
+  ".av-size", ".wd-desktop-chat-slot", ".wd-sp-surface", ".rp-dock", ".rp-card", ".rp-pin",
+  ".sf-modal-panel", ".forma-toast", ".fs-popup", ".fc-attach-menu-list",
+  ".outil-ctx-menu", ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".wd-menu",
 ].join(", ");
 
 const BLOCKED_ANCESTOR = "[inert], [data-closing='true']";
+const TRAIT_HIT_SELECTOR = ".trait-hit";
+const TRAIT_HIT_PAD = 8;
+const TRAIT_SIZE_HYSTERESIS = 14;
 const MAX_REGIONS = 256;
-const REFRESH_MS = 240;
+const ACTIVE_REFRESH_MS = 240;
+const IDLE_REFRESH_MS = 900;
+const ACTIVITY_WINDOW_MS = 1800;
 const THROTTLE_MS = 120;
-const STYLE_TTL_MS = 1200;
+const STYLE_TTL_MS = 300;
+const STUCK_DRAG_MS = 10_000;
 
-type VisibilityElement = HTMLElement & {
-  checkVisibility?: (options?: { checkVisibilityCSS?: boolean }) => boolean;
-};
-interface StyleMemo {
-  readonly epoch: number;
-  readonly at: number;
-  readonly visible: boolean;
-  readonly pointerEvents: string;
-}
+type VisibilityElement = HTMLElement & { checkVisibility?: (options?: { checkVisibilityCSS?: boolean }) => boolean };
+interface StyleMemo { readonly epoch: number; readonly at: number; readonly inlineSig: string; readonly visible: boolean; readonly pointerEvents: string; }
 
 const styleMemo = new WeakMap<HTMLElement, StyleMemo>();
 let styleEpoch = 0;
-let checkVisibilitySupport: boolean | undefined;
 
-/** Visibility + pointer-events, cached across scans and invalidated by DOM state mutations. */
+function inlineStyleSig(el: HTMLElement): string {
+  let sig = "";
+  let cur: HTMLElement | null = el;
+  for (let i = 0; i < 4 && cur; i += 1) {
+    const s = cur.style;
+    if (s.visibility || s.pointerEvents || s.display) sig += `${i}:${s.visibility}:${s.pointerEvents}:${s.display};`;
+    cur = cur.parentElement;
+  }
+  return sig;
+}
+
+/** Visibility + pointer-events, invalidated immediately on inline style or DOM state mutations. */
 function styleState(el: HTMLElement, now: number): StyleMemo {
+  const inlineSig = inlineStyleSig(el);
   const memo = styleMemo.get(el);
-  if (memo && memo.epoch === styleEpoch && now - memo.at < STYLE_TTL_MS) return memo;
+  if (memo && memo.epoch === styleEpoch && memo.inlineSig === inlineSig && now - memo.at < STYLE_TTL_MS) return memo;
   const check = (el as VisibilityElement).checkVisibility;
   let visible: boolean;
   let pointerEvents: string;
   if (typeof check === "function") {
-    if (checkVisibilitySupport === undefined) checkVisibilitySupport = true;
     visible = check.call(el, { checkVisibilityCSS: true });
     pointerEvents = visible ? window.getComputedStyle(el).pointerEvents : "none";
   } else {
-    // Cached fallback for engines without checkVisibility: one computed-style read per epoch.
-    if (checkVisibilitySupport === undefined) checkVisibilitySupport = false;
     const style = window.getComputedStyle(el);
     visible = style.display !== "none" && style.visibility !== "hidden";
     pointerEvents = style.pointerEvents;
   }
-  const entry: StyleMemo = { epoch: styleEpoch, at: now, visible, pointerEvents };
+  const entry: StyleMemo = { epoch: styleEpoch, at: now, inlineSig, visible, pointerEvents };
   styleMemo.set(el, entry);
   return entry;
 }
@@ -107,15 +84,27 @@ function area(rect: NativeHitRect): number {
   return (rect[2] - rect[0]) * (rect[3] - rect[1]);
 }
 
-interface RawBox {
-  readonly el: HTMLElement;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
+interface RawBox { readonly el: HTMLElement; readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; }
+interface TraitHitMemo { readonly raw: NativeHitRect; readonly padded: NativeHitRect; }
+
+function stabilizeTraitRect(raw: NativeHitRect, viewW: number, viewH: number, prev: TraitHitMemo | null): TraitHitMemo {
+  if (prev) {
+    const inside = raw[0] >= prev.padded[0] && raw[1] >= prev.padded[1] && raw[2] <= prev.padded[2] && raw[3] <= prev.padded[3];
+    const dw = Math.abs((raw[2] - raw[0]) - (prev.raw[2] - prev.raw[0]));
+    const dh = Math.abs((raw[3] - raw[1]) - (prev.raw[3] - prev.raw[1]));
+    const boundsOk = prev.padded[2] <= viewW && prev.padded[3] <= viewH;
+    if (inside && boundsOk && dw <= TRAIT_SIZE_HYSTERESIS && dh <= TRAIT_SIZE_HYSTERESIS) return prev;
+  }
+  const padded: NativeHitRect = [
+    Math.max(0, raw[0] - TRAIT_HIT_PAD),
+    Math.max(0, raw[1] - TRAIT_HIT_PAD),
+    Math.min(viewW, raw[2] + TRAIT_HIT_PAD),
+    Math.min(viewH, raw[3] + TRAIT_HIT_PAD),
+  ];
+  return { raw, padded };
 }
 
-function measure(): NativeHitRect[] {
+function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
   const nodes = document.querySelectorAll<HTMLElement>(NATIVE_HIT_SELECTOR);
@@ -135,12 +124,19 @@ function measure(): NativeHitRect[] {
   }
   // Pass 2: cached visibility / pointer-events checks.
   const now = performance.now();
+  let nextTrait: TraitHitMemo | null = null;
   const candidates: { rect: NativeHitRect; priority: number }[] = [];
   for (const { el, left, top, right, bottom } of boxes) {
     const state = styleState(el, now);
     if (!state.visible || state.pointerEvents === "none") continue;
-    candidates.push({ rect: [left, top, right, bottom], priority: priorityOf(el) });
+    let rect: NativeHitRect = [left, top, right, bottom];
+    if (el.matches(TRAIT_HIT_SELECTOR)) {
+      nextTrait = stabilizeTraitRect(rect, viewW, viewH, traitRef.current);
+      rect = nextTrait.padded;
+    }
+    candidates.push({ rect, priority: priorityOf(el) });
   }
+  traitRef.current = nextTrait;
   candidates.sort((a, b) => a.priority - b.priority || area(b.rect) - area(a.rect));
   const out: NativeHitRect[] = [];
   for (const { rect } of candidates) {
@@ -163,25 +159,41 @@ function sameRegions(a: readonly NativeHitRect[], b: readonly NativeHitRect[]): 
 export function useNativeHitRegions(active: boolean): void {
   useEffect(() => {
     let last: NativeHitRect[] = [];
+    const traitRef: { current: TraitHitMemo | null } = { current: null };
     let frame = 0;
     let timer = 0;
+    let pollTimer = 0;
     let lastAt = -Infinity;
+    let lastActivityAt = performance.now();
+    let dragSkipAt = 0;
     let disposed = false;
 
+    const markActivity = () => { lastActivityAt = performance.now(); };
+    const schedulePoll = () => {
+      if (disposed || document.hidden) return;
+      if (pollTimer) window.clearTimeout(pollTimer);
+      const delay = performance.now() - lastActivityAt < ACTIVITY_WINDOW_MS ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
+      pollTimer = window.setTimeout(() => { pollTimer = 0; schedule(false); schedulePoll(); }, delay);
+    };
     const publish = () => {
-      frame = 0;
-      timer = 0;
+      frame = 0; timer = 0;
       if (disposed) return;
-      lastAt = performance.now();
-      const next = active ? measure() : [];
+      const now = performance.now();
+      if (active && document.querySelector("[data-dragging-companion]") !== null) {
+        if (!dragSkipAt) dragSkipAt = now;
+        if (now - dragSkipAt < STUCK_DRAG_MS) return;
+      } else dragSkipAt = 0;
+      lastAt = now;
+      const next = active ? measure(traitRef) : [];
       if (sameRegions(next, last)) return;
-      last = next;
+      lastActivityAt = lastAt; last = next;
       void setHitRegions(next);
     };
-    const schedule = () => {
-      if (disposed) return;
-      const wait = THROTTLE_MS - (performance.now() - lastAt);
+    const schedule = (immediate: boolean) => {
+      if (disposed || document.hidden) return;
+      const wait = immediate ? 0 : THROTTLE_MS - (performance.now() - lastAt);
       if (wait <= 0) {
+        if (timer) { window.clearTimeout(timer); timer = 0; }
         if (!frame) frame = window.requestAnimationFrame(publish);
         return;
       }
@@ -192,6 +204,18 @@ export function useNativeHitRegions(active: boolean): void {
         }, wait);
       }
     };
+    const wake = () => { markActivity(); schedule(false); schedulePoll(); };
+    const wakeNow = () => { markActivity(); schedule(true); schedulePoll(); };
+    const onPointerDown = () => { dragSkipAt = 0; wake(); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      markActivity();
+      schedulePoll();
+      if (event.key === "Enter") schedule(false);
+    };
+    const onVisibility = () => {
+      if (document.hidden) { if (pollTimer) { window.clearTimeout(pollTimer); pollTimer = 0; } return; }
+      wakeNow();
+    };
 
     publish();
     if (!active) {
@@ -199,35 +223,53 @@ export function useNativeHitRegions(active: boolean): void {
         disposed = true;
         if (frame) window.cancelAnimationFrame(frame);
         if (timer) window.clearTimeout(timer);
+        if (pollTimer) window.clearTimeout(pollTimer);
         void setHitRegions([]);
       };
     }
 
     const observer = new MutationObserver((records) => {
       if (records.some((record) => record.type === "attributes")) styleEpoch += 1;
-      schedule();
+      wake();
     });
     observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
+      childList: true, subtree: true, attributes: true,
       attributeFilter: [
         "hidden", "inert", "data-closing", "data-open", "data-minimized",
         "data-maximized", "data-leaving", "data-hidden", "data-ready",
       ],
     });
-    const interval = window.setInterval(schedule, REFRESH_MS);
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, true);
-    window.addEventListener("pointerup", schedule, true);
+    const rootObserver = new MutationObserver(() => { styleEpoch += 1; wakeNow(); });
+    rootObserver.observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-link-active", "data-link-phase"],
+    });
+    schedulePoll();
+    window.addEventListener("resize", wake);
+    window.addEventListener("scroll", wake, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", wakeNow, true);
+    window.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
+    window.addEventListener("focusin", wake, { capture: true, passive: true });
+    window.addEventListener(HIT_REGIONS_DIRTY_EVENT, wakeNow);
+    window.addEventListener("transitionend", wake, true);
+    window.addEventListener("animationend", wake, true);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       disposed = true;
       observer.disconnect();
-      window.clearInterval(interval);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule, true);
-      window.removeEventListener("pointerup", schedule, true);
+      rootObserver.disconnect();
+      if (pollTimer) window.clearTimeout(pollTimer);
+      window.removeEventListener("resize", wake);
+      window.removeEventListener("scroll", wake, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", wakeNow, true);
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("focusin", wake, { capture: true });
+      window.removeEventListener(HIT_REGIONS_DIRTY_EVENT, wakeNow);
+      window.removeEventListener("transitionend", wake, true);
+      window.removeEventListener("animationend", wake, true);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (frame) window.cancelAnimationFrame(frame);
       if (timer) window.clearTimeout(timer);
       void setHitRegions([]);

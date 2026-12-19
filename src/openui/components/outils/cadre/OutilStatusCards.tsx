@@ -4,17 +4,13 @@ import { HelpCircle, KeyRound, Plug, RotateCcw } from "lucide-react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod";
 import { GmailIcon, GoogleCalendarIcon, GoogleDriveIcon } from "@/components/studio/GoogleBrandIcons";
-import { GitIcon, GitHubIcon } from "@/components/studio/GitBrandIcons";
+import { GitIcon, GitHubIcon, MonidIcon } from "@/components/studio/GitBrandIcons";
 import { configureMonidKey, fetchMonidStatus, MonidClientError, setMonidEnabled, type MonidStatus } from "@/engine/monidClient";
 import "@/styles/outils.css";
 
 function renderPluginBrand(plugin: string) {
   const k = plugin.toLowerCase();
-  if (k.includes("monid")) return (
-    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#F5F1E9] p-0.5 ring-1 ring-black/10">
-      <img src="/monid-logo.png" alt="Monid" width={18} height={18} className="block h-[18px] w-[18px] object-contain" />
-    </span>
-  );
+  if (k.includes("monid")) return <MonidIcon size={18} className="gt-monid-mark shrink-0" />;
   if (k.includes("gmail") || k === "mail") return <GmailIcon size={18} />;
   if (k.includes("github")) return <GitHubIcon size={18} />;
   if (k === "git") return <GitIcon size={18} />;
@@ -67,7 +63,7 @@ function MonidActivation({ reason, fr }: { reason: string; fr: boolean }) {
       <p className="text-[13px] leading-relaxed text-[var(--fg-muted)]">{reason}</p>
       {open ? (
         <form className="flex w-full flex-col gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <label className="forma-focus-glow flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
+          <label className="forma-field-flat flex w-full items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1">
             <KeyRound size={14} strokeWidth={1.8} className="shrink-0 text-[var(--fg-muted)]" aria-hidden="true" />
             <input type="password" autoComplete="off" spellCheck={false} autoFocus value={key} onChange={(e) => { setKey(e.target.value); setError(null); }}
               placeholder={fr ? "Clé API Monid…" : "Monid API key…"} aria-label={fr ? "Clé API Monid" : "Monid API key"}

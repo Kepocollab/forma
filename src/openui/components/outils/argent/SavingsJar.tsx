@@ -11,7 +11,7 @@ import { validateSavingsState } from "./argentState";
 import { OutilFrame } from "../cadre/OutilFrame";
 import { loadLastToolState } from "../cadre/outilBudgetStore";
 import { SkyNumberInput } from "../cadre/SkyNumberInput";
-import { EASE, addDays, anim, clamp, emitOutilToast, eur, fmtDate, num, pop, prefersReduced, shake, today } from "../cadre/outilKit";
+import { CURRENCY_SYMBOL, EASE, addDays, anim, clamp, detectCurrency, emitOutilToast, fmtDate, formatMoney, pop, prefersReduced, shake, today } from "../cadre/outilKit";
 import { useOutilSelection } from "../cadre/outilSelection";
 import { LiquidTime } from "../temps/LiquidTime";
 
@@ -41,6 +41,9 @@ export const SavingsJar = defineComponent({
     const initialWeekly = clamp(Math.round((props.weekly || 25) / 5) * 5, 5, 100);
     const initialSaved = Math.max(0, props.saved ?? 240);
     const initialGoal = props.goal || (fr ? "Vélo" : "Bike");
+    const currency = host?.currency ?? detectCurrency(initialGoal, lang);
+    const sym = CURRENCY_SYMBOL[currency];
+    const fmt = useCallback((n: number) => formatMoney(n, currency, lang), [currency, lang]);
     const propsSig = JSON.stringify({ goal: initialGoal, target: rawTarget, saved: initialSaved, weekly: initialWeekly, lang });
     const [targetOverride, setTargetOverride] = useState<number | null>(() => {
       if (typeof field.value === "string" && field.value.trim().startsWith("{")) return null;
@@ -88,7 +91,7 @@ export const SavingsJar = defineComponent({
       return `by ${arrival.toLocaleDateString("en-US", { day: "numeric", month: "long" })}`;
     }, [done, weeks, fr]);
 
-    const savedText = eur(model.saved);
+    const savedText = fmt(model.saved);
     useAnimatedRoll(dateRef, etaText, done ? 0 : -weeks);
 
     const liftLid = useCallback(() => {
@@ -184,8 +187,8 @@ export const SavingsJar = defineComponent({
     }, [clearSelection]);
     const selectedText = selection.isSelected("goal")
       ? (fr
-        ? `${model.goal} : ${num(model.saved)} € / ${num(target)} € · ${num(model.weekly)} €/sem.`
-        : `${model.goal}: ${num(model.saved)} € / ${num(target)} € · ${num(model.weekly)} €/wk`)
+        ? `${model.goal} : ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/sem.`
+        : `${model.goal}: ${fmt(model.saved)} / ${fmt(target)} · ${fmt(model.weekly)}/wk`)
       : "";
 
     const canPaste = useCallback((text: string) => !readOnly && parseSavingsPaste(text) !== null, [readOnly]);
@@ -199,7 +202,7 @@ export const SavingsJar = defineComponent({
         toolId={TOOL_ID}
         title={fr ? "Tirelire objectif" : "Savings jar"}
         ink="prussian"
-        collapsedLabel={`${num(model.saved)} / ${num(target)} €`}
+        collapsedLabel={`${fmt(model.saved)} / ${fmt(target)}`}
         selectedText={selectedText}
         canPaste={canPaste}
         onPasteText={onPasteText}
@@ -259,7 +262,7 @@ export const SavingsJar = defineComponent({
               onClick={(e) => selection.toggleSelect("goal", { ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })}
             >
               <span className="num jr-saved" data-ink=""><LiquidTime text={savedText} running={false} done={false} /></span>
-              <span className="jr-of">{fr ? "sur" : "of"} {eur(target)}</span>
+              <span className="jr-of">{fr ? "sur" : "of"} {fmt(target)}</span>
             </div>
             <div className="jr-eta">
               <span className="sec">{fr ? "À ce rythme" : "At this pace"}</span>
@@ -267,14 +270,14 @@ export const SavingsJar = defineComponent({
             </div>
             <label className="jr-rate" data-no-drag="">
               <span>{fr ? "Par semaine" : "Per week"}</span>
-              <b className="num"><LiquidTime text={eur(model.weekly)} running={false} done={false} /></b>
+              <b className="num"><LiquidTime text={fmt(model.weekly)} running={false} done={false} /></b>
               <input className="range" type="range" min={5} max={100} step={5} disabled={readOnly} value={model.weekly}
                 style={{ "--p": `${((model.weekly - 5) / 95) * 100}%` } as CSSProperties}
                 aria-label={fr ? "Épargne par semaine" : "Weekly savings"}
                 onChange={(e) => commit({ ...model, weekly: Number(e.target.value) })} />
             </label>
             <form className="jr-add" inert={readOnly ? true : undefined} onSubmit={(e) => { e.preventDefault(); submitAdd(); }}>
-              <SkyNumberInput value={draft} onChange={setDraft} onSubmit={submitAdd} suffix="€" inputRef={inputRef}
+              <SkyNumberInput value={draft} onChange={setDraft} onSubmit={submitAdd} suffix={sym} inputRef={inputRef}
                 ariaLabel={fr ? "Montant à ajouter au bocal" : "Amount to add to the jar"} />
               <button type="submit" className="jr-add-b" disabled={readOnly} aria-label={fr ? "Ajouter à la tirelire" : "Add to the jar"}
                 onClick={(e) => pop(e.currentTarget, 0.92)}>+</button>

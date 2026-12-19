@@ -36,10 +36,19 @@ export function validateEnvelopesState(raw: unknown): EnvelopesState | null {
   return { envelopes, last };
 }
 
-export function validateBillState(raw: unknown, peopleCount: number): BillSplitState | null {
+export function validateBillState(raw: unknown, fallbackPeopleCount: number): BillSplitState | null {
   if (!raw || typeof raw !== "object") return null;
-  const obj = raw as { items?: unknown; tip?: unknown; payer?: unknown };
+  const obj = raw as { place?: unknown; people?: unknown; items?: unknown; tip?: unknown; payer?: unknown };
   if (!Array.isArray(obj.items) || obj.items.length === 0) return null;
+  const validPeople = Array.isArray(obj.people)
+    ? obj.people
+        .filter((p): p is string => typeof p === "string")
+        .map((p) => p.trim().slice(0, 20))
+        .filter(Boolean)
+        .slice(0, 6)
+    : [];
+  const hasCustomPeople = validPeople.length >= 1;
+  const effectiveCount = hasCustomPeople ? validPeople.length : Math.max(1, fallbackPeopleCount);
   const items: BillItemData[] = [];
   for (const row of obj.items) {
     if (!row || typeof row !== "object") return null;
@@ -47,15 +56,22 @@ export function validateBillState(raw: unknown, peopleCount: number): BillSplitS
     if (typeof r.id !== "string" || typeof r.name !== "string" || typeof r.price !== "number" || !Array.isArray(r.who)) {
       return null;
     }
-    const who = Array.from({ length: peopleCount }, (_, i) => Boolean(r.who?.[i]));
+    const who = Array.from({ length: effectiveCount }, (_, i) => Boolean(r.who?.[i]));
     if (!who.some(Boolean)) who[0] = true;
     items.push({ id: r.id, name: r.name, price: r.price, who });
   }
   const tip = typeof obj.tip === "number" && Number.isFinite(obj.tip) ? obj.tip : 0;
   const payer = typeof obj.payer === "number" && Number.isFinite(obj.payer)
-    ? Math.max(0, Math.min(peopleCount - 1, Math.trunc(obj.payer)))
+    ? Math.max(0, Math.min(effectiveCount - 1, Math.trunc(obj.payer)))
     : 0;
-  return { items, tip, payer };
+  const place = typeof obj.place === "string" && obj.place.trim().length > 0 ? obj.place.trim().slice(0, 48) : undefined;
+  return {
+    ...(place !== undefined ? { place } : {}),
+    ...(hasCustomPeople ? { people: validPeople } : {}),
+    items,
+    tip,
+    payer,
+  };
 }
 
 export function validateSubState(raw: unknown): SubDialState | null {

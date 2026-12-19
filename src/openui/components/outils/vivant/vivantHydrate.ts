@@ -143,12 +143,14 @@ export function hydrateWaterState(
 
 /* ── 18 · Habitudes ── */
 const DEFAULT_HABITS = ["Marcher 20 min:9", "Lire 10 pages:2", "Écran coupé à 22 h:0", "Étirements:4"] as const;
+const DEFAULT_HABITS_EN = ["Deep focus 90 min:5", "Walk 20 min:9", "Read 10 pages:2", "Screens off 10 PM:0"] as const;
 
 export function hydrateHabitState(
   rawState: unknown,
   propsHabits: readonly string[],
   t: number,
   fallback: HabitState | null,
+  lang: "fr" | "en" = "fr",
 ): HabitState {
   const obj = parseJsonObject(rawState);
   if (obj && Array.isArray(obj.habits) && obj.habits.length > 0) {
@@ -163,10 +165,10 @@ export function hydrateHabitState(
     if (habits.length > 0) return { habits };
   }
   if (fallback) return fallback;
-  const source = propsHabits.length > 0 ? propsHabits : DEFAULT_HABITS;
+  const source = propsHabits.length > 0 ? propsHabits : (lang === "en" ? DEFAULT_HABITS_EN : DEFAULT_HABITS);
   const habits: HabitItem[] = source.slice(0, 8).map((raw, i) => {
     const [labelPart, priorPart, weekPart] = raw.split(":");
-    const label = (labelPart ?? "").trim() || `Habitude ${i + 1}`;
+    const label = (labelPart ?? "").trim() || `${lang === "en" ? "Habit" : "Habitude"} ${i + 1}`;
     const prior = priorPart !== undefined && /^\d+$/.test(priorPart.trim()) ? Number(priorPart.trim()) : 0;
     const marks = Array(7).fill(false) as boolean[];
     if (weekPart && /^[01]{7}$/.test(weekPart.trim())) {
@@ -182,11 +184,13 @@ export function hydrateHabitState(
 
 /* ── 19 · Arrosage ── */
 const DEFAULT_PLANTS = ["Monstera:7:5:monstera", "Basilic:2:3:basil", "Cactus:21:10:cactus", "Pothos:5:5:pothos"] as const;
+const DEFAULT_PLANTS_EN = ["Monstera:7:5:monstera", "Basil:2:2:basil", "Cactus:14:9:cactus", "Pothos:5:1:pothos"] as const;
 
 export function hydratePlantState(
   rawState: unknown,
   propsPlants: readonly string[],
   fallback: PlantState | null,
+  lang: "fr" | "en" = "fr",
 ): PlantState {
   const obj = parseJsonObject(rawState);
   if (obj && Array.isArray(obj.plants) && obj.plants.length > 0) {
@@ -202,11 +206,11 @@ export function hydratePlantState(
     if (plants.length > 0) return { plants };
   }
   if (fallback) return fallback;
-  const source = propsPlants.length > 0 ? propsPlants : DEFAULT_PLANTS;
+  const source = propsPlants.length > 0 ? propsPlants : (lang === "en" ? DEFAULT_PLANTS_EN : DEFAULT_PLANTS);
   return {
     plants: source.slice(0, 8).map((raw, i) => {
       const [nameRaw, everyRaw, agoRaw, kindRaw] = raw.split(":");
-      const name = (nameRaw ?? "").trim() || `Plante ${i + 1}`;
+      const name = (nameRaw ?? "").trim() || `${lang === "en" ? "Plant" : "Plante"} ${i + 1}`;
       const every = Math.max(1, Number(everyRaw) || 7);
       const ago = Math.max(0, Number.isFinite(Number(agoRaw)) ? Number(agoRaw) : 0);
       return { id: `p-${i}`, name, every: Math.round(every), ago: Math.round(ago), kind: inferPlantKind(name, kindRaw?.trim()) };
@@ -216,11 +220,13 @@ export function hydratePlantState(
 
 /* ── 20 · Frigo ── */
 const DEFAULT_FRIDGE = ["Poulet:2", "Comté:9", "Yaourts nature:1", "Jambon:4", "Épinards:3"] as const;
+const DEFAULT_FRIDGE_EN = ["Spinach:1", "Chicken:2", "Yogurt:3", "Eggs:6", "Carrots:9"] as const;
 
 export function hydrateFridgeState(
   rawState: unknown,
   propsItems: readonly string[],
   fallback: FridgeState | null,
+  lang: "fr" | "en" = "fr",
 ): FridgeState {
   const obj = parseJsonObject(rawState);
   if (obj && Array.isArray(obj.items)) {
@@ -236,10 +242,10 @@ export function hydrateFridgeState(
     return { items, waste, seq };
   }
   if (fallback) return fallback;
-  const source = propsItems.length > 0 ? propsItems : DEFAULT_FRIDGE;
+  const source = propsItems.length > 0 ? propsItems : (lang === "en" ? DEFAULT_FRIDGE_EN : DEFAULT_FRIDGE);
   const items: FridgeItem[] = source.slice(0, 12).map((raw, i) => {
     const [nameRaw, daysRaw] = raw.split(":");
-    const name = (nameRaw ?? "").trim() || `Produit ${i + 1}`;
+    const name = (nameRaw ?? "").trim() || `${lang === "en" ? "Item" : "Produit"} ${i + 1}`;
     const days = Number.isFinite(Number(daysRaw)) ? Math.round(Number(daysRaw)) : 3;
     return { id: i + 1, name, days };
   });
