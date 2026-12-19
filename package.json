@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "hygiene": "python3 scripts/check-hygiene.py",
     "guard": "python3 scripts/check-hygiene.py && python3 scripts/check-perimeters.py",
+    "verify:visual": "python3 scripts/verify-live.py --visual",
     "desktop:dev": "node scripts/desktop-sidecar.mjs && tauri dev",
     "desktop:build": "node scripts/desktop-sidecar.mjs && tauri build"
   },

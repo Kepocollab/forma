@@ -24,7 +24,7 @@
 | **Generative UI Core** | `@openuidev/react-lang@1.3.0`, `@openuidev/lang-core@1.3.0`, `zod` | Real streaming OpenUI Lang 1.0 parser, custom `formaLibrary`, reactive `$state`, `@Functions`, `@Actions`, `mergeStatements`, `<Renderer />` |
 | **Frontend App** | React 19, TypeScript 7 (strict), Vite 8, Tailwind CSS v4, `lucide-react`, Fontsource variable fonts | Editable local and streamed workspaces |
 | **Worker Orchestration** | OpenCode CLI (`opencode-go/muse-ember-1.1-free#max`) | Parallel **Muse Ember 1.1 Free (`#max`)** workers & read-only auditors orchestrated by Neon X-High |
-| **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, Vite build, Python Playwright + Chrome headless | Automated parser tests, live click + light/dark visual audit, latency & RAM benchmarks, >= 99/100 blind judge gate |
+| **Verification** | Vitest (`--maxWorkers=1`), `tsc --noEmit`, Vite build, Python Playwright + Chromium | Parser tests, `verify-live.py` benchmark, `verify-live.py --visual` geometric veto gate (3 viewports, light/dark, reduced motion, occlusion/overflow/CLS), >= 99/100 blind judge gate |
 
 ---
 

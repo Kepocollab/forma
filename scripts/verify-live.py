@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Live end-to-end browser verification & benchmark gate for Forma (Burn The Chat)."""
+"""Live end-to-end browser verification & benchmark gate for Forma (Burn The Chat).
+
+`--visual` (or FORMA_VERIFY_VISUAL=1) runs the geometric human-design veto gate
+instead of this benchmark: three viewports, light/dark, reduced motion, rest and
+scrolled, 0 px floating occlusion, overflow, CLS, native select, and console/HTTP.
+"""
 from __future__ import annotations
 
 import gzip
@@ -3099,6 +3104,10 @@ def run_verification() -> dict:
 
 
 if __name__ == "__main__":
+    if "--visual" in sys.argv or os.environ.get("FORMA_VERIFY_VISUAL") == "1":
+        from visual_gate.run import main as run_visual_gate
+
+        sys.exit(run_visual_gate())
     report = run_verification()
     print(json.dumps(report, indent=2))
     sys.exit(0 if report["ok"] else 1)

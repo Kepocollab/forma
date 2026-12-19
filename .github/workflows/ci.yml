@@ -22,3 +22,22 @@ jobs:
       - run: npm test
       - run: npm run hygiene
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python Playwright
+        run: |
+          python -m pip install --disable-pip-version-check 'playwright==1.49.1'
+          python -m playwright install --with-deps chromium
+      - name: Visual veto gate
+        run: python scripts/verify-live.py --visual
+        env:
+          FORMA_VISUAL_SHOTS: ${{ github.workspace }}/.btc-artifacts/visual
+      - name: Upload visual screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-screenshots
+          path: .btc-artifacts/visual
+          if-no-files-found: ignore
+          retention-days: 7
