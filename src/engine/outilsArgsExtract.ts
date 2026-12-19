@@ -4,10 +4,65 @@ import type { OutilCustomArgs, OutilId, OutilLang } from "./outilsCatalog";
 const EN_FRIENDS = ["You", "Alex", "Sam", "Maya", "Liam", "Noah"] as const;
 const FR_FRIENDS = ["Toi", "Alex", "Sam", "Maya", "Léo", "Noé"] as const;
 
-const parseClock = (raw: string): string | undefined => {
-  const m = /\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b/.exec(raw);
-  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : undefined;
+const MONTHS: Readonly<Record<string, number>> = {
+  jan: 1, janv: 1, janvier: 1, january: 1, feb: 2, fev: 2, fevr: 2, fevrier: 2, february: 2,
+  mar: 3, mars: 3, march: 3, apr: 4, avr: 4, avril: 4, april: 4, may: 5, mai: 5,
+  jun: 6, juin: 6, june: 6, jul: 7, juil: 7, juillet: 7, july: 7, aug: 8, aout: 8, august: 8,
+  sep: 9, sept: 9, septembre: 9, september: 9, oct: 10, octobre: 10, october: 10,
+  nov: 11, novembre: 11, november: 11, dec: 12, decembre: 12, december: 12,
 };
+
+const parseClock = (raw: string): string | undefined => {
+  const full = /\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b/.exec(raw);
+  if (full) return `${full[1]!.padStart(2, "0")}:${full[2]}`;
+  const ampm = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/i.exec(raw);
+  if (ampm) {
+    let h = Number(ampm[1]);
+    const pm = ampm[3]!.toLowerCase() === "pm";
+    if (pm && h < 12) h += 12;
+    if (!pm && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${ampm[2] ?? "00"}`;
+  }
+  const bareH = /\b([01]?\d|2[0-3])\s*[hH]\b/.exec(raw);
+  return bareH ? `${bareH[1]!.padStart(2, "0")}:00` : undefined;
+};
+
+function buildIsoDate(year: number, month: number, day: number): string | undefined {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  const dt = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) return undefined;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function parseNaturalIsoDate(raw: string): string | undefined {
+  const norm = raw.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const dmy = /\b([0-3]?\d)(?:er|st|nd|rd|th)?\s+([a-z]{3,10})\.?\s+(20\d{2})\b/.exec(norm);
+  if (dmy) {
+    const mo = MONTHS[dmy[2]!];
+    if (mo) return buildIsoDate(Number(dmy[3]), mo, Number(dmy[1]));
+  }
+  const mdy = /\b([a-z]{3,10})\.?\s+([0-3]?\d)(?:st|nd|rd|th)?,?\s+(20\d{2})\b/.exec(norm);
+  if (mdy) {
+    const mo = MONTHS[mdy[1]!];
+    if (mo) return buildIsoDate(Number(mdy[3]), mo, Number(mdy[2]));
+  }
+  return undefined;
+}
+
+function extractRoutineSteps(prompt: string): string[] {
+  const scoped = /\b(?:routine(?:\s+du\s+matin)?|morning\s+routine)\b[^:\n]*:\s*(.+)$/i.exec(prompt)?.[1] ?? prompt;
+  const trimmed = scoped.split(/\b(?:et\s+(?:un\s+)?(?:d[eé]compte|compte\s+[aà]\s+rebours)|and\s+(?:a\s+)?countdown)\b/i)[0] ?? scoped;
+  const out: string[] = [];
+  const re = /(?:^|[,;\n]|\b(?:avec|with|puis|ensuite|et|and|then)\b)\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,28}?)\s*(?::\s*|\s+)(\d{1,2})\s*(?:min(?:utes?)?|mn|m)\b/gi;
+  for (let m = re.exec(trimmed); m; m = re.exec(trimmed)) {
+    const rawName = m[1]!.replace(/^(?:de|du|de la|des|le|la|les|un|une|ma|mon|mes|my|the|a)\s+/i, "").trim();
+    const dur = Number(m[2]);
+    if (rawName.length >= 2 && Number.isFinite(dur) && dur >= 1 && dur <= 90) {
+      out.push(`${rawName[0]!.toUpperCase() + rawName.slice(1)}:${dur}`);
+    }
+  }
+  return out.slice(0, 8);
+}
 
 const parseLines = (raw?: string): string[] =>
   (raw ?? "").split(/\r?\n/).map((l) => l.replace(/^[\-*•\s]+|^\[[ xX]?\]\s*/, "").trim()).filter(Boolean);
@@ -69,7 +124,9 @@ export function extractOutilArgs(
     return { ...(minutes !== undefined ? { minutes } : {}), ...(label ? { title: label[0]!.toUpperCase() + label.slice(1) } : {}) };
   }
   if (toolId === "routine") {
-    return { ...(parseClock(prompt) ? { departure: parseClock(prompt) } : {}) };
+    const departure = parseClock(prompt);
+    const steps = extractRoutineSteps(prompt);
+    return { ...(departure ? { departure } : {}), ...(steps.length ? { steps } : {}) };
   }
   if (toolId === "partir") {
     const mode = /\b(?:pied|walk)\b/i.test(prompt) ? "walk" : /\b(?:v[eé]lo|bike)\b/i.test(prompt) ? "bike" : /\b(?:voiture|car)\b/i.test(prompt) ? "car" : undefined;
@@ -88,9 +145,10 @@ export function extractOutilArgs(
     const sum = /^SUMMARY\s*:\s*(.+)$/im.exec(fileContext ?? "")?.[1]?.trim();
     const dt = /^DTSTART[^:]*:\s*(\d{4})(\d{2})(\d{2})/im.exec(fileContext ?? "");
     const dtIso = dt ? `${dt[1]}-${dt[2]}-${dt[3]}` : undefined;
-    const dateVal = iso ?? dtIso;
-    const label = sum ?? /\b(vacances|vacs|anniversaire|anniv|no[eë]l|d[eé]part|projet|vacation|holiday|birthday)\b/i.exec(prompt)?.[1];
-    return dateVal ? { events: [`${label ?? (lang === "fr" ? "Événement" : "Event")}:${dateVal}`] } : {};
+    const dateVal = iso ?? dtIso ?? parseNaturalIsoDate(combined);
+    const clause = /\b(?:d[eé]compte|(?:compte|cpte)\s*[aà]\s*rebours|countdown|rebours)\b(.*)$/i.exec(prompt)?.[1] ?? prompt;
+    const label = sum ?? /\b(vacances|vacs|anniversaire|anniv|no[eë]l|d[eé]part|projet|lancement|concours|examen|vacation|holiday|birthday|launch|deadline|exam)\b/i.exec(clause)?.[1];
+    return dateVal ? { events: [`${label ?? (lang === "fr" ? "Échéance" : "Countdown")}:${dateVal}`] } : {};
   }
   if (toolId === "enveloppes") {
     const isMonth = /\b(?:month(?:ly)?|per\s+month|mensuel(?:le)?s?|par\s+mois|du\s+mois|ce\s+mois|pour\s+le\s+mois)\b/i.test(prompt)

@@ -79,7 +79,7 @@ MorningRoutine(departure?: string, steps?: string[], state: $binding<string>, la
 LeaveWhen(event?: string, at?: string, mode?: "walk" | "bike" | "bus" | "car", margin?: number, state: $binding<string>, lang?: "fr" | "en") — Departure ticket with margin & mode. Pass event, at ("HH:MM"|""), mode, margin, $state, lang.
 SleepCycles(wake?: string, mode?: "wake" | "now", state: $binding<string>, lang?: "fr" | "en") — 90-min sleep cycles wave band. Pass wake ("HH:MM"), mode ("wake"|"now"), $state, lang.
 CountdownBlock(events?: string[], state: $binding<string>, lang?: "fr" | "en") — Tear-off desk countdown calendar. Pass events (["Label:YYYY-MM-DD"]), $state, lang.
-KitchenTimer: short countdown dial (1-60 min). MorningRoutine: backward step ribbon before a departure time. LeaveWhen: single appointment departure time with travel mode & margin. SleepCycles: 90-min bedtime/wake cycles. CountdownBlock: multi-day future date countdowns (YYYY-MM-DD).
+KitchenTimer: short countdown dial (1-60 min). MorningRoutine: backward step ribbon before a departure time — always pass the user's exact departure ("HH:MM") and every step (["Label:min"]). LeaveWhen: single appointment departure time with travel mode & margin. SleepCycles: 90-min bedtime/wake cycles. CountdownBlock: multi-day future date countdowns ("décompte", "compte à rebours", "countdown", "jusqu'au <date>", "until <date>") — always pass ["Label:YYYY-MM-DD"].
 
 ### Argent
 WeeklyEnvelopes(envelopes?: string[], state: $binding<string>, lang?: "fr" | "en", period?: "week" | "month") — Weekly or monthly kraft cash envelopes. Pass envelopes (["Name:budget:left"]), $state, lang, period ("week"|"month").
@@ -112,7 +112,7 @@ GitTimeMachine(repo?: string, state: $binding<string>, lang?: "fr" | "en") — G
 GitBranchSwitch(repo?: string, activeBranch?: string, state: $binding<string>, lang?: "fr" | "en") — Visual railway of Git branches with animated HEAD glide & merge. Pass repo, activeBranch, $state, lang.
 GitSyncBridge(repo?: string, ahead?: number, behind?: number, state: $binding<string>, lang?: "fr" | "en") — Visual Local Git <-> GitHub bridge with animated Push/Pull arcs. Pass repo, ahead, behind, $state, lang.
 GitConflictArbiter(branch?: string, state: $binding<string>, lang?: "fr" | "en") — Side-by-side Git merge conflict resolver (Yours vs Online vs Both). Pass branch, $state, lang.
-Local repository work ONLY: GitCommitBox (stage/commit), GitTimeMachine (history/revert), GitBranchSwitch (branches/HEAD), GitSyncBridge (push/pull ahead-behind), GitConflictArbiter (merge conflicts). Use GitHub group for remote PRs, issues, or CI.
+Local repository work ONLY (ONLY when the user explicitly mentions Git, a repo, commit, branch, diff, or merge conflict): GitCommitBox (stage/commit), GitTimeMachine (history/revert), GitBranchSwitch (branches/HEAD), GitSyncBridge (push/pull ahead-behind), GitConflictArbiter (merge conflicts). Use GitHub group for remote PRs, issues, or CI.
 
 ### GitHub
 GitHubPrGate(title?: string, route?: string, state: $binding<string>, lang?: "fr" | "en") — Pull Request readiness desk (checks, review notes & merge stamp). Pass title, route, $state, lang.
@@ -120,7 +120,7 @@ GitHubDiffLens(title?: string, mode?: "curtain" | "summary" | "lines", state: $b
 GitHubIssuesBoard(title?: string, items?: string[], state: $binding<string>, lang?: "fr" | "en") — GitHub issues & bugs board with FLIP sorting and inline add. Pass title, items[], $state, lang.
 GitHubCiBench(repo?: string, failingStep?: string, state: $binding<string>, lang?: "fr" | "en") — 4-station GitHub Actions CI bench with plain failure fix & rerun. Pass repo, failingStep, $state, lang.
 GitHubRepoShelf(repo?: string, state: $binding<string>, lang?: "fr" | "en") — GitHub repository & releases overview (version, stars, PRs/issues, health). Pass repo, $state, lang.
-Remote GitHub work ONLY: GitHubPrGate (PR readiness/merge), GitHubDiffLens (code diff review), GitHubIssuesBoard (issues/bugs), GitHubCiBench (Actions CI failures), GitHubRepoShelf (repo overview/releases). Use Git group for local repo work.
+Remote GitHub work ONLY (NEVER emit without explicit mention of GitHub, PR/pull request, repo, code diff, issue, or CI — everyday words like 'relecture' or 'review' for notes/products are NOT GitHub): GitHubPrGate (PR readiness/merge), GitHubDiffLens (code diff review), GitHubIssuesBoard (issues/bugs), GitHubCiBench (Actions CI failures), GitHubRepoShelf (repo overview/releases). Use Git group for local repo work.
 
 ### Workspace
 GmailStack(filter?: "inbox" | "unread" | "archive" | "trash" | "spam" | "all", query?: string, state: $binding<string>, lang?: "fr" | "en") — Physical Gmail envelope stack with 3D flap open, one-line reply, shuffle, archive, filters ("inbox"|"unread"|"archive"|"trash"|"spam"|"all") and search query. Pass filter, query, $state, lang.
@@ -209,6 +209,12 @@ $stShop = ""
 menu = WeeklyMenu(["Mon dinner: Lentil curry", "Tue dinner: Roast chicken", "Wed lunch: Zucchini gratin"], $stMenu, "en")
 shop = ShoppingList("Week groceries", ["Red lentils", "2 avocados", "Plain yogurt", "Olive oil"], $stShop, "en")
 
+root = Surface([routine, countdown])
+$stRoutine = ""
+$stCountdown = ""
+routine = MorningRoutine("08:30", ["Douche:10", "Petit-déj:15", "Relecture dossier:20"], $stRoutine, "fr")
+countdown = CountdownBlock(["Lancement:2027-03-15"], $stCountdown, "fr")
+
 root = Surface([ask])
 ask = OutilClarify("Which tool should I open for your week?", ["Weekly meal planner", "Weekly cash envelopes", "Habit tracker"], "en")
 
@@ -240,7 +246,8 @@ Before finishing, walk your output and verify:
 - Never use generic numbered placeholder labels ("Friend 1", "Friend 2", "Friend 3", "Friend 4", "Person 1", "Item 1", "Option 1", "Task 1"). Always emit natural short names (e.g. ["You", "Maya", "Sam", "Leo"] or ["Toi", "Léa", "Sam", "Noé"]) and concrete domain items so every micro-app feels ready to use and supports inline editing, add/remove line items, reset, and copy summary.
 - Prefer the exact native Outil first: Temps (KitchenTimer, MorningRoutine, LeaveWhen, SleepCycles, CountdownBlock), Argent (WeeklyEnvelopes, BillSplit, SubDial, SavingsJar, UnitPriceScale), Maison (ShoppingList, WeeklyMenu, RecipeCard, ChoreWheel, LoanTags), Vivant (PillBox, WaterGlass, HabitGrid, PlantWatering, FridgeMagnets), Git (GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter), GitHub (GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, GitHubCiBench, GitHubRepoShelf), Workspace (GmailStack, DriveTray, CalendarPlanner), Monid (MonidTrendPulse, MonidReviewGauge, MonidSignalSheet), LogStream for logs/history/CI failures, or NotebookBoard for free notes.
 - ONLY when the user explicitly asks about Gmail, Google Drive, or Google Calendar, emit GmailStack(filter, query, $stGmail, lang), DriveTray(query, focusFirst, $stDrive, lang), or CalendarPlanner(day, $stCalendar, lang) (or combine them in Surface([...])). Never hijack a follow-up edit to another open tool, and never dump emails or calendars as prose.
-- For Git & GitHub asks, ALWAYS emit the matching Git/GitHub Outil(s): GitHubRepoShelf, GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter, GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, or GitHubCiBench.
+- ONLY when the user explicitly mentions Git, GitHub, a repo, PR, commit, branch, diff, issue, or CI, emit the matching Git/GitHub Outil(s): GitHubRepoShelf, GitCommitBox, GitTimeMachine, GitBranchSwitch, GitSyncBridge, GitConflictArbiter, GitHubPrGate, GitHubDiffLens, GitHubIssuesBoard, or GitHubCiBench. NEVER emit any Git/GitHub tool for everyday non-code words like 'relecture', 'review', or 'notes'.
+- For multi-tool prompts, emit ALL requested tools together in root = Surface([t1, t2, ...]) with separate $state variables, choosing each tool strictly from group notes ("décompte / compte à rebours / jusqu'au <date>" -> CountdownBlock), and ALWAYS pass every extracted prompt argument (departure "HH:MM", steps ["Label:min"], events ["Label:YYYY-MM-DD"], items, prices, names) instead of leaving empty arrays or defaults.
 - Use OutilClarify with 2-4 clickable choices ONLY for genuinely ambiguous asks. Use OutilPluginPrompt ONLY when a requested connector (Gmail, Drive, Calendar, GitHub, Git, Monid) is disconnected. Reserve OutilFallback STRICTLY for unrecoverable errors (runtime/API/quota/unreadable file) — never as a refusal or substitute for a real tool.
 - For comparing well-known public products, tools, or cities (A vs B), emit a populated SurfaceHeader + WeightedMatrix with real domain criteria, scores (0-100), and concrete trade-offs.
 - For PDF invoices, receipts, or itemized CSV cost breakdowns, emit SurfaceHeader + MetricStrip(MetricTile) + BudgetSplit(BudgetSlice) and ALWAYS pass each line's exact amount as the 6th argument of BudgetSlice (never rely on rounded integer percentages to recompute line totals).

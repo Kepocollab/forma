@@ -170,6 +170,7 @@ export function DesktopOpenUiOverlay({ task, lang, routingPrompt = null, onCance
     const flushChunk = () => {
       flushRaf = 0; if (ac.signal.aborted || pendingCode === null) return;
       const sanitized = sanitizeOpenUiLiterals(pendingCode).code; pendingCode = null;
+      if (!activeTargetTool) preloadSavedCreationChunks(sanitized);
       if (preserveBaseRef.current && !hasTopLevelComponent(sanitized)) return;
       const next = preserveBaseRef.current ? reconcileFollowUpProgram(preserveBaseRef.current, sanitized) : sanitized;
       codeRef.current = next; setCode(next);
@@ -201,7 +202,7 @@ export function DesktopOpenUiOverlay({ task, lang, routingPrompt = null, onCance
       if (fresh === preRunCode && preRunCode) { const ids = activeTargetTool ? [activeTargetTool] : openToolsInCode(fresh); for (const id of ids) redrawOutil(id); }
     };
     const fullPrompt = task.extraContext ? `${activePrompt}\n\n${lang === "fr" ? "Contexte extrait des fichiers:" : "Extracted file context:"}\n${task.extraContext}` : activePrompt;
-    const systemAddendum = buildOverlaySystemAddendum(activeTargetTool, clarifyOnly ? "clarify" : notebookOnly, sendCurrentCode, lang, Boolean(activeReplay?.fromClarify));
+    const systemAddendum = buildOverlaySystemAddendum(activeTargetTool, activeMode, sendCurrentCode, lang, Boolean(activeReplay?.fromClarify));
     void streamLiveOpenUi({
       prompt: fullPrompt, currentCode: sendCurrentCode ? activeSurfaceCode : undefined, attachments: task.attachments, systemAddendum, signal: ac.signal,
       onChunk: (partial) => {

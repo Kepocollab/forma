@@ -87,19 +87,19 @@ const EXPLICIT_PATTERNS: ReadonlyArray<readonly [GitOutilId, RegExp]> = [
 ];
 
 const AMBIGUOUS_PATTERNS: ReadonlyArray<readonly [readonly GitOutilId[], RegExp]> = [
-  [["git-conflit"], /\b(?:conflit|deux personnes ont modifie|meme ligne|meme fichier|ca bloque a la fusion|<<<<<<)\b/],
+  [["git-conflit"], /\b(?:conflit\s+(?:de\s+)?(?:git|merge|fusion|code|branche|version|fichier)|deux personnes ont modifie|meme ligne|meme fichier|ca bloque a la fusion|<<<<<<)\b/],
   [["git-temps"], /\b(?:j'ai casse (?:mon code|un truc|le site)|revenir en arriere.*(?:code|git|version|hier)|annuler (?:un |mon )?(?:changement|commit)|historique (?:de mon projet|git)|peur de perdre mon code)\b/],
   [["git-commit"], /\b(?:sauvegarder mes (?:modifs|changements|fichiers)|faire un commit|qu'est-ce que j'ai modifie|fichiers modifies|git status)\b/],
   [["git-branches"], /\b(?:branches?|piste d'essai|tester une idee sans casser|sans toucher au site|c'est quoi main|fusionner)\b/],
-  [["git-pont"], /\b(?:mes (?:modifs|changements) sont pas sur github|envoyer (?:mon code|mes modifs) sur github|pousser sur github|recuperer (?:les modifs|ce qu'a fait)|difference entre git et github|push|pull)\b/],
-  [["gh-pr"], /\b(?:relecture|review|est-ce que ma pr|valider avant d'integrer|integrer dans main|demande d'integration)\b/],
+  [["git-pont"], /\b(?:mes (?:modifs|changements) sont pas sur github|envoyer (?:mon code|mes modifs) sur github|pousser sur github|recuperer (?:les modifs|ce qu'a fait)|difference entre git et github|(?:push|pull)\s+(?:sur|vers|to|from)\s+(?:github|origin|main|remote))\b/],
+  [["gh-pr"], /\b(?:(?:relecture|review)\s+(?:de\s+|du\s+|des\s+|d')?(?:ma\s+|la\s+|cette\s+|mon\s+|le\s+)?(?:pr|pull request|code|diff|branche|commit|mr|repo|depot)|(?:code|pr|pull request)\s+(?:review|relecture)|est-ce que ma pr|valider avant d'integrer|integrer dans main|demande d'integration)\b/],
   [["gh-diff"], /\b(?:ce qui a change dans le code|compare(?:r)? avant et apres.*(?:code|fichier)|changements ligne par ligne)\b/],
   [["gh-issues"], /\b(?:quels bugs|liste des bugs|noter un bug|ouvrir un ticket|suivre les bugs)\b/],
   [["gh-ci"], /\b(?:pourquoi c'est rouge|build (?:en echec|rouge|casse)|tests? (?:en echec|qui echouent|rouges?)|ci (?:en echec|rouge|echoue)|robot github)\b/],
   [["gh-depot", "gh-pr"], /\b(?:qu'est[- ]?ce qui se passe sur github|quoi de neuf sur github|etat de (?:mon |mes )?(?:github|depots?|repos?)|mon github|vue d'ensemble github|sur github|publier une nouvelle version)\b/],
 ];
 
-const GIT_BROAD_HINT = /\b(?:git|github|commit|branche|pull request|merge|push|pull|release|issue|diff|depot|repo)\b/;
+const GIT_BROAD_HINT = /\b(?:git|github|commit|branche|pull request|merge|(?:push|pull)\s+(?:sur|vers|to|from)\s+(?:github|origin|main|remote)|release|issue|diff|depot|repo)\b/;
 
 export interface GitOutilRouteResult {
   readonly toolIds: readonly GitOutilId[];

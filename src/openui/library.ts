@@ -107,7 +107,7 @@ export const formaLibrary = createLibrary({
       name: "Temps",
       components: ["KitchenTimer", "MorningRoutine", "LeaveWhen", "SleepCycles", "CountdownBlock"],
       notes: [
-        "KitchenTimer: short countdown dial (1-60 min). MorningRoutine: backward step ribbon before a departure time. LeaveWhen: single appointment departure time with travel mode & margin. SleepCycles: 90-min bedtime/wake cycles. CountdownBlock: multi-day future date countdowns (YYYY-MM-DD).",
+        'KitchenTimer: short countdown dial (1-60 min). MorningRoutine: backward step ribbon before a departure time — always pass the user\'s exact departure ("HH:MM") and every step (["Label:min"]). LeaveWhen: single appointment departure time with travel mode & margin. SleepCycles: 90-min bedtime/wake cycles. CountdownBlock: multi-day future date countdowns ("décompte", "compte à rebours", "countdown", "jusqu\'au <date>", "until <date>") — always pass ["Label:YYYY-MM-DD"].',
       ],
     },
     {
@@ -136,14 +136,14 @@ export const formaLibrary = createLibrary({
       name: "Git",
       components: ["GitCommitBox", "GitTimeMachine", "GitBranchSwitch", "GitSyncBridge", "GitConflictArbiter"],
       notes: [
-        "Local repository work ONLY: GitCommitBox (stage/commit), GitTimeMachine (history/revert), GitBranchSwitch (branches/HEAD), GitSyncBridge (push/pull ahead-behind), GitConflictArbiter (merge conflicts). Use GitHub group for remote PRs, issues, or CI.",
+        "Local repository work ONLY (ONLY when the user explicitly mentions Git, a repo, commit, branch, diff, or merge conflict): GitCommitBox (stage/commit), GitTimeMachine (history/revert), GitBranchSwitch (branches/HEAD), GitSyncBridge (push/pull ahead-behind), GitConflictArbiter (merge conflicts). Use GitHub group for remote PRs, issues, or CI.",
       ],
     },
     {
       name: "GitHub",
       components: ["GitHubPrGate", "GitHubDiffLens", "GitHubIssuesBoard", "GitHubCiBench", "GitHubRepoShelf"],
       notes: [
-        "Remote GitHub work ONLY: GitHubPrGate (PR readiness/merge), GitHubDiffLens (code diff review), GitHubIssuesBoard (issues/bugs), GitHubCiBench (Actions CI failures), GitHubRepoShelf (repo overview/releases). Use Git group for local repo work.",
+        "Remote GitHub work ONLY (NEVER emit without explicit mention of GitHub, PR/pull request, repo, code diff, issue, or CI — everyday words like 'relecture' or 'review' for notes/products are NOT GitHub): GitHubPrGate (PR readiness/merge), GitHubDiffLens (code diff review), GitHubIssuesBoard (issues/bugs), GitHubCiBench (Actions CI failures), GitHubRepoShelf (repo overview/releases). Use Git group for local repo work.",
       ],
     },
     {

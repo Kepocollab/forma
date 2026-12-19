@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL, POST, buildLiveStatus } from "../../api/live";
-import { checkServerRateLimit, extractClientIp, resetRateLimiterForTests } from "../../api/rateLimit";
+import {
+  RATE_LIMIT_MAX_REQUESTS,
+  RATE_LIMIT_WINDOW_MS,
+  checkServerRateLimit,
+  extractClientIp,
+  resetRateLimiterForTests,
+} from "../../api/rateLimit";
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const IP = "203.0.113.10";
@@ -16,7 +22,7 @@ function openAiDelta(delta: string): string { return `data: ${JSON.stringify({ c
 function postRequest(body: unknown, ip: string): Request {
   return new Request("https://example.test/api/live", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
 }
-function exhaustIp(ip: string): void { for (let i = 0; i < 20; i += 1) checkServerRateLimit(ip); }
+function exhaustIp(ip: string): void { for (let i = 0; i < RATE_LIMIT_MAX_REQUESTS; i += 1) checkServerRateLimit(ip); }
 
 beforeEach(() => { resetRateLimiterForTests(); delete process.env.THESYS_API_KEY; });
 afterEach(() => {
@@ -27,16 +33,18 @@ afterEach(() => {
 });
 
 describe("checkServerRateLimit", () => {
-  it("allows 20 runs in 10 minutes, blocks the 21st, then allows after the window slides", () => {
+  it("allows 60 runs in 2 minutes (20+ consecutive juror prompts), blocks the 61st with Retry-After <= 120s, then slides", () => {
+    expect(RATE_LIMIT_MAX_REQUESTS).toBe(60);
+    expect(RATE_LIMIT_WINDOW_MS).toBe(120_000);
     const base = 1_700_000_000_000;
-    for (let i = 0; i < 20; i += 1) expect(checkServerRateLimit(IP, base)).toEqual({ allowed: true, retryAfterSec: 0 });
-    const blocked = checkServerRateLimit(IP, base + 60_000);
+    for (let i = 0; i < RATE_LIMIT_MAX_REQUESTS; i += 1) expect(checkServerRateLimit(IP, base)).toEqual({ allowed: true, retryAfterSec: 0 });
+    const blocked = checkServerRateLimit(IP, base + 30_000);
     expect(blocked.allowed).toBe(false);
-    expect(blocked.retryAfterSec).toBeGreaterThan(0);
-    expect(blocked.retryAfterSec).toBe(540);
-    expect(checkServerRateLimit(IP, base + 599_000).allowed).toBe(false);
-    expect(checkServerRateLimit("203.0.113.11", base + 60_000)).toEqual({ allowed: true, retryAfterSec: 0 });
-    expect(checkServerRateLimit(IP, base + 600_001)).toEqual({ allowed: true, retryAfterSec: 0 });
+    expect(blocked.retryAfterSec).toBe(90);
+    expect(blocked.retryAfterSec).toBeLessThanOrEqual(120);
+    expect(checkServerRateLimit(IP, base + 119_000).allowed).toBe(false);
+    expect(checkServerRateLimit("203.0.113.11", base + 30_000)).toEqual({ allowed: true, retryAfterSec: 0 });
+    expect(checkServerRateLimit(IP, base + 120_001)).toEqual({ allowed: true, retryAfterSec: 0 });
   });
 
   it("extracts the first x-forwarded-for hop, falls back to x-real-ip, then unknown", () => {
@@ -73,8 +81,9 @@ describe("api/live rate limiting", () => {
     const limited = await POST(postRequest({ prompt: "Plan a surface" }, `${IP}, 198.51.100.1`));
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(Number(limited.headers.get("Retry-After"))).toBeLessThanOrEqual(120);
     const limitedBody = await limited.json() as { error: { type: string; message: string } };
-    expect(limitedBody.error).toEqual({ type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." });
+    expect(limitedBody.error).toEqual({ type: "rate_limited", message: "Free demo limit reached for this IP (60 live runs / 2 min). Add your own free key in Live settings or continue in Instant mode." });
     expect(fetchMock).not.toHaveBeenCalled();
     const byok = await POST(postRequest({ prompt: "Plan a surface", byok: { apiKey: "demo-byok-key", provider: "openui-gateway", baseUrl: "https://provider.example/v1" } }, IP));
     expect(byok.status).toBe(200);

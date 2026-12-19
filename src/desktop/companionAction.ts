@@ -12,7 +12,7 @@ import type { AccessoryAction, AccessoryCategory, AccessoryId } from "@/componen
 import { formatToolCatalogForPrompt, isDrawableToolId, TOOL_CATALOG_BY_ID, type DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart } from "@/engine/types";
 
-export type DesktopOpenUiMode = "auto" | "notebook" | "rich" | "clarify";
+export type DesktopOpenUiMode = "auto" | "multi" | "notebook" | "rich" | "clarify";
 
 export type CompanionAiAction =
   | { readonly kind: "multi" }
@@ -45,7 +45,7 @@ export const COMPANION_ACTION_PROMPT =
   `MONID ROUTING (strict — ONLY when the prompt names a concrete product, brand, platform, or topic AND asks for live web data): ` +
   `(live social trends/buzz/viral on TikTok/YouTube/X -> monid-trend, reviews/opinions/best prices of a NAMED product/brand -> monid-review, recent news/market watch on a NAMED topic -> monid-signal). ` +
   `NEVER trigger Monid when the user asks a vague/context-free question with NO named product or topic (e.g. "quel est le meilleur modèle ?", "lequel est le mieux ?", "c'est lequel le top ?" without specifying what or without a linked window) — instead emit [CANNOT] with a brief 1-line clarifying question asking what domain/product they mean or inviting them to link a window. ` +
-  `When the user explicitly requests 2+ tools OR a tool + notebook at the same time (e.g. "un notebook et un minuteur", "un minuteur et ma liste de courses"), output [OPEN:multi] instead of picking only one tool.\n` +
+  `When the user explicitly requests 2+ tools OR a tool + notebook at the same time (e.g. "un notebook et un minuteur", "ma routine du matin et un décompte", "un minuteur et ma liste de courses"), output [OPEN:multi] instead of picking only one tool.\n` +
   `2. [OPEN:clarify] — Route any ambiguous or multi-domain request that could fit 3+ different tools (e.g. "Organise ma semaine", "Organize my week", "Organise ma journée", "Aide-moi à m'organiser", "Gère mon budget", "Aide-moi pour ce soir") to OutilClarify with 3–4 concrete clickable choices (e.g. tâches/planning, repas, budget, agenda) instead of guessing one tool.\n` +
   `3. [DRAW:<concise brief>] — Draw a rich interactive OpenUI visualization using formaLibrary components: comparisons (A vs B -> WeightedMatrix), ` +
   `invoices/PDF summaries & multi-category cost breakdowns (MetricStrip + BudgetSplit), sortable CSV/tabular grids (DataTable), project roadmaps/schedules/ICS timelines (TimelineBoard), ` +
@@ -194,6 +194,7 @@ export function parseCompanionAction(rawReply: string, userPrompt = "", hasAttac
 }
 
 export function buildOpenUiPromptForAction(action: CompanionAiAction, userPrompt: string, lang: "fr" | "en" = "en"): { prompt: string; mode: DesktopOpenUiMode; targetToolId?: DrawableToolId } | null {
+  if (action.kind === "multi") return { prompt: userPrompt, mode: "multi" };
   if (action.kind === "clarify") return { prompt: userPrompt || action.brief || "", mode: "clarify" };
   if (action.kind === "notebook") return { prompt: `${lang === "fr" ? "Carnet" : "Notebook"} — ${userPrompt}`, mode: "notebook" };
   if (action.kind === "logs") return { prompt: userPrompt, mode: "auto" };
@@ -216,7 +217,7 @@ export function dispatchCompanionAiAction(
   attachments?: readonly LiveAttachmentPart[],
 ): void {
   const att = attachments?.length ? attachments : undefined;
-  if (action.kind === "multi") { ops.onRunOpenUiPrompt?.(userPrompt, extraContext || undefined, "auto", undefined, att); return; }
+  if (action.kind === "multi") { ops.onRunOpenUiPrompt?.(userPrompt, extraContext || undefined, "multi", undefined, att); return; }
   if (action.kind === "files") { ops.onOpenExplorer(); return; }
   if (action.kind === "web") { ops.onOpenChromeSearch(action.query); return; }
   if (action.kind === "style") { ops.onStyleAction?.(action.action); return; }

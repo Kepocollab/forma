@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkServerRateLimit, extractClientIp } from "./rateLimit.js";
+import { checkServerRateLimit, extractClientIp, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from "./rateLimit.js";
 import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
 import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
 import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, wantsLowReasoning } from "../server/providerModels.js";
@@ -251,7 +251,7 @@ export async function POST(request: Request): Promise<Response> {
   if (resolved === null || approved && !sameReviewedRoute(approved.route, expectedRoute)) return errorResponse(409, "reviewed_route_changed", "The approved AI route changed. Review the new route before sending.");
   if (!resolved.byok) {
     const limit = checkServerRateLimit(extractClientIp(request.headers));
-    if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: "Free demo limit reached for this IP (20 live runs / 10 min). Add your own free key in Live settings or continue in Instant mode." } }, { "Retry-After": String(limit.retryAfterSec) });
+    if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: `Free demo limit reached for this IP (${RATE_LIMIT_MAX_REQUESTS} live runs / ${Math.round(RATE_LIMIT_WINDOW_MS / 60_000)} min). Add your own free key in Live settings or continue in Instant mode.` } }, { "Retry-After": String(limit.retryAfterSec) });
   }
   const strictSys = !approved && !isPatchMode(record) && rawAddendum.startsWith("STRICT:");
   let systemPrompt: string;

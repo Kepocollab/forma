@@ -19,7 +19,7 @@ export type MonidPhase = "think" | "work" | "done" | "error";
 /** Explicit Monid target first; otherwise fuzzy FR/EN prompt routing (never in notebook mode). */
 export function resolveMonidTarget(activeTargetTool: DrawableToolId | undefined, prompt: string, mode: DesktopOpenUiMode): MonidToolId | null {
   if (activeTargetTool && isMonidToolId(activeTargetTool)) return activeTargetTool;
-  if (!activeTargetTool && mode !== "notebook") {
+  if (!activeTargetTool && mode !== "notebook" && mode !== "multi") {
     const hit = routeMonidPrompt(prompt);
     if (hit) return hit.toolId;
   }

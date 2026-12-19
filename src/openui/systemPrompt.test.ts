@@ -130,7 +130,12 @@ describe("system prompts", () => {
     expect(cloud).toContain("@PatchSurface");
 
     // Representative examples present in both prompts
-    for (const marker of ["WeeklyEnvelopes(", "BillSplit(", "GitCommitBox(", "GmailStack(", "root = Surface([menu, shop])", "OutilClarify("]) {
+    for (const marker of [
+      "WeeklyEnvelopes(", "BillSplit(", "GitCommitBox(", "GmailStack(",
+      "root = Surface([menu, shop])", "root = Surface([routine, countdown])",
+      'MorningRoutine("08:30"', 'CountdownBlock(["Lancement:2027-03-15"]',
+      "OutilClarify(",
+    ]) {
       expect(direct, `direct-prompt.txt missing example marker: ${marker}`).toContain(marker);
       expect(cloudDecodedText, `cloud-prompt.txt missing example marker: ${marker}`).toContain(marker);
     }

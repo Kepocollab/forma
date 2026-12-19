@@ -32,6 +32,7 @@ import {
   parseHmToMin,
   parseLeavePaste,
   parseRoutinePaste,
+  parseRoutineStep,
   parseTimerPaste,
   wakeOf,
   wakes,
@@ -167,6 +168,7 @@ describe("Selection, Copy/Paste & Shared RecipeCard timer sync", () => {
 
     // 02 Routine
     expect(parseRoutinePaste("Yoga:15\nCafé:8")).toEqual([{ name: "Yoga", dur: 15 }, { name: "Café", dur: 8 }]);
+    expect(parseRoutineStep("Café 15 min", 1)).toMatchObject({ name: "Café", dur: 15, on: true });
     expect(parseRoutinePaste("rien ici")).toEqual([]);
     const selRoutine = applyOutilSelection({ selectedIds: [], anchorId: null }, "s1", ["s1", "s2"]);
     expect(formatRoutineCopy([{ id: "s1", name: "Douche", dur: 12, on: true }, { id: "s2", name: "Café", dur: 8, on: true }], selRoutine.selectedIds)).toBe("Douche : 12 min");
@@ -179,6 +181,7 @@ describe("Selection, Copy/Paste & Shared RecipeCard timer sync", () => {
 
     // 04 SleepCycles
     expect(parseHmToMin("06:30")).toBe(390);
+    expect(parseHmToMin("9h")).toBe(540);
     expect(formatSleepCopy(23 * 60 + 15, 7 * 60, 5, "fr")).toBe("Coucher 23:15 → Réveil 07:00 (5 cycles · 7 h 30)");
 
     // 05 CountdownBlock

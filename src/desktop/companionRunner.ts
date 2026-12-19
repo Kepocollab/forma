@@ -179,7 +179,7 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
       if (fb?.kind === "multi") {
         markOfflinePromptHint(text);
         env.setBase("idle");
-        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", undefined, att);
+        env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "multi", undefined, att);
         return;
       }
       if (fb?.kind === "clarify") {

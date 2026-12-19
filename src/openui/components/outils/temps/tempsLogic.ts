@@ -11,11 +11,11 @@ export function normalizeMin(minutes: number): number {
 }
 
 export function parseHmToMin(raw: string): number | null {
-  const match = /\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b/.exec(raw.trim());
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+  const trimmed = raw.trim();
+  const match = /\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b/.exec(trimmed);
+  if (match) return Number(match[1]) * 60 + Number(match[2]);
+  const bare = /\b([01]?\d|2[0-3])\s*[hH]\b/.exec(trimmed);
+  return bare ? Number(bare[1]) * 60 : null;
 }
 
 export function parseToolJson<T>(raw: string | undefined): T | null {
@@ -175,9 +175,10 @@ export function parseRoutineStep(raw: string, idx: number): RoutineStep | null {
   const clean = raw.trim();
   if (!clean) return null;
   const parts = clean.split(":");
-  const name = (parts[0] ?? "").trim();
+  const space = parts.length === 1 ? /^([^:\d]{1,36}?)\s+(\d{1,2})\s*(?:min(?:utes?)?|mn|m)?$/i.exec(clean) : null;
+  const name = (space?.[1] ?? parts[0] ?? "").trim();
   if (!name) return null;
-  const parsedDur = parts[1] !== undefined ? Number(parts[1].replace(/[^\d]/g, "")) : 10;
+  const parsedDur = space ? Number(space[2]) : parts[1] !== undefined ? Number(parts[1].replace(/[^\d]/g, "")) : 10;
   const durVal = Number.isFinite(parsedDur) && parsedDur > 0 ? clamp(Math.round(parsedDur), 1, 90) : 10;
   return { id: `step-${idx}-${name.toLowerCase().replace(/\s+/g, "-")}`, name, dur: durVal, on: parts[2]?.trim().toLowerCase() !== "off" };
 }

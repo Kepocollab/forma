@@ -3,8 +3,8 @@
  * Only the operator's env key is limited; visitor BYOK keys never reach this.
  * State is in-memory per serverless instance (best-effort anti-abuse, not billing).
  */
-export const RATE_LIMIT_MAX_REQUESTS = 20;
-export const RATE_LIMIT_WINDOW_MS = 600_000;
+export const RATE_LIMIT_MAX_REQUESTS = 60;
+export const RATE_LIMIT_WINDOW_MS = 120_000;
 const MAX_TRACKED_IPS = 2000;
 
 export interface RateLimitResult {
@@ -42,7 +42,7 @@ function pruneStaleBuckets(now: number): void {
 
 /**
  * Records one attempt for `ip` and reports whether it may proceed:
- * at most 20 allowed live runs per rolling 10 minutes. Blocked attempts
+ * at most 60 allowed live runs per rolling 2 minutes. Blocked attempts
  * are not recorded, so the window always slides forward.
  */
 export function checkServerRateLimit(ip: string, now: number = Date.now()): RateLimitResult {

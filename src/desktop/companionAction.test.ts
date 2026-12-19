@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createParser } from "@openuidev/lang-core";
+import { formaLibrary } from "@/openui/library";
+import { isGitHubOrGitTopic, routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
 import { classifyDesktopPrompt, cleanBubbleReply, offlineFallbackDesktopIntent } from "./companionSpeech";
-import { buildOpenUiPromptForAction, parseCompanionAction } from "./companionAction";
+import { buildOpenUiPromptForAction, dispatchCompanionAiAction, parseCompanionAction } from "./companionAction";
 import { buildOverlaySystemAddendum, isActiveOverlaySurface } from "./desktopOpenUiActions";
 import { buildLocalFallback } from "./desktopOpenUiHelpers";
 
@@ -120,5 +123,44 @@ describe("Broad writing requests & real-AI [OPEN:...] action dispatch", () => {
     expect(offlineFallbackDesktopIntent(vsPrompt, "fr")).toEqual({ kind: "draw" });
     const vsProgram = buildLocalFallback(vsPrompt, undefined, "rich", "fr", [], "");
     expect(vsProgram).toContain("WeightedMatrix(");
+  });
+
+  it("routes [OPEN:multi] with MorningRoutine + CountdownBlock pre-filled and never injects off-topic GitHubPrGate", () => {
+    const prompt = "J'ai un appel important demain à 9h, prépare ma routine du matin : douche 10 min, café 15 min, relecture notes 20 min, et un décompte jusqu'au 20 décembre 2026";
+    expect(parseCompanionAction("[OPEN:multi]", prompt)).toEqual({ action: { kind: "multi" }, cannot: false, text: "" });
+    expect(parseCompanionAction("[OPEN:routine] [OPEN:rebours]", prompt)).toEqual({ action: { kind: "multi" }, cannot: false, text: "" });
+    expect(buildOpenUiPromptForAction({ kind: "multi" }, prompt, "fr")).toEqual({ prompt, mode: "multi" });
+
+    const dispatched: Array<{ mode?: string; targetToolId?: string }> = [];
+    dispatchCompanionAiAction({ kind: "multi" }, prompt, "", {
+      onOpenExplorer: () => {},
+      onOpenChromeSearch: () => {},
+      onRunOpenUiPrompt: (_p, _ctx, mode, targetToolId) => { dispatched.push({ mode, targetToolId }); },
+    }, "fr");
+    expect(dispatched).toEqual([{ mode: "multi", targetToolId: undefined }]);
+
+    const multiAddendum = buildOverlaySystemAddendum(undefined, "multi", false, "fr");
+    expect(multiAddendum).toContain("CountdownBlock");
+    expect(multiAddendum).toContain("MorningRoutine");
+    expect(multiAddendum).toContain("NEVER emit a Git or GitHub tool");
+
+    expect(isGitHubOrGitTopic(prompt)).toBe(false);
+    expect(routeGitOutilPrompt(prompt, "en")).toBeNull();
+    expect(routeGitOutilPrompt(prompt, "fr")).toBeNull();
+    expect(offlineFallbackDesktopIntent(prompt, "en")).toEqual({ kind: "multi" });
+
+    const parser = createParser(formaLibrary.toJSONSchema(), "Surface");
+    for (const uiLang of ["fr", "en"] as const) {
+      const code = buildLocalFallback(prompt, undefined, "multi", uiLang, [], "");
+      expect(code).toContain('MorningRoutine("09:00", ["Douche:10","Café:15","Relecture notes:20"]');
+      expect(code).toContain('CountdownBlock(["Échéance:2026-12-20"]');
+      expect(code).not.toContain("GitHubPrGate");
+      expect(code).not.toContain("Active pull request");
+      expect(code).not.toContain('"08:15"');
+      const parsed = parser.parse(code);
+      expect(parsed.meta.errors).toEqual([]);
+      expect(parsed.meta.unresolved).toEqual([]);
+      expect(parsed.meta.orphaned).toEqual([]);
+    }
   });
 });

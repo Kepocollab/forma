@@ -87,4 +87,21 @@ describe("Ambiguous & explicit Git/GitHub prompts (never routed to Chrome web se
       expect(offlineFallbackDesktopIntent(p, "fr")?.kind, p).toBe("tool");
     }
   });
+
+  it("never triggers Git/GitHub tools on everyday non-code words like 'relecture notes' or 'product review'", () => {
+    const nonGitPrompts = [
+      "Prépare ma routine du matin : douche 10 min, café 15 min, relecture notes 20 min",
+      "Relecture de mon CV avant l'entretien",
+      "Product review of Sony headphones",
+      "J'ai un conflit d'horaire demain",
+      "Do 20 push ups every morning",
+    ];
+    for (const p of nonGitPrompts) {
+      expect(isGitHubOrGitTopic(p), p).toBe(false);
+      expect(routeGitOutilPrompt(p, "fr"), p).toBeNull();
+      expect(routeGitOutilPrompt(p, "en"), p).toBeNull();
+    }
+    expect(routeGitOutilPrompt("Relecture de ma PR", "fr")?.toolIds).toEqual(["gh-pr"]);
+    expect(routeGitOutilPrompt("Code review on this pull request", "en")?.toolIds).toEqual(["gh-pr"]);
+  });
 });

@@ -8,7 +8,7 @@ import { emitOutilToast } from "@/openui/components/outils/cadre/outilKit";
 import { buildToolStrictPrompt } from "@/openui/toolStrictPrompts";
 import { preloadSavedCreationChunks } from "./creationsBridge";
 import type { DesktopOpenUiMode } from "./companionAction";
-import { DESKTOP_RICH_ADDENDUM, FOLLOW_UP_SURFACE_ADDENDUM, STRICT_NOTEBOOK_ONLY, type OverlayReplayReq } from "./desktopOpenUiHelpers";
+import { DESKTOP_MULTI_ADDENDUM, DESKTOP_RICH_ADDENDUM, FOLLOW_UP_SURFACE_ADDENDUM, STRICT_NOTEBOOK_ONLY, type OverlayReplayReq } from "./desktopOpenUiHelpers";
 import { hasFallbackCard, hasProgramComponent } from "./desktopOverlayPlacement";
 
 const STRICT_CLARIFY_ONLY =
@@ -56,6 +56,7 @@ export function buildOverlaySystemAddendum(
   fromClarify = false,
 ): string {
   const isClarify = !targetToolId && notebookOnlyOrMode === "clarify";
+  const isMulti = !targetToolId && notebookOnlyOrMode === "multi";
   const notebookOnly = !targetToolId && (notebookOnlyOrMode === true || notebookOnlyOrMode === "notebook");
   const base = targetToolId
     ? buildToolStrictPrompt(targetToolId, lang)
@@ -63,7 +64,9 @@ export function buildOverlaySystemAddendum(
       ? `${STRICT_CLARIFY_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
       : notebookOnly
         ? `${STRICT_NOTEBOOK_ONLY}\nUse ${JSON.stringify(lang)} for the final lang argument.`
-        : DESKTOP_RICH_ADDENDUM;
+        : isMulti
+          ? DESKTOP_MULTI_ADDENDUM
+          : DESKTOP_RICH_ADDENDUM;
   const withFollowUp = sendCurrentCode && !targetToolId && !isClarify ? `${base}\n${FOLLOW_UP_SURFACE_ADDENDUM}` : base;
   return fromClarify ? `${withFollowUp}\n${CLARIFY_PICK_ADDENDUM}` : withFollowUp;
 }
