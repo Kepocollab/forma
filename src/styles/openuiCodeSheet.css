@@ -10,6 +10,7 @@
   transform-origin: 100% 100%; will-change: transform, opacity;
   animation: oui-sheet-in 240ms var(--ease-morph, cubic-bezier(.45, 0, .15, 1)) both;
 }
+html[data-shell="native"] .oui-sheet { bottom: 78px; }
 .oui-sheet[data-closing="true"] {
   pointer-events: none;
   animation: oui-sheet-out 195ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards;
@@ -32,7 +33,7 @@
   font: 600 12px/1 var(--font-sans); letter-spacing: 0.01em; color: var(--fg); white-space: nowrap;
 }
 .oui-sheet-meta {
-  font: 500 11px/1 var(--font-mono); color: var(--fg-muted); font-variant-numeric: tabular-nums;
+  font: 500 12px/1 var(--font-sans); color: var(--fg-muted); font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .oui-sheet-actions { display: inline-flex; align-items: center; gap: 2px; }

@@ -24,7 +24,8 @@ import { markOfflinePromptHint } from "./desktopOverlayPlacement";
 import { classifyLiveError, notifyLiveError } from "./liveErrorNotice";
 
 const THINK_MS = 40, WORK_MS = 120, CANNOT_BEAT_MS = 60;
-const MULTI_BLOCK_OR_COMPARE_RE = /\b(?:dashboard|tableau de bord|breakdown|r[ée]partition|multi[- ]?(?:bloc|block|panel|section|view|widget)|overview|vue d['’]ensemble|compar(?:e|er|atif|aison|ison)|vs\.?|versus|contre)\b/i;
+const MULTI_BLOCK_RE = /\b(?:dashboard|tableau de bord|breakdown|r[ée]partition|multi[- ]?(?:bloc|block|panel|section|view|widget)|overview|vue d['’]ensemble)\b/i;
+const COMPARE_WORD_RE = /\b(?:compar(?:e|er|atif|aison|ison)|vs\.?|versus|contre)\b/i;
 const normStarter = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, " ");
 const STARTER_ROUTE_BY_INDEX: ReadonlyArray<{ mode: DesktopOpenUiMode; toolId?: DrawableToolId }> = [
   { mode: "auto", toolId: "addition" },
@@ -192,13 +193,14 @@ export function executeDesktopPrompt(text: string, extraContext: string, env: Co
     }
     const explicitTool = fb?.kind === "tool" && (!isMonidToolId(fb.toolId) || routeMonidPrompt(text)?.confidence === "explicit") ? fb.toolId : undefined;
     const isCompare = buildDesktopCompareFallback(text, env.lang) !== null;
-    if (isCompare) {
+    if (isCompare && !explicitTool) {
       if (env.offline) markOfflinePromptHint(text);
       env.setBase("idle");
       env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "rich", undefined, att);
       return;
     }
-    if (explicitTool && (env.offline || !MULTI_BLOCK_OR_COMPARE_RE.test(text))) {
+    const compareBlocked = COMPARE_WORD_RE.test(text) && explicitTool !== "kilo";
+    if (explicitTool && (env.offline || (!MULTI_BLOCK_RE.test(text) && !compareBlocked))) {
       if (env.offline) markOfflinePromptHint(text);
       env.setBase("idle");
       env.ops.onRunOpenUiPrompt?.(text, extraContext || undefined, "auto", explicitTool, att);

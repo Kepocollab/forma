@@ -18,6 +18,8 @@ tmp/
 .impeccable/
 .playwright-tmp/
 .forma-data/
+.vercel/
+mockups/
 *.tsbuildinfo
 
 # Tauri desktop build outputs

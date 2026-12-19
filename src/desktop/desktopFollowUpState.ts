@@ -1,3 +1,5 @@
+import { parseCriterionLabels, parseCustomCriteria, parseScoreOverrides, parseStoredCandidates } from "../openui/components/interactive/weightedContext";
+
 /**
  * Reconciles live `$state` with a follow-up OpenUI program so stale `$state` JSON never shadows
  * updated component props (e.g. adding Disney+ 10€ to an open SubDial) while untouched widgets
@@ -6,6 +8,8 @@
 const STATE_DECL_RE = /^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\n]+)$/gm;
 const COMP_STMT_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Z][A-Za-z0-9_]*\s*\([^\n]*)$/gm;
 const VAR_REF_RE = /\$[A-Za-z_][A-Za-z0-9_]*/g;
+const MATRIX_SUFFIXES = ["customCriteria", "customCandidates", "scoreOverrides", "criterionLabels"] as const;
+type MatrixSuffix = (typeof MATRIX_SUFFIXES)[number];
 
 function parseStateDecls(code: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -51,10 +55,14 @@ function parseLiteral(raw: string): { ok: true; value: unknown } | { ok: false }
   }
 }
 
-function hasLiveValue(value: unknown): boolean {
-  const inner = typeof value === "object" && value !== null && !Array.isArray(value) && "value" in value
+function unwrapStateValue(value: unknown): unknown {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && "value" in value
     ? (value as { value: unknown }).value
     : value;
+}
+
+function hasLiveValue(value: unknown): boolean {
+  const inner = unwrapStateValue(value);
   if (inner === undefined || inner === null) return false;
   if (typeof inner === "string") return inner.trim().length > 0 && inner.trim() !== "{}";
   return true;
@@ -64,6 +72,89 @@ function replaceStateDecl(code: string, dollarKey: string, literal: string): str
   const escaped = dollarKey.replace("$", "\\$");
   const rx = new RegExp(`^(\\s*)${escaped}\\s*=\\s*[^\\n]+$`, "m");
   return rx.test(code) ? code.replace(rx, (_all, indent: string) => `${indent}${dollarKey} = ${literal}`) : code;
+}
+
+function matchMatrixSuffix(key: string, raw: unknown): MatrixSuffix | null {
+  for (const suffix of MATRIX_SUFFIXES) {
+    if (key === `weightedMatrix.${suffix}`) return suffix;
+    if (!key.endsWith(`.${suffix}`)) continue;
+    const isMatrix = typeof raw === "object" && raw !== null && !Array.isArray(raw) && (raw as { componentType?: unknown }).componentType === "WeightedMatrix";
+    if (key.includes("weightedMatrix") || isMatrix) return suffix;
+  }
+  return null;
+}
+
+function extractCalls(code: string, fnName: string): string[] {
+  const out: string[] = [];
+  const rx = new RegExp(`\\b${fnName}\\s*\\(`, "g");
+  for (let m = rx.exec(code); m; m = rx.exec(code)) {
+    let depth = 0, quote: string | null = null;
+    for (let i = m.index + m[0].length - 1; i < code.length; i += 1) {
+      const ch = code[i];
+      if (quote) { if (ch === "\\") i += 1; else if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === "(") depth += 1;
+      else if (ch === ")" && (depth -= 1) === 0) { out.push(code.slice(m.index, i + 1)); break; }
+    }
+  }
+  return out;
+}
+
+function scoresEmbedded(call: string, scores: readonly number[]): boolean {
+  return scores.length === 0 || new RegExp(`\\[\\s*${scores.join("\\s*,\\s*")}(?:\\s*,|\\s*\\])`).test(call);
+}
+
+function isMatrixEntryEmbedded(
+  suffix: MatrixSuffix, raw: unknown, nextCode: string,
+  criterionCalls: readonly string[], candidateCalls: readonly string[],
+): boolean {
+  const val = unwrapStateValue(raw);
+  if (suffix === "customCriteria") {
+    const items = parseCustomCriteria(val);
+    return items.length === 0 || items.every((c) =>
+      nextCode.includes(`MatrixCriterion(${JSON.stringify(c.id)}`) ||
+      criterionCalls.some((call) => call.includes(JSON.stringify(c.id)) || call.includes(JSON.stringify(c.label))));
+  }
+  if (suffix === "customCandidates") {
+    const items = parseStoredCandidates(val);
+    return items.length === 0 || items.every((c) =>
+      nextCode.includes(`MatrixCandidate(${JSON.stringify(c.id)}`) ||
+      candidateCalls.some((call) => call.includes(JSON.stringify(c.id)) || call.includes(JSON.stringify(c.name))));
+  }
+  if (suffix === "criterionLabels") {
+    const labels = Object.values(parseCriterionLabels(val));
+    return labels.length === 0 || labels.every((label) => criterionCalls.some((call) => call.includes(JSON.stringify(label))));
+  }
+  const overrides = Object.entries(parseScoreOverrides(val));
+  return overrides.length === 0 || overrides.every(([id, scores]) => {
+    const idTok = JSON.stringify(id);
+    const call = candidateCalls.find((c) => c.includes(idTok));
+    return call !== undefined && scoresEmbedded(call, scores);
+  });
+}
+
+export interface PurgedMatrixState {
+  readonly state: Record<string, unknown>;
+  readonly purged: boolean;
+}
+
+export function purgeSerializedMatrixState(
+  nextCode: string,
+  currentState: Readonly<Record<string, unknown>>,
+): PurgedMatrixState {
+  const nextState: Record<string, unknown> = { ...currentState };
+  if (!nextCode.includes("WeightedMatrix")) return { state: nextState, purged: false };
+  const criterionCalls = extractCalls(nextCode, "MatrixCriterion");
+  const candidateCalls = extractCalls(nextCode, "MatrixCandidate");
+  let purged = false;
+  for (const [key, raw] of Object.entries(nextState)) {
+    const suffix = matchMatrixSuffix(key, raw);
+    if (suffix && isMatrixEntryEmbedded(suffix, raw, nextCode, criterionCalls, candidateCalls)) {
+      delete nextState[key];
+      purged = true;
+    }
+  }
+  return { state: nextState, purged };
 }
 
 export interface ReconciledFollowUpState {
@@ -128,5 +219,6 @@ export function reconcileFollowUpState(
     }
   }
 
-  return { code, state: nextState, rehydrate };
+  const purgedMatrix = purgeSerializedMatrixState(code, nextState);
+  return { code, state: purgedMatrix.purged ? purgedMatrix.state : nextState, rehydrate: rehydrate || purgedMatrix.purged };
 }

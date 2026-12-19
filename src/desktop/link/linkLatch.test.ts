@@ -80,7 +80,7 @@ describe("linkPerch: smooth perch, pull-off snap, and Escape guard", () => {
 });
 
 describe("linkDom: layer-offset memoization, ring reset, and viewport hint clamp", () => {
-  it("updates svg and ring when layer origin shifts even if window box is unchanged", () => {
+  it("translates svg and ring on GPU without resizing on pure position or layer shifts", () => {
     const refs = makeDomRefs();
     let resizes = 0;
     const entry: SkinEntry = {
@@ -88,26 +88,50 @@ describe("linkDom: layer-offset memoization, ring reset, and viewport hint clamp
       el: null,
       s: { resize: () => { resizes += 1; } } as unknown as SkinEntry["s"],
       base: { x: 100, y: 120, w: 500, h: 400 },
-      key: "",
+      sizeKey: "",
+      posKey: "",
     };
     const realWin: LinkWindow = { id: "real-1", el: null, title: "Notes", z: 9, radius: 10, rect: entry.base, kind: "real" };
     syncSkinGeometry(entry, refs, { x: 0, y: 0 }, realWin);
-    expect(refs.svg?.style.left).toBe("40px");
-    expect(refs.ring?.style.left).toBe("100px");
+    expect(refs.svg?.style.translate).toBe("40.0px 10.0px");
+    expect(refs.ring?.style.translate).toBe("100.0px 120.0px");
+    expect(refs.svg?.style.left).toBeUndefined();
+    expect(refs.svg?.style.top).toBeUndefined();
+    expect(refs.ring?.style.left).toBeUndefined();
+    expect(refs.ring?.style.top).toBeUndefined();
     expect(resizes).toBe(1);
 
+    // Pure layer shift updates translate only; LiquidSkin.resize is skipped.
     syncSkinGeometry(entry, refs, { x: 20, y: 10 }, realWin);
-    expect(refs.svg?.style.left).toBe("20px");
-    expect(refs.svg?.style.top).toBe("0px");
-    expect(refs.ring?.style.left).toBe("80px");
+    expect(refs.svg?.style.translate).toBe("20.0px 0.0px");
+    expect(refs.ring?.style.translate).toBe("80.0px 110.0px");
+    expect(resizes).toBe(1);
+
+    // Pure window position shift updates translate only; LiquidSkin.resize stays at 1.
+    entry.base = { x: 140, y: 150, w: 500, h: 400 };
+    syncSkinGeometry(entry, refs, { x: 20, y: 10 }, { ...realWin, rect: entry.base });
+    expect(refs.svg?.style.translate).toBe("60.0px 30.0px");
+    expect(refs.ring?.style.translate).toBe("120.0px 140.0px");
+    expect(resizes).toBe(1);
+
+    // Resize triggers LiquidSkin.resize and updates width/height.
+    entry.base = { x: 140, y: 150, w: 540, h: 420 };
+    syncSkinGeometry(entry, refs, { x: 20, y: 10 }, { ...realWin, rect: entry.base });
+    expect(refs.svg?.style.width).toBe("660px");
+    expect(refs.ring?.style.width).toBe("540px");
     expect(resizes).toBe(2);
 
+    // Switching to a DOM window clears ring translate and phase, and resizes once.
     const domWin: LinkWindow = { id: "chrome", el: {} as HTMLElement, title: "Chrome", z: 12, radius: 12, rect: entry.base, kind: "dom" };
     if (refs.ring) refs.ring.dataset.phase = "linked";
     syncSkinGeometry(entry, refs, { x: 20, y: 10 }, domWin);
-    expect(refs.ring?.style.left).toBe("");
+    expect(refs.ring?.style.translate).toBe("");
+    expect(refs.ring?.style.width).toBe("");
+    expect(refs.ring?.style.height).toBe("");
+    expect(refs.ring?.style.borderRadius).toBe("");
     expect(refs.ring?.style.zIndex).toBe("");
     expect(refs.ring?.dataset.phase).toBe("");
+    expect(resizes).toBe(3);
   });
 
   it("clamps placeLinkHint inside the viewport and clears data-show on clearLinkHint", () => {

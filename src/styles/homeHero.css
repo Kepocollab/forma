@@ -218,6 +218,18 @@
   .fm-home-recent {
     justify-content: flex-start;
   }
+
+  .fm-recent-pill {
+    min-height: 40px;
+    padding: 8px 13px;
+  }
+}
+
+@media (pointer: coarse) {
+  .fm-recent-pill {
+    min-height: 40px;
+    padding: 8px 13px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

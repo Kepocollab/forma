@@ -80,7 +80,7 @@ export function useLinkTracking({
     let cur = skin.current;
     if (!cur || cur.id !== w.id || cur.el !== w.el || (w.el !== null && !w.el.isConnected)) {
       cur?.s.destroy();
-      cur = { id: w.id, el: w.el, s: new LiquidSkin(w.el, r.path, r.svg, r.bead, r.clip), base: w.rect, key: "" };
+      cur = { id: w.id, el: w.el, s: new LiquidSkin(w.el, r.path, r.svg, r.bead, r.clip), base: w.rect, sizeKey: "", posKey: "" };
       skin.current = cur;
       r.svg.style.setProperty("--lk-fill", surfaceColor(w.el));
     }
@@ -111,8 +111,10 @@ export function useLinkTracking({
   // Follow targeted window moves/resizes/close without polling at rest.
   useEffect(() => {
     if (!enabled || phase === "idle") return undefined;
-    let raf = 0, lastZ: number | null = null, stopped = false, observedEl: HTMLElement | null = null;
-    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0;
+    let raf = 0, stopped = false, observedEl: HTMLElement | null = null;
+    let lastMeta: { id: string; title: string; z: number; w: number; h: number } | null = null;
+    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0, infoTimer = 0;
+    const clearInfoTimer = () => { if (infoTimer) { window.clearTimeout(infoTimer); infoTimer = 0; } };
     const schedule = () => { if (!stopped && !raf) raf = requestAnimationFrame(run); };
     const mo = new MutationObserver(schedule), closingObs = new MutationObserver(schedule), parentObs = new MutationObserver(schedule);
     const bindEl = (el: HTMLElement | null) => {
@@ -138,15 +140,36 @@ export function useLinkTracking({
       }
       bindEl(w.el);
       const before = skin.current?.base, cur = skinOn(w);
-      const moved = Boolean(before && cur && (
-        Math.abs(before.x - cur.base.x) > 0.5 || Math.abs(before.y - cur.base.y) > 0.5
-        || Math.abs(before.w - cur.base.w) > 0.5 || Math.abs(before.h - cur.base.h) > 0.5
+      const posMoved = Boolean(before && cur && (
+        Math.abs(before.x - cur.base.x) > 0.15 || Math.abs(before.y - cur.base.y) > 0.15
+      ));
+      const sizeMoved = Boolean(before && cur && (
+        Math.abs(before.w - cur.base.w) > 0.5 || Math.abs(before.h - cur.base.h) > 0.5
       ));
       const doSnap = resized; resized = false;
-      const zChanged = lastZ !== null && w.z !== lastZ;
-      if (lastZ === null && phaseRef.current === "linked") lastZ = w.z;
-      if (cur && phaseRef.current === "linked" && (moved || zChanged || doSnap)) {
-        lastZ = w.z; perchNow(false, doSnap); setInfo(infoOf(w, cur.base));
+      const metaChanged = Boolean(cur && lastMeta !== null && (
+        lastMeta.id !== w.id || lastMeta.title !== w.title || lastMeta.z !== w.z
+        || Math.abs(lastMeta.w - cur.base.w) > 0.5 || Math.abs(lastMeta.h - cur.base.h) > 0.5
+      ));
+      if (cur && phaseRef.current === "linked") {
+        if (lastMeta === null) lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+        if (metaChanged || sizeMoved || doSnap) {
+          clearInfoTimer();
+          lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+          perchNow(false, doSnap);
+          setInfo(infoOf(w, cur.base));
+        } else if (posMoved) {
+          perchNow(false, false);
+          clearInfoTimer();
+          infoTimer = window.setTimeout(() => {
+            infoTimer = 0;
+            if (stopped || phaseRef.current !== "linked") return;
+            const latest = linkWindowById(target.current), latestSkin = skin.current;
+            if (!latest || !latestSkin || latestSkin.id !== latest.id) return;
+            lastMeta = { id: latest.id, title: latest.title, z: latest.z, w: latestSkin.base.w, h: latestSkin.base.h };
+            setInfo(infoOf(latest, latestSkin.base));
+          }, 260);
+        }
       }
       if (w.el?.dataset.morphing === "true") schedule();
     };
@@ -168,7 +191,7 @@ export function useLinkTracking({
     boundsEl?.addEventListener("transitionend", onSlotSettled, true);
     schedule();
     return () => {
-      stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer);
+      stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer); clearInfoTimer();
       offTargets(); bindEl(null);
       window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
       boundsEl?.removeEventListener("transitionend", onSlotSettled, true);

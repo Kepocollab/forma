@@ -3,10 +3,12 @@
  *  target registry, so Trait can link to ANY real window on the desktop — not only Forma's
  *  simulated ones. Never throws outside Tauri or when a command is unavailable. */
 import { useEffect } from "react";
-import { setRealWindows, type RealWindowInfo } from "../link/windowTargets";
+import type { WinBox } from "../link/linkTypes";
+import { patchRealWindowRect, setRealWindows, type RealWindowInfo } from "../link/windowTargets";
 
 interface TauriInvokeWindow extends Window {
   __TAURI_INTERNALS__?: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> };
+  __formaRealRect?: (id: number, x: number, y: number, w: number, h: number) => void;
 }
 
 export interface RealReadBlock {
@@ -128,6 +130,7 @@ export function useNativeRealWindows(enabled: boolean): void {
     }
     let stopped = false, timer = 0, misses = 0, pollEpoch = 0;
     let lastPointerAt = -Infinity, lastPollAt = -Infinity, inFlight = false, repollPending = false;
+    let lastPush: { id: number; at: number; rect: WinBox } | null = null;
     const retained = new Map<string, { info: RealWindowInfo; gone: number; index: number }>();
     const schedule = (delay: number) => {
       if (stopped || document.hidden) return;
@@ -141,6 +144,7 @@ export function useNativeRealWindows(enabled: boolean): void {
     const poll = async () => {
       if (stopped || document.hidden || inFlight) return;
       const myEpoch = pollEpoch;
+      const startedAt = performance.now();
       inFlight = true;
       const res = await fetchRealWindows();
       inFlight = false;
@@ -149,6 +153,14 @@ export function useNativeRealWindows(enabled: boolean): void {
       if (myEpoch !== pollEpoch) { repollPending = false; schedule(0); return; }
       if (res) {
         misses = 0;
+        if (lastPush && lastPush.at >= startedAt) {
+          const pushKey = `real-${lastPush.id}`;
+          const idx = res.windows.findIndex((w) => w.id === pushKey);
+          if (idx >= 0) {
+            const r = lastPush.rect;
+            res.windows[idx] = { ...res.windows[idx]!, x: r.x, y: r.y, w: r.w, h: r.h };
+          }
+        }
         const active = isLinkInteractionActive(lastPointerAt);
         const graceLimit = active ? ACTIVE_GRACE_POLLS : IDLE_GRACE_POLLS;
         const linkedId = activeLinkedWindowId();
@@ -197,12 +209,35 @@ export function useNativeRealWindows(enabled: boolean): void {
       if (inFlight) { repollPending = true; return; }
       schedule(0);
     };
+    const onRealRect = (id: number, x: number, y: number, w: number, h: number) => {
+      if (stopped) return;
+      if (!Number.isInteger(id) || id <= 0) return;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return;
+      if (w < 40 || h < 40) return;
+      const rect: WinBox = { x, y, w, h };
+      if (patchRealWindowRect(id, rect)) {
+        lastPush = { id, at: performance.now(), rect };
+        const entry = retained.get(`real-${id}`);
+        if (entry) entry.info = { ...entry.info, ...rect };
+      }
+    };
+    const win = window as TauriInvokeWindow;
+    win.__formaRealRect = onRealRect;
+    const targetObs = new MutationObserver(() => {
+      if (lastPush && lastPush.id !== activeLinkedWindowId()) lastPush = null;
+      if (stopped || document.hidden) return;
+      if (inFlight) { repollPending = true; return; }
+      schedule(0);
+    });
+    targetObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-link-target"] });
     schedule(180);
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      targetObs.disconnect();
+      if (win.__formaRealRect === onRealRect) delete win.__formaRealRect;
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       document.removeEventListener("visibilitychange", onVisibility);
       setRealWindows([]);

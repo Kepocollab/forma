@@ -8,6 +8,7 @@ import { emitOutilToast } from "@/openui/components/outils/cadre/outilKit";
 import { buildToolStrictPrompt } from "@/openui/toolStrictPrompts";
 import { preloadSavedCreationChunks } from "./creationsBridge";
 import type { DesktopOpenUiMode } from "./companionAction";
+import { purgeSerializedMatrixState } from "./desktopFollowUpState";
 import { DESKTOP_MULTI_ADDENDUM, DESKTOP_RICH_ADDENDUM, FOLLOW_UP_SURFACE_ADDENDUM, STRICT_NOTEBOOK_ONLY, notifyLiveError, type OverlayReplayReq } from "./desktopOpenUiHelpers";
 import { hasFallbackCard, hasProgramComponent } from "./desktopOverlayPlacement";
 
@@ -85,7 +86,7 @@ export interface DesktopActionDispatcherDeps {
   readonly codeRef: { current: string };
   readonly stateRef: { current: Record<string, unknown> };
   readonly patchAbortRef: { current: AbortController | null };
-  readonly applyProgram: (nextCode: string, preserveState: boolean) => void;
+  readonly applyProgram: (nextCode: string, preserveState: boolean, nextState?: Record<string, unknown>) => void;
   readonly setReplay: (next: OverlayReplayReq) => void;
   readonly onStatus?: (phase: "think" | "work" | "done" | "error") => void;
 }
@@ -120,14 +121,20 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
         const ac = new AbortController();
         deps.patchAbortRef.current = ac;
         const currentCode = applyStateOverridesToCode(deps.codeRef.current, deps.stateRef.current);
-        const liveState = { ...deps.stateRef.current };
+        const liveState = purgeSerializedMatrixState(currentCode, deps.stateRef.current).state;
         deps.onStatus?.("work");
         void streamLivePatch({ patchId, label, instruction, currentCode, liveState, signal: ac.signal })
           .then((res) => {
             if (ac.signal.aborted) return;
             if (deps.patchAbortRef.current === ac) deps.patchAbortRef.current = null;
             preloadSavedCreationChunks(res.mergedCode);
-            deps.applyProgram(res.mergedCode, true);
+            const cleaned = purgeSerializedMatrixState(res.mergedCode, deps.stateRef.current);
+            if (cleaned.purged) {
+              deps.stateRef.current = cleaned.state;
+              deps.applyProgram(res.mergedCode, true, cleaned.state);
+            } else {
+              deps.applyProgram(res.mergedCode, true);
+            }
             if (label) emitOutilToast(label);
           })
           .catch((err: unknown) => {
@@ -167,7 +174,7 @@ export interface UseDesktopOpenUiActionsOpts {
   readonly offline?: boolean;
   readonly codeRef: { current: string };
   readonly stateRef: { current: Record<string, unknown> };
-  readonly applyProgram: (nextCode: string, preserveState: boolean) => void;
+  readonly applyProgram: (nextCode: string, preserveState: boolean, nextState?: Record<string, unknown>) => void;
   readonly setReplay: (next: OverlayReplayReq) => void;
   readonly onStatus?: (phase: "think" | "work" | "done" | "error") => void;
 }
@@ -187,7 +194,7 @@ export function useDesktopOpenUiActions(opts: UseDesktopOpenUiActionsOpts): Desk
       codeRef: opts.codeRef,
       stateRef: opts.stateRef,
       patchAbortRef,
-      applyProgram: (nextCode, preserveState) => optsRef.current.applyProgram(nextCode, preserveState),
+      applyProgram: (nextCode, preserveState, nextState) => optsRef.current.applyProgram(nextCode, preserveState, nextState),
       setReplay: (next) => optsRef.current.setReplay(next),
       onStatus: (phase) => optsRef.current.onStatus?.(phase),
     });

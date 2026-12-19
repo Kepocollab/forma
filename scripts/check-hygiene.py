@@ -5,7 +5,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCAN_DIRS = [ROOT / "src", ROOT / "engine-rs" / "src", ROOT / "api", ROOT / "server"]
+SCAN_DIRS = [ROOT / "src", ROOT / "engine-rs" / "src", ROOT / "src-tauri" / "src", ROOT / "api", ROOT / "server"]
 SCAN_EXTS = {".ts", ".tsx", ".css", ".rs", ".mjs"}
 MAX_LINES = 300
 

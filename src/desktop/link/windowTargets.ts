@@ -98,6 +98,24 @@ export function realWindowTargets(): readonly LinkWindow[] {
   return real;
 }
 
+/** Hot-path single-window rect patch (60 Hz native push); preserves z order and sibling refs. */
+export function patchRealWindowRect(windowId: number, rect: WinBox): boolean {
+  if (!Number.isInteger(windowId) || windowId <= 0) return false;
+  if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) || !Number.isFinite(rect.w) || !Number.isFinite(rect.h)) return false;
+  if (rect.w < 40 || rect.h < 40) return false;
+  const targetId = `real-${windowId}`;
+  const idx = real.findIndex((w) => w.id === targetId);
+  if (idx < 0) return false;
+  const cur = real[idx]!;
+  if (Math.abs(cur.rect.x - rect.x) <= 0.15 && Math.abs(cur.rect.y - rect.y) <= 0.15
+    && Math.abs(cur.rect.w - rect.w) <= 0.15 && Math.abs(cur.rect.h - rect.h) <= 0.15) return false;
+  const next = real.slice();
+  next[idx] = { ...cur, rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h } };
+  real = next;
+  for (const fn of listeners) fn();
+  return true;
+}
+
 /** Open, visible DOM windows, lowest first (stacking order: z, then document order). */
 export function linkWindows(root: ParentNode | null = typeof document !== "undefined" ? document : null): LinkWindow[] {
   const els = root ? Array.from(root.querySelectorAll<HTMLElement>(`[${LINK_ATTR}]`)) : [];

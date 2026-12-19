@@ -10,7 +10,7 @@ type ToolKind = "notebook" | "rich" | "outil";
 interface ToolTrack { kind: ToolKind; toolId: string; state: string; renderedAt: number; drawStart: number; drawn: boolean }
 
 const TOOL_SEL = ".nb-board-box, .rich-draw-card, .outil-frame";
-const TOOL_CLOSE_SEL = ".nb-board-box .notebook-close-btn, .rich-draw-card > button[aria-label], .outil-frame .outil-close";
+const TOOL_CLOSE_SEL = '.nb-board-box .notebook-close-btn, .rich-draw-card > button[aria-label], .outil-frame .outil-close, [data-testid="widget-action-close"]';
 const HIT_SEL = '[data-native-hit], .ns-handle, .ns-pop, .fs-popup, [data-testid="forma-home-input"], [data-testid="source-attach-btn"], .wd-win, .trait-hit';
 let installed = false;
 

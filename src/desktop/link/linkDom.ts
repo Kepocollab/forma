@@ -18,7 +18,8 @@ export interface SkinEntry {
   el: HTMLElement | null;
   s: LiquidSkin;
   base: WinBox;
-  key: string;
+  sizeKey: string;
+  posKey: string;
 }
 
 export function setLinkRootActive(on: boolean): void {
@@ -63,13 +64,21 @@ export function clearLinkHint(hint: HTMLSpanElement | null): void {
 
 export function syncSkinGeometry(cur: SkinEntry, refs: LinkDomRefs, layer: Point, w: LinkWindow): void {
   const base = cur.base;
-  const key = `${base.x.toFixed(1)},${base.y.toFixed(1)},${base.w.toFixed(1)},${base.h.toFixed(1)},${layer.x.toFixed(1)},${layer.y.toFixed(1)},${w.z},${w.radius}`;
-  if (cur.key === key) return;
-  cur.key = key;
+  const dx = base.x - layer.x, dy = base.y - layer.y;
+  const sizeKey = `${base.w.toFixed(1)},${base.h.toFixed(1)},${w.z},${w.radius},${w.el ? 1 : 0}`;
+  const posKey = `${dx.toFixed(1)},${dy.toFixed(1)}`;
+  const sizeChanged = cur.sizeKey !== sizeKey;
+  const posChanged = cur.posKey !== posKey;
+  if (!sizeChanged && !posChanged) return;
+  if (posChanged) {
+    cur.posKey = posKey;
+    if (refs.svg) refs.svg.style.translate = `${(dx - 60).toFixed(1)}px ${(dy - 110).toFixed(1)}px`;
+    if (refs.ring && !w.el) refs.ring.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
+  }
+  if (!sizeChanged) return;
+  cur.sizeKey = sizeKey;
   if (refs.svg) {
     Object.assign(refs.svg.style, {
-      left: `${base.x - layer.x - 60}px`,
-      top: `${base.y - layer.y - 110}px`,
       width: `${base.w + 120}px`,
       height: `${base.h + 170}px`,
       zIndex: String(w.z),
@@ -78,15 +87,14 @@ export function syncSkinGeometry(cur: SkinEntry, refs: LinkDomRefs, layer: Point
   if (refs.ring) {
     if (!w.el) {
       Object.assign(refs.ring.style, {
-        left: `${base.x - layer.x}px`,
-        top: `${base.y - layer.y}px`,
+        ...(posChanged ? {} : { translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }),
         width: `${base.w}px`,
         height: `${base.h}px`,
         borderRadius: `${w.radius}px`,
         zIndex: String(w.z),
       });
     } else {
-      Object.assign(refs.ring.style, { left: "", top: "", width: "", height: "", borderRadius: "", zIndex: "" });
+      Object.assign(refs.ring.style, { translate: "", width: "", height: "", borderRadius: "", zIndex: "" });
       refs.ring.dataset.phase = "";
     }
   }

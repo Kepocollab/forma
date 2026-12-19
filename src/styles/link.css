@@ -4,7 +4,7 @@
 
 /* The liquid: the window's own colour, only where it rises beyond its edges (clipped).
    No full-screen SVG filter:drop-shadow on animated <g> (avoids 60Hz 3K offscreen Metal blur). */
-.lk-skin { left: 0; top: 0; width: 0; height: 0; overflow: visible; }
+.lk-skin { left: 0; top: 0; width: 0; height: 0; overflow: visible; will-change: translate; }
 .lk-skin path, .lk-skin circle { fill: var(--lk-fill, var(--wd-surface, #FAF8F4)); }
 .lk-skin path { stroke: color-mix(in srgb, var(--fg, #1B1916) 12%, transparent); stroke-width: 1; }
 .lk-skin[data-phase="linked"] path { stroke: color-mix(in srgb, var(--warning, #E9A84C) 60%, transparent); }
@@ -20,6 +20,7 @@
 
 /* Real OS windows cannot take a DOM outline: a static warm ring hugs their frame (GPU-cached). */
 .lk-ring {
+  left: 0; top: 0; will-change: translate;
   opacity: 0; pointer-events: none; border-radius: 10px;
   transition: opacity 180ms ease-out;
 }

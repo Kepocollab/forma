@@ -198,7 +198,7 @@ function growthFor(value: number, values: readonly number[]): number {
 }
 function videosCell(items: readonly TrendItem[], index: number, count: number, platform: MonidPlatform): string {
   const picked: TrendItem[] = [];
-  for (let step = 0; step < count; step++) { const item = items[(index + step) % items.length]; if (item) picked.push(item); }
+  for (let step = 0; step < Math.min(count, items.length); step++) { const item = items[(index + step) % items.length]; if (item) picked.push(item); }
   return picked.map((v) => {
     const url = safeUrlCell(v.url);
     if (platform === "X") return `${url}~@${clean(v.author ?? "web", 28).replace(/^@/, "")}~${clean(v.snippet ?? v.label, 70)}`;

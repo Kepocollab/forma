@@ -182,7 +182,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       const traitBox = liveTrait ?? (nbDrawing ? lastTraitRef.current : null);
       const dock = dockPlace(W, screen, traitBox, dockScale);
       const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset, marks: activeMarks }) : null;
-      const kc = smoothAlpha(dt, 13.36);
+      const kc = smoothAlpha(dt, 18);
       const dkFar = Math.abs(dock.x - dkAt.x) > 520 || Math.abs(dock.y - dkAt.y) > 520;
       if (!dkAt.ready || dkFar || reduced) { dkAt.x = dock.x; dkAt.y = dock.y; dkAt.ready = true; }
       else { dkAt.x += (dock.x - dkAt.x) * kc; dkAt.y += (dock.y - dkAt.y) * kc; }

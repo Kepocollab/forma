@@ -90,8 +90,10 @@ export class TraitSendActor extends TraitActor {
   /** Keeps its feet on a moving point (the window is being dragged). */
   follow(x: number, y: number): void {
     const s = this.s, lift = this.size * 0.46 * s.sz.v;
-    s.px.tune(900, 60); s.py.tune(900, 60);
-    s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY; this.wake();
+    const tx = x - this.slotX, ty = y - lift - this.slotY;
+    if (this.reduced) { s.px.snap(tx); s.py.snap(ty); this.wake(); return; }
+    s.px.tune(2500, 100); s.py.tune(2500, 100);
+    s.px.t = tx; s.py.t = ty; this.wake();
   }
 
   /** Snaps body center directly to a screen point (clamped inside safe bounds & outside active avoidRect). */

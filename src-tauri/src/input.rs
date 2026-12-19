@@ -160,8 +160,9 @@ pub fn start(app: AppHandle) {
     }
     std::thread::spawn(move || {
         let mut pacer = PollPacer::default();
+        let mut tracker = crate::real_track::RealTracker::default();
         loop {
-            let delay = tick(&app, &mut pacer);
+            let delay = tick(&app, &mut pacer, &mut tracker);
             let dur = Duration::from_millis(delay);
             if let Some(state) = app.try_state::<crate::OverlayState>() {
                 state.hit.wake.wait_timeout(dur);
@@ -183,12 +184,14 @@ fn enforce_ignoring(app: &AppHandle, hit: &HitState) {
     }
 }
 
-fn tick(app: &AppHandle, pacer: &mut PollPacer) -> u64 {
+fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track::RealTracker) -> u64 {
     let Some(state) = app.try_state::<crate::OverlayState>() else {
         return IDLE_MS;
     };
     let hit = &state.hit;
     if !state.visible.load(Ordering::Relaxed) || state.ret.busy() {
+        state.linked_window_id.store(0, Ordering::Relaxed);
+        tracker.reset();
         if pacer.on_hidden() {
             if let Ok(mut slot) = hit.cursor.lock() {
                 *slot = None;
@@ -232,7 +235,8 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer) -> u64 {
             }
         }
     }
-    pacer.next_delay(moved || over || captured, has_regions)
+    let tracking_active = tracker.tick(app, &state, v, down, captured);
+    pacer.next_delay(moved || over || captured || tracking_active, has_regions)
 }
 
 #[cfg(test)]

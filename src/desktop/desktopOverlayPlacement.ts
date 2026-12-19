@@ -1,30 +1,21 @@
-/* Obstacle-aware placement, bounds reporting, Escape ladder, and statement checks for DesktopOpenUiOverlay. */
+/* Obstacle-aware placement, bounds reporting, and re-exports for DesktopOpenUiOverlay. */
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { computeActorSafeMargins, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
 import { linkWindowById } from "./link/windowTargets";
-import { hasAnyOutil } from "./creationsBridge";
+import type { SurfaceKind } from "./desktopOverlayProgramChecks";
+
+export {
+  type SurfaceKind,
+  markOfflinePromptHint,
+  consumeOfflinePromptHint,
+  hasProgramComponent,
+  countProgramComponent,
+  hasFallbackCard,
+  extractSurfaceKind,
+  hasHigherPriorityEscapeTarget,
+} from "./desktopOverlayProgramChecks";
 
 export interface DesktopRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly weight?: number; readonly pad?: number }
-export type SurfaceKind = "outil" | "notebook" | "status" | "rich";
-
-const OFFLINE_HINT_TTL_MS = 6_000;
-const offlineHints = new Map<string, number>();
-const normHint = (raw: string): string => raw.trim().toLowerCase().replace(/\s+/g, " ");
-
-/** Marks a prompt whose live router call just failed so the overlay renders locally without double-hitting `/api/live`. */
-export function markOfflinePromptHint(prompt: string): void {
-  const key = normHint(prompt);
-  if (key) offlineHints.set(key, Date.now() + OFFLINE_HINT_TTL_MS);
-}
-
-/** One-shot consumer: explicit retries bypass this automatically because the entry is cleared on read. */
-export function consumeOfflinePromptHint(prompt: string): boolean {
-  const key = normHint(prompt);
-  if (!key) return false;
-  const expiresAt = offlineHints.get(key);
-  offlineHints.delete(key);
-  return typeof expiresAt === "number" && expiresAt >= Date.now();
-}
 
 const isVisibleRect = (r: DOMRect): boolean => r.width > 4 && r.height > 4;
 const toRect = (r: DOMRect): DesktopRect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -151,37 +142,6 @@ export function computeNonOverlappingOffset(
   return { x: best.x - cx, y: best.y - cy };
 }
 
-/** True when a top-level statement assigns `componentName(...)` (never matches quoted string literals). */
-export function hasProgramComponent(code: string, componentName: string): boolean {
-  const re = new RegExp(`^\\s*[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*${componentName}\\s*\\(`, "m");
-  return re.test(code);
-}
-
-/** Counts top-level component assignments matching `componentName`. */
-export function countProgramComponent(code: string, componentName: string): number {
-  const re = new RegExp(`^\\s*[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*${componentName}\\s*\\(`, "gm");
-  return code.match(re)?.length ?? 0;
-}
-
-export const hasFallbackCard = (code: string): boolean => hasProgramComponent(code, "OutilFallback");
-
-export function extractSurfaceKind(code: string): SurfaceKind {
-  const nbCount = countProgramComponent(code, "NotebookBoard");
-  if (hasAnyOutil(code) || nbCount > 1) return "outil";
-  if (nbCount === 1) return "notebook";
-  if (hasProgramComponent(code, "OutilClarify") || hasProgramComponent(code, "OutilPluginPrompt") || hasProgramComponent(code, "OutilFallback")) return "status";
-  return "rich";
-}
-
-/** Decision #3 Escape ladder: IME -> menu/modal/code sheet -> active draw (notebook close may cancel notebook draw) -> overlay -> repere -> dock/unlink. */
-export function hasHigherPriorityEscapeTarget(allowNotebookDrawing = false): boolean {
-  if (typeof document === "undefined") return false;
-  if (document.querySelector(".sf-modal-backdrop, .fc-modal, .outil-ctx-menu, .ns-pop:not([data-closing='true']), .oui-sheet:not([data-closing='true']), .outil-dp, .ep-add-pop")) return true;
-  if (document.documentElement.dataset.formaOutilDrawing === "true") return true;
-  if (!allowNotebookDrawing && document.documentElement.dataset.formaNotebookDrawing === "true") return true;
-  return Boolean(document.querySelector('[data-draw-state="drawing"]'));
-}
-
 /** Reports live overlay bounds (including single notebook) via rAF-batched ResizeObserver/MutationObserver. */
 export function useOverlayBoundsReporter(
   cardRef: RefObject<HTMLDivElement | null>,
@@ -245,6 +205,7 @@ export function useCardPlacement(
 ): CSSProperties | undefined {
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const offsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const notifiedRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   useLayoutEffect(() => {
     if (!visible || surfaceKind === "outil" || typeof window === "undefined") {
       offsetRef.current = { x: 0, y: 0 };
@@ -289,6 +250,11 @@ export function useCardPlacement(
       window.removeEventListener("forma:draw-handoff-done", schedule);
     };
   }, [visible, surfaceKind, code, codeOpen, cardRef]);
+  useLayoutEffect(() => {
+    if (notifiedRef.current.x === offset.x && notifiedRef.current.y === offset.y) return;
+    notifiedRef.current = { x: offset.x, y: offset.y };
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("forma:hit-regions-dirty"));
+  }, [offset.x, offset.y]);
   if (!visible || surfaceKind === "outil" || (offset.x === 0 && offset.y === 0)) return undefined;
   return { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` };
 }

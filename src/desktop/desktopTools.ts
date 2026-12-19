@@ -17,7 +17,7 @@ const FOLDER_ALIASES: readonly { id: string; tokens: readonly string[]; phrases?
 const ALIAS_TOKENS = new Set(FOLDER_ALIASES.flatMap((entry) => entry.tokens));
 const EXPLICIT_FOLDER_TOKENS = new Set(["downloads", "download", "telechargements", "telechargement", "documents", "bureau", "desktop", "pictures", "corbeille", "trash"]);
 const GENERIC_REF = new Set(["dossier", "dossiers", "fichier", "fichiers", "file", "files", "folder", "folders", "explorer", "explorateur"]);
-const FILE_EXT_RE = /\.[a-z0-9]{2,5}\b|\b(?:csv|txt|md|pdf|html|url|png|spreadsheet|tableur)\b/i;
+const FILE_EXT_RE = /(?:^|[\s"'([{-])[a-z0-9_-]+\.(?:csv|tsv|txt|md|pdf|html?|url|png|jpe?g|webp|gif|svg|xlsx?|docx?|ics|json|ya?ml|xml|zip)\b|\b(?:csv|txt|md|pdf|html|url|png|spreadsheet|tableur)\b/i;
 const MIME_BY_EXT: Record<NonNullable<DesktopFileNode["ext"]>, string> = {
   md: "text/markdown", txt: "text/plain", csv: "text/csv", html: "text/html",
   pdf: "application/pdf", url: "text/plain", png: "image/png",

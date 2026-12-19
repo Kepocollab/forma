@@ -119,36 +119,37 @@
 
 ## 8. Kit de Soumission Vivant (Mis à Jour à Chaque Cycle)
 
-- **Nom produit :** **Forma — The Living Decision Studio**
+- **Nom produit :** **Forma**
 - **Piste :** `02 · APPLICATION (Slow Burn)`
-- **Accroche anglaise officielle (207 caractères — vérifié par comptage exact) :**
-  > `Forma — The Living Decision Studio: everyday trade-offs stream as live, directly manipulable OpenUI workspaces — drag the numbers, fork a Plan B, lock the call, and reopen it tomorrow exactly as you left it.`
-- **Script vidéo de lancement 60–75 s — 4 actes stricte (`Problem 20% -> Use Case 45% -> Benefits 17% -> Outro 18%`), lisible en muted-autoplay (chaque beat texte plein écran = 3–5 mots, aucun commentaire vocal requis) :**
-  - **Acte 1 — Problem (`20 %`, `0:00–0:15`)**
-    - `0:00–0:03` **Cold-open hook :** écran déjà vivant, `0` bulle de chat — Forma streame `Rent vs Buy` en composants OpenUI progressifs, marqueur `Break-even` visible dès la 1re seconde. Beat : `No chat bubbles. Live workspace.`
-    - `0:03–0:09` Le problème en un geste : un mur de texte/paragraphes se ferme, un curseur le remplace et les chiffres recalculent en direct. Beat : `Trade-offs need living tools.`
-    - `0:09–0:15` La capsule rétractée `Ask Forma ⌘K` apparaît en bas d'écran, prête à recevoir n'importe quelle décision du quotidien. Beat : `Everyday decisions deserve interfaces.`
-  - **Acte 2 — Use Case (`45 %`, `0:15–0:48`)**
-    - `0:15–0:20` **Liquid Glass Capsule v4 :** clic sur `Ask Forma ⌘K` rétractée -> expansion avec orbe d'envoi détachée `+8px` -> soumission avec fusion liquide SVG transitoire, l'espace de travail streame en place (`0 errors`). Beat : `Ask Forma. Tap. Launch.`
-    - `0:20–0:27` **Rent vs Buy :** glisser Monthly rent, la courbe croisée glisse et le marqueur `Break-even` fait sa traversée `Yr 6.2 -> Yr 4.3` en une seule course GPU continue. Beat : `Drag rent. Break-even glides.`
-    - `0:27–0:34` **Prompt universel :** taper `Compare Lisbon vs Tokyo vs Berlin` -> FLIP Matrix GPU qui réordonne les finalistes en direct + radar 3 axes du spotlight qui se redessine (`Selected` vs `Leader`). Beat : `Any city. Instant matrix.`
-    - `0:34–0:41` **Patch en place :** action `Stress-test` -> halo `mergeStatements` sur les seuls blocs modifiés pendant que `</>` surligne le diff (`patched`, `0 errors`) -> `Undo` instantané `⌘Z` qui restaure l'écran précédent. Beat : `Patch live. Undo instantly.`
-    - `0:41–0:48` **Slow Burn en action :** `+ Note` (Decision Note) sur le choix courant, fork `(Plan B)`, `Compare` A/B (`Plan B vs A: +$52,464`, `Changes only`), puis `Lock decision`. Beat : `Note it. Lock it.`
-  - **Acte 3 — Benefits (`17 %`, `0:48–1:00`)**
-    - `0:48–0:54` **Persistance totale :** rechargement complet de la page (`page.reload()`) — curseurs, verdicts d'onglets, note et badge verrouillé sont exactement là où on les a laissés. Beat : `Reload. Everything still waits.`
-    - `0:54–1:00` **Partage & Live 1-clic :** copie du lien `#forma=...` (s'ouvre ailleurs avec le même état), bascule Live en 1 clic (`google/gemini-4-neon-free`) sans quitter l'espace. Beat : `Share link. Open anywhere.`
-  - **Acte 4 — Outro (`18 %`, `1:00–1:15`)**
-    - `1:00–1:08` Montage nerveux clair/Obsidian (capsule, break-even, FLIP, radar, `</>`), aucun texte de chat, que des interfaces manipulées. Beat : `Decisions live. Not paragraphs.`
-    - `1:08–1:15` Carte finale : `Forma — The Living Decision Studio` + `FormaMark`, lien démo live & dépôt GitHub à l'écran. Beat : `Open Forma tomorrow.`
-- **Brouillon post X / LinkedIn (anglais, tag `@openuidev`) :**
-  > Decisions aren't paragraphs.
+- **Accroche anglaise officielle (289 caractères — comptage exact ASCII, fenêtre officielle `30–400`) :**
+  > `Forma streams 59 live OpenUI micro-apps (@openuidev/react-lang) that replace chat walls with directly manipulable tools you save and reopen tomorrow. Try it in 10s with zero keys at forma-tau-ten.vercel.app, or float Trait, our transparent Mac/Windows desktop companion, over real windows.`
+- **Découpage vidéo de lancement 60 s — 4 actes stricts (`Problem ~20% -> Use Case ~45% -> Benefits ~17% -> Outro ~18%`), lisible en muted-autoplay (chaque beat texte plein écran = 3–5 mots, aucun commentaire vocal requis) :**
+  - **Acte 1 — Problem (`20 %`, `0:00–0:12`)**
+    - `0:00–0:03` **Cold open :** écran vivant dès la 1re frame, `0` bulle de chat — **Trait** flotte déjà par-dessus le bureau réel et trace une première interface OpenUI en direct. Beat : `No chat walls. Live tools.`
+    - `0:03–0:08` **Le problème en un geste :** un mur de texte de chat s'efface au profit d'un outil manipulable qui se dessine en streaming progressif (`@openuidev/react-lang`). Beat : `Chat dies. Interfaces draw.`
+    - `0:08–0:12` **Double porte web + bureau :** aperçu immédiat de l'essai web zéro-clé (`forma-tau-ten.vercel.app`) et de l'overlay transparent Mac/Windows prêt à se poser sur n'importe quelle fenêtre. Beat : `Web in 10s. Desktop too.`
+  - **Acte 2 — Use Case (`45 %`, `0:12–0:39`)**
+    - `0:12–0:20` **Monid live (YouTube + X) :** demande libre → **Trait** dessine en direct les vraies tendances **YouTube + X** via **Monid** directement à l'écran, filtrables et manipulables sans pavé de prose. Beat : `Live YouTube + X trends.`
+    - `0:20–0:29` **Carnet OpenUI (`NotebookBoard`) + inspecteur `</>` live :** le tiroir `</>` reste ouvert pendant qu'on coche une tâche → **`1/3 checked`** met à jour `$state` et le code OpenUI Lang en temps réel (`0` erreur parser). Beat : `Check a box. Watch $state.`
+    - `0:29–0:39` **Page déchirée → vraie lampe `0 €` :** on déchire une page du carnet / on dépose **Trait** sur une vraie fenêtre du bureau → **Trait** fait surgir directement par-dessus la page la vraie trouvaille **lampe `0 €`** sans quitter son contexte. Beat : `Tear page. Real 0€ lamp.`
+  - **Acte 3 — Benefits (`17 %`, `0:39–0:49`)**
+    - `0:39–0:44` **`Saved` multi-outils (Slow Burn) :** ouverture de **`Saved`** puis réouverture d'une création multi-outils — objets, coches et `$state` reviennent intacts le lendemain. Beat : `Saved multi-tools. Still live.`
+    - `0:44–0:49` **Largeur & essai sans friction :** `59` micro-apps OpenUI en streaming progressif, essai web immédiat zéro-clé + compagnon bureau transparent Mac/Windows. Beat : `59 OpenUI apps. Zero keys.`
+  - **Acte 4 — Outro (`18 %`, `0:49–1:00`)**
+    - `0:49–0:55` Montage rythmé clair/sombre (Trait, signaux Monid YouTube + X, `1/3 checked` + `</>`) vers la page déchirée → vraie lampe `0 €` et la vue **`Saved`**. Beat : `Draw it. Use it. Keep it.`
+    - `0:55–1:00` **Carte finale :** **Forma** + question plein écran **`"Where would you drop Trait?"`** + URL live `forma-tau-ten.vercel.app` & lien dépôt GitHub `https://github.com/Kepocollab/forma`. Beat : `Where would you drop Trait?`
+- **Brouillon post X / LinkedIn (anglais, tag `@openuidev` + `#BurnTheChat`) :**
+  > Chat walls shouldn't trap everyday tools.
   >
-  > Meet **Forma — The Living Decision Studio**, built with @openuidev for #BurnTheChat (Slow Burn).
+  > Meet **Forma** — 59 live streaming OpenUI micro-apps built with @openuidev for #BurnTheChat (Slow Burn).
   >
-  > Type a trade-off. Get a live OpenUI workspace to drag, patch, undo, compare, and lock — then reopen tomorrow.
+  > In 60 seconds: **Trait** floats over your real Mac/Windows desktop, draws live **YouTube + X** signals via Monid, syncs a `NotebookBoard` task (`1/3 checked`) with `$state` in the live `</>` inspector, tears a page straight into a real **0 € lamp** find over the open window, and reopens your **Saved** multi-tool setup tomorrow.
   >
-  > Watch (75s): [VIDEO_LINK] · Try it live: [LIVE_DEMO_LINK]
-- **Checklist de lancement humain (3 pas, avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris) :**
-  1. `bash scripts/prepare-public-branch.sh --apply` puis pousser `public-main` sur GitHub (branche publique propre, `0` donnée personnelle / `0` secret).
-  2. Déployer sur Vercel et définir `THESYS_API_KEY` côté serveur pour le mode Live gratuit `google/gemini-4-neon-free` (Instant zéro-clé inchangé en repli).
-  3. Tourner la vidéo 75 s selon le script 4 actes ci-dessus, publier le post X / LinkedIn taguant `@openuidev`, et soumettre avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris.
+  > Watch (60s): [VIDEO_LINK]
+  > Try it in 10s (zero keys): https://forma-tau-ten.vercel.app/
+  >
+  > **Where would you drop Trait?**
+- **Checklist de lancement humain (avant le 20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris) :**
+  1. Vérifier et pousser la branche **`main`** propre sur GitHub (`0` secret, `0` donnée personnelle, `0` chemin local) et confirmer que le déploiement Vercel **`https://forma-tau-ten.vercel.app/`** répond en essai zéro-clé en 10 s (variables serveur Live configurées côté Vercel uniquement).
+  2. Publier la release bureau **`v1.0.0`** (installateurs Mac/Windows embarquant **Trait** en overlay transparent) et vérifier le téléchargement public depuis le dépôt GitHub.
+  3. Tourner et monter la vidéo **60 s** selon le découpage 4 actes ci-dessus (cold open `0:00–0:03`, Monid YouTube + X, `NotebookBoard` + `</>` `1/3 checked`, page déchirée → vraie lampe `0 €`, `Saved` multi-outils, écran final `"Where would you drop Trait?"`), publier le post X / LinkedIn taguant `@openuidev` et `#BurnTheChat`, puis soumettre avant le **20 déc. 23 h 59 PT / 21 déc. 08 h 59 Paris**.

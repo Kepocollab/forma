@@ -24,7 +24,7 @@
 
 | Path | Role |
 | :--- | :--- |
-| `src/openui/` | Real `@openuidev/react-lang` library (46 components: Surface, NotebookBoard, WeightedMatrix, LogStream, 36 drawn tools across Temps/Argent/Maison/Vivant/Git/GitHub/Workspace/Monid, 3 status cards) |
+| `src/openui/` | Real `@openuidev/react-lang` library (59 components: Surface, SurfaceHeader, MetricStrip/MetricTile, BudgetSplit/BudgetSlice, ToggleSwitch, SliderControl, ChoiceBar, ChecklistBoard/CheckItem, DataTable/TableRow, TimelineBoard/TimelineItem, NotebookBoard, WeightedMatrix, LogStream, 36 drawn tools across Temps/Argent/Maison/Vivant/Git/GitHub/Workspace/Monid, 3 status cards) |
 | `src/components/` | UI shell (`TopBar`, `HomeCanvas`), Trait companion, `creations/`, `context/`, `studio/` |
 | `src/desktop/` | Desktop stage, `native/` overlay & hit regions, `fx/` WebGL burn & shaders, `link/` universal window linking & repères, `terminal/` |
 | `src/engine/` | Streaming OpenUI Lang transport, intent routers, Monid/Git/Workspace/image helpers, `mergeStatements` patch engine |

@@ -89,6 +89,80 @@ export function autosaveReopenedCreation({ creation, code, state }: AutosaveReop
   }).item;
 }
 
+function computeAutosaveSig(creation: SavedCreation, code: string, state: Readonly<Record<string, unknown>>): string {
+  const trimmed = code.trim();
+  const compName = creation.toolId ? componentNameForToolId(creation.toolId) : undefined;
+  const isolatedCode = compName ? extractSingleToolProgram(trimmed, compName) : trimmed;
+  const scopedState = collectScopedState(isolatedCode, state, creation.toolId);
+  const snap = creation.toolId ? (loadLastToolState(creation.toolId) ?? creation.toolStateSnapshot) : undefined;
+  return snapshotSignature(isolatedCode, scopedState, snap);
+}
+
+export interface PendingAutosaveSnapshot {
+  readonly creation: SavedCreation;
+  readonly code: string;
+  readonly state: Readonly<Record<string, unknown>>;
+}
+
+export interface ReopenedAutosaveController {
+  readonly getPending: () => PendingAutosaveSnapshot | null;
+  readonly sync: (opts: { creation: SavedCreation | undefined; code: string; state: Readonly<Record<string, unknown>>; streaming: boolean }) => void;
+  readonly flushNow: () => SavedCreation | null;
+  readonly dispose: () => void;
+}
+
+/** Pure atomic autosave controller that captures immutable snapshots to avoid A→B and unmount ref races. */
+export function createReopenedAutosaveController(
+  persist: (input: AutosaveReopenedInput) => SavedCreation | null = autosaveReopenedCreation,
+): ReopenedAutosaveController {
+  let baselineId: string | null = null;
+  let lastSavedSig = "";
+  let pendingSnapshot: PendingAutosaveSnapshot | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimer = (): void => {
+    if (timer !== null) { globalThis.clearTimeout(timer); timer = null; }
+  };
+
+  const flushNow = (): SavedCreation | null => {
+    clearTimer();
+    const snapshot = pendingSnapshot;
+    if (!snapshot) return null;
+    pendingSnapshot = null;
+    const saved = persist({ creation: snapshot.creation, code: snapshot.code, state: snapshot.state });
+    if (saved && baselineId === saved.id) {
+      lastSavedSig = snapshotSignature(saved.code, { ...saved.state }, saved.toolStateSnapshot);
+    }
+    return saved;
+  };
+
+  const sync: ReopenedAutosaveController["sync"] = ({ creation, code, state, streaming }) => {
+    if (!creation) {
+      flushNow();
+      baselineId = null;
+      lastSavedSig = "";
+      return;
+    }
+    if (baselineId !== creation.id) {
+      flushNow();
+      if (!streaming && code.trim()) {
+        baselineId = creation.id;
+        lastSavedSig = computeAutosaveSig(creation, code, state);
+        pendingSnapshot = null;
+      }
+      return;
+    }
+    if (streaming || !code.trim()) return;
+    const sig = computeAutosaveSig(creation, code, state);
+    if (sig === lastSavedSig) { clearTimer(); pendingSnapshot = null; return; }
+    pendingSnapshot = { creation, code, state: { ...state } };
+    clearTimer();
+    timer = globalThis.setTimeout(() => { timer = null; flushNow(); }, REOPENED_AUTOSAVE_DEBOUNCE_MS);
+  };
+
+  return { getPending: () => pendingSnapshot, sync, flushNow, dispose: () => { flushNow(); } };
+}
+
 export interface UseReopenedCreationAutosaveOpts {
   readonly creation: SavedCreation | undefined;
   readonly code: string;
@@ -99,67 +173,24 @@ export interface UseReopenedCreationAutosaveOpts {
 }
 
 /** Debounces autosave (~600 ms) while a reopened SavedCreation is edited and flushes pending edits on unload/close. */
-export function useReopenedCreationAutosave({
-  creation, code, state, streaming, codeRef, stateRef,
-}: UseReopenedCreationAutosaveOpts): void {
-  const creationRef = useRef<SavedCreation | undefined>(creation);
-  creationRef.current = creation;
-  const baselineIdRef = useRef<string | null>(null);
-  const lastSavedSigRef = useRef<string>("");
-  const pendingRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+export function useReopenedCreationAutosave({ creation, code, state, streaming }: UseReopenedCreationAutosaveOpts): void {
+  const controllerRef = useRef<ReopenedAutosaveController | null>(null);
+  if (controllerRef.current === null) controllerRef.current = createReopenedAutosaveController();
 
   useEffect(() => {
-    const clearPending = () => {
-      if (timerRef.current !== null) { globalThis.clearTimeout(timerRef.current); timerRef.current = null; }
-    };
-    const flushNow = () => {
-      clearPending();
-      const target = creationRef.current;
-      if (!pendingRef.current || !target) return;
-      pendingRef.current = false;
-      const curCode = codeRef.current;
-      const curState = stateRef.current;
-      const saved = autosaveReopenedCreation({ creation: target, code: curCode, state: curState });
-      if (saved) {
-        lastSavedSigRef.current = snapshotSignature(saved.code, { ...saved.state }, saved.toolStateSnapshot);
-      }
-    };
-    const onHide = () => flushNow();
-    const onVis = () => { if (typeof document !== "undefined" && document.hidden) flushNow(); };
+    const controller = controllerRef.current!;
+    const onHide = () => { controller.flushNow(); };
+    const onVis = () => { if (typeof document !== "undefined" && document.hidden) controller.flushNow(); };
     if (typeof window !== "undefined") window.addEventListener("pagehide", onHide);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
     return () => {
       if (typeof window !== "undefined") window.removeEventListener("pagehide", onHide);
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
-      flushNow();
+      controller.flushNow();
     };
-  }, [creation?.id, codeRef, stateRef]);
+  }, [creation?.id]);
 
   useEffect(() => {
-    if (!creation || streaming || !code.trim()) return;
-    const compName = creation.toolId ? componentNameForToolId(creation.toolId) : undefined;
-    const isolatedCode = compName ? extractSingleToolProgram(code.trim(), compName) : code.trim();
-    const scopedState = collectScopedState(isolatedCode, state, creation.toolId);
-    const snap = creation.toolId ? (loadLastToolState(creation.toolId) ?? creation.toolStateSnapshot) : undefined;
-    const sig = snapshotSignature(isolatedCode, scopedState, snap);
-    if (baselineIdRef.current !== creation.id) {
-      baselineIdRef.current = creation.id;
-      lastSavedSigRef.current = sig;
-      pendingRef.current = false;
-      return;
-    }
-    if (sig === lastSavedSigRef.current) return;
-    pendingRef.current = true;
-    if (timerRef.current !== null) globalThis.clearTimeout(timerRef.current);
-    timerRef.current = globalThis.setTimeout(() => {
-      timerRef.current = null;
-      if (!pendingRef.current) return;
-      pendingRef.current = false;
-      const saved = autosaveReopenedCreation({ creation, code: codeRef.current, state: stateRef.current });
-      if (saved) {
-        lastSavedSigRef.current = snapshotSignature(saved.code, { ...saved.state }, saved.toolStateSnapshot);
-      }
-    }, REOPENED_AUTOSAVE_DEBOUNCE_MS);
-  }, [creation, code, state, streaming, codeRef, stateRef]);
+    controllerRef.current!.sync({ creation, code, state, streaming });
+  }, [creation, code, state, streaming]);
 }

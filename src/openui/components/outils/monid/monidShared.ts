@@ -94,7 +94,7 @@ export function buildTrendSeries(entries: readonly string[], lang: MonidLang): R
   const make = (platform: MonidPlatform, metric: string): TrendSeries => {
     const own = ownRows.filter((r) => (r[0] ?? "").toLowerCase() === platform.toLowerCase());
     const seed = seedRows.filter((r) => (r[0] ?? "").toLowerCase() === platform.toLowerCase());
-    const rows = [...own, ...seed.filter((s) => !own.some((o) => (o[1] ?? "") === (s[1] ?? "")))].slice(0, 3);
+    const rows = (own.length > 0 ? own : seed).slice(0, 3);
     const topics = parseTrendEntries(rows, platform, seed, lang);
     return { platform, metric, delta: topics[0]?.growth ?? "+0 %", points: topics[0]?.curve ?? DEFAULT_CURVE, topics };
   };
@@ -146,8 +146,13 @@ const SIGNAL_METRIC_SEEDS: Record<MonidLang, readonly string[]> = {
 
 export function buildSignalMetrics(raw: readonly string[], lang: MonidLang): readonly SignalMetric[] {
   const own = parsePipes(raw).slice(0, 3), seeds = parsePipes(SIGNAL_METRIC_SEEDS[lang]);
-  const rows = [...own, ...seeds.filter((s) => !own.some((o) => o[0] === s[0]))].slice(0, 3);
-  return rows.map((cells, i) => ({ label: cells[0] || seeds[i]?.[0] || (lang === "en" ? "Signal" : "Repère"), value: cells[1] || seeds[i]?.[1] || "—" }));
+  const hasOwn = own.length > 0;
+  const rows = (hasOwn ? own : seeds).slice(0, 3);
+  const defaultLabel = lang === "en" ? "Signal" : "Repère";
+  return rows.map((cells, i) => ({
+    label: cells[0] || (hasOwn ? defaultLabel : seeds[i]?.[0] || defaultLabel),
+    value: cells[1] || (hasOwn ? "—" : seeds[i]?.[1] || "—"),
+  }));
 }
 
 const SIGNAL_FINDING_SEEDS: Record<MonidLang, readonly string[]> = {

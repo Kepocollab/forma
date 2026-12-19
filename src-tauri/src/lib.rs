@@ -4,6 +4,7 @@ mod engine;
 mod external_url;
 mod input;
 mod overlay;
+mod real_track;
 mod return_app;
 mod snapshot;
 mod tray;
@@ -17,7 +18,7 @@ mod macos_cf;
 #[cfg(target_os = "macos")]
 mod overlay_macos;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::sync::Mutex;
 
@@ -81,6 +82,7 @@ pub struct OverlayState {
     handoff_trait: Mutex<Option<(u64, f64, f64)>>,
     pub ret: return_app::ReturnState,
     pub hit: input::HitState,
+    pub linked_window_id: AtomicI64,
 }
 
 impl OverlayState {
@@ -174,6 +176,12 @@ async fn diag_snapshot(app: AppHandle, path: String) -> Result<(), String> {
 /// Async + blocking pool: CoreGraphics polling never stalls the Tauri main thread / webview.
 #[tauri::command]
 async fn real_windows(app: AppHandle, linked_id: Option<i64>) -> Value {
+    if let Some(state) = app.try_state::<OverlayState>() {
+        let lid = linked_id.filter(|&id| id > 0).unwrap_or(0);
+        if state.linked_window_id.swap(lid, Ordering::Relaxed) != lid && lid > 0 {
+            state.hit.wake();
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || windows::list(&app, linked_id))
         .await
         .unwrap_or_else(|_| json!({ "windows": [], "trusted": false }))

@@ -511,9 +511,10 @@ class Harness:
             ev = self.diag.wait("targets", pred=pred, after=after, timeout=timeout, alive=self.alive)
             if ev is not None:
                 return ev
-        latest = self.diag.latest("targets")
-        if latest is not None and (pred is None or pred(latest)):
-            return latest
+        if after == 0:
+            latest = self.diag.latest("targets")
+            if latest is not None and (pred is None or pred(latest)):
+                return latest
         return None
 
     def park_cursor(self) -> None:
@@ -864,7 +865,8 @@ class Harness:
         self.close_tool_if_possible()
 
     def close_tool_if_possible(self) -> None:
-        tg = self.targets(pred=lambda t: (t.get("rects") or {}).get("tool_close") is not None, timeout=2.0)
+        time.sleep(0.15)
+        tg = self.targets(pred=lambda t: (t.get("rects") or {}).get("tool_close") is not None, after=self.diag.mark(), timeout=2.0)
         close_rect = ((tg or {}).get("rects") or {}).get("tool_close")
         if not close_rect:
             self.check("tool_close_button_clickable", True, {"skipped": "no_close_button_exposed", "note": "linking avoids the open tool rect"})

@@ -42,7 +42,7 @@
   transition: transform 200ms var(--ease-tactile), opacity 160ms var(--ease-tactile);
 }
 .sf-home-label {
-  font: 550 11.5px/1.15 var(--font-sans); letter-spacing: -0.005em; color: var(--fg-muted);
+  font: 550 12px/1.15 var(--font-sans); letter-spacing: -0.005em; color: var(--fg-muted);
   transition: color 160ms var(--ease-tactile);
 }
 .sf-home-btn:is(:hover, :focus-visible) .sf-home-label { color: var(--fg); }

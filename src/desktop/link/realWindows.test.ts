@@ -13,7 +13,7 @@ import {
   realZLayers,
 } from "./useRealRepereSync";
 import type { LiveMark } from "./useReperes";
-import { linkWindowById, linkWindows, pickWindow, realWindowTargets, setRealWindows, subscribeWindowTargets, surfaceColor } from "./windowTargets";
+import { linkWindowById, linkWindows, patchRealWindowRect, pickWindow, realWindowTargets, setRealWindows, subscribeWindowTargets, surfaceColor } from "./windowTargets";
 
 const win = (id: string, app: string, title: string, x: number, y: number, w = 400, h = 300) => ({
   id, app, title, pid: 42, windowId: Number(id.replace("real-", "")), x, y, w, h,
@@ -61,6 +61,36 @@ describe("real macOS window targets", () => {
     setRealWindows([]);
     expect(calls).toBe(3);
     expect(linkWindows()).toEqual([]);
+    off();
+  });
+
+  it("patchRealWindowRect patches only the target window immutably and skips tiny or invalid updates", () => {
+    setRealWindows([win("real-1", "TextEdit", "front", 100, 140), win("real-2", "Finder", "back", 120, 160)]);
+    const before = realWindowTargets();
+    const sibBefore = before[1];
+    const zBefore = before[0]!.z;
+    let calls = 0;
+    const off = subscribeWindowTargets(() => { calls += 1; });
+
+    expect(patchRealWindowRect(1, { x: 100.1, y: 140.14, w: 400.05, h: 299.9 })).toBe(false);
+    expect(patchRealWindowRect(99, { x: 10, y: 20, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(0, { x: 10, y: 20, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(-1, { x: 10, y: 20, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(1.5, { x: 10, y: 20, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(1, { x: Number.NaN, y: 20, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(1, { x: 10, y: Number.POSITIVE_INFINITY, w: 400, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(1, { x: 10, y: 20, w: 39, h: 300 })).toBe(false);
+    expect(patchRealWindowRect(1, { x: 10, y: 20, w: 400, h: 39.9 })).toBe(false);
+    expect(calls).toBe(0);
+
+    expect(patchRealWindowRect(1, { x: 240.5, y: 180.25, w: 420, h: 310 })).toBe(true);
+    const after = realWindowTargets();
+    expect(calls).toBe(1);
+    expect(after).not.toBe(before);
+    expect(after[0]!.rect).toEqual({ x: 240.5, y: 180.25, w: 420, h: 310 });
+    expect(after[0]!.z).toBe(zBefore);
+    expect(after[1]).toBe(sibBefore);
+    expect(before[0]!.rect).toEqual({ x: 100, y: 140, w: 400, h: 300 });
     off();
   });
 });

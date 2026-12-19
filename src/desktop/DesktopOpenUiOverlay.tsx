@@ -86,10 +86,13 @@ export function DesktopOpenUiOverlay({ task, lang, offline = false, burning = fa
     window.addEventListener(OPENUI_CODE_EVENT, onCodeEvent); window.addEventListener("keydown", onShortcut);
     return () => { window.removeEventListener(OPENUI_CODE_EVENT, onCodeEvent); window.removeEventListener("keydown", onShortcut); };
   }, []);
-  const applyProgram = useCallback((nextCode: string, preserveState: boolean) => {
+  const applyProgram = useCallback((nextCode: string, preserveState: boolean, nextState?: Record<string, unknown>) => {
     const safe = sanitizeAndRepair(nextCode, lang);
     codeRef.current = safe;
-    if (!preserveState) { setState({}); stateRef.current = {}; initialStateRef.current = {}; setRenderKey((k) => k + 1); }
+    if (!preserveState || nextState) {
+      const target = preserveState && nextState ? nextState : {};
+      setState(target); stateRef.current = target; initialStateRef.current = target; setRenderKey((k) => k + 1);
+    }
     setCode(safe); setStreamCode(safe); setStreaming(false); setStreamHasChunks(false);
     cbRef.current.onStatus?.(hasFallbackCard(safe) ? "error" : "done");
   }, [lang]);

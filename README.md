@@ -8,7 +8,7 @@ Instead of scrolling through walls of chat text, you get tactile objects right o
 
 ## What's inside
 
-- **46 OpenUI components** (`src/openui/library.ts`) rendered through `<Renderer />` from validated OpenUI Lang 1.0 streams:
+- **59 OpenUI components** (`src/openui/library.ts`) rendered through `<Renderer />` from validated OpenUI Lang 1.0 streams:
   - **Temps:** `KitchenTimer`, `MorningRoutine`, `LeaveWhen`, `SleepCycles`, `CountdownBlock`
   - **Argent:** `WeeklyEnvelopes`, `BillSplit`, `SubDial`, `SavingsJar`, `UnitPriceScale`
   - **Maison:** `ShoppingList`, `WeeklyMenu`, `RecipeCard`, `ChoreWheel`, `LoanTags`
@@ -16,7 +16,7 @@ Instead of scrolling through walls of chat text, you get tactile objects right o
   - **Git & GitHub (read-only):** `GitCommitBox`, `GitTimeMachine`, `GitBranchSwitch`, `GitSyncBridge`, `GitConflictArbiter`, `GitHubPrGate`, `GitHubDiffLens`, `GitHubIssuesBoard`, `GitHubCiBench`, `GitHubRepoShelf`
   - **Workspace:** `GmailStack`, `DriveTray`, `CalendarPlanner`
   - **Monid (live signals):** `MonidTrendPulse`, `MonidReviewGauge`, `MonidSignalSheet`
-  - **Core:** `Surface`, `SurfaceHeader`, `NotebookBoard`, `WeightedMatrix` (+ `MatrixCriterion`, `MatrixCandidate`), `LogStream`, and 3 quiet status cards (`OutilClarify`, `OutilPluginPrompt`, `OutilFallback`).
+  - **Core & Primitives:** `Surface`, `SurfaceHeader`, `MetricStrip`/`MetricTile`, `BudgetSplit`/`BudgetSlice`, `WeightedMatrix` (+ `MatrixCriterion`, `MatrixCandidate`), `ToggleSwitch`, `SliderControl`, `ChoiceBar`, `ChecklistBoard`/`CheckItem`, `DataTable`/`TableRow`, `TimelineBoard`/`TimelineItem`, `NotebookBoard`, `LogStream`, and 3 quiet status cards (`OutilClarify`, `OutilPluginPrompt`, `OutilFallback`).
 - **Saved Creations (`Créations`):** Right-click any drawn tool or note to save its snapshot and reopen it from Home or Desktop.
 - **Universal window linking:** Drag Trait onto a simulated window or any real macOS app window behind the overlay to inspect its visible content, place repère pins, and ask focused questions without leaving your context.
 
@@ -72,7 +72,7 @@ npm run desktop:build
 
 | Path | Role |
 | :--- | :--- |
-| `src/openui/` | `@openuidev/react-lang` library (46 components), lazy chunks, prompt config |
+| `src/openui/` | `@openuidev/react-lang` library (59 components), lazy chunks, prompt config |
 | `src/components/` | Shell (`TopBar`, `HomeCanvas`), Trait companion, `creations/`, `context/`, `studio/` |
 | `src/desktop/` | Desktop stage, `native/` overlay & hit-regions, `fx/` WebGL burn & shaders, `link/` window linking & repères, `terminal/` |
 | `src/engine/` | Streaming transport, intent routers, Monid/Git/Workspace/image helpers, `mergeStatements` |

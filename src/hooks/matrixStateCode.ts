@@ -238,26 +238,30 @@ export function applyMatrixOverridesToCode(code: string, overrides: Readonly<Rec
     const matrixCall = findComponentCalls(code, "WeightedMatrix")[0];
     if (matrixCall && matrixCall.args.length >= 4) {
       const used = new Set<string>();
-      const decls: string[] = [];
+      const critDecls: string[] = [];
       const critNames: string[] = [];
       for (const crit of customCriteria) {
         const wVar = nextUniqueName(code, used, "$wCustom");
         const cVar = nextUniqueName(code, used, "cCustom");
-        decls.push(`${wVar} = ${crit.weight}`);
-        decls.push(`${cVar} = MatrixCriterion(${JSON.stringify(crit.id)}, ${JSON.stringify(crit.label)}, ${wVar})`);
+        critDecls.push(`${wVar} = ${crit.weight}`);
+        critDecls.push(`${cVar} = MatrixCriterion(${JSON.stringify(crit.id)}, ${JSON.stringify(crit.label)}, ${wVar})`);
         critNames.push(cVar);
       }
+      const candDecls: string[] = [];
       const candNames: string[] = [];
       for (const cand of customCandidates) {
         const oVar = nextUniqueName(code, used, "candCustom");
-        decls.push(formatCustomCandidateDecl(oVar, cand, Math.max(targetCritCount, cand.scores.length), customCriteria.length > 0));
+        candDecls.push(formatCustomCandidateDecl(oVar, cand, Math.max(targetCritCount, cand.scores.length), customCriteria.length > 0));
         candNames.push(oVar);
       }
-      const critOk = appendToArrayArg(code, matrixCall.args[2]!, critNames, edits);
-      const candOk = appendToArrayArg(code, matrixCall.args[3]!, candNames, edits);
-      if (decls.length > 0 && (critOk || candOk)) {
+      const critOk = critNames.length > 0 ? appendToArrayArg(code, matrixCall.args[2]!, critNames, edits) : false;
+      const candOk = candNames.length > 0 ? appendToArrayArg(code, matrixCall.args[3]!, candNames, edits) : false;
+      const emitted: string[] = [];
+      if (critOk) emitted.push(...critDecls);
+      if (candOk) emitted.push(...candDecls);
+      if (emitted.length > 0) {
         const insertAt = findTopLevelStatementStart(code, matrixCall.start);
-        edits.push({ start: insertAt, end: insertAt, text: `${decls.join("\n")}\n` });
+        edits.push({ start: insertAt, end: insertAt, text: `${emitted.join("\n")}\n` });
       }
     }
   }
