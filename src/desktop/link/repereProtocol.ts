@@ -267,6 +267,24 @@ export function parseReperes(text: string, known: (id: string) => boolean, final
 
 const escapeHistoryField = (raw: string): string => raw.replace(/[\r\n]+/g, " ").replace(/\|/g, "/").trim();
 
+const FALLBACK_META_RE = /^(?:b\d+|win|point|chiffre|faire|prive|reponse|ok|warn|err|info|go|ask|(?:fix|draw):.*)$/i;
+/** Last-resort answer card when `parseReperes` yields no marks and no verdict. */
+export function fallbackReplyMark(raw: string): Repere | null {
+  const cleaned = stripFences(stripGatewayEnvelope(raw.replace(/\r\n|\r/g, "\n"))).replace(/\|?<<<PATCH[\s\S]*$/m, "");
+  const parts: string[] = [];
+  for (const l of cleaned.split("\n")) {
+    const trimmed = l.trim();
+    if (!trimmed || /^(?:root\s*=|(?:\$[A-Za-z_]\w*|[A-Za-z_]\w*)\s*=\s*[A-Z]\w*\s*\()/.test(trimmed)) continue;
+    const proto = /^(?:[-•]\s*)?(?:VERDICT|MARK|FACT)\s*\|(.*)$/i.exec(trimmed);
+    const text = proto ? splitFields(proto[1] ?? "").map((s) => s.trim()).filter((s) => s && !FALLBACK_META_RE.test(s) && /[a-z0-9À-ÿ]{2}/i.test(s)).join(" — ") : trimmed;
+    if (text) parts.push(text);
+  }
+  const prose = parts.join(" ").replace(/\s+/g, " ").trim();
+  if (!/[a-z0-9À-ÿ]{2}/i.test(prose)) return null;
+  const { title, body } = splitProseCard(prose);
+  return title ? { anchor: "win", form: "reponse", tone: "info", title, body } : null;
+}
+
 /** The reply as it goes back into the conversation history: compact, protocol only. */
 export function replyForHistory(reply: ReperesReply): string {
   const v = reply.verdict ? [`VERDICT|${reply.verdict.tone}|${escapeHistoryField(reply.verdict.label)}`] : [];

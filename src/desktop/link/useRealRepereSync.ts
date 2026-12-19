@@ -70,7 +70,7 @@ function emitHitDirty(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(HIT_DIRTY_EVENT));
 }
 
-export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, onRelBoundsResize?: (rect: Box) => void): void {
+export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, onRelBoundsResize?: (rect: Box) => void, syncKey = 0): void {
   const live = useRef({ marks, sel, onRelBoundsResize });
   live.current = { marks, sel, onRelBoundsResize };
   const wakeRef = useRef<() => void>(() => {});
@@ -293,5 +293,5 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     };
   }, [windowId, refs, enabled]);
 
-  useEffect(() => { if (enabled) wakeRef.current(); }, [marks, sel, enabled]);
+  useEffect(() => { if (enabled) wakeRef.current(); }, [marks, sel, enabled, syncKey]);
 }

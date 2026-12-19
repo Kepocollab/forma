@@ -71,6 +71,15 @@ const REAL_BOILERPLATE_RE =
 const EXPLICIT_WORKSPACE_RE =
   /\b(?:gmail|google drive|mon drive|google calendar|google agenda|agenda google)\b/;
 
+const PASSIVE_INSPECT_VERB_RE = /\b(?:montre(?:[- ]?moi)?|affiche(?:[- ]?moi)?|show(?: me)?)\b/;
+const INSPECT_TARGET_RE =
+  /\b(?:erreurs?|errors?|bugs?|logs?|alertes?|warnings?|sur cette page|dans (?:cette|la|ce)|ici|on this page|in this|here)\b/;
+const EXPLICIT_CREATE_RE =
+  /\b(?:fais|cree|dessine|transforme|convertis|tableau comparatif|dashboard|chart|graphique|carnet|checklist|git|diff|monid)\b/;
+const TRACE_NOUN_RE = /\b(?:la|le|une|un|cette|ce|ma|ta|sa|du|des|stack)\s+trace\b/g;
+const hasExplicitCreate = (s: string): boolean =>
+  EXPLICIT_CREATE_RE.test(s) || /\btrace\b/.test(s.replace(TRACE_NOUN_RE, " "));
+
 function hasActiveDrawVerb(clean: string): boolean {
   return DRAW_VERB_RE.test(clean.replace(PAST_OR_NEG_VERB_RE, " "));
 }
@@ -135,6 +144,7 @@ export function detectUnambiguousLinkDraw(
 
   // 2. Plain questions, summaries, diagnostics, or past statements without an active draw verb stay in repères Q&A.
   if (!hasDrawVerb && (isQuestion || hasDiagnosticVeto)) return null;
+  if (PASSIVE_INSPECT_VERB_RE.test(clean) && INSPECT_TARGET_RE.test(clean) && !hasExplicitCreate(clean)) return null;
 
   // 3. Concrete daily Outil + optional Notebook combination.
   // Strip source references ("avec cette recette", "turn this recipe into", "ac cette recette") so referencing

@@ -145,14 +145,19 @@ fn resolve_env_dir(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(cfg) = app.path().app_config_dir() {
         if cfg.join(".env").is_file() { return Some(cfg); }
     }
-    let exe = std::env::current_exe().ok()?;
-    let mut dir = exe.parent();
-    for _ in 0..12 {
-        let cur = dir?;
-        if cur.join(".env").is_file() { return Some(cur.to_path_buf()); }
-        dir = cur.parent();
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..12 {
+            let Some(cur) = dir else { break };
+            if cur.join(".env").is_file() { return Some(cur.to_path_buf()); }
+            dir = cur.parent();
+        }
     }
-    None
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .map(|h| h.join(".forma"))
+        .filter(|d| d.join(".env").is_file())
 }
 
 pub fn start(app: &AppHandle) {

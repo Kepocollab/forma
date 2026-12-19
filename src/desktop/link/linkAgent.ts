@@ -10,8 +10,8 @@ import { postLiveRequest } from "@/engine/liveWire";
 import { sanitizeUntrustedData } from "@/engine/openuiSanitize";
 import type { LinkFiles } from "./linkProviders";
 import {
-  AgentUnavailable, abortErr, classifyError, errorTypeOf, isByokFallbackError,
-  isStaticFallbackResponse, readBoundedText, readLinkSse, selectedLiveModel, streamDirectByok,
+  AgentUnavailable, abortErr, classifyError, isByokFallbackError, isModelRejectedError,
+  readBoundedText, readLinkSse, selectedLiveModel, shouldFallbackToByok, streamDirectByok,
 } from "./linkAgentWire";
 import { isPrivateLinkPath, normalizePlace, redactSecrets, stripInvisibleChars } from "./windowPrivacy";
 
@@ -146,28 +146,28 @@ export async function askLinkAgent(question: string, history: readonly ChatTurn[
     }
   };
 
-  const saved = selectedLiveModel();
+  const saved = byok ? null : selectedLiveModel();
   let response = await trySend(saved);
   if (response === null && byok) return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
   if (response === null) throw new AgentUnavailable("offline");
-  if (byok && isStaticFallbackResponse(response)) {
+  if (byok && shouldFallbackToByok(response)) {
     void response.body?.cancel().catch(() => undefined);
     return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
   }
-  if (response.status === 400 && saved) {
+  if ((response.status === 400 || response.status === 404 || response.status === 422) && saved) {
     const errBody = await readBoundedText(response);
     if (signal.aborted) throw abortErr();
-    if (errorTypeOf(errBody) === "invalid_model") {
+    if (isModelRejectedError(response.status, errBody)) {
       try { localStorage.removeItem("forma-live-model"); } catch { /* ignore */ }
       response = await trySend(null);
       if (response === null && byok) return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
       if (response === null) throw new AgentUnavailable("offline");
-      if (byok && isStaticFallbackResponse(response)) {
+      if (byok && shouldFallbackToByok(response)) {
         void response.body?.cancel().catch(() => undefined);
         return streamDirectByok(byok, prompt, systemAddendum, onText, signal);
       }
     } else {
-      throw new AgentUnavailable(errBody || "400", classifyError(errBody, 400));
+      throw new AgentUnavailable(errBody || String(response.status), classifyError(errBody, response.status));
     }
   }
   const type = (response.headers.get("content-type") ?? "").toLowerCase();

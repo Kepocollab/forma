@@ -102,7 +102,7 @@ export async function readRealWindow(pid: number, windowId: number): Promise<Rea
 }
 
 /** Grace polls after WindowServer stops reporting a window (tight when idle to avoid ghosts). */
-const ACTIVE_GRACE_POLLS = 3;
+const ACTIVE_GRACE_POLLS = 6;
 const IDLE_GRACE_POLLS = 1;
 const ACTIVE_POLL_MS = 420;
 const IDLE_POLL_MS = 1200;

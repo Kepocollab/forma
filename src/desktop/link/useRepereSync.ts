@@ -28,7 +28,7 @@ const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.heig
 const isDraggingWindow = () => document.querySelector(DRAGGING_SEL) !== null;
 type Memo = Record<string, string>;
 
-export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true): void {
+export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel: number, refs: SyncRefs, enabled = true, syncKey = 0): void {
   const live = useRef({ marks, sel });
   const lastTraitRef = useRef<Box | null>(null);
   live.current = { marks, sel };
@@ -263,5 +263,5 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     };
   }, [windowId, refs, enabled]);
 
-  useEffect(() => { if (enabled) scheduleRef.current(); }, [marks, sel, enabled]);
+  useEffect(() => { if (enabled) scheduleRef.current(); }, [marks, sel, enabled, syncKey]);
 }

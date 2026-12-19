@@ -30,7 +30,7 @@ const EXFILTRATION_PATTERNS: readonly RegExp[] = [
 ];
 
 const SECRET_LEAK_PATTERNS: readonly RegExp[] = [
-  /\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}\b/,
+  /\b(?:sk[-_][A-Za-z0-9_-]{12,}|(?:pk|rk)[-_](?:live|test|prod)[-_][A-Za-z0-9_-]{12,})\b/,
   /\boc_sk_[A-Za-z0-9_-]{12,}\b/,
   /\bAIza[0-9A-Za-z_-]{35}\b/,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
@@ -39,7 +39,7 @@ const SECRET_LEAK_PATTERNS: readonly RegExp[] = [
   /\b(?:xox[abpres]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,})\b/,
   /\b(?:glpat|hf|npm|pypi)[-_][A-Za-z0-9_-]{20,}\b|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b|\bwhsec_[A-Za-z0-9_-]{16,}\b/,
   /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/,
-  /\b(?:Bearer\s+(?!\[(?:secret|champ))[A-Za-z0-9._~+/=-]{16,}|Basic\s+(?!\[(?:secret|champ))[A-Za-z0-9+/=]{12,})/,
+  /\b(?:Bearer\s+(?!\[(?:secret|champ))[A-Za-z0-9._~+/=-]{16,}|[Bb][Aa][Ss][Ii][Cc]\s+(?!\[(?:secret|champ))(?=[A-Za-z0-9+/=]{12,}(?:[^A-Za-z0-9+/=]|$))(?=[A-Za-z0-9+/=]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9+/]{12,}={0,2})/,
   /\beyJ[A-Za-z0-9_-]{10,}\.(?:[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]*){1,3}|[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,})/,
   /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?):\/\/[^:\s/@]+:[^@\s]+@[^\s"'<>]+/i,
   /\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN|GITLAB_TOKEN|SLACK_TOKEN|AWS_SECRET_ACCESS_KEY|STRIPE_SECRET_KEY)\s*[:=]\s*(?!\[(?:secret|champ))["']?[^\s"']{6,}/,

@@ -15,7 +15,7 @@
 .fc-source-chip {
   display: inline-flex; align-items: center; gap: 2px; max-width: min(210px, 100%); min-height: 44px;
   padding: 4px 6px 4px 5px; border-radius: 14px; border: 1px solid var(--line);
-  background: var(--surface); box-shadow: var(--shadow-thumb);
+  background: var(--surface); box-shadow: none;
   transition: transform 150ms var(--ease-tactile), border-color 180ms var(--ease-morph), background-color 180ms var(--ease-morph);
   animation: fc-chip-in 220ms var(--fc-silk) backwards;
 }

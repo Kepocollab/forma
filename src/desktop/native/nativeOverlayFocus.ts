@@ -22,6 +22,16 @@ const INTERACTIVE_TARGET_SELECTOR = [
 ].join(", ");
 
 const BLOCKED_FOCUS_ANCESTOR = "[data-dragging-companion], [inert], [data-closing='true']";
+const EDITABLE_FOCUS_SELECTOR = "input, textarea, [contenteditable=''], [contenteditable='true']";
+
+function resolveRefocusTarget(target: EventTarget | null): HTMLElement | null {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return null;
+  if (target.matches(EDITABLE_FOCUS_SELECTOR)) return target;
+  const dock = target.closest(".rp-dock");
+  if (!dock || target.closest("button, a[href], [role='button']")) return null;
+  const field = dock.querySelector<HTMLElement>("input, textarea");
+  return field && !field.hasAttribute("disabled") ? field : null;
+}
 
 export interface FocusGateArgs {
   readonly phase: OverlayPhase;
@@ -76,7 +86,19 @@ export function createOverlayFocusController(
     return true;
   };
   return {
-    requestForPointer: (target) => tryFocus(isInteractiveFocusTarget(target)),
+    requestForPointer: (target) => {
+      const ok = tryFocus(isInteractiveFocusTarget(target));
+      if (!ok) return false;
+      const focusEl = resolveRefocusTarget(target);
+      if (focusEl && typeof window !== "undefined" && typeof window.setTimeout === "function") {
+        window.setTimeout(() => {
+          if (focusEl.isConnected && !focusEl.closest(BLOCKED_FOCUS_ANCESTOR)) {
+            focusEl.focus({ preventScroll: true });
+          }
+        }, 40);
+      }
+      return true;
+    },
     requestForLaunch: () => tryFocus(true),
   };
 }

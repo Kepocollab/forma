@@ -51,10 +51,30 @@ export function errorTypeOf(raw: string): string {
   return "";
 }
 
+const MODEL_REJECTED_RE = /model\b.*(?:not\s+found|invalid|unknown|does\s+not\s+exist|allowlist)|(?:invalid|unknown)\s+model/i;
+export function isModelRejectedError(status: number, body: string): boolean {
+  if (status !== 400 && status !== 404 && status !== 422) return false;
+  const type = errorTypeOf(body);
+  if (type === "invalid_model" || type === "model_not_found") return true;
+  let text = body;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === "object" && parsed !== null) {
+      const rec = parsed as Record<string, unknown>, err = rec.error;
+      const errMsg = typeof err === "object" && err !== null ? (err as Record<string, unknown>).message : undefined;
+      text = typeof errMsg === "string" ? errMsg : typeof err === "string" ? err : typeof rec.message === "string" ? rec.message : "";
+    }
+  } catch { /* non-JSON error body */ }
+  return MODEL_REJECTED_RE.test(text);
+}
+
 export function isStaticFallbackResponse(response: Response): boolean {
   if (response.status === 404 || response.status === 405 || response.status === 501) return true;
   return (response.headers.get("content-type") ?? "").toLowerCase().includes("text/html");
 }
+
+export const shouldFallbackToByok = (res: Response): boolean =>
+  isStaticFallbackResponse(res) || (res.status >= 500 && res.status <= 504);
 
 export function isByokFallbackError(error: unknown): boolean {
   return error instanceof LiveStreamError && (error.info.type === "network_error" || error.info.type === "timeout");

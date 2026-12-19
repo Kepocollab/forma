@@ -177,7 +177,7 @@ impl Curl {
         }
         command.args([
                 "-sS", "-N", "--no-buffer", "-i", "--suppress-connect-headers",
-                "--connect-timeout", "15", "--max-time", "60", "-X", "POST", endpoint, "-K",
+                "--connect-timeout", "15", "--max-time", "90", "-X", "POST", endpoint, "-K",
             ])
             .arg(&config.path)
             .args(["-H", "Content-Type: application/json", "-H", "Accept: text/event-stream", "--data-binary", "@-"]);

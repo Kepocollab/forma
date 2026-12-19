@@ -11,7 +11,7 @@ import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, now } from "./transport";
 import type { LiveAttachmentPart, LiveKeyConfig } from "./types";
 
-const CONNECT_TIMEOUT_MS = 35_000;
+const CONNECT_TIMEOUT_MS = 48_000;
 
 interface OpenAiFrame {
   delta: string;

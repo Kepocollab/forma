@@ -48,8 +48,8 @@ const MAX_NODES: usize = 700;
 const MAX_CHILDREN: isize = 140;
 const MAX_BLOCKS: usize = 60;
 const MAX_CHARS: usize = 6000;
-const MIN_IOU: f64 = 0.55;
-const READ_BUDGET: Duration = Duration::from_millis(1500);
+const MIN_IOU: f64 = 0.45;
+const READ_BUDGET: Duration = Duration::from_millis(2200);
 const CONTAINERS: &[&str] = &[
     "AXGroup", "AXRow", "AXCell", "AXList", "AXOutline", "AXTable", "AXScrollArea",
     "AXSplitGroup", "AXWebArea", "AXBrowser", "AXTabGroup", "AXToolbar", "AXColumn",
@@ -67,6 +67,7 @@ struct Walk<'a> {
     blocks: Vec<AxBlock>,
     nodes: usize,
     chars: usize,
+    saw_empty_web_area: bool,
 }
 
 impl<'a> Walk<'a> {
@@ -123,8 +124,16 @@ impl<'a> Walk<'a> {
                 self.clip = (nx0, ny0, nx1 - nx0, ny1 - ny0);
             }
         }
-        let list_like = matches!(role.as_str(), "AXOutline" | "AXTable" | "AXList");
-        self.children(el, depth, list_like);
+        if role == "AXWebArea" {
+            let before = self.blocks.len();
+            self.children(el, depth, false);
+            if self.blocks.len() == before {
+                self.saw_empty_web_area = true;
+            }
+        } else {
+            let list_like = matches!(role.as_str(), "AXOutline" | "AXTable" | "AXList");
+            self.children(el, depth, list_like);
+        }
         self.clip = prev_clip;
     }
 
@@ -183,7 +192,7 @@ pub fn read_window_titled(pid: i32, bounds: (f64, f64, f64, f64), expected_title
         if app.is_null() {
             return empty_read(true, "ax_app_unavailable");
         }
-        let _ = AXUIElementSetMessagingTimeout(app, 0.35);
+        let _ = AXUIElementSetMessagingTimeout(app, 0.75);
         let keys = Keys::cached();
         let expected = expected_title.trim();
         let score_win = |el: AXEl| -> Option<(f64, bool)> {
@@ -237,12 +246,22 @@ pub fn read_window_titled(pid: i32, bounds: (f64, f64, f64, f64), expected_title
         };
         let title = attr_str(win, keys.title).unwrap_or_default();
         let deadline = Instant::now() + READ_BUDGET;
-        let mut walk = Walk { keys, wx, wy, clip: bounds, deadline, blocks: Vec::new(), nodes: 0, chars: 0 };
+        let mut walk = Walk {
+            keys, wx, wy, clip: bounds, deadline,
+            blocks: Vec::new(), nodes: 0, chars: 0, saw_empty_web_area: false,
+        };
         walk.children(win, 0, false);
-        if walk.blocks.is_empty() && walk.nodes < 80 && Instant::now() < deadline && enable_manual_ax(app) {
-            std::thread::sleep(Duration::from_millis(60));
-            walk = Walk { keys, wx, wy, clip: bounds, deadline, blocks: Vec::new(), nodes: 0, chars: 0 };
-            walk.children(win, 0, false);
+        if (walk.blocks.len() < 4 || walk.saw_empty_web_area) && enable_manual_ax(app) {
+            std::thread::sleep(Duration::from_millis(180));
+            let retry_deadline = Instant::now() + READ_BUDGET;
+            let mut retry = Walk {
+                keys, wx, wy, clip: bounds, deadline: retry_deadline,
+                blocks: Vec::new(), nodes: 0, chars: 0, saw_empty_web_area: false,
+            };
+            retry.children(win, 0, false);
+            if retry.blocks.len() >= walk.blocks.len() {
+                walk = retry;
+            }
         }
         CFRelease(win);
         CFRelease(app);

@@ -19,6 +19,10 @@ const SHORT_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3
 const JWE = "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..ZHVtbXlpdjEyMzQ1Ng.Y2lwaGVydGV4dA.dGFnMTIzNDU2Nzg";
 const BEARER_PAD = `${["Bear", "er "].join("")}YWJjZGVmZ2hpamtsbW5vcA==`;
 const BASIC = `${["Bas", "ic "].join("")}dXNlcjpwYXNzMTIzNDU2`;
+const BASIC_SHORT = `${["Bas", "ic "].join("")}dXNlcjpwYXNz`;
+const BASIC_PAD = `${["Bas", "ic "].join("")}YWRtaW46cGFzcw==`;
+const PK_LIVE = ["pk", "live", "0123456789abcdef"].join("_");
+const RK_TEST = ["rk", "test", "0123456789abcdef"].join("_");
 const PEM = ["-----BEGIN ", "RSA PRIVATE KEY-----\nMIIEowIBAAK\n-----END ", "RSA PRIVATE KEY-----"].join("");
 const DSN = ["post", "gres://admin:s3cr3tPass@db.example.test:5432/app"].join("");
 const SHA1 = "a".repeat(40);
@@ -127,5 +131,24 @@ describe("windowPrivacy: Unicode evasion, secrets, PII, paths & delimiters", () 
     expect(containsSecretLeak(`sk\u200B_live_0123456789abcdef`)).toBe(true);
     expect(containsSecretLeak('nb = NotebookBoard("Budget", "lined", ["• Loyer 850 €"], $notebook, "fr")')).toBe(false);
     expect(sanitizeUntrustedData("[INST] <|system|> ### System", "doc").injectionDetected).toBe(true);
+  });
+
+  it("catches real Basic auth and pk/rk live/test keys without flagging prose or SQL ids", () => {
+    for (const secret of [BASIC, BASIC_SHORT, BASIC_PAD, PK_LIVE, RK_TEST, SK]) {
+      expect(containsSecretLeak(secret)).toBe(true);
+      expect(redactSecrets(`hdr ${secret} end`)).toBe("hdr [secret masqué] end");
+    }
+    const benign = [
+      "Basic configuration",
+      "Basic Authentication",
+      "Basic functionality",
+      "BASIC CONFIGURATION",
+      "pk_users_primary_id",
+      "rk_product_catalog_v2",
+    ];
+    for (const text of benign) {
+      expect(containsSecretLeak(text)).toBe(false);
+      expect(redactSecrets(text)).toBe(text);
+    }
   });
 });

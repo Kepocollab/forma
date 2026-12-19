@@ -148,7 +148,7 @@
   container-type: inline-size;
 }
 @media (max-width: 639px) { .rp:not(.obj) .rp-dock { scale: 1; } }
-@container (max-width: 470px) { .rp:not(.obj) .rp-q { display: none; } }
+@container (max-width: 340px) { .rp:not(.obj) .rp-q { display: none; } }
 @keyframes rp-dock-in { from { opacity: 0; transform: translate3d(0, -8px, 0); } }
 .rp-dock[data-closing="true"] { animation: rp-dock-out 180ms var(--ease-tactile, cubic-bezier(.22, .61, .36, 1)) forwards; pointer-events: none; }
 @keyframes rp-dock-out { from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } to { opacity: 0; transform: translate3d(0, -6px, 0) scale(.96); } }
@@ -162,6 +162,8 @@
 .rp-send, .rp-ib { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 999px; cursor: pointer; transition: background-color 180ms, opacity 180ms, scale 200ms var(--rp-spring); }
 .rp-send { background: var(--fg); color: var(--surface); }
 .rp-send:disabled { opacity: .3; cursor: default; }
+.rp-send[data-thinking="true"] { animation: rp-send-pulse 1.15s ease-in-out infinite; }
+@keyframes rp-send-pulse { 0%, 100% { opacity: .28; } 50% { opacity: .7; } }
 .rp-ib { background: none; color: var(--fg-muted); }
 .rp-ib-close { color: var(--fg); }
 @media (hover: hover) {

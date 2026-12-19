@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clip, MAX_MARKS, parseReperes, PROACTIVE_MAX_MARKS, replyForHistory } from "./repereProtocol";
+import { clip, fallbackReplyMark, MAX_MARKS, parseReperes, PROACTIVE_MAX_MARKS, replyForHistory } from "./repereProtocol";
 
 const known = (id: string) => ["b1", "b4", "b12"].includes(id);
 
@@ -194,5 +194,20 @@ describe("parseReperes", () => {
     const final = parseReperes(full, known, true);
     expect(final.marks).toHaveLength(2);
     expect(final.marks[1]?.action?.kind).toBe("draw");
+  });
+
+  it("recovers readable fallback cards from broken protocol replies and rejects unusable output", () => {
+    const broken = "]]>openui:content?thesys=true\n```markdown\nMARK|b1|ok|Voici un résumé lisible.\n```";
+    expect(parseReperes(broken, known, true)).toEqual({ verdict: null, marks: [] });
+    expect(fallbackReplyMark(broken)).toEqual({
+      anchor: "win", form: "reponse", tone: "info", title: "Voici un résumé lisible.", body: "",
+    });
+    const orphanFact = "FACT|89 €|par nuit";
+    expect(fallbackReplyMark(orphanFact)?.title).toContain("89 €");
+    expect(fallbackReplyMark("   \n```\n]]>openui:end\n```")).toBeNull();
+    expect(fallbackReplyMark("MARK|b1|point|ok|||")).toBeNull();
+    expect(fallbackReplyMark("VERDICT|ok|")).toBeNull();
+    expect(fallbackReplyMark("head = SurfaceHeader(\"X\")\nroot = Surface(head)")).toBeNull();
+    expect(fallbackReplyMark("<<<PATCH a.md\n<<<FIND\nx\n<<<REPLACE\ny\n>>>")).toBeNull();
   });
 });

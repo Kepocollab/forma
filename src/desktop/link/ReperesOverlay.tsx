@@ -37,6 +37,8 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const focusTimer = useRef<number | null>(null);
   const pulseAnimRef = useRef<Animation | null>(null);
   const prevDockOpen = useRef(true);
+  const dockOpenRef = useRef(dockOpen);
+  dockOpenRef.current = dockOpen;
   const lastPulse = useRef(0);
   const refs = useRef<SyncRefs>({
     layer: { current: null }, card: { current: null }, dock: { current: null }, scan: { current: null }, marks: { current: [] }, pins: { current: [] },
@@ -44,8 +46,6 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const fresh = state.marks.filter((m) => !m.stale);
   const sel = Math.min(state.sel, Math.max(0, state.marks.length - 1));
   const realTarget = win.kind === "real" || win.id.startsWith("real-");
-  useRepereSync(win.id, state.marks, sel, refs, !realTarget);
-  useRealRepereSync(win.id, state.marks, sel, refs, realTarget);
   const z = win.z + 1;
   const current = state.marks[sel];
   const hasAnswer = state.status !== "idle";
@@ -53,6 +53,9 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   const cardVisible = cardOpen && !dismissing;
   const cardPresent = usePanelPresence(cardVisible, 230);
   const cardClosing = !cardVisible;
+  const syncKey = (dockPresent ? 1 : 0) | (cardPresent ? 2 : 0);
+  useRepereSync(win.id, state.marks, sel, refs, !realTarget, syncKey);
+  useRealRepereSync(win.id, state.marks, sel, refs, realTarget, undefined, syncKey);
   const lastCardRef = useRef<{ mark: LiveMark; index: number; count: number; streaming: boolean } | null>(null);
   if (cardOpen && current) {
     lastCardRef.current = { mark: current, index: sel, count: fresh.length, streaming: state.status === "thinking" };
@@ -76,6 +79,17 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
   }, []);
   useEffect(() => { cancelDismiss(); }, [state.seq, win.id, cancelDismiss]);
   useEffect(() => { setDockOpen(true); }, [win.id]);
+  useEffect(() => {
+    if (leaving || !dockOpenRef.current) return undefined;
+    const timer = window.setTimeout(() => {
+      if (!dockOpenRef.current) return;
+      const active = document.activeElement;
+      const busy = active instanceof Element && Boolean(active.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='textbox']"));
+      if (busy || document.querySelector(MENU_MODAL_SEL)) return;
+      refs.dock.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [win.id, leaving, refs]);
   useEffect(() => {
     const onToggle = () => setDockOpen((prev) => !prev);
     window.addEventListener("forma:toggle-link-dock", onToggle);
@@ -192,6 +206,15 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
     if (e.key === "ArrowLeft") { e.preventDefault(); select(sel - 1); }
   };
 
+  const thinking = state.status === "thinking";
+  const closeLabel = thinking
+    ? (fr ? "Annuler" : "Cancel")
+    : hasAnswer ? (fr ? "Fermer la réponse" : "Close reply") : (fr ? "Masquer la barre" : "Hide bar");
+  const handleDockClose = () => {
+    if (thinking) { cancelDismiss(); clear(); return; }
+    if (hasAnswer) { dismiss(); return; }
+    setDockOpen(false);
+  };
   const scope = win.id === "terminal" ? (fr ? "ces logs" : "these logs") : win.id === "chrome" ? (fr ? "cette page" : "this page") : win.id === "explorer" ? (fr ? "ce dossier" : "this folder") : (fr ? "cette fenêtre" : "this window");
   const unlinkLabel = !cardOpen && !dockOpen ? (fr ? "Délier (Échap)" : "Unlink (Esc)") : (fr ? "Délier" : "Unlink");
   const liveMsg = state.status === "error" && current ? current.title : state.status === "ready" && fresh.length ? (fr ? `${fresh.length} repère${fresh.length > 1 ? "s" : ""}` : `${fresh.length} marker${fresh.length > 1 ? "s" : ""}`) : "";
@@ -229,11 +252,10 @@ export function ReperesOverlay({ win, lang, leaving, onUnlink, onApplied }: Repe
           <form onSubmit={submit}>
             <input value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={fr ? "Demander à Forma" : "Ask Forma"} autoComplete="off"
               placeholder={state.question ? (fr ? "Autre question…" : "Another question…") : fr ? `Demander sur ${scope}…` : `Ask about ${scope}…`} />
-            <button type="submit" className="rp-send" disabled={!draft.trim() || state.status === "thinking"} aria-label={fr ? "Envoyer" : "Send"}><ArrowUp size={16} strokeWidth={2.2} /></button>
+            <button type="submit" className="rp-send" data-thinking={thinking ? "true" : undefined} disabled={!draft.trim() || thinking} aria-label={fr ? "Envoyer" : "Send"}><ArrowUp size={16} strokeWidth={2.2} /></button>
           </form>
-          <button type="button" className="rp-ib rp-ib-close forma-close-x" data-testid="repere-dock-close" onClick={hasAnswer ? dismiss : () => setDockOpen(false)}
-            aria-label={hasAnswer ? (fr ? "Fermer la réponse" : "Close reply") : (fr ? "Masquer la barre" : "Hide bar")}
-            title={hasAnswer ? (fr ? "Fermer la réponse" : "Close reply") : (fr ? "Masquer la barre" : "Hide bar")}><X size={15} strokeWidth={2} /></button>
+          <button type="button" className="rp-ib rp-ib-close forma-close-x" data-testid="repere-dock-close" onClick={handleDockClose}
+            aria-label={closeLabel} title={closeLabel}><X size={15} strokeWidth={2} /></button>
           <button type="button" className="rp-ib lc-ib" onClick={onUnlink} aria-label={fr ? "Délier" : "Unlink"} title={unlinkLabel}><Unlink size={15} strokeWidth={1.8} /></button>
         </div>
       ) : null}

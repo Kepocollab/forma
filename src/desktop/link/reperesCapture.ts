@@ -107,6 +107,22 @@ export function drawContext(windowId: string, title: string, mark: LiveMark): st
   return sanitizeUntrustedData(parts.join("\n"), safeTitle, 1200).text;
 }
 
+export const READ_REAL_WINDOW_TIMEOUT_MS = 5000;
+
+async function readRealWindowWithTimeout(pid: number, windowId: number) {
+  let timer = 0;
+  try {
+    return await Promise.race([
+      readRealWindow(pid, windowId),
+      new Promise<{ trusted: boolean; reason: string; blocks: [] }>((resolve) => {
+        timer = window.setTimeout(() => resolve({ trusted: true, reason: "read_timeout", blocks: [] }), READ_REAL_WINDOW_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /** Captures either a real macOS AX window snapshot or a simulated DOM window snapshot. */
 export async function captureWindowSnapshot(windowId: string, title: string, lang: "fr" | "en"): Promise<Snapshot | null> {
   const win = linkWindowById(windowId);
@@ -114,7 +130,7 @@ export async function captureWindowSnapshot(windowId: string, title: string, lan
   const provider = providerOf(windowId);
   if (win.kind === "real" || !win.el) {
     if (win.kind !== "real" || !win.pid || !win.windowId) return null;
-    const res = await readRealWindow(win.pid, win.windowId);
+    const res = await readRealWindowWithTimeout(win.pid, win.windowId);
     if (!linkWindowById(windowId)) return null;
     let masked = 0, total = 0;
     const blocks: SnapBlock[] = [];

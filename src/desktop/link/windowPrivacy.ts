@@ -29,14 +29,13 @@ export const SECRET = new RegExp(
   [
     "-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\\s\\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|$)",
     "\\bBearer\\s+(?!\\[(?:secret|champ))[A-Za-z0-9._~+/=-]{16,}",
-    "\\bBasic\\s+(?!\\[(?:secret|champ))[A-Za-z0-9+/=]{12,}",
     "\\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|redis|rediss|amqps?):\\/\\/[^:\\s/@]+:[^@\\s]+@[^\\s\"'<>]+",
     "([?&#](?:access_token|id_token|refresh_token|api[_-]?key|apikey|token|secret|client_secret|sig|signature|x-amz-signature|x-amz-security-token|x-goog-signature|code|auth)=)(?!\\[(?:secret|champ))[^&#\\s\"'<>]+",
     "(\\b(?:THESYS_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER_API_KEY|OPENCODE_API_KEY|MONID_API_KEY|GITHUB_TOKEN|GITLAB_TOKEN|SLACK_TOKEN|AWS_SECRET_ACCESS_KEY|STRIPE_SECRET_KEY|api[_-]?key|apikey|client[_-]?secret|access[_-]?token|refresh[_-]?token|secret[_-]?key|private[_-]?key|password|passwd|mot[\\s_-]de[\\s_-]passe)\\s*[:=]\\s*)(?!\\[(?:secret|champ))(?:\"[^\"\\r\\n]{4,}\"|'[^'\\r\\n]{4,}'|[^\\s\"',;}{]{4,})",
     "\\beyJ[A-Za-z0-9_-]{10,}\\.(?:[A-Za-z0-9_-]{10,}(?:\\.[A-Za-z0-9_-]*){1,3}|[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,})",
     "\\boc_sk_[A-Za-z0-9_-]{12,}",
     "\\bAIza[0-9A-Za-z_-]{35}\\b",
-    "\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}",
+    "\\b(?:sk[-_][A-Za-z0-9_-]{12,}|(?:pk|rk)[-_](?:live|test|prod)[-_][A-Za-z0-9_-]{12,})\\b",
     "\\bgh[pousr]_[A-Za-z0-9]{20,}",
     "\\bgithub_pat_[A-Za-z0-9_]{20,}",
     "\\bmonid_(?:live|test)_[A-Za-z0-9_-]{12,}",
@@ -54,6 +53,8 @@ export const SECRET = new RegExp(
   "gi",
 );
 
+const BASIC_AUTH_RE =
+  /\b[Bb][Aa][Ss][Ii][Cc]\s+(?!\[(?:secret|champ))(?=[A-Za-z0-9+/=]{12,}(?:[^A-Za-z0-9+/=]|$))(?=[A-Za-z0-9+/=]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9+/]{12,}={0,2}/g;
 const IBAN_RE =
   /\b(?:FR|DE|ES|IT|BE|NL|CH|GB|IE|PT|AT|LU|SE|NO|DK|FI|PL|CZ|GR|HU|RO|BG|HR|SK|SI|EE|LV|LT|CY|MT|IS|LI|MC|AD|SM|VA|GI|MA|TN|TR|AE|SA|IL|BR)\d{2}(?: ?[A-Z0-9]){11,30}\b/g;
 const CARD_RE = /(?<![\dA-Za-z_])(?:\d{13,19}|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?![\dA-Za-z_])/g;
@@ -103,6 +104,10 @@ export function redactSecretsCount(raw: string): { text: string; count: number }
     count += 1;
     if (typeof urlPrefix === "string" && match.startsWith(urlPrefix)) return `${urlPrefix}${MASK}`;
     if (typeof kvPrefix === "string" && match.startsWith(kvPrefix)) return `${kvPrefix}${MASK}`;
+    return MASK;
+  });
+  out = out.replace(BASIC_AUTH_RE, () => {
+    count += 1;
     return MASK;
   });
   out = out.replace(IBAN_RE, (match) => {

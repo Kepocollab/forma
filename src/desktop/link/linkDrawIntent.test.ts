@@ -132,6 +132,25 @@ describe("detectUnambiguousLinkDraw", () => {
     expect(detectUnambiguousLinkDraw("fais-moi un tableau des abonnements", SAMPLE_SNAP, "fr")?.mode).toBe("rich");
   });
 
+  it.each([
+    "montre-moi les erreurs dans la trace",
+    "affiche les erreurs de cette page",
+    "montre le budget sur cette page",
+    "show me the errors in this log",
+    "montre moi les chiffres ici",
+    "affiche la trace de cette erreur",
+    "show me the bugs here",
+  ])("keeps passive inspection Q&A %s in linked repères", (q) => {
+    expect(detectUnambiguousLinkDraw(q, SAMPLE_SNAP, "fr")).toBeNull();
+  });
+
+  it("still allows passive verbs with explicit create/diff/tool targets", () => {
+    expect(detectUnambiguousLinkDraw("montre le diff visuel stp c illisible la", SAMPLE_SNAP, "fr")?.targetToolId).toBe("gh-diff");
+    expect(detectUnambiguousLinkDraw("affiche moi un tableau comparatif sur cette page", SAMPLE_SNAP, "fr")?.mode).toBe("rich");
+    expect(detectUnambiguousLinkDraw("montre-moi le dashboard ici", SAMPLE_SNAP, "fr")?.mode).toBe("rich");
+    expect(detectUnambiguousLinkDraw("trace moi un budget avec ca", SAMPLE_SNAP, "fr")?.mode).toBe("rich");
+  });
+
   it("deduplicates, appends snap.extra, skips real boilerplate, and redacts title/place/extra", () => {
     const fakeKey = ["sk", "proj", "0123456789abcdef"].join("-");
     const ctx = buildLinkedDrawContext({
