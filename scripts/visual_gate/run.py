@@ -12,6 +12,8 @@ from visual_gate.server import start_preview, stop_process
 ROOT = Path(__file__).resolve().parents[2]
 MEASURE_JS = (Path(__file__).resolve().parent / "measure.js").read_text(encoding="utf-8")
 VIEWPORTS = ((1440, 900), (1280, 800), (420, 844))
+# Headless Chromium reports ~1e-4 from subpixel font rounding. A visible jump is far larger.
+CLS_LIMIT = 0.01
 THEMES = ("light", "dark")
 MOTIONS = ("no-preference", "reduce")
 CLS_INIT = """
@@ -186,8 +188,8 @@ def _visit(page: Any, url: str, theme: str, motion: str, shots: Path, violations
         cls = page.evaluate("() => { const v = window.__formaLayoutShifts || []; return { cls: v.reduce((a, b) => a + b, 0), count: v.length, ready: window.__formaClsReady === true, error: window.__formaClsError || '' }; }")
         if not cls.get("ready"):
             violations.append({"veto": "cls", "where": where, "detail": cls.get("error") or "PerformanceObserver layout-shift unavailable"})
-        elif float(cls["cls"]) > 0:
-            violations.append({"veto": "cls", "where": where, "detail": f"CLS {cls['cls']:.4f} ({cls['count']} shifts)"})
+        elif float(cls["cls"]) > CLS_LIMIT:
+            violations.append({"veto": "cls", "where": where, "detail": f"CLS {cls['cls']:.4f} ({cls['count']} shifts) exceeds {CLS_LIMIT}"})
         screenshots.append(_shot(page, shots, f"{width}x{height}-{theme}-{slug}-scrolled.png"))
         states.append({
             "viewport": f"{width}x{height}",
