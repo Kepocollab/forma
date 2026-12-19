@@ -1,5 +1,5 @@
 import "@/styles/toast.css";
-import { X } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ContextLang } from "@/context/types";
 import { ModelBrandIcon } from "./AiBrandIcons";
@@ -8,6 +8,7 @@ import { usePanelPresence } from "./Popup";
 export interface FormaToastData {
   id: number;
   message: string;
+  tone?: "ok" | "warn";
   modelId?: string;
   undoable?: boolean;
   durationMs?: number;
@@ -84,6 +85,7 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
         role="status"
         aria-live="polite"
         data-testid="forma-toast"
+        data-tone={displayed.tone === "warn" ? "warn" : undefined}
         data-closing={closing || undefined}
         data-paused={paused || undefined}
         className="forma-toast"
@@ -95,17 +97,23 @@ export function FormaToast({ toast, lang, onDismiss }: FormaToastProps) {
         }}
       >
         <span key={displayed.id} className="forma-toast-icon" aria-hidden="true">
-          <span className="forma-toast-sparks">
-            <i style={{ transform: "rotate(0deg)" }} />
-            <i style={{ transform: "rotate(60deg)" }} />
-            <i style={{ transform: "rotate(120deg)" }} />
-            <i style={{ transform: "rotate(180deg)" }} />
-            <i style={{ transform: "rotate(240deg)" }} />
-            <i style={{ transform: "rotate(300deg)" }} />
-          </span>
-          <svg className="forma-toast-check" width="13" height="13" viewBox="0 0 24 24" fill="none">
-            <path d="M5 12.5 9.5 17 19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {displayed.tone === "warn" ? (
+            <AlertCircle size={14} strokeWidth={2.1} />
+          ) : (
+            <>
+              <span className="forma-toast-sparks">
+                <i style={{ transform: "rotate(0deg)" }} />
+                <i style={{ transform: "rotate(60deg)" }} />
+                <i style={{ transform: "rotate(120deg)" }} />
+                <i style={{ transform: "rotate(180deg)" }} />
+                <i style={{ transform: "rotate(240deg)" }} />
+                <i style={{ transform: "rotate(300deg)" }} />
+              </span>
+              <svg className="forma-toast-check" width="13" height="13" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12.5 9.5 17 19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </>
+          )}
         </span>
         {displayed.modelId ? <ModelBrandIcon modelId={displayed.modelId} size={15} /> : null}
         <span className="forma-toast-msg">{displayed.message}</span>

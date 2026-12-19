@@ -100,7 +100,7 @@ export async function readSseStream(
   body: ReadableStream<Uint8Array>,
   onFrame: (frame: SseFrame) => void | false,
   signal?: AbortSignal,
-  idleMs = 35_000,
+  idleMs = 45_000,
   limit?: { bytes: number; lineChars: number; frameChars: number },
 ): Promise<void> {
   const reader = body.getReader();

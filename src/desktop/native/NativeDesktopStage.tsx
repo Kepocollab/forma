@@ -10,7 +10,8 @@ import type { DesktopOpenUiMode } from "../companionAction";
 import { DesktopCompanion, type DesktopPromptLaunch } from "../DesktopCompanion";
 import type { DesktopOpenUiTask, DesktopOverlayBounds } from "../DesktopOpenUiOverlay";
 import type { DrawableToolId } from "@/engine/toolCatalog";
-import type { LiveAttachmentPart } from "@/engine/types";
+import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
+import { LIVE_ERROR_EVENT, makeLiveErrorToastData } from "../liveErrorNotice";
 import { isNotebookIntent } from "@/engine/notebookIntent";
 import { useDesktopCreationsListeners } from "../creationsListeners";
 import { syncSavedCreationsFromStorage } from "@/storage/savedCreations";
@@ -138,13 +139,19 @@ export function NativeDesktopStage({
       const payload = (event as CustomEvent<SavedNotePayload>).detail;
       if (payload?.content) enqueueSim({ kind: "saveNote", payload });
     };
+    const onLiveError = (event: Event) => {
+      const msg = (event as CustomEvent<{ message?: string }>).detail?.message?.trim();
+      if (msg) setToast(makeLiveErrorToastData(msg, lang));
+    };
     window.addEventListener("forma:chrome-search", onSearch);
     window.addEventListener(SAVE_NOTE_EVENT, onSaveNote);
+    window.addEventListener(LIVE_ERROR_EVENT, onLiveError);
     return () => {
       window.removeEventListener("forma:chrome-search", onSearch);
       window.removeEventListener(SAVE_NOTE_EVENT, onSaveNote);
+      window.removeEventListener(LIVE_ERROR_EVENT, onLiveError);
     };
-  }, [enqueueSim]);
+  }, [enqueueSim, lang]);
 
   useDesktopCreationsListeners({
     fr,
@@ -159,10 +166,10 @@ export function NativeDesktopStage({
   const handleCancelGeneration = useCallback(() => { companionCancelRef.current?.(); setRoutingPrompt(null); setOpenUiTask(null); setOpenUiPhase("idle"); setHasActiveSurface(false); }, []);
   const handleRoutingChange = useCallback((p: string | null) => { if (p) setOpenUiMounted(true); setRoutingPrompt(p); }, []);
   const handleChunkOpenUi = useCallback(() => { pulseRef.current?.(); }, []);
-  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[]) => {
+  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[], liveError?: LiveErrorInfo) => {
     setRoutingPrompt(null);
     setOpenUiMounted(true);
-    setOpenUiTask({ id: nextTaskId(), prompt: text, extraContext, mode, targetToolId, attachments });
+    setOpenUiTask({ id: nextTaskId(), prompt: text, extraContext, mode, targetToolId, attachments, liveError });
   }, [nextTaskId]);
   useEffect(() => {
     if (openUiMounted) return undefined;

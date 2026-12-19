@@ -187,7 +187,7 @@ export function RealDesktopButton({
   };
 
   const osLabel = os === "mac" ? "Mac" : "Windows";
-  const label = fr ? "Tester en réel" : "Test on PC";
+  const label = fr ? "Tester en réel" : `Test on ${osLabel}`;
   const title = fr
     ? `Tester Forma en réel sur votre ${osLabel}`
     : `Run Forma directly on your ${osLabel} desktop`;

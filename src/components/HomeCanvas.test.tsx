@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SavedWorkspace } from "@/engine/workspaceStore";
+import { useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { BillPeopleBar } from "@/openui/components/outils/argent/BillSplitControls";
+import { RealDesktopButton } from "./studio/DesktopModeButton";
 import { HomeCanvas, type HomeSourceProps } from "./HomeCanvas";
 
 const noop = () => undefined;
@@ -79,5 +82,66 @@ describe("The companion home is one quiet stage for the person's real work", () 
     const html = home({ lang: "fr", offline: true });
     expect(html).not.toMatch(/Hors ligne|Revenir en ligne/);
     expect(html).toContain('data-testid="forma-companion-orb"');
+  });
+
+  it("keeps the prompt surface armed while desktop is active and settled on return", () => {
+    const hidden = home({ lang: "en", desktopActive: true });
+    expect(hidden).toContain('data-desktop-active="true"');
+    expect(hidden).toContain('data-open="true"');
+    expect(hidden).toContain('data-phase="open"');
+    expect(hidden).toContain('data-testid="forma-home-input"');
+    const returned = home({ lang: "en", desktopActive: false });
+    expect(returned).toContain('data-desktop-active="false"');
+    expect(returned).toContain('data-open="true"');
+    expect(returned).toContain('data-phase="open"');
+    expect(returned).toContain('data-testid="forma-home-input"');
+  });
+});
+
+function BillPeopleFixture() {
+  const roving = useRovingHighlight(".rc-person");
+  return (
+    <BillPeopleBar
+      people={["Alex", "Jordan", "Sam", "Maya"]}
+      share={[19.53, 19.53, 19.52, 19.52]}
+      payer={1}
+      fr={false}
+      currency="USD"
+      readOnly={false}
+      roving={roving}
+      isSelected={() => false}
+      onSelectPayer={noop}
+      onRenamePerson={noop}
+      onAddPerson={noop}
+      onRemovePerson={noop}
+    />
+  );
+}
+
+describe("Studio polish regressions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("matches the English real-desktop label to Mac or Windows and never renders Test on PC", () => {
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mozilla/5.0 (Macintosh)" });
+    const macHtml = renderToStaticMarkup(<RealDesktopButton lang="en" />);
+    expect(macHtml).toContain('data-os="mac"');
+    expect(macHtml).toContain(">Test on Mac<");
+    expect(macHtml).not.toContain("Test on PC");
+    const frHtml = renderToStaticMarkup(<RealDesktopButton lang="fr" />);
+    expect(frHtml).toContain(">Tester en réel<");
+
+    vi.stubGlobal("navigator", { platform: "Win32", userAgent: "Mozilla/5.0 (Windows NT 10.0)" });
+    const winHtml = renderToStaticMarkup(<RealDesktopButton lang="en" />);
+    expect(winHtml).toContain('data-os="windows"');
+    expect(winHtml).toContain(">Test on Windows<");
+    expect(winHtml).not.toContain("Test on PC");
+  });
+
+  it("separates each BillPeopleBar participant input from its remove button inside rc-person-head", () => {
+    const html = renderToStaticMarkup(<BillPeopleFixture />);
+    expect(html).toContain('data-count="4"');
+    expect(html).toMatch(/<div class="rc-person-head"><span class="rc-person-name-wrap">[\s\S]*?value="Jordan"[\s\S]*?<\/span><button[^>]*class="outil-row-x rc-person-x"[^>]*>×<\/button><\/div><b class="num"/);
   });
 });

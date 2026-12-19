@@ -1,0 +1,113 @@
+/* Inline criterion & score editing for WeightedMatrix (<= 120 L, tokens only, GPU motion). */
+
+.matrix-criterion-head-end { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; }
+
+.matrix-criterion-rename-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.matrix-criterion-rename-btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--control-edge);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 200ms var(--ease-hover);
+}
+.matrix-criterion-rename-btn:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+.matrix-criterion-pencil {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--fg-muted);
+  opacity: 0.45;
+  transition: opacity 180ms var(--ease-hover), color 180ms var(--ease-hover);
+}
+.matrix-criterion-rename-btn:is(:hover, :focus-visible) .matrix-criterion-pencil { opacity: 1; color: var(--fg); }
+
+.matrix-criterion-input {
+  min-width: 6rem;
+  max-width: 18rem;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fg);
+  outline: none;
+  box-shadow: none;
+}
+
+.matrix-criterion-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-hover), color 180ms var(--ease-hover);
+}
+.matrix-criterion-remove:hover { background: var(--surface-hover); color: var(--fg); }
+
+.matrix-add-crit-btn {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background-color 220ms var(--ease-hover), color 220ms var(--ease-hover);
+}
+.matrix-add-crit-btn:hover { background: var(--surface-hover); color: var(--fg); }
+
+.matrix-add-crit-form,
+.matrix-score-editor {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface-alt);
+}
+.matrix-score-editor { border-top: 1px solid var(--line); }
+
+@media (hover: none), (pointer: coarse) {
+  .matrix-criterion-pencil { opacity: 0.72; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .matrix-criterion-rename-btn { min-height: 44px; }
+  .matrix-criterion-remove { width: 44px; height: 44px; }
+  .matrix-criterion-input, .matrix-add-crit-form input, .matrix-score-editor input { font-size: max(16px, 1em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .matrix-criterion-rename-btn::after, .matrix-criterion-pencil,
+  .matrix-criterion-remove, .matrix-add-crit-btn { transition: none; }
+}

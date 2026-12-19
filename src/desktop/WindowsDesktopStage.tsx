@@ -23,7 +23,7 @@ import type { DesktopOpenUiMode } from "./companionAction";
 import { DesktopCompanion, type DesktopPromptLaunch } from "./DesktopCompanion";
 import { DesktopOpenUiOverlay, type DesktopOpenUiTask, type DesktopOverlayBounds } from "./DesktopOpenUiOverlay";
 import type { DrawableToolId } from "@/engine/toolCatalog";
-import type { LiveAttachmentPart } from "@/engine/types";
+import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
 import type { SavedCreation } from "@/storage/savedCreations";
 import { FormaToast, type FormaToastData } from "@/components/studio/FormaToast";
 import type { HomeSourceProps } from "@/components/HomeCanvas";
@@ -42,6 +42,7 @@ export { STAGE_INTERACTIVE_ZONES };
 export interface WindowsDesktopStageProps {
   lang: "fr" | "en";
   theme: "light" | "dark";
+  offline?: boolean;
   onToggleTheme: () => void;
   onExit: () => void;
   initialPrompt?: DesktopPromptLaunch | null;
@@ -63,7 +64,7 @@ function readLook(): number {
 }
 
 export function WindowsDesktopStage({
-  lang, theme, onToggleTheme, onExit, initialPrompt = null, onClearInitialPrompt,
+  lang, theme, offline = false, onToggleTheme, onExit, initialPrompt = null, onClearInitialPrompt,
   initialCreation = null, onClearInitialCreation, skipBurn = false, entryOrigin = null,
   onReadyChange, onAvatarMountedChange, sourceSlot,
 }: WindowsDesktopStageProps) {
@@ -145,7 +146,7 @@ export function WindowsDesktopStage({
   const handleCloseOpenUi = useCallback(() => { setOpenUiTask(null); setOpenUiPhase("idle"); setHasActiveSurface(false); }, []);
   const handleCancelGeneration = useCallback(() => { companionCancelRef.current?.(); setRoutingPrompt(null); setOpenUiTask(null); setOpenUiPhase("idle"); setHasActiveSurface(false); }, []);
   const handleChunkOpenUi = useCallback(() => { pulseRef.current?.(); }, []);
-  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[]) => { setRoutingPrompt(null); setOpenUiTask({ id: Date.now(), prompt: text, extraContext, mode, targetToolId, attachments }); }, []);
+  const handleRunOpenUi = useCallback((text: string, extraContext?: string, mode?: DesktopOpenUiMode, targetToolId?: DrawableToolId, attachments?: readonly LiveAttachmentPart[], liveError?: LiveErrorInfo) => { setRoutingPrompt(null); setOpenUiTask({ id: Date.now(), prompt: text, extraContext, mode, targetToolId, attachments, liveError }); }, []);
   const handleChromeSearch = useCallback((q: string) => { chrome.navigateActive(q); openApp("chrome"); }, [chrome, openApp]);
   const handleOpenExplorer = useCallback(() => openExplorerFolder("home"), [openExplorerFolder]);
 
@@ -163,6 +164,7 @@ export function WindowsDesktopStage({
         ref={stageRef} className="wd-stage" data-testid="windows-desktop-stage"
         data-phase={phase} data-instant-enter={skipBurn ? "true" : undefined}
         data-burning={phase !== "ready" ? "true" : undefined}
+        data-openui-open={hasActiveSurface || Boolean(openUiTask) ? "true" : undefined}
         data-exiting={phase === "leaving" ? "true" : "false"} style={stageStyle}
         onPointerDownCapture={(e) => notePointer(e.clientX, e.clientY)}
         onPointerDown={(e) => { if (isInsideStageZone(e.target, STAGE_INTERACTIVE_ZONES)) return; setSelected(NONE); setStartOpen(false); marquee.handlers.onPointerDown(e); }}
@@ -212,9 +214,9 @@ export function WindowsDesktopStage({
         <DesktopContextMenu at={menuAt} items={menu} label={fr ? "Menu du bureau" : "Desktop menu"} onClose={closeMenu} />
       </div>
       <FormaToast toast={toast} lang={lang} onDismiss={() => setToast(null)} />
-      <DesktopOpenUiOverlay task={openUiTask} lang={lang} routingPrompt={routingPrompt} onCancelGeneration={handleCancelGeneration} onClose={handleCloseOpenUi}
+      <DesktopOpenUiOverlay task={openUiTask} lang={lang} offline={offline} burning={phase === "burn"} routingPrompt={routingPrompt} onCancelGeneration={handleCancelGeneration} onClose={handleCloseOpenUi}
         onStatus={setOpenUiPhase} onChunk={handleChunkOpenUi} onOverlayBounds={setOverlayBounds} onActiveSurfaceChange={setHasActiveSurface} activeSurfaceGetterRef={activeSurfaceGetterRef} />
-      <DesktopCompanion phase={phase} lang={lang} initialPrompt={initialPrompt} onConsumePrompt={onClearInitialPrompt} sourceSlot={sourceSlot}
+      <DesktopCompanion phase={phase} lang={lang} offline={offline} initialPrompt={initialPrompt} onConsumePrompt={onClearInitialPrompt} sourceSlot={sourceSlot}
         desktopNodes={explorer.nodes} openUiPhase={openUiPhase} hasActiveSurface={hasActiveSurface} activeSurfaceCodeRef={activeSurfaceGetterRef} pulseRef={pulseRef} avoidRect={overlayBounds} windowRects={openWindowRects}
         onRoutingChange={setRoutingPrompt} cancelRef={companionCancelRef}
         onMountedChange={onAvatarMountedChange} onRunOpenUiPrompt={handleRunOpenUi} homeOrigin={entryOrigin ?? undefined}

@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 use crate::json::Json;
 use crate::live::runtime::{get_runtime_key, RuntimeLiveKey};
-use crate::provider_models::{curated_models_for_base, DEFAULT_MODELS, DIRECT_MODEL, ENV_FALLBACKS, GATEWAY_BASE, GATEWAY_MODEL, OPENAI_BASE};
+use crate::provider_models::{curated_models_for_base, is_opencode_base, DEFAULT_MODELS, DIRECT_MODEL, ENV_FALLBACKS, GATEWAY_BASE, GATEWAY_MODEL, OPENAI_BASE, OPENCODE_MODEL};
 
 const DOTENV: &str = ".env";
 
@@ -80,7 +80,11 @@ impl LiveConfig {
             let raw = lookup(key).or_else(|| dotenv.iter().rev().find(|(name, _)| name == key).map(|(_, value)| value.clone()));
             raw.map(|value| value.trim().to_string()).filter(|value| !value.is_empty())
         };
-        let (thesys, openui_base, requested) = (get("THESYS_API_KEY"), get("OPENUI_BASE_URL"), get("OPENUI_MODEL"));
+        let (opencode, thesys, openui_base, requested) = (get("OPENCODE_API_KEY"), get("THESYS_API_KEY"), get("OPENUI_BASE_URL"), get("OPENUI_MODEL"));
+        let opencode_base = get("OPENCODE_BASE_URL").or_else(|| openui_base.clone().filter(|url| is_opencode_base(url)));
+        if let (Some(key), Some(base)) = (opencode, opencode_base) {
+            return LiveConfig { api_key: Some(key), provider: "openai-compatible", base_url: base, default_model: OPENCODE_MODEL.to_string(), models: vec![OPENCODE_MODEL.to_string()], source: "env" };
+        }
         let (api_key, provider, base_url, default_model) = match thesys {
             Some(key) => {
                 let custom = openui_base.as_deref().filter(|url| !url.contains("thesys.dev"));
@@ -156,11 +160,11 @@ fn default_models() -> Vec<String> {
 /// Free-tier gateway models think deeply by default (TTFC 28-38 s measured);
 /// the gateway accepts `reasoning_effort: "low"` for them (HTTP 200, TTFC ~11 s).
 pub fn wants_low_reasoning(model: &str) -> bool {
-    model.ends_with("-free")
-        || model.ends_with(":free")
-        || model == "deepseek-flash"
-        || model.starts_with("deepseek-v4.1-flash")
-        || model.contains("/deepseek-v4.1-flash")
+    model.ends_with("-free") || model.ends_with(":free") || model == "deepseek-flash" || model.contains("/deepseek-v4.1-flash")
+}
+/// OpenCode DeepSeek V4.1 Flash 1214 always uses `"high"` reasoning (never low/fast/ultra-fast).
+pub fn reasoning_effort_for(model: &str, base_url: &str) -> Option<&'static str> {
+    if is_opencode_base(base_url) || model == OPENCODE_MODEL { Some("high") } else if wants_low_reasoning(model) { Some("low") } else { None }
 }
 
 #[derive(Default)]
@@ -223,7 +227,7 @@ fn unquote(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{wants_low_reasoning, LiveConfig, ENV_FALLBACKS};
+    use super::{reasoning_effort_for, wants_low_reasoning, LiveConfig, ENV_FALLBACKS};
 
     fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let owned: Vec<(String, String)> = pairs.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
@@ -238,6 +242,7 @@ mod tests {
         assert!(wants_low_reasoning("deepseek/deepseek-v4.1-flash-1214"));
         assert!(!wants_low_reasoning("gpt-6-luna"));
         assert!(!wants_low_reasoning("claude-haiku-5-5"));
+        assert_eq!(reasoning_effort_for("deepseek-v4.1-flash", "https://api.opencode.ai/v1"), Some("high"));
     }
 
     #[test]
@@ -254,6 +259,14 @@ mod tests {
 
     #[test]
     fn primary_keys_keep_their_precedence() {
+        let opencode = LiveConfig::from_lookup(&lookup(&[
+            ("OPENCODE_API_KEY", "demo-opencode"),
+            ("OPENCODE_BASE_URL", "https://api.opencode.ai/v1"),
+            ("THESYS_API_KEY", "demo-thesys"),
+        ]));
+        assert_eq!(opencode.provider, "openai-compatible");
+        assert_eq!(opencode.default_model, "deepseek-v4.1-flash");
+        assert_eq!(opencode.models, vec!["deepseek-v4.1-flash"]);
         let gateway = LiveConfig::from_lookup(&lookup(&[
             ("THESYS_API_KEY", "demo-thesys"),
             ("ANTHROPIC_API_KEY", "demo-anthropic"),

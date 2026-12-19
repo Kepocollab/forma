@@ -29,6 +29,15 @@
   .wd-start-grid { padding: 6px 10px 12px; }
   .wd-start-foot { padding: 10px 16px; }
 }
+.wd-icons { transition: opacity 220ms var(--wd-ease-std); }
+
+@media (max-width: 639px) {
+  .wd-stage[data-openui-open="true"] .wd-icons {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 @media (max-width: 560px) {
   .wd-icons { top: 8px; left: 4px; }
   .wd-icon { width: 76px; }

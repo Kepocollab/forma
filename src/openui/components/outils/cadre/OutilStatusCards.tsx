@@ -217,6 +217,14 @@ export const OutilFallback = defineComponent({
               <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{fr ? "Réessayer" : "Retry"}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => emitCustomEvent("forma:open-live-settings", { title })}
+              className="forma-press forma-focus-glow inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-alt)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              <KeyRound size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span>{fr ? "Réglages" : "Settings"}</span>
+            </button>
           </div>
         </div>
       </section>

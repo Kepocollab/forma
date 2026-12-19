@@ -160,38 +160,107 @@ export function resolveDockedCompanionSpot(
   return br;
 }
 
-/** Positions the Ask bar or reply bubble relative to Trait without overlapping the orb or taskbar. */
-export function computeCompanionSlotPos(
-  anchor: { x: number; y: number },
-  vp: { w: number; h: number },
-  maxWidth: number,
-  slotH: number,
-  gap: number,
-  docked: boolean,
-): { x: number; y: number; width: number; above: boolean; side: "above" | "below" | "left" } {
+export interface CompanionSlotPos { x: number; y: number; width: number; above: boolean; side: "above" | "below" | "left"; }
+
+const boxesOverlap = (a: DesktopAvoidBox, b: DesktopAvoidBox, pad = 0): boolean =>
+  a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+
+function overlapArea(a: DesktopAvoidBox, b: DesktopAvoidBox): number {
+  const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left), oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return ow > 0 && oh > 0 ? ow * oh : 0;
+}
+
+function baseCompanionSlotPos(
+  anchor: { x: number; y: number }, vp: { w: number; h: number }, maxWidth: number, slotH: number, gap: number, docked: boolean,
+): CompanionSlotPos {
   if (!docked) {
-    const width = Math.min(maxWidth, Math.max(0, vp.w - 24));
-    const half = width / 2;
+    const width = Math.min(maxWidth, Math.max(0, vp.w - 24)), half = width / 2;
     const minX = half + 12, maxX = Math.max(minX, vp.w - half - 12);
-    const x = Math.min(Math.max(anchor.x, minX), maxX);
-    const above = anchor.y > vp.h / 2;
+    const x = Math.min(Math.max(anchor.x, minX), maxX), above = anchor.y > vp.h / 2;
     return { x, y: above ? anchor.y - gap : anchor.y + gap, width, above, side: above ? "above" : "below" };
   }
-  const orbR = vp.w <= 639 ? 26 : 30;
-  const clearGap = 12;
+  const orbR = vp.w <= 639 ? 26 : 30, clearGap = 12;
   const availLeft = Math.max(0, anchor.x - orbR - clearGap - 12);
   if (availLeft >= 240) {
-    const width = Math.min(maxWidth, Math.floor(availLeft));
-    const rightEdge = anchor.x - orbR - clearGap;
-    const x = Math.round(rightEdge - width / 2);
-    const y = anchor.y > vp.h / 2
-      ? Math.max(12, vp.h - TASKBAR_H - 6 - slotH)
-      : Math.max(12, Math.round(anchor.y - slotH / 2));
-    return { x, y, width, above: false, side: "left" };
+    const width = Math.min(maxWidth, Math.floor(availLeft)), rightEdge = anchor.x - orbR - clearGap;
+    const y = anchor.y > vp.h / 2 ? Math.max(12, vp.h - TASKBAR_H - 6 - slotH) : Math.max(12, Math.round(anchor.y - slotH / 2));
+    return { x: Math.round(rightEdge - width / 2), y, width, above: false, side: "left" };
   }
   const availRight = Math.max(0, vp.w - 12 - (anchor.x + orbR + clearGap));
   const width = Math.min(maxWidth, Math.max(220, Math.floor(availRight)));
   const x = Math.min(vp.w - 12 - width / 2, Math.round(anchor.x + orbR + clearGap + width / 2));
-  const y = Math.max(12, vp.h - TASKBAR_H - 6 - slotH);
-  return { x, y, width, above: false, side: "left" };
+  return { x, y: Math.max(12, vp.h - TASKBAR_H - 6 - slotH), width, above: false, side: "left" };
+}
+
+/** Positions the Ask bar or reply bubble relative to Trait without overlapping the orb, taskbar, or `avoidRect`. */
+export function computeCompanionSlotPos(
+  anchor: { x: number; y: number }, vp: { w: number; h: number }, maxWidth: number, slotH: number, gap: number, docked: boolean,
+  avoidRect?: DesktopAvoidBox | null,
+): CompanionSlotPos {
+  const base = baseCompanionSlotPos(anchor, vp, maxWidth, slotH, gap, docked);
+  if (!avoidRect || !isValidBox(avoidRect)) return base;
+  const EDGE = 12, orbR = vp.w <= 639 ? 26 : 30, orbClear = orbR + 12;
+  const orbBox: DesktopAvoidBox = { left: anchor.x - orbR - 10, top: anchor.y - orbR - 10, right: anchor.x + orbR + 10, bottom: anchor.y + orbR + 10 };
+  const fullW = Math.min(maxWidth, Math.max(0, vp.w - EDGE * 2)), minW = Math.min(180, fullW);
+  const clampN = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const toBox = (p: CompanionSlotPos): DesktopAvoidBox => {
+    const top = p.above ? p.y - slotH : p.y;
+    return { left: p.x - p.width / 2, top, right: p.x + p.width / 2, bottom: top + slotH };
+  };
+  const makePos = (left: number, top: number, w: number, above: boolean, side: CompanionSlotPos["side"]): CompanionSlotPos => {
+    const rw = Math.floor(w), rx = Math.round(left + rw / 2), rTop = Math.round(top);
+    return { x: rx, y: above ? rTop + slotH : rTop, width: rw, above, side };
+  };
+  const evaluatePass = (avoidPad: number, maxBottom: number): CompanionSlotPos | null => {
+    const baseBox = toBox(base);
+    if (baseBox.left >= EDGE && baseBox.right <= vp.w - EDGE && baseBox.top >= EDGE && baseBox.bottom <= maxBottom
+      && !boxesOverlap(baseBox, orbBox) && !boxesOverlap(baseBox, avoidRect, avoidPad)) return base;
+    const cands: CompanionSlotPos[] = [];
+    const pushSpan = (minL: number, maxR: number, top: number, prefCx: number, above: boolean, side: CompanionSlotPos["side"]) => {
+      const avail = Math.floor(maxR - minL);
+      if (avail < minW) return;
+      const w = Math.min(fullW, avail);
+      cands.push(makePos(clampN(prefCx - w / 2, minL, maxR - w), top, w, above, side));
+    };
+    const rMin = Math.ceil(avoidRect.right + avoidPad), lMax = Math.floor(avoidRect.left - avoidPad);
+    const yBelow = Math.ceil(avoidRect.bottom + avoidPad), yAbove = Math.floor(avoidRect.top - avoidPad - slotH);
+    const yCenterOrb = clampN(Math.round(anchor.y - slotH / 2), EDGE, maxBottom - slotH), yStrip = Math.max(EDGE, maxBottom - slotH);
+    const ys = [yBelow, Math.max(yBelow, Math.round(anchor.y + gap)), yAbove, Math.min(yAbove, Math.round(anchor.y - gap - slotH)), yCenterOrb, yStrip, Math.round(anchor.y + gap), Math.round(anchor.y - gap - slotH), EDGE, Math.round(avoidRect.top), Math.round(avoidRect.bottom - slotH)];
+    for (const y of ys) {
+      if (y < EDGE || y + slotH > maxBottom) continue;
+      const above = anchor.y > y + slotH / 2, side: CompanionSlotPos["side"] = above ? "above" : "below";
+      pushSpan(EDGE, vp.w - EDGE, y, anchor.x, above, side);
+      pushSpan(EDGE, vp.w - EDGE, y, (avoidRect.left + avoidRect.right) / 2, above, side);
+      pushSpan(EDGE, anchor.x - orbClear, y, anchor.x - orbClear - fullW / 2, false, "left");
+      pushSpan(anchor.x + orbClear, vp.w - EDGE, y, anchor.x + orbClear + fullW / 2, false, "left");
+      pushSpan(rMin, vp.w - EDGE, y, anchor.x, above, side);
+      pushSpan(EDGE, lMax, y, anchor.x, above, side);
+      pushSpan(rMin, anchor.x - orbClear, y, anchor.x - orbClear - fullW / 2, false, "left");
+      pushSpan(anchor.x + orbClear, lMax, y, anchor.x + orbClear + fullW / 2, false, "left");
+    }
+    let best: CompanionSlotPos | null = null, bestScore = Number.POSITIVE_INFINITY;
+    for (const cand of cands) {
+      const box = toBox(cand);
+      if (cand.width < minW || box.left < EDGE - 0.5 || box.right > vp.w - EDGE + 0.5 || box.top < EDGE - 0.5 || box.bottom > maxBottom + 0.5) continue;
+      if (boxesOverlap(box, orbBox) || boxesOverlap(box, avoidRect, avoidPad)) continue;
+      const score = Math.hypot((box.left + box.right) / 2 - anchor.x, (box.top + box.bottom) / 2 - anchor.y)
+        + Math.max(0, fullW - cand.width) * 1.6 + (docked && cand.side === "left" ? -40 : 0);
+      if (score < bestScore) { bestScore = score; best = cand; }
+    }
+    return best;
+  };
+  const maxB = Math.max(EDGE + slotH, vp.h - TASKBAR_H - 6), tightB = Math.max(EDGE + slotH, vp.h - TASKBAR_H - 2);
+  const picked = evaluatePass(12, maxB) ?? evaluatePass(10, tightB) ?? evaluatePass(0, vp.h - TASKBAR_H);
+  if (picked) return picked;
+  const fallbackTop = clampN(base.above ? base.y - slotH : base.y, EDGE, maxB - slotH);
+  const fallbackCands: CompanionSlotPos[] = [
+    makePos(clampN(anchor.x - fullW / 2, EDGE, vp.w - EDGE - fullW), fallbackTop, fullW, base.above, base.side),
+    makePos(EDGE, maxB - slotH, Math.min(fullW, Math.max(minW, Math.floor(anchor.x - orbClear - EDGE))), false, "left"),
+  ];
+  let best = fallbackCands[0]!, bestArea = Number.POSITIVE_INFINITY;
+  for (const cand of fallbackCands) {
+    const box = toBox(cand), area = overlapArea(box, avoidRect) + (boxesOverlap(box, orbBox) ? 1e9 : 0);
+    if (area < bestArea) { bestArea = area; best = cand; }
+  }
+  return best;
 }

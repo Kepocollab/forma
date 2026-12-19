@@ -16,6 +16,8 @@ const FOLDER_ALIASES: readonly { id: string; tokens: readonly string[]; phrases?
 ];
 const ALIAS_TOKENS = new Set(FOLDER_ALIASES.flatMap((entry) => entry.tokens));
 const GENERIC_REF = new Set(["dossier", "dossiers", "fichier", "fichiers", "file", "files", "folder", "folders"]);
+const INLINE_AMOUNT_RE = /(?:[$€£]\s*\d|\d\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp))/i;
+const EXPLICIT_FILE_RE = /\b(?:fichier|fichiers|file|files|csv|txt|md|pdf|dossier|dossiers|folder|folders|documents?|downloads?|telechargements?|bureau|desktop|q4|spreadsheet|tableur)\b/i;
 const MIME_BY_EXT: Record<NonNullable<DesktopFileNode["ext"]>, string> = {
   md: "text/markdown", txt: "text/plain", csv: "text/csv", html: "text/html",
   pdf: "application/pdf", url: "text/plain", png: "image/png",
@@ -136,6 +138,8 @@ export function resolveDesktopToolContext(prompt: string, nodes: readonly Deskto
   if (!norm) return null;
   const tokens = new Set(norm.split(" "));
   if (!hasReference(norm, tokens, nodes)) return null;
+  const hasDirectFile = nodes.some((node) => node.kind === "file" && directNameMatch(norm, node.name));
+  if (!hasDirectFile && INLINE_AMOUNT_RE.test(prompt) && !EXPLICIT_FILE_RE.test(norm)) return null;
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const targetFolders = detectTargetFolders(norm, tokens, new Set(byId.keys()));
   const words = [...tokens].filter((token) => token.length >= 3 && !STOP_WORDS.has(token) && !ALIAS_TOKENS.has(token) && !GENERIC_REF.has(token));

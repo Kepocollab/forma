@@ -52,6 +52,19 @@ export interface AvoidMargins {
   readonly radius?: number;
 }
 
+/** True when an orb centered at `spot` with `radius` comes within `extraPad` px of `avoidRect`. */
+export function spotHitsAvoidRect(
+  spot: ScreenSpot,
+  avoidRect: AvoidBox | null,
+  radius: number,
+  extraPad = 12,
+): boolean {
+  if (!avoidRect) return false;
+  const pad = Math.ceil(Math.max(0, radius)) + extraPad;
+  return spot.x >= avoidRect.left - pad && spot.x <= avoidRect.right + pad
+    && spot.y >= avoidRect.top - pad && spot.y <= avoidRect.bottom + pad;
+}
+
 /** Resolves DesktopCompanion's resting spot, nudging cleanly outside `avoidRect` when unlinked. */
 export function resolveCompanionCenter(
   origin: ScreenSpot,
@@ -60,10 +73,13 @@ export function resolveCompanionCenter(
   linkActive: boolean,
   margins?: AvoidMargins,
 ): ScreenSpot {
-  const raw = clampCompanionOrigin(origin, vp);
-  if (!avoidRect || linkActive) return raw;
   const mobile = vp.w <= 639;
   const r = margins?.radius ?? (mobile ? 26 : 30);
+  const bottomClear = margins ? Math.max(margins.bottom, mobile ? 82 : Math.ceil(r) + 56) : (mobile ? 82 : 108);
+  const raw = margins && !linkActive
+    ? clampSpotToViewport(origin, vp, { top: margins.top, side: margins.side, bottom: bottomClear })
+    : clampCompanionOrigin(origin, vp);
+  if (!avoidRect || linkActive) return raw;
   const pad = margins ? Math.ceil(r) + 24 : 56;
   const gap = margins ? pad + 10 : 72;
   const hits = raw.x >= avoidRect.left - pad && raw.x <= avoidRect.right + pad
@@ -72,7 +88,6 @@ export function resolveCompanionCenter(
   const minX = margins ? margins.side : (mobile ? 38 : 48);
   const maxX = Math.max(minX, vp.w - (margins ? margins.side : (mobile ? 38 : 64)));
   const minY = margins ? margins.top : (mobile ? 44 : 88);
-  const bottomClear = margins ? Math.max(margins.bottom, mobile ? 82 : margins.bottom) : (mobile ? 82 : 108);
   const maxY = Math.max(minY, vp.h - bottomClear);
   const sideY = Math.min(maxY, Math.max(minY, Math.round(avoidRect.top + (margins ? r + 16 : 56))));
   if (avoidRect.right + gap <= maxX) return { x: Math.min(maxX, Math.round(avoidRect.right + gap)), y: sideY };

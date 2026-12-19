@@ -41,6 +41,7 @@ const detectLang = (clean: string, explicit?: OutilLang): OutilLang => {
   if (fr && !en) return "fr";
   return explicit ?? "fr";
 };
+export const detectOutilLang = (prompt: string, explicit?: OutilLang): OutilLang => detectLang(plain(prompt), explicit);
 
 const PLUGIN_RULES: ReadonlyArray<readonly [string, string, RegExp]> = [
   ["gmail", "Gmail", /\b(?:gmail|boite mail|mes e-?mails?|mes mails?|courriels? recus?|inbox)\b/],
@@ -94,7 +95,10 @@ function detectOrderedOutils(clean: string): OutilId[] {
     if (m) hits.push({ id, idx: m.index });
   }
   hits.sort((a, b) => a.idx - b.idx);
-  return Array.from(new Set(hits.map((h) => h.id))).slice(0, 5);
+  const ids = Array.from(new Set(hits.map((h) => h.id)));
+  const hasEnvelopes = ids.includes("enveloppes");
+  const hasExplicitShopping = /\b(?:liste de courses|liste d'achats|shopping list|grocery list)\b/.test(clean);
+  return (hasEnvelopes && !hasExplicitShopping ? ids.filter((id) => id !== "courses") : ids).slice(0, 5);
 }
 
 function findOpenOutilsInCode(code?: string): OutilId[] {

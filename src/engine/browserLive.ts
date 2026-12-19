@@ -97,6 +97,11 @@ export async function streamBrowserCompletion(
     { role: "user", content: userContent },
   ];
 
+  let isOpenCode = false;
+  try { const host = new URL(base).hostname.toLowerCase(); isOpenCode = host === "opencode.ai" || host.endsWith(".opencode.ai"); } catch { isOpenCode = false; }
+  const reasoningEffort = isOpenCode || model === "deepseek-v4.1-flash"
+    ? "high"
+    : (model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.includes("/deepseek-v4.1-flash") ? "low" : undefined);
   let response: Response;
   try {
     response = await fetchWithTimeout(
@@ -107,8 +112,9 @@ export async function streamBrowserCompletion(
           "Content-Type": "application/json",
           Accept: "text/event-stream",
           Authorization: `Bearer ${options.config.apiKey}`,
+          ...(isOpenCode ? { "x-opencode-session": "ses_forma_browser" } : {}),
         },
-        body: JSON.stringify({ model, stream: true, ...(model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.includes("deepseek-v4.1-flash") ? { reasoning_effort: "low" } : {}), messages }),
+        body: JSON.stringify({ model, stream: true, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}), messages }),
       },
       options.signal,
       CONNECT_TIMEOUT_MS,

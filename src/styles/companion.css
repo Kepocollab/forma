@@ -25,10 +25,12 @@
   --companion-s: 52px;
   position: relative; display: flex; flex-direction: column; align-items: center;
   width: min(92vw, 430px);
+  transition: opacity 220ms var(--ease-tactile);
 }
 @media (min-width: 640px) { .fm-companion-stack { --companion-s: 56px; } }
 @media (min-width: 1100px) { .fm-companion-stack { --companion-s: 60px; } }
-.fm-companion-stack[data-desktop-handoff="true"] { opacity: 0; pointer-events: none; }
+.fm-companion-stack[data-desktop-active="true"],
+.fm-companion-stack[data-desktop-handoff="true"] { opacity: 0; pointer-events: none; transition: none; }
 html[data-forma-cover-handoff="true"] .fm-companion-anchor { opacity: 0 !important; pointer-events: none !important; }
 .fm-companion-issue { position: absolute; top: calc(100% + 74px); left: 50%; translate: -50% 0; width: min(92vw, 430px); text-align: center; }
 

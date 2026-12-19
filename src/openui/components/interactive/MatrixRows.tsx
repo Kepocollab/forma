@@ -1,15 +1,16 @@
-import { useCallback, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { action, defineComponent, reactive, useStateField } from "@openuidev/react-lang";
 import { useOpticalWave } from "@/hooks/useOpticalWave";
+import { Pencil } from "lucide-react";
 import { z } from "zod";
 import { clamp } from "../../format";
 import type { ActionValue } from "../../types";
 import { hasScores, useWeightedMatrix, weightedScore, type WeightedCandidate, type WeightedCriterion } from "./weightedContext";
-import { FormaRange } from "./FormaRange";
 import { countText, matrixLabels, type MatrixLanguage } from "./matrixLabels";
-import { contributionParts, tiedIds, useMatrixTipping } from "./matrixTipping";
+import { contributionParts, tiedIds } from "./matrixTipping";
 import { CheckGlyph } from "./CheckGlyph";
 import { MatrixContributionBar } from "./ContributionBars";
+import { CriterionSliderRow, focusNextFrame, MATRIX_FIELD_CLS } from "./WeightedCriterionControls";
 
 export const rankLabel = (rank: number): string => rank > 0 ? `#${rank}` : "—";
 export const isGenericMeta = (m: string): boolean => /^option\s+\d+$/i.test(m.trim());
@@ -124,8 +125,7 @@ export const MatrixCriterion = defineComponent({
   component: ({ props, bindSource }) => {
     const field = useStateField(props.id, props.weight);
     const ctx = useWeightedMatrix();
-    const tipping = useMatrixTipping();
-    const labels = matrixLabels[ctx?.lang ?? "en"];
+    const label = ctx?.criterionLabels?.[props.id] ?? props.label;
     const weight = clamp(Number.isFinite(field.value) ? field.value : 0, 0, 100);
     const originRef = useRef<number | null>(null);
     if (originRef.current === null && Number.isFinite(field.value)) originRef.current = weight;
@@ -133,70 +133,87 @@ export const MatrixCriterion = defineComponent({
     fieldRef.current = field;
     const setWeight = useCallback((next: number) => { fieldRef.current.setValue(clamp(next, 0, 100)); }, []);
     const handleRangeChange = useCallback((next: number) => fieldRef.current.setValue(next), []);
-    const latest = useRef<WeightedCriterion>({ id: props.id, label: props.label, weight, setWeight });
-    latest.current = { id: props.id, label: props.label, weight, setWeight };
+    const latest = useRef<WeightedCriterion>({ id: props.id, label, weight, setWeight });
+    latest.current = { id: props.id, label, weight, setWeight };
     const register = ctx?.registerCriterion, remove = ctx?.removeCriterion, id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
-    useLayoutEffect(() => { register?.(latest.current); }, [register, id, props.label, weight]);
-
-    const index = ctx?.criteria.findIndex((entry) => entry.id === id) ?? -1;
-    const share = index >= 0 ? Math.round((ctx?.normalizedWeights[index] ?? 0) * 100) : 0;
-    const previewShare = index >= 0 && ctx?.previewWeights && ctx.previewWeights[index] !== undefined ? Math.round(ctx.previewWeights[index]! * 100) : null;
-    const tips = index >= 0 ? tipping.byCriterion[index] ?? [] : [];
-    const nearestTip = index >= 0 ? tipping.nearest[index] ?? null : null;
-    const ink = nearestTip !== null && tipping.nearestCriterionIndex === index;
-    const tipLabel = nearestTip ? labels.tip(nearestTip.challengerName, nearestTip.direction, nearestTip.share) : undefined;
-    const isLinked = index >= 0 && ctx?.hoveredCriterionIndex === index;
-    const tipTx = nearestTip && nearestTip.rawWeight > 62 ? "calc(-100% + 8px)" : nearestTip && nearestTip.rawWeight < 20 ? "-8px" : "-50%";
-
-    if (ctx?.criterionCount === 1) return (
-      <div {...(bindSource ? bindSource() : {})} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3.5 py-3">
-        <span className="min-w-0 [overflow-wrap:anywhere] text-base font-medium leading-snug text-[var(--fg)]">{props.label}</span>
-        <span className="text-sm leading-snug text-[var(--fg-muted)]">{labels.sole}</span>
-      </div>
-    );
-
+    useLayoutEffect(() => { register?.(latest.current); }, [register, id, label, weight]);
     return (
-      <div {...(bindSource ? bindSource() : {})} title={tipLabel} data-matrix-criterion=""
-        data-linked={isLinked ? "true" : "false"}
-        onPointerEnter={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
-        onPointerLeave={() => { if (ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
-        onFocus={() => { if (index >= 0) ctx?.setHoveredCriterionIndex(index); }}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && ctx?.hoveredCriterionIndex === index) ctx?.setHoveredCriterionIndex(null); }}
-        className="matrix-criterion">
-        <div className="matrix-criterion-head">
-          <span className="matrix-criterion-label">{props.label}</span>
-          <span className="matrix-criterion-share" data-preview={previewShare !== null && previewShare !== share ? "true" : "false"}>
-            {previewShare !== null ? labels.share(previewShare) : labels.share(share)}
-          </span>
-        </div>
-        <div className="matrix-track">
-          <FormaRange min={0} max={100} step={5} value={weight} defaultValue={originRef.current ?? undefined}
-            previewValue={index >= 0 ? (ctx?.previewRawWeights?.[index] ?? null) : null} marksDimmed={ctx?.selectedDominated ?? false}
-            ariaLabel={labels.weight(props.label)} ariaValuetext={tipLabel ? `${labels.share(share)}, ${tipLabel}` : labels.share(share)}
-            onChange={handleRangeChange} />
-          {tips.length > 0 ? (
-            <span aria-hidden="true" className="matrix-tip-rail">
-              {tips.map((tip) => (
-                <span key={tip.direction} className="matrix-tip-tick"
-                  data-tone={tip === nearestTip && ink ? "ink" : "muted"}
-                  style={{ left: `${tip.rawWeight}%`, "--tip-index": index } as CSSProperties} />
-              ))}
-            </span>
-          ) : null}
-        </div>
-        <div className="matrix-tip-row">
-          {nearestTip && tipLabel ? (
-            <span className="matrix-tip-label" data-tone={ink ? "ink" : "muted"} title={tipLabel}
-              style={{ "--tip-ratio": nearestTip.rawWeight / 100, "--tip-tx": tipTx, "--tip-index": index } as CSSProperties}>
-              {tipLabel}
-            </span>
-          ) : null}
-        </div>
-      </div>
+      <CriterionSliderRow id={props.id} label={label} weight={weight} defaultWeight={originRef.current ?? undefined}
+        onChange={handleRangeChange} bindProps={bindSource ? bindSource() : undefined} />
     );
   },
 });
+
+/** Smooth `0fr <-> 1fr` inline 0–100 score editor for any MatrixCandidate row. */
+function CandidateScoreEditor({ open, candidateName, criteria, scores, lang, onSave, onClose }: {
+  open: boolean;
+  candidateName: string;
+  criteria: readonly WeightedCriterion[];
+  scores: readonly number[];
+  lang: MatrixLanguage;
+  onSave: (next: number[]) => void;
+  onClose: () => void;
+}) {
+  const [drafts, setDrafts] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const firstRef = useRef<HTMLInputElement | null>(null);
+  const prevOpenRef = useRef(false);
+  const scoresRef = useRef(scores);
+  scoresRef.current = scores;
+  const fr = lang === "fr", labels = matrixLabels[lang];
+
+  useEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!open) return;
+    if (justOpened) {
+      setDrafts(criteria.map((_, i) => (scoresRef.current[i] !== undefined ? String(scoresRef.current[i]) : "50")));
+      setError(null);
+      return focusNextFrame(firstRef.current);
+    }
+    setDrafts((prev) => criteria.map((_, i) => prev[i] ?? (scoresRef.current[i] !== undefined ? String(scoresRef.current[i]) : "50")));
+  }, [open, criteria]);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const parsed: number[] = [];
+    for (let i = 0; i < criteria.length; i += 1) {
+      const raw = (drafts[i] ?? "").trim(), n = Number(raw);
+      if (raw === "" || !Number.isInteger(n) || n < 0 || n > 100) {
+        setError(fr ? "Les notes doivent être des entiers entre 0 et 100." : "Scores must be whole numbers from 0 to 100.");
+        return;
+      }
+      parsed.push(n);
+    }
+    onSave(parsed);
+    onClose();
+  };
+  return (
+    <div className="forma-liquid-expand" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
+      <div className="forma-liquid-inner">
+        <form noValidate onSubmit={submit} aria-label={fr ? `Notes de ${candidateName}` : `${candidateName} scores`}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }} className="matrix-score-editor">
+          <div className="flex flex-wrap gap-2">
+            {criteria.map((c, idx) => (
+              <label key={c.id} className="flex items-center gap-1.5">
+                <span className="text-[12px] text-[var(--fg-muted)]">{c.label}</span>
+                <input ref={idx === 0 ? firstRef : undefined} type="number" min={0} max={100} step={1} value={drafts[idx] ?? ""} placeholder="50"
+                  aria-label={labels.note(c.label)} onChange={(e) => { const v = e.currentTarget.value; setDrafts((p) => criteria.map((_, j) => (j === idx ? v : p[j] ?? ""))); if (error) setError(null); }}
+                  className={`${MATRIX_FIELD_CLS} w-[4.2rem] text-right tabular-nums`} />
+              </label>
+            ))}
+          </div>
+          {error ? <p role="alert" className="text-[12px] font-medium text-[var(--prism-warm)]">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="forma-focus-glow min-h-11 rounded-lg px-3 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]">{fr ? "Annuler" : "Cancel"}</button>
+            <button type="submit" className="forma-press forma-focus-glow min-h-11 rounded-xl bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--accent-fg)]">{fr ? "Enregistrer" : "Save"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 export const MatrixCandidate = defineComponent({
   name: "MatrixCandidate",
@@ -206,32 +223,60 @@ export const MatrixCandidate = defineComponent({
   component: ({ props, bindSource }) => {
     const ctx = useWeightedMatrix();
     const wave = useOpticalWave("signal");
-    const scores = Array.isArray(props.scores) ? props.scores : [], scoresKey = scores.join(",");
+    const [editing, setEditing] = useState(false);
+    const editBtnRef = useRef<HTMLButtonElement | null>(null);
+    const restoreEditFocus = useRef(false);
+    const closeEdit = useCallback(() => { restoreEditFocus.current = true; setEditing(false); }, []);
+    useLayoutEffect(() => {
+      if (!editing && restoreEditFocus.current) { restoreEditFocus.current = false; editBtnRef.current?.focus({ preventScroll: true }); }
+    }, [editing]);
+    const rawScores = Array.isArray(props.scores) ? props.scores : [], rawKey = rawScores.join(",");
+    const scores = ctx?.resolveCandidateScores ? ctx.resolveCandidateScores(props.id, rawScores) : rawScores;
     const selected = ctx ? ctx.selected === props.id : false, leader = ctx?.leader?.id === props.id;
     const rank = ctx ? ctx.rankedIds.indexOf(props.id) + 1 : 0;
-    const weights = ctx ? ctx.previewWeights ?? ctx.normalizedWeights : [];
-    const score = ctx && hasScores(scores, ctx.criteria.length) ? weightedScore(scores, weights) : null;
-    const parts = ctx && hasScores(scores, ctx.criteria.length) ? contributionParts(scores, weights) : [];
+    const ready = Boolean(ctx && ctx.criteria.length > 0 && hasScores(scores, ctx.criteria.length));
+    const preMount = Boolean(!ready && ctx && ctx.criteria.length === 0 && ctx.criterionCount > 0 && hasScores(scores, ctx.criterionCount));
+    const weights = ready ? (ctx!.previewWeights ?? ctx!.normalizedWeights) : preMount ? Array.from({ length: ctx!.criterionCount }, () => 1 / ctx!.criterionCount) : [];
+    const score = ready || preMount ? weightedScore(scores, weights) : null;
+    const parts = ready || preMount ? contributionParts(scores, weights) : [];
     const tied = ctx ? tiedIds(ctx.ranked, weights).has(props.id) : false;
     const leadDelta = computeLeadDelta(ctx, props.id, score, rank);
-    const latest = useRef<WeightedCandidate>({ id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag });
-    latest.current = { id: props.id, name: props.name, meta: props.meta, scores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag };
+    const latest = useRef<WeightedCandidate>({ id: props.id, name: props.name, meta: props.meta, scores: rawScores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag });
+    latest.current = { id: props.id, name: props.name, meta: props.meta, scores: rawScores, highlight: props.highlight, tradeoff: props.tradeoff, tag: props.tag };
     const register = ctx?.registerCandidate, remove = ctx?.removeCandidate, id = props.id;
     useLayoutEffect(() => () => remove?.(id), [id, remove]);
-    useLayoutEffect(() => { register?.(latest.current); }, [register, id, props.name, props.meta, props.highlight, props.tradeoff, props.tag, scoresKey]);
+    useLayoutEffect(() => { register?.(latest.current); }, [register, id, props.name, props.meta, props.highlight, props.tradeoff, props.tag, rawKey]);
     const press = (actionValue?: ActionValue) => ctx?.select(props.id, actionValue);
-    const lang = ctx?.lang ?? "en", labels = matrixLabels[lang];
+    const lang = ctx?.lang ?? "en", fr = lang === "fr", labels = matrixLabels[lang];
     const metaText = isGenericMeta(props.meta) ? "" : props.meta.trim(), tagText = props.tag?.trim() ?? "";
     const badge = !leader && tagText.length > 0 && !isLeaderTag(tagText) ? tagText : null;
     const ariaLabel = [props.name, metaText, leader ? labels.leader : rank > 0 ? rankLabel(rank) : "", tied ? labels.tiedRow : "", badge ?? "", score === null ? labels.unranked : labels.score(score)].filter(Boolean).join(", ");
+    const canEditScores = Boolean(ctx?.canEdit && ctx.setCandidateScores && ctx.criteria.length > 0);
+    const order = rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0);
     return (
-      <button {...(bindSource ? bindSource() : {})} type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} data-candidate-id={props.id}
-        style={{ order: rank > 0 ? rank - 1 : (ctx?.candidates.length ?? 0) }} onPointerDown={wave.onPointerDown}
-        onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
-        className={`forma-wave-row forma-row-hover forma-focus-glow relative flex min-h-11 w-full cursor-pointer items-start gap-2 px-3 py-2 text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
-        <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
-          meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx?.hoveredCriterionIndex ?? null} lang={lang} />
-      </button>
+      <div {...(bindSource ? bindSource() : {})} data-candidate-id={props.id} style={{ order }}
+        className={`forma-row-hover relative flex w-full min-w-0 flex-col transition-colors duration-[180ms] ${selected ? "bg-[var(--surface-alt)]" : "bg-[var(--surface)] hover:bg-[var(--surface-hover)]"}`}>
+        <div className="flex w-full min-w-0 items-center">
+          <button type="button" role="radio" aria-label={ariaLabel} aria-checked={selected} onPointerDown={wave.onPointerDown}
+            onClick={(event) => { if (!selected) wave.trigger(event); press(props.onSelect); }}
+            className={`forma-wave-row forma-focus-glow relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-2 py-2.5 pl-3 ${canEditScores ? "pr-1" : "pr-3"} text-left @max-[17rem]:grid @max-[17rem]:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-[180ms] active:bg-[var(--surface-hover)]`}>
+            <CandidateRowBody name={props.name} rank={rank} score={score} leadDelta={leadDelta} parts={parts}
+              meta={metaText} badge={badge} tied={tied} selected={selected} activeCriterion={ctx?.hoveredCriterionIndex ?? null} lang={lang} />
+          </button>
+          {canEditScores ? (
+            <button ref={editBtnRef} type="button" aria-expanded={editing}
+              aria-label={fr ? `Modifier les notes de ${props.name}` : `Edit ${props.name} scores`}
+              onClick={(e) => { e.stopPropagation(); setEditing((open) => !open); }}
+              className="forma-press forma-focus-glow flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--fg-muted)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]">
+              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={2} />
+            </button>
+          ) : null}
+        </div>
+        {canEditScores && ctx ? (
+          <CandidateScoreEditor open={editing} candidateName={props.name} criteria={ctx.criteria} scores={scores} lang={lang}
+            onSave={(next) => ctx.setCandidateScores?.(props.id, next)} onClose={closeEdit} />
+        ) : null}
+      </div>
     );
   },
 });

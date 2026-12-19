@@ -8,7 +8,7 @@ import { emitOutilToast } from "@/openui/components/outils/cadre/outilKit";
 import { buildToolStrictPrompt } from "@/openui/toolStrictPrompts";
 import { preloadSavedCreationChunks } from "./creationsBridge";
 import type { DesktopOpenUiMode } from "./companionAction";
-import { DESKTOP_MULTI_ADDENDUM, DESKTOP_RICH_ADDENDUM, FOLLOW_UP_SURFACE_ADDENDUM, STRICT_NOTEBOOK_ONLY, type OverlayReplayReq } from "./desktopOpenUiHelpers";
+import { DESKTOP_MULTI_ADDENDUM, DESKTOP_RICH_ADDENDUM, FOLLOW_UP_SURFACE_ADDENDUM, STRICT_NOTEBOOK_ONLY, notifyLiveError, type OverlayReplayReq } from "./desktopOpenUiHelpers";
 import { hasFallbackCard, hasProgramComponent } from "./desktopOverlayPlacement";
 
 const STRICT_CLARIFY_ONLY =
@@ -81,6 +81,7 @@ export function formatActionFollowUpPrompt(prompt: string, context: unknown): st
 export interface DesktopActionDispatcherDeps {
   readonly getTaskId: () => number | null;
   readonly getLang: () => "fr" | "en";
+  readonly getOffline?: () => boolean;
   readonly codeRef: { current: string };
   readonly stateRef: { current: Record<string, unknown> };
   readonly patchAbortRef: { current: AbortController | null };
@@ -111,6 +112,10 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
       },
       patchSurface: ({ patchId, label, instruction }) => {
         if (!hasRenderableSurface(deps.codeRef.current)) return;
+        if (deps.getOffline?.()) {
+          emitOutilToast(lang === "fr" ? "Mode local actif." : "Running on this device.");
+          return;
+        }
         cancelPatch();
         const ac = new AbortController();
         deps.patchAbortRef.current = ac;
@@ -125,11 +130,13 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
             deps.applyProgram(res.mergedCode, true);
             if (label) emitOutilToast(label);
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             if (ac.signal.aborted) return;
             if (deps.patchAbortRef.current === ac) deps.patchAbortRef.current = null;
             deps.onStatus?.("error");
-            emitOutilToast(lang === "fr" ? "Mise à jour impossible pour le moment." : "Unable to update surface right now.");
+            if (!notifyLiveError(err, lang, false)) {
+              emitOutilToast(lang === "fr" ? "Mise à jour impossible pour le moment." : "Unable to update surface right now.");
+            }
           });
       },
       continueConversation: ({ prompt, context }) => {
@@ -157,6 +164,7 @@ export function createDesktopActionDispatcher(deps: DesktopActionDispatcherDeps)
 export interface UseDesktopOpenUiActionsOpts {
   readonly taskId: number | null;
   readonly lang: "fr" | "en";
+  readonly offline?: boolean;
   readonly codeRef: { current: string };
   readonly stateRef: { current: Record<string, unknown> };
   readonly applyProgram: (nextCode: string, preserveState: boolean) => void;
@@ -175,6 +183,7 @@ export function useDesktopOpenUiActions(opts: UseDesktopOpenUiActionsOpts): Desk
     controllerRef.current = createDesktopActionDispatcher({
       getTaskId: () => optsRef.current.taskId,
       getLang: () => optsRef.current.lang,
+      getOffline: () => Boolean(optsRef.current.offline),
       codeRef: opts.codeRef,
       stateRef: opts.stateRef,
       patchAbortRef,

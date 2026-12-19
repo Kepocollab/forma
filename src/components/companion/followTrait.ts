@@ -1,9 +1,10 @@
 import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
-import { computeCompanionSlotPos } from "@/desktop/desktopLayout";
+import { computeCompanionSlotPos, type DesktopAvoidBox } from "@/desktop/desktopLayout";
 
 export interface FollowTraitOptions {
   docked?: boolean;
   trackMs?: number;
+  avoidRect?: DesktopAvoidBox | null;
 }
 
 /**
@@ -19,15 +20,17 @@ export function followDesktopTrait(
 ): () => void {
   if (!el || typeof window === "undefined") return () => {};
   const docked = Boolean(opts?.docked);
+  const avoidRect = opts?.avoidRect ?? null;
+  const managedWidth = docked || Boolean(avoidRect);
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const trackUntil = opts?.trackMs && !reduced ? performance.now() + opts.trackMs : 0;
-  const clearDockedWidth = () => {
+  const clearManagedWidth = () => {
     if (el.dataset.followW && el.style.width === el.dataset.followW) el.style.width = "";
     delete el.dataset.followW;
   };
-  if (!docked) clearDockedWidth();
+  if (!managedWidth) clearManagedWidth();
   let raf = 0, last = "", lastTime = 0, ready = false, stopped = false, cx = 0, cy = 0;
-  let sideAbove: boolean | null = null, cachedZoom = readZoom(), cachedH = el.offsetHeight || 56, watched: HTMLElement | null = null;
+  let cachedZoom = readZoom(), cachedH = el.offsetHeight || (window.innerWidth <= 639 ? 54 : 46), watched: HTMLElement | null = null;
   const bodyMo = new MutationObserver(() => wake());
   const observeBody = (body: HTMLElement | null) => {
     if (!body || body === watched) return;
@@ -47,22 +50,15 @@ export function followDesktopTrait(
       if (r.left !== 0 || r.top !== 0) {
         const g = Math.round(gap * (0.45 + 0.55 * cachedZoom));
         const vw = window.innerWidth, vh = window.innerHeight;
-        let tx = 0, ty = 0, side: "above" | "below" | "left";
-        if (docked) {
-          const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, true);
+        const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, docked, avoidRect);
+        if (managedWidth) {
           const nextW = `${pos.width}px`;
           if (el.style.width !== nextW) { el.style.width = nextW; el.dataset.followW = nextW; }
-          tx = pos.x; ty = pos.y; side = pos.side;
-        } else {
-          const half = Math.min(width, Math.max(0, vw - 24)) / 2;
-          const minX = half + 12, maxX = Math.max(minX, vw - half - 12);
-          tx = Math.min(Math.max(r.left, minX), maxX);
-          if (sideAbove === null) sideAbove = r.top > vh / 2;
-          else if (sideAbove && r.top < vh / 2 - 24) sideAbove = false;
-          else if (!sideAbove && r.top > vh / 2 + 24) sideAbove = true;
-          ty = sideAbove ? Math.max(12, r.top - g - cachedH) : Math.min(vh - cachedH - 56, r.top + g);
-          side = sideAbove ? "above" : "below";
         }
+        const tx = pos.x;
+        const rawTy = pos.above ? pos.y - cachedH : pos.y;
+        const ty = managedWidth ? rawTy : (pos.above ? Math.max(12, rawTy) : Math.min(vh - cachedH - 56, rawTy));
+        const side = pos.side;
         if (!ready || reduced) { cx = tx; cy = ty; ready = true; }
         else {
           const k = 1 - Math.exp(-dt * 16);
@@ -91,7 +87,7 @@ export function followDesktopTrait(
     window.removeEventListener("resize", wake);
     window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
     window.removeEventListener("pointermove", wake);
-    if (docked) clearDockedWidth();
+    if (managedWidth) clearManagedWidth();
   };
 }
 

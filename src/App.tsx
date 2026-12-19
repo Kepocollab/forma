@@ -7,6 +7,7 @@ import { GoogleCloudChecklistHost } from "@/components/studio/GoogleCloudCheckli
 import { runThemeWave } from "@/components/studio/themeWave";
 import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
+import { LIVE_ERROR_EVENT, OPEN_LIVE_SETTINGS_EVENT, makeLiveErrorToastData } from "@/desktop/liveErrorNotice";
 import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
 import { DEFAULT_LIVE_STATUS, fetchLiveStatus } from "@/engine/liveClient";
 import { DEFAULT_GATEWAY_MODELS } from "@/engine/liveShared";
@@ -64,7 +65,7 @@ export function App() {
     void fetchLiveStatus(controller.signal).catch(() => DEFAULT_LIVE_STATUS).then((status) => {
       if (controller.signal.aborted) return;
       applyLiveStatus(status);
-      if (status.available) setMode("live");
+      if (status.available) setMode((cur) => (cur === "instant" ? cur : "live"));
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,9 +76,20 @@ export function App() {
       const d = (event as CustomEvent<{ message?: string; undoable?: boolean; durationMs?: number; onUndo?: () => void; modelId?: string }>).detail;
       if (d?.message) pushToast(d.message, d.undoable, d.onUndo, d.durationMs, d.modelId);
     };
+    const onLiveError = (event: Event) => {
+      const msg = (event as CustomEvent<{ message?: string }>).detail?.message?.trim();
+      if (msg) setToastNotice(makeLiveErrorToastData(msg, ctx.lang));
+    };
+    const onOpenSettings = () => setConnectOpen(true);
     window.addEventListener("forma:notify", onNotify);
-    return () => window.removeEventListener("forma:notify", onNotify);
-  }, [pushToast]);
+    window.addEventListener(LIVE_ERROR_EVENT, onLiveError);
+    window.addEventListener(OPEN_LIVE_SETTINGS_EVENT, onOpenSettings);
+    return () => {
+      window.removeEventListener("forma:notify", onNotify);
+      window.removeEventListener(LIVE_ERROR_EVENT, onLiveError);
+      window.removeEventListener(OPEN_LIVE_SETTINGS_EVENT, onOpenSettings);
+    };
+  }, [pushToast, ctx.lang]);
 
   useEffect(() => {
     if (connectOpen) {
@@ -114,6 +126,7 @@ export function App() {
   const clearDesktopCreation = useCallback(() => setDesktopCreation(null), []);
   const launchDesktopPrompt = useCallback((prompt: string, origin: { x: number; y: number }) => {
     void import("@/desktop/fx/burnDirector").then((fx) => fx.igniteBurn("reveal", origin.x, origin.y));
+    void import("@/desktop/companionRunner");
     setDesktopSkipBurn(false);
     setDesktopOrigin(origin);
     setDesktopPrompt({ id: Date.now(), prompt, origin });
@@ -205,6 +218,7 @@ export function App() {
           <WindowsDesktopStage
             lang={ctx.lang}
             theme={theme}
+            offline={mode === "instant"}
             onToggleTheme={toggleTheme}
             skipBurn={desktopSkipBurn}
             entryOrigin={desktopOrigin}

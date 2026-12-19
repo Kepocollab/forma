@@ -7,8 +7,15 @@ export interface WeightedCriterion {
   id: string;
   label: string;
   weight: number;
+  isCustom?: boolean;
   /** Writes this criterion's weight back to its OpenUI `$state` variable. */
   setWeight?: (weight: number) => void;
+}
+
+export interface StoredCustomCriterion {
+  id: string;
+  label: string;
+  weight: number;
 }
 
 export interface WeightedCandidate {
@@ -56,6 +63,13 @@ export interface WeightedMatrixState {
   removeCriterion: (id: string) => void;
   registerCandidate: (entry: WeightedCandidate) => void;
   removeCandidate: (id: string) => void;
+  canEdit?: boolean;
+  criterionLabels?: Readonly<Record<string, string>>;
+  resolveCandidateScores?: (id: string, baseScores: readonly number[]) => number[];
+  setCandidateScores?: (id: string, scores: number[]) => void;
+  addCustomCriterion?: (label: string, weight: number) => void;
+  removeCustomCriterion?: (id: string) => void;
+  renameCriterion?: (id: string, label: string) => void;
 }
 
 /** Live registry shared by WeightedMatrix with its criteria, rows and spotlight. */
@@ -162,4 +176,84 @@ export function parseStoredCandidates(value: unknown): WeightedCandidate[] {
       },
     ];
   });
+}
+
+const isValidScore = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
+
+/** Parse persisted custom criteria (`weightedMatrix.customCriteria`) from OpenUI form state. */
+export function parseCustomCriteria(value: unknown): StoredCustomCriterion[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const rec = entry as Partial<StoredCustomCriterion>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    const label = typeof rec.label === "string" ? rec.label.trim() : "";
+    if (!id || !label) return [];
+    const raw = typeof rec.weight === "number" && Number.isFinite(rec.weight) ? rec.weight : 50;
+    return [{ id, label, weight: Math.max(0, Math.min(100, Math.round(raw))) }];
+  });
+}
+
+/** Parse persisted per-candidate score overrides (`weightedMatrix.scoreOverrides`). */
+export function parseScoreOverrides(value: unknown): Record<string, number[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, number[]> = {};
+  for (const [key, list] of Object.entries(value as Record<string, unknown>)) {
+    if (!key || !Array.isArray(list)) continue;
+    if (list.every(isValidScore)) out[key] = list.map((n) => Math.round(n));
+  }
+  return out;
+}
+
+/** Parse persisted criterion label renames (`weightedMatrix.criterionLabels`). */
+export function parseCriterionLabels(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (key && typeof raw === "string" && raw.trim()) out[key] = raw.trim();
+  }
+  return out;
+}
+
+/** Resolve live scores for a candidate: override wins, then base score, defaulting newly added criteria to 50. */
+export function resolveCandidateScores(
+  baseScores: readonly number[],
+  overrideScores: readonly number[] | undefined,
+  criterionCount: number,
+  fillMissing: boolean,
+): number[] {
+  if (criterionCount <= 0) return [];
+  if (overrideScores && overrideScores.length > 0) {
+    return Array.from({ length: criterionCount }, (_, i) => {
+      const o = overrideScores[i];
+      if (isValidScore(o)) return o;
+      const b = baseScores[i];
+      return isValidScore(b) ? b : 50;
+    });
+  }
+  if (baseScores.length === criterionCount) return baseScores.slice();
+  if (!fillMissing) return baseScores.slice();
+  return Array.from({ length: criterionCount }, (_, i) => {
+    const b = baseScores[i];
+    return isValidScore(b) ? b : 50;
+  });
+}
+
+/** Remove one criterion index from every stored score-override array. */
+export function spliceScoreOverrides(
+  prev: Record<string, number[]>,
+  removeAt: number,
+): Record<string, number[]> {
+  let changed = false;
+  const next: Record<string, number[]> = {};
+  for (const [id, scores] of Object.entries(prev)) {
+    if (scores.length > removeAt) {
+      next[id] = scores.filter((_, i) => i !== removeAt);
+      changed = true;
+    } else {
+      next[id] = scores;
+    }
+  }
+  return changed ? next : prev;
 }

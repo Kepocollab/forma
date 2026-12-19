@@ -180,8 +180,8 @@ fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
         ("model".to_string(), Json::Str(model.clone())),
         ("stream".to_string(), Json::Bool(true)),
     ];
-    if crate::env_config::wants_low_reasoning(&model) {
-        upstream_fields.push(("reasoning_effort".to_string(), Json::Str("low".to_string())));
+    if let Some(effort) = crate::env_config::reasoning_effort_for(&model, &config.base_url) {
+        upstream_fields.push(("reasoning_effort".to_string(), Json::Str(effort.to_string())));
     }
     if let Some(route) = provider { upstream_fields.push(("provider".to_string(), route)); }
     upstream_fields.push(("messages".to_string(), Json::Arr(messages)));

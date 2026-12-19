@@ -2,12 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { mergeStatements } from "@openuidev/react-lang";
 import { buildNotebookProgram, isNotebookIntent } from "@/engine/notebookIntent";
-import { buildOutilProgram, patchOpenOutilProgram, repairOrFallbackOpenUi, routeOutilPrompt } from "@/engine/outilsIntent";
+import { buildOutilProgram, detectOutilLang, patchOpenOutilProgram, repairOrFallbackOpenUi, routeOutilPrompt } from "@/engine/outilsIntent";
 import { buildGitOutilProgram, routeGitOutilPrompt, type GitOutilId } from "@/engine/gitOutilsIntent";
 import { buildWorkspaceProgram, routeWorkspacePrompt, type WorkspaceToolId } from "@/engine/workspaceIntent";
 import { buildClarifyProgram, buildFallbackProgram, extractOutilArgs, type OutilId } from "@/engine/outilsCatalog";
 import { buildMonidFallbackProgram, type MonidToolId } from "@/engine/monidIntent";
-import { LiveStreamError } from "@/engine/liveShared";
+import { formatLiveErrorFallback, notifyLiveError } from "./liveErrorNotice";
+export { detectOutilLang, formatLiveErrorFallback, notifyLiveError };
 import { containsSecretLeak, sanitizeOpenUiLiterals } from "@/engine/openuiSanitize";
 import { TOOL_CATALOG_BY_ID, type DrawableToolId } from "@/engine/toolCatalog";
 import { buildDesktopCompareFallback } from "@/openui/toolStrictPrompts";
@@ -63,17 +64,6 @@ export function matchesTargetTool(code: string, targetToolId: DrawableToolId | u
   if (!targetToolId) return true;
   const comp = componentNameForToolId(targetToolId);
   return comp ? hasProgramComponent(code, comp) : true;
-}
-
-/** Preserves explicit auth/quota/service HTTP statuses instead of silently masking them as local fallback. */
-export function formatLiveErrorFallback(error: unknown, lang: "fr" | "en"): string | null {
-  if (!(error instanceof LiveStreamError)) return null;
-  const fr = lang === "fr";
-  const status = error.info.status;
-  if (status === 401 || status === 403) return buildFallbackProgram(fr ? `Clé refusée (${status})` : `Key rejected (${status})`, fr ? "Vérifie ta clé API dans Réglages puis réessaie." : "Check your API key in Settings, then retry.", lang);
-  if (status === 429) return buildFallbackProgram(fr ? "Quota IA atteint (429)" : "AI quota reached (429)", fr ? "Attends un instant ou change de clé dans Réglages." : "Wait a moment or switch key in Settings.", lang);
-  if (status === 503 || status === 504) return buildFallbackProgram(fr ? `Service IA indisponible (${status})` : `AI service unavailable (${status})`, error.info.message || (fr ? "Réessaie dans un instant." : "Retry in a moment."), lang);
-  return null;
 }
 
 export function buildLocalRichFallback(prompt: string, lang: "fr" | "en" = "fr"): string {
@@ -137,27 +127,28 @@ export function buildLocalFallback(
   prompt: string, targetToolId: DrawableToolId | undefined, mode: DesktopOpenUiMode, lang: "fr" | "en",
   connectedPlugins: readonly string[], currentCode: string, fileContext?: string,
 ): string {
+  const effLang = detectOutilLang(prompt, lang);
   if (targetToolId) {
     const family = TOOL_CATALOG_BY_ID[targetToolId].family;
     let base: string;
-    if (family === "monid") base = buildMonidFallbackProgram(targetToolId as MonidToolId, lang, prompt);
-    else if (family === "workspace") { const ws = routeWorkspacePrompt(prompt, { lang, connectedPlugins }); base = ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : buildWorkspaceProgram(targetToolId as WorkspaceToolId, lang); }
-    else if (family === "git" || family === "github") base = buildGitOutilProgram(targetToolId as GitOutilId, lang, extractRepoSlug(prompt));
-    else { const oid = targetToolId as OutilId; base = openToolsInCode(currentCode).includes(oid) ? patchOpenOutilProgram(currentCode, oid, prompt, lang) : buildOutilProgram(oid, lang, extractOutilArgs(oid, prompt, fileContext, lang)); }
-    return isNotebookIntent(prompt) ? mergeDesktopOutilPrograms(base, buildNotebookProgram(prompt, lang).code) : base;
+    if (family === "monid") base = buildMonidFallbackProgram(targetToolId as MonidToolId, effLang, prompt);
+    else if (family === "workspace") { const ws = routeWorkspacePrompt(prompt, { lang: effLang, connectedPlugins }); base = ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : buildWorkspaceProgram(targetToolId as WorkspaceToolId, effLang); }
+    else if (family === "git" || family === "github") base = buildGitOutilProgram(targetToolId as GitOutilId, effLang, extractRepoSlug(prompt));
+    else { const oid = targetToolId as OutilId; base = openToolsInCode(currentCode).includes(oid) ? patchOpenOutilProgram(currentCode, oid, prompt, effLang) : buildOutilProgram(oid, effLang, extractOutilArgs(oid, prompt, fileContext, effLang)); }
+    return isNotebookIntent(prompt) ? mergeDesktopOutilPrograms(base, buildNotebookProgram(prompt, effLang).code) : base;
   }
-  const ws = routeWorkspacePrompt(prompt, { lang, connectedPlugins });
-  const gitHit = routeGitOutilPrompt(prompt, lang);
-  const routed = routeOutilPrompt(prompt, { lang, mode: "offline", openToolIds: openToolsInCode(currentCode), currentCode, connectedPlugins, fileContext });
+  const ws = routeWorkspacePrompt(prompt, { lang: effLang, connectedPlugins });
+  const gitHit = routeGitOutilPrompt(prompt, effLang);
+  const routed = routeOutilPrompt(prompt, { lang: effLang, mode: "offline", openToolIds: openToolsInCode(currentCode), currentCode, connectedPlugins, fileContext });
   if (mode === "clarify") {
     if (routed.kind === "clarify") return routed.code;
-    const fr = lang === "fr";
+    const fr = effLang === "fr";
     return buildClarifyProgram(fr ? "Par quel outil veux-tu commencer ?" : "Which tool should I open first?",
-      fr ? ["Tâches & planning", "Repas de la semaine", "Budget de la semaine", "Agenda Google Calendar"] : ["Tasks & weekly plan", "Weekly meal plan", "Weekly budget envelopes", "Google Calendar schedule"], lang);
+      fr ? ["Tâches & planning", "Repas de la semaine", "Budget de la semaine", "Agenda Google Calendar"] : ["Tasks & weekly plan", "Weekly meal plan", "Weekly budget envelopes", "Google Calendar schedule"], effLang);
   }
-  const parts = [ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : "", gitHit ? gitHit.code : "", routed.kind === "tool" ? routed.code : "", mode === "notebook" || isNotebookIntent(prompt) ? buildNotebookProgram(prompt, lang).code : ""].filter(Boolean);
+  const parts = [ws.kind === "plugin" || ws.kind === "workspace" ? ws.code : "", gitHit ? gitHit.code : "", routed.kind === "tool" ? routed.code : "", mode === "notebook" || isNotebookIntent(prompt) ? buildNotebookProgram(prompt, effLang).code : ""].filter(Boolean);
   if (parts.length > 0) return parts.reduce((acc, next) => mergeDesktopOutilPrograms(acc, next));
-  return routed.kind === "plugin" || routed.kind === "clarify" ? routed.code : buildLocalRichFallback(prompt, lang);
+  return routed.kind === "plugin" || routed.kind === "clarify" ? routed.code : buildLocalRichFallback(prompt, effLang);
 }
 
 export function useRichScale(cardRef: { current: HTMLDivElement | null }, active: boolean, fr: boolean) {

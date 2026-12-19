@@ -3,9 +3,11 @@ import { link, unlink } from "@/connectors/demo/links";
 import { parseCustomAccessoryJson } from "@/components/companion/trait/accessories/customAccessory";
 import { applyTraitAccessoryAction, getTraitOutfit, resetTraitOutfit, resolveOutfitDef } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { routeOutilPrompt } from "@/engine/outilsIntent";
+import { HOME_STARTER_PROMPTS } from "@/components/HomeHeroStarters";
 import { parseCompanionAction } from "./companionAction";
 import { executeDesktopPrompt, type CompanionRunnerEnv } from "./companionRunner";
-import { classifyDesktopPrompt, offlineFallbackDesktopIntent } from "./companionSpeech";
+import { classifyDesktopPrompt, fetchCompanionReply, offlineFallbackDesktopIntent } from "./companionSpeech";
+import { consumeOfflinePromptHint } from "./desktopOverlayPlacement";
 
 function createTestEnv(overrides: Partial<CompanionRunnerEnv> = {}) {
   const calls = {
@@ -171,31 +173,76 @@ describe("Silent Action-First Trait companion (costumes, custom SVGs, rich visua
     expect(rescuedViz.action).toEqual({ kind: "draw", prompt: "Visualise-moi ça en tableau" });
   });
 
-  it("routes 'Kitchen timer for pasta 10 minutes' through live AI router and rescues offline without equipping stopwatch", async () => {
-    const liveSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response("[OPEN:minuteur]", { status: 200, headers: { "Content-Type": "text/plain" } }),
-    );
+  it("bypasses the 1st LLM router on unambiguous single-tool asks ('Kitchen timer for pasta 10 minutes') without equipping stopwatch", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
       const { env, calls } = createTestEnv({ lang: "en" });
       executeDesktopPrompt("Kitchen timer for pasta 10 minutes", "", env);
-      await vi.waitFor(() => expect(calls.openUi).toHaveLength(1));
       expect(calls.openUi).toEqual([{ prompt: "Kitchen timer for pasta 10 minutes", ctx: undefined, mode: "auto", targetToolId: "minuteur" }]);
       expect(getTraitOutfit().hand).toBeNull();
       expect(calls.cannot).toHaveLength(0);
-      expect(liveSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
-      liveSpy.mockRestore();
+      fetchSpy.mockRestore();
     }
+  });
 
-    const offlineSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+  it("bypasses the 1st LLM router for all 6 Home starters (EN/FR) and unambiguous A vs B comparisons", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
+      const expected = [
+        { mode: "auto", targetToolId: "addition" },
+        { mode: "auto", targetToolId: "habitudes" },
+        { mode: "notebook", targetToolId: undefined },
+      ] as const;
+      for (const lang of ["en", "fr"] as const) {
+        HOME_STARTER_PROMPTS[lang].forEach((prompt, idx) => {
+          const { env, calls } = createTestEnv({ lang });
+          executeDesktopPrompt(prompt, "", env);
+          expect(calls.openUi, prompt).toEqual([{ prompt, ctx: undefined, ...expected[idx]! }]);
+          expect(calls.cannot, prompt).toHaveLength(0);
+        });
+      }
       const { env, calls } = createTestEnv({ lang: "en" });
-      executeDesktopPrompt("Kitchen timer for pasta 10 minutes", "", env);
-      await vi.waitFor(() => expect(calls.openUi).toHaveLength(1), { timeout: 2000 });
-      expect(calls.openUi).toEqual([{ prompt: "Kitchen timer for pasta 10 minutes", ctx: undefined, mode: "auto", targetToolId: "minuteur" }]);
-      expect(calls.cannot).toHaveLength(0);
+      executeDesktopPrompt("Rent vs Buy", "", env);
+      expect(calls.openUi).toEqual([{ prompt: "Rent vs Buy", ctx: undefined, mode: "rich", targetToolId: undefined }]);
+      expect(consumeOfflinePromptHint("Rent vs Buy")).toBe(false);
+      expect(consumeOfflinePromptHint(HOME_STARTER_PROMPTS.en[0]!)).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
-      offlineSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("never retries HTTP 429, 401, or 403 on ambiguous prompts or companion replies", async () => {
+    for (const status of [429, 401, 403] as const) {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("err", { status }));
+      try {
+        const { env, calls } = createTestEnv({ lang: "fr" });
+        executeDesktopPrompt("Aide-moi à y voir plus clair sur mes priorités", "", env);
+        await vi.waitFor(() => expect(calls.cannot).toHaveLength(1));
+        expect(fetchSpy, `status ${status}`).toHaveBeenCalledTimes(1);
+        const reply = await fetchCompanionReply("Aide-moi à y voir plus clair sur mes priorités", "fr");
+        expect(reply).toMatch(/^\[CANNOT\]/);
+        expect(fetchSpy, `reply status ${status}`).toHaveBeenCalledTimes(2);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    }
+  });
+
+  it("makes strictly zero fetch calls in offline ('On this device') mode even on ambiguous prompts and custom styles", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const amb = createTestEnv({ lang: "fr", offline: true });
+      executeDesktopPrompt("Aide-moi à y voir plus clair sur mes priorités", "", amb.env);
+      expect(amb.calls.cannot).toHaveLength(1);
+      const style = createTestEnv({ lang: "fr", offline: true });
+      executeDesktopPrompt("Mets-toi en viking", "", style.env);
+      expect(getTraitOutfit().head || getTraitOutfit().eyes || getTraitOutfit().hand).toBeTruthy();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 

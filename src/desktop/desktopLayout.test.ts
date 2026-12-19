@@ -190,4 +190,39 @@ describe("resolveDockedCompanionSpot & computeCompanionSlotPos", () => {
     expect(rightOfLeftOrb.x - rightOfLeftOrb.width / 2).toBeGreaterThanOrEqual(48 + 30 + 12);
     expect(rightOfLeftOrb.y + 46).toBeLessThanOrEqual(800 - TASKBAR_H);
   });
+
+  it("keeps Ask bar 0px clear of avoidRect (>=10px), orb, and taskbar at 1440x900, 1280x800, and 420x844", () => {
+    const cases: Array<{
+      name: string;
+      vp: { w: number; h: number };
+      anchor: { x: number; y: number };
+      avoid: DesktopAvoidBox;
+      docked: boolean;
+      slotH: number;
+    }> = [
+      { name: "1440x900 rich card undocked", vp: { w: 1440, h: 900 }, anchor: { x: 1244, y: 194 }, avoid: { left: 260, top: 148, right: 1180, bottom: 688 }, docked: false, slotH: 46 },
+      { name: "1440x900 top-flush card shrunk right", vp: { w: 1440, h: 900 }, anchor: { x: 1244, y: 66 }, avoid: { left: 260, top: 16, right: 1180, bottom: 720 }, docked: false, slotH: 46 },
+      { name: "1440x900 docked beside card", vp: { w: 1440, h: 900 }, anchor: { x: 1384, y: 810 }, avoid: { left: 260, top: 148, right: 1180, bottom: 688 }, docked: true, slotH: 46 },
+      { name: "1280x800 rich card", vp: { w: 1280, h: 800 }, anchor: { x: 1186, y: 106 }, avoid: { left: 202, top: 60, right: 1122, bottom: 680 }, docked: false, slotH: 46 },
+      { name: "1280x800 BillSplit", vp: { w: 1280, h: 800 }, anchor: { x: 934, y: 206 }, avoid: { left: 410, top: 160, right: 870, bottom: 640 }, docked: false, slotH: 46 },
+      { name: "420x844 mobile bottom-right orb", vp: { w: 420, h: 844 }, anchor: { x: 378, y: 762 }, avoid: { left: 17, top: 16, right: 403, bottom: 708 }, docked: false, slotH: 54 },
+      { name: "420x844 mobile bottom-left orb", vp: { w: 420, h: 844 }, anchor: { x: 42, y: 762 }, avoid: { left: 17, top: 16, right: 403, bottom: 708 }, docked: false, slotH: 54 },
+    ];
+    for (const c of cases) {
+      const orbR = c.vp.w <= 639 ? 26 : 30;
+      const pos = computeCompanionSlotPos(c.anchor, c.vp, 430, c.slotH, 46, c.docked, c.avoid);
+      const top = pos.above ? pos.y - c.slotH : pos.y;
+      const barBox: DesktopAvoidBox = { left: pos.x - pos.width / 2, top, right: pos.x + pos.width / 2, bottom: top + c.slotH };
+      const paddedAvoid: DesktopAvoidBox = { left: c.avoid.left - 10, top: c.avoid.top - 10, right: c.avoid.right + 10, bottom: c.avoid.bottom + 10 };
+      const orbBox: DesktopAvoidBox = { left: c.anchor.x - orbR - 10, top: c.anchor.y - orbR - 10, right: c.anchor.x + orbR + 10, bottom: c.anchor.y + orbR + 10 };
+      const taskbar: DesktopAvoidBox = { left: 0, top: c.vp.h - TASKBAR_H, right: c.vp.w, bottom: c.vp.h };
+      expect(pos.width, c.name).toBeGreaterThanOrEqual(180);
+      expect(barBox.left, c.name).toBeGreaterThanOrEqual(11.5);
+      expect(barBox.right, c.name).toBeLessThanOrEqual(c.vp.w - 11.5);
+      expect(barBox.top, c.name).toBeGreaterThanOrEqual(11.5);
+      expect(overlaps(barBox, paddedAvoid), c.name).toBe(false);
+      expect(overlaps(barBox, orbBox), c.name).toBe(false);
+      expect(overlaps(barBox, taskbar), c.name).toBe(false);
+    }
+  });
 });

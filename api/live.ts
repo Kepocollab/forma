@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { checkServerRateLimit, extractClientIp, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from "./rateLimit.js";
 import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
 import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
-import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, wantsLowReasoning } from "../server/providerModels.js";
+import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, isOpenCodeBase, isThesysGatewayBase, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, OPENCODE_DEFAULT_MODEL, openCodeSessionHeaders, reasoningEffortFor } from "../server/providerModels.js";
 
 export { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL };
 const MAX_HISTORY = 6;
@@ -18,7 +18,7 @@ const IMAGE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
-interface EnvLike { THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
+interface EnvLike { OPENCODE_API_KEY?: string; OPENCODE_BASE_URL?: string; THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
 type ChatContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ChatContentPart[] }
@@ -51,9 +51,6 @@ function serverAllowlist(env: EnvLike, defaultModel: string, baseUrl = GATEWAY_B
   return models;
 }
 function trimBase(base: string): string { return base.replace(/\/+$/, ""); }
-function isThesysGatewayBase(value: string): boolean {
-  try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "thesys.dev" || hostname.endsWith(".thesys.dev"); } catch { return false; }
-}
 function jsonResponse(status: number, payload: unknown, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers } });
 }
@@ -79,7 +76,13 @@ export function isPublicHttpsBaseUrl(value: string): boolean {
 }
 function resolveFromEnv(env: EnvLike): { status: LiveStatusPayload; config: ResolvedConfig | null } {
   const get = (key: keyof EnvLike): string => cleanString(env[key]);
-  const requested = get("OPENUI_MODEL"), customBase = get("OPENUI_BASE_URL"), thesys = get("THESYS_API_KEY");
+  const requested = get("OPENUI_MODEL"), customBase = get("OPENUI_BASE_URL"), opencode = get("OPENCODE_API_KEY");
+  const opencodeBase = get("OPENCODE_BASE_URL") || (customBase.length > 0 && isOpenCodeBase(customBase) ? customBase : "");
+  if (opencode.length > 0 && opencodeBase.length > 0 && isPublicHttpsBaseUrl(opencodeBase)) {
+    const baseUrl = trimBase(opencodeBase), models = [OPENCODE_DEFAULT_MODEL];
+    return { status: availableStatus("openai-compatible", OPENCODE_DEFAULT_MODEL, models), config: { apiKey: opencode, provider: "openai-compatible", baseUrl, defaultModel: OPENCODE_DEFAULT_MODEL, models } };
+  }
+  const thesys = get("THESYS_API_KEY");
   if (thesys.length > 0) {
     const custom = customBase.length > 0 && !isThesysGatewayBase(customBase) ? customBase : null;
     const provider: ChatProvider = custom === null ? "openui-gateway" : "openai-compatible";
@@ -263,11 +266,13 @@ export async function POST(request: Request): Promise<Response> {
     : buildMessages(record, prompt, systemPrompt);
   let upstream: Response;
   const timeout = upstreamSignal(request.signal);
+  const effort = reasoningEffortFor(resolved.defaultModel, resolved.baseUrl);
+  const extraHeaders = openCodeSessionHeaders(resolved.baseUrl, resolved.apiKey, extractClientIp(request.headers));
   try {
     upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
       method: "POST", redirect: "error", signal: timeout.signal,
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}` },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(wantsLowReasoning(resolved.defaultModel) ? { reasoning_effort: "low" } : {}), messages }),
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}`, ...extraHeaders },
+      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(effort ? { reasoning_effort: effort } : {}), messages }),
     });
   } catch (error) {
     const isTimeout = timeout.isTimedOut() || (error instanceof Error && (error.name === "TimeoutError" || (error.name === "AbortError" && !request.signal.aborted)));

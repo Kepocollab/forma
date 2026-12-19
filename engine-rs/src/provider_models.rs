@@ -5,6 +5,7 @@ pub const GATEWAY_BASE: &str = "https://api.thesys.dev/v1";
 pub const OPENAI_BASE: &str = "https://api.openai.com/v1";
 pub const GATEWAY_MODEL: &str = "google/gemini-4-hydrogen-free";
 pub const DIRECT_MODEL: &str = "gpt-6-luna";
+pub const OPENCODE_MODEL: &str = "deepseek-v4.1-flash";
 
 pub const DEFAULT_MODELS: [&str; 5] = [
     "google/gemini-4-hydrogen-free",
@@ -23,7 +24,15 @@ pub const ENV_FALLBACKS: [(&str, &str, &str); 6] = [
     ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-5-nano"),
 ];
 
+pub fn is_opencode_base(base_url: &str) -> bool {
+    let lower = base_url.trim().to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")).unwrap_or(&lower);
+    let host = rest.split(['/', ':', '?']).next().unwrap_or("");
+    host == "opencode.ai" || host.ends_with(".opencode.ai")
+}
+
 pub fn curated_models_for_base(base_url: &str) -> Vec<String> {
+    if is_opencode_base(base_url) { return vec![OPENCODE_MODEL.to_string()]; }
     let clean = base_url.trim().trim_end_matches('/').to_ascii_lowercase();
     let list: &[&str] = match clean.as_str() {
         "https://api.thesys.dev/v1" => &DEFAULT_MODELS,

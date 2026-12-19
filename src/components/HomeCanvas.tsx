@@ -142,7 +142,7 @@ export function HomeCanvas({
   useEffect(() => {
     const wasActive = prevDesktopRef.current;
     prevDesktopRef.current = desktopActive;
-    if (desktopActive) { interactedRef.current = true; setMood("idle"); setPromptOpen(false); return; }
+    if (desktopActive) { interactedRef.current = true; setPromptOpen(true); setMood("listening"); return; }
     if (wasActive) { setPromptOpen(true); setMood("listening"); }
   }, [desktopActive]);
 

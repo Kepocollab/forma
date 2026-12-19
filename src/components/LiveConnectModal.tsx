@@ -4,7 +4,7 @@ import { useOpticalWave } from "@/hooks/useOpticalWave";
 import { useTravelLens } from "@/hooks/useTravelLens";
 import { DEFAULT_GATEWAY_MODELS, PROVIDER_PRESETS, presetById, presetForBaseUrl, presetForModels, type ProviderPreset } from "@/engine/providerCatalog";
 import { ApiKeyField, KEY_COMMAND, LIVE_FIELD_CLASS, LIVE_LABEL_CLASS, LiveModalRow, ProviderGrid } from "./LiveConnectFields";
-import { ProviderBrandIcon } from "./studio/AiBrandIcons";
+import { ModelBrandIcon, ProviderBrandIcon } from "./studio/AiBrandIcons";
 import { FormaModelPicker } from "./studio/FormaModelPicker";
 
 export type LiveProviderId = "openui-gateway" | "openai-compatible";
@@ -195,7 +195,7 @@ export function LiveConnectModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center p-3 sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-[260] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={requestClose} data-closing={closing ? "true" : "false"} className="forma-scrim forma-backdrop-scrim absolute inset-0 cursor-default" />
       <form ref={dialogRef} onSubmit={(event) => void handleConnect(event)} role="dialog" aria-modal="true"
         aria-label={fr ? "Paramètres du fournisseur IA" : "AI provider settings"}
@@ -210,8 +210,12 @@ export function LiveConnectModal({
         </div>
         <LiveModalRow open={!editKey}>
           <div className="flex items-center gap-2.5">
-            <ProviderBrandIcon id={preset.id} size={18} />
-            <p className="truncate text-[14px] font-semibold text-[var(--fg)]">{fr ? preset.labelFr : preset.label}</p>
+            {preset.id === "custom" && model === "deepseek-v4.1-flash"
+              ? <ModelBrandIcon modelId={model} size={18} />
+              : <ProviderBrandIcon id={preset.id} size={18} />}
+            <p className="truncate text-[14px] font-semibold text-[var(--fg)]">
+              {preset.id === "custom" && model === "deepseek-v4.1-flash" ? "OpenCode" : (fr ? preset.labelFr : preset.label)}
+            </p>
           </div>
         </LiveModalRow>
         <LiveModalRow open={editKey}>

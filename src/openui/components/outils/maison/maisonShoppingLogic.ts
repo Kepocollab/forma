@@ -48,20 +48,30 @@ const KEYWORD_MAP: Readonly<Record<Exclude<ShoppingCategory, "Divers">, readonly
     "pomme de terre", "pommes de terre", "pomme", "poire", "banane", "avocat", "tomate",
     "salade", "carotte", "oignon", "ail", "citron", "epinard", "courgette", "poivron",
     "champignon", "poireau", "basilic", "fruit", "legume", "orange", "fraise", "persil", "concombre",
-    "apple", "pear", "banana", "avocado", "tomato", "lettuce", "salad", "carrot", "onion", "garlic", "lemon", "spinach", "zucchini", "pepper", "mushroom", "leek", "basil", "potato", "cucumber",
+    "apple", "pear", "banana", "avocado", "tomato", "lettuce", "salad", "carrot", "onion", "garlic", "lemon", "lime",
+    "spinach", "zucchini", "pepper", "mushroom", "leek", "basil", "potato", "cucumber", "broccoli", "berry", "berries",
+    "strawberry", "strawberries", "blueberry", "blueberries", "grape", "celery", "kale", "ginger", "parsley", "cilantro", "herb",
   ],
   Frais: [
     "lait", "yaourt", "beurre", "creme", "fromage", "comte", "parmesan", "oeuf",
     "jambon", "poulet", "viande", "poisson", "mozzarella", "saumon",
+    "oat milk", "almond milk", "soy milk", "sour cream", "cottage cheese", "orange juice",
     "milk", "yogurt", "butter", "cream", "cheese", "egg", "ham", "chicken", "beef", "fish", "salmon",
+    "tofu", "bacon", "turkey", "pork", "steak", "shrimp", "sausage", "juice",
   ],
-  Boulangerie: ["pain", "baguette", "croissant", "brioche", "bread", "bun", "loaf"],
+  Boulangerie: ["pain", "baguette", "croissant", "brioche", "sourdough", "bread", "bun", "loaf", "bagel", "muffin", "pita", "roll"],
   "Épicerie": [
     "lait de coco", "pignon", "pate", "riz", "farine", "sucre", "huile", "cafe", "the",
     "lentille", "sel", "conserve", "sauce", "chocolat", "cereale", "curry", "tortilla", "miel", "biscuit",
-    "coconut milk", "pine nut", "pasta", "rice", "flour", "sugar", "oil", "coffee", "tea", "lentil", "salt", "chocolate", "cereal", "honey",
+    "coconut milk", "pine nut", "olive oil", "peanut butter", "sparkling water",
+    "pasta", "spaghetti", "noodle", "rice", "flour", "sugar", "oil", "vinegar", "coffee", "espresso", "tea",
+    "lentil", "bean", "chickpea", "salt", "chocolate", "cereal", "oat", "granola", "honey", "jam", "soup", "broth",
+    "cracker", "nut", "almond", "chip", "cookie", "snack", "water", "spice",
   ],
-  Maison: ["lessive", "eponge", "papier", "savon", "liquide vaisselle", "sac poubelle", "dentifrice", "laundry", "sponge", "soap", "dish", "trash bag", "toothpaste"],
+  Maison: [
+    "lessive", "eponge", "papier", "savon", "liquide vaisselle", "sac poubelle", "dentifrice",
+    "toilet paper", "paper towel", "trash bag", "laundry", "detergent", "sponge", "soap", "dish", "toothpaste", "shampoo", "tissue", "foil",
+  ],
 };
 
 const SORTED_KEYWORDS: readonly (readonly [string, ShoppingCategory])[] = Object.entries(KEYWORD_MAP)

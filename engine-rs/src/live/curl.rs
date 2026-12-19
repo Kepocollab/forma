@@ -159,7 +159,9 @@ impl Curl {
             .arg(&config.path)
             .args(["-H", "Content-Type: application/json", "-H", "Accept: text/event-stream", "--data-binary", "@-"]);
         if let Some(hdr) = session_header_name() {
-            command.args(["-H", &format!("{hdr}: forma-{}", std::process::id())]);
+            command.args(["-H", &format!("{hdr}: ses_forma_{}", std::process::id())]);
+        } else if crate::provider_models::is_opencode_base(endpoint) {
+            command.args(["-H", &format!("x-opencode-session: ses_forma_{}", std::process::id())]);
         }
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
         let stop = CurlStop::new(child.id());

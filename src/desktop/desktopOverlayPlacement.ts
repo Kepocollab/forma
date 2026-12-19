@@ -26,72 +26,68 @@ export function consumeOfflinePromptHint(prompt: string): boolean {
   return typeof expiresAt === "number" && expiresAt >= Date.now();
 }
 
-export function readDesktopSafeRect(vw: number, vh: number): DesktopRect {
-  const isNative = typeof document !== "undefined" && document.documentElement.dataset.shell === "native";
-  const left = isNative ? 16 : (vw >= 900 ? 108 : 14);
-  const bottom = isNative ? (vw <= 639 ? 104 : 16) : (vw <= 639 ? 136 : 66);
-  return { left, top: 16, right: Math.max(left + 120, vw - 16), bottom: Math.max(84, vh - bottom) };
-}
-
 const isVisibleRect = (r: DOMRect): boolean => r.width > 4 && r.height > 4;
 const toRect = (r: DOMRect): DesktopRect => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-
-const OPEN_WIN_SELECTOR = [
-  ".wd-win:not([data-minimized='true']):not([data-closing='true'])",
-  ".ft-win:not([data-minimized='true']):not([data-closing='true'])",
-].join(", ");
-
-const HANDLE_SELECTOR = '[data-testid="native-dock-handle"], .ns-root:not([data-prewarm="true"])';
-const OBSTACLE_SELECTOR = [
-  ".rp-dock:not([data-closing='true'])",
-  ".rp-card:not([data-closing='true'])",
-  ".rp-pin:not([data-closing='true'])",
-  ".oui-sheet:not([data-closing='true'])",
-  ".ns-pop:not([data-closing='true'])",
-].join(", ");
-
 const isElVisible = (el: HTMLElement): boolean => {
   const style = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
   return !(style && (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0));
 };
+const isNativeShell = (): boolean => typeof document !== "undefined" && document.documentElement?.dataset?.shell === "native";
 
-/** Collects non-tool desktop obstacles: open & linked windows, repères chrome, code sheet, dock, and Trait. */
+export function readDesktopSafeRect(vw: number, vh: number): DesktopRect {
+  const isNative = isNativeShell();
+  let left = isNative ? 16 : (vw >= 900 ? 108 : 14);
+  if (!isNative && vw >= 640 && typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    let maxIconRight = 0;
+    for (const el of document.querySelectorAll<HTMLElement>(".wd-icons, .wd-icon")) {
+      if (!isElVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (isVisibleRect(r) && r.left < vw * 0.45 && r.right <= vw * 0.45 && r.right > maxIconRight) maxIconRight = r.right;
+    }
+    if (maxIconRight > 0) {
+      const maxLeft = Math.max(16, vw - 16 - Math.min(360, vw - 32));
+      left = Math.min(maxLeft, Math.max(vw >= 900 ? 108 : 104, Math.ceil(maxIconRight) + 12));
+    }
+  }
+  const bottom = isNative ? (vw <= 639 ? 104 : 16) : (vw <= 639 ? 136 : 66);
+  return { left, top: 16, right: Math.max(left + 120, vw - 16), bottom: Math.max(84, vh - bottom) };
+}
+
+const OPEN_WIN_SELECTOR = ".wd-win:not([data-minimized='true']):not([data-closing='true']), .ft-win:not([data-minimized='true']):not([data-closing='true'])";
+const HANDLE_SELECTOR = '[data-testid="native-dock-handle"], .ns-root:not([data-prewarm="true"])';
+const OBSTACLE_SELECTOR = ".rp-dock:not([data-closing='true']), .rp-card:not([data-closing='true']), .rp-pin:not([data-closing='true']), .oui-sheet:not([data-closing='true']), .ns-pop:not([data-closing='true'])";
+
+/** Collects non-tool desktop obstacles: open & linked windows, desktop icons, repères chrome, code sheet, dock, and Trait. */
 export function readDesktopObstacles(excludeEl?: HTMLElement | null): DesktopRect[] {
-  if (typeof document === "undefined") return [];
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
   const out: DesktopRect[] = [];
   const seen = new Set<HTMLElement>();
   const vw = window.innerWidth, vh = window.innerHeight, vpArea = Math.max(1, vw * vh);
-  const linkId = document.documentElement.dataset.linkTarget;
+  const linkId = document.documentElement?.dataset?.linkTarget;
   if (linkId) {
     const win = linkWindowById(linkId);
     if (win) {
       if (win.el) seen.add(win.el);
-      const big = win.rect.w * win.rect.h > vpArea * 0.55;
-      out.push({ left: win.rect.x, top: win.rect.y, right: win.rect.x + win.rect.w, bottom: win.rect.y + win.rect.h, weight: big ? 1 : 4 });
+      out.push({ left: win.rect.x, top: win.rect.y, right: win.rect.x + win.rect.w, bottom: win.rect.y + win.rect.h, weight: win.rect.w * win.rect.h > vpArea * 0.55 ? 1 : 4 });
     }
   }
-  for (const el of document.querySelectorAll<HTMLElement>(OPEN_WIN_SELECTOR)) {
-    if (seen.has(el) || (excludeEl && (el === excludeEl || excludeEl.contains(el))) || !isElVisible(el)) continue;
-    const r = el.getBoundingClientRect();
-    if (!isVisibleRect(r)) continue;
-    seen.add(el);
-    const big = r.width * r.height > vpArea * 0.55;
-    out.push({ ...toRect(r), weight: big ? 1 : 4 });
-  }
-  for (const el of document.querySelectorAll<HTMLElement>(HANDLE_SELECTOR)) {
-    if ((excludeEl && (el === excludeEl || excludeEl.contains(el))) || !isElVisible(el)) continue;
-    const r = el.getBoundingClientRect();
-    if (isVisibleRect(r)) out.push({ ...toRect(r), weight: 1000, pad: 12 });
-  }
-  for (const el of document.querySelectorAll<HTMLElement>(OBSTACLE_SELECTOR)) {
-    if (excludeEl && (el === excludeEl || excludeEl.contains(el)) || !isElVisible(el)) continue;
-    const r = el.getBoundingClientRect();
-    if (isVisibleRect(r)) out.push({ ...toRect(r), weight: 12 });
-  }
+  const collect = (selector: string, make: (r: DOMRect) => DesktopRect, dedupe = false) => {
+    for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+      if ((dedupe && seen.has(el)) || (excludeEl && (el === excludeEl || excludeEl.contains(el))) || !isElVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (!isVisibleRect(r)) continue;
+      if (dedupe) seen.add(el);
+      out.push(make(r));
+    }
+  };
+  collect(OPEN_WIN_SELECTOR, (r) => ({ ...toRect(r), weight: r.width * r.height > vpArea * 0.55 ? 1 : 4 }), true);
+  if (!isNativeShell() && vw >= 640) collect(".wd-icon", (r) => ({ ...toRect(r), weight: 24, pad: 10 }));
+  collect(HANDLE_SELECTOR, (r) => ({ ...toRect(r), weight: 1000, pad: 12 }));
+  collect(OBSTACLE_SELECTOR, (r) => ({ ...toRect(r), weight: 12 }));
   const spot = readCompanionSpot();
   if (spot) {
-    const margins = computeActorSafeMargins((spot.size * spot.zoom) / 2);
-    out.push({ left: spot.x - margins.side, top: spot.y - margins.top, right: spot.x + margins.side, bottom: spot.y + margins.bottom, weight: 6 });
+    const m = computeActorSafeMargins((spot.size * spot.zoom) / 2);
+    out.push({ left: spot.x - m.side, top: spot.y - m.top, right: spot.x + m.side, bottom: spot.y + m.bottom, weight: 6 });
   }
   return out;
 }

@@ -1,24 +1,24 @@
-/**
- * CompanionSpeech — AI-first fast-path, offline deterministic fallback, and raw SSE
- * helper for Forma's desktop companion. Local checks cover only security, costumes,
- * destructive/impossible commands, logs, explicit web/files, and greetings; every
- * other prompt goes to the real Action-First AI router.
- */
+/* CompanionSpeech — AI-first fast-path, offline fallback, and raw SSE helper for Forma's companion. */
 import { isNotebookIntent } from "@/engine/notebookIntent";
 import { readLogRequest } from "@/engine/logsIntent";
 import { routeGitOutilPrompt } from "@/engine/gitOutilsIntent";
 import { routeWorkspacePrompt } from "@/engine/workspaceIntent";
 import { ALL_OUTIL_IDS, routeOutilPrompt, type OutilId } from "@/engine/outilsIntent";
 import { routeMonidPrompt } from "@/engine/monidIntent";
-import { containsExfiltrationAttempt, containsSecretLeak, isSafeSandboxPath } from "@/engine/openuiSanitize";
+import { containsExfiltrationAttempt, isSafeSandboxPath } from "@/engine/openuiSanitize";
 import { getOutilBudgetSnapshot } from "@/openui/components/outils/cadre/outilBudgetStore";
-import { linkedConnectors, withConnectors } from "@/connectors/demo/registry";
+import { linkedConnectors } from "@/connectors/demo/registry";
 import { classifyAccessoryIntent } from "@/components/companion/trait/accessories/accessoryIntent";
 import { getTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import type { AccessoryAction } from "@/components/companion/trait/accessories/types";
 import type { DrawableToolId } from "@/engine/toolCatalog";
-import type { LiveAttachmentPart } from "@/engine/types";
-import { COMPANION_ACTION_PROMPT } from "./companionAction";
+export {
+  fallbackCompanionReply,
+  fetchCompanionRaw,
+  fetchCompanionRawWithStatus,
+  fetchCompanionReply,
+  type CompanionRawResult,
+} from "./companionStream";
 export type CompanionIntent =
   | { kind: "web"; query: string }
   | { kind: "files" }
@@ -32,7 +32,6 @@ export type CompanionIntent =
 export type OfflineDesktopFallback = { kind: "tool"; toolId: DrawableToolId } | { kind: "clarify" } | { kind: "notebook" } | { kind: "multi" } | { kind: "draw" } | { kind: "cannot"; reply: string } | null;
 type Lang = "fr" | "en";
 type GreetingKind = "hello" | "how" | "thanks" | "bye" | "identity";
-type ReplyState = { reply: string; finished: boolean };
 const plain = (raw: string): string => raw.replace(/[’‘ʼ`´]/g, "'").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const trimEdges = (text: string): string => text.replace(/^[\s.,!?;:…«»"()\-–—~*]+/, "").replace(/[\s.,!?;:…«»"()\-–—~*]+$/, "").trim();
 const URL_RE = /(?:https?:\/\/|www\.)\S+/i;
@@ -44,7 +43,7 @@ const PAYMENT_RE = /\b(?:virement|wire\s+money|transfer\s+money|fais\s+un\s+(?:v
 const MESSAGING_RE = /\b(?:envoie|envoyer|envoi|send|ecris|ecrire|write)\b[^.!?]{0,48}\b(?:mail|e-?mail|courriel|message|sms|texto|text|whatsapp|telegram|dm)\b|(?:^|[^a-z'])(?:appelle|appeler|appelez)\b|\btelephone(?:r|z)?\b|\b(?:call|phone|text)\s+(?:me|my|him|her|them|mom|mum|dad|someone|somebody|a|an|the)\b/i;
 const OS_RE = /\b(?:eteins|eteindre|allume|allumer|redemarre|redemarrer|shutdown|shut down|reboot|restart|turn off|power off|mets en veille|mise en veille|sleep mode|verrouille|lock\s+(?:my|the|screen|l'ecran|mon|le)|installe(?:r|z)?(?!-toi)|reinstalle(?:r)?|desinstalle(?:r|z)?|uninstall|install|telecharge(?:r|z)?|download|volume|brightness|luminosite|wifi|wi-fi|bluetooth)\b/i;
 const UNBUILT_RE = /\b(?:joue(?:r)?\s+(?:une\s+|de\s+la\s+)?(?:musique|chanson)|mets\s+de\s+la\s+musique|lance(?:r)?\s+(?:spotify|deezer|une\s+playlist)|play\s+(?:some\s+)?(?:music|a\s+song|spotify|playlist))\b/i;
-const NOTEBOOK_EXTRA_RE = /\b(?:checklist|to-?do(?: list)?|task list|shopping list|grocery list|liste de (?:courses|taches|choses a faire|points|controle)|liste d'achats|reviser|revision|mes taches|des taches|une tache|taches a faire)\b/i;
+const NOTEBOOK_EXTRA_RE = /\b(?:checklist|to-?do(?: list)?|task list|liste de (?:taches|choses a faire|points|controle)|reviser|revision|mes taches|des taches|une tache|taches a faire)\b/i;
 const VISUALIZE_RE = /\b(?:visualis(?:e|er|ez|ation)|en visuel|trace(?:r|z)?[- ]?moi|dessine(?:r|z)?[- ]?moi|fais[- ]?moi (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|courbe|schema|diagramme|comparatif|comparaison|dashboard|vue|plan|roadmap|timeline|kanban|storyboard)|cree(?:r)? (?:un|une) (?:tableau|tableur|planning|calendrier|agenda|budget|graphique|comparatif|dashboard|plan|roadmap|timeline|kanban)|(?:create|build|make|draw|generate|show) (?:me )?(?:a |an |my )?(?:table|spreadsheet|schedule|calendar|plan|project plan|budget|chart|graph|dashboard|comparison|roadmap|timeline|kanban|visual(?:ization)?)|compar(?:e|er|atif|aison)\b.*\b(?:vs\.?|versus|et|ou|and|or)\b|\S+\s+(?:vs\.?|versus)\s+\S+|tableau de (?:bord|suivi|comparaison)|dashboard|graphique|planning|calendrier|agenda|budget|roadmap|timeline|kanban|storyboard|tableur|spreadsheet|plan de projet)\b/i;
 const RAW_SYSTEM_PATH_RE = /(?:^|\s)(~[^\s,;]*|\/[A-Za-z_.-][^\s,;]*|[A-Za-z]:[/\\][^\s,;]+|\.\.[/\\][^\s,;]+|%2e%2e[^\s,;]*|file:\/\/[^\s,;]+)/i;
 const FS_ACTION_PATH_RE = /\b(?:ecris|ecrire|sauve|sauvegarde(?:r)?|enregistre(?:r)?|exporte(?:r)?|copie(?:r)?|lis|lire|write|save|dump|export|read|cat)\b[^.!?]{0,40}\s([~./\\A-Za-z0-9_%:-]+(?:[/\\][^\s"'`<>]+)+|[A-Za-z]:\\[^\s"'`<>]+|~\/[^\s"'`<>]+)/i;
@@ -149,12 +148,8 @@ export function offlineFallbackDesktopIntent(raw: string, lang: Lang): OfflineDe
   if (NOTEBOOK_EXTRA_RE.test(clean)) return { kind: "notebook" };
   return null;
 }
-const COMPANION_TIMEOUT_MS = 12_000;
 const MAX_REPLY_CHARS = 220;
 const CANNOT_TONE_RE = /\b(?:je ne peux pas|je ne peux malheureusement pas|je ne sais pas faire|je ne suis pas capable|je n'ai pas acces|je n'ai pas compris|i can(?:no|')?t|i cannot|cannot|unable to|not able to|don't understand)\b/i;
-export function fallbackCompanionReply(lang: Lang): string {
-  return lang === "fr" ? "Je n’ai pas pu traiter ça pour l’instant. Réessaie dans un instant." : "Couldn’t process that right now. Try again in a moment.";
-}
 /** True when a refusal/incomprehension bubble should use the amber `cannot` tone. */
 export function classifyReplyTone(text: string): "reply" | "cannot" {
   return CANNOT_TONE_RE.test(plain(text)) ? "cannot" : "reply";
@@ -166,129 +161,4 @@ export function cleanBubbleReply(raw: string): string {
   const cut = text.slice(0, MAX_REPLY_CHARS);
   const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
   return lastStop > 80 ? cut.slice(0, lastStop + 1) : `${cut.trimEnd()}…`;
-}
-function readPlainResponse(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("{")) return trimmed;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (typeof parsed === "object" && parsed !== null) {
-      const record = parsed as Record<string, unknown>;
-      for (const key of ["reply", "text", "content", "delta"]) {
-        const value = record[key];
-        if (typeof value === "string") return value;
-      }
-    }
-  } catch { /* Not JSON — fall through to raw text. */ }
-  return trimmed;
-}
-function consumeFrame(frame: string, state: ReplyState): void {
-  if (state.finished) return;
-  let event = "message";
-  const data: string[] = [];
-  for (const line of frame.split("\n")) {
-    if (line.startsWith("event:")) event = line.slice(6).trim();
-    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
-  }
-  const payload = data.join("\n").trim();
-  if (!payload || event === "meta" || event === "ping") return;
-  if (event === "done" || event === "complete" || event === "end" || event === "error" || payload === "[DONE]") { state.finished = true; return; }
-  if (!payload.startsWith("{")) { state.reply += payload; return; }
-  let parsed: unknown;
-  try { parsed = JSON.parse(payload); } catch { state.reply += payload; return; }
-  if (typeof parsed !== "object" || parsed === null) return;
-  const record = parsed as Record<string, unknown>;
-  if (record.error !== undefined) { state.finished = true; return; }
-  const delta = typeof record.delta === "string" ? record.delta : typeof record.line === "string" ? record.line : null;
-  if (delta !== null) { state.reply += delta; return; }
-  for (const key of ["full", "reply", "text", "content"] as const) {
-    const value = record[key];
-    if (typeof value === "string") { state.reply = value; return; }
-  }
-  const choices: unknown = record.choices;
-  if (!Array.isArray(choices) || choices.length === 0) return;
-  const first: unknown = choices[0];
-  if (typeof first !== "object" || first === null) return;
-  const choice = first as Record<string, unknown>;
-  const deltaPart: unknown = choice.delta;
-  const messagePart: unknown = choice.message;
-  const part = typeof deltaPart === "object" && deltaPart !== null ? (deltaPart as Record<string, unknown>) : typeof messagePart === "object" && messagePart !== null ? (messagePart as Record<string, unknown>) : null;
-  const piece = part && typeof part.content === "string" ? part.content : typeof choice.text === "string" ? choice.text : "";
-  if (piece) state.reply += piece;
-}
-async function consumeReplyStream(stream: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  const state: ReplyState = { reply: "", finished: false };
-  let buffer = "";
-  try {
-    for (;;) {
-      if (signal.aborted) throw new Error("aborted");
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, "\n");
-      let split = buffer.indexOf("\n\n");
-      while (split >= 0) {
-        consumeFrame(buffer.slice(0, split), state);
-        buffer = buffer.slice(split + 2);
-        if (state.finished) break;
-        split = buffer.indexOf("\n\n");
-      }
-      if (state.finished) break;
-    }
-    if (!state.finished) {
-      buffer += decoder.decode().replace(/\r\n/g, "\n");
-      if (buffer.trim()) consumeFrame(buffer.trim(), state);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-  return state.reply;
-}
-/** Reads an untruncated raw completion from `/api/live` (preserving [STYLE_SVG:{...}] and action tags). */
-export async function fetchCompanionRaw(
-  prompt: string, systemAddendum: string, signal?: AbortSignal, includeLinked = true,
-  extra?: { currentCode?: string | null; attachments?: readonly LiveAttachmentPart[] },
-): Promise<string | null> {
-  const base = prompt.trim();
-  const sent = includeLinked ? withConnectors(base) : base;
-  if (!sent || signal?.aborted) return null;
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  signal?.addEventListener("abort", onAbort, { once: true });
-  const timeout = globalThis.setTimeout(() => controller.abort(), COMPANION_TIMEOUT_MS);
-  try {
-    const body = { prompt: sent, currentCode: extra?.currentCode?.trim() || null, model: null, systemAddendum, ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}) };
-    const response = await fetch("/api/live", {
-      method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal, body: JSON.stringify(body),
-    });
-    if (!response.ok) return null;
-    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-    if (contentType.includes("text/html")) return null;
-    const raw = contentType.includes("text/event-stream") && response.body
-      ? await consumeReplyStream(response.body, controller.signal)
-      : readPlainResponse(await response.text());
-    if (!raw.trim() || /^\s*<(?:!doctype|html)/i.test(raw)) return null;
-    if (containsSecretLeak(raw)) return null;
-    return raw.trim();
-  } catch {
-    return null;
-  } finally {
-    globalThis.clearTimeout(timeout);
-    signal?.removeEventListener("abort", onAbort);
-  }
-}
-/** Action-first AI router call with one quiet retry on transient failures (returns raw tag or fallback refusal). */
-export async function fetchCompanionReply(prompt: string, lang: Lang, signal?: AbortSignal): Promise<string> {
-  const first = await fetchCompanionRaw(prompt, COMPANION_ACTION_PROMPT, signal, true);
-  if (first !== null || signal?.aborted) return first ?? `[CANNOT] ${fallbackCompanionReply(lang)}`;
-  await new Promise<void>((resolve) => {
-    const id = globalThis.setTimeout(resolve, 400);
-    signal?.addEventListener("abort", () => { globalThis.clearTimeout(id); resolve(); }, { once: true });
-  });
-  if (signal?.aborted) return `[CANNOT] ${fallbackCompanionReply(lang)}`;
-  const retry = await fetchCompanionRaw(prompt, COMPANION_ACTION_PROMPT, signal, true);
-  return retry ?? `[CANNOT] ${fallbackCompanionReply(lang)}`;
 }

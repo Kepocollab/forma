@@ -13,6 +13,7 @@ import type { ExplorerController } from "./useExplorerController";
 import { useDesktopCreationsListeners } from "./creationsListeners";
 import { SAVE_NOTE_EVENT, type SavedNotePayload } from "./savedNotes";
 import { LINK_DRAW_EVENT, type LinkDrawDetail } from "./link/useReperes";
+import { LIVE_ERROR_EVENT, makeLiveErrorToastData } from "./liveErrorNotice";
 import { STAGE_INTERACTIVE_ZONES } from "./useMarquee";
 
 export { STAGE_INTERACTIVE_ZONES };
@@ -106,11 +107,17 @@ export function useDesktopStageEvents({
         durationMs: 4200,
       });
     };
+    const onLiveError = (event: Event) => {
+      const msg = (event as CustomEvent<{ message?: string }>).detail?.message?.trim();
+      if (msg) setToast(makeLiveErrorToastData(msg, frRef.current ? "fr" : "en"));
+    };
     window.addEventListener("forma:chrome-search", onSearch);
     window.addEventListener(SAVE_NOTE_EVENT, onSaveNote);
+    window.addEventListener(LIVE_ERROR_EVENT, onLiveError);
     return () => {
       window.removeEventListener("forma:chrome-search", onSearch);
       window.removeEventListener(SAVE_NOTE_EVENT, onSaveNote);
+      window.removeEventListener(LIVE_ERROR_EVENT, onLiveError);
     };
   }, [setToast]);
 

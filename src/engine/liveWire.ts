@@ -8,7 +8,7 @@ async function send(body:Record<string,unknown>,signal:AbortSignal) {
     return await fetchWithTimeout("/api/live",{
       method:"POST",headers:{"Content-Type":"application/json",Accept:"text/event-stream"},
       redirect:"error",referrerPolicy:"no-referrer",body:JSON.stringify(body),
-    },signal,35_000);
+    },signal,48_000);
   } catch (error) {
     if (signal.aborted) throw abortError();
     if (error instanceof Error && error.name==="AbortError") throw new LiveStreamError({type:"timeout",message:"The live gateway did not respond in time."});

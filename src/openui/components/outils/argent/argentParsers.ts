@@ -59,13 +59,15 @@ export function normalizeUnit(raw: string): UnitKind | null {
   return null;
 }
 
+const SUMMARY_ENVELOPE_RE = /^(?:total|grand\s*total|somme|sum|sous[- ]?total|subtotal|bilan|balance|solde)\b/i;
+
 export function parseEnvelopes(raw: readonly string[], lang: Lang): EnvelopeEntry[] {
   const source = raw.length > 0 ? raw : lang === "en" ? DEFAULT_ENVELOPES_EN : DEFAULT_ENVELOPES_FR;
   const out: EnvelopeEntry[] = [];
   source.forEach((line, idx) => {
     const parts = line.split(/[:;|]/).map((p) => p.trim());
     const name = parts[0];
-    if (!name) return;
+    if (!name || (source.length > 1 && SUMMARY_ENVELOPE_RE.test(name))) return;
     const budget = parseNum(parts[1] ?? "");
     const safeBudget = Number.isFinite(budget) && budget > 0 ? budget : 50;
     const leftParsed = parseNum(parts[2] ?? "");

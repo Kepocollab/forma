@@ -1,3 +1,4 @@
+import { resolveCompanionCenter, type AvoidBox, type AvoidMargins } from "@/desktop/companionOrigin";
 import { TraitActor } from "./traitActor";
 
 export interface ScreenPoint { x: number; y: number }
@@ -33,9 +34,42 @@ export function traitActorOf(slot: Element | null): TraitSendActor | null { retu
 /** The send reactions: aspirate the message with satisfaction, or snap the fingers and let it burn. */
 export class TraitSendActor extends TraitActor {
   private lastSip = 0;
+  private stayAvoid: AvoidBox | null = null;
+  private stayMargins: AvoidMargins | undefined = undefined;
 
   override start(): void { live.add(this); bySlot.set(this.slot, this); super.start(); }
   override destroy(): void { live.delete(this); bySlot.delete(this.slot); super.destroy(); }
+
+  /** Stores active desktop avoid box & safe viewport margins enforced while `tether === "stay"` and unlinked. */
+  setStayConstraints(avoidRect: AvoidBox | null, margins?: AvoidMargins): void {
+    this.stayAvoid = avoidRect;
+    this.stayMargins = margins;
+  }
+
+  private clampStayTarget(x: number, y: number): ScreenPoint {
+    if (this.opts.tether !== "stay" || typeof window === "undefined") return { x, y };
+    if (typeof document !== "undefined" && document.documentElement.dataset.linkActive === "true") return { x, y };
+    const r = (this.size * this.s.sz.v) / 2;
+    const margins: AvoidMargins = this.stayMargins ?? {
+      top: Math.ceil(r * 1.28) + 8,
+      side: Math.ceil(r * 1.28) + 8,
+      bottom: Math.ceil(r * 1.28) + 8,
+      radius: r,
+    };
+    return resolveCompanionCenter({ x, y }, { w: window.innerWidth, h: window.innerHeight }, this.stayAvoid, false, margins);
+  }
+
+  override async release(): Promise<void> {
+    const wasHeld = this.held();
+    const pending = super.release();
+    if (wasHeld && this.opts.tether === "stay") {
+      const target = this.clampStayTarget(this.slotX + this.s.px.t, this.slotY + this.s.py.t);
+      this.s.px.t = target.x - this.slotX;
+      this.s.py.t = target.y - this.slotY;
+      this.wake();
+    }
+    await pending;
+  }
 
   /** Hops onto a screen point (where its feet rest) and stays there, eyes on what is below. */
   async perchAt(x: number, y: number): Promise<void> {
@@ -60,12 +94,13 @@ export class TraitSendActor extends TraitActor {
     s.px.t = x - this.slotX; s.py.t = y - lift - this.slotY; this.wake();
   }
 
-  /** Snaps body center directly to a screen point (used while hidden during draw handoff). */
+  /** Snaps body center directly to a screen point (clamped inside safe bounds & outside active avoidRect). */
   snapTo(x: number, y: number): void {
-    const r = this.slot.getBoundingClientRect();
+    const r = this.refreshSlotRect();
     if (r.width >= 1) { this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
-    this.s.px.snap(x - this.slotX);
-    this.s.py.snap(y - this.slotY);
+    const target = this.clampStayTarget(x, y);
+    this.s.px.snap(target.x - this.slotX);
+    this.s.py.snap(target.y - this.slotY);
     this.wake();
   }
 
@@ -87,6 +122,15 @@ export class TraitSendActor extends TraitActor {
     this.token += 1; this.look = null; this.mode = "home";
     s.px.tune(110, 20); s.py.tune(110, 20); s.px.t = 0; s.py.t = 0;
     s.oy.t = 0; s.ox.t = 0; s.rot.t = 0;
+    this.wake();
+  }
+
+  /** Instant zero-drift snap back to the slot center (used on viewport resize recentering). */
+  snapHome(): void {
+    const s = this.s;
+    this.token += 1; this.look = null; this.mode = "home";
+    s.px.snap(0); s.py.snap(0);
+    s.ox.t = 0; s.oy.t = 0; s.rot.t = 0;
     this.wake();
   }
 

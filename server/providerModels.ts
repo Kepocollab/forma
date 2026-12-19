@@ -2,10 +2,13 @@
  * Curated latest flash/fast models per official provider base URL (max 5, zero older duplicates).
  * Mirrored in `src/engine/providerCatalog.ts` and `engine-rs/src/provider_models.rs`.
  */
+import { createHmac } from "node:crypto";
+
 export const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
 export const GATEWAY_DEFAULT_MODEL = "google/gemini-4-hydrogen-free";
 export const OPENAI_DEFAULT_MODEL = "gpt-6-luna";
+export const OPENCODE_DEFAULT_MODEL = "deepseek-v4.1-flash";
 
 export const DEFAULT_MODELS: readonly string[] = [
   "google/gemini-4-hydrogen-free",
@@ -35,12 +38,34 @@ const PROVIDER_MODELS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["https://api.mistral.ai/v1", ["mistral-5-nano", "mistral-5-flash", "ministral-8b-latest", "ministral-3b-latest"]],
 ];
 
+export function isThesysGatewayBase(value: string): boolean {
+  try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "thesys.dev" || hostname.endsWith(".thesys.dev"); } catch { return false; }
+}
+
+export function isOpenCodeBase(value: string): boolean {
+  try { const hostname = new URL(value).hostname.toLowerCase(); return hostname === "opencode.ai" || hostname.endsWith(".opencode.ai"); } catch { return false; }
+}
+
+/** Stable, privacy-preserving `x-opencode-session` id required by OpenCode Go routing & prompt caching. */
+export function openCodeSessionHeaders(baseUrl: string, apiKey: string, clientIp: string): Record<string, string> {
+  if (!isOpenCodeBase(baseUrl)) return {};
+  const tag = createHmac("sha256", apiKey).update(`forma-opencode-session:${clientIp || "default"}`).digest("hex").slice(0, 16);
+  return { "x-opencode-session": `ses_forma_${tag}` };
+}
+
 export function curatedModelsForBase(baseUrl: string): string[] {
+  if (isOpenCodeBase(baseUrl)) return [OPENCODE_DEFAULT_MODEL];
   const clean = baseUrl.trim().replace(/\/+$/, "").toLowerCase();
   const hit = PROVIDER_MODELS.find(([base]) => base === clean);
   return hit ? [...hit[1]] : [];
 }
 
 export function wantsLowReasoning(model: string): boolean {
-  return model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.startsWith("deepseek-v4.1-flash") || model.includes("/deepseek-v4.1-flash");
+  return model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.includes("/deepseek-v4.1-flash");
+}
+
+/** DeepSeek V4.1 Flash 1214 on OpenCode always runs at `"high"` reasoning (never fast/ultra-fast or low). */
+export function reasoningEffortFor(model: string, baseUrl = ""): "low" | "high" | undefined {
+  if (isOpenCodeBase(baseUrl) || model === OPENCODE_DEFAULT_MODEL) return "high";
+  return wantsLowReasoning(model) ? "low" : undefined;
 }

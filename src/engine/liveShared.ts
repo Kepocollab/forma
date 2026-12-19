@@ -56,8 +56,8 @@ export class LiveStreamError extends Error {
   }
 }
 
-/** Reads `{ error: { type, message } }` preserving both strings verbatim. */
-export function parseErrorPayload(raw: string): { type: string; message: string } | null {
+/** Reads `{ error: { type, message, code?, status? } }` preserving strings and numeric HTTP codes. */
+export function parseErrorPayload(raw: string): LiveErrorInfo | null {
   const trimmed = raw.trim();
   if (!trimmed.startsWith("{")) return null;
   try {
@@ -65,15 +65,15 @@ export function parseErrorPayload(raw: string): { type: string; message: string 
     if (typeof parsed !== "object" || parsed === null) return null;
     const error = (parsed as Record<string, unknown>).error;
     if (typeof error === "object" && error !== null) {
-      const { type, message } = error as Record<string, unknown>;
+      const { type, message, code, status: rawStatus } = error as Record<string, unknown>;
       if (typeof message === "string" && message.length > 0) {
-        return { type: typeof type === "string" ? type : "live_error", message };
+        const num = typeof rawStatus === "number" ? rawStatus : typeof code === "number" ? code : typeof code === "string" && /^\d{3}$/.test(code.trim()) ? Number(code.trim()) : undefined;
+        const status = num !== undefined && num >= 400 && num < 600 ? num : undefined;
+        return status !== undefined ? { type: typeof type === "string" ? type : "live_error", message, status } : { type: typeof type === "string" ? type : "live_error", message };
       }
     }
     if (typeof error === "string" && error.length > 0) return { type: "live_error", message: error };
-  } catch {
-    return null;
-  }
+  } catch { return null; }
   return null;
 }
 

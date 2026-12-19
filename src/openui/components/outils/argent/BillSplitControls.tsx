@@ -211,6 +211,7 @@ export function BillPeopleBar({
       <div
         ref={roving.containerRef}
         className="forma-roving-host rc-tot"
+        data-count={people.length}
         onPointerMove={roving.onPointerMove}
         onPointerLeave={roving.onPointerLeave}
         onFocusCapture={roving.onFocusCapture}
@@ -235,27 +236,26 @@ export function BillPeopleBar({
                 }
               }}
             >
-              {people.length > 2 && !readOnly ? (
-                <button
-                  type="button"
-                  className="outil-row-x rc-person-x"
-                  aria-label={fr ? `Retirer ${person}` : `Remove ${person}`}
-                  onClick={(e) => { e.stopPropagation(); onRemovePerson(i); }}
-                >
-                  ×
-                </button>
-              ) : null}
-              <span className="rc-person-name-wrap" onClick={(e) => e.stopPropagation()}>
-                <input
-                  type="text" className="rc-person-in" maxLength={20} disabled={readOnly}
-                  aria-label={fr ? `Nom ${i + 1}` : `Participant ${i + 1}`}
-                  value={edit?.i === i ? edit.v : person}
-                  onFocus={() => setEdit({ i, v: person })}
-                  onChange={(e) => { const v = e.target.value; setEdit({ i, v }); if (v.trim()) onRenamePerson(i, v.slice(0, 20)); }}
-                  onBlur={() => { const t = edit?.i === i ? edit.v.trim() : ""; setEdit(null); if (t) onRenamePerson(i, t.slice(0, 20)); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
-                />
-              </span>
+              <div className="rc-person-head">
+                <span className="rc-person-name-wrap" onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="text" className="rc-person-in" maxLength={20} disabled={readOnly}
+                    aria-label={fr ? `Nom ${i + 1}` : `Participant ${i + 1}`}
+                    value={edit?.i === i ? edit.v : person}
+                    onFocus={() => setEdit({ i, v: person })}
+                    onChange={(e) => { const v = e.target.value; setEdit({ i, v }); if (v.trim()) onRenamePerson(i, v.slice(0, 20)); }}
+                    onBlur={() => { const t = edit?.i === i ? edit.v.trim() : ""; setEdit(null); if (t) onRenamePerson(i, t.slice(0, 20)); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  />
+                </span>
+                {people.length > 2 && !readOnly ? (
+                  <button
+                    type="button" className="outil-row-x rc-person-x"
+                    aria-label={fr ? `Retirer ${person}` : `Remove ${person}`}
+                    onClick={(e) => { e.stopPropagation(); onRemovePerson(i); }}
+                  >×</button>
+                ) : null}
+              </div>
               <b className="num" data-ink="">
                 <LiquidTime text={formatMoney(share[clamp(i, 0, Math.max(0, share.length - 1))] ?? 0, currency ?? (fr ? "EUR" : "USD"), fr ? "fr" : "en")} running={false} done={false} />
               </b>

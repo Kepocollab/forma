@@ -105,6 +105,48 @@ function extractBillArgs(prompt: string, fileContext: string | undefined, lang: 
   };
 }
 
+const SUMMARY_ROW_RE = /^(?:total|grand\s*total|somme|sum|sous[- ]?total|subtotal|bilan|balance|solde)\b/i;
+const ENV_HEADER_RE = /^(?:[^:\d]{2,48}?\b(?:envelopp?es?|budget)\b[^:\d]{0,24}):\s*(.+)$/i;
+const ENV_LEAD_STOP_RE = /^(?:(?:monthly|weekly|budget|envelopes?|enveloppes?|mensuel(?:le)?s?|pour|for|with|avec|of|de|du|des|mes|my|create|make|open|ouvre|fais[- ]?moi|un|une)\s+)+/i;
+const ENV_AMT_FIRST_RE = /^(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp))\s*(?:(?:for|pour|en|in|de|d'|[:\-])\s*)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24})$/i;
+const ENV_NAME_FIRST_RE = /^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’& -]{1,24}?)\s*[:\-]?\s*(?:[$€£]\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd|dollars?|gbp)?)$/i;
+
+function extractEnvelopeArgs(prompt: string, fileContext?: string): OutilCustomArgs {
+  const isMonth = /\b(?:month(?:ly)?|per\s+month|mensuel(?:le)?s?|par\s+mois|du\s+mois|ce\s+mois|pour\s+le\s+mois)\b/i.test(prompt)
+    && !/\b(?:week(?:ly)?|per\s+week|semaine|hebdo)\b/i.test(prompt);
+  const period: "month" | "week" | undefined = isMonth ? "month" : undefined;
+  const fromFile = fileContext
+    ? parseLines(fileContext).map((l) => {
+        const sep = l.includes(";") ? ";" : ",";
+        const p = l.split(sep).map((s) => s.trim());
+        const name = p[0] ?? "";
+        if (p.length >= 2 && name && !SUMMARY_ROW_RE.test(name) && /\d/.test(p[1] ?? "")) {
+          const b = Number.parseFloat(p[1]!.replace(/[^\d.,]/g, "").replace(",", "."));
+          const leftRaw = p[2] ? Number.parseFloat(p[2].replace(/[^\d.,]/g, "").replace(",", ".")) : b;
+          if (Number.isFinite(b) && b > 0) return `${name}:${b}:${Number.isFinite(leftRaw) ? leftRaw : b}`;
+        }
+        return "";
+      }).filter(Boolean).slice(0, 6)
+    : [];
+  const body = ENV_HEADER_RE.exec(prompt.trim())?.[1] ?? prompt;
+  const chunks = body.split(/[,;\n]+|\s+\b(?:and|et)\b\s+/i).map((s) => s.replace(/[.!?]+$/, "").trim()).filter(Boolean);
+  const fromPrompt: string[] = [];
+  for (const rawChunk of chunks) {
+    const chunk = rawChunk.replace(ENV_LEAD_STOP_RE, "").trim();
+    const amtFirst = ENV_AMT_FIRST_RE.exec(chunk);
+    const nameFirst = amtFirst ? null : ENV_NAME_FIRST_RE.exec(chunk);
+    const rawName = amtFirst ? amtFirst[3] : nameFirst?.[1];
+    const rawVal = amtFirst ? (amtFirst[1] ?? amtFirst[2]) : (nameFirst?.[2] ?? nameFirst?.[3]);
+    const name = rawName?.replace(ENV_LEAD_STOP_RE, "").trim() ?? "";
+    const val = rawVal ? Number.parseFloat(rawVal.replace(",", ".")) : Number.NaN;
+    if (name.length >= 2 && Number.isFinite(val) && val > 0 && !SUMMARY_ROW_RE.test(name) && !/^(?:monthly|weekly|budget|envelopes?|enveloppes?)$/i.test(name)) {
+      fromPrompt.push(`${name[0]!.toUpperCase() + name.slice(1)}:${val}:${val}`);
+    }
+  }
+  const envelopes = fromPrompt.length ? fromPrompt.slice(0, 6) : fromFile;
+  return { ...(envelopes.length ? { envelopes } : {}), ...(period ? { period } : {}) };
+}
+
 /** Extracts safe structured arguments from prompt + optional fileContext without fabricating missing data. */
 export function extractOutilArgs(
   toolId: OutilId,
@@ -150,34 +192,7 @@ export function extractOutilArgs(
     const label = sum ?? /\b(vacances|vacs|anniversaire|anniv|no[eë]l|d[eé]part|projet|lancement|concours|examen|vacation|holiday|birthday|launch|deadline|exam)\b/i.exec(clause)?.[1];
     return dateVal ? { events: [`${label ?? (lang === "fr" ? "Échéance" : "Countdown")}:${dateVal}`] } : {};
   }
-  if (toolId === "enveloppes") {
-    const isMonth = /\b(?:month(?:ly)?|per\s+month|mensuel(?:le)?s?|par\s+mois|du\s+mois|ce\s+mois|pour\s+le\s+mois)\b/i.test(prompt)
-      && !/\b(?:week(?:ly)?|per\s+week|semaine|hebdo)\b/i.test(prompt);
-    const period: "month" | "week" | undefined = isMonth ? "month" : undefined;
-    const fromFile = fileContext
-      ? parseLines(fileContext).map((l) => {
-          const sep = l.includes(";") ? ";" : ",";
-          const p = l.split(sep).map((s) => s.trim());
-          if (p.length >= 2 && /\d/.test(p[1] ?? "")) {
-            const b = Number.parseFloat(p[1]!.replace(/[^\d.,]/g, "").replace(",", "."));
-            const leftRaw = p[2] ? Number.parseFloat(p[2].replace(/[^\d.,]/g, "").replace(",", ".")) : b;
-            if (Number.isFinite(b) && b > 0) return `${p[0]}:${b}:${Number.isFinite(leftRaw) ? leftRaw : b}`;
-          }
-          return "";
-        }).filter(Boolean).slice(0, 6)
-      : [];
-    const fromPrompt: string[] = [];
-    const envRe = /([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' -]{1,22}?)\s*[:\-]?\s*[$€£]?\s*(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:[$€£]|eur|euros?|usd)?(?=\s*(?:,|;|\band\b|\bet\b|$))/gi;
-    for (let m = envRe.exec(prompt); m; m = envRe.exec(prompt)) {
-      const name = m[1]!.replace(/^(?:monthly|weekly|budget|envelopes?|enveloppes?|mensuel(?:le)?s?|pour|for|with|avec|of|de|du|des)\s+/i, "").trim();
-      const val = Number.parseFloat(m[2]!.replace(",", "."));
-      if (name.length >= 2 && Number.isFinite(val) && val > 0 && !/^(?:monthly|weekly|budget|envelopes?)$/i.test(name)) {
-        fromPrompt.push(`${name[0]!.toUpperCase() + name.slice(1)}:${val}:${val}`);
-      }
-    }
-    const envelopes = fromFile.length ? fromFile : fromPrompt.slice(0, 6);
-    return { ...(envelopes.length ? { envelopes } : {}), ...(period ? { period } : {}) };
-  }
+  if (toolId === "enveloppes") return extractEnvelopeArgs(prompt, fileContext);
   if (toolId === "abonnements" && fileContext) {
     const subs = parseLines(fileContext).map((l) => {
       const sep = l.includes(";") ? ";" : ",";
@@ -189,7 +204,7 @@ export function extractOutilArgs(
   }
   if (toolId === "courses") {
     const fileItems = fileContext ? parseLines(fileContext).slice(0, 18) : [];
-    const inline = /(?:avec|ajoute|add|buy|acheter|:)\s+(.+)$/i.exec(prompt)?.[1]?.split(/[,;]|\bet\b|\band\b/i).map((s) => s.trim()).filter((s) => s.length >= 2) ?? [];
+    const inline = /(?:avec|with|ajoute|add|buy|acheter|:)\s+(.+)$/i.exec(prompt)?.[1]?.split(/[,;]|\bet\b|\band\b/i).map((s) => s.replace(/[.!?]+$/, "").trim()).filter((s) => s.length >= 2) ?? [];
     const items = inline.length ? inline : fileItems;
     return items.length ? { items } : {};
   }
