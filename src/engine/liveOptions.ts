@@ -17,6 +17,8 @@ export interface LiveStreamOptions {
 export interface LivePatchOptions {
   patchId: string; label?: string; instruction?: string; prompt?: string;
   currentCode: string; liveState?: Record<string, unknown>; model?: string;
+  attachments?: readonly LiveAttachmentPart[];
+  systemAddendum?: string;
   signal: AbortSignal; onChunk?: (patchCode: string) => void; onRepair?: () => void;
 }
 

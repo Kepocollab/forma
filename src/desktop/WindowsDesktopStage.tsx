@@ -49,6 +49,8 @@ export interface WindowsDesktopStageProps {
   onClearInitialPrompt?: () => void;
   initialCreation?: SavedCreation | null;
   onClearInitialCreation?: () => void;
+  /** Incrementing D1 trigger: opens a real same-origin Explorer document (`Budget_Q4.csv`) for empty-stage "Tracé". */
+  fallbackDocSeq?: number;
   skipBurn?: boolean; entryOrigin?: { readonly x: number; readonly y: number } | null;
   onReadyChange?: (ready: boolean) => void;
   onAvatarMountedChange?: (mounted: boolean) => void;
@@ -65,7 +67,7 @@ function readLook(): number {
 
 export function WindowsDesktopStage({
   lang, theme, offline = false, onToggleTheme, onExit, initialPrompt = null, onClearInitialPrompt,
-  initialCreation = null, onClearInitialCreation, skipBurn = false, entryOrigin = null,
+  initialCreation = null, onClearInitialCreation, fallbackDocSeq = 0, skipBurn = false, entryOrigin = null,
   onReadyChange, onAvatarMountedChange, sourceSlot,
 }: WindowsDesktopStageProps) {
   const fr = lang === "fr";
@@ -107,6 +109,22 @@ export function WindowsDesktopStage({
     lang, phase, initialCreation, onClearInitialCreation, onReadyChange,
     chrome, explorer, openApp, setOpenUiTask, setToast,
   });
+
+  const handledFallbackSeqRef = useRef(0);
+  const explorerNodesRef = useRef(explorer.nodes);
+  explorerNodesRef.current = explorer.nodes;
+  useEffect(() => {
+    if (!fallbackDocSeq || fallbackDocSeq === handledFallbackSeqRef.current || phase !== "ready") return;
+    handledFallbackSeqRef.current = fallbackDocSeq;
+    const nodes = explorerNodesRef.current;
+    const doc = nodes.find((n) => n.id === "doc-budget-csv" && n.parentId !== "trash")
+      ?? nodes.find((n) => n.kind === "file" && n.parentId !== "trash" && Boolean(n.content));
+    if (doc?.parentId) {
+      explorer.navigateTo(doc.parentId, "in");
+      explorer.openPreviewNode(doc.id);
+    }
+    openApp("explorer");
+  }, [fallbackDocSeq, phase, explorer.navigateTo, explorer.openPreviewNode, openApp]);
 
   const nextLook = useCallback(() => {
     setLook((cur) => {

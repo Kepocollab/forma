@@ -3,6 +3,9 @@ mod deeplink;
 mod engine;
 mod external_url;
 mod input;
+mod lasso;
+mod lasso_capture_mac;
+mod lasso_capture_win;
 mod overlay;
 mod real_track;
 mod return_app;
@@ -244,7 +247,7 @@ pub fn run() {
             set_click_through, desktop_info, return_app::hide_overlay, return_app::main_painted, return_app::return_revealed,
             show_overlay, enter_real_desktop, overlay_ready, set_hit_regions, focus_overlay, report_phase,
             real_windows, real_window_read, diag_report, diag_snapshot, main_cover, cover_preloaded, cover_painted, main_handoff,
-            external_url::open_external_url
+            external_url::open_external_url, lasso::set_lasso_armed, lasso::capture_lasso_region
         ])
         .on_window_event(windows::on_window_event)
         .setup(|app| {

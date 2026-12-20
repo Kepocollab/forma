@@ -4,40 +4,17 @@ import { checkServerRateLimit, extractClientIp, RATE_LIMIT_MAX_REQUESTS, RATE_LI
 import { streamUpstream, type StreamMeta } from "../server/liveSse.js";
 import { describeReviewedRoute, describeReviewedRoutes, hasDuplicateKeys, parseApprovedEdit, parseApprovedVariant, parseReviewedRequest, sameReviewedRoute, type ReviewedRoute } from "../server/reviewedLive.js";
 import { curatedModelsForBase, DEFAULT_MODELS, ENV_FALLBACKS, GATEWAY_BASE_URL, GATEWAY_DEFAULT_MODEL, isOpenCodeBase, isThesysGatewayBase, OPENAI_BASE_URL, OPENAI_DEFAULT_MODEL, OPENCODE_DEFAULT_MODEL, openCodeSessionHeaders, reasoningEffortFor } from "../server/providerModels.js";
+import { buildLiveMessages, buildVisionFallbackMessages, formatUpstreamError, hasImageAttachments, hasLassoImage, hasTextAttachments, isPatchMode, isVisionUnsupportedError, MAX_PATCH_ADDENDUM_CHARS, readAttachments, type ChatMessage, type CleanAttachment } from "../server/liveAttachments.js";
 
 export { DEFAULT_MODELS, GATEWAY_DEFAULT_MODEL };
-const MAX_HISTORY = 6;
-const MAX_CODE_CHARS = 8000;
 const MAX_PROMPT_CHARS = 16000;
 const MAX_TITLE_CHARS = 160;
 const MAX_ERROR_CHARS = 400;
-const MAX_ATTACHMENTS = 6;
-const MAX_ATTACHMENT_TEXT_CHARS = 24_000;
-const MAX_ATTACHMENT_IMAGE_CHARS = 2_500_000;
-const IMAGE_DATA_URL = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 type Provider = "openui-gateway" | "openai-compatible" | "none";
 type ChatProvider = Exclude<Provider, "none">;
 export interface LiveStatusPayload { ok: true; available: boolean; provider: Provider; model: string; models: string[]; source: "env" | "none"; statelessProxy: true; reviewedRoute?: ReviewedRoute; reviewedRoutes?: Record<string, ReviewedRoute>; supportsApprovedVariant?: true; supportsApprovedField?: true; supportsApprovedEdit?: true; supportsCreationRevision?: true }
 interface EnvLike { OPENCODE_API_KEY?: string; OPENCODE_BASE_URL?: string; THESYS_API_KEY?: string; OPENUI_API_KEY?: string; OPENAI_API_KEY?: string; OPENROUTER_API_KEY?: string; DEEPSEEK_API_KEY?: string; GEMINI_API_KEY?: string; ANTHROPIC_API_KEY?: string; GROQ_API_KEY?: string; MISTRAL_API_KEY?: string; OPENUI_BASE_URL?: string; OPENUI_MODEL?: string; FORMA_OPENUI_MODEL?: string; FORMA_HONOR_OPENUI_MODEL?: string; FORMA_LIVE_MODELS?: string; OPENUI_ALLOWED_MODELS?: string }
 interface ResolvedConfig { apiKey: string; provider: ChatProvider; baseUrl: string; defaultModel: string; models?: string[]; byok?: boolean }
-type ChatContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-interface ChatMessage { role: "system" | "user" | "assistant"; content: string | ChatContentPart[] }
-interface CleanAttachment { label: string; dataUrl?: string; text?: string }
-/** Strictly validates optional `attachments` from the request body (max 6, safe image data URLs, clipped text). */
-function readAttachments(value: unknown): CleanAttachment[] {
-  if (!Array.isArray(value)) return [];
-  const out: CleanAttachment[] = [];
-  for (const raw of value.slice(0, MAX_ATTACHMENTS)) {
-    if (!isRecord(raw)) continue;
-    const label = clip(cleanString(raw.label).replace(/[\r\n]+/g, " "), 80) || "Attachment";
-    const kind = cleanString(raw.kind);
-    const url = typeof raw.dataUrl === "string" ? raw.dataUrl.trim() : "";
-    const text = typeof raw.text === "string" ? raw.text.trim() : "";
-    if (kind === "image" && url.length > 0 && url.length <= MAX_ATTACHMENT_IMAGE_CHARS && IMAGE_DATA_URL.test(url)) out.push({ label, dataUrl: url });
-    else if (kind === "text" && text.length > 0) out.push({ label, text: clip(text, MAX_ATTACHMENT_TEXT_CHARS) });
-  }
-  return out;
-}
 function cleanString(value: unknown): string { return typeof value === "string" ? value.trim() : ""; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function clip(text: string, limit: number): string { return text.length <= limit ? text : `${text.slice(0, limit)}…`; }
@@ -126,62 +103,9 @@ function readSystemPrompt(provider: PromptKind): string {
   promptCache.set(provider, text);
   return text;
 }
-const PATCH_ADDENDUM = [
-  "PATCH MODE — surgical refinement of the current surface (the previous assistant message).",
-  "Return ONLY the 2-6 OpenUI Lang statements that change or are added (plus the updated container statement, e.g. `root = Surface([...])` or its board line, if you add a child reference) so the host can merge them into the living surface in place.",
-  "NEVER repeat untouched statements, NEVER wrap in Markdown fences or add prose, and preserve existing `$state` variable names across all 36 Outils unless you intentionally add new ones.",
-  "NEVER drop untouched children from `root = Surface([...])`. When refining an existing block, patch its existing variable names in place: update `WeightedMatrix` criteria/candidates by their existing statement names (keeping untouched `MatrixCriterion`/`MatrixCandidate` rows), `BudgetSplit` slices by their existing `BudgetSlice` names, `NotebookBoard` lines in place, and any `ChecklistBoard`/`TimelineBoard`/`DataTable` row under its existing statement name, id, and `$binding`.",
-  "Do not reattach a patched child row to `root`.",
-  "Match the user domain and units verbatim, and keep every statement on a single line.",
-].join("\n");
-function isPatchMode(record: Record<string, unknown>): boolean { return cleanString(record.mode) === "patch"; }
-function serializeLiveState(value: unknown): string {
-  if (!isRecord(value) || Object.keys(value).length === 0) return "";
-  return clip(JSON.stringify(value), 6000);
-}
-function patchUserMessage(record: Record<string, unknown>, prompt: string): string {
-  const instruction = cleanString(record.instruction) || cleanString(record.label) || prompt;
-  const parts = [`Patch the current surface in place: ${instruction}`];
-  const patchId = cleanString(record.patchId), stateText = serializeLiveState(record.liveState);
-  if (patchId.length > 0) parts.push(`Patch id: ${patchId}`);
-  if (stateText.length > 0) parts.push(`Live $state: ${stateText}`);
-  parts.push("Return only the changed or added OpenUI Lang statements (plus the updated container statement if you add a child), with no fences or prose.");
-  return parts.join("\n");
-}
-function buildMessages(record: Record<string, unknown>, prompt: string, system: string): ChatMessage[] {
-  const patch = isPatchMode(record), add = cleanString(record.systemAddendum);
-  const sys = !patch && add.startsWith("STRICT:") ? add : patch ? `${system}\n\n${PATCH_ADDENDUM}` : add ? `${system}\n\n${add}` : system;
-  const messages: ChatMessage[] = [{ role: "system", content: sys }];
-  if (Array.isArray(record.history)) {
-    for (const item of record.history.slice(-MAX_HISTORY)) {
-      if (!isRecord(item)) continue;
-      const role = cleanString(item.role);
-      const content = cleanString(item.content);
-      if ((role === "user" || role === "assistant") && content.length > 0) messages.push({ role, content: clip(content, MAX_CODE_CHARS) });
-    }
-  }
-  const currentCode = cleanString(record.currentCode);
-  if (currentCode.length > 0) messages.push({ role: "assistant", content: clip(currentCode, MAX_CODE_CHARS) });
-  const attachments = readAttachments(record.attachments);
-  let userText = patch ? patchUserMessage(record, prompt) : prompt;
-  const textBlocks = attachments.filter((item) => item.text !== undefined).map((item) => `--- [${item.label}] ---\n${item.text}`);
-  if (textBlocks.length > 0) userText = `${userText}\n\n${textBlocks.join("\n\n")}`;
-  const imageUrls = attachments.flatMap((item) => (item.dataUrl ? [item.dataUrl] : []));
-  const content: string | ChatContentPart[] = imageUrls.length > 0
-    ? [{ type: "text", text: userText }, ...imageUrls.map((url): ChatContentPart => ({ type: "image_url", image_url: { url } }))]
-    : userText;
-  messages.push({ role: "user", content });
-  return messages;
-}
-async function upstreamErrorResponse(upstream: Response): Promise<Response> {
-  const status = upstream.status >= 100 && upstream.status < 600 ? upstream.status : 502;
-  const raw = (await upstream.text().catch(() => "")).trim();
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (isRecord(parsed) && parsed.error !== undefined && parsed.error !== null) return jsonResponse(status, { ok: false, error: parsed.error });
-  } catch { /* Synthesize the upstream_error payload below. */ }
-  const message = raw.length > 0 ? clip(`Upstream provider returned HTTP ${status}: ${raw}`, MAX_ERROR_CHARS) : `Upstream provider returned HTTP ${status} without a body.`;
-  return errorResponse(status, "upstream_error", message);
+function upstreamErrorResponse(status: number, raw: string, headers?: Record<string, string>): Response {
+  const formatted = formatUpstreamError(status, raw, MAX_ERROR_CHARS);
+  return jsonResponse(formatted.status, formatted.payload, headers);
 }
 const UPSTREAM_TIMEOUT_MS = 58_000;
 const MAX_ADDENDUM_CHARS = 24_000;
@@ -244,8 +168,15 @@ export async function POST(request: Request): Promise<Response> {
   const prompt = approved?.input ?? (cleanString(record.prompt) || (isPatchMode(record) ? cleanString(record.instruction) || cleanString(record.label) : ""));
   if (prompt.length === 0) return errorResponse(400, "invalid_request", "Prompt cannot be empty.");
   if (prompt.length > MAX_PROMPT_CHARS) return errorResponse(400, "invalid_request", `Prompt exceeds ${MAX_PROMPT_CHARS} characters. Narrow the linked window or files and retry.`);
+  const patch = isPatchMode(record);
   const rawAddendum = cleanString(record.systemAddendum);
-  if (!approved && !isPatchMode(record) && rawAddendum.length > MAX_ADDENDUM_CHARS) return errorResponse(400, "invalid_request", "System instructions are too long.");
+  if (!approved) {
+    if (!patch && rawAddendum.length > MAX_ADDENDUM_CHARS) return errorResponse(400, "invalid_request", "System instructions are too long.");
+    if (patch && !rawAddendum.startsWith("STRICT:") && rawAddendum.length > MAX_PATCH_ADDENDUM_CHARS) return errorResponse(400, "invalid_request", "System instructions are too long.");
+  }
+  const attResult = approved ? { ok: true as const, attachments: [] as CleanAttachment[] } : readAttachments(record.attachments);
+  if (!attResult.ok) return errorResponse(attResult.status, attResult.type, attResult.message);
+  const attachments = attResult.attachments;
   const baseEnv = approved ? resolveFromEnv(process.env).config : null;
   const approvedResolved = approved && baseEnv && (baseEnv.models ?? [baseEnv.defaultModel]).includes(approved.route.model) ? { ...baseEnv, defaultModel: approved.route.model } : baseEnv;
   const resolved = approved ? approvedResolved : resolveRequestConfig(record);
@@ -256,30 +187,45 @@ export async function POST(request: Request): Promise<Response> {
     const limit = checkServerRateLimit(extractClientIp(request.headers));
     if (!limit.allowed) return jsonResponse(429, { ok: false, error: { type: "rate_limited", message: `Free demo limit reached for this IP (${RATE_LIMIT_MAX_REQUESTS} live runs / ${Math.round(RATE_LIMIT_WINDOW_MS / 60_000)} min). Add your own free key in Live settings or continue in Instant mode.` } }, { "Retry-After": String(limit.retryAfterSec) });
   }
-  const strictSys = !approved && !isPatchMode(record) && rawAddendum.startsWith("STRICT:");
+  const strictSys = !approved && !patch && rawAddendum.startsWith("STRICT:");
   let systemPrompt: string;
   const useCloudAutofix = isThesysGatewayBase(resolved.baseUrl) || resolved.provider === "openui-gateway";
   const promptKind: PromptKind = reviewed ? "reviewed" : edit ? (useCloudAutofix ? "approved-edit-cloud" : "approved-edit-direct") : useCloudAutofix ? "openui-gateway" : resolved.provider;
   try { systemPrompt = strictSys ? rawAddendum : readSystemPrompt(promptKind); } catch { return errorResponse(500, "prompt_unavailable", "The live system prompt is unavailable."); }
-  const messages: ChatMessage[] = approved
-    ? [{ role: "system", content: systemPrompt }, ...(edit ? [{ role: "assistant" as const, content: edit.program }] : []), { role: "user", content: prompt }]
-    : buildMessages(record, prompt, systemPrompt);
-  let upstream: Response;
+  const built = approved
+    ? { messages: [{ role: "system" as const, content: systemPrompt }, ...(edit ? [{ role: "assistant" as const, content: edit.program }] : []), { role: "user" as const, content: prompt }], userText: prompt }
+    : buildLiveMessages(record, prompt, systemPrompt, attachments);
   const timeout = upstreamSignal(request.signal);
   const effort = reasoningEffortFor(resolved.defaultModel, resolved.baseUrl);
   const extraHeaders = openCodeSessionHeaders(resolved.baseUrl, resolved.apiKey, extractClientIp(request.headers));
-  try {
-    upstream = await fetch(`${resolved.baseUrl}/chat/completions`, {
-      method: "POST", redirect: "error", signal: timeout.signal,
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}`, ...extraHeaders },
-      body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(effort ? { reasoning_effort: effort } : {}), messages }),
-    });
-  } catch (error) {
-    const isTimeout = timeout.isTimedOut() || (error instanceof Error && (error.name === "TimeoutError" || (error.name === "AbortError" && !request.signal.aborted)));
-    timeout.cleanup();
-    return isTimeout ? errorResponse(504, "upstream_timeout", "Upstream provider timed out.") : errorResponse(502, "upstream_error", "Cannot reach the upstream provider.");
+  const postUpstream = (msgs: readonly ChatMessage[]): Promise<Response> => fetch(`${resolved.baseUrl}/chat/completions`, {
+    method: "POST", redirect: "error", signal: timeout.signal,
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream", Authorization: `Bearer ${resolved.apiKey}`, ...extraHeaders },
+    body: JSON.stringify({ model: resolved.defaultModel, stream: true, ...(effort ? { reasoning_effort: effort } : {}), messages: msgs }),
+  });
+  const fetchOrError = async (msgs: readonly ChatMessage[]): Promise<Response | { fail: Response }> => {
+    try { return await postUpstream(msgs); } catch (error) {
+      const isTimeout = timeout.isTimedOut() || (error instanceof Error && (error.name === "TimeoutError" || (error.name === "AbortError" && !request.signal.aborted)));
+      timeout.cleanup();
+      return { fail: isTimeout ? errorResponse(504, "upstream_timeout", "Upstream provider timed out.") : errorResponse(502, "upstream_error", "Cannot reach the upstream provider.") };
+    }
+  };
+  const first = await fetchOrError(built.messages);
+  if ("fail" in first) return first.fail;
+  let upstream = first;
+  if (!upstream.ok) {
+    const rawErr = await upstream.text().catch(() => "");
+    if (!approved && hasImageAttachments(attachments) && isVisionUnsupportedError(upstream.status, rawErr)) {
+      if (hasLassoImage(attachments) && !hasTextAttachments(attachments)) {
+        timeout.cleanup();
+        return errorResponse(upstream.status, "vision_unsupported", "The active model does not support vision images and no extracted text is available.");
+      }
+      const second = await fetchOrError(buildVisionFallbackMessages(built.messages, built.userText));
+      if ("fail" in second) return second.fail;
+      upstream = second;
+      if (!upstream.ok) { const rawErr2 = await upstream.text().catch(() => ""); timeout.cleanup(); return upstreamErrorResponse(upstream.status, rawErr2, { "X-Forma-Vision-Retried": "1" }); }
+    } else { timeout.cleanup(); return upstreamErrorResponse(upstream.status, rawErr); }
   }
-  if (!upstream.ok) { timeout.cleanup(); return upstreamErrorResponse(upstream); }
   if (!/^text\/event-stream(?:;|$)/iu.test(upstream.headers.get("content-type") ?? "")) {
     timeout.cleanup(); await upstream.body?.cancel().catch(() => undefined);
     return errorResponse(502, "upstream_format", "The upstream provider did not return an event stream.");

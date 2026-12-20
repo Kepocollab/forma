@@ -28,6 +28,7 @@ pub struct HitState {
     wake: WakeSignal,
     pub ignoring: AtomicBool,
     pub over_hit: AtomicBool,
+    pub lasso_armed: AtomicBool,
     pub cursor: Mutex<Option<[f64; 2]>>,
     pub changes: AtomicUsize,
 }
@@ -41,6 +42,7 @@ impl Default for HitState {
             wake: WakeSignal::default(),
             ignoring: AtomicBool::new(true),
             over_hit: AtomicBool::new(false),
+            lasso_armed: AtomicBool::new(false),
             cursor: Mutex::new(None),
             changes: AtomicUsize::new(0),
         }
@@ -49,6 +51,7 @@ impl Default for HitState {
 
 impl HitState {
     pub fn wake(&self) { self.wake.wake(); }
+    pub fn set_lasso_armed(&self, armed: bool) { self.lasso_armed.store(armed, Ordering::Relaxed); self.wake.wake(); }
 
     pub fn set_regions(&self, next: Vec<[f64; 4]>) {
         let clean: Vec<[f64; 4]> = next
@@ -57,7 +60,7 @@ impl HitState {
             .take(MAX_REGIONS)
             .collect();
         if let Ok(mut regions) = self.regions.lock() {
-            if !clean.is_empty() { if let Ok(mut s) = self.stashed.lock() { s.clear(); } }
+            if let Ok(mut s) = self.stashed.lock() { s.clear(); }
             *regions = clean;
         }
         self.wake.wake();
@@ -65,8 +68,10 @@ impl HitState {
 
     /// Temporarily clears hit regions during a return handoff while keeping a restorable copy.
     pub fn pause_regions(&self) {
+        let was_armed = self.lasso_armed.swap(false, Ordering::Relaxed);
         if let Ok(mut regions) = self.regions.lock() {
-            if !regions.is_empty() {
+            if was_armed { regions.clear(); if let Ok(mut s) = self.stashed.lock() { s.clear(); } }
+            else if !regions.is_empty() {
                 if let Ok(mut s) = self.stashed.lock() { *s = std::mem::take(&mut *regions); }
                 else { regions.clear(); }
             }
@@ -86,6 +91,7 @@ impl HitState {
     }
 
     pub fn clear_all_regions(&self) {
+        self.lasso_armed.store(false, Ordering::Relaxed);
         if let Ok(mut regions) = self.regions.lock() {
             regions.clear();
             if let Ok(mut s) = self.stashed.lock() { s.clear(); }
@@ -197,6 +203,7 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
     let Some(state) = app.try_state::<crate::OverlayState>() else { return IDLE_MS; };
     let hit = &state.hit;
     if !state.visible.load(Ordering::Relaxed) || state.ret.busy() {
+        hit.lasso_armed.store(false, Ordering::Relaxed);
         state.linked_window_id.store(0, Ordering::Relaxed);
         tracker.reset();
         if pacer.on_hidden() {
@@ -206,8 +213,9 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
         set_ignoring(app, hit, true);
         return IDLE_MS;
     }
-    let Some(v) = hit.viewport() else { set_ignoring(app, hit, true); return pacer.next_delay(false, false); };
-    let Some((raw_x, raw_y)) = platform::cursor() else { return pacer.next_delay(false, false); };
+    let armed = hit.lasso_armed.load(Ordering::Relaxed);
+    let Some(v) = hit.viewport() else { set_ignoring(app, hit, !armed); return pacer.next_delay(armed, false); };
+    let Some((raw_x, raw_y)) = platform::cursor() else { set_ignoring(app, hit, !armed); return pacer.next_delay(armed, false); };
     let (x, y) = if platform::CURSOR_IS_POINTS {
         (raw_x - v.x / v.scale, raw_y - v.y / v.scale)
     } else {
@@ -218,10 +226,10 @@ fn tick(app: &AppHandle, pacer: &mut PollPacer, tracker: &mut crate::real_track:
     let (over, has_regions) = hit.hit_at_with_count(x, y);
     hit.over_hit.store(over, Ordering::Relaxed);
     let down = platform::button_down();
-    let captured = pacer.update_drag(down, over);
-    set_ignoring(app, hit, !(over || captured));
+    let captured = pacer.update_drag(down, over || armed);
+    set_ignoring(app, hit, !(armed || over || captured));
     let tracking_active = tracker.tick(app, &state, v, down, captured);
-    pacer.next_delay(moved || over || captured || tracking_active, has_regions)
+    pacer.next_delay(armed || moved || over || captured || tracking_active, has_regions)
 }
 
 #[cfg(test)]
@@ -231,11 +239,7 @@ mod tests {
     #[test]
     fn stores_only_valid_regions_and_hit_tests_them() {
         let hit = HitState::default();
-        hit.set_regions(vec![
-            [10.0, 20.0, 110.0, 70.0],
-            [f64::NAN, 0.0, 1.0, 1.0],
-            [50.0, 50.0, 10.0, 60.0],
-        ]);
+        hit.set_regions(vec![[10.0, 20.0, 110.0, 70.0], [f64::NAN, 0.0, 1.0, 1.0], [50.0, 50.0, 10.0, 60.0]]);
         assert_eq!(hit.region_count(), 1);
         assert_eq!(hit.hit_at_with_count(10.0, 20.0), (true, true));
         assert_eq!(hit.hit_at_with_count(110.0, 70.0), (true, true));
@@ -282,5 +286,9 @@ mod tests {
         hit.clear_all_regions();
         hit.restore_regions();
         assert_eq!(hit.region_count(), 0);
+        hit.set_regions(vec![[10.0, 10.0, 90.0, 50.0]]); hit.pause_regions(); hit.set_regions(vec![]);
+        hit.restore_regions(); assert_eq!(hit.region_count(), 0); // explicit empty update clears stash
+        hit.set_regions(vec![[0.0, 0.0, 1440.0, 900.0]]); hit.set_lasso_armed(true); hit.pause_regions();
+        hit.restore_regions(); assert_eq!(hit.region_count(), 0); // never stashes full-screen Lasso rect
     }
 }

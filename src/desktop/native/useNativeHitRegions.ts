@@ -4,32 +4,24 @@
  * signatures so style toggles never stall behind TTL, and throttles mutation bursts.
  */
 import { useEffect } from "react";
+import { setNativeLassoArmed } from "./lassoBridge";
+import {
+  collectNativeHitRectsWithLasso, createLassoArmedHitTracker, hitRectArea, LASSO_HIT_SELECTORS,
+  NATIVE_HIT_SELECTOR, PRIORITY_SELECTOR, sameHitRegions, stabilizeTraitRect,
+  type HitViewport, type LassoArmedHitTracker, type LassoHitDisarmReason, type TraitHitMemo,
+} from "./nativeHitSelectors";
 import type { NativeHitRect } from "./tauriBridge";
 import { setHitRegions } from "./tauriBridge";
 
 export const HIT_REGIONS_DIRTY_EVENT = "forma:hit-regions-dirty";
-
-export const NATIVE_HIT_SELECTOR = [
-  "[data-native-hit]", ".ns-root", ".ns-pop", ".wd-win", ".ft-win",
-  "[data-testid='desktop-companion-orb'] .trait-hit", ".av-size", ".wd-desktop-chat-slot",
-  ".wd-sp-surface", ".rich-draw-card", ".outil-frame", ".outil-vignette", ".outil-status-card",
-  ".outil-status-wrap", ".nb-board-box", ".nb-torn-sheet", ".outil-ctx-menu",
-  ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".rp-card", ".rp-dock", ".rp-pin",
-  ".forma-toast", ".sf-modal-backdrop", ".sf-modal-panel", ".fs-popup",
-  ".fc-attach-menu-list", ".fcb-surface", ".wd-menu",
-].join(", ");
-
-export const PRIORITY_SELECTOR = [
-  ".ns-pop", "[data-native-hit]", "[data-testid='desktop-companion-orb'] .trait-hit",
-  ".av-size", ".wd-desktop-chat-slot", ".wd-sp-surface", ".rp-dock", ".rp-card", ".rp-pin",
-  ".sf-modal-panel", ".forma-toast", ".fs-popup", ".fc-attach-menu-list",
-  ".outil-ctx-menu", ".outil-action-bar", ".outil-dp", ".ep-add-pop", ".wd-menu",
-].join(", ");
+export {
+  collectNativeHitRectsWithLasso, createLassoArmedHitTracker, LASSO_HIT_SELECTORS,
+  NATIVE_HIT_SELECTOR, PRIORITY_SELECTOR,
+  type HitViewport, type LassoArmedHitTracker, type LassoHitDisarmReason,
+};
 
 const BLOCKED_ANCESTOR = "[inert], [data-closing='true']";
 const TRAIT_HIT_SELECTOR = ".trait-hit";
-const TRAIT_HIT_PAD = 8;
-const TRAIT_SIZE_HYSTERESIS = 14;
 const MAX_REGIONS = 256;
 const ACTIVE_REFRESH_MS = 240;
 const IDLE_REFRESH_MS = 900;
@@ -80,29 +72,7 @@ function priorityOf(el: HTMLElement): number {
   return el.matches(PRIORITY_SELECTOR) ? 0 : 1;
 }
 
-function area(rect: NativeHitRect): number {
-  return (rect[2] - rect[0]) * (rect[3] - rect[1]);
-}
-
 interface RawBox { readonly el: HTMLElement; readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; }
-interface TraitHitMemo { readonly raw: NativeHitRect; readonly padded: NativeHitRect; }
-
-function stabilizeTraitRect(raw: NativeHitRect, viewW: number, viewH: number, prev: TraitHitMemo | null): TraitHitMemo {
-  if (prev) {
-    const inside = raw[0] >= prev.padded[0] && raw[1] >= prev.padded[1] && raw[2] <= prev.padded[2] && raw[3] <= prev.padded[3];
-    const dw = Math.abs((raw[2] - raw[0]) - (prev.raw[2] - prev.raw[0]));
-    const dh = Math.abs((raw[3] - raw[1]) - (prev.raw[3] - prev.raw[1]));
-    const boundsOk = prev.padded[2] <= viewW && prev.padded[3] <= viewH;
-    if (inside && boundsOk && dw <= TRAIT_SIZE_HYSTERESIS && dh <= TRAIT_SIZE_HYSTERESIS) return prev;
-  }
-  const padded: NativeHitRect = [
-    Math.max(0, raw[0] - TRAIT_HIT_PAD),
-    Math.max(0, raw[1] - TRAIT_HIT_PAD),
-    Math.min(viewW, raw[2] + TRAIT_HIT_PAD),
-    Math.min(viewH, raw[3] + TRAIT_HIT_PAD),
-  ];
-  return { raw, padded };
-}
 
 function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
   const viewW = window.innerWidth;
@@ -137,7 +107,7 @@ function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
     candidates.push({ rect, priority: priorityOf(el) });
   }
   traitRef.current = nextTrait;
-  candidates.sort((a, b) => a.priority - b.priority || area(b.rect) - area(a.rect));
+  candidates.sort((a, b) => a.priority - b.priority || hitRectArea(b.rect) - hitRectArea(a.rect));
   const out: NativeHitRect[] = [];
   for (const { rect } of candidates) {
     if (out.some((r) => rect[0] >= r[0] && rect[1] >= r[1] && rect[2] <= r[2] && rect[3] <= r[3])) continue;
@@ -145,15 +115,6 @@ function measure(traitRef: { current: TraitHitMemo | null }): NativeHitRect[] {
     if (out.length >= MAX_REGIONS) break;
   }
   return out;
-}
-
-function sameRegions(a: readonly NativeHitRect[], b: readonly NativeHitRect[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    const x = a[i]!, y = b[i]!;
-    if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2] || x[3] !== y[3]) return false;
-  }
-  return true;
 }
 
 export function useNativeHitRegions(active: boolean): void {
@@ -167,6 +128,7 @@ export function useNativeHitRegions(active: boolean): void {
     let lastActivityAt = performance.now();
     let dragSkipAt = 0;
     let disposed = false;
+    let lassoTracker: LassoArmedHitTracker | null = null;
 
     const markActivity = () => { lastActivityAt = performance.now(); };
     const schedulePoll = () => {
@@ -179,15 +141,26 @@ export function useNativeHitRegions(active: boolean): void {
       frame = 0; timer = 0;
       if (disposed) return;
       const now = performance.now();
-      if (active && document.querySelector("[data-dragging-companion]") !== null) {
+      const lassoArmed = lassoTracker?.isArmed() === true;
+      if (active && !lassoArmed && document.querySelector("[data-dragging-companion]") !== null) {
         if (!dragSkipAt) dragSkipAt = now;
         if (now - dragSkipAt < STUCK_DRAG_MS) return;
       } else dragSkipAt = 0;
       lastAt = now;
-      const next = active ? measure(traitRef) : [];
-      if (sameRegions(next, last)) return;
+      const viewport: HitViewport = { width: window.innerWidth, height: window.innerHeight };
+      const next = !active
+        ? []
+        : lassoArmed && viewport.width >= 2 && viewport.height >= 2
+          ? collectNativeHitRectsWithLasso(true, viewport, [])
+          : collectNativeHitRectsWithLasso(lassoArmed, viewport, measure(traitRef));
+      if (sameHitRegions(next, last)) return;
       lastActivityAt = lastAt; last = next;
       void setHitRegions(next);
+    };
+    const publishNow = () => {
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
+      if (timer) { window.clearTimeout(timer); timer = 0; }
+      publish();
     };
     const schedule = (immediate: boolean) => {
       if (disposed || document.hidden) return;
@@ -217,8 +190,8 @@ export function useNativeHitRegions(active: boolean): void {
       wakeNow();
     };
 
-    publish();
     if (!active) {
+      publish();
       return () => {
         disposed = true;
         if (frame) window.cancelAnimationFrame(frame);
@@ -227,6 +200,16 @@ export function useNativeHitRegions(active: boolean): void {
         void setHitRegions([]);
       };
     }
+
+    lassoTracker = createLassoArmedHitTracker(window, (armed, reason) => {
+      if (disposed) return;
+      if (!armed && reason !== "disarmed-change") void setNativeLassoArmed(false);
+      dragSkipAt = 0;
+      markActivity();
+      publishNow();
+      schedulePoll();
+    });
+    publish();
 
     const observer = new MutationObserver((records) => {
       if (records.some((record) => record.type === "attributes")) styleEpoch += 1;
@@ -257,6 +240,10 @@ export function useNativeHitRegions(active: boolean): void {
 
     return () => {
       disposed = true;
+      const wasLassoArmed = lassoTracker?.isArmed() === true;
+      lassoTracker?.dispose();
+      lassoTracker = null;
+      if (wasLassoArmed) void setNativeLassoArmed(false);
       observer.disconnect();
       rootObserver.disconnect();
       if (pollTimer) window.clearTimeout(pollTimer);

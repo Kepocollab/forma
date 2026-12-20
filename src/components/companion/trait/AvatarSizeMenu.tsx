@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Plus } from "lucide-react";
+import { Lasso, Minus, Plus } from "lucide-react";
+import { armLasso } from "@/desktop/lasso/lassoEvents";
 import { detectWebTaskbarBottom } from "./traitBounds";
 import { getTraitOutfit, subscribeTraitOutfit } from "./accessories/traitOutfitStore";
 import "@/styles/avatarSize.css";
@@ -22,14 +23,14 @@ interface Props {
 }
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const MENU_W = 196;
+const MENU_W = 286;
 const MENU_H = 48;
 const SIDE_HYST = 28;
 type MenuSide = "right" | "left" | "above" | "below";
 
 /** Right-click on the avatar: a small pill to make it bigger or smaller. Stays open for several taps. */
 export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, onGrow, onShrink, onClose }: Props): JSX.Element {
-  const fr = !document.documentElement.lang.startsWith("en");
+  const fr = typeof document !== "undefined" ? !document.documentElement.lang.startsWith("en") : true;
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const [tap, setTap] = useState<{ which: "grow" | "shrink"; n: number } | null>(null);
@@ -162,32 +163,41 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
   }, [open, body, gap, reach]);
 
   const press = (which: "grow" | "shrink", run: () => void) => { setTap((t) => ({ which, n: (t?.n ?? 0) + 1 })); run(); };
-  const exitStyle = closing
-    ? {
-        animationDuration: reduced() ? "0ms" : `${AVATAR_MENU_EXIT_MS}ms`,
-        animationTimingFunction: "var(--ease-tactile)",
-        pointerEvents: "none" as const,
-      }
-    : undefined;
+  const boxStyle = {
+    maxWidth: "calc(100vw - 16px)",
+    ...(closing
+      ? {
+          animationDuration: reduced() ? "0ms" : `${AVATAR_MENU_EXIT_MS}ms`,
+          animationTimingFunction: "var(--ease-tactile)",
+          pointerEvents: "none" as const,
+        }
+      : {}),
+  };
 
   return createPortal(
     <div ref={anchor} className="av-size-anchor">
     <div ref={box} role="menu" aria-label={fr ? "Taille de Forma" : "Forma size"} data-testid="avatar-size-menu"
-      className="av-size" data-closing={closing ? "true" : undefined} data-leaving={closing ? "" : undefined}
-      style={exitStyle}
+      className="av-size max-w-[calc(100vw-16px)] flex-nowrap" data-closing={closing ? "true" : undefined} data-leaving={closing ? "" : undefined}
+      style={boxStyle}
       // React events bubble out of a portal: keep these taps away from the avatar's own button.
       onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      <button type="button" role="menuitem" className="av-size-btn" disabled={!canShrink} data-testid="avatar-shrink"
+      <button type="button" role="menuitem" className="av-size-btn max-[420px]:px-2! max-[420px]:gap-1.5! max-[420px]:text-[12.5px]!" disabled={!canShrink} data-testid="avatar-shrink"
         onClick={() => press("shrink", onShrink)}>
         <span className="av-size-ic" key={tap?.which === "shrink" ? tap.n : 0} data-tap={tap?.which === "shrink" ? "" : undefined}><Minus size={15} strokeWidth={2.4} aria-hidden /></span>
         {fr ? "Réduire" : "Smaller"}
       </button>
       <span className="av-size-sep" aria-hidden />
-      <button type="button" role="menuitem" className="av-size-btn" disabled={!canGrow} data-testid="avatar-grow"
+      <button type="button" role="menuitem" className="av-size-btn max-[420px]:px-2! max-[420px]:gap-1.5! max-[420px]:text-[12.5px]!" disabled={!canGrow} data-testid="avatar-grow"
         onClick={() => press("grow", onGrow)}>
         <span className="av-size-ic" key={tap?.which === "grow" ? tap.n : 0} data-tap={tap?.which === "grow" ? "" : undefined}><Plus size={15} strokeWidth={2.4} aria-hidden /></span>
         {fr ? "Grossir" : "Bigger"}
+      </button>
+      <span className="av-size-sep" aria-hidden />
+      <button type="button" role="menuitem" className="av-size-btn max-[420px]:px-2! max-[420px]:gap-1.5! max-[420px]:text-[12.5px]!" data-testid="avatar-lasso"
+        onClick={() => { onClose(); armLasso("trait-menu"); }}>
+        <span className="av-size-ic"><Lasso size={14} strokeWidth={2.1} aria-hidden /></span>
+        {fr ? "Tracé" : "Trace"}
       </button>
     </div>
     </div>,

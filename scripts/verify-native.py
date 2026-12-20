@@ -375,7 +375,7 @@ def run_checks(browser: Any, check: Any, errors: List[str], report: Dict[str, An
     end_focus = page.evaluate("document.activeElement?.innerText || ''")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
-    check("dock_keyboard_escape", "Créations" in arrow_focus and "Masquer" in end_focus
+    check("dock_keyboard_escape", "Tracé" in arrow_focus and "Masquer" in end_focus
           and page.locator(".ns-pop").count() == 0
           and page.evaluate("document.activeElement?.dataset?.testid") == "native-dock-handle",
           {"arrow": arrow_focus, "end": end_focus})

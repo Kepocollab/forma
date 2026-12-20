@@ -1,7 +1,9 @@
-import { CalendarDays, FileText, FileUp, Plus } from "lucide-react";
+import { CalendarDays, FileText, FileUp, Lasso, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 import { Popup } from "../studio/Popup";
 import { RovingPill, useRovingHighlight } from "@/hooks/useRovingHighlight";
+import { armLasso } from "@/desktop/lasso/lassoEvents";
+import { isApplePlatform } from "@/utils/platformShortcut";
 import type { ContextLang } from "@/context/types";
 import { getSourceCopy } from "./contextLabels";
 import { PasteExcerptModal, type PasteExcerptModalProps } from "./PasteExcerptModal";
@@ -14,6 +16,93 @@ export interface MentionWorkspaceItem {
   title: string;
   updatedAt?: number | string;
   revision?: number;
+}
+
+export interface SourceAttachMenuItemsProps {
+  lang: ContextLang;
+  isHome?: boolean;
+  isMac?: boolean;
+  onArmLasso: () => void;
+  onPickFile: () => void;
+  onPickCalendar: () => void;
+  onTrySampleBrief?: () => void;
+}
+
+export function SourceAttachMenuItems({
+  lang,
+  isHome = false,
+  isMac,
+  onArmLasso,
+  onPickFile,
+  onPickCalendar,
+  onTrySampleBrief,
+}: SourceAttachMenuItemsProps) {
+  const copy = getSourceCopy(lang);
+  const fr = lang === "fr";
+  const apple = isMac ?? isApplePlatform();
+  const roving = useRovingHighlight(".fs-item");
+
+  return (
+    <div
+      ref={roving.containerRef}
+      className="fc-attach-menu-list relative forma-roving-host"
+      data-native-hit
+      onPointerMove={roving.onPointerMove}
+      onPointerLeave={roving.onPointerLeave}
+      onFocusCapture={roving.onFocusCapture}
+      onBlurCapture={roving.onBlurCapture}
+    >
+      <RovingPill style={roving.pillStyle} />
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="source-attach-lasso"
+        onClick={onArmLasso}
+        className="fs-item forma-press"
+      >
+        <Lasso size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span>{fr ? "Tracé" : "Trace"}</span>
+        <kbd
+          aria-hidden="true"
+          className="forma-kbd ms-auto hidden shrink-0 items-center justify-center sm:inline-flex [@media(hover:none)]:hidden!"
+        >
+          {apple ? "⌘⇧L" : "Ctrl+Shift+L"}
+        </kbd>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="source-attach-file"
+        onClick={onPickFile}
+        className="fs-item forma-press"
+      >
+        <FileUp size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span>{copy.addFile}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="source-attach-ics"
+        onClick={onPickCalendar}
+        className="fs-item forma-press"
+      >
+        <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
+        <span>{fr ? "Importer un calendrier" : "Import a calendar"}</span>
+      </button>
+      {isHome && onTrySampleBrief ? (
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="source-attach-sample"
+          onClick={onTrySampleBrief}
+          className="fs-item forma-press"
+        >
+          <FileText size={14} strokeWidth={1.8} aria-hidden="true" />
+          <span>{copy.trySampleBrief}</span>
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 export interface SourceAttachButtonProps {
@@ -34,12 +123,10 @@ export function SourceAttachButton({
   onTrySampleBrief,
 }: SourceAttachButtonProps) {
   const copy = getSourceCopy(lang);
-  const fr = lang === "fr";
   const [open, setOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const icsRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const roving = useRovingHighlight(".fs-item");
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
     const files = event.target.files;
@@ -84,42 +171,14 @@ export function SourceAttachButton({
       </button>
 
       <Popup anchor={buttonRef} close={() => setOpen(false)} label={copy.attachAria} align="start" open={open} kind="menu" testId="source-attach-menu">
-        <div ref={roving.containerRef} className="fc-attach-menu-list relative forma-roving-host" data-native-hit onPointerMove={roving.onPointerMove}
-          onPointerLeave={roving.onPointerLeave} onFocusCapture={roving.onFocusCapture} onBlurCapture={roving.onBlurCapture}>
-          <RovingPill style={roving.pillStyle} />
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="source-attach-file"
-                  onClick={() => { setOpen(false); fileRef.current?.click(); }}
-                  className="fs-item forma-press"
-                >
-                  <FileUp size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{copy.addFile}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="source-attach-ics"
-                  onClick={() => { setOpen(false); icsRef.current?.click(); }}
-                  className="fs-item forma-press"
-                >
-                  <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{fr ? "Importer un calendrier" : "Import a calendar"}</span>
-                </button>
-                {isHome && onTrySampleBrief ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="source-attach-sample"
-                    onClick={() => { setOpen(false); onTrySampleBrief(); }}
-                    className="fs-item forma-press"
-                  >
-                    <FileText size={14} strokeWidth={1.8} aria-hidden="true" />
-                    <span>{copy.trySampleBrief}</span>
-                  </button>
-                ) : null}
-        </div>
+        <SourceAttachMenuItems
+          lang={lang}
+          isHome={isHome}
+          onArmLasso={() => { setOpen(false); armLasso("prompt-plus"); }}
+          onPickFile={() => { setOpen(false); fileRef.current?.click(); }}
+          onPickCalendar={() => { setOpen(false); icsRef.current?.click(); }}
+          onTrySampleBrief={onTrySampleBrief ? () => { setOpen(false); onTrySampleBrief(); } : undefined}
+        />
       </Popup>
     </div>
   );

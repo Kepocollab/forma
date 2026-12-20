@@ -36,18 +36,13 @@ const MAX_CODE_CHARS: usize = 8_000;
 const MAX_ERROR_CHARS: usize = 400;
 const MAX_ERROR_BODY_BYTES: u64 = 64 * 1024;
 
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod reviewed_tests;
-#[cfg(test)]
-mod approved_variant_tests;
-#[cfg(test)]
-mod approved_edit_tests;
-#[cfg(test)]
-mod creation_receipt_tests;
-#[cfg(test)]
-mod byok_tests;
+#[cfg(test)] mod tests;
+#[cfg(test)] mod reviewed_tests;
+#[cfg(test)] mod approved_variant_tests;
+#[cfg(test)] mod approved_edit_tests;
+#[cfg(test)] mod creation_receipt_tests;
+#[cfg(test)] mod byok_tests;
+#[cfg(test)] mod lasso_tests;
 
 pub fn handle_status(stream: &mut TcpStream, cors_origin: Option<&str>) -> io::Result<()> {
     http::write_json(stream, 200, &LiveConfig::resolve().status_json(), cors_origin)
@@ -61,30 +56,52 @@ type Rejection = (u16, &'static str, String);
 /// Wire payload, display metadata, approved transport, and optional creation revision.
 type Prepared = (String, String, String, String, Option<reviewed::Kind>, Option<String>);
 
-pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig, cors_origin: Option<&str>) -> io::Result<()> {
-    let (endpoint, (auth, payload, title, scenario, approved, creation_revision)) = match prepare_with_endpoint(body, config) {
-        Ok(prepared) => prepared,
-        Err((status, kind, message)) => return reject(stream, status, kind, &message, cors_origin),
-    };
-    let mut curl = match Curl::spawn(&endpoint, &auth, approved.is_some()) {
+enum UpstreamReply {
+    Stream(Curl, BufReader<std::process::ChildStdout>, bool),
+    HttpError(u16, String),
+    Fatal(Rejection),
+}
+
+fn send_upstream(endpoint: &str, auth: &str, payload: &str, reviewed: bool) -> io::Result<UpstreamReply> {
+    let mut curl = match Curl::spawn(endpoint, auth, reviewed) {
         Ok(curl) => curl,
-        Err(_) => return reject(stream, 502, "upstream_error", "Cannot reach the upstream provider.", cors_origin),
+        Err(_) => return Ok(UpstreamReply::Fatal((502, "upstream_error", "Cannot reach the upstream provider.".to_string()))),
     };
     let mut stdin = curl.take_stdin().expect("curl stdin is piped");
     let _ = stdin.write_all(payload.as_bytes());
     drop(stdin);
     let mut reader = BufReader::new(curl.take_stdout().expect("curl stdout is piped"));
     let (status, event_stream) = response::headers(&mut reader)?;
-    if status != 200 {
-        if status == 0 {
-            let (code, stderr) = curl.finish();
-            let (http_status, kind, message) = curl::exit_diagnostic(code, &stderr);
-            return reject(stream, http_status, kind, &message, cors_origin);
-        }
-        let mut rest = String::new();
-        let _ = reader.take(MAX_ERROR_BODY_BYTES).read_to_string(&mut rest);
-        return reject_upstream(stream, status, &rest, cors_origin);
-    }
+    if status == 200 { return Ok(UpstreamReply::Stream(curl, reader, event_stream)); }
+    if status == 0 { let (code, stderr) = curl.finish(); return Ok(UpstreamReply::Fatal(curl::exit_diagnostic(code, &stderr))); }
+    let mut rest = String::new();
+    let _ = reader.take(MAX_ERROR_BODY_BYTES).read_to_string(&mut rest);
+    drop(curl);
+    Ok(UpstreamReply::HttpError(status, rest))
+}
+
+pub fn stream_with_config(stream: &mut TcpStream, body: &str, config: &LiveConfig, cors_origin: Option<&str>) -> io::Result<()> {
+    let (endpoint, (auth, payload, title, scenario, approved, creation_revision), fallback) = match prepare_with_endpoint(body, config) {
+        Ok(prepared) => prepared,
+        Err((status, kind, message)) => return reject(stream, status, kind, &message, cors_origin),
+    };
+    let (mut curl, mut reader, event_stream) = match send_upstream(&endpoint, &auth, &payload, approved.is_some())? {
+        UpstreamReply::Stream(c, r, es) => (c, r, es),
+        UpstreamReply::Fatal((s, k, m)) => return reject(stream, s, k, &m, cors_origin),
+        UpstreamReply::HttpError(status, rest) => match fallback {
+            Some(attachments::VisionFallback::UnsupportedNoText) if attachments::is_vision_unsupported_error(status, &rest) => {
+                return reject(stream, status, "vision_unsupported", "The active model does not support vision images and no extracted text is available.", cors_origin);
+            }
+            Some(attachments::VisionFallback::RetryPayload(text_payload)) if attachments::is_vision_unsupported_error(status, &rest) => {
+                match send_upstream(&endpoint, &auth, &text_payload, approved.is_some())? {
+                    UpstreamReply::Stream(c, r, es) => (c, r, es),
+                    UpstreamReply::Fatal((s, k, m)) => return reject(stream, s, k, &m, cors_origin),
+                    UpstreamReply::HttpError(s2, rest2) => return reject_upstream(stream, s2, &rest2, cors_origin, true),
+                }
+            }
+            _ => return reject_upstream(stream, status, &rest, cors_origin, false),
+        },
+    };
     if !event_stream {
         return reject(stream, 502, "upstream_format", "The configured provider did not send an event stream.", cors_origin);
     }
@@ -145,10 +162,10 @@ fn resolve_request_byok(payload: &Json) -> Result<Option<LiveConfig>, Rejection>
 
 #[cfg(test)]
 fn prepare(body: &str, config: &LiveConfig) -> Result<Prepared, Rejection> {
-    prepare_with_endpoint(body, config).map(|(_, prepared)| prepared)
+    prepare_with_endpoint(body, config).map(|(_, prepared, _)| prepared)
 }
 
-fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Prepared), Rejection> {
+fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Prepared, Option<attachments::VisionFallback>), Rejection> {
     let payload = Json::parse(body).map_err(|_| (400, "invalid_json", "Request body must be valid JSON.".to_string()))?;
     let creation = reviewed::creation(&payload, config)?;
     let edit = if creation.is_some() { None } else { reviewed::edit(&payload, config)? };
@@ -170,6 +187,8 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
     if !reviewed && prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err((400, "invalid_request", format!("Prompt exceeds {MAX_PROMPT_CHARS} characters. Narrow the linked window or files and retry.")));
     }
+    let custom_addendum = payload.get("systemAddendum").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let attached = if reviewed { Vec::new() } else { attachments::read_attachments(&payload)? };
     let byok_config = if reviewed { None } else { resolve_request_byok(&payload)? };
     let effective = byok_config.as_ref().unwrap_or(config);
     let Some(api_key) = effective.api_key.clone() else {
@@ -189,18 +208,9 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
         Some(_) | None if effective.provider == "openui-gateway" => CLOUD_PROMPT,
         Some(_) | None => DIRECT_PROMPT,
     };
-    let patched_system: String;
-    let custom_addendum = payload.get("systemAddendum").and_then(Json::as_str).map(str::trim).unwrap_or("");
-    if !reviewed && !patch_mode && custom_addendum.chars().count() > MAX_ADDENDUM_CHARS {
-        return Err((400, "invalid_request", "System instructions are too long.".to_string()));
-    }
-    let addendum = if edit.is_some() { include_str!("../prompts/approved-edit-prompt.txt") }
-        else if patch_mode { patch::PATCH_ADDENDUM } else { custom_addendum };
-    let system = if !reviewed && !patch_mode && custom_addendum.starts_with("STRICT:") {
-        custom_addendum
-    } else if addendum.is_empty() { base_system }
-        else { patched_system = format!("{base_system}\n\n{addendum}"); &patched_system };
-    let mut messages = vec![message("system", system)];
+    let edit_add = edit.is_some().then_some(include_str!("../prompts/approved-edit-prompt.txt"));
+    let system = attachments::compose_system_prompt(base_system, edit_add, patch_mode, reviewed, custom_addendum, MAX_ADDENDUM_CHARS)?;
+    let mut messages = vec![message("system", &system)];
     if let Some(edit) = edit {
         messages.push(message("assistant", edit.program));
     } else if !reviewed {
@@ -218,8 +228,6 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
         }
     }
     let user = if patch_mode { patch::patch_user_message(&payload, prompt) } else { prompt.to_string() };
-    let attached = if reviewed { Vec::new() } else { attachments::read_attachments(&payload) };
-    messages.push(attachments::user_message(&user, &attached));
     let mut upstream_fields = vec![
         ("model".to_string(), Json::Str(model.clone())),
         ("stream".to_string(), Json::Bool(true)),
@@ -228,6 +236,8 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
         upstream_fields.push(("reasoning_effort".to_string(), Json::Str(effort.to_string())));
     }
     if let Some(route) = provider { upstream_fields.push(("provider".to_string(), route)); }
+    let fallback = if reviewed { None } else { attachments::build_vision_fallback(&upstream_fields, &messages, &user, &attached) };
+    messages.push(attachments::user_message(&user, &attached));
     upstream_fields.push(("messages".to_string(), Json::Arr(messages)));
     let upstream = Json::Obj(upstream_fields).to_json_string();
     let (title, scenario) = match kind {
@@ -239,6 +249,7 @@ fn prepare_with_endpoint(body: &str, config: &LiveConfig) -> Result<(String, Pre
     Ok((
         effective.endpoint(),
         (format!("Authorization: Bearer {api_key}"), upstream, clip(title, MAX_TITLE_CHARS), clip(scenario, MAX_SCENARIO_CHARS), kind, creation.map(|request| request.revision.to_owned())),
+        fallback,
     ))
 }
 
@@ -247,21 +258,20 @@ pub(super) fn reject(stream: &mut TcpStream, status: u16, kind: &str, message: &
     http::write_json(stream, status, &body, cors_origin)
 }
 
-fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: Option<&str>) -> io::Result<()> {
-    let code = if (200..600).contains(&status) { status } else { 502 };
-    let body = raw.trim();
-    if let Ok(parsed) = Json::parse(body) {
-        if let Some(error) = parsed.get("error") {
-            let wrapped = Json::Obj(vec![("ok".into(), Json::Bool(false)), ("error".into(), error.clone())]);
-            return http::write_json(stream, code, &wrapped.to_json_string(), cors_origin);
-        }
-    }
-    let message = if body.is_empty() {
-        format!("Upstream provider returned HTTP {code} without a body.")
-    } else {
-        clip(&format!("Upstream provider returned HTTP {code}: {body}"), MAX_ERROR_CHARS)
-    };
-    reject(stream, code, "upstream_error", &message, cors_origin)
+fn reject_upstream(stream: &mut TcpStream, status: u16, raw: &str, cors_origin: Option<&str>, vision_retried: bool) -> io::Result<()> {
+    let (code, body) = attachments::format_upstream_error(status, raw, MAX_ERROR_CHARS);
+    if !vision_retried { return http::write_json(stream, code, &body, cors_origin); }
+    let cors = cors_origin
+        .filter(|origin| http::is_local_origin(origin))
+        .map(|origin| format!("Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Expose-Headers: X-Forma-Vision-Retried\r\n"))
+        .unwrap_or_default();
+    let head = format!(
+        "HTTP/1.1 {code} Error\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Forma-Vision-Retried: 1\r\nVary: Origin\r\n{cors}Connection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body.as_bytes())?;
+    stream.flush()
 }
 
 fn message(role: &str, content: &str) -> Json {

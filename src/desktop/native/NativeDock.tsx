@@ -1,10 +1,12 @@
 /** Compact launcher pill docked bottom-right of the real desktop: Forma's apps, open
  * windows, theme and "Masquer". Lives on top of every overlay layer. The popup stays mounted
  * through a short GPU exit ([data-closing]) so open, close and hover feel continuous. */
-import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type JSX } from "react";
 import { FormaMark } from "@/components/FormaMark";
 import type { DesktopAppId } from "../desktopTypes";
-import { NativeDockPopover, prefersReducedMotion } from "./nativeDockParts";
+import { armLasso } from "../lasso/lassoEvents";
+import { NativeDockPopover } from "./nativeDockParts";
+import { prefersReducedMotion } from "./nativeDockRoving";
 
 export interface NativeDockWindow {
   readonly id: DesktopAppId;
@@ -23,6 +25,7 @@ export interface NativeDockProps {
   onOpenTerminal: () => void;
   onOpenCreations: () => void;
   onOpenLiveSettings?: () => void;
+  onArmLasso?: () => void;
   onToggleTheme: () => void;
   onHide: () => void;
   /** Mounted under the snapshot curtain before open: hidden until the cover lifts. */
@@ -35,7 +38,7 @@ const ROVING_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 
 export function NativeDock({
   lang, theme, windows, terminalOpen,
-  onOpenApp, onOpenTerminal, onOpenCreations, onOpenLiveSettings, onToggleTheme, onHide, prewarm = false,
+  onOpenApp, onOpenTerminal, onOpenCreations, onOpenLiveSettings, onArmLasso, onToggleTheme, onHide, prewarm = false,
 }: NativeDockProps): JSX.Element {
   const fr = lang === "fr";
   const [phase, setPhase] = useState<DockPhase>("closed");
@@ -45,6 +48,10 @@ export function NativeDock({
   const mounted = phase !== "closed";
   const rootRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
+  const pointerInsideRef = useRef(false);
+  const pointerTimerRef = useRef(0);
+
+  useEffect(() => () => window.clearTimeout(pointerTimerRef.current), []);
 
   // Warm the popup's shadow/border layer once after the cover lifts so the very first open stays at 60 fps.
   useEffect(() => {
@@ -53,7 +60,12 @@ export function NativeDock({
     return () => window.clearTimeout(timer);
   }, [prewarm]);
 
-  const openDock = useCallback(() => setPhase("open"), []);
+  const openDock = useCallback(() => {
+    setPhase("open");
+    if (!rootRef.current?.contains(document.activeElement)) {
+      handleRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
   const closeDock = useCallback(() => {
     setPhase((current) => {
       if (current !== "open") return current;
@@ -61,20 +73,48 @@ export function NativeDock({
     });
   }, []);
 
+  const handleRootPointerDown = useCallback(() => {
+    pointerInsideRef.current = true;
+    window.clearTimeout(pointerTimerRef.current);
+    pointerTimerRef.current = window.setTimeout(() => { pointerInsideRef.current = false; }, 0);
+  }, []);
+
+  const handleRootBlur = useCallback((event: FocusEvent<HTMLDivElement>) => {
+    if (!open) return;
+    const next = event.relatedTarget as Node | null;
+    if (next === null && pointerInsideRef.current) return;
+    if (!rootRef.current?.contains(next)) closeDock();
+  }, [open, closeDock]);
+
   useEffect(() => {
     if (phase !== "closing") return undefined;
     const timer = window.setTimeout(() => setPhase("closed"), POP_EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  // Escape, outside pointer and window blur all close through the presence state.
+  // Escape, roving menu keys (scoped to rootRef), outside pointer, and window blur.
   useEffect(() => {
-    if (!mounted) return undefined;
+    if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      const root = rootRef.current;
+      const active = document.activeElement;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        const focusInside = Boolean(root?.contains(active));
+        closeDock();
+        if (focusInside) handleRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (!ROVING_KEYS.has(event.key) || !root || !active || !root.contains(active)) return;
+      const items = Array.from(root.querySelectorAll<HTMLButtonElement>(".ns-pop .ns-item:not(:disabled)"));
+      if (!items.length) return;
+      event.preventDefault();
       event.stopPropagation();
-      closeDock();
-      handleRef.current?.focus({ preventScroll: true });
+      const current = items.indexOf(active as HTMLButtonElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+        : event.key === "ArrowDown" ? (current + 1 + items.length) % items.length
+        : (current <= 0 ? items.length - 1 : current - 1);
+      items[next]?.focus({ preventScroll: true });
     };
     const onDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) closeDock();
@@ -88,31 +128,19 @@ export function NativeDock({
       document.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [mounted, closeDock]);
-
-  // Roving arrow-key focus inside the launcher menu.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (!ROVING_KEYS.has(event.key)) return;
-      const items = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>(".ns-pop .ns-item:not(:disabled)") ?? []);
-      if (!items.length) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const current = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
-        : event.key === "ArrowDown" ? (current + 1 + items.length) % items.length
-        : (current <= 0 ? items.length - 1 : current - 1);
-      items[next]?.focus({ preventScroll: true });
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [open]);
+  }, [open, closeDock]);
 
   const choose = useCallback((action: () => void) => {
     closeDock();
     action();
   }, [closeDock]);
+
+  const handleArmLasso = useCallback(() => {
+    choose(() => {
+      if (onArmLasso) onArmLasso();
+      else armLasso("native-dock");
+    });
+  }, [choose, onArmLasso]);
 
   const toggle = () => {
     if (open) closeDock();
@@ -120,12 +148,19 @@ export function NativeDock({
   };
 
   return (
-    <div className="ns-root" ref={rootRef} data-open={open ? "true" : "false"} data-prewarm={prewarm ? "true" : undefined}>
+    <div
+      className="ns-root"
+      ref={rootRef}
+      data-open={open ? "true" : "false"}
+      data-prewarm={prewarm ? "true" : undefined}
+      onPointerDownCapture={handleRootPointerDown}
+      onBlur={handleRootBlur}
+    >
       {warm && <div className="ns-prewarm" aria-hidden="true" />}
       {mounted && (
         <NativeDockPopover
           fr={fr} theme={theme} windows={windows} terminalOpen={terminalOpen} closing={closing}
-          onChoose={choose} onOpenApp={onOpenApp} onOpenTerminal={onOpenTerminal}
+          onChoose={choose} onArmLasso={handleArmLasso} onOpenApp={onOpenApp} onOpenTerminal={onOpenTerminal}
           onOpenCreations={onOpenCreations} onOpenLiveSettings={onOpenLiveSettings}
           onToggleTheme={onToggleTheme} onHide={onHide}
         />

@@ -6,6 +6,7 @@ import "./styles/motion.css";
 import "./styles/aurora.css";
 import "./styles/studio.css";
 import "./styles/home.css";
+import "./styles/lasso.css";
 import { App } from "./App";
 import { handleGoogleRedirectPopup } from "./engine/googleBrowserAuth";
 import { installMainResumeHandshake } from "./desktop/native/mainHandshake";

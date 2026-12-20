@@ -3,6 +3,7 @@ import type { FormEvent, ClipboardEvent as ReactClipboardEvent, RefObject } from
 import { ArrowUp } from "lucide-react";
 import type { HomeSourceProps } from "@/components/HomeCanvas";
 import { SourceAttachButton, SourceComposerBar } from "@/components/context";
+import { subscribeLassoEvents } from "@/desktop/lasso/lassoEvents";
 import { ApiKeyOnboarding } from "./ApiKeyOnboarding";
 import "@/styles/companion.css";
 
@@ -95,6 +96,20 @@ export function LiquidPromptMorph({
       window.removeEventListener("blur", onBlur);
     };
   }, [open, persistent, isStreaming, prompt]);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissForLasso = () => {
+      inputRef.current?.blur();
+      if (!persistent) closeRef.current();
+    };
+    return subscribeLassoEvents({
+      onArm: dismissForLasso,
+      onArmedChange: (detail) => {
+        if (detail.armed) dismissForLasso();
+      },
+    });
+  }, [open, persistent, inputRef]);
 
   // Keep the bar mounted through the closing fade, then unmount/inert.
   useEffect(() => {

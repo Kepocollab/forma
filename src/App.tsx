@@ -7,6 +7,8 @@ import { GoogleCloudChecklistHost } from "@/components/studio/GoogleCloudCheckli
 import { runThemeWave } from "@/components/studio/themeWave";
 import { triggerPhenix } from "@/components/companion/phenix/phenixTrigger";
 import { readLiveTraitCenter } from "@/desktop/companionOrigin";
+import { LassoLayer } from "@/desktop/lasso/LassoLayer";
+import { disarmLasso } from "@/desktop/lasso/lassoEvents";
 import { LIVE_ERROR_EVENT, OPEN_LIVE_SETTINGS_EVENT, makeLiveErrorToastData } from "@/desktop/liveErrorNotice";
 import { SavedCreationsHost } from "@/components/creations/SavedFolderModal";
 import { DEFAULT_LIVE_STATUS, fetchLiveStatus } from "@/engine/liveClient";
@@ -36,10 +38,12 @@ export function App() {
   const [desktopPrompt, setDesktopPrompt] = useState<{ id: number; prompt: string; origin: { x: number; y: number } } | null>(null);
   const [desktopOrigin, setDesktopOrigin] = useState<{ x: number; y: number } | null>(null);
   const [desktopCreation, setDesktopCreation] = useState<SavedCreation | null>(null);
+  const [desktopFallbackDocSeq, setDesktopFallbackDocSeq] = useState(0);
   const [toastNotice, setToastNotice] = useState<FormaToastData | null>(null);
   const toastSeqRef = useRef(0);
   const desktopExitTimerRef = useRef<number | null>(null);
   const desktopExitAnimRef = useRef<Animation | null>(null);
+  const fallbackWaitRef = useRef<{ raf: number; done: (ok: boolean) => void } | null>(null);
 
   const pushToast = useCallback((message: string, undoable?: boolean, onUndo?: () => void, durationMs?: number, modelId?: string) => {
     setToastNotice({
@@ -141,7 +145,8 @@ export function App() {
   }, []);
   const finishDesktopExit = useCallback(() => {
     cancelDesktopExit();
-    setDesktopMode(false); setDesktopMounted(false); setDesktopSkipBurn(false);
+    disarmLasso("desktop-exit");
+    setDesktopMode(false); setDesktopMounted(false); setDesktopSkipBurn(false); setDesktopFallbackDocSeq(0);
     setDesktopOrigin(null); setDesktopPrompt(null); setDesktopCreation(null); setDesktopAvatarMounted(false);
   }, [cancelDesktopExit]);
   const requestDesktopExit = useCallback(() => {
@@ -165,28 +170,48 @@ export function App() {
   useEffect(() => () => {
     if (desktopExitTimerRef.current !== null) window.clearTimeout(desktopExitTimerRef.current);
     desktopExitAnimRef.current?.cancel();
+    if (fallbackWaitRef.current) { window.cancelAnimationFrame(fallbackWaitRef.current.raf); fallbackWaitRef.current.done(false); fallbackWaitRef.current = null; }
   }, []);
   const launchDesktopPrompt = useCallback((prompt: string, origin: { x: number; y: number }) => {
     cancelDesktopExit();
     void import("@/desktop/fx/burnDirector").then((fx) => fx.igniteBurn("reveal", origin.x, origin.y));
     void import("@/desktop/companionRunner");
-    setDesktopSkipBurn(false); setDesktopOrigin(origin); setDesktopCreation(null);
+    setDesktopSkipBurn(false); setDesktopFallbackDocSeq(0); setDesktopOrigin(origin); setDesktopCreation(null);
     setDesktopPrompt({ id: Date.now(), prompt, origin });
     setDesktopMounted(true); setDesktopMode(true);
   }, [cancelDesktopExit]);
   const launchDesktopCreation = useCallback((creation: SavedCreation) => {
     cancelDesktopExit();
-    setDesktopSkipBurn(true); setDesktopOrigin(readLiveTraitCenter()); setDesktopPrompt(null);
+    setDesktopSkipBurn(true); setDesktopFallbackDocSeq(0); setDesktopOrigin(readLiveTraitCenter()); setDesktopPrompt(null);
     setDesktopCreation(creation);
     setDesktopMounted(true); setDesktopMode(true);
   }, [cancelDesktopExit]);
   const toggleDesktopMode = useCallback(() => {
     if (desktopMode) { requestDesktopExit(); return; }
     cancelDesktopExit();
-    setDesktopOrigin(readLiveTraitCenter()); setDesktopSkipBurn(false);
+    setDesktopOrigin(readLiveTraitCenter()); setDesktopSkipBurn(false); setDesktopFallbackDocSeq(0);
     setDesktopPrompt(null); setDesktopCreation(null);
     setDesktopMounted(true); setDesktopMode(true);
   }, [desktopMode, requestDesktopExit, cancelDesktopExit]);
+  const openLassoFallbackDoc = useCallback((): Promise<boolean> => {
+    cancelDesktopExit();
+    void import("@/desktop/WindowsDesktopStage");
+    setDesktopSkipBurn(true); setDesktopOrigin(readLiveTraitCenter()); setDesktopPrompt(null); setDesktopCreation(null);
+    setDesktopFallbackDocSeq((n) => n + 1); setDesktopMounted(true); setDesktopMode(true);
+    if (typeof window === "undefined" || typeof document === "undefined") return Promise.resolve(false);
+    if (fallbackWaitRef.current) { window.cancelAnimationFrame(fallbackWaitRef.current.raf); fallbackWaitRef.current.done(false); fallbackWaitRef.current = null; }
+    return new Promise<boolean>((resolve) => {
+      const deadline = performance.now() + 2500;
+      const settle = (ok: boolean) => { fallbackWaitRef.current = null; resolve(ok); };
+      const check = () => {
+        const pane = document.querySelector<HTMLElement>('.wd-ex-preview-slot[data-open="true"] [data-testid="explorer-preview-pane"]');
+        if (pane && pane.getBoundingClientRect().width > 0) { settle(true); return; }
+        if (performance.now() >= deadline) { settle(Boolean(document.querySelector(".wd-win"))); return; }
+        fallbackWaitRef.current = { raf: window.requestAnimationFrame(check), done: resolve };
+      };
+      fallbackWaitRef.current = { raf: window.requestAnimationFrame(check), done: resolve };
+    });
+  }, [cancelDesktopExit]);
 
   const sharedComposer = useMemo(() => buildComposerProps(ctx), [ctx]);
   const homeSources: HomeSourceProps = {
@@ -203,38 +228,20 @@ export function App() {
     <div className="forma-app-shell flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--fg)]">
       <div className="forma-arrive-top shrink-0">
         <TopBar
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          mode={mode}
-          liveAvailable={liveStatus.available}
-          liveStatus={liveStatus}
-          onSelectModel={selectLiveModel}
-          onOpenConnectLive={openConnect}
-          onLogoClick={() => { triggerPhenix(); }}
-          lang={ctx.lang}
-          onLanguage={ctx.toggleLanguage}
-          onAddFiles={ctx.onAddFiles}
-          onPasteTextAsSource={ctx.onPasteTextAsSource}
-          onOpenPasteModal={() => ctx.setPasteModalOpen(true)}
-          desktopMode={desktopMode}
-          onLaunchDemo={launchDesktopPrompt}
-          onToggleDesktopMode={toggleDesktopMode}
+          theme={theme} onToggleTheme={toggleTheme} mode={mode} liveAvailable={liveStatus.available} liveStatus={liveStatus}
+          onSelectModel={selectLiveModel} onOpenConnectLive={openConnect} onLogoClick={() => { triggerPhenix(); }}
+          lang={ctx.lang} onLanguage={ctx.toggleLanguage} onAddFiles={ctx.onAddFiles}
+          onPasteTextAsSource={ctx.onPasteTextAsSource} onOpenPasteModal={() => ctx.setPasteModalOpen(true)}
+          desktopMode={desktopMode} onLaunchDemo={launchDesktopPrompt} onToggleDesktopMode={toggleDesktopMode}
         />
       </div>
 
       <div className="forma-arrive-stage min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <main className="forma-main-stage mx-auto w-full max-w-[1220px] px-3.5 pt-2.5 pb-7 sm:px-6 sm:pt-3 sm:pb-5">
           <HomeCanvas
-            onLaunchDesktopPrompt={launchDesktopPrompt}
-            desktopActive={desktopMode && desktopAvatarMounted}
-            isStreaming={false}
-            lang={ctx.lang}
-            offline={mode === "instant"}
-            workspaces={[]}
-            liveAvailable={liveStatus.available}
-            connectOpen={connectOpen}
-            onOpenConnect={openConnect}
-            sourceSlot={homeSources}
+            onLaunchDesktopPrompt={launchDesktopPrompt} desktopActive={desktopMode && desktopAvatarMounted} isStreaming={false}
+            lang={ctx.lang} offline={mode === "instant"} workspaces={[]} liveAvailable={liveStatus.available}
+            connectOpen={connectOpen} onOpenConnect={openConnect} sourceSlot={homeSources}
           />
         </main>
       </div>
@@ -242,20 +249,13 @@ export function App() {
       {connectMounted ? (
         <Suspense fallback={null}>
           <LiveConnectModal
-            lang={ctx.lang}
-            open={connectOpen}
-            isLiveMode={mode === "live"}
-            liveAvailable={liveStatus.available}
-            onUseOfflineInstant={() => setMode("instant")}
-            onSwitchToLive={switchToLive}
-            connected={liveStatus.source === "browser" || liveStatus.source === "session"}
-            onClose={closeConnect}
+            lang={ctx.lang} open={connectOpen} isLiveMode={mode === "live"} liveAvailable={liveStatus.available}
+            onUseOfflineInstant={() => setMode("instant")} onSwitchToLive={switchToLive}
+            connected={liveStatus.source === "browser" || liveStatus.source === "session"} onClose={closeConnect}
             onConnect={(config) => connection.connectLiveKey(config, ctx.lang)}
             onDisconnect={() => void connection.disconnectLiveKey(ctx.lang)}
             defaultProvider={liveStatus.provider === "openai-compatible" ? "openai-compatible" : "openui-gateway"}
-            defaultModel={liveStatus.available ? liveStatus.model : undefined}
-            models={liveModels}
-            onSelectModel={selectLiveModel}
+            defaultModel={liveStatus.available ? liveStatus.model : undefined} models={liveModels} onSelectModel={selectLiveModel}
           />
         </Suspense>
       ) : null}
@@ -265,23 +265,19 @@ export function App() {
       {desktopMounted ? (
         <Suspense fallback={null}>
           <WindowsDesktopStage
-            lang={ctx.lang}
-            theme={theme}
-            offline={mode === "instant"}
-            onToggleTheme={toggleTheme}
-            skipBurn={desktopSkipBurn}
-            entryOrigin={desktopOrigin}
-            initialPrompt={desktopPrompt}
-            onClearInitialPrompt={clearDesktopPrompt}
-            initialCreation={desktopCreation}
-            onClearInitialCreation={clearDesktopCreation}
-            sourceSlot={homeSources}
-            onAvatarMountedChange={setDesktopAvatarMounted}
-            onExit={finishDesktopExit}
+            lang={ctx.lang} theme={theme} offline={mode === "instant"} onToggleTheme={toggleTheme}
+            skipBurn={desktopSkipBurn} entryOrigin={desktopOrigin} initialPrompt={desktopPrompt}
+            onClearInitialPrompt={clearDesktopPrompt} initialCreation={desktopCreation}
+            onClearInitialCreation={clearDesktopCreation} fallbackDocSeq={desktopFallbackDocSeq}
+            sourceSlot={homeSources} onAvatarMountedChange={setDesktopAvatarMounted} onExit={finishDesktopExit}
           />
         </Suspense>
       ) : null}
 
+      <LassoLayer
+        lang={ctx.lang} isNative={false} hasTopBar={!desktopMode}
+        hasLiveKey={mode === "live" && liveStatus.available} onOpenWebFallbackDoc={openLassoFallbackDoc}
+      />
       <SavedCreationsHost lang={ctx.lang} onLaunchCreation={desktopMode ? undefined : launchDesktopCreation} />
       <GoogleCloudChecklistHost lang={ctx.lang} />
       <FormaToast toast={connectOpen || desktopMode ? null : toastNotice} lang={ctx.lang} onDismiss={dismissToast} />

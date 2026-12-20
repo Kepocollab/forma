@@ -9,6 +9,7 @@ import type { DesktopAppId, DesktopFileNode } from "../desktopTypes";
 import type { DesktopOpenUiMode } from "../companionAction";
 import { DesktopCompanion, type DesktopPromptLaunch } from "../DesktopCompanion";
 import type { DesktopOpenUiTask, DesktopOverlayBounds } from "../DesktopOpenUiOverlay";
+import { DEFAULT_LIVE_STATUS, fetchLiveStatus, hasSessionLiveKey } from "@/engine/liveClient";
 import type { DrawableToolId } from "@/engine/toolCatalog";
 import type { LiveAttachmentPart, LiveErrorInfo } from "@/engine/types";
 import { LIVE_ERROR_EVENT, makeLiveErrorToastData } from "../liveErrorNotice";
@@ -19,6 +20,7 @@ import { FormaToast, type FormaToastData } from "@/components/studio/FormaToast"
 import { SAVE_NOTE_EVENT, type SavedNotePayload } from "../savedNotes";
 import { LinkLayer } from "../link/LinkLayer";
 import { LINK_DRAW_EVENT, type LinkDrawDetail } from "../link/useReperes";
+import { LassoLayer } from "../lasso/LassoLayer";
 import { lookAt } from "../fx/palettes";
 import { desktopHost } from "../fx/burnDirector";
 import { NativeDock, type NativeDockWindow } from "./NativeDock";
@@ -27,6 +29,7 @@ import { overlayHomeOrigin } from "./nativeOverlayEnv";
 import { useNativeRealWindows } from "./realWindows";
 import { useNativeSources } from "./useNativeSources";
 import type { SimAppCommand } from "./NativeSimApps";
+import "../../styles/lasso.css";
 
 const OPEN_CREATIONS_EVENT = "forma:open-creations-folder";
 const LazyNativeSimApps = lazy(() => import("./NativeSimApps"));
@@ -80,6 +83,7 @@ export function NativeDesktopStage({
   const [desktopNodes, setDesktopNodes] = useState<readonly DesktopFileNode[] | undefined>(undefined);
   const [routingPrompt, setRoutingPrompt] = useState<string | null>(null);
   const [liveSettingsOpen, setLiveSettingsOpen] = useState(false);
+  const [liveAvailable, setLiveAvailable] = useState(hasSessionLiveKey);
   const pulseRef = useRef<(() => void) | null>(null);
   const activeSurfaceGetterRef = useRef<(() => string) | null>(null);
   const companionCancelRef = useRef<(() => void) | null>(null);
@@ -107,6 +111,13 @@ export function NativeDesktopStage({
   }, []);
 
   useEffect(() => {
+    if (!hydrated || prewarm || liveSettingsOpen) return undefined;
+    const ac = new AbortController();
+    void fetchLiveStatus(ac.signal).catch(() => DEFAULT_LIVE_STATUS).then((s) => { if (!ac.signal.aborted) setLiveAvailable(s.available); });
+    return () => ac.abort();
+  }, [hydrated, prewarm, liveSettingsOpen]);
+
+  useEffect(() => {
     if (prewarm) return undefined;
     const onLinkDraw = (event: Event) => {
       const detail = (event as CustomEvent<LinkDrawDetail>).detail;
@@ -116,7 +127,7 @@ export function NativeDesktopStage({
       setOpenUiPhase("think");
       setOpenUiTask({
         id: nextTaskId(), prompt: brief, extraContext: typeof detail.context === "string" ? detail.context : undefined,
-        mode: detail.mode ?? (isNotebookIntent(brief) || /\bchecklist\b/i.test(brief) ? "notebook" : "auto"),
+        mode: detail.mode ?? (isNotebookIntent(brief) ? "notebook" : "auto"),
         targetToolId: detail.targetToolId,
       });
     };
@@ -254,6 +265,7 @@ export function NativeDesktopStage({
                 onStatus={setOpenUiPhase} onChunk={handleChunkOpenUi} onOverlayBounds={setOverlayBounds} onActiveSurfaceChange={setHasActiveSurface} activeSurfaceGetterRef={activeSurfaceGetterRef} />
             </Suspense>
           )}
+          {!prewarm && <LassoLayer lang={lang} isNative={true} hasTopBar={false} hasLiveKey={liveAvailable} />}
         </>
       )}
       <DesktopCompanion phase={prewarm ? "burn" : "ready"} lang={lang} initialPrompt={initialPrompt} onConsumePrompt={onConsumeInitialPrompt}

@@ -4,8 +4,17 @@ import {
   LiveStreamError,
   OPENAI_BASE_URL,
   defaultModelFor,
-  readHttpError,
+  parseErrorPayload,
 } from "./liveShared";
+import {
+  VISION_UNAVAILABLE_NOTE,
+  composeBrowserSystemPrompt,
+  hasLassoImage,
+  hasTextAttachments,
+  isVisionUnsupportedError,
+  promptWithTextAttachments,
+  scrubDataUrls,
+} from "./livePatchHelpers";
 import { normalizeOpenUiSyntax } from "./liveRepair";
 import { readSseStream, SseIdleTimeout, type SseFrame } from "./sse";
 import { abortError, createStreamCoalescer, fetchWithTimeout, hasUsableProgram, now } from "./transport";
@@ -60,7 +69,8 @@ function readOpenAiFrame(frame: SseFrame): OpenAiFrame {
 
 export interface BrowserStreamOptions {
   config: LiveKeyConfig;
-  approved?:boolean;
+  approved?: boolean;
+  mode?: "surface" | "patch";
   prompt: string;
   currentCode?: string;
   attachments?: readonly LiveAttachmentPart[];
@@ -68,6 +78,14 @@ export interface BrowserStreamOptions {
   rawText?: boolean;
   signal: AbortSignal;
   onCode: (code: string, ttfcMs: number | null) => void;
+}
+
+function buildHttpError(status: number, raw: string): LiveStreamError {
+  const safe = scrubDataUrls(raw);
+  const parsed = parseErrorPayload(safe);
+  if (parsed) return new LiveStreamError({ ...parsed, status });
+  const message = safe.trim().length > 0 ? safe.trim() : `Live gateway rejected the request (HTTP ${status}).`;
+  return new LiveStreamError({ type: "http_error", message, status });
 }
 
 /**
@@ -83,15 +101,12 @@ export async function streamBrowserCompletion(
   const base = (options.config.baseUrl?.trim() || (gateway ? GATEWAY_BASE_URL : OPENAI_BASE_URL)).replace(/\/+$/, "");
   const model = options.config.model?.trim() || defaultModelFor(options.config.provider);
   const basePrompt = gateway ? buildCloudSystemPrompt() : buildDirectSystemPrompt();
-  const sysContent = options.systemAddendum?.startsWith("STRICT:")
-    ? options.systemAddendum
-    : options.systemAddendum
-      ? `${basePrompt}\n\n${options.systemAddendum}`
-      : basePrompt;
-  const imageUrls = (options.attachments ?? []).flatMap((part) => (part.kind === "image" && part.dataUrl ? [part.dataUrl] : []));
+  const sysContent = composeBrowserSystemPrompt(basePrompt, options.systemAddendum, options.mode);
+  const userText = promptWithTextAttachments(options.prompt, options.attachments);
+  const imageUrls = (options.attachments ?? []).flatMap((part) => (part.kind === "image" && part.dataUrl?.trim() ? [part.dataUrl.trim()] : []));
   const userContent = imageUrls.length > 0
-    ? [{ type: "text", text: options.prompt }, ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } }))]
-    : options.prompt;
+    ? [{ type: "text", text: userText }, ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } }))]
+    : userText;
   const messages = [
     { role: "system", content: sysContent },
     ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
@@ -103,31 +118,53 @@ export async function streamBrowserCompletion(
   const reasoningEffort = isOpenCode || model === "deepseek-v4.1-flash"
     ? "high"
     : (model.endsWith("-free") || model.endsWith(":free") || model === "deepseek-flash" || model.includes("/deepseek-v4.1-flash") ? "low" : undefined);
-  let response: Response;
-  try {
-    response = await fetchWithTimeout(
-      `${base}/chat/completions`,
-      {
-        method: "POST", redirect:"error", credentials:"omit", referrerPolicy:"no-referrer",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-          Authorization: `Bearer ${options.config.apiKey}`,
-          ...(isOpenCode ? { "x-opencode-session": "ses_forma_browser" } : {}),
+  const sendCompletion = async (msgs: readonly unknown[]): Promise<Response> => {
+    try {
+      return await fetchWithTimeout(
+        `${base}/chat/completions`,
+        {
+          method: "POST", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+            Authorization: `Bearer ${options.config.apiKey}`,
+            ...(isOpenCode ? { "x-opencode-session": "ses_forma_browser" } : {}),
+          },
+          body: JSON.stringify({ model, stream: true, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}), messages: msgs }),
         },
-        body: JSON.stringify({ model, stream: true, ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}), messages }),
-      },
-      options.signal,
-      CONNECT_TIMEOUT_MS,
-    );
-  } catch {
-    if (options.signal.aborted) throw abortError();
-    throw new LiveStreamError({
-      type: "network_error",
-      message: "Blocked by provider CORS in browser-only mode. Run Forma locally (npm start) or deploy with /api/live proxy.",
-    });
+        options.signal,
+        CONNECT_TIMEOUT_MS,
+      );
+    } catch {
+      if (options.signal.aborted) throw abortError();
+      throw new LiveStreamError({
+        type: "network_error",
+        message: "Blocked by provider CORS in browser-only mode. Run Forma locally (npm start) or deploy with /api/live proxy.",
+      });
+    }
+  };
+  let response = await sendCompletion(messages);
+  if (!response.ok) {
+    const rawErr = await response.text().catch(() => "");
+    if (imageUrls.length > 0 && isVisionUnsupportedError(response.status, rawErr)) {
+      if (hasLassoImage(options.attachments) && !hasTextAttachments(options.attachments)) {
+        throw new LiveStreamError({
+          type: "vision_unsupported",
+          message: "The active model does not support vision images and no extracted text is available.",
+          status: response.status,
+        });
+      }
+      const retryMessages = [
+        { role: "system", content: `${sysContent}\n\n${VISION_UNAVAILABLE_NOTE}` },
+        ...(options.currentCode ? [{ role: "assistant", content: options.currentCode }] : []),
+        { role: "user", content: userText },
+      ];
+      response = await sendCompletion(retryMessages);
+      if (!response.ok) throw buildHttpError(response.status, await response.text().catch(() => ""));
+    } else {
+      throw buildHttpError(response.status, rawErr);
+    }
   }
-  if (!response.ok) throw await readHttpError(response);
   if (!response.body) {
     throw new LiveStreamError({ type: "empty_response", message: "The live provider returned no stream." });
   }

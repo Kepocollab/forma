@@ -42,6 +42,7 @@ export interface LiveKeyConfig {
 export interface LiveAttachmentPart {
   kind: "image" | "text";
   label: string;
+  readonly purpose?: "lasso" | "file";
   mimeType?: string;
   /** Compact `data:image/jpeg;base64,...` or `data:image/png;base64,...` for real Vision LLMs. */
   dataUrl?: string;
