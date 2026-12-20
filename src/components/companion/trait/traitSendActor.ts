@@ -1,4 +1,5 @@
 import { resolveCompanionCenter, type AvoidBox, type AvoidMargins } from "@/desktop/companionOrigin";
+import { computeTraitSafeMargins, resolveStageBottomChrome } from "./traitBounds";
 import { TraitActor } from "./traitActor";
 
 export interface ScreenPoint { x: number; y: number }
@@ -50,12 +51,8 @@ export class TraitSendActor extends TraitActor {
     if (this.opts.tether !== "stay" || typeof window === "undefined") return { x, y };
     if (typeof document !== "undefined" && document.documentElement.dataset.linkActive === "true") return { x, y };
     const r = (this.size * this.s.sz.v) / 2;
-    const margins: AvoidMargins = this.stayMargins ?? {
-      top: Math.ceil(r * 1.28) + 8,
-      side: Math.ceil(r * 1.28) + 8,
-      bottom: Math.ceil(r * 1.28) + 8,
-      radius: r,
-    };
+    const stageEl = this.drag.stageEl?.isConnected ? this.drag.stageEl : (this.opts.bounds ? this.slot.closest<HTMLElement>(this.opts.bounds) : null);
+    const margins: AvoidMargins = this.stayMargins ?? { ...computeTraitSafeMargins(r, undefined, resolveStageBottomChrome(stageEl)), exactBottom: true };
     return resolveCompanionCenter({ x, y }, { w: window.innerWidth, h: window.innerHeight }, this.stayAvoid, false, margins);
   }
 
@@ -64,8 +61,9 @@ export class TraitSendActor extends TraitActor {
     const pending = super.release();
     if (wasHeld && this.opts.tether === "stay") {
       const target = this.clampStayTarget(this.slotX + this.s.px.t, this.slotY + this.s.py.t);
-      this.s.px.t = target.x - this.slotX;
-      this.s.py.t = target.y - this.slotY;
+      const tx = target.x - this.slotX, ty = target.y - this.slotY;
+      if (this.reduced) { this.s.px.snap(tx); this.s.py.snap(ty); }
+      else { this.s.px.t = tx; this.s.py.t = ty; }
       this.wake();
     }
     await pending;
@@ -113,6 +111,37 @@ export class TraitSendActor extends TraitActor {
     this.s.px.snap(target.x - this.slotX);
     this.s.py.snap(target.y - this.slotY);
     this.wake();
+  }
+
+  /** Critically damped slide to a clamped safe target without jumping or resetting center. */
+  nudgeTo(x: number, y: number): void {
+    const r = this.refreshSlotRect();
+    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    const target = this.clampStayTarget(x, y);
+    const s = this.s, tx = target.x - this.slotX, ty = target.y - this.slotY;
+    if (this.reduced) { s.px.snap(tx); s.py.snap(ty); this.wake(); return; }
+    s.px.tune(180, 26); s.py.tune(180, 26);
+    s.px.t = tx; s.py.t = ty;
+    s.oy.t = 0; s.ox.t = 0; s.rot.t = 0;
+    this.wake();
+  }
+
+  /** Hops to the nearest safe spot on unlink instead of flying back across the screen. */
+  async goToNearestSafe(): Promise<void> {
+    if (this.opts.tether !== "stay") return this.goHome();
+    const c = this.liveCenter();
+    if (!c) return this.goHome();
+    const r = this.refreshSlotRect();
+    if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; }
+    const target = this.clampStayTarget(c.x, c.y);
+    const s = this.s, tk = ++this.token, tx = target.x - this.slotX, ty = target.y - this.slotY;
+    this.look = null; this.mode = "home";
+    if (this.reduced) { s.px.snap(tx); s.py.snap(ty); s.oy.snap(0); this.face("neutral", "smile"); this.applyBasePose(); return; }
+    s.px.tune(140, 20); s.py.tune(140, 20); s.px.t = tx; s.py.t = ty;
+    s.oy.t = -14; this.face("neutral", "smile"); this.wake();
+    if (!await this.w(180, tk)) return;
+    s.oy.t = 0;
+    if (await this.w(320, tk)) this.applyBasePose();
   }
 
   /** Where it reads: dx -1..1 across, dy -1..1 down. null gives the gaze back to the pointer. */

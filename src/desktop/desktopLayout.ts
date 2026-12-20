@@ -1,5 +1,6 @@
 /** Window geometry: first placement, launch origins and the minimise target. */
 import type { DesktopAppId, DesktopWindowState } from "./desktopTypes";
+import { computeTraitSafeMargins } from "@/components/companion/trait/traitBounds";
 import { readActiveToastRects } from "./companionOrigin";
 
 export const TASKBAR_H = 48;
@@ -131,9 +132,12 @@ export function resolveDockedCompanionSpot(
   radius?: number,
 ): { x: number; y: number } {
   const r = radius ?? (vp.w <= 639 ? 26 : 30);
+  const safe = computeTraitSafeMargins(r, undefined, TASKBAR_H);
+  const minX = Math.max(r + 8, safe.left - (r <= 30 ? 8 : 0)), maxX = Math.max(minX, vp.w - Math.max(r + 8, safe.right));
+  const minY = Math.max(r + 8, safe.top), maxY = Math.max(minY, vp.h - (r > 30 ? safe.bottom : TASKBAR_H + r + 8));
   const br = vp.w <= 639
-    ? { x: Math.max(36, vp.w - 38), y: Math.max(48, vp.h - TASKBAR_H - 34) }
-    : { x: Math.max(48, vp.w - 56), y: Math.max(48, vp.h - TASKBAR_H - 42) };
+    ? { x: Math.min(maxX, Math.max(36, vp.w - 38)), y: Math.min(maxY, Math.max(48, vp.h - TASKBAR_H - 34)) }
+    : { x: Math.min(maxX, Math.max(48, vp.w - 56)), y: Math.min(maxY, Math.max(48, vp.h - TASKBAR_H - 42)) };
   const winPad = r + 4, clearPad = Math.ceil(r) + 12, toastPad = clearPad;
   const toasts = readActiveToastRects();
   const hitsBox = (p: { x: number; y: number }, b: DesktopAvoidBox, pad: number) =>
@@ -141,8 +145,6 @@ export function resolveDockedCompanionSpot(
   const hitsWin = (p: { x: number; y: number }) => openWindows.some((b) => hitsBox(p, b, winPad));
   const hitsOverlay = (p: { x: number; y: number }) => Boolean(overlayRect && hitsBox(p, overlayRect, clearPad));
   const hitsToast = (p: { x: number; y: number }) => toasts.some((b) => hitsBox(p, b, toastPad));
-  const minX = r + 8, maxX = Math.max(minX, vp.w - r - 8);
-  const minY = r + 8, maxY = Math.max(minY, vp.h - TASKBAR_H - r - 8);
   const inBounds = (p: { x: number; y: number }) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
   const topWin = [...openWindows].reverse().find((b) => b.bottom >= br.y - winPad && b.top <= br.y + winPad)
     ?? openWindows[openWindows.length - 1];
@@ -151,8 +153,7 @@ export function resolveDockedCompanionSpot(
     const rightX = Math.round(topWin.right + r + 14);
     if (rightX >= minX && rightX <= maxX) candidates.push({ x: Math.min(maxX, rightX), y: br.y });
   }
-  candidates.push({ x: br.x, y: Math.max(48, r + 18) });
-  candidates.push({ x: Math.max(48, r + 18), y: br.y });
+  candidates.push({ x: br.x, y: Math.max(48, minY, r + 18) }, { x: Math.max(48, minX, r + 18), y: br.y });
   if (topWin) {
     const leftX = Math.round(topWin.left - r - 14);
     if (leftX >= minX && leftX <= maxX) candidates.push({ x: Math.max(minX, leftX), y: br.y });
@@ -184,14 +185,14 @@ const overlapArea = (a: DesktopAvoidBox, b: DesktopAvoidBox): number => {
 const clampRange = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function baseCompanionSlotPos(
-  anchor: { x: number; y: number }, vp: { w: number; h: number }, maxWidth: number, slotH: number, gap: number, docked: boolean,
+  anchor: { x: number; y: number }, vp: { w: number; h: number }, maxWidth: number, slotH: number, gap: number, docked: boolean, orbR: number,
 ): CompanionSlotPos {
   if (!docked) {
     const width = Math.min(maxWidth, Math.max(0, vp.w - 24)), half = width / 2;
     const x = clampRange(anchor.x, half + 12, vp.w - half - 12), above = anchor.y > vp.h / 2;
     return { x, y: above ? anchor.y - gap : anchor.y + gap, width, above, side: above ? "above" : "below" };
   }
-  const orbR = vp.w <= 639 ? 26 : 30, clearGap = 12, availLeft = Math.max(0, anchor.x - orbR - clearGap - 12);
+  const clearGap = 12, availLeft = Math.max(0, anchor.x - orbR - clearGap - 12);
   if (availLeft >= 240) {
     const width = Math.min(maxWidth, Math.floor(availLeft)), rightEdge = anchor.x - orbR - clearGap;
     const y = anchor.y > vp.h / 2 ? Math.max(12, vp.h - TASKBAR_H - 6 - slotH) : Math.max(12, Math.round(anchor.y - slotH / 2));
@@ -204,14 +205,14 @@ function baseCompanionSlotPos(
 /** Positions the Ask bar or reply bubble relative to Trait without overlapping the orb, taskbar, `avoidRect`, or active toasts. */
 export function computeCompanionSlotPos(
   anchor: { x: number; y: number }, vp: { w: number; h: number }, maxWidth: number, slotH: number, gap: number, docked: boolean,
-  avoidRect?: DesktopAvoidBox | null,
+  avoidRect?: DesktopAvoidBox | null, orbRadius?: number,
 ): CompanionSlotPos {
-  const base = baseCompanionSlotPos(anchor, vp, maxWidth, slotH, gap, docked);
+  const orbR = orbRadius ?? (vp.w <= 639 ? 26 : 30), base = baseCompanionSlotPos(anchor, vp, maxWidth, slotH, gap, docked, orbR);
   const primary = avoidRect && isValidBox(avoidRect) ? avoidRect : null;
   const toasts = readActiveToastRects();
   if (!primary && toasts.length === 0) return base;
   const obstacles: DesktopAvoidBox[] = primary ? [primary, ...toasts] : toasts;
-  const EDGE = 12, orbR = vp.w <= 639 ? 26 : 30, orbClear = orbR + 12;
+  const EDGE = 12, orbClear = orbR + 12;
   const orbBox: DesktopAvoidBox = { left: anchor.x - orbR - 10, top: anchor.y - orbR - 10, right: anchor.x + orbR + 10, bottom: anchor.y + orbR + 10 };
   const fullW = Math.min(maxWidth, Math.max(0, vp.w - EDGE * 2)), minW = Math.min(180, fullW), narrowW = Math.min(140, fullW);
   const toBox = (p: CompanionSlotPos): DesktopAvoidBox => {

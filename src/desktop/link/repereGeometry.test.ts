@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ZOOM_STEPS, bubbleScaleForZoom } from "@/components/companion/trait/avatarZoom";
-import { arrowOffset, cardPlace, dockPlace, dockVisualBox, EDGE, HEAD, markKind, markLayout, PIN, type Box } from "./repereGeometry";
+import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, dockVisualBox, EDGE, HEAD, markKind, markLayout, PIN, type Box } from "./repereGeometry";
 
 const W: Box = { x: 100, y: 100, w: 500, h: 360 };
 const screen = { vw: 1440, vh: 900, bottom: 852 };
@@ -9,8 +9,7 @@ const inside = (p: { x: number; y: number }, win: Box = W) =>
 const hits = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const pinBox = (p: { x: number; y: number }): Box => ({ x: p.x, y: p.y, w: PIN, h: PIN });
 const traitHitBox = (t: Box): Box => {
-  const r = (Math.max(t.w, t.h) / 2) * (62 / 43);
-  const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+  const r = (Math.max(t.w, t.h) / 2) * (62 / 43), cx = t.x + t.w / 2, cy = t.y + t.h / 2;
   return { x: cx - r, y: cy - r, w: r * 2, h: r * 2 };
 };
 
@@ -31,12 +30,7 @@ describe("repère geometry", () => {
   });
 
   it("keeps every pin inside its window and never puts a corner pin on whole-window marks", () => {
-    const rects: Box[] = [
-      { x: 96, y: 140, w: 510, h: 20 },
-      { x: 560, y: 450, w: 60, h: 30 },
-      { x: 101, y: 135, w: 40, h: 20 },
-      { x: 102, y: 300, w: 496, h: 90 },
-    ];
+    const rects: Box[] = [{ x: 96, y: 140, w: 510, h: 20 }, { x: 560, y: 450, w: 60, h: 30 }, { x: 101, y: 135, w: 40, h: 20 }, { x: 102, y: 300, w: 496, h: 90 }];
     for (const r of rects) {
       for (const kind of ["line", "zone", "el"] as const) {
         const p = markLayout(kind, r, W).pin;
@@ -65,13 +59,10 @@ describe("repère geometry", () => {
     expect(gzp.x + PIN).toBeLessThanOrEqual(gutterZone.x - 4);
     expect(gzp.y).toBeGreaterThanOrEqual(gutterZone.y);
 
-    const tinyBtn: Box = { x: 200, y: 200, w: 20, h: 20 };
-    const checkbox: Box = { x: 200, y: 240, w: 16, h: 16 };
-    const rightBtn: Box = { x: 460, y: 200, w: 120, h: 30 };
+    const tinyBtn: Box = { x: 200, y: 200, w: 20, h: 20 }, checkbox: Box = { x: 200, y: 240, w: 16, h: 16 }, rightBtn: Box = { x: 460, y: 200, w: 120, h: 30 };
     for (const el of [tinyBtn, checkbox, rightBtn]) {
       const ep = markLayout("el", el, W).pin!;
-      expect(inside(ep)).toBe(true);
-      expect(hits(pinBox(ep), el)).toBe(false);
+      expect(inside(ep) && !hits(pinBox(ep), el)).toBe(true);
     }
     const wideLine = markLayout("line", { x: 120, y: 200, w: 300, h: 20 }, { x: 100, y: 100, w: 900, h: 500 });
     expect(wideLine.pin!.x).toBeLessThan(460);
@@ -126,11 +117,7 @@ describe("repère geometry", () => {
     for (const z of ZOOM_STEPS) {
       const sc = bubbleScaleForZoom(z);
       const half = Math.round(28 * z);
-      const traitSpots: Box[] = [
-        { x: 180, y: 18, w: half * 2, h: half * 2 },
-        { x: 180, y: 220, w: half * 2, h: half * 2 },
-        { x: 12, y: 680, w: half * 2, h: half * 2 },
-      ];
+      const traitSpots: Box[] = [{ x: 180, y: 18, w: half * 2, h: half * 2 }, { x: 180, y: 220, w: half * 2, h: half * 2 }, { x: 12, y: 680, w: half * 2, h: half * 2 }];
       for (const trait of traitSpots) {
         for (const s of [screen, phone420]) {
           const d = dockPlace({ x: 0, y: 0, w: s.vw, h: s.bottom }, s, trait, sc);
@@ -216,10 +203,7 @@ describe("repère geometry", () => {
       expect(arrowOffset(a, 180, h)).toBeNull();
       expect(cardPlace(W, a, h, dockPlace(W, screen), screen).arrow).toBeNull();
     }
-    expect(arrowOffset(a, 180, 40)).toBe(14);
-    expect(arrowOffset(a, 180, 44)).toBe(18);
-    expect(arrowOffset(a, 300, 180)).toBe(18);
-    expect(arrowOffset(a, 0, 180)).toBe(154);
+    expect([arrowOffset(a, 180, 40), arrowOffset(a, 180, 44), arrowOffset(a, 300, 180), arrowOffset(a, 0, 180)]).toEqual([14, 18, 18, 154]);
   });
 
   it("clears Chrome marks/pins (1440x900), Explorer footer (1280x800), and narrow 420x844 pins", () => {
@@ -273,26 +257,38 @@ describe("repère geometry", () => {
   });
 
   it("clears the bottom-right .ns-handle zone (<= vh - 74) for both dockPlace and cardPlace", () => {
-    const brWin: Box = { x: 960, y: 860, w: 460, h: 200 };
-    const brDock = dockPlace(brWin, screen, null, 1);
+    const brDock = dockPlace({ x: 960, y: 860, w: 460, h: 200 }, screen, null, 1);
     expect(brDock.x + brDock.w).toBeGreaterThan(screen.vw - 74);
     expect(brDock.y + brDock.h).toBeLessThanOrEqual(screen.vh - 74);
-
-    const lowTrait: Box = { x: 1320, y: 840, w: 60, h: 60 };
-    const trDock = dockPlace({ x: 0, y: 0, w: screen.vw, h: screen.bottom }, screen, lowTrait, 1.18);
-    const trVis = dockVisualBox(trDock, 1.18);
+    const trVis = dockVisualBox(dockPlace({ x: 0, y: 0, w: screen.vw, h: screen.bottom }, screen, { x: 1320, y: 840, w: 60, h: 60 }, 1.18), 1.18);
     expect(trVis.y + trVis.h).toBeLessThanOrEqual(screen.vh - 74 + 0.5);
-
-    const sideWin: Box = { x: 750, y: 500, w: 340, h: 360 };
-    const sideCard = cardPlace(sideWin, { x: 780, y: 760, w: 200, h: 30 }, 180, { x: 760, y: 440, w: 340, h: 44 }, screen);
+    const sideCard = cardPlace({ x: 750, y: 500, w: 340, h: 360 }, { x: 780, y: 760, w: 200, h: 30 }, 180, { x: 760, y: 440, w: 340, h: 44 }, screen);
     expect(sideCard.side).toBe("right");
     expect(sideCard.x + sideCard.w).toBeGreaterThan(screen.vw - 74);
     expect(sideCard.y + 180).toBeLessThanOrEqual(screen.vh - 74);
-
-    const overWin: Box = { x: 100, y: 520, w: 1340, h: 340 };
-    const overCard = cardPlace(overWin, { x: 120, y: 600, w: 500, h: 240 }, 180, { x: 140, y: 460, w: 360, h: 44 }, screen);
+    const overCard = cardPlace({ x: 100, y: 520, w: 1340, h: 340 }, { x: 120, y: 600, w: 500, h: 240 }, 180, { x: 140, y: 460, w: 360, h: 44 }, screen);
     expect(overCard.side).toBe("over");
     expect(overCard.x + overCard.w).toBeGreaterThan(screen.vw - 74);
     expect(overCard.y + 180).toBeLessThanOrEqual(screen.vh - 74);
+  });
+
+  it("clips boxes to viewport and protects Trait headwear above its head in dockPlace", () => {
+    expect(clipBoxToScreen({ x: -80, y: 100, w: 300, h: 200 }, screen)).toEqual({ x: 0, y: 100, w: 220, h: 200 });
+    expect(clipBoxToScreen({ x: 1300, y: 100, w: 300, h: 200 }, screen)).toEqual({ x: 1300, y: 100, w: 140, h: 200 });
+    expect(clipBoxToScreen({ x: 200, y: 760, w: 300, h: 200 }, screen)).toEqual({ x: 200, y: 760, w: 300, h: 92 });
+    expect(clipBoxToScreen({ x: -500, y: 100, w: 400, h: 200 }, screen)).toBeNull();
+    expect(clipBoxToScreen({ x: 1440, y: 100, w: 300, h: 200 }, screen)).toBeNull();
+    expect(clipBoxToScreen({ x: 200, y: 820, w: 300, h: 200 }, screen)).toBeNull();
+    expect(clipBoxToScreen({ x: 1401, y: 100, w: 200, h: 200 }, screen)).toBeNull();
+    expect(clipBoxToScreen({ x: Number.NaN, y: 100, w: 200, h: 200 }, screen)).toBeNull();
+
+    const trait: Box = { x: 500, y: 200, w: 56, h: 56 }, headClear = 27;
+    const hatBox: Box = { x: trait.x, y: trait.y - headClear, w: trait.w, h: headClear };
+    const vis = dockVisualBox(dockPlace(W, screen, trait, 1, headClear), 1);
+    expect(vis.y + vis.h).toBeLessThanOrEqual(hatBox.y);
+    expect(hits(vis, hatBox)).toBe(false);
+    const highTrait: Box = { x: 500, y: 82, w: 56, h: 56 }, highHat: Box = { x: 500, y: 82 - headClear, w: 56, h: headClear };
+    const sideVis = dockVisualBox(dockPlace(W, screen, highTrait, 1, headClear), 1);
+    expect(hits(sideVis, highHat) || hits(sideVis, traitHitBox(highTrait))).toBe(false);
   });
 });

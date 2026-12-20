@@ -13,7 +13,10 @@ import type { TraitActor } from "@/components/companion/trait/traitActor";
 import { TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import type { TraitBase, TraitCue, TraitCueKind } from "@/components/companion/trait/traitCues";
 import { playSendFx } from "@/components/companion/send/sendFx";
-import { computeActorSafeMargins, prewarmDrawActor, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
+import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
+import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
+import { computeTraitSafeMargins, DESKTOP_TASKBAR_H } from "@/components/companion/trait/traitBounds";
+import { prewarmDrawActor, readCompanionSpot } from "@/openui/components/outils/cadre/traitHandoff";
 import { clampSpotToViewport, isAnyDrawActive, readActiveToastRects, readHomeStackCenter, resolveCompanionCenter, spotHitsAvoidRect } from "./companionOrigin";
 import { computeCompanionSlotPos, resolveDockedCompanionSpot, type DesktopAvoidBox } from "./desktopLayout";
 import type { DesktopOpenUiMode } from "./companionAction"; import type { DrawableToolId } from "@/engine/toolCatalog";
@@ -81,7 +84,7 @@ export function DesktopCompanion({
   const [base, setBase] = useState<TraitBase>("idle"), [cue, setCue] = useState<TraitCue | null>(null);
   const [speech, setSpeech] = useState<SpeechState>(CLOSED_SPEECH);
   const [chatOpen, setChatOpen] = useState(false), [chatMounted, setChatMounted] = useState(false), [chatText, setChatText] = useState("");
-  const [dragOver, setDragOver] = useState(false), [linkActive, setLinkActive] = useState(false), [linkDockOpen, setLinkDockOpen] = useState(true), [sheetTick, setSheetTick] = useState(0);
+  const [dragOver, setDragOver] = useState(false), [linkActive, setLinkActive] = useState(false), [linkDockOpen, setLinkDockOpen] = useState(true), [sheetTick, setSheetTick] = useState(0), [safeTick, setSafeTick] = useState(0);
   const actorRef = useRef<TraitActor | null>(null), orbWrapRef = useRef<HTMLDivElement | null>(null), chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const replySlotRef = useRef<HTMLDivElement | null>(null), chatSlotRef = useRef<HTMLDivElement | null>(null);
   const cueKey = useRef(0), runId = useRef(0), runAbort = useRef<AbortController | null>(null), timers = useRef<number[]>([]), consumed = useRef<number | null>(null), wasDockedRef = useRef(false);
@@ -90,7 +93,7 @@ export function DesktopCompanion({
   const opsRef = useRef({ onOpenChromeSearch, onOpenExplorer, onConsumePrompt, onRunOpenUiPrompt, onRoutingChange }); opsRef.current = { onOpenChromeSearch, onOpenExplorer, onConsumePrompt, onRunOpenUiPrompt, onRoutingChange };
   const hasSurfaceRef = useRef(hasActiveSurface); hasSurfaceRef.current = hasActiveSurface;
   const offlineRef = useRef(offline); offlineRef.current = offline;
-  const prevVp = useRef(viewport);
+  const bottomChrome = nativeSafeBounds ? 0 : DESKTOP_TASKBAR_H;
 
   const clearTimers = useCallback(() => { for (const id of timers.current) window.clearTimeout(id); timers.current = []; }, []);
   const after = useCallback((ms: number, fn: () => void) => { const id = window.setTimeout(() => { timers.current = timers.current.filter((t) => t !== id); fn(); }, ms); timers.current.push(id); }, []);
@@ -137,22 +140,18 @@ export function DesktopCompanion({
     if (phase !== "ready" || linkActive) return;
     const spot = readCompanionSpot();
     if (!spot) return;
-    const r = (spot.size * spot.zoom) / 2;
+    const r = (spot.size * Math.max(spot.zoom, readZoom())) / 2;
     setMeasuredOrbR((prev) => (prev !== null && Math.abs(prev - r) < 0.5 ? prev : r));
     if (!(actorRef.current instanceof TraitSendActor)) return;
-    const m = computeActorSafeMargins(r), vp = { w: window.innerWidth, h: window.innerHeight };
-    const clamped = clampSpotToViewport(spot, vp, { ...m, bottom: Math.max(m.bottom, vp.w <= 639 ? 82 : Math.ceil(r) + 56) });
-    if (Math.hypot(clamped.x - spot.x, clamped.y - spot.y) > 1) { actorRef.current.snapHome(); return; }
+    const m = computeTraitSafeMargins(r, undefined, bottomChrome), vp = { w: window.innerWidth, h: window.innerHeight };
+    const bottomPad = nativeSafeBounds ? m.bottom : Math.max(m.bottom, vp.w <= 639 ? 82 : Math.ceil(r) + 56);
+    const clamped = clampSpotToViewport(spot, vp, { top: m.top, left: m.left, right: m.right, side: m.side, bottom: bottomPad });
+    if (Math.hypot(clamped.x - spot.x, clamped.y - spot.y) > 1) { actorRef.current.nudgeTo(clamped.x, clamped.y); return; }
     if (spotHitsAvoidRect(spot, stableAvoid, r, 20) || readActiveToastRects().some((b) => spotHitsAvoidRect(spot, b, r, 12))) actorRef.current.glideHome();
-  }, [phase, linkActive, stableAvoid]);
+  }, [phase, linkActive, stableAvoid, bottomChrome, nativeSafeBounds]);
   useEffect(() => { const onResize = () => setViewport(readViewport()); window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
-  useEffect(() => {
-    const changed = prevVp.current.w !== viewport.w || prevVp.current.h !== viewport.h;
-    prevVp.current = viewport;
-    if (changed && !linkActive && actorRef.current instanceof TraitSendActor) actorRef.current.snapHome();
-    const raf = window.requestAnimationFrame(clampLiveOrb);
-    return () => window.cancelAnimationFrame(raf);
-  }, [viewport.w, viewport.h, linkActive, clampLiveOrb]);
+  useEffect(() => { const bump = () => setSafeTick((t) => t + 1); window.addEventListener(AVATAR_ZOOM_EVENT, bump); const unsub = subscribeTraitOutfit(bump); return () => { window.removeEventListener(AVATAR_ZOOM_EVENT, bump); unsub(); }; }, []);
+  useEffect(() => { const raf = window.requestAnimationFrame(clampLiveOrb); return () => window.cancelAnimationFrame(raf); }, [viewport.w, viewport.h, linkActive, sheetTick, safeTick, clampLiveOrb]);
   useEffect(() => {
     let raf1 = 0, raf2 = 0;
     const onDone = () => {
@@ -162,7 +161,6 @@ export function DesktopCompanion({
     window.addEventListener("forma:draw-handoff-done", onDone);
     return () => { window.removeEventListener("forma:draw-handoff-done", onDone); window.cancelAnimationFrame(raf1); window.cancelAnimationFrame(raf2); };
   }, [clampLiveOrb]);
-  useEffect(() => { if (!sheetTick) return; const raf = window.requestAnimationFrame(clampLiveOrb); return () => window.cancelAnimationFrame(raf); }, [sheetTick, clampLiveOrb]);
   useEffect(() => { if (!cancelRef) return; cancelRef.current = () => { runId.current += 1; clearTimers(); cancelSpeechRun(); setBase("idle"); opsRef.current.onRoutingChange?.(null); }; return () => { cancelRef.current = null; }; }, [cancelRef, cancelSpeechRun, clearTimers]);
   useEffect(() => {
     if (phase !== "leaving") { setLeavingSpot(null); return; }
@@ -178,8 +176,8 @@ export function DesktopCompanion({
   }, [prewarm, phase, initialPrompt, runPrompt]);
   const docked = Boolean(windowRects?.length && !linkActive);
   const orbR = !linkActive && measuredOrbR !== null ? measuredOrbR : (viewport.w <= 639 ? 26 : 30);
-  const safeM = computeActorSafeMargins(orbR);
-  const avoidMargins = useMemo(() => ({ top: safeM.top, side: safeM.side, bottom: safeM.bottom, radius: orbR }), [safeM.top, safeM.side, safeM.bottom, orbR]);
+  const safeM = computeTraitSafeMargins(orbR, undefined, bottomChrome);
+  const avoidMargins = useMemo(() => ({ top: safeM.top, left: safeM.left, right: safeM.right, side: safeM.side, bottom: safeM.bottom, exactBottom: true, radius: orbR }), [safeM.top, safeM.left, safeM.right, safeM.side, safeM.bottom, orbR]);
   const center = leavingSpot ? leavingSpot : docked ? resolveDockedCompanionSpot(viewport, windowRects!, stableAvoid, avoidMargins.radius) : resolveCompanionCenter(originRef.current, viewport, stableAvoid, linkActive, avoidMargins);
   useEffect(() => { if (actorRef.current instanceof TraitSendActor) actorRef.current.setStayConstraints(linkActive ? null : stableAvoid, avoidMargins); }, [linkActive, stableAvoid, avoidMargins]);
   useEffect(() => { if (prevAvoidSig.current !== avoidSig) { prevAvoidSig.current = avoidSig; if (!linkActive && !isAnyDrawActive() && actorRef.current instanceof TraitSendActor) actorRef.current.glideHome(); } }, [avoidSig, linkActive]);
@@ -242,8 +240,8 @@ export function DesktopCompanion({
     fireCue("wink");
   }
 
-  const replyPos = computeCompanionSlotPos(center, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid);
-  const chatPos = computeCompanionSlotPos(center, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid);
+  const replyPos = computeCompanionSlotPos(center, viewport, BUBBLE_WIDTH, 64, GAP, docked, stableAvoid, orbR);
+  const chatPos = computeCompanionSlotPos(center, viewport, 430, viewport.w <= 639 ? 54 : 46, GAP, docked, stableAvoid, orbR);
   const halo = "var(--focus-ring-glow), 0 0 0 2px var(--focus-ring-edge)";
   const managedWidth = docked || Boolean(stableAvoid);
   useLayoutEffect(() => {

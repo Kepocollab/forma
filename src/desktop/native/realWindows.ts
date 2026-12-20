@@ -67,8 +67,9 @@ export async function fetchRealWindows(): Promise<RealWindowsPayload | null> {
       const id = str(w.id).trim(), app = str(w.app).trim(), title = str(w.title);
       const pid = posInt(w.pid), windowId = posInt(w.windowId);
       const x = num(w.x), y = num(w.y), width = num(w.w), height = num(w.h);
-      if (!id || !app || !pid || !windowId || width < 80 || height < 60) continue;
-      windows.push({ id, app, title, pid, windowId, x, y, w: width, h: height });
+      const onScreen = w.onScreen === false ? false : true;
+      if (!onScreen || !id || !app || !pid || !windowId || width < 40 || height < 40) continue;
+      windows.push({ id, app, title, pid, windowId, x, y, w: width, h: height, onScreen });
     }
     return { windows, trusted: data.trusted === true };
   } catch {
@@ -101,8 +102,9 @@ export async function readRealWindow(pid: number, windowId: number): Promise<Rea
   }
 }
 
-/** Grace polls after WindowServer stops reporting a window (tight when idle to avoid ghosts). */
-const ACTIVE_GRACE_POLLS = 6;
+/** Grace polls after WindowServer stops reporting a window (tight ~320ms max for linked windows). */
+const ACTIVE_GRACE_POLLS = 2;
+const LINKED_RETRY_MS = 160;
 const IDLE_GRACE_POLLS = 1;
 const ACTIVE_POLL_MS = 420;
 const IDLE_POLL_MS = 1200;
@@ -151,6 +153,7 @@ export function useNativeRealWindows(enabled: boolean): void {
       lastPollAt = performance.now();
       if (stopped || document.hidden) return;
       if (myEpoch !== pollEpoch) { repollPending = false; schedule(0); return; }
+      let retryLinkedFast = false;
       if (res) {
         misses = 0;
         if (lastPush && lastPush.at >= startedAt) {
@@ -173,8 +176,10 @@ export function useNativeRealWindows(enabled: boolean): void {
           if (seen.has(id)) continue;
           entry.gone += 1;
           const limit = id === linkedKey ? ACTIVE_GRACE_POLLS : graceLimit;
-          if (entry.gone <= limit) kept.push({ info: entry.info, index: entry.index });
-          else retained.delete(id);
+          if (entry.gone <= limit) {
+            kept.push({ info: entry.info, index: entry.index });
+            if (id === linkedKey && entry.gone <= ACTIVE_GRACE_POLLS) retryLinkedFast = true;
+          } else retained.delete(id);
         }
         kept.sort((a, b) => a.index - b.index);
         for (const item of kept) merged.splice(Math.min(item.index, merged.length), 0, item.info);
@@ -187,7 +192,7 @@ export function useNativeRealWindows(enabled: boolean): void {
         misses += 1;
       }
       if (repollPending) { repollPending = false; schedule(0); return; }
-      schedule(nextDelay(res !== null));
+      schedule(retryLinkedFast ? LINKED_RETRY_MS : nextDelay(res !== null));
     };
     const onPointerDown = () => {
       lastPointerAt = performance.now();

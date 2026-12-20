@@ -42,7 +42,7 @@ export function useLinkController(enabled: boolean) {
     if (goneNow) { skin.current?.s.destroy(); skin.current = null; target.current = null; setGone(true); }
     else skin.current?.s.snap();
     setPhase("idle", null); setInfo(null); clearLinkHint(refs.current.hint);
-    if (home) void linkActor()?.goHome();
+    if (home) void linkActor()?.goToNearestSafe();
   }, [cancelFlight, setPhase]);
 
   const linkedId = info?.id ?? null;
@@ -205,7 +205,7 @@ export function useLinkController(enabled: boolean) {
 
   useEffect(() => () => {
     cancelFlight();
-    if (phaseRef.current === "linked") void linkActor()?.goHome();
+    if (phaseRef.current === "linked") void linkActor()?.goToNearestSafe();
     skin.current?.s.destroy(); skin.current = null;
     clearLinkStates(); setLinkRootActive(false); clearLinkHint(refs.current.hint);
     const root = document.documentElement;

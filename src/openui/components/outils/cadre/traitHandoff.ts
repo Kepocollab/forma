@@ -5,6 +5,7 @@ import { TraitFigure } from "@/components/companion/trait/TraitFigure";
 import { buildAccessoryMarkup } from "@/components/companion/trait/accessories/catalog";
 import { getTraitOutfit, resolveOutfitDef, subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { readZoomStep, ZOOM_STEPS } from "@/components/companion/trait/avatarZoom";
+import { computeTraitSafeMargins, detectWebTaskbarBottom, type TraitSafeMargins } from "@/components/companion/trait/traitBounds";
 import { anim, clamp, EASE } from "./outilKit";
 
 export interface CompanionFace {
@@ -32,9 +33,8 @@ export interface CompanionBox {
 }
 
 export interface ActorSafeMargins {
-  readonly top: number;
-  readonly side: number;
-  readonly bottom: number;
+  readonly top: number; readonly side: number; readonly bottom: number;
+  readonly left?: number; readonly right?: number;
 }
 
 export interface CardBox {
@@ -107,14 +107,8 @@ export function readCompanionBox(): CompanionBox | null {
 }
 
 /** Viewport margins that keep Trait and any active headwear (e.g. Chef toque) or hand tool (whisk/wand) unclipped. */
-export function computeActorSafeMargins(radius: number): ActorSafeMargins {
-  const r = Math.max(20, radius);
-  const outfit = getTraitOutfit();
-  return {
-    top: Math.ceil(r * (outfit.head ? 2.12 : 1.28)) + 8,
-    side: Math.ceil(r * (outfit.hand ? 2.08 : 1.28)) + 8,
-    bottom: Math.ceil(r * 1.28) + 8,
-  };
+export function computeActorSafeMargins(radius: number): TraitSafeMargins {
+  return computeTraitSafeMargins(radius);
 }
 
 /** Ensures Trait's landing spot is cleanly OUTSIDE the finished card (or exact perch when linked = 0px jump). */
@@ -127,9 +121,10 @@ export function computeOutsideCardSpot(
   if (linked) return { x: home.x, y: home.y, moved: false };
   const radius = (home.size * home.zoom) / 2;
   const m = computeActorSafeMargins(radius);
-  const maxX = Math.max(m.side, vp.width - m.side);
-  const maxY = Math.max(m.top, vp.height - Math.max(m.bottom, vp.width <= 639 ? 82 : m.bottom));
-  const safeX = clamp(home.x, m.side, maxX);
+  const bottomClear = Math.max(m.bottom + detectWebTaskbarBottom(), vp.width <= 639 ? 82 : 0);
+  const maxX = Math.max(m.left, vp.width - m.right);
+  const maxY = Math.max(m.top, vp.height - bottomClear);
+  const safeX = clamp(home.x, m.left, maxX);
   const safeY = clamp(home.y, m.top, maxY);
   const pad = Math.ceil(radius) + 24;
   const overlaps = safeX >= card.left - pad && safeX <= card.right + pad && safeY >= card.top - pad && safeY <= card.bottom + pad;
@@ -137,7 +132,7 @@ export function computeOutsideCardSpot(
   const rightX = card.right + pad + 10;
   const leftX = card.left - pad - 10;
   const canRight = rightX <= maxX;
-  const canLeft = leftX >= m.side;
+  const canLeft = leftX >= m.left;
   if (canRight && canLeft) {
     const x = Math.abs(home.x - leftX) <= Math.abs(home.x - rightX) ? leftX : rightX;
     return { x, y: safeY, moved: true };
@@ -146,8 +141,8 @@ export function computeOutsideCardSpot(
   if (canLeft) return { x: leftX, y: safeY, moved: true };
   const vertClear = Math.ceil(radius) + 12;
   if (vp.width <= 639 && card.bottom + vertClear <= maxY) return { x: maxX, y: maxY, moved: true };
-  if (card.top - vertClear >= m.top) return { x: clamp(card.right - radius, m.side, maxX), y: card.top - vertClear, moved: true };
-  if (card.bottom + vertClear <= maxY) return { x: clamp(card.right - radius, m.side, maxX), y: card.bottom + vertClear, moved: true };
+  if (card.top - vertClear >= m.top) return { x: clamp(card.right - radius, m.left, maxX), y: card.top - vertClear, moved: true };
+  if (card.bottom + vertClear <= maxY) return { x: clamp(card.right - radius, m.left, maxX), y: card.bottom + vertClear, moved: true };
   return { x: maxX, y: maxY, moved: true };
 }
 
@@ -262,8 +257,9 @@ export function createDrawActor() {
     pen(px: number, py: number, vp?: { readonly width: number; readonly height: number }, lock = false) {
       const m = computeActorSafeMargins(radius), rad = (tilt * Math.PI) / 180, cs = Math.cos(rad), sn = Math.sin(rad);
       const ox = radius * 0.58, oy = -radius * 0.82, vw = vp?.width ?? window.innerWidth, vh = vp?.height ?? window.innerHeight;
-      tx = clamp(px + ox * cs - oy * sn, m.side, Math.max(m.side, vw - m.side));
-      ty = clamp(py + ox * sn + oy * cs, m.top, Math.max(m.top, vh - m.bottom));
+      const bottomClear = Math.max(m.bottom + detectWebTaskbarBottom(), vw <= 639 ? 82 : 0);
+      tx = clamp(px + ox * cs - oy * sn, m.left, Math.max(m.left, vw - m.right));
+      ty = clamp(py + ox * sn + oy * cs, m.top, Math.max(m.top, vh - bottomClear));
       penSnap = lock;
     },
     go(px: number, py: number) { tx = px; ty = py; penSnap = false; },

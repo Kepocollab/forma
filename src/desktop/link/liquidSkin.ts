@@ -47,7 +47,7 @@ export class LiquidSkin {
     this.reduced = e.matches;
     if (this.reduced && !this.destroyed) this.settleImmediate();
   };
-  private drop = { on: false, x: 0, y: 0, vy: 0 };
+  private drop = { on: false, x: 0, y: 0, vy: 0 }; private preferredB: number | null = null;
 
   constructor(private readonly host: HTMLElement | null, private readonly path: SVGPathElement, private readonly svg: SVGSVGElement,
     private readonly bead: SVGCircleElement | null = null, private readonly clip: SVGPathElement | null = null) {
@@ -105,7 +105,7 @@ export class LiquidSkin {
     }
     const x = this.clampX(lx, 56);
     if (Math.abs(this.A.v) < 1) this.B.v = x;
-    tune(this.B, 420, 36); this.B.t = x; tune(this.A, 240, 13); this.A.t = 9; this.sig.t = 30;
+    tune(this.B, 420, 36); this.B.t = x; this.preferredB = x; tune(this.A, 240, 13); this.A.t = 9; this.sig.t = 30;
     if (!this.host) this.rim.t = REAL_RIM_HOVER;
     if (this.reduced) this.settleImmediate(); else this.wake();
   }
@@ -114,7 +114,7 @@ export class LiquidSkin {
   land(lx: number, impact = 1): void {
     if (this.destroyed) return;
     const x = this.clampX(lx, 64), m = this.reduced ? 0 : 1, imp = clamp(impact, 0.35, 1.1) * m;
-    this.B.t = x; if (Math.abs(this.A.v) < 1) this.B.v = x;
+    this.B.t = x; this.preferredB = x; if (Math.abs(this.A.v) < 1) this.B.v = x;
     tune(this.A, 240, 13); this.A.vel -= 120 * imp; this.A.t = 5; this.sig.t = 21;
     this.jy.vel -= 0.3 * imp;
     if (!this.host) { this.rim.t = REAL_RIM_LINKED; this.rim.vel += 18 * imp; }
@@ -126,7 +126,7 @@ export class LiquidSkin {
   stretch(lx: number, lift: number): void {
     if (this.destroyed) return;
     tune(this.A, 520, 22); tune(this.sig, 420, 30);
-    this.B.t = this.clampX(lx, 56); this.A.t = clamp(lift, 5, 46); this.sig.t = clamp(22 - lift * 0.22, 11, 22);
+    const x = this.clampX(lx, 56); this.preferredB = x; this.B.t = x; this.A.t = clamp(lift, 5, 46); this.sig.t = clamp(22 - lift * 0.22, 11, 22);
     if (this.reduced) this.settleImmediate(); else this.wake();
   }
 
@@ -140,6 +140,18 @@ export class LiquidSkin {
     if (!this.host) this.rim.t = 0;
     if (this.reduced) { this.settleImmediate(); return; }
     this.ripple(this.B.v, 4); this.jy.vel += 0.16; this.wake();
+  }
+
+  /** Clamps meniscus B to the visible slice while gliding back to preferredB on return. */
+  syncVisibleX(minLocalX: number, maxLocalX: number): void {
+    if (this.destroyed || this.w <= 0) return;
+    const m = Math.min(this.w / 2, Math.max(24, this.r));
+    const lo = clamp(Number.isFinite(minLocalX) ? minLocalX : m, m, this.w - m);
+    const hi = clamp(Number.isFinite(maxLocalX) ? maxLocalX : this.w - m, lo, this.w - m);
+    const goal = clamp(this.preferredB ?? this.B.t, lo, hi);
+    const tMoved = Math.abs(this.B.t - goal) > 0.25, vOut = this.B.v < lo || this.B.v > hi;
+    if (tMoved) this.B.t = goal; if (vOut) { this.B.v = clamp(this.B.v, lo, hi); this.B.vel = 0; }
+    if (tMoved || vOut) { this.dirty = true; if (this.reduced) this.settleImmediate(); else this.wake(); }
   }
 
   /** Window-local point (x, y) after the jelly, relative to the window's top-left. */
@@ -169,7 +181,7 @@ export class LiquidSkin {
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility);
     this.mql?.removeEventListener?.("change", this.onMotion);
     if (this.host) { this.host.style.scale = this.prevHostStyle.scale; this.host.style.transformOrigin = this.prevHostStyle.origin; }
-    this.tf = ""; this.ripples = []; this.drop = { on: false, x: 0, y: 0, vy: 0 };
+    this.tf = ""; this.ripples = []; this.preferredB = null; this.drop = { on: false, x: 0, y: 0, vy: 0 };
     this.resetSprings(true);
     this.svg.style.scale = ""; this.svg.style.transformOrigin = ""; this.svg.removeAttribute("viewBox");
     this.clearPath(); this.clip?.setAttribute("d", "");

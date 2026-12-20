@@ -58,8 +58,8 @@ pub fn project_window_rect(rect: [i32; 4], v: Viewport, title: &str, is_linked: 
     let (cw, ch) = ((rel_x + raw_w).min(vw) - left, (rel_y + raw_h).min(vh) - top);
     let thin_chrome = title.trim().is_empty() && ch < 160.0 && cw > ch * 4.0;
     if !is_linked && (cw < 120.0 || ch < 130.0 || thin_chrome) { return None; }
-    let (rx, ry, rw, rh) = if is_linked && (cw < 120.0 || ch < 80.0) { (rel_x, rel_y, raw_w, raw_h) } else { (left, top, cw, ch) };
-    Some([round1(rx), round1(ry), round1(rw), round1(rh)])
+    if is_linked && (cw < 40.0 || ch < 40.0) { return None; }
+    Some([round1(left), round1(top), round1(cw), round1(ch)])
 }
 
 /// Filters out own-process, invisible, minimized, cloaked, desktop-shell, and untitled tool windows.
@@ -176,7 +176,11 @@ mod tests {
         assert_eq!(project_window_rect([-1770, 150, -870, 750], v, "Notes", false), Some([100.0, 100.0, 600.0, 400.0]));
         assert_eq!(project_window_rect([-2070, 0, -1470, 450], v, "Notes", false), Some([0.0, 0.0, 300.0, 300.0]));
         assert_eq!(project_window_rect([-2220, 0, -1800, 450], v, "Notes", false), None);
-        assert_eq!(project_window_rect([-2220, 0, -1800, 450], v, "Notes", true), Some([-200.0, 0.0, 280.0, 300.0]));
+        assert_eq!(project_window_rect([-2220, 0, -1800, 450], v, "Notes", true), Some([0.0, 0.0, 80.0, 300.0]));
+        assert_eq!(project_window_rect([-2400, 0, -1950, 450], v, "Notes", true), None);
+        assert_eq!(project_window_rect([-2220, 0, -1875, 450], v, "Notes", true), None);
+        assert_eq!(project_window_rect([100, 0, 550, 450], v, "Notes", true), None);
+        assert_eq!(project_window_rect([-1770, 1035, -870, 1500], v, "Notes", true), None);
         assert_eq!(project_window_rect([-1800, 0, -600, 150], v, "", false), None);
     }
 

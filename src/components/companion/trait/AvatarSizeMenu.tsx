@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Minus, Plus } from "lucide-react";
+import { detectWebTaskbarBottom } from "./traitBounds";
+import { getTraitOutfit, subscribeTraitOutfit } from "./accessories/traitOutfitStore";
 import "@/styles/avatarSize.css";
 
 export const AVATAR_MENU_EXIT_MS = 200;
@@ -22,6 +24,8 @@ interface Props {
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MENU_W = 196;
 const MENU_H = 48;
+const SIDE_HYST = 28;
+type MenuSide = "right" | "left" | "above" | "below";
 
 /** Right-click on the avatar: a small pill to make it bigger or smaller. Stays open for several taps. */
 export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, onGrow, onShrink, onClose }: Props): JSX.Element {
@@ -66,17 +70,41 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
   useLayoutEffect(() => {
     if (!open) return;
     const slot = body.closest<HTMLElement>(".trait-slot");
-    const right = body.getBoundingClientRect().left + gap + MENU_W < window.innerWidth - 8;
-    if (box.current) box.current.style.transformOrigin = right ? `-${gap}px 50%` : `${MENU_W + gap}px 50%`;
-
     let raf = 0;
     let lastX = -1e9;
     let lastY = -1e9;
+    let side: MenuSide | null = null;
     const place = () => {
       raf = 0;
+      const outfit = getTraitOutfit();
+      const gapRight = outfit.hand ? Math.ceil(gap + reach * 0.42) : gap;
+      const gapTop = outfit.head ? Math.ceil(gap + reach * 0.36) : gap;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const maxX = Math.max(8, vw - MENU_W - 8);
+      const bottomLimit = vh - 8 - detectWebTaskbarBottom();
+      const maxY = Math.max(8, bottomLimit - MENU_H);
       const c = body.getBoundingClientRect();
-      const x = Math.min(Math.max(8, right ? c.left + gap : c.left - gap - MENU_W), window.innerWidth - MENU_W - 8);
-      const y = Math.min(Math.max(8, c.top - MENU_H / 2), window.innerHeight - MENU_H - 8);
+      const fitsRight = (pad: number) => c.left + gapRight + MENU_W <= vw - 8 - pad;
+      const fitsLeft = (pad: number) => c.left - gap - MENU_W >= 8 + pad;
+      let next: MenuSide;
+      if (vw <= 420 || (!fitsRight(0) && !fitsLeft(0))) {
+        if (c.top - gapTop - MENU_H >= 8) next = "above";
+        else if (c.top + gap + MENU_H <= bottomLimit) next = "below";
+        else next = c.top - 8 >= bottomLimit - c.top ? "above" : "below";
+      } else if (side === "left") next = fitsRight(SIDE_HYST) ? "right" : fitsLeft(0) ? "left" : "right";
+      else next = fitsRight(0) ? "right" : "left";
+      if (next !== side) {
+        side = next;
+        if (box.current) {
+          box.current.style.transformOrigin = next === "right" ? `-${gapRight}px 50%`
+            : next === "left" ? `${MENU_W + gap}px 50%`
+            : next === "above" ? `50% ${MENU_H + gapTop}px` : `50% -${gap}px`;
+        }
+      }
+      const rawX = next === "right" ? c.left + gapRight : next === "left" ? c.left - gap - MENU_W : c.left - MENU_W / 2;
+      const rawY = next === "above" ? c.top - gapTop - MENU_H : next === "below" ? c.top + gap : c.top - MENU_H / 2;
+      const x = Math.min(Math.max(8, rawX), maxX);
+      const y = Math.min(Math.max(8, rawY), maxY);
       if (anchor.current && (Math.abs(x - lastX) > 0.1 || Math.abs(y - lastY) > 0.1)) {
         anchor.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
         lastX = x;
@@ -107,6 +135,9 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
     window.visualViewport?.addEventListener("resize", schedule, { passive: true });
     window.visualViewport?.addEventListener("scroll", schedule, { passive: true });
     slot?.addEventListener("pointerdown", startDrag, { passive: true });
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
+    mo?.observe(body, { attributes: true, attributeFilter: ["style"] });
+    const offOutfit = subscribeTraitOutfit(schedule);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     if (ro) {
       ro.observe(body);
@@ -116,6 +147,8 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
     return () => {
       if (raf) cancelAnimationFrame(raf);
       endDrag();
+      mo?.disconnect();
+      offOutfit();
       ro?.disconnect();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
@@ -123,7 +156,7 @@ export function AvatarSizeMenu({ open = true, body, reach, canGrow, canShrink, o
       window.visualViewport?.removeEventListener("scroll", schedule);
       slot?.removeEventListener("pointerdown", startDrag);
     };
-  }, [open, body, gap]);
+  }, [open, body, gap, reach]);
 
   const press = (which: "grow" | "shrink", run: () => void) => { setTap((t) => ({ which, n: (t?.n ?? 0) + 1 })); run(); };
   const exitStyle = closing

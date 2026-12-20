@@ -105,8 +105,11 @@ export function placeLinkHint(hint: HTMLSpanElement | null, layer: Point | null,
   if (!hint || !layer) return;
   const vw = typeof window === "undefined" ? 1440 : window.innerWidth;
   const vh = typeof window === "undefined" ? 900 : window.innerHeight;
-  const right = lx < base.w - 220;
-  const rawX = base.x - layer.x + (right ? lx + 46 : lx - 46);
+  const visMin = Math.max(0, -base.x);
+  const visMax = Math.min(base.w, vw - base.x);
+  const clampedLx = visMin <= visMax ? Math.min(visMax, Math.max(visMin, lx)) : (visMin + visMax) / 2;
+  const right = clampedLx < base.w - 220;
+  const rawX = base.x - layer.x + (right ? clampedLx + 46 : clampedLx - 46);
   const rawY = base.y - layer.y + 52;
   const hx = right ? Math.max(12, Math.min(vw - 168, rawX)) : Math.max(168, Math.min(vw - 12, rawX));
   const hy = Math.max(12, Math.min(vh - 46, rawY));

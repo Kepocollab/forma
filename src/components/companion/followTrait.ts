@@ -50,7 +50,8 @@ export function followDesktopTrait(
       if (r.left !== 0 || r.top !== 0) {
         const g = Math.round(gap * (0.45 + 0.55 * cachedZoom));
         const vw = window.innerWidth, vh = window.innerHeight;
-        const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, docked, avoidRect);
+        const orbR = Math.round((vw <= 639 ? 26 : 30) * cachedZoom);
+        const pos = computeCompanionSlotPos({ x: r.left, y: r.top }, { w: vw, h: vh }, width, cachedH, g, docked, avoidRect, orbR);
         if (managedWidth) {
           const nextW = `${pos.width}px`;
           if (el.style.width !== nextW) { el.style.width = nextW; el.dataset.followW = nextW; }
@@ -93,7 +94,7 @@ export function followDesktopTrait(
 
 export function followHomeTrait(root: HTMLElement | null): () => void {
   if (!root || typeof window === "undefined") return () => {};
-  let raf = 0, last = "", stopped = false, watched: HTMLElement | null = null;
+  let raf = 0, last = "", lastX = 0, lastY = 0, stopped = false, watched: HTMLElement | null = null, lastLq: HTMLElement | null = null;
   const mo = new MutationObserver(() => wake());
   const step = () => {
     raf = 0;
@@ -103,10 +104,19 @@ export function followHomeTrait(root: HTMLElement | null): () => void {
     if (body && body !== watched) { mo.disconnect(); watched = body; mo.observe(body, { attributes: true, attributeFilter: ["style"] }); }
     const lq = root.querySelector<HTMLElement>(".forma-lq");
     if (slot && body && lq) {
-      const sr = slot.getBoundingClientRect(), br = body.getBoundingClientRect();
+      if (lq !== lastLq) { lastLq = lq; lastX = 0; lastY = 0; last = ""; }
+      const sr = slot.getBoundingClientRect(), br = body.getBoundingClientRect(), lr = lq.getBoundingClientRect();
       const dx = br.left - (sr.left + sr.width / 2), dy = br.top - (sr.top + sr.height / 2);
-      const next = Math.hypot(dx, dy) > 0.4 ? `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` : "";
-      if (next !== last) { last = next; lq.style.transform = next; }
+      const minX = 12 - (lr.left - lastX), maxX = window.innerWidth - 12 - (lr.right - lastX);
+      const minY = 12 - (lr.top - lastY), maxY = window.innerHeight - 12 - (lr.bottom - lastY);
+      let rx = 0, ry = 0;
+      if (Math.hypot(dx, dy) > 0.4) {
+        const cx = minX <= maxX ? Math.min(maxX, Math.max(minX, dx)) : (minX + maxX) / 2;
+        const cy = minY <= maxY ? Math.min(maxY, Math.max(minY, dy)) : (minY + maxY) / 2;
+        if (Math.hypot(cx, cy) > 0.4) { rx = Math.round(cx * 10) / 10; ry = Math.round(cy * 10) / 10; }
+      }
+      const next = rx !== 0 || ry !== 0 ? `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0)` : "";
+      if (next !== last) { last = next; lastX = rx; lastY = ry; lq.style.transform = next; }
     }
   };
   const wake = () => { if (!stopped && !raf) raf = window.requestAnimationFrame(step); };

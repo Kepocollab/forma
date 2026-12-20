@@ -56,6 +56,17 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     if (p.moved || p.held) { suppressClick.current = true; void actor.current?.release(); }
     else if (cancelled) actor.current?.unpress();
   };
+  const movePress = useRef<(id: number, x: number, y: number) => void>(() => {});
+  movePress.current = (id, x, y) => {
+    const p = press.current;
+    if (!p || p.id !== id) return;
+    if (!p.moved && Math.hypot(x - p.x, y - p.y) > DRAG_SLOP) {
+      p.moved = true;
+      window.clearTimeout(p.timer);
+      if (!p.held) actor.current?.grab(p.x, p.y);
+    }
+    if (p.moved) actor.current?.move(x, y);
+  };
   const [step, setStep] = useState(readZoomStep);
   const zoom = (next: number) => {
     const at = Math.max(0, Math.min(ZOOM_STEPS.length - 1, next));
@@ -82,7 +93,10 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
     });
     drawer.hydrate(getTraitOutfit());
     const offOutfit = subscribeTraitOutfit((action) => { void drawer.runAction(action); });
-    const onMove = (e: PointerEvent): void => { drawer.pointCompass(e.clientX, e.clientY); };
+    const onMove = (e: PointerEvent): void => {
+      drawer.pointCompass(e.clientX, e.clientY);
+      movePress.current(e.pointerId, e.clientX, e.clientY);
+    };
     const onWinUp = (e: PointerEvent): void => { finishPress.current(e.pointerId, false); };
     const onWinCancel = (e: PointerEvent): void => { finishPress.current(e.pointerId, true); };
     const onWinBlur = (): void => { finishPress.current(null, true); };
@@ -125,14 +139,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>): void {
-    const p = press.current;
-    if (!p || p.id !== event.pointerId) return;
-    if (!p.moved && Math.hypot(event.clientX - p.x, event.clientY - p.y) > DRAG_SLOP) {
-      p.moved = true;
-      window.clearTimeout(p.timer);
-      if (!p.held) actor.current?.grab(p.x, p.y);
-    }
-    if (p.moved) actor.current?.move(event.clientX, event.clientY);
+    movePress.current(event.pointerId, event.clientX, event.clientY);
   }
 
   function finish(event: ReactPointerEvent<HTMLButtonElement>, cancelled: boolean): void {
@@ -159,7 +166,7 @@ export function TraitCompanion({ base, cue, tether, bounds, label, expanded, cla
           setMenuOpen(true);
         }
       }}
-      onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)} onLostPointerCapture={(e) => finish(e, true)}>
+      onPointerUp={(e) => finish(e, false)} onPointerCancel={(e) => finish(e, true)}>
       <span className="trait-body" aria-hidden="true"><TraitFigure uid={uid} /></span>
       {menuPresent && menu && <AvatarSizeMenu open={menuOpen} body={menu.body} reach={menu.reach} canGrow={step < ZOOM_STEPS.length - 1} canShrink={step > 0}
         onGrow={() => zoom(step + 1)} onShrink={() => zoom(step - 1)} onClose={() => setMenuOpen(false)} />}

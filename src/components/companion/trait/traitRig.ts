@@ -1,4 +1,5 @@
 import { areSpringsSettled, clamp, createSprings, rubberBand, snapSpringsToTargets, stepPendulum, type Pendulum } from "./traitPhysics";
+import { bounceWallAxis, clampBodyToWall, computeSafeTraitBox, resolveStageBottomChrome, type TraitSafeBox } from "./traitBounds";
 import { TraitTrail } from "./traitTrail";
 import { SlotRect } from "./slotRect";
 import { addFresh } from "./addFresh";
@@ -27,27 +28,15 @@ const onPointerMove = (e: PointerEvent): void => {
 const onPointerLeave = (): void => { pointer.t = -1e9; };
 const onVisibility = (): void => { if (!document.hidden) for (const rig of rigs) rig.wake(); };
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => { window.setTimeout(resolve, ms); });
-const must = <T extends Element>(root: Element, selector: string): T => {
-  const el = root.querySelector<T>(selector);
-  if (!el) throw new Error(`Trait rig is missing ${selector}`);
-  return el;
-};
+const must = <T extends Element>(root: Element, selector: string): T => { const el = root.querySelector<T>(selector); if (!el) throw new Error(`Trait rig is missing ${selector}`); return el; };
 
 /** Physics, gaze and GPU-composited rendering of the Trait. Halts rAF cleanly when settled. */
 export class TraitRig {
   protected readonly s = createSprings();
   private readonly springs = Object.values(this.s);
-  protected mode: TraitMode = "idle";
-  protected base: TraitBase = "idle";
-  protected token = 0;
-  protected omega = 0;
-  protected combo = 0;
-  protected fallBase = 0;
-  protected look: { dx: number; dy: number } | null = null;
-  protected readonly reduced: boolean;
-  protected readonly stage: HTMLElement;
-  protected readonly ground: SVGPathElement;
-  protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null, safe: false };
+  protected mode: TraitMode = "idle"; protected base: TraitBase = "idle"; protected token = 0; protected omega = 0; protected combo = 0; protected fallBase = 0;
+  protected look: { dx: number; dy: number } | null = null; protected readonly reduced: boolean; protected readonly stage: HTMLElement; protected readonly ground: SVGPathElement;
+  protected readonly drag = { x: 0, y: 0, resX: 0, resY: 0, pend: { theta: 0, omega: 0 } as Pendulum, bounds: null as DOMRect | null, vpW: 0, vpH: 0, stageEl: null as HTMLElement | null };
   protected size = 56; protected zoom = 1; protected slotX = 0; protected slotY = 0; protected ink = "#181613";
   private readonly body: HTMLElement; private readonly rootLayer: HTMLElement; private readonly propsLayer: HTMLElement;
   private readonly faceLayer: HTMLElement; private readonly eyesLayer: HTMLElement; private readonly arcs: SVGGElement;
@@ -60,23 +49,13 @@ export class TraitRig {
   protected dead = false;
 
   constructor(protected readonly slot: HTMLElement, protected readonly opts: TraitOptions) {
-    this.slotRect = new SlotRect(slot);
-    this.body = must<HTMLElement>(slot, ".trait-body");
-    this.stage = must<HTMLElement>(slot, ".trait-stage");
-    this.rootLayer = must<HTMLElement>(slot, ".trait-root-layer");
-    this.propsLayer = must<HTMLElement>(slot, ".trait-props-layer");
-    this.faceLayer = must<HTMLElement>(slot, ".trait-face-layer");
-    this.eyesLayer = must<HTMLElement>(slot, ".trait-eyes-layer");
-    this.arcs = must<SVGGElement>(slot, ".p-arcs");
-    this.ground = must<SVGPathElement>(slot, ".trait-ground");
-    this.stars = [...slot.querySelectorAll<SVGPathElement>(".p-star")];
-    this.trail = new TraitTrail(slot);
+    this.slotRect = new SlotRect(slot); this.body = must<HTMLElement>(slot, ".trait-body"); this.stage = must<HTMLElement>(slot, ".trait-stage");
+    this.rootLayer = must<HTMLElement>(slot, ".trait-root-layer"); this.propsLayer = must<HTMLElement>(slot, ".trait-props-layer");
+    this.faceLayer = must<HTMLElement>(slot, ".trait-face-layer"); this.eyesLayer = must<HTMLElement>(slot, ".trait-eyes-layer");
+    this.arcs = must<SVGGElement>(slot, ".p-arcs"); this.ground = must<SVGPathElement>(slot, ".trait-ground");
+    this.stars = [...slot.querySelectorAll<SVGPathElement>(".p-star")]; this.trail = new TraitTrail(slot);
     this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (rigs.size === 0) {
-      window.addEventListener("pointermove", onPointerMove, { passive: true });
-      document.documentElement.addEventListener("pointerleave", onPointerLeave);
-      document.addEventListener("visibilitychange", onVisibility);
-    }
+    if (rigs.size === 0) { window.addEventListener("pointermove", onPointerMove, { passive: true }); document.documentElement.addEventListener("pointerleave", onPointerLeave); document.addEventListener("visibilitychange", onVisibility); }
     if (typeof ResizeObserver !== "undefined") { this.wakeRo = new ResizeObserver(() => { if (!this.dead && this.zeroSized && this.slotRect.refresh().width >= 1) { this.zeroSized = false; this.wake(); } }); this.wakeRo.observe(slot); }
     rigs.add(this);
   }
@@ -85,36 +64,36 @@ export class TraitRig {
   wake(): void { if (!this.dead && !this.raf && !document.hidden) { this.last = performance.now(); this.raf = window.requestAnimationFrame(this.tick); } }
 
   destroy(): void {
-    this.dead = true; this.token += 1;
-    window.cancelAnimationFrame(this.raf); this.raf = 0;
+    this.dead = true; this.token += 1; window.cancelAnimationFrame(this.raf); this.raf = 0;
     window.clearTimeout(this.blinkTimer); window.clearTimeout(this.blinkClearTimer);
     for (const timer of this.flashTimers.values()) window.clearTimeout(timer);
-    this.wakeRo?.disconnect(); this.trail.destroy(); this.slotRect.destroy();
-    rigs.delete(this);
-    if (rigs.size === 0) {
-      window.removeEventListener("pointermove", onPointerMove);
-      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
-      document.removeEventListener("visibilitychange", onVisibility);
-    }
+    this.wakeRo?.disconnect(); this.trail.destroy(); this.slotRect.destroy(); rigs.delete(this);
+    if (rigs.size === 0) { window.removeEventListener("pointermove", onPointerMove); document.documentElement.removeEventListener("pointerleave", onPointerLeave); document.removeEventListener("visibilitychange", onVisibility); }
   }
 
   refreshSlotRect(): DOMRect { return this.slotRect.refresh(); }
   protected syncSlot(): DOMRect { const r = this.slotRect.get(); if (r.width >= 1) { this.size = r.width; this.slotX = r.left + r.width / 2; this.slotY = r.top + r.height / 2; } return r; }
-
+  protected safeBox(): TraitSafeBox | null {
+    if (typeof window === "undefined") return null;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (!this.drag.bounds || this.drag.vpW !== vw || this.drag.vpH !== vh) {
+      const el = this.drag.stageEl?.isConnected ? this.drag.stageEl : (this.opts.bounds ? this.slot.closest<HTMLElement>(this.opts.bounds) : null);
+      this.drag.stageEl = el; this.drag.bounds = el?.getBoundingClientRect() ?? new DOMRect(0, 0, vw, vh);
+      this.drag.vpW = vw; this.drag.vpH = vh;
+    }
+    return computeSafeTraitBox(this.drag.bounds, this.size, Math.max(this.s.sz.v, this.zoom), undefined, resolveStageBottomChrome(this.drag.stageEl));
+  }
   /** Live viewport center of the companion body without triggering DOM layout reflow. */
   liveCenter(): { x: number; y: number } | null {
     const r = this.slotRect.get();
     if (r.width < 1) return null;
-    const dragging = this.mode === "hold" || this.mode === "drag";
-    const [bx, by] = this.bodyOffset(dragging, r.width * 0.52 * this.s.sz.v);
+    const [bx, by] = this.bodyOffset(this.mode === "hold" || this.mode === "drag", r.width * 0.52 * this.s.sz.v);
     return { x: r.left + r.width / 2 + bx, y: r.top + r.height / 2 + by };
   }
 
   protected face(eyes: Eyes, mouth: Mouth = "none", brows: Brows = "none"): void {
     const d = this.stage.dataset;
-    if (d.eyes !== eyes) d.eyes = eyes;
-    if (d.mouth !== mouth) d.mouth = mouth;
-    if (d.brows !== brows) d.brows = brows;
+    if (d.eyes !== eyes) d.eyes = eyes; if (d.mouth !== mouth) d.mouth = mouth; if (d.brows !== brows) d.brows = brows;
   }
 
   protected state(name: "think" | "work" | "sweat" | "ground", on: boolean): void { this.stage.classList.toggle(`s-${name}`, on); }
@@ -135,9 +114,7 @@ export class TraitRig {
     this.blinkTimer = window.setTimeout(() => {
       if (this.dead) return;
       const eyes = this.stage.dataset.eyes;
-      if (eyes === "neutral" || eyes === "wide") {
-        this.blinkNow(); if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240);
-      }
+      if (eyes === "neutral" || eyes === "wide") { this.blinkNow(); if (Math.random() < 0.22) window.setTimeout(() => { if (!this.dead) this.blinkNow(); }, 240); }
       this.scheduleBlink();
     }, 2300 + Math.random() * 4200);
   }
@@ -160,14 +137,10 @@ export class TraitRig {
 
   protected applyBasePose(): void {
     this.mode = this.base; this.look = null; this.prox = null;
-    this.state("think", this.base === "think" || this.base === "repair");
-    this.state("work", this.base === "work");
-    this.state("sweat", false); this.state("ground", false);
-    this.stage.classList.remove("s-hand", "f-snap");
-    if (this.base === "listen") this.face("neutral", "smile");
-    else if (this.base === "think") this.face("neutral", "hmm", "raise");
-    else if (this.base === "repair") this.face("neutral", "flat", "focus");
-    else if (this.base === "work") this.face("neutral", "tongue", "focus");
+    this.state("think", this.base === "think" || this.base === "repair"); this.state("work", this.base === "work");
+    this.state("sweat", false); this.state("ground", false); this.stage.classList.remove("s-hand", "f-snap");
+    if (this.base === "listen") this.face("neutral", "smile"); else if (this.base === "think") this.face("neutral", "hmm", "raise");
+    else if (this.base === "repair") this.face("neutral", "flat", "focus"); else if (this.base === "work") this.face("neutral", "tongue", "focus");
     else this.face("neutral");
     this.wake();
   }
@@ -210,14 +183,12 @@ export class TraitRig {
     if (m === "fall" || m === "tumble" || m === "dizzy") { tx = 0; ty = 0; }
     s.gx.t = tx; s.gy.t = ty;
 
+    const linked = typeof document !== "undefined" && document.documentElement.dataset.linkActive === "true";
+    const box = dragging || ((m === "land" || m === "home") && !linked) ? this.safeBox() : null;
     if (dragging) {
       let px = this.drag.x - this.slotX, py = this.drag.y - this.slotY;
       if (this.opts.tether === "leash") [px, py] = rubberBand(px, py, this.size * 2.4);
-      else if (this.drag.bounds) {
-        const b = this.drag.bounds, safe = this.drag.safe;
-        px = clamp(this.drag.x, b.left + S * (safe ? 1.5 : 0.6), b.right - S * (safe ? 1.5 : 0.6)) - this.slotX;
-        py = clamp(this.drag.y, b.top + S * (safe ? 1.5 : 0.2), b.bottom - S * (safe ? 1.65 : 1.1)) - this.slotY;
-      }
+      if (box) { px = clamp(px, box.minX - this.slotX, box.maxX - this.slotX); py = clamp(py, box.minY - hang - this.slotY, box.maxY - hang - this.slotY); }
       s.px.t = px; s.py.t = py;
       s.sy.t = 1.1 + Math.min(Math.hypot(s.px.vel, s.py.vel) / 5000, 0.1); s.sx.t = 0.98 / s.sy.t;
     }
@@ -228,22 +199,50 @@ export class TraitRig {
       else if (this.omega < 260) { this.mode = "settle"; s.rot.t = Math.ceil(s.rot.v / 360) * 360; s.rot.tune(130, 13); this.face("neutral", "smile"); }
     }
     if (m === "settle" && Math.abs(s.rot.v - s.rot.t) < 0.8 && Math.abs(s.rot.vel) < 10) { this.combo = 0; this.omega = 0; this.rest(); }
-    if (m === "home" && Math.hypot(s.px.v, s.py.v) < 1.5 && Math.hypot(s.px.vel, s.py.vel) < 20) this.rest();
+    if (m === "home" && Math.hypot(s.px.v - s.px.t, s.py.v - s.py.t) < 1.5 && Math.hypot(s.px.vel, s.py.vel) < 20) this.rest();
     const quiet = !live && QUIET_BASES.includes(m);
     s.bob.t = BOBBING.includes(m) && !quiet && !this.reduced ? 1 : 0;
 
+    const bounce = !dragging && (m === "land" || m === "home") && box !== null;
+    const includeOrigin = this.opts.tether !== "stay" && m === "home";
+    const rawMinRx = box ? box.minX - this.slotX : 0, rawMaxRx = box ? box.maxX - this.slotX : 0;
+    const rawMinRy = box ? box.minY - this.slotY : 0, rawMaxRy = box ? box.maxY - this.slotY : 0;
+    const minRx = includeOrigin ? Math.min(rawMinRx, 0) : rawMinRx, maxRx = includeOrigin ? Math.max(rawMaxRx, 0) : rawMaxRx;
+    const minRy = includeOrigin ? Math.min(rawMinRy, 0) : rawMinRy, maxRy = includeOrigin ? Math.max(rawMaxRy, 0) : rawMaxRy;
+    let hitX = 0, hitY = 0;
     const pend = this.drag.pend, steps = Math.ceil(dt * 240), h = dt / steps;
     for (let i = 0; i < steps; i++) {
       if (dragging && !this.reduced) stepPendulum(pend, hang, s.px.accel(), s.py.accel(), h);
       for (const spring of this.springs) if (!((spinning || dragging) && spring === s.rot)) spring.step(h);
+      if (bounce) {
+        const rx = bounceWallAxis(s.px.v, s.px.vel, s.px.t, minRx, maxRx), ry = bounceWallAxis(s.py.v, s.py.vel, s.py.t, minRy, maxRy);
+        s.px.v = rx.v; s.px.vel = rx.vel; s.px.t = rx.target; if (rx.hitSpeed > hitX) hitX = rx.hitSpeed;
+        s.py.v = ry.v; s.py.vel = ry.vel; s.py.t = ry.target; if (ry.hitSpeed > hitY) hitY = ry.hitSpeed;
+      }
+    }
+    if (!this.reduced) {
+      if (hitX > 180) { const k = Math.min(1, hitX / 1200); s.sx.vel -= 3.2 * k; s.sy.vel += 2.6 * k; }
+      if (hitY > 180) { const k = Math.min(1, hitY / 1200); s.sy.vel -= 3.2 * k; s.sx.vel += 2.6 * k; }
     }
     if (this.reduced) for (const spring of this.springs) if (!dragging || (spring !== s.px && spring !== s.py)) spring.snap(spring.t);
     if (dragging) {
+      if (box) {
+        const th = this.reduced ? 0 : pend.theta;
+        const rawX = this.slotX + s.px.v + hang * Math.sin(th) + this.drag.resX;
+        const rawY = this.slotY + s.py.v + hang * Math.cos(th) + this.drag.resY;
+        const wc = clampBodyToWall(rawX, rawY, box);
+        const pushingX = (wc.wallX < 0 && (this.drag.x <= box.minX || rawX < box.minX - 0.5)) || (wc.wallX > 0 && (this.drag.x >= box.maxX || rawX > box.maxX + 0.5));
+        const pushingY = (wc.wallY < 0 && (this.drag.y <= box.minY - hang || rawY < box.minY - 0.5)) || (wc.wallY > 0 && (this.drag.y >= box.maxY - hang || rawY > box.maxY + 0.5));
+        if (pushingX || pushingY) {
+          if ((pushingX && Math.sign(Math.sin(th)) === wc.wallX) || pushingY) { pend.omega *= 0.85; pend.theta *= 0.9; }
+          if (!this.reduced) { if (pushingX) { s.sx.t = 0.94; s.sy.t = 1.05; } else { s.sy.t = 0.94; s.sx.t = 1.05; } }
+        }
+      }
       s.rot.v = -pend.theta * DEG; s.rot.vel = -pend.omega * DEG; s.rot.t = s.rot.v;
       const decay = Math.exp(-dt / 0.13); this.drag.resX *= decay; this.drag.resY *= decay;
     }
 
-    const [bx, by] = this.bodyOffset(dragging, hang);
+    const [bx, by] = this.bodyOffset(dragging, hang, box);
     const away = dragging || Math.hypot(bx, by) > 1;
     if (away !== this.away) { this.away = away; this.slot.toggleAttribute("data-away", away); }
     if (!this.reduced && (m === "drag" || ((m === "land" || m === "home") && Math.hypot(s.px.vel, s.py.vel) > 90))) this.trail.add(this.slotX + bx, this.slotY + by, now);
@@ -251,33 +250,32 @@ export class TraitRig {
     const canSleep = quiet && !dragging && (this.opts.tether === "stay" || !away) && !this.trail.active() && areSpringsSettled(this.springs);
     if (canSleep) snapSpringsToTargets(this.springs);
     if (!this.animating && !canSleep) { this.animating = true; this.slot.setAttribute("data-animating", "true"); }
-    this.render(dt, t, dragging, hang);
+    this.render(dt, t, dragging, hang, box);
     return !canSleep;
   }
 
-  protected bodyOffset(dragging: boolean, hang: number): [number, number] {
+  protected bodyOffset(dragging: boolean, hang: number, box?: TraitSafeBox | null): [number, number] {
     const s = this.s;
     if (!dragging) return [s.px.v, s.py.v];
     const th = this.reduced ? 0 : this.drag.pend.theta;
-    return [s.px.v + hang * Math.sin(th) + this.drag.resX, s.py.v + hang * Math.cos(th) + this.drag.resY];
+    let bx = s.px.v + hang * Math.sin(th) + this.drag.resX, by = s.py.v + hang * Math.cos(th) + this.drag.resY;
+    const b = box === undefined ? this.safeBox() : box;
+    if (b) { const c = clampBodyToWall(this.slotX + bx, this.slotY + by, b); bx = c.x - this.slotX; by = c.y - this.slotY; }
+    return [bx, by];
   }
 
-  private write(el: Element, value: string, apply: () => void): void { if (this.written.get(el) === value) return; this.written.set(el, value); apply(); }
+  private writeTransform(el: HTMLElement, value: string): void { if (this.written.get(el) === value) return; this.written.set(el, value); el.style.transform = value; }
 
-  private render(dt: number, t: number, dragging: boolean, hang: number): void {
+  private render(dt: number, t: number, dragging: boolean, hang: number, box: TraitSafeBox | null): void {
     const s = this.s, m = this.mode, k = s.sz.v, f = (n: number, p = 2) => n.toFixed(p), pxUnit = (this.size * 2.79) / 240;
     this.bobPhase += dt * (m === "think" ? 0.9 : 1.25);
     const oy = s.oy.v + s.bob.v * Math.sin(this.bobPhase + this.seed) * (m === "think" ? 2.4 : 1.8), shift = 43 * k * (1 - s.sy.v) * s.an.v;
-    const rootCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f((oy + shift) * pxUnit)}px, 0) scale3d(${f(s.sx.v * k, 4)}, ${f(s.sy.v * k, 4)}, 1) rotate(${f(s.rot.v)}deg)`;
-    this.write(this.rootLayer, rootCss, () => { this.rootLayer.style.transform = rootCss; });
-    const propsCss = `translate3d(${f(s.ox.v * pxUnit)}px, ${f(oy * pxUnit)}px, 0) scale(${f(k, 4)})`;
-    this.write(this.propsLayer, propsCss, () => { this.propsLayer.style.transform = propsCss; });
-    const faceCss = `translate3d(${f(s.gx.v * 2.6 * pxUnit, 2)}px, ${f(s.gy.v * 2 * pxUnit, 2)}px, 0)`;
-    this.write(this.faceLayer, faceCss, () => { this.faceLayer.style.transform = faceCss; });
-    const eyesCss = `translate3d(${f(s.gx.v * 4.2 * pxUnit, 2)}px, ${f(s.gy.v * 3.4 * pxUnit, 2)}px, 0)`;
-    this.write(this.eyesLayer, eyesCss, () => { this.eyesLayer.style.transform = eyesCss; });
-    const [bx, by] = this.bodyOffset(dragging, hang), bodyT = `translate3d(${f(bx, 1)}px, ${f(by, 1)}px, 0)`;
-    this.write(this.body, bodyT, () => { this.body.style.transform = bodyT; });
+    this.writeTransform(this.rootLayer, `translate3d(${f(s.ox.v * pxUnit)}px, ${f((oy + shift) * pxUnit)}px, 0) scale3d(${f(s.sx.v * k, 4)}, ${f(s.sy.v * k, 4)}, 1) rotate(${f(s.rot.v)}deg)`);
+    this.writeTransform(this.propsLayer, `translate3d(${f(s.ox.v * pxUnit)}px, ${f(oy * pxUnit)}px, 0) scale(${f(k, 4)})`);
+    this.writeTransform(this.faceLayer, `translate3d(${f(s.gx.v * 2.6 * pxUnit, 2)}px, ${f(s.gy.v * 2 * pxUnit, 2)}px, 0)`);
+    this.writeTransform(this.eyesLayer, `translate3d(${f(s.gx.v * 4.2 * pxUnit, 2)}px, ${f(s.gy.v * 3.4 * pxUnit, 2)}px, 0)`);
+    const [bx, by] = this.bodyOffset(dragging, hang, box);
+    this.writeTransform(this.body, `translate3d(${f(bx, 1)}px, ${f(by, 1)}px, 0)`);
 
     const spun = m === "spin" || m === "fall" || m === "settle";
     const speed = spun ? clamp((Math.abs(s.rot.vel) - 700) / 1500, 0, 0.85) : 0;

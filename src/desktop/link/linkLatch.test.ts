@@ -2,15 +2,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearLinkHint, placeLinkHint, syncSkinGeometry, type LinkDomRefs, type SkinEntry } from "./linkDom";
-import { clampPerchToViewport, computePerchY, isEscapeBlockedByUi, shouldBreakLink, SNAP_LIFT } from "./linkPerch";
+import { clampPerchToViewport, computePerchY, computeVisiblePerchSpan, isEscapeBlockedByUi, shouldBreakLink, SNAP_LIFT } from "./linkPerch";
 import { latchWindow } from "./linkZone";
-import type { LinkWindow } from "./windowTargets";
+import { LiquidSkin } from "./liquidSkin";
+import { realWindowTargets, setRealWindows, type LinkWindow } from "./windowTargets";
 
 const origWindow = globalThis.window;
+const origRaf = globalThis.requestAnimationFrame;
+const origCaf = globalThis.cancelAnimationFrame;
 
 afterEach(() => {
   if (origWindow === undefined) delete (globalThis as { window?: unknown }).window;
   else (globalThis as { window?: unknown }).window = origWindow;
+  if (origRaf === undefined) delete (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+  else (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = origRaf;
+  if (origCaf === undefined) delete (globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame;
+  else (globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = origCaf;
+  setRealWindows([]);
 });
 
 function makeDomRefs(): LinkDomRefs {
@@ -76,6 +84,42 @@ describe("linkPerch: smooth perch, pull-off snap, and Escape guard", () => {
     expect(latchWindow(null, "a", "a")).toBeNull();
     expect(latchWindow("a", "b", "a")).toBe("b");
     expect(latchWindow(null, "b", "a")).toBe("b");
+  });
+
+  it("computes visible perch spans across partial edges, bottom stop visH=44, and full off-screen", () => {
+    const left = computeVisiblePerchSpan({ x: -200, y: 120, w: 500, h: 400 }, 1280, 800, 1, true, false, null);
+    expect(left.usable).toBe(true);
+    expect(left.visW).toBe(300);
+    expect(left.minLocalX).toBeGreaterThanOrEqual(200);
+    expect(left.minLocalX).toBeLessThanOrEqual(left.maxLocalX);
+
+    const right = computeVisiblePerchSpan({ x: 1000, y: 120, w: 500, h: 400 }, 1280, 800, 1, true, false, null);
+    expect(right.usable).toBe(true);
+    expect(right.visW).toBe(280);
+    expect(right.maxLocalX).toBeLessThanOrEqual(280);
+    expect(right.minLocalX).toBeLessThanOrEqual(right.maxLocalX);
+
+    const bottomStop = computeVisiblePerchSpan({ x: 200, y: 708, w: 500, h: 400 }, 1280, 800, 1, true, false, null);
+    expect(bottomStop.usable).toBe(true);
+    expect(bottomStop.visH).toBe(44);
+
+    expect(computeVisiblePerchSpan({ x: -560, y: 120, w: 500, h: 400 }, 1280, 800, 1, true, false, null).usable).toBe(false);
+    expect(computeVisiblePerchSpan({ x: 200, y: 760, w: 500, h: 400 }, 1280, 800, 1, true, false, null).usable).toBe(false);
+    expect(computeVisiblePerchSpan({ x: 200, y: -80, w: 500, h: 400 }, 1280, 800, 1, true, false, null).usable).toBe(false);
+    expect(computeVisiblePerchSpan({ x: 0, y: -10, w: 1280, h: 800 }, 1280, 800, 1, true, true, null).usable).toBe(true);
+  });
+
+  it("protects headwear, hand tools at 1.45x zoom, and clears the 48px Web Desktop taskbar", () => {
+    const outfit = { head: "wizard", hand: "brush" };
+    const topLeft = clampPerchToViewport(-50, -50, 1280, 800, 1.45, true, outfit);
+    const botRight = clampPerchToViewport(2000, 2000, 1280, 800, 1.45, true, outfit);
+    // r = 40.6, lift = 37, top margin = ceil(40.6*2.02)+10 = 93 -> minY >= 130
+    expect(topLeft.y).toBeGreaterThanOrEqual(130);
+    // right margin = ceil(40.6*2.12)+10 = 97 -> maxX <= 1183
+    expect(botRight.x).toBeLessThanOrEqual(1183);
+    // Taskbar clearance: 800 - 48 - 12 = 740
+    expect(botRight.y).toBeLessThanOrEqual(740);
+    expect(computePerchY(0, -5, true, false, 1.45, outfit)).toBeGreaterThanOrEqual(130);
   });
 });
 
@@ -143,6 +187,54 @@ describe("linkDom: layer-offset memoization, ring reset, and viewport hint clamp
     expect(Number.parseFloat((refs.hint?.style.translate ?? "0 0").split(" ")[1] ?? "0")).toBeGreaterThanOrEqual(12);
     clearLinkHint(refs.hint);
     expect(refs.hint?.dataset.show).toBeUndefined();
+  });
+});
+
+describe("LiquidSkin.syncVisibleX and onScreen window filtering", () => {
+  it("clamps meniscus B immediately on exit and smoothly targets preferredB on return", () => {
+    let rafSeq = 0;
+    (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = () => { rafSeq += 1; return rafSeq; };
+    (globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = () => {};
+    const svg = {
+      dataset: {} as Record<string, string>,
+      style: {} as Record<string, string>,
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    } as unknown as SVGSVGElement;
+    const pathEl = { setAttribute: () => {}, getAttribute: () => "" } as unknown as SVGPathElement;
+    const skin = new LiquidSkin(null, pathEl, svg);
+    skin.resize(500, 400, 12);
+    skin.land(250, 1);
+    expect(skin.B.v).toBe(250);
+    expect(skin.B.t).toBe(250);
+
+    // Pushed right: only local [0, 140] is visible -> both B.t and B.v clamp immediately with zero velocity.
+    skin.syncVisibleX(0, 140);
+    expect(skin.B.t).toBe(140);
+    expect(skin.B.v).toBe(140);
+    expect(skin.B.vel).toBe(0);
+
+    // Window returns on screen: B.t glides back to preferredB (250) without teleporting B.v.
+    skin.syncVisibleX(0, 500);
+    expect(skin.B.t).toBe(250);
+    expect(skin.B.v).toBe(140);
+    skin.destroy();
+  });
+
+  it("ignores real windows explicitly flagged onScreen: false and accepts >=40x40 slivers", () => {
+    setRealWindows([
+      { id: "real-1", app: "Notes", title: "A", pid: 10, windowId: 1, x: 0, y: 0, w: 400, h: 300, onScreen: false },
+      { id: "real-2", app: "Finder", title: "B", pid: 11, windowId: 2, x: 20, y: 20, w: 600, h: 50, onScreen: true },
+      { id: "real-3", app: "Dock", title: "C", pid: 12, windowId: 3, x: 0, y: 0, w: 30, h: 20, onScreen: true },
+    ]);
+    expect(realWindowTargets().map((w) => w.id)).toEqual(["real-2"]);
+  });
+
+  it("keeps Trait welded to meniscus B while gliding back to preferredB on window return", () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), "src/desktop/link/useLinkTracking.ts"), "utf8");
+    expect(src).toContain("bGliding");
+    expect(src).toContain("lastPerchX");
+    expect(src).toContain("if (morphing || bGliding) schedule()");
   });
 });
 

@@ -1,15 +1,17 @@
 /** Lifecycle observers, layer-origin cache, and liquid-skin geometry sync for useLinkController. */
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, readZoom } from "@/components/companion/trait/avatarZoom";
 import { traitActorOf, type TraitSendActor } from "@/components/companion/trait/traitSendActor";
 import { LiquidSkin } from "./liquidSkin";
 import { syncSkinGeometry, type LinkDomRefs, type SkinEntry } from "./linkDom";
-import { computePerchY, clampPerchToViewport } from "./linkPerch";
+import { computePerchY, clampPerchToViewport, computeVisiblePerchSpan } from "./linkPerch";
 import type { LinkedWindowInfo, LinkPhase, Point, WinBox } from "./linkTypes";
 import { linkWindowById, subscribeWindowTargets, surfaceColor, type LinkWindow } from "./windowTargets";
 
 const NOTICE_MS = 450;
 const INFO_THROTTLE_MS = 180;
+const OFFSCREEN_GRACE_MS = 220;
 const DRAGGING = "[data-dragging-companion]";
 const SLOT = '[data-testid="desktop-companion-orb"]';
 
@@ -95,14 +97,17 @@ export function useLinkTracking({
   const perchNow = useCallback((hop: boolean, snapToViewport = false) => {
     const cur = skin.current, a = getActor();
     if (!cur || !a) return;
-    const p = cur.s.perch(), zoom = readZoom(), hasHost = cur.el !== null;
+    const zoom = readZoom(), hasHost = cur.el !== null;
     const explicitMax = cur.el ? cur.el.dataset.maximized === "true" : false;
-    const rawPy = computePerchY(cur.base.y, p.y, hasHost, explicitMax, zoom);
-    const { x: px, y: py } = clampPerchToViewport(
-      cur.base.x + p.x, rawPy, window.innerWidth, window.innerHeight, zoom, hasHost,
-    );
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const baseSize = a.refreshSlotRect().width || 56;
+    const span = computeVisiblePerchSpan(cur.base, vw, vh, zoom, hasHost, explicitMax, undefined, baseSize);
+    if (span.usable) cur.s.syncVisibleX(span.minLocalX, span.maxLocalX);
+    const p = cur.s.perch();
+    const rawPy = computePerchY(cur.base.y, p.y, hasHost, explicitMax, zoom, undefined, baseSize);
+    const { x: px, y: py } = clampPerchToViewport(cur.base.x + p.x, rawPy, vw, vh, zoom, hasHost, undefined, baseSize);
     if (snapToViewport) {
-      const lift = (a.refreshSlotRect().width || 56) * 0.46 * zoom;
+      const lift = baseSize * 0.46 * zoom;
       a.snapTo(px, py - lift);
       return;
     }
@@ -114,8 +119,9 @@ export function useLinkTracking({
     if (!enabled || phase === "idle") return undefined;
     let raf = 0, stopped = false, observedEl: HTMLElement | null = null;
     let lastMeta: { id: string; title: string; z: number; w: number; h: number } | null = null;
-    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0, infoTimer = 0, lastInfoAt = 0;
+    let ro: ResizeObserver | null = null, resized = false, settleTimer = 0, infoTimer = 0, offscreenTimer = 0, lastInfoAt = 0, lastPerchX = Number.NaN;
     const clearInfoTimer = () => { if (infoTimer) { window.clearTimeout(infoTimer); infoTimer = 0; } };
+    const clearOffscreenTimer = () => { if (offscreenTimer) { window.clearTimeout(offscreenTimer); offscreenTimer = 0; } };
     const scheduleInfo = (delayMs: number) => {
       clearInfoTimer();
       infoTimer = window.setTimeout(() => {
@@ -146,6 +152,7 @@ export function useLinkTracking({
       if (stopped) return;
       const w = linkWindowById(target.current);
       if (!w) {
+        clearOffscreenTimer();
         bindEl(null);
         if (phaseRef.current === "linked") unlink(true, true);
         else { skin.current?.s.destroy(); skin.current = null; target.current = null; setPhase("idle"); }
@@ -167,33 +174,60 @@ export function useLinkTracking({
       const dimsChanged = Boolean(cur && lastMeta !== null && (
         Math.abs(lastMeta.w - cur.base.w) > 0.5 || Math.abs(lastMeta.h - cur.base.h) > 0.5
       ));
+      let bGliding = false;
       if (cur && phaseRef.current === "linked") {
-        if (lastMeta === null) lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
-        if (coreChanged) {
-          clearInfoTimer();
-          lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
-          lastInfoAt = performance.now();
-          perchNow(false, doSnap);
-          setInfo(infoOf(w, cur.base));
-        } else if (dimsChanged || sizeMoved || doSnap) {
-          lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
-          perchNow(false, doSnap);
-          const now = performance.now();
-          if (!morphing && now - lastInfoAt >= INFO_THROTTLE_MS && !infoTimer) {
-            lastInfoAt = now;
-            setInfo(infoOf(w, cur.base));
-          } else {
-            scheduleInfo(INFO_THROTTLE_MS);
+        const baseSize = document.querySelector<HTMLElement>(SLOT)?.clientWidth || 56;
+        const span = computeVisiblePerchSpan(
+          cur.base, window.innerWidth, window.innerHeight, readZoom(), cur.el !== null, cur.el?.dataset.maximized === "true", undefined, baseSize,
+        );
+        if (!span.usable) {
+          if (!offscreenTimer) {
+            offscreenTimer = window.setTimeout(() => {
+              offscreenTimer = 0;
+              if (!stopped && phaseRef.current === "linked") unlink(true, true);
+            }, OFFSCREEN_GRACE_MS);
           }
-        } else if (posMoved) {
-          perchNow(false, false);
-          scheduleInfo(260);
+        } else {
+          const wasOffscreen = offscreenTimer !== 0;
+          clearOffscreenTimer();
+          const curPerchX = cur.base.x + cur.s.perch().x;
+          const perchMoved = Number.isFinite(lastPerchX) && Math.abs(curPerchX - lastPerchX) > 0.25;
+          bGliding = Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2;
+          if (lastMeta === null) lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+          if (coreChanged) {
+            clearInfoTimer();
+            lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+            lastInfoAt = performance.now();
+            perchNow(false, doSnap);
+            setInfo(infoOf(w, cur.base));
+          } else if (dimsChanged || sizeMoved || doSnap) {
+            lastMeta = { id: w.id, title: w.title, z: w.z, w: cur.base.w, h: cur.base.h };
+            perchNow(false, doSnap);
+            const now = performance.now();
+            if (!morphing && now - lastInfoAt >= INFO_THROTTLE_MS && !infoTimer) {
+              lastInfoAt = now;
+              setInfo(infoOf(w, cur.base));
+            } else {
+              scheduleInfo(INFO_THROTTLE_MS);
+            }
+          } else if (posMoved || wasOffscreen) {
+            perchNow(false, false);
+            scheduleInfo(260);
+          } else if (bGliding || perchMoved) {
+            perchNow(false, false);
+          }
+          bGliding = Math.abs(cur.s.B.v - cur.s.B.t) > 0.25 || Math.abs(cur.s.B.vel) > 2;
+          lastPerchX = cur.base.x + cur.s.perch().x;
         }
       }
-      if (morphing) schedule();
+      if (morphing || bGliding) schedule();
     };
     bindEl(linkWindowById(target.current)?.el ?? null);
     const offTargets = subscribeWindowTargets(schedule);
+    const offOutfit = subscribeTraitOutfit(() => {
+      if (phaseRef.current === "linked") perchNow(false, false);
+      schedule();
+    });
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0 && observedEl !== null) schedule(); };
     const onResize = () => {
       layerOrigin.current = null; resized = true; schedule();
@@ -215,8 +249,8 @@ export function useLinkTracking({
     boundsEl?.addEventListener("transitionend", onSlotSettled, true);
     schedule();
     return () => {
-      stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer); clearInfoTimer();
-      offTargets(); bindEl(null);
+      stopped = true; cancelAnimationFrame(raf); if (settleTimer) window.clearTimeout(settleTimer); clearInfoTimer(); clearOffscreenTimer();
+      offTargets(); offOutfit(); bindEl(null);
       window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
       window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);
       boundsEl?.removeEventListener("transitionend", onSlotSettled, true);

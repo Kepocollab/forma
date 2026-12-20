@@ -161,19 +161,15 @@ pub fn list(app: &AppHandle, linked_id: Option<i64>) -> Value {
         let mut push_win = |w: &crate::macos_cf::CgWindow, keep_thin: bool| -> bool {
             if w.pid == own_pid || BLOCKLIST.contains(&w.owner.as_str()) { return false; }
             let is_linked = linked_id == Some(w.number);
-            if !is_linked && !w.on_screen { return false; }
+            if !w.on_screen { return false; }
             let (left, top) = ((w.x - ox).max(0.0), (w.y - oy).max(0.0));
             let (cw, ch) = ((w.x + w.w - ox).min(vw) - left, (w.y + w.h - oy).min(vh) - top);
             let thin_chrome = w.name.is_empty() && ch < 160.0 && cw > ch * 4.0;
             if !is_linked && (cw < 120.0 || ch < 80.0 || (!keep_thin && (ch < 130.0 || thin_chrome))) { return false; }
-            let (rx, ry, rw, rh) = if is_linked && (cw < 120.0 || ch < 80.0) {
-                (w.x - ox, w.y - oy, w.w, w.h)
-            } else {
-                (left, top, cw, ch)
-            };
+            if is_linked && (cw < 40.0 || ch < 40.0) { return false; }
             windows.push(json!({
                 "id": format!("real-{}", w.number), "app": w.owner, "title": w.name, "pid": w.pid, "windowId": w.number,
-                "x": round1(rx), "y": round1(ry), "w": round1(rw), "h": round1(rh), "onScreen": w.on_screen,
+                "x": round1(left), "y": round1(top), "w": round1(cw), "h": round1(ch), "onScreen": w.on_screen,
             }));
             is_linked
         };

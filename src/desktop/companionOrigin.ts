@@ -48,7 +48,10 @@ export function clampCompanionOrigin(p: ScreenSpot, vp: { w: number; h: number }
 export interface AvoidMargins {
   readonly top: number;
   readonly side: number;
+  readonly left?: number;
+  readonly right?: number;
   readonly bottom: number;
+  readonly exactBottom?: boolean;
   readonly radius?: number;
 }
 
@@ -110,9 +113,11 @@ export function resolveCompanionCenter(
 ): ScreenSpot {
   const mobile = vp.w <= 639;
   const r = margins?.radius ?? (mobile ? 26 : 30);
-  const bottomClear = margins ? Math.max(margins.bottom, mobile ? 82 : Math.ceil(r) + 56) : (mobile ? 82 : 108);
+  const bottomClear = margins ? (margins.exactBottom ? margins.bottom : Math.max(margins.bottom, mobile ? 82 : Math.ceil(r) + 56)) : (mobile ? 82 : 108);
+  const mLeft = margins ? (margins.left ?? margins.side) : (mobile ? 38 : 48);
+  const mRight = margins ? (margins.right ?? margins.side) : (mobile ? 38 : 64);
   const raw = margins && !linkActive
-    ? clampSpotToViewport(origin, vp, { top: margins.top, side: margins.side, bottom: bottomClear })
+    ? clampSpotToViewport(origin, vp, { top: margins.top, left: margins.left, right: margins.right, side: margins.side, bottom: bottomClear })
     : clampCompanionOrigin(origin, vp);
   if (linkActive) return raw;
   const activeAvoid = avoidRect && isValidAvoidBox(avoidRect) ? avoidRect : null;
@@ -125,8 +130,8 @@ export function resolveCompanionCenter(
   const hitsAvoid = (p: ScreenSpot, pPad: number) => Boolean(activeAvoid && hitsBoxInclusive(p, activeAvoid, pPad));
   if (!hitsAvoid(raw, pad) && !hitsToasts(raw)) return raw;
 
-  const minX = margins ? margins.side : (mobile ? 38 : 48);
-  const maxX = Math.max(minX, vp.w - (margins ? margins.side : (mobile ? 38 : 64)));
+  const minX = mLeft;
+  const maxX = Math.max(minX, vp.w - mRight);
   const minY = margins ? margins.top : (mobile ? 44 : 88);
   const maxY = Math.max(minY, vp.h - bottomClear);
   const clampX = (x: number) => Math.min(maxX, Math.max(minX, Math.round(x)));
@@ -196,8 +201,10 @@ export function resolveCompanionCenter(
 
 /** Clamps a live companion spot inside safe viewport margins (prevents off-screen post-resize drift). */
 export function clampSpotToViewport(spot: ScreenSpot, vp: { w: number; h: number }, m: AvoidMargins): ScreenSpot {
+  const mLeft = m.left ?? m.side;
+  const mRight = m.right ?? m.side;
   return {
-    x: Math.min(Math.max(spot.x, m.side), Math.max(m.side, vp.w - m.side)),
+    x: Math.min(Math.max(spot.x, mLeft), Math.max(mLeft, vp.w - mRight)),
     y: Math.min(Math.max(spot.y, m.top), Math.max(m.top, vp.h - m.bottom)),
   };
 }

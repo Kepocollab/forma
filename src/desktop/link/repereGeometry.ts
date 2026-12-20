@@ -44,6 +44,14 @@ const overlapArea = (a: Box, b: Box): number =>
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 const expandBox = (b: Box, px: number, py = px): Box => ({ x: b.x - px, y: b.y - py, w: b.w + px * 2, h: b.h + py * 2 });
 
+/** Intersects `W` with the visible viewport `{ 0..vw, 0..bottom }`; returns `null` when `< 40px` remains. */
+export function clipBoxToScreen(W: Box, s: Screen): Box | null {
+  const x0 = Math.max(0, W.x), y0 = Math.max(0, W.y);
+  const x1 = Math.min(s.vw, W.x + W.w), y1 = Math.min(s.bottom, W.y + W.h);
+  const w = x1 - x0, h = y1 - y0;
+  return w >= 40 && h >= 40 ? { x: x0, y: y0, w, h } : null;
+}
+
 /** Exact visual rect of `.rp-dock` under CSS `scale: var(--bubble-zoom)` with `transform-origin: 50% 50%`. */
 export function dockVisualBox(dock: Box, bubbleScale = 1): Box {
   const sc = clampDockScale(bubbleScale);
@@ -131,7 +139,7 @@ export function markLayout(kind: MarkKind, r: Box, W: Box, headOffset = HEAD): M
  * otherwise beside Trait's body on the side with more space) instead of detaching to the bottom.
  * Scales safely with Trait's size (`bubbleScale`) and never overflows even at `< 640px`.
  */
-export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1): Box {
+export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1, headClear = 0): Box {
   const narrow = s.vw < 640;
   const sc = clampDockScale(bubbleScale);
   const effScale = narrow ? Math.max(1, sc) : sc;
@@ -146,7 +154,8 @@ export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1
   if (trait && trait.w > 8 && trait.h > 8) {
     const cx = trait.x + trait.w / 2;
     const xCentered = clamp(cx - w / 2, minX, maxX);
-    const aboveGap = traitHitGap(trait, 10);
+    const baseGap = traitHitGap(trait, 10);
+    const aboveGap = baseGap + Math.max(0, Number.isFinite(headClear) ? headClear : 0);
     const aboveY = trait.y - aboveGap - (DOCK_H + visH) / 2;
     if (aboveY - halfDY >= EDGE) return { x: xCentered, y: Math.min(aboveY, capY(xCentered)), w, h: DOCK_H };
     const gapX = traitHitGap(trait, 12) + halfDX;
@@ -158,7 +167,7 @@ export function dockPlace(W: Box, s: Screen, trait?: Box | null, bubbleScale = 1
       if (fitsLeft && (!fitsRight || trait.x >= s.vw - (trait.x + trait.w))) return { x: leftX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(leftX)), w, h: DOCK_H };
       if (fitsRight) return { x: rightX, y: clamp(trait.y + (trait.h - DOCK_H) / 2, minY, capY(rightX)), w, h: DOCK_H };
     }
-    const belowY = clamp(trait.y + trait.h + aboveGap + halfDY, minY, capY(xCentered));
+    const belowY = clamp(trait.y + trait.h + baseGap + halfDY, minY, capY(xCentered));
     return { x: xCentered, y: belowY, w, h: DOCK_H };
   }
   const x = narrow ? clamp((s.vw - w) / 2, minX, maxX) : clamp(W.x + (W.w - w) / 2, minX, maxX);

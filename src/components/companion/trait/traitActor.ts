@@ -1,4 +1,5 @@
 import { clamp } from "./traitPhysics";
+import { capThrowVelocity, clampPointToSafeBox } from "./traitBounds";
 import { TraitRig, wait, type TraitMode } from "./traitRig";
 import type { TraitBase, TraitCueKind } from "./traitCues";
 
@@ -7,16 +8,8 @@ const DEG = 180 / Math.PI;
 
 /** Every pose of the Trait. Each sequence owns a token; any newer pose cancels it. */
 export class TraitActor extends TraitRig {
-  private lastClick = 0;
-  private lastPulse = 0;
-  private lastInkTheme = "";
-  private dragStage: HTMLElement | null = null;
-
-  override destroy(): void {
-    this.clearDragStage();
-    super.destroy();
-  }
-
+  private lastClick = 0; private lastPulse = 0; private lastInkTheme = ""; private dragStage: HTMLElement | null = null;
+  override destroy(): void { this.clearDragStage(); super.destroy(); }
   private clearDragStage(): void { if (this.dragStage) { delete this.dragStage.dataset.draggingCompanion; this.dragStage = null; } }
 
   setBase(base: TraitBase): void {
@@ -59,22 +52,11 @@ export class TraitActor extends TraitRig {
   pulse(): void {
     const now = performance.now();
     if (this.mode !== "work" || now - this.lastPulse < 170) return;
-    this.lastPulse = now;
-    const s = this.s;
-    s.sy.vel -= 1.6; s.sx.vel += 1.2; s.oy.vel += 26;
-    this.flash("scribble", 560);
-    this.wake();
+    this.lastPulse = now; const s = this.s; s.sy.vel -= 1.6; s.sx.vel += 1.2; s.oy.vel += 26;
+    this.flash("scribble", 560); this.wake();
   }
-
   protected held(): boolean { return this.mode === "hold" || this.mode === "drag"; }
-
-  protected begin(mode: TraitMode): number {
-    this.token += 1; this.omega = 0; this.combo = 0;
-    this.reset(); this.mode = mode;
-    this.wake();
-    return this.token;
-  }
-
+  protected begin(mode: TraitMode): number { this.token += 1; this.omega = 0; this.combo = 0; this.reset(); this.mode = mode; this.wake(); return this.token; }
   protected async w(ms: number, tk: number): Promise<boolean> { await wait(ms); return !this.dead && this.token === tk; }
 
   private async enter(): Promise<void> {
@@ -170,12 +152,7 @@ export class TraitActor extends TraitRig {
   }
 
   /** Pointer down: an immediate tactile squash before anything is decided. */
-  press(): void {
-    if (this.mode === "spin" || KNOCKED.includes(this.mode)) return;
-    this.s.sy.t = 0.93; this.s.sx.t = 1.06;
-    this.wake();
-  }
-
+  press(): void { if (this.mode === "spin" || KNOCKED.includes(this.mode)) return; this.s.sy.t = 0.93; this.s.sx.t = 1.06; this.wake(); }
   unpress(): void { if (!this.held()) { this.s.sx.t = 1; this.s.sy.t = 1; this.wake(); } }
 
   /** Picked up at (x, y): caches stage bounds once, notifies stage, and pivots at 120 Hz. */
@@ -194,7 +171,8 @@ export class TraitActor extends TraitRig {
     const stageEl = this.opts.bounds ? this.slot.closest<HTMLElement>(this.opts.bounds) : null;
     this.dragStage = stageEl;
     if (stageEl) stageEl.dataset.draggingCompanion = "true";
-    this.drag.bounds = stageEl?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight); this.drag.safe = stageEl?.dataset.nativeBounds === "true";
+    this.drag.stageEl = stageEl; this.drag.vpW = window.innerWidth; this.drag.vpH = window.innerHeight;
+    this.drag.bounds = stageEl?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
     s.px.snap(pivotX); s.py.snap(pivotY); s.px.tune(1100, 66); s.py.tune(1100, 66);
     this.drag.pend.theta = clamp(-s.rot.v / DEG, -1, 1); this.drag.pend.omega = 0;
     this.drag.resX = bx - pivotX - hang * Math.sin(this.drag.pend.theta);
@@ -205,12 +183,7 @@ export class TraitActor extends TraitRig {
     this.wake();
   }
 
-  move(x: number, y: number): void {
-    if (!this.held()) return;
-    this.drag.x = x; this.drag.y = y;
-    this.mode = "drag";
-    this.wake();
-  }
+  move(x: number, y: number): void { if (!this.held()) return; this.drag.x = x; this.drag.y = y; this.mode = "drag"; this.wake(); }
 
   /** Let go: the swing's momentum carries into a short glide, then it lands and heads home. */
   async release(): Promise<void> {
@@ -219,7 +192,7 @@ export class TraitActor extends TraitRig {
     const s = this.s, pend = this.drag.pend, hang = this.size * 0.52 * s.sz.v;
     const [bx, by] = this.bodyOffset(true, hang);
     const th = this.reduced ? 0 : pend.theta, w = this.reduced ? 0 : pend.omega;
-    const vx = s.px.vel + hang * Math.cos(th) * w, vy = s.py.vel - hang * Math.sin(th) * w;
+    const { vx, vy } = capThrowVelocity(s.px.vel + hang * Math.cos(th) * w, s.py.vel - hang * Math.sin(th) * w);
     s.px.snap(bx); s.py.snap(by); s.px.vel = vx; s.py.vel = vy;
     this.drag.resX = 0; this.drag.resY = 0;
     const tk = ++this.token;
@@ -227,10 +200,17 @@ export class TraitActor extends TraitRig {
     s.rot.reset(); s.rot.t = 0; s.oy.t = 0; s.sy.t = 1; s.sx.t = 1;
     this.face("happy", "smile"); this.blinkNow(); this.wake();
     if (this.opts.tether === "leash") { s.px.tune(260, 15); s.py.tune(260, 15); s.px.t = 0; s.py.t = 0; this.mode = "home"; return; }
-    const b = this.drag.bounds, S = this.size * s.sz.v, safe = this.drag.safe, mx = S * (safe ? 1.5 : 0.6);
+    const box = this.safeBox();
+    const target = box ? clampPointToSafeBox(this.slotX + bx + vx * 0.1, this.slotY + by + vy * 0.1, box) : { x: this.slotX + bx, y: this.slotY + by };
+    const tx = target.x - this.slotX, ty = target.y - this.slotY;
     s.px.tune(160, 24); s.py.tune(160, 24);
-    s.px.t = b ? clamp(this.slotX + bx + vx * 0.1, b.left + mx, b.right - mx) - this.slotX : bx;
-    s.py.t = b ? clamp(this.slotY + by + vy * 0.1, b.top + S * (safe ? 1.5 : 0.6), b.bottom - S * (safe ? 1.65 : 1.1)) - this.slotY : by;
+    if (this.reduced) {
+      s.px.snap(tx); s.py.snap(ty);
+      if (this.opts.tether === "stay") { this.applyBasePose(); return; }
+      if (!await this.w(950, tk)) return;
+      this.mode = "home"; s.px.snap(0); s.py.snap(0); s.oy.snap(0); this.applyBasePose(); return;
+    }
+    s.px.t = tx; s.py.t = ty;
     if (!await this.w(170, tk)) return;
     s.sy.vel -= 4.5; s.sx.vel += 4;
     if (this.opts.tether === "stay") { if (await this.w(340, tk)) this.applyBasePose(); return; }

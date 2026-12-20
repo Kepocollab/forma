@@ -2,9 +2,11 @@
  *  by the native window registry and pins marks to Accessibility block boxes. Shares the pure
  *  geometry rules of DOM windows so cards, dock and pins stay on-screen and inside the frame. */
 import { useEffect, useRef } from "react";
+import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
+import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
 import { readCompanionBox } from "@/openui/components/outils/cadre/traitHandoff";
-import { arrowOffset, cardPlace, dockPlace, HEAD, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
+import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, HEAD, markKind, markLayout, PIN, type Box, type MarkLayout } from "./repereGeometry";
 import { deoverlapPins, readVisibleTraitBox, smoothAlpha } from "./repereSyncMath";
 import type { LiveMark } from "./useReperes";
 import type { SyncRefs } from "./useRepereSync";
@@ -12,7 +14,7 @@ import { linkWindowById, subscribeWindowTargets } from "./windowTargets";
 
 export const HIT_DIRTY_EVENT = "forma:hit-regions-dirty";
 export const REAL_BOUNDS_RESIZE_EVENT = "forma:real-bounds-resize";
-const TASKBAR = 48, ORB_SEL = '[data-testid="desktop-companion-orb"]';
+const ORB_SEL = '[data-testid="desktop-companion-orb"]';
 const RESIZE_REFRESH_DEBOUNCE_MS = 200, HIT_DIRTY_MOVE_MS = 180;
 const REAL_FIELD_ROLES = new Set([
   "AXTextField", "AXSearchField", "AXComboBox", "AXPopUpButton", "AXMenuButton", "AXButton",
@@ -83,7 +85,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     let zoom = readZoom(), boundLayer: Element | null = null, boundSlot: HTMLElement | null = null, boundTb: HTMLElement | null = null, boundWrap: HTMLElement | null = null, watchedCard: Element | null = null;
     let layerOffset: { left: number; top: number } | null = null, layerInPortal = false;
     let cardH = 0, cardHDirty = true, slotVisOk = false, slotHasBox = false;
-    let screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
+    let screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - 12 };
     let lastVisSig = "", lastGeoSig = "";
     const lastSize = { w: 0, h: 0, ready: false };
     const at = { x: 0, y: 0, ready: false }, dkAt = { x: 0, y: 0, ready: false };
@@ -174,8 +176,8 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       // Phase 1 — READ ONLY (cached DOM refs & ResizeObserver rects).
       if (!layerOffset) { const lr = layer.getBoundingClientRect(); layerOffset = { left: lr.left, top: lr.top }; }
       const L = layerOffset;
-      const W: Box = { x: win.rect.x, y: win.rect.y, w: win.rect.w, h: win.rect.h };
-      if (W.w < 40 || W.h < 40) { hideAll(); return; }
+      const rawW: Box = { x: win.rect.x, y: win.rect.y, w: win.rect.w, h: win.rect.h };
+      const W = clipBoxToScreen(rawW, screen); if (!W) { hideAll(); return; }
       const dt = last ? Math.min(64, Math.max(0, now - last)) : 16;
       if (card && cardHDirty) { cardH = card.offsetHeight; cardHDirty = false; }
       else if (!card) cardH = 0;
@@ -203,7 +205,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
       if (liveTrait) lastTraitRef.current = liveTrait;
       else if (!nbDrawing) lastTraitRef.current = null;
       const traitBox = liveTrait ?? (nbDrawing ? lastTraitRef.current : null);
-      const dock = dockPlace(W, screen, traitBox, dockScale);
+      const dock = dockPlace(W, screen, traitBox, dockScale, headClearanceExtra(traitBox ? traitBox.h / 2 : 28 * zoom));
       const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset, marks: activeMarks }) : null;
       const kc = smoothAlpha(dt, 18);
       const dkFar = Math.abs(dock.x - dkAt.x) > 520 || Math.abs(dock.y - dkAt.y) > 520;
@@ -266,7 +268,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
 
     const onMove = (e: PointerEvent) => { if (e.buttons !== 0 || performance.now() < settleUntil) schedule(); };
     const onResize = () => {
-      layerOffset = null; screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: Math.min(window.innerHeight - TASKBAR, window.innerHeight - 74) };
+      layerOffset = null; screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - 12 };
       settleUntil = Math.max(settleUntil, performance.now() + 240); schedule();
     };
     const onZoom = (e: Event) => { const d = (e as CustomEvent<number>).detail; zoom = typeof d === "number" && Number.isFinite(d) && d > 0 ? d : readZoom(); settleUntil = Math.max(settleUntil, performance.now() + 300); schedule(); };
@@ -274,7 +276,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     const onVisibility = () => { last = 0; dirtyMoveAt = 0; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearResizeTimer(); return; } settleUntil = Math.max(settleUntil, performance.now() + 400); wake(); };
     const onTargets = () => { settleUntil = Math.max(settleUntil, performance.now() + 240); schedule(); };
     const onHandoffDone = () => { settleUntil = Math.max(settleUntil, performance.now() + 400); schedule(); };
-    const offTargets = subscribeWindowTargets(onTargets);
+    const offTargets = subscribeWindowTargets(onTargets), offOutfit = subscribeTraitOutfit(onTargets);
     window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onMove, { capture: true, passive: true }); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom);
     window.addEventListener("forma:draw-handoff-done", onHandoffDone);
@@ -283,7 +285,7 @@ export function useRealRepereSync(windowId: string, marks: readonly LiveMark[], 
     wakeRef.current = wake; wake();
     return () => {
       stopped = true; cancelAnimationFrame(raf); clearResizeTimer(); wakeRef.current = () => {}; lastTraitRef.current = null;
-      offTargets(); ro?.disconnect(); mo.disconnect();
+      offTargets(); offOutfit(); ro?.disconnect(); mo.disconnect();
       if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
       window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onMove, { capture: true }); window.removeEventListener(AVATAR_ZOOM_EVENT, onZoom);

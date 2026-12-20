@@ -42,6 +42,15 @@ describe("real macOS window targets", () => {
     expect(linkWindowById("real-3")).toBeNull();
   });
 
+  it("skips windows reported with onScreen: false", () => {
+    setRealWindows([
+      { ...win("real-10", "TextEdit", "visible", 100, 140), onScreen: true },
+      { ...win("real-11", "Safari", "other-space", 120, 160), onScreen: false },
+      win("real-12", "Finder", "default-on", 140, 180),
+    ]);
+    expect(realWindowTargets().map((t) => t.id)).toEqual(["real-10", "real-12"]);
+  });
+
   it("stacks real windows front-to-back below Forma's own overlay windows", () => {
     setRealWindows([win("real-1", "TextEdit", "front", 100, 140), win("real-2", "Finder", "back", 120, 160)]);
     const all = realWindowTargets();

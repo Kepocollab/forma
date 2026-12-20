@@ -65,6 +65,12 @@ describe("companionOrigin & native cover handoff", () => {
     expect(spotHitsAvoidRect(deskSpot, billSplit, 30)).toBe(false);
     expect(spotHitsAvoidRect({ x: 640, y: 400 }, billSplit, 30)).toBe(true);
     expect(spotHitsAvoidRect({ x: 640, y: 400 }, null, 30)).toBe(false);
+
+    // Native exactBottom aligns drop/nudgeTo with drag bounds (vh - 46 instead of forcing +40px jump to vh - 86).
+    const nativeDrop = resolveCompanionCenter({ x: 640, y: 780 }, { w: 1280, h: 800 }, null, false, {
+      top: 46, left: 46, right: 46, side: 46, bottom: 46, exactBottom: true, radius: 30,
+    });
+    expect(nativeDrop).toEqual({ x: 640, y: 754 });
   });
 
   it("shifts readDesktopSafeRect and readDesktopObstacles clear of real desktop icons on >=640px and keeps 420x844 safe.bottom<=708", () => {

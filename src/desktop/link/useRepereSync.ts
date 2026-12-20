@@ -2,8 +2,10 @@
  * follow their place, the bar follows Trait, the card glides with a soft spring. Every tick
  * reads the DOM first, then writes only changed values; the loop sleeps once settled. */
 import { useEffect, useRef, type RefObject } from "react";
+import { subscribeTraitOutfit } from "@/components/companion/trait/accessories/traitOutfitStore";
 import { AVATAR_ZOOM_EVENT, bubbleScaleForZoom, readZoom } from "@/components/companion/trait/avatarZoom";
-import { arrowOffset, cardPlace, dockPlace, markKind, markLayout, type Box, type MarkLayout } from "./repereGeometry";
+import { headClearanceExtra } from "@/components/companion/trait/traitBounds";
+import { arrowOffset, cardPlace, clipBoxToScreen, dockPlace, markKind, markLayout, type Box, type MarkLayout } from "./repereGeometry";
 import { deoverlapPins, normalizeWheelDeltaY, readVisibleTraitBox, smoothAlpha, WHEEL_IDLE_RESET_MS } from "./repereSyncMath";
 import { matchLiveBlocksBatch } from "./reperesScroll";
 import type { LiveMark } from "./useReperes";
@@ -123,9 +125,10 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       syncObservers(rootEl, layer, card);
 
       // Phase 1 — READ ONLY: every layout measurement before any style or dataset write.
-      const L = layer.getBoundingClientRect(), W = boxOf(rootEl.getBoundingClientRect());
-      if (W.w < 40 || W.h < 40) { hideAll(); return; }
-      winH = W.h;
+      const L = layer.getBoundingClientRect(), rawW = boxOf(rootEl.getBoundingClientRect());
+      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
+      const W = clipBoxToScreen(rawW, screen); if (!W) { hideAll(); return; }
+      winH = rawW.h;
       const dt = last ? Math.min(64, Math.max(0, now - last)) : 16, k = smoothAlpha(dt, 26);
       const cardH = card ? card.offsetHeight : 0;
       const { marks: list, sel: s } = live.current;
@@ -140,7 +143,7 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       if (list !== lastList) { lastList = list; smooth.clear(); scrollBias = "up"; resetWheel(); }
 
       const matchedList = hasLiveBlocks
-        ? matchLiveBlocksBatch(liveBlocks, list.map((m) => (m && m.anchor !== "win" && m.anchorText ? { anchorText: m.anchorText, hintX: m.anchorRatioX, hintY: m.anchorRatioY, stale: m.stale } : null)), W, wheelDy)
+        ? matchLiveBlocksBatch(liveBlocks, list.map((m) => (m && m.anchor !== "win" && m.anchorText ? { anchorText: m.anchorText, hintX: m.anchorRatioX, hintY: m.anchorRatioY, stale: m.stale } : null)), rawW, wheelDy)
         : null;
       const layouts: (MarkLayout | null)[] = [];
       let anchor: Box = { x: W.x, y: W.y + 22, w: W.w, h: 44 };
@@ -187,11 +190,10 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
       }
 
       const placedPins = deoverlapPins(layouts, W, contentHead);
-      const screen = { vw: window.innerWidth, vh: window.innerHeight, bottom: window.innerHeight - TASKBAR };
       const liveTrait = readVisibleTraitBox(zoom), drawing = document.documentElement.dataset.formaNotebookDrawing === "true";
       const traitBox = liveTrait ?? (drawing ? lastTraitRef.current : null), dockScale = bubbleScaleForZoom(zoom);
       if (liveTrait) lastTraitRef.current = liveTrait; else if (!drawing) lastTraitRef.current = null;
-      const dock = dockPlace(W, screen, traitBox, dockScale);
+      const dock = dockPlace(W, screen, traitBox, dockScale, headClearanceExtra(traitBox ? traitBox.h / 2 : 28 * zoom));
       const activePins = placedPins.filter((p): p is { x: number; y: number } => p !== null);
       const activeMarks = layouts.flatMap((l, i) => (l?.mark && !list[i]?.stale && l.mark.w > 0 && l.mark.h > 0 ? [l.mark] : []));
       const place = card ? cardPlace(W, anchor, cardH, dock, screen, activePins, { trait: traitBox, dockScale, headOffset: contentHead, marks: activeMarks }) : null;
@@ -247,14 +249,14 @@ export function useRepereSync(windowId: string, marks: readonly LiveMark[], sel:
     const onZoom = (e: Event) => { const d = (e as CustomEvent<number>).detail; zoom = typeof d === "number" && Number.isFinite(d) && d > 0 ? d : readZoom(); schedule(); };
     const onReduced = (e: MediaQueryListEvent) => { reduced = e.matches; schedule(); };
     window.addEventListener("resize", onResize); window.addEventListener("pointermove", onMove, { passive: true });
+    const offOutfit = subscribeTraitOutfit(schedule);
     window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true }); window.addEventListener(AVATAR_ZOOM_EVENT, onZoom); window.addEventListener("forma:draw-handoff-done", schedule);
     mq?.addEventListener?.("change", onReduced);
     const wake = () => { syncObservers(linkWindowById(windowId)?.el ?? null, refs.layer.current, refs.card.current); schedule(); };
     scheduleRef.current = wake;
     wake();
     return () => {
-      stopped = true; cancelAnimationFrame(raf); clearWheelTimer(); scheduleRef.current = () => {};
-      ro?.disconnect(); mo.disconnect();
+      stopped = true; cancelAnimationFrame(raf); clearWheelTimer(); scheduleRef.current = () => {}; offOutfit(); ro?.disconnect(); mo.disconnect();
       if (boundRoot) { boundRoot.removeEventListener("scroll", onScroll, { capture: true }); boundRoot.removeEventListener("wheel", onWheel as EventListener); boundRoot.removeEventListener("transitionstart", onTransition); }
       if (boundWrap) { boundWrap.removeEventListener("transitionstart", onTransition); boundWrap.removeEventListener("transitionend", onTransition); }
       window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onMove);

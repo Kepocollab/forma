@@ -21,6 +21,7 @@ export interface RealWindowInfo {
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  readonly onScreen?: boolean;
 }
 
 export interface LinkWindow {
@@ -63,11 +64,12 @@ export function setRealWindows(list: readonly RealWindowInfo[]): void {
   const seen = new Set<string>();
   const next: LinkWindow[] = [];
   for (const w of list) {
+    if (w.onScreen === false) continue;
     const id = w.id.trim();
     if (!id || seen.has(id)) continue;
     if (!Number.isInteger(w.pid) || w.pid <= 0 || !Number.isInteger(w.windowId) || w.windowId <= 0) continue;
     if (!Number.isFinite(w.x) || !Number.isFinite(w.y) || !Number.isFinite(w.w) || !Number.isFinite(w.h)) continue;
-    if (w.w < 80 || w.h < 60) continue;
+    if (w.w < 40 || w.h < 40) continue;
     seen.add(id);
     const app = w.app.trim();
     const title = w.title.trim() || app || fallbackTitle();

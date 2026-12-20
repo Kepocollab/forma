@@ -8,7 +8,7 @@ pub(crate) const TRAIL_MS: u64 = 320;
 pub(crate) const FAST_MS: u64 = 12;
 pub(crate) const IDLE_MS: u64 = 120;
 
-/// Clips a raw window rect to overlay CSS bounds, matching `windows.rs:201-233`.
+/// Clips a raw window rect continuously to overlay CSS bounds, dropping <40px slivers.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn clip_to_overlay(raw: [f64; 4], v: Viewport) -> Option<[f64; 4]> {
     if !raw.iter().all(|n| n.is_finite()) || ![v.x, v.y, v.w, v.h, v.scale].iter().all(|n| n.is_finite()) || v.scale <= 0.0 {
@@ -18,10 +18,9 @@ pub(crate) fn clip_to_overlay(raw: [f64; 4], v: Viewport) -> Option<[f64; 4]> {
     let (ox, oy, vw, vh) = (v.x / v.scale, v.y / v.scale, v.w / v.scale, v.h / v.scale);
     let (left, top) = ((wx - ox).max(0.0), (wy - oy).max(0.0));
     let (cw, ch) = ((wx + ww - ox).min(vw) - left, (wy + wh - oy).min(vh) - top);
-    let (rx, ry, rw, rh) = if cw < 120.0 || ch < 80.0 { (wx - ox, wy - oy, ww, wh) } else { (left, top, cw, ch) };
-    if rw < 40.0 || rh < 40.0 { return None; }
+    if cw < 40.0 || ch < 40.0 { return None; }
     let r1 = |n: f64| (n * 10.0).round() / 10.0;
-    Some([r1(rx), r1(ry), r1(rw), r1(rh)])
+    Some([r1(left), r1(top), r1(cw), r1(ch)])
 }
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
@@ -69,6 +68,7 @@ impl RealTracker {
             #[cfg(target_os = "macos")]
             let raw = {
                 let w = crate::macos_cf::window_alive(id)?;
+                if !w.on_screen { return None; }
                 [w.x, w.y, w.w, w.h]
             };
             #[cfg(target_os = "windows")]

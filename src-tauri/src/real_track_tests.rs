@@ -19,12 +19,14 @@ fn clip_edges_to_overlay_bounds() {
 }
 
 #[test]
-fn clip_small_overlap_falls_back_to_unclipped_rect() {
-    // Matches windows.rs:229: cw < 120.0 || ch < 80.0 returns unclipped (wx-ox, wy-oy, ww, wh).
-    let got = clip_to_overlay([1020.0, 100.0, 300.0, 200.0], vp());
-    assert_eq!(got, Some([920.0, 50.0, 300.0, 200.0]));
-    let got_y = clip_to_overlay([200.0, 600.0, 300.0, 200.0], vp());
-    assert_eq!(got_y, Some([100.0, 550.0, 300.0, 200.0]));
+fn clip_small_overlap_stays_continuous_and_drops_offscreen() {
+    // Overlay CSS origin (100, 50), size (1000, 600) -> bounds [100..1100, 50..650].
+    assert_eq!(clip_to_overlay([1020.0, 100.0, 300.0, 200.0], vp()), Some([920.0, 50.0, 80.0, 200.0]));
+    assert_eq!(clip_to_overlay([200.0, 600.0, 300.0, 200.0], vp()), Some([100.0, 550.0, 300.0, 50.0]));
+    assert_eq!(clip_to_overlay([-400.0, 100.0, 300.0, 200.0], vp()), None);
+    assert_eq!(clip_to_overlay([1200.0, 100.0, 300.0, 200.0], vp()), None);
+    assert_eq!(clip_to_overlay([1070.0, 100.0, 300.0, 200.0], vp()), None);
+    assert_eq!(clip_to_overlay([200.0, 620.0, 300.0, 200.0], vp()), None);
 }
 
 #[test]
